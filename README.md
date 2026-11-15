@@ -6,6 +6,8 @@ code, test cho đến deploy và nộp bài Demo Day.
 
 Technical Guidebook: <https://phoenix.note.transformerlabs.ai/technical-book>
 
+P-135 triển khai đề AIP-01, AI Agent Gateway định tuyến model đa nhà cung cấp. Team dùng đặc tả nghiệp vụ và hợp đồng kỹ thuật chung khi làm frontend, backend và AI. [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Spec kỹ thuật](docs/team-spec.md)
+
 ## Template có sẵn những gì
 
 - **Cấu trúc thư mục tách lớp** — `agents/`, `api/`, `services/`, `models/` đã
