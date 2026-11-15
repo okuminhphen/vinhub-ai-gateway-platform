@@ -9,6 +9,7 @@ __pycache__
 docs/
 presentation/
 eval/
+client/
 *.md
 !requirements.txt
 .dockerignore
