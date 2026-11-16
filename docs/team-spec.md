@@ -1,6 +1,6 @@
 # P-135 — Spec kỹ thuật chung cho team
 
-Bản `0.2.0` mô tả code hiện có và các phương án kỹ thuật cho AIP-01. Dùng đặc tả nghiệp vụ để xác định phạm vi và tiêu chí nghiệm thu. [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
+Bản `0.2.0` mô tả code hiện có và các phương án kỹ thuật cho AIP-01. Dùng PRD G1 để xác định yêu cầu sản phẩm và spec tính năng để xác định phạm vi nghiệm thu của lần triển khai. [PRD G1](g1/PRD.md) · [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
 
 ## 1. Mục tiêu và phạm vi
 
@@ -17,6 +17,8 @@ P-135 xây dựng **AI Agent Gateway đa nhà cung cấp theo chi phí và chấ
 Hướng gọi là **frontend → FastAPI → LangGraph → LLM và tools**. Frontend nhận URL backend qua `NEXT_PUBLIC_API_BASE_URL`. `OPENAI_API_KEY` và thiết lập model thuộc cấu hình backend. Môi trường phát triển mặc định dùng frontend cổng `3000`, backend cổng `8000` và `CORS_ORIGINS` của backend cho phép origin frontend.
 
 ## 3. Hợp đồng API của prototype
+
+Với Gateway G1 và các giao diện giữa FE, BE, AI và Evaluation, dùng [AIP-01 System Contracts](Contracts.md) để review schema và fixture chung. Schema PostgreSQL và thứ tự migration được đề xuất trong [Thiết kế database](Database_Design.md).
 
 | Method và path | Request | Kết quả |
 | --- | --- | --- |
@@ -76,11 +78,11 @@ Kiểm tra API và LangGraph bằng fixture LLM trong `tests/conftest.py`. Khi �
 ## 6. Cách team làm tính năng mới
 
 1. Mở repo ở nhánh chứa spec và tạo chat agent tại gốc `P-135`. Codex và Cursor nạp `AGENTS.md`. Claude Code import file này từ `CLAUDE.md`.
-2. Chọn nhóm F01–F05 cần làm. Dùng `$speckit-specify` trong Codex để ghi mục tiêu, đầu vào, kết quả và tiêu chí nghiệm thu cho phần việc. Spec Kit tạo `specs/<feature>/spec.md`. Team chốt các quyết định ảnh hưởng đến FE, BE hoặc AI trước khi code phần đó.
+2. Với AIP-01 G1, chọn đặc tả hiện có trong [bảng F01–F05 và hợp đồng tích hợp](../specs/001-aip-01-gateway/feature-map.md). Dùng `$speckit-specify` khi cần tạo đặc tả cho một tính năng mới. Team chốt các quyết định ảnh hưởng đến FE, BE hoặc AI trước khi code phần đó.
 3. Dùng `$speckit-plan` và `$speckit-tasks`. Mỗi task chỉ rõ tầng, hợp đồng liên quan và cách kiểm tra. Người làm có thể yêu cầu agent triển khai đúng một task và ghi kết quả test vào PR.
 4. Dùng `$speckit-implement` hoặc giao task cụ thể trong chat. Khi cần đổi API hay state AI, cập nhật spec tính năng, contract chung và test tương ứng trong cùng thay đổi.
 
-Khi tiếp tục AIP-01 trên một checkout mới, chỉ rõ `specs/001-aip-01-gateway` trong yêu cầu lập kế hoạch để agent chọn đúng spec. Spec Kit lưu tính năng đang chọn trong `.specify/feature.json` của từng checkout.
+Khi tiếp tục AIP-01 trên một checkout mới, chỉ rõ thư mục của F01, F02, F03, F04 hoặc F05 trong yêu cầu lập kế hoạch để agent chọn đúng spec. Spec Kit lưu tính năng đang chọn trong `.specify/feature.json` của từng checkout.
 
 ## 7. Công nghệ và dữ liệu để đánh giá khi lập kế hoạch
 

@@ -16,7 +16,7 @@
 | **F02 · App Integration & API Keys** | `Applications & Keys` + `Playground` | Quản lý app/key của mình | Có thể thử Playground; xem app tổng hợp nếu cần |
 | **F03 · Model & Routing Policy** | `Models & Policy` (gộp fallback config trong cùng trang) | Chỉ xem thông tin model được phép nếu cần | Quản lý |
 | **F04 · Observability & Monitoring** | `Overview` + `Request Traces` | Dữ liệu app được phép | Dữ liệu platform |
-| **F05 · Routing Evaluation & Optimization** | `Evaluation` | Chỉ Admin chạy đánh giá | Chạy benchmark, xem kết quả/gate |
+| **F05 · Routing Evaluation & Optimization** | `Evaluation` | Xem báo cáo được chia sẻ trong phạm vi được cấp | Chạy benchmark, xem kết quả/gate |
 
 **Màn hình top-level:** `Login` (chung), `Overview`, `Applications & Keys`, `Playground`, `Request Traces`, `Models & Policy`, `Evaluation`. **Tổng cộng 7 màn hình**, không tạo màn hình riêng cho mọi nút/form/modal.
 
@@ -73,7 +73,7 @@ Login (Engineer)
 ```text
 Engineer → Playground → Chọn application → Nhập prompt → [Send]
  → Gateway authentication + kiểm tra policy/PII
- → Small LLM phân loại task_type/difficulty
+ → Small LLM trả task_type, difficulty (easy/medium/hard) và confidence
  → Router chọn model hợp lệ + ghi routing reason/policy version
  → LiteLLM gọi provider/model
     ├─ Thành công → response
@@ -184,7 +184,7 @@ Admin → Evaluation
 │                  │ ┌────────────────────────────────┐ ┌───────────────────────────┐ │
 │                  │ │ Prompt                         │ │ Routing Decision          │ │
 │                  │ │ [                            ] │ │ Task: incident_analysis   │ │
-│                  │ │ [                            ] │ │ Difficulty: HIGH          │ │
+│                  │ │ [                            ] │ │ Difficulty: HARD          │ │
 │                  │ │ [ Send Request ]               │ │ Selected: Model B         │ │
 │                  │ │                                │ │ Why: policy quality tier  │ │
 │                  │ │ Answer                         │ │ Fallback: not triggered   │ │
@@ -230,7 +230,7 @@ Admin → Evaluation
 │                  │ Model C        Provider 3     Active   Reasoning    3              │
 │                  │                                                                    │
 │                  │ ROUTING POLICY (cơ bản)                                        │
-│                  │ LOW    [Model A ▾]     MEDIUM [Model B ▾]     HIGH [Model C ▾]    │
+│                  │ EASY   [Model A ▾]     MEDIUM [Model B ▾]     HARD [Model C ▾]    │
 │                  │ Timeout [ 8s ]   Fallback order [B → C]                            │
 │                  │                                                                    │
 │                  │ [Save Draft] [Run Regression]   Gate: PASS / FAIL / NOT RUN       │
@@ -262,6 +262,8 @@ Admin → Evaluation
 ```
 
 **UI behavior:** Benchmark quality chỉ tính từ nhãn/evaluator có nguồn; nếu benchmark không có latency, ghi `N/A`, không tự tạo latency giả. Giữ **held-out dataset** riêng khỏi dữ liệu xây classifier/router.
+
+Admin quản lý và chạy benchmark ở màn hình này. Engineer xem báo cáo đã được chia sẻ trong phạm vi ứng dụng được cấp.
 
 ## 6. States và acceptance criteria cho Wireframe
 

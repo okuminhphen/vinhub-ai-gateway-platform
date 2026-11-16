@@ -1,0 +1,47 @@
+# Feature Specification: F03 — Model & Routing Policy Management
+
+**Created** 2026-11-16 · **Status** Bản dự thảo để team duyệt
+
+Platform Admin quản lý provider, model và policy có phiên bản. AI Engineer xem thông tin model được công khai và policy áp dụng trong phạm vi ứng dụng của mình. [PRD G1](../../docs/g1/PRD.md#f03-model--routing-policy-management) · [Hợp đồng tích hợp](../001-aip-01-gateway/feature-map.md)
+
+## User Scenarios & Testing
+
+### Story 1 — Quản lý provider và model (P1)
+
+Admin khai báo provider, cấu hình bí mật và thêm model với capability, context limit và giá. Admin có thể sửa hoặc bật/tắt model. Kiểm thử bằng catalog có model hợp lệ, model tắt và model thiếu cấu hình. Engineer chỉ thấy thông tin được phép; response dành cho cả hai vai trò và log không lộ credentials.
+
+### Story 2 — Tạo và kiểm tra policy (P1)
+
+Admin khai báo model ưu tiên theo loại tác vụ và độ khó, các ràng buộc và chuỗi dự phòng. Kiểm thử riêng bằng catalog mẫu. Một ứng viên tham chiếu model không tồn tại, bị tắt hoặc không có chuỗi dự phòng khả dụng báo lỗi xác định được. Policy đang chạy giữ nguyên khi sửa hoặc validate ứng viên.
+
+### Story 3 — Kích hoạt hoặc khôi phục policy (P1)
+
+Admin xem bằng chứng hồi quy của ứng viên, xác nhận rồi mới kích hoạt. Khi cần, Admin chọn một bản đã lưu và làm lại các bước kiểm tra của luồng kích hoạt. Dùng kết quả gate giả lập cho test logic của F03. Khi tích hợp, chạy qua F05 và kiểm tra request mới nhận đúng version, request đang xử lý giữ snapshot đã dùng.
+
+### Edge Cases
+
+- Báo cáo thiếu, `FAIL`, chưa hoàn tất, hết hiệu lực hoặc thuộc version cấu hình khác đều không cho kích hoạt. Sửa ứng viên sau khi chạy gate phải có kết quả hợp lệ cho cấu hình sau sửa.
+- Hai Admin cùng xác nhận phải ra một trạng thái active nhất quán cho cùng phạm vi và lịch sử phản ánh thay đổi đã áp dụng. Một thay đổi provider/model/prompt/quy tắc an toàn ảnh hưởng routing production phải có bằng chứng cho đúng cấu hình hiệu lực.
+- Khi không có ứng viên đáp ứng ràng buộc, thực hiện phương án được policy định nghĩa; lượt dự phòng vẫn bị kiểm tra quyền, khả năng xử lý và ràng buộc bắt buộc.
+
+## Requirements
+
+| Mã PRD | Yêu cầu chức năng |
+| --- | --- |
+| `F03-01`, `F03-02` | Cho Admin quản lý provider có thể chứa nhiều model. Credentials lấy từ cấu hình server hoặc secret storage, không trả bí mật đầy đủ sau cấu hình và không ghi log. |
+| `F03-03`, `F03-04` | Cho Admin xem/thêm/sửa và bật/tắt model. Lưu provider, tên model, capability, context limit và giá riêng cho input/output theo thời gian hiệu lực. Chỉ model đang bật, cấu hình hợp lệ và được phép mới là ứng viên routing. |
+| `F03-05`, `F03-06`, `F03-07` | Policy chọn model ưu tiên theo task type và `easy` / `medium` / `hard`, cấu hình ràng buộc chi phí/chất lượng/độ trễ, thứ tự fallback và xử lý tình huống hết ứng viên. |
+| `F03-08` | Kiểm tra tham chiếu model, tính khả dụng của chuỗi fallback và các điều kiện bắt buộc trước khi áp dụng. Trả lỗi đủ thông tin để Admin xác định phần cấu hình cần sửa. |
+| `F03-09`, `F03-10` | Lưu policy có phiên bản. Áp dụng hoặc khôi phục production khi cấu hình hợp lệ, có bằng chứng hồi quy F05 hợp lệ gắn đúng cấu hình và được Admin có quyền xác nhận. Lưu phiên bản, người thực hiện và thời điểm. Cung cấp snapshot ổn định cho F01 và snapshot ứng viên cho F05. |
+
+**Dữ liệu chính** gồm Provider, Model, bảng giá, Routing Policy Version, snapshot cấu hình hiệu lực, Activation Record và tham chiếu kết quả F05.
+
+## Success Criteria
+
+- Admin quản lý được catalog và policy có ba mức. Bộ nghiệm thu có ca model tắt hoặc cấu hình lỗi bị loại khi chọn ứng viên và ca validate policy không khả dụng.
+- Bộ nghiệm thu có ca từ chối ngoài quyền, thiếu bằng chứng, report không đạt, lệch phiên bản, thiếu xác nhận, kích hoạt hợp lệ và khôi phục hợp lệ. Mỗi thao tác thành công ghi đúng version và người thực hiện.
+- Sau thay đổi active, request đang xử lý tiếp tục theo snapshot đã chốt, request mới nhận snapshot theo trạng thái mới.
+
+## Assumptions
+
+- Tập model, độ ưu tiên giữa các mục tiêu và cách xác định hiệu lực bằng chứng chốt cùng F01/F05 trong plan. Màn quản trị theo [Wireframe G1](../../docs/g1/Wireframe_UI_Flow.md). Fixture gate dùng để kiểm tra phát triển F03; điều kiện phát hành dùng kết quả F05 thật.

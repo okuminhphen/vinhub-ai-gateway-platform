@@ -1,0 +1,518 @@
+# AIP-01 — System Contracts
+
+## 1. Mục đích và phạm vi
+
+**Trạng thái: bản đề xuất để team review.** Tài liệu quy định giao diện mục tiêu giữa **Frontend (Next.js)**, **Backend (FastAPI)**, **AI Core** và **Data Science/Evaluation** cho [PRD G1](g1/PRD.md). Mục 2, 3.1–3.2, 3.4 (chi tiết trace) và 4 là phần cần review trước để tích hợp Gateway–Playground–Trace. Các endpoint quản trị còn lại cần hoàn thiện schema trước khi giao phần tương ứng cho FE và BE.
+
+| Phạm vi | Giao diện | Trạng thái trong repo |
+|---|---|---|
+| Prototype chat và duyệt hành động | `/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status` | API hiện có, theo [spec kỹ thuật chung](team-spec.md#3-hợp-đồng-api-của-prototype) |
+| F01 với provider giả lập | Điểm gọi Python `route_prompt` | Theo [hợp đồng F01](../specs/002-f01-prompt-routing/contracts/f01-routing.md). Chỉ timeout của attempt kích hoạt fallback trong mốc này |
+| Gateway G1 | `/v1/chat/completions`, `/v1/models` và Management API dưới `/api/v1` | Giao diện mục tiêu. Bản tích hợp đầu dùng JSON non-streaming |
+
+**5 nhóm chức năng:**
+
+- **F01 — Intelligent Auto Routing**
+- **F02 — Application Integration & API Key Management**
+- **F03 — Model & Routing Policy Management**
+- **F04 — AI Gateway Observability & Monitoring**
+- **F05 — Routing Evaluation & Optimization**
+
+**Quy ước chung**
+
+- Base path cho Management API: `/api/v1`; endpoint gọi LLM: `/v1/chat/completions`.
+- JSON field dùng `snake_case`; thời gian là ISO 8601 UTC (`2026-11-16T08:00:00Z`); ID là opaque string (ví dụ `app_001`), không dựa vào định dạng ID để viết logic.
+- Tiền dùng USD. API G1 biểu diễn tiền bằng chuỗi thập phân, ví dụ `"0.0042"`. Backend tính bằng `Decimal` và lưu bằng `NUMERIC`. Giá/chi phí chưa xác định dùng `null`; `"0"` là số tiền đã xác định bằng 0.
+- Request/response API quản trị phải có schema rõ ràng; không lẫn Gateway API key với provider secret.
+- Danh sách của Management API có phân trang `limit`, `cursor` và response `items`, `next_cursor` (`null` nếu hết).
+- Mutation và yêu cầu gọi model có thể tạo tác dụng hoặc chi phí. Client chỉ retry tự động khi endpoint đã công bố và thực thi hợp đồng idempotency. Retry của provider do AI Core điều phối theo policy.
+- Các giá trị, model ID và ngưỡng trong ví dụ chỉ minh họa, không phải kết quả benchmark hay cấu hình đã chốt.
+
+## 2. Xác thực và phân quyền
+
+| Kênh | Credentials | Quyền |
+|---|---|---|
+| Dashboard → Management API | `Authorization: Bearer <user_access_token>` | RBAC `ai_engineer` / `platform_admin` và quyền trên app |
+| Enterprise App → Gateway | Gateway API key (`Authorization: Bearer <gateway_api_key>`) | Chỉ theo application chứa key |
+| Gateway → LLM Provider | Provider API key/secret ở server | Không trả cho frontend/client |
+
+- AI Engineer chỉ truy cập application và request/trace mà họ được cấp quyền; mọi query được lọc ở backend.
+- Platform Admin xem dữ liệu hệ thống, cấu hình provider/model/policy, chạy evaluation.
+- API key chỉ hiển thị **một lần** lúc tạo; database lưu hash, prefix và metadata; khi thu hồi phải bị từ chối ngay.
+- Secrets không ghi trong log, response hoặc source control.
+- Contract tích hợp chốt loại credential và cách truyền access token. Cơ chế login nội bộ hay OAuth, thời hạn token và refresh token được chốt trong plan F02 trước khi triển khai Login.
+- Credential của Dashboard và Gateway key có phạm vi riêng. Backend xác thực tại từng biên và dựng `CallerContext` từ dữ liệu đã xác thực. `app_id` trong URL là tài nguyên cần kiểm tra quyền. Request bị từ chối không gọi classifier/provider.
+
+### 2.1. Error contract dùng chung
+
+```json
+{
+  "error": {
+    "code": "UNAUTHORIZED",
+    "message": "Authentication required or invalid credentials",
+    "details": null
+  },
+  "request_id": "req_001"
+}
+```
+
+| HTTP | `error.code` | Trường hợp |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Request không hợp lệ theo business rule |
+| 400 | `STREAM_NOT_SUPPORTED` | Gateway G1 nhận `stream: true` |
+| 401 | `UNAUTHORIZED` | Thiếu, sai, hết hạn hoặc bị thu hồi credential |
+| 403 | `FORBIDDEN` | Role không được phép thực hiện thao tác, hoặc Gateway key thuộc app đã tắt hay không được dùng model yêu cầu |
+| 404 | `NOT_FOUND` | Không tìm thấy tài nguyên trong phạm vi được phép |
+| 409 | `CONFLICT` | Trùng tên hoặc vi phạm trạng thái |
+| 422 | `SCHEMA_VALIDATION_ERROR` | Sai định dạng field |
+| 429 | `RATE_LIMIT_EXCEEDED` | Vượt rate limit |
+| 500 | `INTERNAL_ERROR` | Lỗi hệ thống ngoài dự kiến |
+| 502 | `PROVIDER_ERROR` | Không thể hoàn tất do lỗi provider hoặc không thể trả kết quả đã lọc an toàn |
+| 503 | `NO_ROUTE` | Không còn ứng viên hợp lệ và deadline request vẫn còn |
+| 504 | `GATEWAY_TIMEOUT` | Vượt deadline toàn request |
+
+Management API, gồm Playground, trả body lỗi như trên. Gateway API trả `{"error":{"message":"...","type":"...","code":"..."}}`. Trong Gateway, `type` là `invalid_request_error` cho 4xx (trừ 429), `rate_limit_error` cho 429 và `server_error` cho 5xx. Cả hai API dùng `x-request-id` trên phản hồi Gateway/Playground, kể cả lỗi trước bước routing. Một mã tương quan trên phản hồi lỗi không bảo đảm có trace.
+
+Tài nguyên thuộc app không tồn tại hoặc nằm ngoài phạm vi người gọi đều trả `404 NOT_FOUND`. Lỗi công khai chỉ chứa thông tin an toàn để hiển thị. Deadline toàn request thắng timeout của từng attempt khi hai mốc trùng nhau.
+
+## 3. API Contracts
+
+### 3.1. F02 — Auth, Application & API Key
+
+| Method | Endpoint | Vai trò | Kết quả |
+|---|---|---|---|
+| POST | `/api/v1/auth/login` | Public | Luồng lấy access token, schema cụ thể theo plan F02 |
+| GET | `/api/v1/auth/me` | Cả hai | User và role |
+| GET | `/api/v1/applications` | Engineer/Admin | Danh sách app theo quyền |
+| POST | `/api/v1/applications` | Engineer/Admin | Tạo app, trả `201` |
+| GET | `/api/v1/applications/{id}` | Có quyền đọc app hoặc Admin | Chi tiết app |
+| PATCH | `/api/v1/applications/{id}` | Có quyền quản lý app hoặc Admin | Cập nhật app |
+| GET | `/api/v1/applications/{id}/keys` | Có quyền quản lý app hoặc Admin | Danh sách metadata keys |
+| POST | `/api/v1/applications/{id}/keys` | Có quyền quản lý app hoặc Admin | Tạo key, hiện plaintext **một lần** |
+| DELETE | `/api/v1/keys/{id}` | Có quyền quản lý app hoặc Admin | Thu hồi key, trả `204` |
+| POST | `/api/v1/applications/{app_id}/playground` | Engineer có quyền trên app hoặc Admin | Thử Auto Routing bằng danh tính app, trả `200` với kết quả F01 |
+
+Người tạo app có quyền quản lý app. Quyền đọc, quyền quản lý và quyền sử dụng Playground được kiểm tra theo quyền đã cấp. Với endpoint thu hồi key, backend tra app của key trước khi kiểm tra quyền. App tồn tại trong phạm vi nhưng đã tắt trả `409 CONFLICT` ở Playground.
+
+**POST `/api/v1/applications`**
+
+Request:
+```json
+{"name":"IT Helpdesk","description":"Internal IT support application"}
+```
+Response `201`:
+```json
+{
+  "id":"app_001",
+  "name":"IT Helpdesk",
+  "description":"Internal IT support application",
+  "status":"active",
+  "created_at":"2026-11-16T08:00:00Z"
+}
+```
+
+**POST `/api/v1/applications/{id}/keys`**
+
+Request:
+```json
+{"name":"Development Key"}
+```
+Response `201` (**chỉ endpoint tạo key có field `key`**):
+```json
+{
+  "id":"key_001",
+  "name":"Development Key",
+  "key":"gw_example_secret",
+  "prefix":"gw_exam",
+  "created_at":"2026-11-16T08:00:00Z"
+}
+```
+
+GET danh sách key chỉ trả `{id, name, prefix, created_at, revoked_at}`; tuyệt đối không trả lại `key`.
+
+**POST `/api/v1/applications/{app_id}/playground` — F02-06**
+
+```json
+{
+  "messages": [{"role": "user", "content": "Phân tích một yêu cầu hỗ trợ nội bộ"}]
+}
+```
+
+- Body chỉ nhận `messages` và `temperature` tùy chọn, dùng cùng quy tắc validate với Gateway. Chế độ `auto` và non-streaming do backend đặt.
+- FE gửi access token của người dùng. Backend kiểm tra quyền trên `app_id`, dựng `CallerContext` và gọi trực tiếp cùng dịch vụ `route_prompt` mà Gateway dùng. FE không cần gửi hay lưu Gateway key cho luồng này.
+- `200` dùng đúng schema completion của mục 3.2. FE đọc `gateway_metadata.request_id` và mở `GET /api/v1/requests/{request_id}` bằng access token. Lỗi theo Management API ở mục 2.1. FE giữ prompt khi request lỗi để người dùng có thể thử lại.
+
+### 3.2. F01 — Gateway / Intelligent Auto Routing
+
+| Method | Endpoint | Xác thực | Chức năng |
+|---|---|---|---|
+| POST | `/v1/chat/completions` | Gateway API key | Request với `model="auto"` hoặc model được phép |
+| GET | `/v1/models` | Gateway API key | Danh sách model ID được phép, gồm `auto` |
+
+**Request (non-stream):**
+```http
+POST /v1/chat/completions
+Authorization: Bearer <GATEWAY_API_KEY>
+Content-Type: application/json
+```
+```json
+{
+  "model":"auto",
+  "messages":[
+    {"role":"user","content":"Phân tích nguyên nhân lỗi 502 trong hệ microservices"}
+  ],
+  "stream":false,
+  "temperature":0.2
+}
+```
+
+**Response `200` (tương thích cấu trúc Chat Completions, mở rộng `gateway_metadata`):**
+```json
+{
+  "id":"chatcmpl_001",
+  "object":"chat.completion",
+  "created":1794816000,
+  "model":"model_balanced",
+  "choices":[
+    {
+      "index":0,
+      "message":{"role":"assistant","content":"Lỗi 502 có thể đến từ upstream..."},
+      "finish_reason":"stop"
+    }
+  ],
+  "usage":{"prompt_tokens":120,"completion_tokens":350,"total_tokens":470},
+  "gateway_metadata":{
+    "request_id":"req_001",
+    "task_type":"incident_analysis",
+    "difficulty":"hard",
+    "classification_confidence":0.92,
+    "selected_model":"model_strong",
+    "actual_model":"model_balanced",
+    "policy_version":"policy_v1",
+    "routing_reason":"Hard reasoning task; quality-first policy",
+    "fallback_used":true,
+    "latency_ms":11620,
+    "estimated_cost_usd":"0.0051"
+  }
+}
+```
+
+**Quy định:**
+
+- Request yêu cầu `model` và `messages`. Bản đầu nhận `role` là `system`, `user` hoặc `assistant` và `content` là chuỗi. `temperature` tùy chọn trong `[0, 2]`. Khi bỏ `stream`, backend mặc định `false`. `stream: true` trả `400 STREAM_NOT_SUPPORTED`. Thiếu trường bắt buộc, trường ngoài tập hỗ trợ, enum hoặc kiểu sai trả `422 SCHEMA_VALIDATION_ERROR`. Body đúng schema nhưng không có message `user` chứa văn bản khác khoảng trắng trả `400 VALIDATION_ERROR`.
+- Ví dụ là một ca fallback thành công. `selected_model` là lựa chọn ban đầu. `actual_model` là model tạo kết quả cuối và bằng `model` ở cấp completion. `fallback_used` cho biết đã gọi model khác sau khi gọi model được chọn ban đầu. Retry trên cùng model không tính là fallback.
+- Mọi trường trong `gateway_metadata` của ví dụ đều có mặt. Trường phân loại có thể là `null` nếu không phân loại, chẳng hạn model được chỉ định trực tiếp. `usage` ở cấp completion là token của attempt trả kết quả và có thể là `null` nếu provider không báo. `estimated_cost_usd` là ước tính trên mọi attempt tính được theo usage và bảng giá, trả `null` khi chưa đủ dữ liệu để tính tổng. Ngân sách dispatch của router là số đo riêng. `latency_ms` là độ trễ toàn request.
+- `gateway_metadata` là phần mở rộng của AIP-01. Gateway công bố `x-request-id`, `x-routed-model` và `x-fallback-used` trên response thành công. `request_id` là cùng một mã trong body, header, history và trace. Trace dùng Management API và nằm trong phạm vi quyền app của người gọi.
+- Với model chỉ định trực tiếp, backend vẫn kiểm tra quyền app, model allowlist và policy. Chế độ này không tự chuyển sang model khác. `auto` mới đi theo tuyến fallback của policy.
+- `GET /v1/models` trả `{ "object": "list", "data": [{ "id": "auto", "object": "model", "created": 1794816000, "owned_by": "gateway" }] }`. Danh sách là dữ liệu đã lọc cho app của Gateway key. `created` dùng Unix giây.
+
+### 3.3. F03 — Provider, Model & Routing Policy
+
+| Method | Endpoint | Role | Nội dung |
+|---|---|---|---|
+| GET/POST | `/api/v1/admin/providers` | Admin | Danh sách / tạo provider |
+| PATCH | `/api/v1/admin/providers/{id}` | Admin | Cập nhật trạng thái/cấu hình |
+| GET/POST | `/api/v1/admin/models` | Admin | Danh sách / tạo model |
+| PATCH | `/api/v1/admin/models/{id}` | Admin | Cập nhật model |
+| GET/POST | `/api/v1/admin/routing-policies` | Admin | Danh sách / tạo policy draft |
+| PATCH | `/api/v1/admin/routing-policies/{id}` | Admin | Sửa draft, sinh `version` mới |
+| POST | `/api/v1/admin/routing-policies/{id}/validate` | Admin | Kiểm tra logic/model refs của phiên bản được chỉ định |
+| POST | `/api/v1/admin/routing-policies/{id}/activate` | Admin | Kích hoạt hoặc khôi phục đúng phiên bản đã đạt regression và được xác nhận |
+
+**Policy create request:**
+```json
+{
+  "name":"Default Routing Policy",
+  "rules":[
+    {"difficulty":"easy","primary_model":"model_fast","fallback_models":["model_balanced"]},
+    {"difficulty":"medium","primary_model":"model_balanced","fallback_models":["model_strong"]},
+    {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
+  ],
+  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"}
+}
+```
+
+**Policy response:**
+```json
+{
+  "id":"policy_001",
+  "version":"policy_v1",
+  "name":"Default Routing Policy",
+  "status":"draft",
+  "rules":[
+    {"difficulty":"easy","primary_model":"model_fast","fallback_models":["model_balanced"]},
+    {"difficulty":"medium","primary_model":"model_balanced","fallback_models":["model_strong"]},
+    {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
+  ],
+  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"}
+}
+```
+
+**Policy activation và rollback:** `POST /api/v1/admin/routing-policies/{id}/activate` nhận `{ "version": "policy_v1", "evaluation_run_id": "eval_001", "confirm": true }`. `version` định danh snapshot bất biến, gồm policy và cấu hình ảnh hưởng kết quả. BE chỉ đổi policy active khi Admin đã xác nhận và F05 có bằng chứng `pass` còn hiệu lực cho đúng snapshot, dataset held-out và bộ tiêu chí. Dùng `409 CONFLICT` nếu bằng chứng thiếu, cũ, khác phiên bản hoặc chưa đạt. Khôi phục dùng cùng luồng với version đã lưu. Ghi người xác nhận, version cũ/mới và thời điểm trong audit. Request đang xử lý giữ snapshot đã chụp.
+
+### 3.4. F04 — Monitoring & Trace
+
+| Method | Endpoint | Role | Nội dung |
+|---|---|---|---|
+| GET | `/api/v1/metrics/summary` | Engineer/Admin | Tổng quan theo phạm vi quyền |
+| GET | `/api/v1/metrics/by-model` | Engineer/Admin | Theo model |
+| GET | `/api/v1/requests` | Engineer/Admin | Lịch sử request, filter + cursor |
+| GET | `/api/v1/requests/{request_id}` | Engineer/Admin | Chi tiết routing và fallback attempts theo mã từ Gateway/Playground |
+| GET/POST | `/api/v1/admin/alert-thresholds` | Admin | Xem và tạo ngưỡng chi phí hoặc độ trễ theo phạm vi và cửa sổ đo |
+| PATCH | `/api/v1/admin/alert-thresholds/{id}` | Admin | Cập nhật hoặc tắt ngưỡng |
+| GET | `/api/v1/alerts` | Engineer/Admin | Cảnh báo Dashboard lọc theo quyền app |
+
+**GET `/api/v1/metrics/summary?from=2026-11-01&to=2026-11-16&application_id=app_001`**
+
+Response:
+```json
+{
+  "total_requests":2450,
+  "successful_requests":2400,
+  "total_cost_usd":"12.5",
+  "total_tokens":1200000,
+  "average_latency_ms":1200,
+  "p95_latency_ms":2600,
+  "fallback_count":35,
+  "error_count":50
+}
+```
+
+**GET `/api/v1/requests/{request_id}`**
+
+Response:
+```json
+{
+  "id":"req_001",
+  "application_id":"app_001",
+  "created_at":"2026-11-16T08:00:00Z",
+  "status":"success",
+  "classification":{"task_type":"incident_analysis","difficulty":"hard","confidence":0.92},
+  "routing":{
+    "selected_model":"model_strong",
+    "actual_model":"model_balanced",
+    "fallback_models":["model_balanced"],
+    "policy_version":"policy_v1",
+    "reason":"Hard reasoning task; quality-first policy"
+  },
+  "attempts":[
+    {"model_id":"model_strong","attempt_number":1,"status":"timeout","latency_ms":10000,"error_code":"ATTEMPT_TIMEOUT","usage":{"prompt_tokens":120,"completion_tokens":0,"total_tokens":120},"estimated_cost_usd":"0.0009"},
+    {"model_id":"model_balanced","attempt_number":2,"status":"success","latency_ms":1500,"error_code":null,"usage":{"prompt_tokens":120,"completion_tokens":350,"total_tokens":470},"estimated_cost_usd":"0.0042"}
+  ],
+  "usage":{"prompt_tokens":120,"completion_tokens":350,"total_tokens":470},
+  "estimated_cost_usd":"0.0051",
+  "latency_ms":11620,
+  "fallback_used":true,
+  "pii_masked_count":0,
+  "error_code":null
+}
+```
+
+- `id` bằng `gateway_metadata.request_id` và `x-request-id` của lượt gọi tương ứng. `status` là `success`, `error` hoặc `cancelled`. `routing.actual_model`, `usage`, `classification` hoặc `routing` có thể là `null` nếu bước tương ứng chưa hoàn tất. Khi thất bại, `error_code` là mã công khai của kết quả cuối. Các attempt được xếp theo `attempt_number`, chỉ gồm lượt đã dispatch. `ATTEMPT_TIMEOUT` là lỗi một lượt, `GATEWAY_TIMEOUT` là lỗi deadline toàn request.
+- `usage` cấp trace là usage của attempt trả kết quả, giống Gateway. Số liệu monitoring tổng hợp token và chi phí từ các attempt có dữ liệu của đúng model. Đếm request logic một lần, kể cả khi có nhiều attempt. Dữ liệu thiếu hiển thị `N/A` ở FE. `latency_ms` cấp request bao gồm phân loại, gọi model và hoàn tất phản hồi.
+- Trace mặc định chỉ chứa metadata đã lọc. API trace không trả prompt, câu trả lời, key hoặc lỗi provider thô. Backend trả `404` khi trace ngoài quyền. Với request đã được nhận vào router và kết thúc khi caller còn kết nối, ghi trace trước khi trả kết quả cuối để Playground có thể mở ngay.
+- Cảnh báo tối thiểu cần có chỉ số, giá trị đo, ngưỡng, thời gian và phạm vi (`application_id` hoặc toàn hệ thống). Quy tắc tạo cảnh báo, cửa sổ và schema quản lý chi tiết thuộc plan [F04](../specs/005-f04-observability-monitoring/spec.md). Chỉ cảnh báo khi có dữ liệu và giá trị vượt ngưỡng.
+
+### 3.5. F05 — Evaluation
+
+| Method | Endpoint | Role | Nội dung |
+|---|---|---|---|
+| GET | `/api/v1/admin/evaluations/datasets` | Admin | Danh sách dataset |
+| POST | `/api/v1/admin/evaluations/runs` | Admin | Bắt đầu run, trả `202` |
+| GET | `/api/v1/admin/evaluations/runs/{id}` | Admin | Trạng thái + báo cáo |
+| GET | `/api/v1/applications/{app_id}/evaluation-reports/{report_id}` | Engineer có quyền trên app hoặc Admin | Xem báo cáo đã chia sẻ cho app |
+
+**Request:**
+```json
+{
+  "kind":"regression",
+  "dataset_id":"routerbench_subset",
+  "dataset_version":"v1",
+  "strategies":["fixed_model","intelligent_router"],
+  "baseline_model_id":"model_strong",
+  "policy_id":"policy_001",
+  "policy_version":"policy_v1",
+  "criteria_version":"criteria_v1"
+}
+```
+
+**Response `202`:**
+```json
+{"run_id":"eval_001","status":"pending"}
+```
+
+**Response `200` khi completed:**
+```json
+{
+  "run_id":"eval_001",
+  "kind":"regression",
+  "dataset_id":"routerbench_subset",
+  "dataset_version":"v1",
+  "policy_id":"policy_001",
+  "policy_version":"policy_v1",
+  "criteria_version":"criteria_v1",
+  "completed_at":"2026-11-16T08:00:00Z",
+  "valid_until":"2026-11-17T08:00:00Z",
+  "status":"completed",
+  "results":[
+    {"strategy":"fixed_model","quality_score":0.93,"total_cost_usd":"12.0","average_latency_ms":2200},
+    {"strategy":"intelligent_router","quality_score":0.91,"total_cost_usd":"5.0","average_latency_ms":1400}
+  ],
+  "regression":{"status":"pass","quality_delta":-0.02,"notes":"Meets agreed threshold"}
+}
+```
+
+`kind` là `benchmark` hoặc `regression`. Chỉ regression dùng phiên bản held-out và bộ tiêu chí đã chốt mới có thể cấp bằng chứng kích hoạt. `status` của run là `pending | running | completed | failed`. `regression.status` là `pass | fail | insufficient_data`; thiếu số đo bắt buộc không thể trả `pass`. `valid_until` lấy từ quy định hiệu lực của bộ tiêu chí. Hai chiến lược chạy trên cùng tập request và cùng cách chấm. Held-out không dùng để tune policy. Engineer chỉ xem bản đã chia sẻ cho đúng app và nhận `404` khi ngoài phạm vi. Schema chia sẻ và báo cáo theo nhóm/case hoàn thiện trong plan [F05](../specs/006-f05-evaluation-optimization/spec.md).
+
+## 4. AI Service Contracts (Backend ↔ AI Core)
+
+AI Core là module Python trong backend FastAPI. Gateway và Playground đều gọi `route_prompt` bất đồng bộ. Bảng dưới đây mô tả biên tích hợp G1. Mốc giả lập vẫn dùng hợp đồng Python của F01, nhận prompt và chỉ fallback khi attempt timeout.
+
+| Kiểu dữ liệu | Nội dung tại biên tích hợp |
+|---|---|
+| `CallerContext` | Do backend dựng sau xác thực. Gồm loại caller (`user` hoặc `gateway_key`), định danh caller, `application_id` đã kiểm tra và quyền áp dụng. Với user có vai trò. Với Gateway key có ID key. Credential thô chỉ dùng tại biên xác thực. |
+| `RoutingRequest` | `request_id`, `messages` đã validate về cấu trúc, `model`, `temperature` tùy chọn. `request_id` và ngân sách/deadline được cấp ở server. Không lấy quyền, policy version hay deadline từ body client. |
+| `PolicySnapshot` | Snapshot bất biến lấy từ nguồn policy theo phạm vi của app sau bước xác thực. Gồm version, model hợp lệ, tuyến theo task/độ khó, điều kiện retry/fallback, ngân sách và phương án khi độ tin cậy thấp. Router giữ cùng snapshot suốt lượt xử lý. |
+| `RoutingAttempt` | `attempt_number` bắt đầu từ 1, `model_id`, `status` (`success`, `timeout`, `error`, `cancelled`), `latency_ms`, `error_code` an toàn hoặc `null`, `usage` và `estimated_cost_usd` khi có đủ dữ liệu. Chỉ ghi lượt đã dispatch. |
+| `RoutingResult` | Hai biến thể phân biệt bằng `status`: `success` có câu trả lời đã lọc, metadata, usage hoặc `null` và attempts. `error` có `request_id`, mã lỗi nội bộ cho phép ánh xạ công khai và thông tin trace đã lọc nếu có. Khi caller hủy, ngừng điều phối, ghi trace `cancelled` nếu đã nhận vào router. |
+
+Backend sở hữu HTTP, auth, RBAC, thời điểm bắt đầu request và mapping lỗi. AI Core sở hữu phân loại, thứ tự dispatch, retry/fallback, ngân sách và lý do định tuyến. `classify`, `route` và `execute` có thể là các bước nội bộ của AI Core. F01 phát metadata đã lọc cho F04. F04 sở hữu nơi lưu trace và kiểm tra quyền đọc. F05 dùng cùng kiểu kết quả với snapshot ứng viên trong môi trường eval.
+
+Gateway kiểm tra quyền egress và che PII trên payload **trước từng lần gửi ra ngoài**, gồm classifier bên ngoài và mọi lần retry/fallback. Nếu không thể gửi an toàn, router chỉ xét nhánh nội bộ còn hợp lệ theo policy hoặc kết thúc bằng lỗi. AI Core lọc phản hồi trước khi trả kết quả. Kết quả muộn không thay thế kết quả đã chốt. Deadline toàn request và hạn mỗi attempt được tính riêng.
+
+| Mã từ biên routing | HTTP | Mã public |
+|---|---|---|
+| `access_denied` | `404` với app/trace ngoài quyền hoặc `403` khi role/model không được phép | `NOT_FOUND` hoặc `FORBIDDEN` |
+| `invalid_prompt` | `400` | `VALIDATION_ERROR` |
+| `no_route` | `503` | `NO_ROUTE` |
+| `request_deadline` | `504` | `GATEWAY_TIMEOUT` |
+| `provider_error` | `502` | `PROVIDER_ERROR` |
+
+Lỗi credential và lỗi schema được xử lý trước khi gọi router theo mục 2.1. Danh sách lỗi provider được phép retry/fallback, taxonomy phân loại, Small LLM và ngưỡng confidence thuộc plan tích hợp F01/F03. Trong mốc giả lập, lỗi ngoài timeout kết thúc request.
+
+## 5. Data Contracts (AI Core / Backend ↔ DB / Evaluation)
+
+| Entity logic | Trường bắt buộc | Sinh ra từ |
+|---|---|---|
+| `Application` | id, name, owner_id, status, created_at | F02 |
+| `GatewayApiKey` | id, application_id, key_hash, prefix, created_at, revoked_at | F02 |
+| `Provider` | id, name, base_url, secret_ref, status | F03 |
+| `Model` | id, provider_id, model_name, enabled, price_in, price_out, capabilities | F03 |
+| `RoutingPolicy` | id, version, name, status, rules/constraints, created_by | F03 |
+| `RequestTrace` | id, application_id, task_type, difficulty, confidence, selected_model, actual_model, policy_version, latency_ms, cost_usd, status | F01/F04 |
+| `RequestAttempt` | id, request_id, attempt_number, model_id, status, latency_ms, error_code | F01/F04 |
+| `EvaluationDataset` | id, name, version, kind, content_hash | F05 |
+| `EvaluationRun` | id, kind, dataset_id/version, policy_id/version, criteria_version, status, started_at, completed_at, valid_until | F05 |
+| `EvaluationResult` | id, run_id, strategy, quality_score, total_cost_usd, avg_latency_ms | F05 |
+| `AuditLog` | id, actor_id, action, entity_type, entity_id, before, after, created_at | F03 + security |
+
+**Chú ý:** `quality_score` của request vận hành **không được tự đặt** khi chưa có phương pháp chấm. Online request có thể không có quality score; evaluation run có score khi evaluator hoàn tất.
+
+## 6. Từ Contracts thiết kế được Database không?
+
+Schema vật lý đề xuất cho đợt Gateway–Playground–Trace và phạm vi các migration tiếp theo nằm trong [Thiết kế database](Database_Design.md).
+
+**Có.** Contract giúp xác định entity, quan hệ, kiểu dữ liệu, quyền truy cập và luồng ghi/đọc. Tuy nhiên **không thể suy ra toàn bộ thiết kế database chỉ từ JSON response**: nhiều field là dữ liệu tính toán (aggregate), nhiều entity cần thêm unique constraint, index, retention, version, migration và giao dịch để đảm bảo tính toàn vẹn.
+
+### 6.1. ERD sơ bộ từ contract
+
+```mermaid
+erDiagram
+    USERS ||--o{ APPLICATIONS : owns
+    APPLICATIONS ||--o{ API_KEYS : has
+    PROVIDERS ||--o{ MODELS : provides
+    USERS ||--o{ ROUTING_POLICIES : creates
+    APPLICATIONS ||--o{ REQUESTS : sends
+    ROUTING_POLICIES ||--o{ REQUESTS : governs
+    REQUESTS ||--o{ REQUEST_ATTEMPTS : retries
+    MODELS ||--o{ REQUEST_ATTEMPTS : executes
+    EVALUATION_DATASETS ||--o{ EVALUATION_RUNS : used_by
+    ROUTING_POLICIES ||--o{ EVALUATION_RUNS : tested_by
+    EVALUATION_RUNS ||--o{ EVALUATION_RESULTS : contains
+    USERS ||--o{ AUDIT_LOGS : performs
+```
+
+### 6.2. Các bảng PostgreSQL gợi ý
+
+| Bảng | PK / FK quan trọng | Kiểu dữ liệu nổi bật | Index / Constraint cần quan tâm |
+|---|---|---|---|
+| `users` | PK `id` | email, password_hash hoặc oauth_subject, role | `UNIQUE(email)` |
+| `applications` | PK `id`, FK `owner_id → users` | name, description, status | INDEX(owner_id), có thể UNIQUE(owner_id, name) |
+| `api_keys` | PK `id`, FK `application_id → applications` | key_hash, prefix, revoked_at | `UNIQUE(key_hash)`, INDEX(application_id) |
+| `providers` | PK `id` | name, base_url, secret_ref, status | UNIQUE(name) |
+| `models` | PK `id`, FK `provider_id → providers` | capabilities JSONB, enabled, price_in/out NUMERIC | UNIQUE(provider_id, model_name) |
+| `routing_policies` | PK `id`, FK `created_by → users` | version, rules JSONB, constraints JSONB, status | UNIQUE(version), INDEX(status); chỉ một active policy nếu thiết kế toàn cục |
+| `requests` | PK `id`, FK `application_id → applications`, FK `policy_id → routing_policies` | task_type, difficulty, confidence NUMERIC, cost_usd NUMERIC, latency_ms INTEGER, metadata JSONB | INDEX(application_id, created_at DESC), INDEX(status, created_at) |
+| `request_attempts` | PK `id`, FK `request_id → requests`, FK `model_id → models` | attempt_number, latency_ms, error_code | UNIQUE(request_id, attempt_number) |
+| `evaluation_datasets` | PK `id` | name, version, kind, content_hash | UNIQUE(name, version) |
+| `evaluation_runs` | PK `id`, FK `dataset_id`, FK `policy_id` | status, settings JSONB, started_at | INDEX(status, started_at) |
+| `evaluation_results` | PK `id`, FK `run_id` | strategy, quality_score NUMERIC, cost_usd NUMERIC, latency_ms | UNIQUE(run_id, strategy) nếu chỉ lưu summary |
+| `audit_logs` | PK `id`, FK `actor_id → users` | before JSONB, after JSONB, created_at | INDEX(created_at DESC), INDEX(actor_id) |
+
+**Gợi ý thiết kế:**
+
+1. Dùng PostgreSQL `UUID` cho PK nếu muốn ID nhất quán; public ID có thể tách khỏi PK để API dùng định danh opaque.
+2. Giá và chi phí dùng `NUMERIC(18,8)` hoặc độ chính xác tương đương; không dùng `FLOAT` để tính tiền.
+3. `requests` lưu một bản ghi/request, `request_attempts` lưu **nhiều lần gọi** khi retry/fallback. Cần phân biệt model router chọn và model thực thi thành công.
+4. `routing_policies.rules` có thể là JSONB cho tiện phát triển; cần validation bằng Pydantic và lưu policy snapshot/version để trace tái lập.
+5. `metrics/summary` là dữ liệu **tính từ requests + attempts**, không cần một bảng riêng ngay từ đầu. Chỉ thêm bảng aggregate/materialized view khi tải tăng.
+6. `evaluation_runs` nên lưu cấu hình so sánh và version dataset/model; nếu cần xem từng prompt, bổ sung bảng `evaluation_cases` và `evaluation_case_results`.
+7. Định nghĩa bảo mật dữ liệu trace: ưu tiên metadata, không lưu prompt/response thô nếu không cần; cấu hình retention và backup.
+8. Nếu một application có **nhiều AI Engineer**, thêm bảng `application_members(user_id, application_id, role)` thay vì chỉ dựa vào `owner_id`.
+9. Cần quyết định chính sách active policy (`global` hoặc `per-app`) trước khi khóa schema, vì nó ảnh hưởng `routing_policies` và quan hệ với `applications`.
+
+### 6.3. Thứ tự thiết kế DB khuyến nghị
+
+1. Chốt API + AI service schema và trạng thái nghiệp vụ (key revoked, policy draft/active, request error/fallback, eval pending/running/completed).
+2. Vẽ ERD và xác định quan hệ 1–N, N–N.
+3. Chọn PK/FK, `NOT NULL`, `UNIQUE`, `CHECK`, indexes và kiểu dữ liệu.
+4. Viết SQLAlchemy models + Alembic migrations.
+5. Dựng seed data cho 2 role, 3 model, 1 policy.
+6. Viết integration tests chứng minh API contract đọc/ghi được DB và RBAC đúng.
+
+## 7. Repo contracts và luồng làm song song
+
+Đường dẫn bên dưới bám repo P-135. `contracts/` và file TypeScript sinh tự động là vị trí đề xuất cho bước triển khai.
+
+```text
+docs/Contracts.md            # Contract nghiệp vụ để team review
+contracts/
+  openapi.json                # Bản OpenAPI G1 dùng cho FE và BE
+  fixtures/                   # Ví dụ dùng chung cho mock và kiểm thử
+src/api/                     # Route, auth và mapping HTTP
+src/models/                  # Kiểu request/response và kiểu routing
+src/services/                # Dịch vụ routing và biên gọi provider
+client/src/lib/               # API client và type sinh từ OpenAPI
+```
+
+- BE sở hữu bản OpenAPI theo version. Chốt schema G1 để FE dùng mock trước khi endpoint chạy. FE sinh type từ `contracts/openapi.json` cùng phiên bản, không lấy OpenAPI của prototype để thiết kế G1. Khi BE triển khai, xuất schema từ FastAPI/Pydantic và kiểm tra nó khớp bản đã chốt trong CI.
+- FE và BE dùng cùng fixture cho success, lỗi và dữ liệu `null`. AI dùng dữ liệu tương ứng cho provider giả lập, so khớp thứ tự attempt và kỳ vọng routing. Fixture chỉ dùng dữ liệu tổng hợp, không dùng làm kết quả benchmark thật.
+
+**Phân chia công việc:**
+
+| Thành viên | Trách nhiệm chính |
+|---|---|
+| BE | OpenAPI, auth/RBAC, HTTP endpoints, ánh xạ lỗi, lưu/đọc trace, DB schema và migrations khi cần |
+| FE | Next.js, API client sinh type từ OpenAPI, mock từ fixture và liên kết Playground–Trace |
+| AI Core | Kiểu dữ liệu routing, `route_prompt`, phân loại, policy snapshot, giới hạn và điều phối adapter/fallback |
+| Data Science | Evaluation dataset schema, evaluation runner, benchmark, metric definitions và regression criteria |
+
+**Bốn fixture nghiệm thu luồng đầu:**
+
+| Fixture | Kỳ vọng chung |
+|---|---|
+| Thành công | `200` và một attempt. `selected_model` bằng `actual_model`. `fallback_used: false`. Gateway/Playground và trace của cùng request dùng chung mã và metadata. |
+| Fallback thành công | Dùng ví dụ F01/F04 ở trên. Cùng `req_001`, `selected_model: model_strong`, `actual_model: model_balanced`, `fallback_used: true`; attempts lần lượt `timeout`, `success`. |
+| Ngoài phạm vi app | Token hợp lệ của Engineer A gọi Playground hoặc đọc trace app B thì nhận `404 NOT_FOUND`. Không lộ dữ liệu B. Số lượt classifier/provider bằng 0 khi gửi Playground. |
+| Hết deadline toàn request | `504 GATEWAY_TIMEOUT`. Management dùng body mục 2.1, Gateway dùng envelope tương thích Chat Completions, cả hai có `x-request-id`. Không trả completion sau deadline. |
+
+Ví dụ Gateway và Playground có hai credential khác nhau. Khi kiểm thử chúng bằng hai lần gọi độc lập, mỗi lượt có mã riêng. So mã của từng response với trace tương ứng.
+
+**Definition of Done cho contract:**
+
+- Endpoint có request/response schema, ví dụ, status code, auth policy.
+- Frontend được generate type từ OpenAPI, không tự đoán field.
+- Backend validate schema và chạy test quyền truy cập.
+- AI Core có unit tests bảo đảm output đúng Pydantic contract.
+- Nếu thay đổi thêm dữ liệu lưu trữ, review migration, khóa ngoại và indexes tương ứng trong phần triển khai.
+- Thay đổi breaking contract phải review chung giữa các thành viên liên quan.
