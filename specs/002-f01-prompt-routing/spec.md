@@ -1,0 +1,132 @@
+# Feature Specification: F01 — Intelligent Auto Routing
+
+**Feature Branch**: develop (nhánh hiện tại)
+
+**Created**: 2026-11-15
+
+**Status**: Draft
+
+F01 gồm hai mốc. Các kịch bản, yêu cầu và tiêu chí ở phần đầu nghiệm thu router với provider giả lập. Phần [nghiệm thu tích hợp G1](#nghiệm-thu-tích-hợp-g1) bên dưới bổ sung hành vi qua Gateway API và provider. [Hợp đồng với F02–F05](../001-aip-01-gateway/feature-map.md)
+
+Lần giao này phân loại prompt theo `easy`, `medium`, `hard`, chọn model theo policy và fallback khi timeout. Nghiệm thu qua điểm gọi Python với provider giả lập. [PRD G1](../../docs/g1/PRD.md) · [AIP-01](../001-aip-01-gateway/spec.md)
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Gửi prompt và nhận kết quả từ model phù hợp (Priority: P1)
+
+Kỹ sư AI gửi prompt từ ứng dụng được cấp quyền. Gateway tự chọn model phù hợp với độ khó và policy của ứng dụng để đáp ứng yêu cầu về chất lượng, chi phí và thời gian chờ.
+
+**Why this priority**: Đây là hành vi chính của lát cắt F01 và là cơ sở để chọn phương án dự phòng.
+
+**Independent Test**: Cho mọi model giả lập trả lời thành công. Gửi hai prompt đã gắn nhãn và đối chiếu nhãn, model được gọi, phiên bản policy và kết quả trả về.
+
+**Acceptance Scenarios**:
+
+1. **T01 — Easy.** Với prompt “Chuyển 2 giờ thành phút” và policy P1, gateway gắn nhãn `easy`, chỉ gọi A1 và trả kết quả của A1.
+2. **T02 — Hard.** Với prompt “So sánh hai phương án triển khai theo chi phí, độ trễ và rủi ro; đề xuất một phương án kèm lập luận”, gateway gắn nhãn `hard`, chỉ gọi A2 theo P1 và trả kết quả của A2.
+3. **T03 — Theo policy.** Với cùng prompt T01 nhưng áp dụng policy thử P2, gateway giữ nhãn `easy`, chỉ gọi B1 và ghi P2 trong trace. Lặp lại với P1 cho cùng kết quả định tuyến như T01.
+4. **T04 — Không chắc chắn.** Với prompt “Hãy đánh giá phương án này” khi chưa có thông tin về phương án, gateway dùng tuyến an toàn do policy chỉ định. Fixture P1 đặt tuyến an toàn là `hard` và gọi A2. P3 đặt tuyến an toàn là `medium` và ưu tiên B1, còn tuyến `hard` vẫn ưu tiên A2. Kiểm tra cả nhãn trong trace lẫn model thực nhận ở hai policy.
+5. **T12 — Medium.** Với prompt “Trích tên từ danh sách Lan, Minh, An rồi sắp xếp tên theo bảng chữ cái”, gateway gắn nhãn `medium`, dùng mục policy của `medium` và trả kết quả A2 theo P1. Trace vẫn ghi `medium` dù P1 dùng chung danh sách model với `hard`.
+
+---
+
+### User Story 2 - Nhận được kết quả khi model ưu tiên timeout (Priority: P1)
+
+Khi model ưu tiên hết thời gian chờ, ứng dụng có thể nhận kết quả từ model dự phòng trong giới hạn của request. Nếu không còn phương án phù hợp, ứng dụng nhận lỗi cuối rõ ràng.
+
+**Why this priority**: Ứng dụng không phải tự gửi lại prompt chỉ vì lần gọi model ưu tiên timeout.
+
+**Independent Test**: Dùng prompt T01. Điều khiển model giả lập trả kết quả hoặc hết thời gian chờ; kiểm tra thứ tự gọi, số lượt gọi, thời gian theo kịch bản giả lập và trạng thái cuối.
+
+**Acceptance Scenarios**:
+
+1. **T05 — Fallback thành công.** A1 timeout ở mốc 100 ms. B1 trả lời 40 ms sau khi được gọi. Gateway gọi đúng thứ tự A1 → B1, chỉ một lần mỗi model; trả một kết quả của B1. Trace ghi A1 timeout, B1 thành công và kết quả cuối thành công. Phản hồi đến muộn từ A1, nếu có, không thay thế kết quả của B1 và không tạo phản hồi thứ hai.
+2. **T06 — Bỏ qua model không hợp lệ.** Lần lượt đặt B1 vào một trong các tình trạng: policy cấm, không đạt yêu cầu an toàn, vượt ngân sách chi phí còn lại, hoặc cần nhiều thời gian hơn ngân sách còn lại. Sau khi A1 timeout, gateway bỏ qua B1 và gọi A2 nếu A2 vẫn hợp lệ. Danh sách gọi là A1 → A2. Ca chi phí kiểm tra thêm rằng chi phí đã phát sinh từ A1 được tính vào ngân sách còn lại.
+3. **T07 — Hết phương án.** Kiểm tra riêng ba trường hợp: không có model ưu tiên hợp lệ; A1 timeout và không còn model dự phòng hợp lệ; A1, B1 và A2 đều timeout. Số lượt gọi tương ứng là 0, 1 và 3. Mỗi request kết thúc với một lỗi rõ ràng, trong ngân sách thời gian và không gọi lại model đã thử.
+4. **T08 — Lỗi khác timeout.** A1 trả lỗi tức thời không phải timeout. Gateway kết thúc bằng lỗi rõ ràng, không kích hoạt fallback trong lát cắt này.
+
+---
+
+### User Story 3 - Giữ phạm vi truy cập và bảo vệ PII khi đổi model (Priority: P1)
+
+Kỹ sư AI chỉ được định tuyến request của ứng dụng đã được cấp quyền. Việc dùng model dự phòng vẫn tuân theo quyền gửi dữ liệu ra ngoài và quy tắc che thông tin định danh cá nhân (PII).
+
+**Why this priority**: Một lần timeout không được làm suy yếu các giới hạn bảo vệ dữ liệu của AIP-01.
+
+**Independent Test**: Dùng PII tổng hợp đã gắn nhãn, kiểm tra nội dung mà từng model giả lập bên ngoài nhận và thử truy cập bằng một danh tính ngoài phạm vi ứng dụng.
+
+**Acceptance Scenarios**:
+
+1. **T09 — PII ở cả hai lượt.** Với prompt có địa chỉ tổng hợp “mai@example.test”, cho A1 timeout và B1 thành công. Nội dung A1 và B1 thực nhận đều có phần địa chỉ được che; cả hai lượt đều không chứa địa chỉ gốc.
+2. **T10 — Không thể che an toàn.** Với kết quả kiểm tra cho biết không thể che PII an toàn, không model bên ngoài nào nhận payload. Gateway chỉ gọi A2 nếu policy cho phép xử lý nội bộ và A2 còn hợp lệ; nếu không, gateway trả lỗi và không gọi model nào.
+3. **T11 — Ngoài quyền ứng dụng.** Kỹ sư AI gửi prompt cho ứng dụng ngoài phạm vi được cấp: request bị từ chối trước mọi lần gọi model. Kỹ sư đó cũng không xem được trace của ứng dụng này. Trong ca thành công, trace và phản hồi không chứa key ứng dụng, key nhà cung cấp hoặc PII thô từ mẫu thử; người có quyền vẫn đối chiếu được quyết định và kết quả.
+
+### Edge Cases
+
+- Prompt rỗng hoặc chỉ chứa khoảng trắng bị từ chối trước khi phân loại hoặc gọi model.
+- Thời gian dùng cho các lượt gọi cùng tính vào ngân sách của một request. Gateway chỉ bắt đầu lượt mới khi còn đủ ngân sách theo policy; nếu hết thời hạn khi đang chờ, request kết thúc và phản hồi muộn bị bỏ qua. Kiểm tra bằng kịch bản thời gian điều khiển được, gồm một ca có ngân sách đúng bằng mức cần thiết và một ca thiếu 1 ms.
+- Danh sách dự phòng rỗng hoặc lặp một model đã thử: danh sách rỗng dẫn tới lỗi cuối sau timeout; mục trùng bị bỏ qua, và gateway chỉ tiếp tục nếu còn model khác hợp lệ.
+- Người dùng không thấy nội dung lỗi nội bộ hoặc bí mật của nhà cung cấp trong phản hồi cuối.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001 (F01; kế thừa phạm vi ứng dụng của F02)**: Trước khi định tuyến, gateway phải xác nhận request thuộc ứng dụng được cấp quyền. Request ngoài phạm vi bị từ chối mà không có lượt gọi model. Trace chỉ dành cho người có quyền theo phạm vi ứng dụng hoặc toàn hệ thống.
+- **FR-002 (F01; AIP-01 FR-003)** — Gateway gắn đúng một nhãn cho mỗi prompt hợp lệ. `easy` dành cho thao tác trực tiếp có đầu vào rõ. `medium` dành cho vài bước xác định với phạm vi và kết quả rõ. `hard` dành cho suy luận tổng hợp, so sánh theo nhiều tiêu chí hoặc cân nhắc đánh đổi. Khi phân loại không chắc chắn, dùng nhãn an toàn được policy chỉ định. Giữ nhãn xuyên suốt request.
+- **FR-003 (F01; AIP-01 FR-003)**: Trong phiên bản policy đang áp dụng cho ứng dụng, gateway phải chọn model hợp lệ đầu tiên theo thứ tự dành cho nhãn. Policy quy định thứ tự ưu tiên dựa trên chất lượng kỳ vọng, chi phí và độ trễ, cùng các điều kiện về an toàn, chi phí và thời gian. Nếu lượt ưu tiên thành công đúng hạn, trả kết quả và không gọi model dự phòng.
+- **FR-004 (F01; AIP-01 FR-004)**: Khi hết thời gian chờ của lượt gọi, gateway phải duyệt các model dự phòng theo thứ tự trong cùng policy và cùng nhãn. Trước mỗi lượt, phải kiểm tra quyền sử dụng model, an toàn và cả hai giới hạn chi phí, thời gian còn lại của request, sau khi tính phần đã dùng. Mức chi phí và thời gian cần cho lượt phải nằm trong phần ngân sách còn lại, kể cả khi đúng bằng phần còn lại. Bỏ qua model không hợp lệ hoặc đã thử. Dừng khi có kết quả hợp lệ hoặc không thể tiếp tục.
+- **FR-005 (F01; phần timeout của AIP-01 FR-004)**: Gateway phải trả đúng một kết quả cuối cho mỗi request, kể cả khi model trả lời muộn. Nếu không còn cách định tuyến hợp lệ hoặc đã hết thời hạn request, gateway phải trả lỗi dễ hiểu mà không lộ chi tiết nhạy cảm. Lỗi khác timeout kết thúc lượt xử lý trong lát cắt này.
+- **FR-006 (F01; AIP-01 FR-005)**: Trước mỗi lần gửi ra nhà cung cấp ngoài, kể cả fallback, gateway phải đảm bảo payload được phép gửi và PII đã được che. Nếu không thể che an toàn hoặc policy không cho gửi ra ngoài, chỉ xét model nội bộ được policy cho phép; nếu không còn model hợp lệ, trả lỗi.
+- **FR-007 (F01; phần trace phục vụ nghiệm thu)**: Gateway phải ghi trace gắn với request, ứng dụng và phiên bản policy, gồm nhãn độ khó đối với request đã định tuyến, thứ tự và kết quả từng lượt gọi, lý do fallback nếu có, và trạng thái cuối. Trace và phản hồi không được chứa key ứng dụng, key nhà cung cấp hoặc PII chưa che.
+
+### Key Entities *(include if feature involves data)*
+
+- **Request định tuyến**: Prompt của ứng dụng được cấp quyền, nhãn độ khó và ngân sách thời gian, chi phí của request.
+- **Policy đang áp dụng**: Phiên bản policy có danh sách ưu tiên và dự phòng theo nhãn, điều kiện chất lượng kỳ vọng, chi phí, độ trễ, an toàn và quyền gửi dữ liệu.
+- **Model**: Lựa chọn gọi được theo policy, thuộc nhà cung cấp nội bộ hoặc bên ngoài.
+- **Lượt gọi và trace**: Bằng chứng về model đã thử, kết quả, lý do chuyển tuyến và kết quả cuối của request.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001** — 100% ca phân loại, chọn model theo nhãn và đổi policy (T01–T04, T12) trả đúng nhãn và model mong đợi. Toàn bộ bộ thử gọi được ít nhất ba model trên ít nhất hai nhà cung cấp giả lập.
+- **SC-002**: 100% ca kiểm tra timeout (T05–T07 và các ca biên thời gian) có đúng thứ tự và số lượt gọi, đúng một kết quả cuối và hoàn tất trong ngân sách thời gian của ca. Ca T05 trả kết quả fallback thành công trong tối đa 350 ms theo thời gian giả lập. T08 xác nhận có đúng một lượt gọi khi lỗi khác timeout.
+- **SC-003**: 0 lượt gửi PII gốc ra ngoài trong T09–T10; 0 lượt gọi model và 0 trace được tiết lộ đối với truy cập ngoài quyền trong T11. Trong các ca được phép xem trace, đối chiếu được 100% lượt gọi và trạng thái cuối, không thấy key hoặc PII gốc.
+
+## Assumptions
+
+- Danh mục thử gồm A1 ở provider ngoài A, A2 ở provider nội bộ A-nội bộ và B1 ở provider ngoài B. P1 xếp `easy` theo A1 → B1 → A2, còn `medium` và `hard` có hai mục riêng cùng xếp A2 → B1 → A1. P1 dùng `hard` khi phân loại không chắc chắn. P2 đổi riêng tuyến `easy` thành B1 → A1 → A2. P3 dùng `medium` làm tuyến an toàn và xếp tuyến này theo B1 → A2 → A1. Model đứng đầu tuyến được ưu tiên nếu hợp lệ. A2 được phép xử lý nội bộ trong fixture mặc định.
+- Mốc thử: 100 ms tối đa mỗi lượt, 350 ms cho toàn request, và 100 đơn vị chi phí tổng. Mỗi lượt mặc định dự kiến tốn 30 đơn vị và ghi nhận 30 đơn vị đã dùng, kể cả khi timeout. Riêng ca chi phí T06 đặt dự kiến của B1 là 80 đơn vị, cao hơn 70 đơn vị còn lại sau A1. Ca thời gian T06 đặt hạn toàn request là 150 ms, thời gian cần cho B1 là 100 ms và cho A2 là 40 ms: sau khi A1 timeout ở mốc 100 ms, gateway bỏ qua B1 và A2 trả lời sau 30 ms. Ca biên dùng cùng kịch bản nhưng thay phần thời gian còn lại cho A2 lần lượt bằng 40 ms và 39 ms; lượt A2 chỉ được bắt đầu ở ca 40 ms. Dùng thời gian điều khiển được và dữ liệu tổng hợp để kiểm tra thành công, timeout, lỗi và các giới hạn mà không cần gọi mạng hoặc dùng key thật.
+- Dùng sẵn policy và phạm vi ứng dụng phục vụ kiểm thử. Định tuyến, fallback khi timeout và kiểm tra egress chạy qua điểm gọi Python nội bộ. Quản trị policy production, dashboard và luồng tích hợp bên ngoài thuộc lần giao tiếp theo.
+- Giá trị ngân sách, tiêu chí chất lượng và quyền gửi dữ liệu ở production do team chốt theo AIP-01. Các giá trị thử chỉ dùng để nghiệm thu lát cắt này; việc áp dụng policy production vẫn tuân theo yêu cầu đánh giá hồi quy và phê duyệt của AIP-01.
+
+### Đối chiếu yêu cầu F01 trong G1
+
+| Mã PRD | Phần nghiệm thu ở `002` | Phần tích hợp tiếp theo |
+| --- | --- | --- |
+| `F01-01` | Điểm gọi nội bộ với ngữ cảnh app đã xác thực | Gateway API tương thích OpenAI và `model=auto` |
+| `F01-02`–`F01-04` | Ba mức `difficulty` và tuyến an toàn theo policy khi không chắc chắn | Small LLM classifier, `task_type`, `confidence` và ngưỡng tin cậy |
+| `F01-05`–`F01-07` | Chọn model theo độ khó, policy và ngân sách. Thử provider giả lập và fallback có giới hạn khi timeout | Tích hợp LiteLLM, dùng thêm task type/trạng thái model và cấu hình retry/fallback cho các lỗi provider được phép |
+| `F01-08`–`F01-09` | Trace nội bộ có nhãn, policy, model, kết quả từng lượt và lý do fallback | Lý do chọn model và metadata đầy đủ qua Gateway API, Playground và Trace |
+| `F01-10` | Kiểm thử quyền egress và che PII ở từng lượt | Chốt loại PII, quy tắc production và kiểm thử với provider tích hợp |
+
+## Nghiệm thu tích hợp G1
+
+### Kịch bản và yêu cầu
+
+| Mã PRD | Hành vi cần có | Cách kiểm tra |
+| --- | --- | --- |
+| `F01-01` | Gateway nhận request tương thích OpenAI Chat Completions qua `POST /v1/chat/completions`. `model=auto` dùng router. Model được chỉ định phải có cấu hình và thuộc quyền của app. `GET /v1/models` liệt kê model được phép cho app đã xác thực qua F02. | Với hai app quyền khác nhau, gọi danh sách rồi thử dùng model ngoài quyền và key bị thu hồi. Các request bị từ chối không gọi provider. |
+| `F01-02`, `F01-03`, `F01-04` | Small LLM classifier trả loại tác vụ, độ khó `easy` / `medium` / `hard` và độ tin cậy. Khi dưới ngưỡng hoặc không có phân loại hợp lệ, router dùng phương án an toàn do policy quy định. | Chạy tập có nhãn và tình huống confidence thấp; trace thể hiện nguồn phân loại và lý do dùng tuyến an toàn. |
+| `F01-05`, `F01-06` | Router dùng phiên bản policy đang hiệu lực, loại tác vụ, độ khó, quyền và ràng buộc chi phí/chất lượng/độ trễ/capability để chọn model đủ điều kiện. Thực thi qua LiteLLM, có ít nhất ba model đã cấu hình gọi được, thuộc nhiều provider. | Dùng cấu hình để các request đi tới ba model; đổi policy giữa hai request rồi xác minh mỗi request giữ snapshot của mình cho tới khi kết thúc. |
+| `F01-07` | Chỉ retry hoặc fallback khi loại lỗi được policy cho phép, theo thứ tự model hợp lệ và trong giới hạn số lần, thời gian, chi phí. Hết phương án trả lỗi có mã request. | Giả lập timeout, lỗi provider được phép fallback, lỗi không được phép và hết ngân sách; xác nhận đúng thứ tự và số lần gọi. |
+| `F01-08`, `F01-09` | Trả nội dung và metadata định tuyến theo quyền gồm mã request, classification, model ưu tiên/thực thi, lý do chọn, trạng thái fallback, độ trễ và chi phí khi đủ dữ liệu. Trace gửi F04 ghi thêm policy version, kết quả từng lượt và lý do chuyển tuyến. Playground F02 hiển thị kết quả từ Gateway và liên kết được tới trace theo mã request. | Dùng một request thành công và một request fallback; so khớp mã request và model giữa API, Playground, history và trace. Kiểm tra cách thể hiện khi thiếu dữ liệu chi phí. |
+| `F01-10` | Che PII và kiểm tra quyền gửi trước mỗi lượt ra provider ngoài, kể cả classifier nếu chạy bên ngoài và model dự phòng. Nếu che thất bại, chặn lượt gửi ra ngoài; trace chỉ chứa dữ liệu được phép. | Gửi dữ liệu PII tổng hợp qua nhiều lượt, kể cả ép lỗi bộ che; kiểm tra payload thực tế mà từng provider nhận và dữ liệu lưu trace. |
+
+### Điều kiện hoàn thành F01
+
+- Gateway API, Playground và Trace đi qua cùng luồng routing. Bài kiểm tra xuyên suốt xác nhận cả luồng thành công và fallback được phép.
+- Bài demo định tuyến thực tới ít nhất ba model đã cấu hình. Các nhánh lỗi, quyền và bảo vệ PII phải kiểm thử được bằng provider giả lập có thể quan sát payload.
+- Schema extension của response tương thích OpenAI, tập model thật, taxonomy và ngưỡng confidence, phạm vi PII và danh sách lỗi có thể retry chốt trong plan tích hợp. Dùng [PRD G1](../../docs/g1/PRD.md#f01-intelligent-auto-routing) và [hợp đồng tích hợp](../001-aip-01-gateway/feature-map.md) khi chốt với F02–F05.

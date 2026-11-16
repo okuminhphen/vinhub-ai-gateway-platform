@@ -34,8 +34,9 @@ class Settings(BaseSettings):
     # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
     agent_max_iterations: int = Field(default=8, ge=1, le=50)
 
-    # Database
-    database_url: str = "sqlite:///./data/app.db"
+    # Infrastructure URLs can contain credentials.
+    database_url: str = Field(default="sqlite:///./data/app.db", repr=False)
+    redis_url: str | None = Field(default=None, repr=False)
 
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"

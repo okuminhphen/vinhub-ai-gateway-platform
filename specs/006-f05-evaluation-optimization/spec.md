@@ -1,0 +1,47 @@
+# Feature Specification: F05 — Routing Evaluation & Optimization
+
+**Created** 2026-11-16 · **Status** Bản dự thảo để team duyệt
+
+Platform Admin đo hiệu quả định tuyến và kiểm chứng cấu hình mới trước khi áp dụng. AI Engineer xem báo cáo được chia sẻ trong phạm vi ứng dụng được cấp. [PRD G1](../../docs/g1/PRD.md#f05-routing-evaluation--optimization) · [Hợp đồng tích hợp](../001-aip-01-gateway/feature-map.md)
+
+## User Scenarios & Testing
+
+### Story 1 — Chạy benchmark có thể đối chiếu (P1)
+
+Admin chọn một phiên bản dataset, một Fixed Model làm baseline và một cấu hình Intelligent Routing. Hệ thống đánh giá offline hai chiến lược trên cùng bộ prompt và điều kiện tương đương, dùng lượt chạy riêng cho benchmark. Kiểm thử riêng bằng tập fixture có nhãn và router cố định, đối chiếu ID case, rubric và cấu hình dùng ở hai phía. Case provider lỗi vẫn hiện trong báo cáo.
+
+### Story 2 — Đọc báo cáo và tìm nhóm cần điều chỉnh (P2)
+
+Admin mở lại báo cáo, xem quality, cost, latency, success rate và phân bố routing, rồi lọc tới nhóm tác vụ/model và ca lỗi để kiểm tra số liệu hỗ trợ. Engineer chỉ xem được báo cáo đã chia sẻ cho app được phép và không thể chạy benchmark. Kiểm thử độc lập bằng báo cáo mẫu cho hai app, gồm một nguồn benchmark thiếu latency.
+
+### Story 3 — Kiểm tra ứng viên trước khi áp dụng (P1)
+
+Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu chí đã chốt. F05 xuất kết quả gắn đúng ứng viên và gửi cho F03 dùng khi Admin xác nhận. Dùng fixture cho `PASS`, `FAIL`, chạy thiếu tiêu chí và hai ứng viên chỉ khác một phiên bản cấu hình. F03 phải từ chối dùng báo cáo của ứng viên cũ để kích hoạt ứng viên đã sửa.
+
+### Edge Cases
+
+- Khi thiếu usage, giá, thước đo chất lượng hợp lệ hoặc latency, hiển thị `N/A` và ghi rõ phạm vi dữ liệu. Nếu thiếu dữ liệu cho bất kỳ tiêu chí bắt buộc nào, gate không thể trả `PASS`.
+- Lưu kết quả theo run và version dataset, tiêu chí cùng cấu hình đã dùng để xem được lịch sử khi dataset, rubric hoặc policy đổi. Tập held-out giữ riêng khỏi dữ liệu phát triển và điều chỉnh classifier/router.
+- Mask/cắt dữ liệu nhạy cảm trong dữ liệu đánh giá, ca lỗi và báo cáo theo quy tắc AIP-01; luồng gọi provider qua F01 áp dụng bảo vệ dữ liệu như luồng Gateway.
+
+## Requirements
+
+| Mã PRD | Yêu cầu chức năng |
+| --- | --- |
+| `F05-01` | Admin quản lý dataset có phiên bản với prompt, đáp án hoặc tiêu chí tham chiếu, nhãn task/difficulty khi có, phân định rõ tập held-out. |
+| `F05-02`, `F05-03` | Chạy Fixed Model và Intelligent Routing trên cùng request và cấu hình đánh giá tương đương, ghi danh tính model baseline và snapshot cấu hình ứng viên. |
+| `F05-04`, `F05-05`, `F05-06` | Chấm theo đáp án, rubric hoặc judge đã hiệu chuẩn. Tính chi phí theo usage và giá hiệu lực; đo latency khi có phép đo, phân biệt nguồn đo hoặc dữ liệu benchmark. |
+| `F05-07`, `F05-08` | Lưu báo cáo và các ca có liên quan, gồm quality/cost/latency, success rate, phân bố routing và nhóm cần xem xét có số đo hoặc trace hỗ trợ. Chỉ Admin quản lý/chạy; Engineer chỉ xem nội dung đã chia sẻ theo phạm vi. |
+| `F05-09` | Chạy regression trên held-out, đối chiếu ngưỡng chất lượng, chi phí, độ trễ và an toàn đã chốt. Cung cấp bằng chứng gồm định danh cấu hình/version, dataset, tiêu chí, kết quả, thời điểm. Áp dụng cho thay đổi policy, prompt/model hoặc quy tắc bảo vệ ảnh hưởng cấu hình production. F03 kiểm tra bằng chứng và nhận xác nhận Admin khi kích hoạt. |
+
+**Dữ liệu chính** gồm Dataset Version, Evaluation Case, Evaluation Run, Case Result, Evaluation Report, Regression Criteria và Gate Evidence.
+
+## Success Criteria
+
+- Hai chiến lược chạy cùng tập case; báo cáo có giá trị hoặc `N/A` kèm nguồn phù hợp cho quality/cost/latency, có ca lỗi và đọc lại được sau khi cấu hình thay đổi.
+- Bộ nghiệm thu có ca đạt đủ ngưỡng, một chỉ tiêu bắt buộc không đạt, dữ liệu bắt buộc thiếu và kết quả không cùng cấu hình. Ca duy nhất đủ điều kiện để xác nhận ở F03 là kết quả gate hợp lệ cho đúng ứng viên.
+- Admin truy về test case hoặc trace cho ít nhất một nhóm có dấu hiệu chi phí cao, chất lượng thấp hoặc chậm. Ca phân quyền xác nhận Engineer chỉ xem đúng báo cáo được chia sẻ cho app được cấp.
+
+## Assumptions
+
+- Team chốt benchmark, rubric, hiệu chuẩn judge, ngưỡng và hiệu lực kết quả trước khi dùng cho gate production. Trang chạy benchmark theo [Wireframe G1](../../docs/g1/Wireframe_UI_Flow.md); báo cáo được chia sẻ chỉ phục vụ xem theo quyền. G1 dùng số liệu để Admin ra quyết định tối ưu.

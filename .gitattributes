@@ -1,0 +1,3 @@
+# Keep Spec Kit's managed-file hashes stable across platforms.
+.agents/skills/speckit-*/** text=auto eol=lf
+.specify/** text=auto eol=lf

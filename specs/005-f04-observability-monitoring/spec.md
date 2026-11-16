@@ -1,0 +1,46 @@
+# Feature Specification: F04 — AI Gateway Observability & Monitoring
+
+**Created** 2026-11-16 · **Status** Bản dự thảo để team duyệt
+
+AI Engineer theo dõi các app được cấp quyền. Platform Admin theo dõi toàn hệ thống và cấu hình ngưỡng cảnh báo. [PRD G1](../../docs/g1/PRD.md#f04-ai-gateway-observability--monitoring) · [Hợp đồng tích hợp](../001-aip-01-gateway/feature-map.md)
+
+## User Scenarios & Testing
+
+### Story 1 — Theo dõi metrics theo app và model (P1)
+
+Engineer chọn khoảng thời gian, app và model để xem số request, tỷ lệ thành công/lỗi, usage, chi phí, latency và chất lượng khi có nguồn đánh giá. Admin xem tổng thể hoặc lọc theo cùng tiêu chí. Kiểm thử riêng bằng fixture hai app, hai model và mốc đổi giá; đối chiếu thống kê với dữ liệu gốc và kiểm tra không rò dữ liệu app khác qua bộ lọc.
+
+### Story 2 — Truy vết một kết quả routing (P1)
+
+Từ Request History hoặc mã request ở Playground, người dùng mở chi tiết để thấy classification, policy version, model ưu tiên/thực thi, thứ tự các lượt, lỗi hoặc timeout, lý do fallback và số liệu khi có. Dùng fixture gồm một success, một lỗi và một fallback. Truy cập trực tiếp mã request của app ngoài phạm vi phải bị từ chối.
+
+### Story 3 — Cảnh báo vượt ngưỡng (P2)
+
+Admin đặt ngưỡng chi phí và độ trễ theo phạm vi và cửa sổ đo đã cấu hình. Dashboard hiển thị cảnh báo và số liệu khi vượt ngưỡng. Engineer xem cảnh báo của app được cấp quyền. Kiểm thử với dữ liệu dưới, bằng và trên ngưỡng cho từng chỉ số.
+
+### Edge Cases
+
+- Phân biệt cửa sổ không có request, giá trị đo được bằng 0 và request có dữ liệu thiếu. Hiển thị `N/A` khi thiếu giá, usage, latency hoặc nguồn chất lượng tương ứng. Nếu chỉ tổng hợp được một phần, thể hiện phạm vi dữ liệu tính được.
+- Trace mặc định chỉ lưu metadata cần thiết. Trace không lưu key, provider credentials hoặc PII chưa che. Nếu chính sách cho phép lưu nội dung prompt/response, dữ liệu phải được che trước khi ghi lưu trữ.
+- Một request logic có thể có nhiều lượt gọi model. Metrics request không đếm fallback thành request mới, trong khi lượt có usage tính được vẫn được quy về đúng model và giá hiệu lực.
+
+## Requirements
+
+| Mã PRD | Yêu cầu chức năng |
+| --- | --- |
+| `F04-01`, `F04-02`, `F04-03` | Tổng hợp toàn hệ thống cho Admin, theo app cho người có quyền, và breakdown theo model. Có bộ lọc thời gian/app/model; hiển thị request, tỷ lệ thành công/lỗi, token input/output/total, tổng và trung bình chi phí, latency trung bình/p50/p95, phân bố model, tỷ lệ fallback và chất lượng khi có nguồn phù hợp. |
+| `F04-04`, `F04-05` | Lọc và xem lịch sử request cùng chi tiết trace theo mã request. Trace thể hiện classification, model/policy version, dữ liệu chi phí/latency nếu có và quá trình fallback hoặc lỗi. Backend áp dụng quyền app cho cả danh sách, chi tiết và thống kê. |
+| `F04-06`, `F04-07`, `F04-08` | Tính chi phí từ token và bảng giá F03 theo thời điểm/model, ghi thời gian xử lý và kết quả ở cấp request/lượt gọi khi có dữ liệu, ghi nhận lỗi provider và fallback. Điểm chất lượng lấy từ F05 hoặc nguồn đánh giá đã cấu hình. |
+| `F04-09`, `F04-10` | Admin cấu hình ngưỡng chi phí/độ trễ, người có quyền xem cảnh báo vượt ngưỡng trong Dashboard. Cảnh báo ghi loại chỉ số, giá trị đo, ngưỡng và phạm vi liên quan. |
+
+**Dữ liệu chính** gồm Gateway Request, Routing Attempt, Request Trace, Metrics Summary, Alert Threshold và Alert. F04 sở hữu schema thu/đọc trace; F01 ghi sự kiện và F03/F05 cung cấp giá và chất lượng.
+
+## Success Criteria
+
+- Với tập fixture cố định, Dashboard, History và Trace khớp số request, lỗi, model, token, chi phí, latency, fallback và policy version. Bộ test có giá đổi theo thời gian và trường hợp dữ liệu thiếu.
+- Ca kiểm thử hai app chứng minh Engineer không xem được metrics, cảnh báo, history hoặc trace của app ngoài quyền; Admin xem được tổng hợp và chi tiết.
+- Với cùng cửa sổ đo, vượt ngưỡng chi phí hoặc độ trễ tạo cảnh báo trong đúng phạm vi. Dữ liệu chưa có nguồn không xuất hiện dưới dạng chi phí hoặc điểm chất lượng bằng 0.
+
+## Assumptions
+
+- Team chốt cửa sổ, cách tính percentile/phân bố model và retention khi lập plan. Dashboard, lịch sử và chi tiết theo [Wireframe G1](../../docs/g1/Wireframe_UI_Flow.md). Cảnh báo G1 hiển thị trên Dashboard.

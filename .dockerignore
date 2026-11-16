@@ -1,6 +1,9 @@
 .git
 .gitignore
 .env
+.env.*
+.ai-log/
+data/
 .venv
 __pycache__
 *.pyc
@@ -9,8 +12,10 @@ __pycache__
 docs/
 presentation/
 eval/
+client/
 *.md
 !requirements.txt
 .dockerignore
 Dockerfile
 docker-compose.yml
+infrastructure.yml

@@ -6,6 +6,8 @@ code, test cho đến deploy và nộp bài Demo Day.
 
 Technical Guidebook: <https://phoenix.note.transformerlabs.ai/technical-book>
 
+P-135 triển khai đề AIP-01, AI Agent Gateway định tuyến model đa nhà cung cấp. Team dùng đặc tả nghiệp vụ và hợp đồng kỹ thuật chung khi làm frontend, backend và AI. [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Spec kỹ thuật](docs/team-spec.md)
+
 ## Template có sẵn những gì
 
 - **Cấu trúc thư mục tách lớp** — `agents/`, `api/`, `services/`, `models/` đã
@@ -25,6 +27,7 @@ Technical Guidebook: <https://phoenix.note.transformerlabs.ai/technical-book>
 
 - Python 3.11 (phiên bản CI đang dùng)
 - Git
+- Node.js và npm nếu chạy frontend
 - Docker — tuỳ chọn, chỉ cần nếu chạy `docker compose`
 
 ## Bắt đầu
@@ -74,15 +77,33 @@ Chạy một lần sau khi clone. Hook ghi lại prompt khi bạn dùng Claude C
 Codex CLI, Gemini CLI, Antigravity hoặc GitHub Copilot, và cài pre-push hook để
 đẩy log lên server.
 
-### 5. Chạy server
+### 5. Chạy frontend và backend trên máy local
 
 ```bash
-uvicorn src.main:app --reload --port 8000
+npm --prefix client ci
+make run
 ```
 
-Swagger UI ở <http://localhost:8000/docs>. Hoặc dùng `make run`, `make test`,
-`make lint`, `make eval` (chạy agent qua golden dataset — không cần API key) — xem
-`Makefile`.
+Chạy `npm ci` lần đầu và sau khi đổi lockfile. Trên Windows nếu chưa cài Make, chạy `python scripts/run_dev.py` trong môi trường Python đã kích hoạt. Frontend ở <http://localhost:3000>, backend ở <http://localhost:8000/docs>. Nhấn Ctrl+C trong terminal để dừng cả hai. Dùng `make run-backend` hoặc `make run-frontend` khi chỉ cần mở một bên.
+
+Nếu cần PostgreSQL và Redis, chạy `make infra` trước `make run`. Trên Windows chưa có Make, lệnh tương đương là `docker compose -f infrastructure.yml up -d --wait`. Backend local đọc `DATABASE_URL` và `REDIS_URL` từ `.env`, với hostname `127.0.0.1` và cổng đã publish. Nếu `.env` có trước khi thêm infra, lấy mẫu nhóm biến **Local infrastructure** từ `.env.example`, giữ các giá trị ứng dụng đang dùng và điền mật khẩu PostgreSQL. Prototype chat hiện giữ state trong bộ nhớ. Schema nghiệp vụ G1 cần migration khi các module lưu trữ được triển khai.
+
+Xem `Makefile` để chạy `make test`, `make lint` hoặc `make eval`.
+
+### Chạy hạ tầng và backend bằng Docker Compose
+
+Từ thư mục gốc, điền `POSTGRES_PASSWORD` trong `.env`. Dùng mật khẩu chỉ gồm ký tự an toàn cho URL, ví dụ tạo bằng `python -c "import secrets; print(secrets.token_hex(24))"`. Nếu `.env` đã có từ trước, thêm biến này vào file hiện tại.
+
+```bash
+docker compose -f infrastructure.yml up -d --wait
+docker compose up -d --build --wait
+```
+
+`infrastructure.yml` chạy PostgreSQL và Redis, tạo mạng `p135-dev` và lưu dữ liệu trong các volume có tên. PostgreSQL bật extension `vector` khi khởi tạo volume lần đầu. Cổng dữ liệu chỉ mở trên `127.0.0.1`. Đổi `POSTGRES_PORT` hoặc `REDIS_PORT` trong `.env` nếu máy đã dùng các cổng mặc định.
+
+`docker-compose.yml` chạy backend trên mạng đó. Backend trong container dùng `postgres:5432` và `redis:6379`; công cụ chạy trên máy host dùng cổng localhost. Swagger ở <http://localhost:8000/docs>.
+
+Để dừng hoặc build lại riêng backend, dùng `docker compose down` rồi `docker compose up -d --build`. PostgreSQL và Redis vẫn chạy. Khi muốn dừng cả hai nhóm, dừng backend trước rồi chạy `docker compose -f infrastructure.yml down`. Lệnh `down` giữ lại các volume dữ liệu.
 
 ## Cấu trúc thư mục
 
@@ -109,7 +130,8 @@ presentation/        Slide và video Demo Day
                      Config hook cho từng công cụ
 .github/workflows/   CI
 Dockerfile           Multi-stage build
-docker-compose.yml   Chạy backend bằng Docker
+docker-compose.yml   Chạy service backend bằng Docker
+infrastructure.yml   Chạy PostgreSQL + pgvector và Redis
 README_boilerplate.md  Khung README cho dự án của đội
 ```
 

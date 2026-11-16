@@ -1,7 +1,18 @@
-.PHONY: run test lint format typecheck eval check clean
+.PHONY: run run-backend run-frontend infra test lint format typecheck eval check clean
+
+PYTHON ?= python
 
 run:
-	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
+	$(PYTHON) scripts/run_dev.py
+
+run-backend:
+	$(PYTHON) -m uvicorn src.main:app --reload --host 127.0.0.1 --port 8000
+
+run-frontend:
+	npm --prefix client run dev -- --hostname 127.0.0.1 --port 3000
+
+infra:
+	docker compose -f infrastructure.yml up -d --wait
 
 test:
 	pytest tests/ -v

@@ -1,21 +1,22 @@
 # CLAUDE.md — Project context cho Claude Code (C4/C5)
 
+@AGENTS.md
+
 > Inspire team 001 (PROJECT_CONTEXT Quick Rehydrate) + team 008 (CLAUDE.md structure).
 
 ## Quick Rehydrate (≤ 60s)
 
 Đọc nhanh khi mất context:
-- **Đây là**: AI20K Agent Template — starter code cho học viên VinUni build AI Agent.
-- **Stack**: Python 3.12, FastAPI, LangGraph 1.x, LangChain 1.x, Pydantic v2.
-- **Mock-first**: agent chạy được KHÔNG cần OPENAI_API_KEY (xem `src/services/llm.py`).
+- **Dự án** — P-135 làm đề AIP-01 về gateway định tuyến model đa nhà cung cấp. [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md)
+- **Stack** — Next.js/TypeScript trong `client/`, FastAPI/LangGraph/Pydantic trong `src/`. CI dùng Python 3.11.
+- **Mock-first** — Test dùng fixture LLM ở `tests/conftest.py`. Lượt chat với provider thật dùng `OPENAI_API_KEY` của backend.
 - **Chạy server**: `uvicorn src.main:app --reload` → http://localhost:8000/docs
 - **Chạy test**: `pytest tests/ -v`
 - **Chạy eval**: `python eval/run_eval.py`
 
 ## Current Invariants (để không drift)
 
-- **Source of truth kỹ thuật**: code trong `src/`. File `.md` (kể cả file này) chỉ là
-  tóm tắt — khi mâu thuẫn, CODE WINS (inspire team 011 source-of-truth rule).
+- **Hành vi hiện tại** — Xác minh trong code và test. Dùng spec chung và spec tính năng để xác định hành vi cần triển khai. [Spec chung](docs/team-spec.md)
 - **Agent graph**: `src/agents/graph.py` — ReAct harness loop: guardrail → reason → act
   (tools, HITL interrupt cho risky tools) → assess → finalize (escape hatch max-iterations).
   Pattern pipeline thay thế: safety → retrieve → synthesize → validate (nodes/ còn lại,
@@ -55,7 +56,7 @@ eval/                 # golden_dataset + runner + LLM-judge + cost + thresholds
 
 ## Quyết định kỹ thuật (ADR ngắn)
 
-- **Mock-first LLM**: để template chạy được ngay khi clone → giảm friction sinh viên.
+- **Mock-first LLM** — Fixture test cho phép kiểm tra graph khi chưa cấu hình provider.
 - **External prompt files**: tách prompt khỏi code → mentor review được, diff rõ.
 - **Defence-in-depth safety**: guardrail ở cả prompt (safeguards.md) LẪN code
   (safety_node) → chống jailbreak bỏ qua 1 lớp.

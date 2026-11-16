@@ -37,7 +37,7 @@ AIP-01 xây dựng một **AI Agent Gateway** dùng chung cho các ứng dụng 
 
 - Nhận request `model=auto` từ Gateway API hoặc Playground.
 - Thực hiện authentication, kiểm tra chính sách dữ liệu và hạn chế PII trước khi gọi provider ngoài.
-- **Small LLM Task Classifier** trả structured data: `task_type`, `difficulty` (low/medium/high); có fallback an toàn khi phân loại lỗi.
+- **Small LLM Task Classifier** trả `task_type`, `difficulty` (`easy`, `medium`, `hard`) và `confidence`. Khi phân loại lỗi hoặc có độ tin cậy thấp, dùng phương án an toàn theo policy.
 - **Routing Engine** kiểm tra model đủ điều kiện (capability, provider allowlist, policy) rồi lựa chọn theo profile cost/quality/latency được cấu hình hoặc benchmark; ghi **routing reason**.
 - Gọi **ít nhất 3 model** qua LiteLLM và fallback khi lỗi/timeout với giới hạn số lần gọi.
 - Response về client kèm trace ID; client không bắt buộc biết chi tiết routing.
@@ -54,7 +54,7 @@ AIP-01 xây dựng một **AI Agent Gateway** dùng chung cho các ứng dụng 
 ### F03 — Model & Routing Policy Management
 
 - Admin xem/quản lý danh sách **ba model cấu hình cho demo**, provider, trạng thái, capability và thông tin cost được ghi rõ nguồn.
-- Cấu hình policy đơn giản theo difficulty (low/medium/high), danh sách model hợp lệ và fallback order.
+- Cấu hình policy theo `easy`, `medium`, `hard`, danh sách model hợp lệ và thứ tự dự phòng.
 - **Thay đổi production policy chỉ qua kiểm thử hồi quy tối thiểu và xác nhận thủ công của Admin**; ghi policy version và audit record. Không làm hàng chờ HITL nhiều bước.
 - Provider credentials lưu dưới dạng server-side secrets/env, **không** xây giao diện xem plaintext key.
 
@@ -91,8 +91,8 @@ AIP-01 xây dựng một **AI Agent Gateway** dùng chung cho các ứng dụng 
 ## 7. Kịch bản demo end-to-end
 
 1. Engineer đăng nhập, tạo app `IT Helpdesk`, tạo Gateway key.
-2. Gọi Gateway API hoặc Playground với prompt đơn giản; classifier gán `low`, router chọn model theo policy, trả kết quả.
-3. Gửi prompt phân tích sự cố phức tạp; classifier gán `high`, router chọn model phù hợp.
+2. Gọi Gateway API hoặc Playground với prompt đơn giản. Classifier gán `easy` và router chọn model theo policy.
+3. Gửi prompt phân tích sự cố phức tạp. Classifier gán `hard` và router chọn model tương ứng.
 4. Mô phỏng timeout model chính; Gateway fallback model được phép và lưu trace.
 5. Engineer xem trace của app, Admin xem monitoring tổng hợp và chạy đánh giá Fixed vs Intelligent.
 6. Admin thử sửa policy: chạy regression gate, **FAIL thì không kích hoạt**, PASS thì Admin xác nhận mới áp dụng.
