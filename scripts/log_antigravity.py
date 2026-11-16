@@ -32,9 +32,9 @@ Two ways in
 Conversation → repo mapping
 ---------------------------
 The brain folder has no .project_root file. We map a conv to the current repo
-by scanning its transcript for tool-call `Cwd` values. A conv counts as
-belonging to this repo when one of its Cwd values either equals, is an
-ancestor of, or is a descendant of the current repo root.
+by scanning its transcript for absolute paths in tool-call arguments. A conv
+counts as belonging to this repo when an explicit path points to the repo
+root or a path within it.
 
 Usage:
   python scripts/log_antigravity.py --hook            # hook mode, payload on stdin
@@ -54,8 +54,8 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone, timedelta
-from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 # Fix Windows console encoding so VN diacritics in prompts print cleanly.
 if sys.platform == "win32":
@@ -150,7 +150,7 @@ def _unquote_arg(val):
 
 
 def _conv_cwds(transcript: Path) -> set[str]:
-    """All Cwd values that appear in tool calls inside this transcript."""
+    """Return absolute workspace and file paths from tool calls."""
     cwds: set[str] = set()
     try:
         with open(transcript, encoding="utf-8") as f:
@@ -164,27 +164,28 @@ def _conv_cwds(transcript: Path) -> set[str]:
                     continue
                 for tc in (entry.get("tool_calls") or []):
                     args = tc.get("args") or {}
-                    cwd = args.get("Cwd") or args.get("cwd")
-                    cwd = _unquote_arg(cwd)
-                    if isinstance(cwd, str):
-                        n = _normalize(cwd)
-                        if n:
-                            cwds.add(n)
+                    for key in ("Cwd", "cwd", "Path", "path", "ScriptPath", "script_path"):
+                        value = _unquote_arg(args.get(key))
+                        if not isinstance(value, str):
+                            continue
+                        path = PureWindowsPath(value)
+                        if not path.is_absolute():
+                            path = PurePosixPath(value)
+                        if path.is_absolute() and ".." not in path.parts:
+                            cwds.add(_normalize(str(path)))
     except OSError:
         pass
     return cwds
 
 
 def _conv_matches_repo(cwds: set[str], repo_root_n: str) -> bool:
-    """True if any cwd is equal to, ancestor of, or descendant of the repo."""
+    """True if a tool-call path is the repo root or lies within it."""
     if not repo_root_n or not cwds:
         return False
     for cwd in cwds:
         if cwd == repo_root_n:
             return True
         if cwd.startswith(repo_root_n + "\\"):
-            return True
-        if repo_root_n.startswith(cwd + "\\"):
             return True
     return False
 
