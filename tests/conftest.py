@@ -5,14 +5,24 @@ không cần monkeypatch ChatOpenAI — mock đúng tầng (tại seam), phần 
 được test thật 100%.
 """
 
+import json
+from pathlib import Path
 from unittest.mock import AsyncMock
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from langgraph.checkpoint.memory import MemorySaver
 
 from src.agents.graph import build_graph
 from src.models.schemas import AgentDecision, FinalAnswer
+
+
+@pytest.fixture
+def f04_samples():
+    """Synthetic trace, caller scope, and prices shared by the F04 tests."""
+    path = Path(__file__).parent / "fixtures" / "f04_traces.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 class ScriptedReasoner:

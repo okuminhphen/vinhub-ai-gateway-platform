@@ -1,0 +1,132 @@
+{
+  "applications": ["app_001", "app_002"],
+  "callers": {
+    "engineer_a": {"role": "ai_engineer", "application_ids": ["app_001"]},
+    "engineer_b": {"role": "ai_engineer", "application_ids": ["app_002"]},
+    "admin": {"role": "platform_admin", "application_ids": []},
+    "anonymous": null
+  },
+  "prices": [
+    {
+      "model_id": "model_strong",
+      "effective_from": "2026-11-16T08:00:00Z",
+      "effective_to": null,
+      "input_usd_per_million": "7.5",
+      "output_usd_per_million": "12"
+    },
+    {
+      "model_id": "model_balanced",
+      "effective_from": "2026-11-16T08:00:00Z",
+      "effective_to": "2026-11-16T09:00:00Z",
+      "input_usd_per_million": "7",
+      "output_usd_per_million": "9.6"
+    },
+    {
+      "model_id": "model_balanced",
+      "effective_from": "2026-11-16T09:00:00Z",
+      "effective_to": null,
+      "input_usd_per_million": "8",
+      "output_usd_per_million": "12"
+    }
+  ],
+  "quality": [
+    {"application_id": "app_001", "model_id": "model_balanced", "score": 0.9, "source": "fixture_eval"}
+  ],
+  "traces": [
+    {
+      "id": "req_001", "application_id": "app_001", "created_at": "2026-11-16T08:00:00Z",
+      "status": "success",
+      "classification": {"task_type": "incident_analysis", "difficulty": "hard", "confidence": 0.92},
+      "routing": {
+        "selected_model": "model_strong", "actual_model": "model_balanced",
+        "policy_version": "policy_v1", "reason": "Hard reasoning task; quality-first policy",
+        "fallback_models": ["model_balanced"]
+      },
+      "attempts": [
+        {
+          "model_id": "model_strong", "attempt_number": 1, "status": "timeout",
+          "dispatched_at": "2026-11-16T08:00:00.1Z", "latency_ms": 10000, "error_code": "ATTEMPT_TIMEOUT",
+          "usage": {"prompt_tokens": 120, "completion_tokens": 0, "total_tokens": 120},
+          "estimated_cost_usd": "0.0009"
+        },
+        {
+          "model_id": "model_balanced", "attempt_number": 2, "status": "success",
+          "dispatched_at": "2026-11-16T08:00:10.1Z", "latency_ms": 1500, "error_code": null,
+          "usage": {"prompt_tokens": 120, "completion_tokens": 350, "total_tokens": 470},
+          "estimated_cost_usd": "0.0042"
+        }
+      ],
+      "usage": {"prompt_tokens": 120, "completion_tokens": 350, "total_tokens": 470},
+      "estimated_cost_usd": "0.0051", "latency_ms": 11620, "fallback_used": true,
+      "pii_masked_count": 0, "error_code": null
+    },
+    {
+      "id": "req_002", "application_id": "app_001", "created_at": "2026-11-16T08:59:59Z",
+      "status": "success", "classification": null,
+      "routing": {
+        "selected_model": "model_balanced", "actual_model": "model_balanced",
+        "policy_version": "policy_v1", "reason": null, "fallback_models": []
+      },
+      "attempts": [
+        {
+          "model_id": "model_balanced", "attempt_number": 1, "status": "error",
+          "dispatched_at": "2026-11-16T08:59:59.999999Z", "latency_ms": 0, "error_code": "PROVIDER_ERROR",
+          "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+          "estimated_cost_usd": "0.00118"
+        },
+        {
+          "model_id": "model_balanced", "attempt_number": 2, "status": "success",
+          "dispatched_at": "2026-11-16T09:00:00Z", "latency_ms": 300, "error_code": null,
+          "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+          "estimated_cost_usd": "0.0014"
+        }
+      ],
+      "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+      "estimated_cost_usd": "0.00258", "latency_ms": 1320, "fallback_used": false,
+      "pii_masked_count": null, "error_code": null
+    },
+    {
+      "id": "req_003", "application_id": "app_001", "created_at": "2026-11-16T09:00:00Z",
+      "status": "cancelled", "classification": null, "routing": null, "attempts": [],
+      "usage": null, "estimated_cost_usd": null, "latency_ms": 10, "fallback_used": false,
+      "pii_masked_count": null, "error_code": null
+    },
+    {
+      "id": "req_004", "application_id": "app_002", "created_at": "2026-11-16T07:50:00Z",
+      "status": "error", "classification": null,
+      "routing": {
+        "selected_model": "model_strong", "actual_model": null,
+        "policy_version": "policy_v1", "reason": null, "fallback_models": []
+      },
+      "attempts": [
+        {
+          "model_id": "model_strong", "attempt_number": 1, "status": "error",
+          "dispatched_at": "2026-11-16T07:50:00Z", "latency_ms": null, "error_code": "PROVIDER_ERROR",
+          "usage": {"prompt_tokens": 40, "completion_tokens": 0, "total_tokens": 40},
+          "estimated_cost_usd": null
+        }
+      ],
+      "usage": null, "estimated_cost_usd": null, "latency_ms": null, "fallback_used": false,
+      "pii_masked_count": null, "error_code": "PROVIDER_ERROR"
+    },
+    {
+      "id": "req_005", "application_id": "app_002", "created_at": "2026-11-16T09:00:00Z",
+      "status": "success", "classification": null,
+      "routing": {
+        "selected_model": "model_balanced", "actual_model": "model_balanced",
+        "policy_version": "policy_v1", "reason": null, "fallback_models": []
+      },
+      "attempts": [
+        {
+          "model_id": "model_balanced", "attempt_number": 1, "status": "success",
+          "dispatched_at": "2026-11-16T09:00:00Z", "latency_ms": 0, "error_code": null,
+          "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+          "estimated_cost_usd": "0"
+        }
+      ],
+      "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+      "estimated_cost_usd": "0", "latency_ms": 0, "fallback_used": false,
+      "pii_masked_count": 0, "error_code": null
+    }
+  ]
+}
