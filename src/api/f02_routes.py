@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
 
 from src.api.deps import get_current_user, get_store, require_app
 from src.api.errors import ApiError
@@ -11,16 +12,19 @@ from src.models.f02 import (
     ApplicationCreate,
     ApplicationOut,
     ApplicationUpdate,
+    CallerContext,
     KeyCreate,
     KeyCreated,
     KeyOut,
     LoginRequest,
     LoginResponse,
     MeResponse,
+    PlaygroundRequest,
     User,
 )
 from src.services.applications import AppStore
 from src.services.auth import create_token, verify_password
+from src.services.playground import RoutingError, RoutingPort, get_routing_port
 
 router = APIRouter()
 
@@ -129,3 +133,26 @@ async def integration_guide(
         "sample_key": sample_key,
         "sample_curl": curl,
     }
+
+
+@router.post("/applications/{app_id}/playground")
+async def playground(
+    app_id: str,
+    body: PlaygroundRequest,
+    user: User = Depends(get_current_user),
+    store: AppStore = Depends(get_store),
+    port: RoutingPort = Depends(get_routing_port),
+):
+    """F02-06: thử Auto Routing bằng danh tính app. Từ chối thì routing/provider nhận 0 lượt gọi."""
+    app = require_app(app_id, "playground", user, store)
+    if app.status != "active":
+        raise ApiError(409, message="Application is disabled")
+    if not any(m.role == "user" and m.content.strip() for m in body.messages):
+        raise ApiError(400, message="At least one non-empty user message is required")
+    ctx = CallerContext(user_id=user.id, role=user.role, application_id=app.id, source="dashboard")
+    try:
+        result = await port.route(ctx, body.messages, body.temperature)
+    except RoutingError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+    request_id = (result.get("gateway_metadata") or {}).get("request_id")
+    return JSONResponse(content=result, headers={"x-request-id": request_id} if request_id else None)
