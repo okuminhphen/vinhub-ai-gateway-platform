@@ -32,6 +32,8 @@ from src.models.routing import (
     RoutingRequest,
     RoutingResult,
     RoutingTrace,
+    SkippedCandidate,
+    SkipReason,
 )
 
 logger = logging.getLogger(__name__)
@@ -195,6 +197,10 @@ class _TraceBuilder:
         self.difficulty = difficulty
         self.source = source
         self.attempts: list[PendingAttempt] = []
+        self.skipped: list[SkippedCandidate] = []
+
+    def skip(self, model_id: str, reason: SkipReason, now_ms: float) -> None:
+        self.skipped.append(SkippedCandidate(model_id, reason, now_ms))
 
     def open_attempt(self, candidate: ModelCandidate, now_ms: float) -> PendingAttempt:
         attempt = PendingAttempt(
@@ -214,6 +220,7 @@ class _TraceBuilder:
             difficulty=self.difficulty,
             difficulty_source=self.source,
             attempts=closed,
+            skipped=tuple(self.skipped),
             cost_units_spent=budget.cost_spent,
             final_status=final_status,
         )
@@ -278,8 +285,13 @@ class PromptRouter:
         )  # fmt: skip
         return result
 
-    def _is_eligible(self, candidate: ModelCandidate, policy: PolicySnapshot) -> bool:
-        return candidate.model_id not in policy.blocked_models and candidate.model_id not in policy.unsafe_models
+    @staticmethod
+    def _policy_skip(candidate: ModelCandidate, policy: PolicySnapshot) -> SkipReason | None:
+        if candidate.model_id in policy.blocked_models:
+            return "blocked"
+        if candidate.model_id in policy.unsafe_models:
+            return "unsafe"
+        return None
 
     def _prepare_payload(self, request: RoutingRequest, candidate: ModelCandidate) -> str:
         """Chuẩn bị payload riêng cho lượt sắp gửi (kiểm tra egress/PII ở T017)."""
@@ -297,15 +309,18 @@ class PromptRouter:
         for model_id in policy.route_for(difficulty):
             # FR-004: bỏ mục trùng, model không hợp lệ hoặc vượt ngân sách trước khi gửi.
             if model_id in tried:
+                trace.skip(model_id, "duplicate", self._clock.now_ms())
                 continue
             candidate = policy.model(model_id)
-            if not self._is_eligible(candidate, policy):
-                continue
-            if budget.check(candidate, self._clock.now_ms()) is not None:
+            reason = self._policy_skip(candidate, policy) or budget.check(candidate, self._clock.now_ms())
+            if reason is not None:
+                trace.skip(model_id, reason, self._clock.now_ms())
                 continue
             payload = self._prepare_payload(request, candidate)
             # Chuẩn bị payload có thể tiêu thời gian: kiểm tra lại ngay trước dispatch.
-            if budget.check(candidate, self._clock.now_ms()) is not None:
+            reason = budget.check(candidate, self._clock.now_ms())
+            if reason is not None:
+                trace.skip(model_id, reason, self._clock.now_ms())
                 continue
 
             tried.add(model_id)

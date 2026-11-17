@@ -314,3 +314,26 @@ class TestTimeoutAndErrors:
         trace = router.traces.get("req-1")
         assert trace.final_status == "cancelled"
         assert [(a.model_id, a.outcome) for a in trace.attempts] == [("A1", "cancelled")]
+
+
+class TestTraceMetadata:
+    """Trace chỉ chứa metadata được phép và giải thích được fallback (FR-007)."""
+
+    async def test_trace_records_skips_and_fallback_reason(self, routing_env):
+        routing_env.use_policy("P1", model_overrides={"B1": {"cost_units": 80}})
+        routing_env.script("A1", "timeout")
+        _, trace = await _route_easy(routing_env)
+        assert [(s.model_id, s.reason, s.at_ms) for s in trace.skipped] == [("B1", "insufficient_cost", 100)]
+        assert trace.fallback_reasons == ("A1:timeout",) and trace.fallback_used
+
+    async def test_trace_has_no_content_fields(self, routing_env):
+        from dataclasses import fields
+
+        from src.models.routing import RoutingAttempt, RoutingTrace, SkippedCandidate
+
+        names = {f.name for cls in (RoutingTrace, RoutingAttempt, SkippedCandidate) for f in fields(cls)}
+        assert not names & {"prompt", "payload", "answer", "content", "error", "key", "api_key"}
+
+    async def test_success_without_fallback(self, routing_env):
+        _, trace = await _route_easy(routing_env)
+        assert trace.fallback_reasons == () and not trace.fallback_used and trace.skipped == ()

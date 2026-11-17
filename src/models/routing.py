@@ -249,11 +249,49 @@ class PendingAttempt:
         return self.closed
 
 
+SkipReason = Literal["duplicate", "blocked", "unsafe", "egress_denied", BudgetSkip]
+
+
+@dataclass(frozen=True)
+class OutboundPayload:
+    """Payload riêng của một lượt sắp gửi (FR-006).
+
+    Với model ngoài, allowed=True chỉ khi quyền gửi được xác nhận và PII đã
+    được che; khi không xác minh được thì content=None và không gửi.
+    """
+
+    attempt_seq: int
+    model_id: str
+    allowed: bool
+    content: str | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.allowed and self.content is None:
+            raise ValueError("payload được phép gửi phải có nội dung")
+        if not self.allowed and self.content is not None:
+            raise ValueError("payload bị chặn không được giữ nội dung")
+
+    @classmethod
+    def deny(cls, attempt_seq: int, model_id: str) -> OutboundPayload:
+        return cls(attempt_seq, model_id, allowed=False)
+
+
+@dataclass(frozen=True)
+class SkippedCandidate:
+    """Ứng viên bị loại trước dispatch — không tính là lượt, không tốn chi phí."""
+
+    model_id: str
+    reason: SkipReason
+    at_ms: float
+
+
 @dataclass(frozen=True)
 class RoutingTrace:
     """Metadata định tuyến của một request (FR-007).
 
-    Không chứa prompt, payload, nội dung phản hồi, key hay nội dung exception.
+    Chỉ chứa metadata được phép: request, app, policy, nhãn, các lượt, ứng
+    viên bị loại, lý do fallback và trạng thái cuối. Không chứa prompt,
+    payload, nội dung phản hồi, key hay nội dung exception.
     """
 
     request_id: str
@@ -262,8 +300,18 @@ class RoutingTrace:
     difficulty: Difficulty
     difficulty_source: DifficultySource
     attempts: tuple[RoutingAttempt, ...]
+    skipped: tuple[SkippedCandidate, ...]
     cost_units_spent: float
     final_status: FinalStatus
+
+    @property
+    def fallback_reasons(self) -> tuple[str, ...]:
+        """Lý do chuyển tuyến: lượt timeout dẫn tới một lượt sau đó."""
+        return tuple(f"{a.model_id}:{a.outcome}" for a in self.attempts[:-1] if a.outcome == "timeout")
+
+    @property
+    def fallback_used(self) -> bool:
+        return bool(self.fallback_reasons)
 
 
 @dataclass(frozen=True)

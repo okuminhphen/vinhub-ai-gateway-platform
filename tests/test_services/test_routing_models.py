@@ -8,6 +8,7 @@ from src.models.routing import (
     PUBLIC_ERROR_MESSAGES,
     CallerContext,
     ModelCandidate,
+    OutboundPayload,
     PendingAttempt,
     PolicySnapshot,
     RequestBudget,
@@ -157,3 +158,18 @@ class TestPendingAttempt:
         with pytest.raises(RuntimeError, match="đã đóng"):
             attempt.close("success", 120)
         assert attempt.closed.outcome == "timeout"
+
+
+class TestOutboundPayload:
+    def test_allowed_payload_needs_content(self):
+        with pytest.raises(ValueError):
+            OutboundPayload(1, "A1", allowed=True)
+
+    def test_denied_payload_holds_no_content(self):
+        with pytest.raises(ValueError):
+            OutboundPayload(1, "A1", allowed=False, content="mai@example.test")
+        assert OutboundPayload.deny(1, "A1").content is None
+
+    def test_content_is_hidden_from_repr(self):
+        payload = OutboundPayload(1, "A1", allowed=True, content="[EMAIL] xin chào")
+        assert "[EMAIL]" not in repr(payload)
