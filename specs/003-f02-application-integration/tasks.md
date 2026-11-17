@@ -6,7 +6,7 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 
 ## Phase 1 — Chuẩn bị
 
-- [ ] T001 Chạy baseline `pytest tests/` và `npm.cmd --prefix client run lint`, ghi kết quả. Thêm `AUTH_SECRET` placeholder vào `.env.example`.
+- [x] T001 Chạy baseline `pytest tests/` và `npm.cmd --prefix client run lint`, ghi kết quả. Thêm `AUTH_SECRET` placeholder vào `.env.example`.
 
 ## Phase 2 — Nền tảng
 
