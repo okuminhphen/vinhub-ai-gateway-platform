@@ -1,0 +1,227 @@
+"""Policy có phiên bản: tạo/sửa (sinh version bất biến) và validate (F03-05..F03-09).
+
+Sửa policy KHÔNG đụng tới policy đang active; validate chỉ đọc. Mỗi lần sửa sinh
+một `PolicyVersion` mới có snapshot + `config_hash` riêng, nên bằng chứng hồi
+quy gắn với hash cũ tự mất hiệu lực với bản sau sửa.
+"""
+
+from __future__ import annotations
+
+from src.models.policy import (
+    DIFFICULTIES,
+    Actor,
+    ModelSnapshot,
+    PolicyDraft,
+    PolicyMeta,
+    PolicySnapshot,
+    PolicyUpdate,
+    PolicyVersion,
+    ValidationIssue,
+    ValidationResult,
+)
+from src.services.catalog import CatalogService
+from src.services.policy_store import PolicyStore, not_found, require_admin
+
+ROUTE_MISSING = "ROUTE_MISSING"
+NO_FALLBACK_AVAILABLE = "NO_FALLBACK_AVAILABLE"
+GLOBAL_FALLBACK_UNAVAILABLE = "GLOBAL_FALLBACK_UNAVAILABLE"
+
+
+class PolicyService:
+    def __init__(self, store: PolicyStore, catalog: CatalogService):
+        self.store = store
+        self.catalog = catalog
+
+    # ── tạo / sửa ──
+    def create_policy(self, actor: Actor, draft: PolicyDraft) -> PolicyVersion:
+        require_admin(actor)
+        with self.store.lock:
+            meta = PolicyMeta(
+                id=self.store.next_id("policy"),
+                name=draft.name,
+                created_by=actor.id,
+                created_at=self.store.now(),
+            )
+            self.store.policies[meta.id] = meta
+            return self._add_version(actor, meta, draft, action="policy.create")
+
+    def update_policy(self, actor: Actor, policy_id: str, patch: PolicyUpdate) -> PolicyVersion:
+        require_admin(actor)
+        with self.store.lock:
+            meta = self._meta(policy_id)
+            latest = self.store.versions[meta.versions[-1]].snapshot
+            base = PolicyDraft(
+                name=latest.name,
+                rules=list(latest.rules),
+                constraints=latest.constraints,
+                uncertain_difficulty=latest.uncertain_difficulty,
+                on_exhausted=latest.on_exhausted,
+                global_fallback_models=list(latest.global_fallback_models),
+            )
+            merged = PolicyDraft.model_validate(
+                {**base.model_dump(), **patch.model_dump(exclude_none=True)}
+            )
+            return self._add_version(actor, meta, merged, action="policy.new_version")
+
+    def list_policies(self, actor: Actor) -> list[PolicyVersion]:
+        """Version mới nhất của mỗi policy."""
+        require_admin(actor)
+        with self.store.lock:
+            return [
+                self.store.versions[m.versions[-1]].model_copy(deep=True)
+                for m in self.store.policies.values()
+            ]
+
+    def get_version(self, actor: Actor, policy_id: str, version: str | None = None) -> PolicyVersion:
+        require_admin(actor)
+        with self.store.lock:
+            return self._version(policy_id, version).model_copy(deep=True)
+
+    # ── validate ──
+    def validate(self, actor: Actor, policy_id: str, version: str | None = None) -> ValidationResult:
+        require_admin(actor)
+        with self.store.lock:
+            return self.check_snapshot(self._version(policy_id, version).snapshot)
+
+    def check_snapshot(self, snapshot: PolicySnapshot) -> ValidationResult:
+        """Kiểm tra cấu hình với catalog HIỆN TẠI; lỗi chỉ rõ đường dẫn cần sửa."""
+        issues: list[ValidationIssue] = []
+        at = self.store.now()
+
+        def check_ref(model_id: str, path: str) -> bool:
+            reason = self.catalog.model_issue(model_id, at)
+            if reason:
+                issues.append(
+                    ValidationIssue(
+                        code=reason,
+                        path=path,
+                        message=f"Model '{model_id}' không dùng được để định tuyến ({reason}).",
+                    )
+                )
+            return reason is None
+
+        usable_global = [
+            m for i, m in enumerate(snapshot.global_fallback_models)
+            if check_ref(m, f"global_fallback_models[{i}]")
+        ]
+        if snapshot.on_exhausted == "global_fallback" and not usable_global:
+            issues.append(
+                ValidationIssue(
+                    code=GLOBAL_FALLBACK_UNAVAILABLE,
+                    path="global_fallback_models",
+                    message="on_exhausted='global_fallback' nhưng không có model dự phòng khả dụng.",
+                )
+            )
+
+        by_task: dict[str, set[str]] = {}
+        for idx, rule in enumerate(snapshot.rules):
+            base = f"rules[{idx}]"
+            by_task.setdefault(rule.task_type, set()).add(rule.difficulty)
+            check_ref(rule.primary_model, f"{base}.primary_model")
+            usable_fallbacks = [
+                m for i, m in enumerate(rule.fallback_models)
+                if check_ref(m, f"{base}.fallback_models[{i}]")
+            ]
+            if not usable_fallbacks and not usable_global:
+                issues.append(
+                    ValidationIssue(
+                        code=NO_FALLBACK_AVAILABLE,
+                        path=f"{base}.fallback_models",
+                        message=(
+                            f"Tuyến {rule.task_type}/{rule.difficulty} không có model dự phòng "
+                            "khả dụng (cả chuỗi riêng lẫn chuỗi toàn cục)."
+                        ),
+                    )
+                )
+
+        for task_type, present in by_task.items():
+            for difficulty in DIFFICULTIES:
+                if difficulty not in present:
+                    issues.append(
+                        ValidationIssue(
+                            code=ROUTE_MISSING,
+                            path=f"rules[{task_type}/{difficulty}]",
+                            message=f"Task '{task_type}' chưa có tuyến cho mức '{difficulty}'.",
+                        )
+                    )
+        return ValidationResult(valid=not issues, issues=issues)
+
+    # ── nội bộ ──
+    def _meta(self, policy_id: str) -> PolicyMeta:
+        meta = self.store.policies.get(policy_id)
+        if meta is None:
+            raise not_found("policy")
+        return meta
+
+    def _version(self, policy_id: str, version: str | None) -> PolicyVersion:
+        meta = self._meta(policy_id)
+        key = version or meta.versions[-1]
+        if key not in meta.versions:
+            raise not_found("phiên bản policy")
+        return self.store.versions[key]
+
+    def _add_version(
+        self, actor: Actor, meta: PolicyMeta, draft: PolicyDraft, action: str
+    ) -> PolicyVersion:
+        seq = self.store.next_number("policy_version")
+        version = f"policy_v{seq}"
+        snapshot = self._build_snapshot(version, draft)
+        record = PolicyVersion(
+            policy_id=meta.id,
+            version=version,
+            seq=seq,
+            created_by=actor.id,
+            created_at=self.store.now(),
+            snapshot=snapshot,
+        )
+        self.store.versions[version] = record
+        meta.versions.append(version)
+        meta.name = draft.name
+        self.store.record_audit(
+            actor, action, "routing_policy_version", version,
+            after={"policy_id": meta.id, "config_hash": snapshot.config_hash},
+        )
+        return record.model_copy(deep=True)
+
+    def _build_snapshot(self, version: str, draft: PolicyDraft) -> PolicySnapshot:
+        at = self.store.now()
+        referenced = {r.primary_model for r in draft.rules}
+        for rule in draft.rules:
+            referenced.update(rule.fallback_models)
+        referenced.update(draft.global_fallback_models)
+
+        models: list[ModelSnapshot] = []
+        for model_id in sorted(referenced):
+            model = self.store.models.get(model_id)
+            if model is None:
+                continue  # tham chiếu hỏng → validate() báo MODEL_NOT_FOUND
+            provider = self.store.providers.get(model.provider_id)
+            price = self.catalog.current_price(model, at)
+            models.append(
+                ModelSnapshot(
+                    id=model.id,
+                    provider_id=model.provider_id,
+                    provider_kind=provider.kind if provider else "external",
+                    model_name=model.model_name,
+                    price_in=price.price_in if price else None,
+                    price_out=price.price_out if price else None,
+                    context_limit=model.context_limit,
+                )
+            )
+
+        body = {
+            "version": version,
+            "scope": "global",
+            "name": draft.name,
+            "rules": tuple(draft.rules),
+            "constraints": draft.constraints,
+            "uncertain_difficulty": draft.uncertain_difficulty,
+            "on_exhausted": draft.on_exhausted,
+            "global_fallback_models": tuple(draft.global_fallback_models),
+            "models": tuple(models),
+        }
+        unsigned = PolicySnapshot.model_construct(config_hash="", **body)
+        digest = PolicySnapshot.compute_hash(
+            unsigned.model_dump(mode="json", exclude={"config_hash", "version", "name"})
+        )
+        return PolicySnapshot(config_hash=digest, **body)

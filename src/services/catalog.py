@@ -1,0 +1,208 @@
+"""Catalog provider/model/giá (F03-01..F03-04).
+
+Chỉ Admin ghi. Audit ghi trạng thái trước/sau nhưng KHÔNG ghi `secret_ref`
+đầy đủ giá trị nhạy cảm nào khác ngoài tham chiếu; credential thật không bao
+giờ đi qua service này.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from src.models.policy import (
+    Actor,
+    Model,
+    ModelCreate,
+    ModelPrice,
+    ModelPublic,
+    ModelUpdate,
+    PriceInput,
+    Provider,
+    ProviderCreate,
+    ProviderUpdate,
+)
+from src.services.policy_store import (
+    PolicyError,
+    PolicyStore,
+    conflict,
+    not_found,
+    require_admin,
+)
+
+# Mã lý do một model không phải ứng viên routing.
+MODEL_NOT_FOUND = "MODEL_NOT_FOUND"
+MODEL_DISABLED = "MODEL_DISABLED"
+PROVIDER_DISABLED = "PROVIDER_DISABLED"
+MODEL_MISCONFIGURED = "MODEL_MISCONFIGURED"
+
+
+class CatalogService:
+    def __init__(self, store: PolicyStore):
+        self.store = store
+
+    # ── provider ──
+    def create_provider(self, actor: Actor, data: ProviderCreate) -> Provider:
+        require_admin(actor)
+        with self.store.lock:
+            if any(p.name == data.name for p in self.store.providers.values()):
+                raise conflict("DUPLICATE_PROVIDER", "Tên provider đã tồn tại.")
+            provider = Provider(
+                id=self.store.next_id("provider"),
+                created_at=self.store.now(),
+                **data.model_dump(),
+            )
+            self.store.providers[provider.id] = provider
+            self.store.record_audit(
+                actor, "provider.create", "provider", provider.id,
+                after=provider.model_dump(mode="json"),
+            )
+            return provider.model_copy(deep=True)
+
+    def update_provider(self, actor: Actor, provider_id: str, data: ProviderUpdate) -> Provider:
+        require_admin(actor)
+        with self.store.lock:
+            current = self._provider(provider_id)
+            changes = data.model_dump(exclude_none=True)
+            new_name = changes.get("name")
+            if new_name and any(
+                p.name == new_name and p.id != provider_id for p in self.store.providers.values()
+            ):
+                raise conflict("DUPLICATE_PROVIDER", "Tên provider đã tồn tại.")
+            updated = current.model_copy(update=changes)
+            self.store.providers[provider_id] = updated
+            self.store.record_audit(
+                actor, "provider.update", "provider", provider_id,
+                before=current.model_dump(mode="json"), after=updated.model_dump(mode="json"),
+            )
+            return updated.model_copy(deep=True)
+
+    def list_providers(self, actor: Actor) -> list[Provider]:
+        require_admin(actor)
+        with self.store.lock:
+            return [p.model_copy(deep=True) for p in self.store.providers.values()]
+
+    # ── model ──
+    def create_model(self, actor: Actor, data: ModelCreate) -> Model:
+        require_admin(actor)
+        with self.store.lock:
+            self._provider(data.provider_id)
+            if any(
+                m.provider_id == data.provider_id and m.model_name == data.model_name
+                for m in self.store.models.values()
+            ):
+                raise conflict("DUPLICATE_MODEL", "Model đã tồn tại trong provider này.")
+            model = Model(
+                id=self.store.next_id("model"),
+                provider_id=data.provider_id,
+                model_name=data.model_name,
+                enabled=data.enabled,
+                context_limit=data.context_limit,
+                capabilities=dict(data.capabilities),
+                prices=[],
+                created_at=self.store.now(),
+            )
+            if data.price:
+                model.prices.append(self._price_row(data.price))
+            self.store.models[model.id] = model
+            self.store.record_audit(
+                actor, "model.create", "model", model.id, after=model.model_dump(mode="json")
+            )
+            return model.model_copy(deep=True)
+
+    def update_model(self, actor: Actor, model_id: str, data: ModelUpdate) -> Model:
+        require_admin(actor)
+        with self.store.lock:
+            current = self._model(model_id)
+            before = current.model_dump(mode="json")
+            updated = current.model_copy(deep=True)
+            changes = data.model_dump(exclude_none=True, exclude={"price"})
+            for key, value in changes.items():
+                setattr(updated, key, value)
+            if data.price:
+                row = self._price_row(data.price)
+                if any(p.effective_from == row.effective_from for p in updated.prices):
+                    raise conflict("DUPLICATE_PRICE", "Đã có giá với cùng thời điểm hiệu lực.")
+                updated.prices.append(row)
+            self.store.models[model_id] = updated
+            self.store.record_audit(
+                actor, "model.update", "model", model_id,
+                before=before, after=updated.model_dump(mode="json"),
+            )
+            return updated.model_copy(deep=True)
+
+    def list_models(self, actor: Actor) -> list[Model]:
+        require_admin(actor)
+        with self.store.lock:
+            return [m.model_copy(deep=True) for m in self.store.models.values()]
+
+    def list_public_models(self) -> list[ModelPublic]:
+        """Engineer chỉ thấy model đang là ứng viên routing, không có thông tin cấu hình."""
+        now = self.store.now()
+        with self.store.lock:
+            out = []
+            for model in self.store.models.values():
+                if self.model_issue(model.id, now):
+                    continue
+                price = self.current_price(model, now)
+                out.append(
+                    ModelPublic(
+                        id=model.id,
+                        provider=self.store.providers[model.provider_id].name,
+                        model_name=model.model_name,
+                        context_limit=model.context_limit,
+                        capabilities=dict(model.capabilities),
+                        price_in=price.price_in if price else None,
+                        price_out=price.price_out if price else None,
+                    )
+                )
+            return out
+
+    # ── ứng viên routing ──
+    @staticmethod
+    def current_price(model: Model, at: datetime) -> ModelPrice | None:
+        eligible = [p for p in model.prices if p.effective_from <= at]
+        return max(eligible, key=lambda p: p.effective_from) if eligible else None
+
+    def model_issue(self, model_id: str, at: datetime | None = None) -> str | None:
+        """None nếu model là ứng viên routing hợp lệ, ngược lại mã lý do."""
+        at = at or self.store.now()
+        with self.store.lock:
+            model = self.store.models.get(model_id)
+            if model is None:
+                return MODEL_NOT_FOUND
+            if not model.enabled:
+                return MODEL_DISABLED
+            provider = self.store.providers.get(model.provider_id)
+            if provider is None or provider.status != "active":
+                return PROVIDER_DISABLED
+            if not provider.secret_ref or self.current_price(model, at) is None:
+                return MODEL_MISCONFIGURED
+            return None
+
+    def routing_candidates(self, at: datetime | None = None) -> list[str]:
+        at = at or self.store.now()
+        with self.store.lock:
+            return [mid for mid in self.store.models if self.model_issue(mid, at) is None]
+
+    # ── nội bộ ──
+    def _provider(self, provider_id: str) -> Provider:
+        provider = self.store.providers.get(provider_id)
+        if provider is None:
+            raise not_found("provider")
+        return provider
+
+    def _model(self, model_id: str) -> Model:
+        model = self.store.models.get(model_id)
+        if model is None:
+            raise not_found("model")
+        return model
+
+    def _price_row(self, price: PriceInput) -> ModelPrice:
+        return ModelPrice(
+            price_in=price.price_in,
+            price_out=price.price_out,
+            effective_from=price.effective_from or self.store.now(),
+        )
+
+
+__all__ = ["CatalogService", "PolicyError"]
