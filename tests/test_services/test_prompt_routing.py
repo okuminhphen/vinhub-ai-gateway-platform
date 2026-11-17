@@ -405,3 +405,65 @@ class TestEgressAndPii:
         router = routing_env.make_router(payload_guard=mismatched_guard)
         result, _ = await _route_easy(routing_env, router)
         assert routing_env.log.order == ["A2"] and result.status == "success"
+
+
+class TestResponseFilterAndTraceAccess:
+    """Lọc phản hồi, deadline sau lọc và quyền đọc trace (FR-001, FR-005, FR-007)."""
+
+    def test_sanitize_masks_pii_and_secrets(self):
+        from src.services.prompt_routing import sanitize_response
+
+        text = "Gửi mai@example.test, key sk-test-SECRET-123 và api_key=abc123"
+        cleaned = sanitize_response(text)
+        assert "mai@example.test" not in cleaned and "sk-test" not in cleaned and "abc123" not in cleaned
+        assert "[EMAIL]" in cleaned and "[SECRET]" in cleaned
+
+    async def test_internal_reply_echoing_pii_is_filtered(self, routing_env):
+        routing_env.use_policy("P1", allow_external_egress=False)
+        routing_env.script("A2", answer="Đã nhận mai@example.test")
+        result, _ = await _route_easy(routing_env)
+        assert result.answer == "Đã nhận [EMAIL]"
+
+    async def test_unfilterable_reply_becomes_provider_error(self, routing_env):
+        from src.services.prompt_routing import UnsafeContentError
+
+        def refuse(text):
+            raise UnsafeContentError("x")
+
+        result, trace = await _route_easy(routing_env, routing_env.make_router(response_filter=refuse))
+        assert result.error_code == "provider_error" and result.answer is None
+        assert trace.final_status == "provider_error"
+
+    async def test_deadline_checked_after_filtering(self, routing_env):
+        routing_env.use_policy("P1", max_latency_ms=100)
+        routing_env.script("A1", latency_ms=90)
+
+        def slow_filter(text):
+            routing_env.clock.advance(10)
+            return text
+
+        result, _ = await _route_easy(routing_env, routing_env.make_router(response_filter=slow_filter))
+        assert result.error_code == "request_deadline"
+
+    async def test_trace_read_by_permitted_callers(self, routing_env):
+        router = routing_env.make_router()
+        result, _ = await _route_easy(routing_env, router)
+        for caller in (routing_env.engineer, routing_env.admin):
+            assert router.read_trace(caller, "app-routing", result.request_id).request_id == result.request_id
+
+    async def test_trace_denial_does_not_confirm_existence(self, routing_env):
+        from src.services.prompt_routing import TraceAccessDeniedError
+
+        router = routing_env.make_router()
+        result, _ = await _route_easy(routing_env, router)
+        errors = []
+        for caller, app, request_id in [
+            (routing_env.outsider, "app-routing", result.request_id),
+            (routing_env.outsider, "app-routing", "req-missing"),
+            (routing_env.engineer, "app-routing", "req-missing"),
+            (routing_env.outsider, "app-other", result.request_id),
+        ]:
+            with pytest.raises(TraceAccessDeniedError) as exc:
+                router.read_trace(caller, app, request_id)
+            errors.append((exc.value.code, str(exc.value)))
+        assert len(set(errors)) == 1 and errors[0][0] == "access_denied"

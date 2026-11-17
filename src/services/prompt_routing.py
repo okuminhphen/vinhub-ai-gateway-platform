@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from src.models.routing import (
+    PUBLIC_ERROR_MESSAGES,
     AttemptOutcome,
     CallerContext,
     Difficulty,
@@ -191,6 +192,35 @@ def default_payload_guard(
     return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=redacted)
 
 
+# Bí mật nhận diện được trong phản hồi: key dạng sk-/pk-/rk- và cặp khóa=giá trị.
+_SECRET_RE = re.compile(
+    r"(?i)(?<![\w-])(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
+)
+
+ResponseFilter = Callable[[str], str]
+
+
+class UnsafeContentError(Exception):
+    """Phản hồi không thể làm sạch an toàn — trả provider_error thay vì công bố."""
+
+
+class TraceAccessDeniedError(Exception):
+    """Từ chối đọc trace. Dùng chung cho thiếu quyền và trace không tồn tại."""
+
+    code = "access_denied"
+
+    def __init__(self) -> None:
+        super().__init__(PUBLIC_ERROR_MESSAGES["access_denied"])
+
+
+def sanitize_response(text: str) -> str:
+    """Che PII và bí mật trước khi công bố, kể cả phản hồi từ model nội bộ."""
+    cleaned = _EMAIL_RE.sub("[EMAIL]", _SECRET_RE.sub("[SECRET]", text))
+    if _EMAIL_RE.search(cleaned) or _SECRET_RE.search(cleaned):
+        raise UnsafeContentError("phản hồi còn dữ liệu nhạy cảm sau khi lọc")
+    return cleaned
+
+
 def validate_policy_adapters(policy: PolicySnapshot, providers: Mapping[str, ModelProvider]) -> None:
     """Từ chối policy tham chiếu model mà provider chưa có adapter."""
     missing = sorted({m.model_id for m in policy.models if m.provider_id not in providers})
@@ -256,7 +286,7 @@ class _TraceBuilder:
 
 
 class PromptRouter:
-    """Điểm gọi F01 phía server: route_prompt."""
+    """Điểm gọi F01 phía server: route_prompt và read_trace."""
 
     def __init__(
         self,
@@ -266,6 +296,7 @@ class PromptRouter:
         clock: Clock | None = None,
         traces: TraceStore | None = None,
         payload_guard: PayloadGuard | None = None,
+        response_filter: ResponseFilter | None = None,
         id_factory: Callable[[], str] | None = None,
     ) -> None:
         self._providers = dict(providers)
@@ -273,6 +304,7 @@ class PromptRouter:
         self._clock = clock or MonotonicClock()
         self.traces = traces if traces is not None else InMemoryTraceStore()
         self._payload_guard = payload_guard or default_payload_guard
+        self._response_filter = response_filter or sanitize_response
         self._new_id = id_factory or (lambda: uuid.uuid4().hex)
 
     async def route_prompt(self, caller: CallerContext, app_id: str, prompt: str) -> RoutingResult:
@@ -315,6 +347,17 @@ class PromptRouter:
             request_id, app_id, policy.version, difficulty, len(trace.attempts), final_status,
         )  # fmt: skip
         return result
+
+    def read_trace(self, caller: CallerContext, app_id: str, request_id: str) -> RoutingTrace:
+        """Đọc trace metadata theo quyền của ứng dụng (FR-001, FR-007).
+
+        Thiếu quyền, sai ứng dụng hoặc không có trace đều trả cùng một lỗi
+        công khai để không xác nhận trace có tồn tại.
+        """
+        trace = self.traces.get(request_id) if caller.can_access_app(app_id) else None
+        if trace is None or trace.app_id != app_id:
+            raise TraceAccessDeniedError()
+        return trace
 
     @staticmethod
     def _policy_skip(candidate: ModelCandidate, policy: PolicySnapshot) -> SkipReason | None:
@@ -383,7 +426,7 @@ class PromptRouter:
             tried.add(model_id)
             outcome, answer = await self._dispatch(candidate, payload, trace, budget)
             if outcome == "success":
-                return RoutingResult.ok(request.request_id, answer)
+                return self._publish(request, answer, budget)
             if outcome == "error":
                 return RoutingResult.fail(request.request_id, "provider_error")
             # Timeout của lượt: chỉ fallback khi request còn hạn (deadline thắng khi trùng mốc).
@@ -393,6 +436,19 @@ class PromptRouter:
         if budget.expired(self._clock.now_ms()):
             return RoutingResult.fail(request.request_id, "request_deadline")
         return RoutingResult.fail(request.request_id, "no_route")
+
+    def _publish(self, request: RoutingRequest, answer: str, budget: RequestBudget) -> RoutingResult:
+        """Lọc phản hồi rồi kiểm tra deadline lần cuối trước khi công bố."""
+        try:
+            cleaned = self._response_filter(answer)
+        except Exception as exc:  # noqa: BLE001 — không công bố nội dung chưa lọc được
+            logger.warning("f01 request=%s response_filter_failed type=%s", request.request_id, type(exc).__name__)
+            cleaned = None
+        if budget.expired(self._clock.now_ms()):
+            return RoutingResult.fail(request.request_id, "request_deadline")
+        if cleaned is None:
+            return RoutingResult.fail(request.request_id, "provider_error")
+        return RoutingResult.ok(request.request_id, cleaned)
 
     async def _dispatch(
         self, candidate: ModelCandidate, payload: str, trace: _TraceBuilder, budget: RequestBudget
