@@ -37,9 +37,9 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 
 **Kiểm thử độc lập**: routing adapter giả lập; ngoài phạm vi → `404` và adapter 0 lượt.
 
-- [ ] T014 [P] [US3] Viết test Playground (thành công, fallback, app tắt `409`, ngoài phạm vi, lỗi provider giữ envelope) trong `tests/test_f02/test_playground.py`.
-- [ ] T015 [US3] Tạo `src/services/playground.py` với `RoutingPort` + adapter giả lập từ fixture F01.
-- [ ] T016 [US3] Implement `POST /applications/{app_id}/playground`: validate body, dựng `CallerContext`, gọi `RoutingPort`, trả schema completion + `gateway_metadata`.
+- [x] T014 [P] [US3] Viết test Playground (thành công, fallback, app tắt `409`, ngoài phạm vi, lỗi provider giữ envelope) trong `tests/test_f02/test_playground.py`.
+- [x] T015 [US3] Tạo `src/services/playground.py` với `RoutingPort` + adapter giả lập từ fixture F01.
+- [x] T016 [US3] Implement `POST /applications/{app_id}/playground`: validate body, dựng `CallerContext`, gọi `RoutingPort`, trả schema completion + `gateway_metadata`.
 
 ## Phase 6 — Frontend
 

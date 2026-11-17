@@ -1,0 +1,117 @@
+import pytest
+
+from src.main import app as fastapi_app
+from src.services.playground import FakeRoutingPort, RoutingError, get_routing_port
+
+BODY = {"messages": [{"role": "user", "content": "Phân tích một yêu cầu hỗ trợ nội bộ"}]}
+
+
+@pytest.fixture
+def port():
+    spy = FakeRoutingPort()
+    fastapi_app.dependency_overrides[get_routing_port] = lambda: spy
+    yield spy
+    fastapi_app.dependency_overrides.pop(get_routing_port, None)
+
+
+def _app(client, headers):
+    return client.get("/api/v1/applications", headers=headers).json()[0]
+
+
+def _url(app_id):
+    return f"/api/v1/applications/{app_id}/playground"
+
+
+def test_success_returns_completion_with_gateway_metadata(client, eng_a, port):
+    app = _app(client, eng_a)
+    r = client.post(_url(app["id"]), headers=eng_a, json=BODY)
+    assert r.status_code == 200
+    data = r.json()
+    meta = data["gateway_metadata"]
+    assert data["object"] == "chat.completion" and data["choices"][0]["message"]["role"] == "assistant"
+    assert meta["fallback_used"] is False and meta["selected_model"] == meta["actual_model"]
+    assert r.headers["x-request-id"] == meta["request_id"] and port.calls == 1
+
+
+def test_fallback_metadata_is_passed_through(client, eng_a, port):
+    app = _app(client, eng_a)
+    body = {"messages": [{"role": "user", "content": "[fallback] câu hỏi"}], "temperature": 0.2}
+    meta = client.post(_url(app["id"]), headers=eng_a, json=body).json()["gateway_metadata"]
+    assert meta["fallback_used"] is True and meta["selected_model"] != meta["actual_model"]
+
+
+def test_out_of_scope_app_is_404_with_zero_routing_calls(client, eng_a, eng_b, port):
+    app_b = _app(client, eng_b)
+    r = client.post(_url(app_b["id"]), headers=eng_a, json=BODY)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
+    assert port.calls == 0
+
+
+def test_requires_authentication(client, eng_a, port):
+    app = _app(client, eng_a)
+    assert client.post(_url(app["id"]), json=BODY).status_code == 401
+    assert port.calls == 0
+
+
+def test_disabled_app_is_409_with_zero_routing_calls(client, eng_a, port):
+    app = _app(client, eng_a)
+    client.patch(f"/api/v1/applications/{app['id']}", headers=eng_a, json={"status": "disabled"})
+    r = client.post(_url(app["id"]), headers=eng_a, json=BODY)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "CONFLICT" and port.calls == 0
+
+
+def test_admin_can_use_any_app_playground(client, admin, eng_b, port):
+    app_b = _app(client, eng_b)
+    assert client.post(_url(app_b["id"]), headers=admin, json=BODY).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body,status",
+    [
+        ({"messages": [{"role": "user", "content": "   "}]}, 400),
+        ({"messages": [{"role": "system", "content": "be nice"}]}, 400),
+        ({"messages": []}, 422),
+        ({"messages": [{"role": "user", "content": "hi"}], "stream": True}, 422),
+        ({"messages": [{"role": "user", "content": "hi"}], "model": "gpt-x"}, 422),
+        ({"messages": [{"role": "bot", "content": "hi"}]}, 422),
+        ({"messages": [{"role": "user", "content": "hi"}], "temperature": 3}, 422),
+    ],
+)
+def test_invalid_bodies_rejected_without_routing(client, eng_a, port, body, status):
+    app = _app(client, eng_a)
+    assert client.post(_url(app["id"]), headers=eng_a, json=body).status_code == status
+    assert port.calls == 0
+
+
+def test_routing_error_maps_to_management_envelope_without_leaking_prompt(client, eng_a):
+    class Failing:
+        async def route(self, ctx, messages, temperature):
+            raise RoutingError(502, "PROVIDER_ERROR", "Provider unavailable")
+
+    fastapi_app.dependency_overrides[get_routing_port] = lambda: Failing()
+    try:
+        app = _app(client, eng_a)
+        r = client.post(_url(app["id"]), headers=eng_a, json={"messages": [{"role": "user", "content": "bí mật-123"}]})
+    finally:
+        fastapi_app.dependency_overrides.pop(get_routing_port, None)
+    assert r.status_code == 502
+    assert r.json()["error"]["code"] == "PROVIDER_ERROR" and r.json()["request_id"]
+    assert "bí mật-123" not in r.text
+
+
+def test_caller_context_uses_authenticated_identity_not_body(client, eng_a):
+    seen = {}
+
+    class Capture:
+        async def route(self, ctx, messages, temperature):
+            seen["ctx"] = ctx
+            return await FakeRoutingPort().route(ctx, messages, temperature)
+
+    fastapi_app.dependency_overrides[get_routing_port] = lambda: Capture()
+    try:
+        app = _app(client, eng_a)
+        client.post(_url(app["id"]), headers=eng_a, json=BODY)
+    finally:
+        fastapi_app.dependency_overrides.pop(get_routing_port, None)
+    ctx = seen["ctx"]
+    assert ctx.application_id == app["id"] and ctx.source == "dashboard" and ctx.key_id is None
