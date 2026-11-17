@@ -46,7 +46,7 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 - [x] T017 [P] Dựng `AppShell`, `SidebarNav`, `Topbar`, `StatusBadge`, `DataTable`, `ConfirmDialog` theo phong cách LiteLLM trong `client/src/components/`.
 - [x] T018 Tạo `client/src/lib/f02Api.ts` (API client + fixture mock) và trang `/login` (states: default, invalid, loading).
 - [x] T019 Trang `/applications`: danh sách, Create App, Generate Key (modal hiện key một lần + Copy), Revoke (xác nhận), endpoint + sample curl.
-- [ ] T020 Trang `/playground`: chọn app, prompt, Send, `RoutingDecisionPanel` (task, difficulty, model, lý do, fallback initial → fallback, cost, latency), nút View Trace, giữ prompt khi lỗi.
+- [x] T020 Trang `/playground`: chọn app, prompt, Send, `RoutingDecisionPanel` (task, difficulty, model, lý do, fallback initial → fallback, cost, latency), nút View Trace, giữ prompt khi lỗi.
 - [ ] T021 Nối FE với API thật, bỏ mock khi backend chạy; kiểm tra desktop + mobile cơ bản.
 
 ## Phase cuối — Nghiệm thu
