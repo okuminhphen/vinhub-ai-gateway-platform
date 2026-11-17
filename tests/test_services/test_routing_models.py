@@ -8,7 +8,9 @@ from src.models.routing import (
     PUBLIC_ERROR_MESSAGES,
     CallerContext,
     ModelCandidate,
+    PendingAttempt,
     PolicySnapshot,
+    RequestBudget,
     RoutingRequest,
     RoutingResult,
 )
@@ -111,3 +113,47 @@ class TestCallerAndRequest:
     def test_request_rejects_blank_prompt(self, prompt):
         with pytest.raises(ValueError):
             RoutingRequest("req-1", "app-1", prompt)
+
+
+class TestRequestBudget:
+    """Hạn toàn request, chi phí đã dùng và biên bằng/thiếu 1 đơn vị (FR-004)."""
+
+    def _budget(self, deadline=350, cost=100):
+        return RequestBudget(started_ms=0, deadline_ms=deadline, cost_limit=cost)
+
+    def test_starts_from_policy(self):
+        budget = RequestBudget.start(10, _policy())
+        assert (budget.deadline_ms, budget.cost_limit, budget.cost_spent) == (360, 100, 0)
+
+    @pytest.mark.parametrize(("deadline", "expected"), [(140, None), (139, "insufficient_time")])
+    def test_time_equal_to_remaining_is_allowed(self, deadline, expected):
+        a2 = ModelCandidate("A2", "p", False, 40, 30)
+        assert self._budget(deadline=deadline).check(a2, now_ms=100) == expected
+
+    @pytest.mark.parametrize(("limit", "expected"), [(100, None), (99, "insufficient_cost")])
+    def test_cost_equal_to_remaining_is_allowed(self, limit, expected):
+        budget = self._budget(cost=limit)
+        budget.charge(ModelCandidate("A1", "p", True, 100, 30))
+        assert budget.check(ModelCandidate("B1", "p", True, 100, 70), now_ms=100) == expected
+
+    def test_no_attempt_once_deadline_reached(self):
+        budget = self._budget(deadline=100)
+        assert budget.expired(100)
+        assert budget.check(ModelCandidate("A2", "p", False, 1, 0), now_ms=100) == "deadline_exhausted"
+
+    def test_charge_keeps_cost_even_if_attempt_times_out(self):
+        budget = self._budget()
+        budget.charge(ModelCandidate("A1", "p", True, 100, 30))
+        assert budget.remaining_cost == 70
+        with pytest.raises(ValueError):
+            budget.charge(ModelCandidate("B1", "p", True, 100, 80))
+
+
+class TestPendingAttempt:
+    def test_attempt_closes_once(self):
+        attempt = PendingAttempt(1, "A1", "provider-a", started_ms=0, cost_units=30)
+        closed = attempt.close("timeout", 100)
+        assert (closed.outcome, closed.ended_ms, closed.cost_units) == ("timeout", 100, 30)
+        with pytest.raises(RuntimeError, match="đã đóng"):
+            attempt.close("success", 120)
+        assert attempt.closed.outcome == "timeout"

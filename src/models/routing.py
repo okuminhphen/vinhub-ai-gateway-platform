@@ -168,14 +168,85 @@ DifficultySource = Literal["rubric", "policy_uncertain"]
 FinalStatus = Literal["success", "access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error", "cancelled"]
 
 
+BudgetSkip = Literal["deadline_exhausted", "insufficient_time", "insufficient_cost"]
+
+
+@dataclass
+class RequestBudget:
+    """Ngân sách thời gian và chi phí của một request (FR-004).
+
+    Deadline tuyệt đối lấy từ clock đơn điệu lúc bắt đầu. Chi phí hạch toán
+    khi dispatch và giữ nguyên nếu lượt timeout. Mức cần cho lượt được phép
+    đúng bằng phần còn lại khi thời gian còn dương.
+    """
+
+    started_ms: float
+    deadline_ms: float
+    cost_limit: float
+    cost_spent: float = 0.0
+
+    @classmethod
+    def start(cls, now_ms: float, policy: PolicySnapshot) -> RequestBudget:
+        return cls(started_ms=now_ms, deadline_ms=now_ms + policy.max_latency_ms, cost_limit=policy.max_cost_units)
+
+    def remaining_ms(self, now_ms: float) -> float:
+        return self.deadline_ms - now_ms
+
+    @property
+    def remaining_cost(self) -> float:
+        return self.cost_limit - self.cost_spent
+
+    def expired(self, now_ms: float) -> bool:
+        return now_ms >= self.deadline_ms
+
+    def check(self, candidate: ModelCandidate, now_ms: float) -> BudgetSkip | None:
+        """None nếu lượt được phép bắt đầu, ngược lại là lý do bỏ qua."""
+        remaining = self.remaining_ms(now_ms)
+        if remaining <= 0:
+            return "deadline_exhausted"
+        if candidate.max_latency_ms > remaining:
+            return "insufficient_time"
+        if candidate.cost_units > self.remaining_cost:
+            return "insufficient_cost"
+        return None
+
+    def charge(self, candidate: ModelCandidate) -> None:
+        if candidate.cost_units > self.remaining_cost:
+            raise ValueError(f"{candidate.model_id}: vượt ngân sách chi phí còn lại")
+        self.cost_spent += candidate.cost_units
+
+
 @dataclass(frozen=True)
 class RoutingAttempt:
-    """Một lượt gọi model đã dispatch. Ứng viên bị loại không phải lượt."""
+    """Một lượt gọi model đã dispatch và đã đóng. Ứng viên bị loại không phải lượt."""
 
     seq: int
     model_id: str
     provider_id: str
+    started_ms: float
+    ended_ms: float
+    cost_units: float
     outcome: AttemptOutcome
+
+
+@dataclass
+class PendingAttempt:
+    """Lượt đang chờ — chỉ tạo khi dispatch và chỉ đóng được một lần."""
+
+    seq: int
+    model_id: str
+    provider_id: str
+    started_ms: float
+    cost_units: float
+    closed: RoutingAttempt | None = None
+
+    def close(self, outcome: AttemptOutcome, ended_ms: float) -> RoutingAttempt:
+        if self.closed is not None:
+            raise RuntimeError(f"lượt {self.seq} ({self.model_id}) đã đóng")
+        self.closed = RoutingAttempt(
+            self.seq, self.model_id, self.provider_id, self.started_ms, ended_ms, self.cost_units, outcome
+        )
+        return self.closed
 
 
 @dataclass(frozen=True)
@@ -191,6 +262,7 @@ class RoutingTrace:
     difficulty: Difficulty
     difficulty_source: DifficultySource
     attempts: tuple[RoutingAttempt, ...]
+    cost_units_spent: float
     final_status: FinalStatus
 
 

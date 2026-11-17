@@ -21,13 +21,13 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from src.models.routing import (
-    AttemptOutcome,
     CallerContext,
     Difficulty,
     FinalStatus,
     ModelCandidate,
+    PendingAttempt,
     PolicySnapshot,
-    RoutingAttempt,
+    RequestBudget,
     RoutingRequest,
     RoutingResult,
     RoutingTrace,
@@ -193,19 +193,27 @@ class _TraceBuilder:
         self.policy = policy
         self.difficulty = difficulty
         self.source = source
-        self.attempts: list[RoutingAttempt] = []
+        self.attempts: list[PendingAttempt] = []
 
-    def add_attempt(self, candidate: ModelCandidate, outcome: AttemptOutcome) -> None:
-        self.attempts.append(RoutingAttempt(len(self.attempts) + 1, candidate.model_id, candidate.provider_id, outcome))
+    def open_attempt(self, candidate: ModelCandidate, now_ms: float) -> PendingAttempt:
+        attempt = PendingAttempt(
+            len(self.attempts) + 1, candidate.model_id, candidate.provider_id, now_ms, candidate.cost_units
+        )
+        self.attempts.append(attempt)
+        return attempt
 
-    def build(self, final_status: FinalStatus) -> RoutingTrace:
+    def build(self, final_status: FinalStatus, budget: RequestBudget) -> RoutingTrace:
+        closed = tuple(a.closed for a in self.attempts if a.closed is not None)
+        if len(closed) != len(self.attempts):
+            raise RuntimeError("còn lượt chưa đóng khi chốt trace")
         return RoutingTrace(
             request_id=self.request.request_id,
             app_id=self.request.app_id,
             policy_version=self.policy.version,
             difficulty=self.difficulty,
             difficulty_source=self.source,
-            attempts=tuple(self.attempts),
+            attempts=closed,
+            cost_units_spent=budget.cost_spent,
             final_status=final_status,
         )
 
@@ -253,10 +261,11 @@ class PromptRouter:
         difficulty = resolve_difficulty(classification, policy)
         source = "rubric" if classification.difficulty else "policy_uncertain"
         trace = _TraceBuilder(request, policy, difficulty, source)
+        budget = RequestBudget.start(self._clock.now_ms(), policy)
 
-        result = await self._run(request, policy, difficulty, trace)
+        result = await self._run(request, policy, difficulty, trace, budget)
         final_status = "success" if result.status == "success" else result.error_code
-        self.traces.save(trace.build(final_status))
+        self.traces.save(trace.build(final_status, budget))
         logger.info(
             "f01 request=%s app=%s policy=%s difficulty=%s attempts=%d final=%s",
             request_id, app_id, policy.version, difficulty, len(trace.attempts), final_status,
@@ -267,23 +276,32 @@ class PromptRouter:
         return candidate.model_id not in policy.blocked_models and candidate.model_id not in policy.unsafe_models
 
     async def _run(
-        self, request: RoutingRequest, policy: PolicySnapshot, difficulty: Difficulty, trace: _TraceBuilder
+        self,
+        request: RoutingRequest,
+        policy: PolicySnapshot,
+        difficulty: Difficulty,
+        trace: _TraceBuilder,
+        budget: RequestBudget,
     ) -> RoutingResult:
         for model_id in policy.route_for(difficulty):
             candidate = policy.model(model_id)
             if not self._is_eligible(candidate, policy):
                 continue
-            # FR-003: chỉ gọi model hợp lệ đầu tiên; fallback bổ sung ở US2.
+            if budget.check(candidate, self._clock.now_ms()) is not None:
+                continue
+            # FR-003: chỉ gọi model hợp lệ đầu tiên; fallback bổ sung ở T012.
+            budget.charge(candidate)
+            attempt = trace.open_attempt(candidate, self._clock.now_ms())
             provider = self._providers[candidate.provider_id]
             task = asyncio.ensure_future(provider.invoke(candidate.model_id, request.prompt))
             done = await self._clock.wait_ms(task, candidate.max_latency_ms)
             if not done:
                 task.cancel()
-                trace.add_attempt(candidate, "timeout")
+                attempt.close("timeout", self._clock.now_ms())
                 return RoutingResult.fail(request.request_id, "no_route")
             if task.exception() is not None:
-                trace.add_attempt(candidate, "error")
+                attempt.close("error", self._clock.now_ms())
                 return RoutingResult.fail(request.request_id, "provider_error")
-            trace.add_attempt(candidate, "success")
+            attempt.close("success", self._clock.now_ms())
             return RoutingResult.ok(request.request_id, task.result())
         return RoutingResult.fail(request.request_id, "no_route")
