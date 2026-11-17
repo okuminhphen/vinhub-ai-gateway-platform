@@ -20,7 +20,18 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from src.models.routing import CallerContext, Difficulty, PolicySnapshot, RoutingResult
+from src.models.routing import (
+    AttemptOutcome,
+    CallerContext,
+    Difficulty,
+    FinalStatus,
+    ModelCandidate,
+    PolicySnapshot,
+    RoutingAttempt,
+    RoutingRequest,
+    RoutingResult,
+    RoutingTrace,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +166,50 @@ def validate_policy_adapters(policy: PolicySnapshot, providers: Mapping[str, Mod
         raise RoutingConfigError(f"policy {policy.version} tham chiếu model chưa có adapter: {missing}")
 
 
+class TraceStore(Protocol):
+    def save(self, trace: RoutingTrace) -> None: ...
+
+    def get(self, request_id: str) -> RoutingTrace | None: ...
+
+
+class InMemoryTraceStore:
+    """Kho trace trong bộ nhớ cho lát cắt nghiệm thu `002`."""
+
+    def __init__(self) -> None:
+        self._traces: dict[str, RoutingTrace] = {}
+
+    def save(self, trace: RoutingTrace) -> None:
+        self._traces[trace.request_id] = trace
+
+    def get(self, request_id: str) -> RoutingTrace | None:
+        return self._traces.get(request_id)
+
+
+class _TraceBuilder:
+    """Gom metadata trong lúc định tuyến; chốt thành RoutingTrace một lần."""
+
+    def __init__(self, request: RoutingRequest, policy: PolicySnapshot, difficulty: Difficulty, source) -> None:
+        self.request = request
+        self.policy = policy
+        self.difficulty = difficulty
+        self.source = source
+        self.attempts: list[RoutingAttempt] = []
+
+    def add_attempt(self, candidate: ModelCandidate, outcome: AttemptOutcome) -> None:
+        self.attempts.append(RoutingAttempt(len(self.attempts) + 1, candidate.model_id, candidate.provider_id, outcome))
+
+    def build(self, final_status: FinalStatus) -> RoutingTrace:
+        return RoutingTrace(
+            request_id=self.request.request_id,
+            app_id=self.request.app_id,
+            policy_version=self.policy.version,
+            difficulty=self.difficulty,
+            difficulty_source=self.source,
+            attempts=tuple(self.attempts),
+            final_status=final_status,
+        )
+
+
 class PromptRouter:
     """Điểm gọi F01 phía server: route_prompt."""
 
@@ -164,11 +219,13 @@ class PromptRouter:
         providers: Mapping[str, ModelProvider],
         policies: PolicySource,
         clock: Clock | None = None,
+        traces: TraceStore | None = None,
         id_factory: Callable[[], str] | None = None,
     ) -> None:
         self._providers = dict(providers)
         self._policies = policies
         self._clock = clock or MonotonicClock()
+        self.traces = traces if traces is not None else InMemoryTraceStore()
         self._new_id = id_factory or (lambda: uuid.uuid4().hex)
 
     async def route_prompt(self, caller: CallerContext, app_id: str, prompt: str) -> RoutingResult:
@@ -178,7 +235,10 @@ class PromptRouter:
         if not caller.can_access_app(app_id):
             logger.info("f01 request=%s app=%s access_denied", request_id, app_id)
             return RoutingResult.fail(request_id, "access_denied")
+        if not prompt or not prompt.strip():
+            return RoutingResult.fail(request_id, "invalid_prompt")
 
+        # Chụp policy một lần sau khi xác thực; request giữ snapshot tới khi kết thúc.
         policy = self._policies.get(app_id)
         if policy is None or policy.app_id != app_id:
             return RoutingResult.fail(request_id, "no_route")
@@ -188,5 +248,42 @@ class PromptRouter:
             logger.error("f01 request=%s app=%s policy=%s config_error", request_id, app_id, policy.version)
             return RoutingResult.fail(request_id, "no_route")
 
-        # Phân loại và duyệt model được bổ sung ở US1/US2.
-        return RoutingResult.fail(request_id, "no_route")
+        request = RoutingRequest(request_id, app_id, prompt)
+        classification = classify_prompt(prompt)
+        difficulty = resolve_difficulty(classification, policy)
+        source = "rubric" if classification.difficulty else "policy_uncertain"
+        trace = _TraceBuilder(request, policy, difficulty, source)
+
+        result = await self._run(request, policy, difficulty, trace)
+        final_status = "success" if result.status == "success" else result.error_code
+        self.traces.save(trace.build(final_status))
+        logger.info(
+            "f01 request=%s app=%s policy=%s difficulty=%s attempts=%d final=%s",
+            request_id, app_id, policy.version, difficulty, len(trace.attempts), final_status,
+        )  # fmt: skip
+        return result
+
+    def _is_eligible(self, candidate: ModelCandidate, policy: PolicySnapshot) -> bool:
+        return candidate.model_id not in policy.blocked_models and candidate.model_id not in policy.unsafe_models
+
+    async def _run(
+        self, request: RoutingRequest, policy: PolicySnapshot, difficulty: Difficulty, trace: _TraceBuilder
+    ) -> RoutingResult:
+        for model_id in policy.route_for(difficulty):
+            candidate = policy.model(model_id)
+            if not self._is_eligible(candidate, policy):
+                continue
+            # FR-003: chỉ gọi model hợp lệ đầu tiên; fallback bổ sung ở US2.
+            provider = self._providers[candidate.provider_id]
+            task = asyncio.ensure_future(provider.invoke(candidate.model_id, request.prompt))
+            done = await self._clock.wait_ms(task, candidate.max_latency_ms)
+            if not done:
+                task.cancel()
+                trace.add_attempt(candidate, "timeout")
+                return RoutingResult.fail(request.request_id, "no_route")
+            if task.exception() is not None:
+                trace.add_attempt(candidate, "error")
+                return RoutingResult.fail(request.request_id, "provider_error")
+            trace.add_attempt(candidate, "success")
+            return RoutingResult.ok(request.request_id, task.result())
+        return RoutingResult.fail(request.request_id, "no_route")

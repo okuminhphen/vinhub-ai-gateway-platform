@@ -18,10 +18,10 @@ Mã dạng `T001` là task triển khai. Mã dạng `T01` là ca nghiệm thu tr
 
 **Kiểm thử độc lập** — Gửi prompt `easy`, `medium`, `hard` và prompt thiếu ngữ cảnh với mọi provider giả lập trả thành công. Đối chiếu nhãn, model thực nhận và phiên bản policy.
 
-- [ ] T005 [P] [US1] Viết unit test rubric ba mức, nhãn an toàn P1/P3, prompt rỗng hoặc toàn khoảng trắng, quyền ứng dụng, giả mạo ngữ cảnh từ dữ liệu request, điều kiện ưu tiên và policy trống trong `tests/test_services/test_prompt_routing.py`. Bao phủ `T01`–`T04`, `T07`, `T11`, `T12` và FR-001–FR-003.
+- [x] T005 [P] [US1] Viết unit test rubric ba mức, nhãn an toàn P1/P3, prompt rỗng hoặc toàn khoảng trắng, quyền ứng dụng, giả mạo ngữ cảnh từ dữ liệu request, điều kiện ưu tiên và policy trống trong `tests/test_services/test_prompt_routing.py`. Bao phủ `T01`–`T04`, `T07`, `T11`, `T12` và FR-001–FR-003.
 - [ ] T006 [P] [US1] Viết integration test `T01`–`T04` và `T12` trong `tests/test_services/test_prompt_routing_integration.py`. Xác nhận một lần gọi model khi thành công, đúng response, đúng nhãn và policy trong trace. Kiểm tra P1/P2/P1, đồng thời xác nhận T04 gọi A2 ở P1 và B1 ở P3. Bao phủ FR-002, FR-003, FR-007, SC-001.
 - [x] T007 [US1] Implement rubric phân loại cục bộ trong `src/services/prompt_routing.py`. Dùng `uncertain_difficulty` từ policy nếu kết quả không chắc chắn, giữ nhãn suốt request và chọn ứng viên đầu tiên hợp lệ từ tuyến của nhãn. Bao phủ FR-002–FR-003.
-- [ ] T008 [US1] Hoàn thiện `route_prompt` trong `src/services/prompt_routing.py` để xác nhận quyền trước khi phân loại hoặc gọi model, trả `invalid_prompt` cho prompt rỗng hoặc toàn khoảng trắng, chụp policy sau khi xác thực và ghi trace cho kết quả ưu tiên. Từ chối request ngoài quyền với 0 lượt gọi. Bao phủ FR-001, FR-003, FR-007 và chạy nhóm test US1.
+- [x] T008 [US1] Hoàn thiện `route_prompt` trong `src/services/prompt_routing.py` để xác nhận quyền trước khi phân loại hoặc gọi model, trả `invalid_prompt` cho prompt rỗng hoặc toàn khoảng trắng, chụp policy sau khi xác thực và ghi trace cho kết quả ưu tiên. Từ chối request ngoài quyền với 0 lượt gọi. Bao phủ FR-001, FR-003, FR-007 và chạy nhóm test US1.
 
 ## Phase 4 — US2 Fallback khi timeout trong ngân sách
 

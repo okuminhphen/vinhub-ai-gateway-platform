@@ -163,6 +163,37 @@ class PolicySnapshot:
         return self.routes[difficulty]
 
 
+AttemptOutcome = Literal["success", "timeout", "error", "cancelled"]
+DifficultySource = Literal["rubric", "policy_uncertain"]
+FinalStatus = Literal["success", "access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error", "cancelled"]
+
+
+@dataclass(frozen=True)
+class RoutingAttempt:
+    """Một lượt gọi model đã dispatch. Ứng viên bị loại không phải lượt."""
+
+    seq: int
+    model_id: str
+    provider_id: str
+    outcome: AttemptOutcome
+
+
+@dataclass(frozen=True)
+class RoutingTrace:
+    """Metadata định tuyến của một request (FR-007).
+
+    Không chứa prompt, payload, nội dung phản hồi, key hay nội dung exception.
+    """
+
+    request_id: str
+    app_id: str
+    policy_version: str
+    difficulty: Difficulty
+    difficulty_source: DifficultySource
+    attempts: tuple[RoutingAttempt, ...]
+    final_status: FinalStatus
+
+
 @dataclass(frozen=True)
 class RoutingResult:
     """Kết quả cuối duy nhất của một request (FR-005).
