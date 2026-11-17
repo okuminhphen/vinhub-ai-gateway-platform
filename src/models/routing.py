@@ -1,0 +1,197 @@
+"""Kiểu dữ liệu F01 — định tuyến prompt theo độ khó và policy.
+
+Vì sao tồn tại: router F01 cần một hợp đồng dữ liệu chung giữa dịch vụ,
+fixture kiểm thử và các feature F02–F05 (quyền app, policy, trace). Mọi
+kiểu ở đây bất biến (frozen) để snapshot policy và kết quả không bị sửa
+giữa chừng một request. [Spec F01](specs/002-f01-prompt-routing/spec.md)
+
+Đơn vị thời gian là mili-giây, đơn vị chi phí là "đơn vị chi phí" trừu
+tượng do policy quy định.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Literal, get_args
+
+Difficulty = Literal["easy", "medium", "hard"]
+DIFFICULTIES: tuple[Difficulty, ...] = get_args(Difficulty)
+
+Role = Literal["ai_engineer", "admin"]
+
+ErrorCode = Literal["access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error"]
+
+# Thông báo công khai — không chứa chi tiết nội bộ, key hay nội dung lỗi thô.
+PUBLIC_ERROR_MESSAGES: Mapping[ErrorCode, str] = MappingProxyType(
+    {
+        "access_denied": "Bạn không có quyền truy cập tài nguyên này.",
+        "invalid_prompt": "Prompt không hợp lệ.",
+        "no_route": "Không còn model phù hợp để xử lý yêu cầu.",
+        "request_deadline": "Yêu cầu đã hết thời gian chờ.",
+        "provider_error": "Không thể hoàn tất yêu cầu.",
+    }
+)
+
+
+@dataclass(frozen=True)
+class CallerContext:
+    """Danh tính đã xác thực do bên gọi phía server cấp (FR-001).
+
+    Không bao giờ dựng từ dữ liệu client tự khai (prompt, mã phiên chat).
+    """
+
+    identity_id: str
+    role: Role
+    app_ids: frozenset[str] = frozenset()
+    system_wide: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.identity_id:
+            raise ValueError("identity_id không được rỗng")
+        if self.role not in get_args(Role):
+            raise ValueError(f"role không hợp lệ: {self.role!r}")
+        object.__setattr__(self, "app_ids", frozenset(self.app_ids))
+
+    def can_access_app(self, app_id: str) -> bool:
+        if self.role == "admin" and self.system_wide:
+            return True
+        return app_id in self.app_ids
+
+
+@dataclass(frozen=True)
+class RoutingRequest:
+    """Request định tuyến đã qua kiểm tra quyền và prompt."""
+
+    request_id: str
+    app_id: str
+    prompt: str
+
+    def __post_init__(self) -> None:
+        if not self.request_id or not self.app_id:
+            raise ValueError("request_id và app_id không được rỗng")
+        if not self.prompt or not self.prompt.strip():
+            raise ValueError("prompt phải có nội dung ngoài khoảng trắng")
+
+
+@dataclass(frozen=True)
+class ModelCandidate:
+    """Model gọi được theo policy.
+
+    max_latency_ms là thời gian chờ tối đa của một lượt và cũng là mức thời
+    gian cần còn lại để được phép bắt đầu lượt. cost_units là định mức chi
+    phí hạch toán khi dispatch, kể cả khi lượt timeout.
+    """
+
+    model_id: str
+    provider_id: str
+    external: bool
+    max_latency_ms: float
+    cost_units: float
+
+    def __post_init__(self) -> None:
+        if not self.model_id or not self.provider_id:
+            raise ValueError("model_id và provider_id không được rỗng")
+        if self.max_latency_ms <= 0:
+            raise ValueError(f"{self.model_id}: thời gian chờ phải dương")
+        if self.cost_units < 0:
+            raise ValueError(f"{self.model_id}: chi phí không được âm")
+
+
+@dataclass(frozen=True)
+class PolicySnapshot:
+    """Phiên bản policy chụp một lần cho mỗi request (bất biến).
+
+    routes giữ thứ tự ưu tiên theo nhãn; vị trí đầu là model ưu tiên. Mục
+    trùng trong một tuyến được phép và sẽ bị bỏ qua khi model đã được thử.
+    """
+
+    version: str
+    app_id: str
+    models: tuple[ModelCandidate, ...]
+    routes: Mapping[Difficulty, tuple[str, ...]]
+    uncertain_difficulty: Difficulty
+    max_latency_ms: float
+    max_cost_units: float
+    blocked_models: frozenset[str] = frozenset()
+    unsafe_models: frozenset[str] = frozenset()
+    allow_external_egress: bool = True
+    _by_id: Mapping[str, ModelCandidate] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if not self.version or not self.app_id:
+            raise ValueError("version và app_id không được rỗng")
+        if self.uncertain_difficulty not in DIFFICULTIES:
+            raise ValueError(f"uncertain_difficulty phải là một trong {DIFFICULTIES}")
+        if self.max_latency_ms <= 0:
+            raise ValueError("ngân sách thời gian của request phải dương")
+        if self.max_cost_units < 0:
+            raise ValueError("ngân sách chi phí không được âm")
+
+        by_id: dict[str, ModelCandidate] = {}
+        for model in self.models:
+            if model.model_id in by_id:
+                raise ValueError(f"model_id trùng trong danh mục: {model.model_id}")
+            by_id[model.model_id] = model
+
+        missing = [d for d in DIFFICULTIES if d not in self.routes]
+        if missing:
+            raise ValueError(f"policy thiếu tuyến cho nhãn: {missing}")
+        extra = [d for d in self.routes if d not in DIFFICULTIES]
+        if extra:
+            raise ValueError(f"policy có nhãn không hợp lệ: {extra}")
+
+        routes: dict[Difficulty, tuple[str, ...]] = {}
+        for difficulty in DIFFICULTIES:
+            route = tuple(self.routes[difficulty])
+            unknown = [m for m in route if m not in by_id]
+            if unknown:
+                raise ValueError(f"tuyến {difficulty} tham chiếu model chưa đăng ký: {unknown}")
+            routes[difficulty] = route
+
+        object.__setattr__(self, "models", tuple(self.models))
+        object.__setattr__(self, "routes", MappingProxyType(routes))
+        object.__setattr__(self, "blocked_models", frozenset(self.blocked_models))
+        object.__setattr__(self, "unsafe_models", frozenset(self.unsafe_models))
+        object.__setattr__(self, "_by_id", MappingProxyType(by_id))
+
+    def model(self, model_id: str) -> ModelCandidate:
+        return self._by_id[model_id]
+
+    def route_for(self, difficulty: Difficulty) -> tuple[str, ...]:
+        return self.routes[difficulty]
+
+
+@dataclass(frozen=True)
+class RoutingResult:
+    """Kết quả cuối duy nhất của một request (FR-005).
+
+    Thành công có answer đã lọc; lỗi có mã và thông báo công khai.
+    """
+
+    request_id: str
+    status: Literal["success", "error"]
+    answer: str | None = None
+    error_code: ErrorCode | None = None
+    error_message: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.status == "success":
+            if self.answer is None or self.error_code is not None or self.error_message is not None:
+                raise ValueError("kết quả thành công chỉ có answer")
+        elif self.status == "error":
+            if self.answer is not None or self.error_code not in PUBLIC_ERROR_MESSAGES:
+                raise ValueError("kết quả lỗi cần mã lỗi công khai và không có answer")
+            if self.error_message != PUBLIC_ERROR_MESSAGES[self.error_code]:
+                raise ValueError("thông báo lỗi phải là thông báo công khai của mã lỗi")
+        else:
+            raise ValueError(f"status không hợp lệ: {self.status!r}")
+
+    @classmethod
+    def ok(cls, request_id: str, answer: str) -> RoutingResult:
+        return cls(request_id=request_id, status="success", answer=answer)
+
+    @classmethod
+    def fail(cls, request_id: str, code: ErrorCode) -> RoutingResult:
+        return cls(request_id=request_id, status="error", error_code=code, error_message=PUBLIC_ERROR_MESSAGES[code])
