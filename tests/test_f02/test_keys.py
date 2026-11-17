@@ -121,3 +121,23 @@ def test_disabled_app_key_rejected_zero_provider_calls(client, eng_a):
 def test_admin_can_revoke_any_key(client, admin, eng_b):
     created = _make_key(client, eng_b, _app(client, eng_b)["id"])
     assert client.delete(f"/api/v1/keys/{created['id']}", headers=admin).status_code == 204
+
+
+# ---- Hướng dẫn tích hợp (F02-05) ----
+
+
+def test_integration_guide_has_endpoint_and_sample_only(client, eng_a):
+    app = _app(client, eng_a)
+    created = _make_key(client, eng_a, app["id"])
+    r = client.get(f"/api/v1/applications/{app['id']}/integration", headers=eng_a)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["gateway_endpoint"].endswith("/v1/chat/completions")
+    assert "Authorization: Bearer" in body["sample_curl"] and '"model":"auto"' in body["sample_curl"]
+    assert created["key"] not in r.text
+
+
+def test_integration_guide_out_of_scope_404_and_requires_auth(client, eng_a, eng_b):
+    app_b = _app(client, eng_b)
+    assert client.get(f"/api/v1/applications/{app_b['id']}/integration", headers=eng_a).status_code == 404
+    assert client.get(f"/api/v1/applications/{app_b['id']}/integration").status_code == 401

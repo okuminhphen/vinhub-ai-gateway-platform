@@ -31,7 +31,7 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 - [x] T010 [P] [US2] Viết test key: plaintext một lần, list không có `key`, thu hồi 204, thu hồi ngoài phạm vi, app disabled, log không chứa key trong `tests/test_f02/test_keys.py`.
 - [x] T011 [US2] Implement tạo key (hash + prefix) và `GET /applications/{id}/keys`.
 - [x] T012 [US2] Implement `DELETE /keys/{id}` (tra app của key trước khi kiểm quyền) và `resolve_key(raw_key) -> CallerContext` cho Gateway, từ chối key sai/thu hồi/app tắt.
-- [ ] T013 [US2] Thêm trang hướng dẫn tích hợp: endpoint Gateway + ví dụ curl với key mẫu (F02-05) trong response chi tiết app hoặc FE.
+- [x] T013 [US2] Thêm trang hướng dẫn tích hợp: endpoint Gateway + ví dụ curl với key mẫu (F02-05) trong response chi tiết app hoặc FE.
 
 ## Phase 5 — US3 Playground
 

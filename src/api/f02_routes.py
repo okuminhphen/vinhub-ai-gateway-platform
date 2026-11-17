@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 
 from src.api.deps import get_current_user, get_store, require_app
 from src.api.errors import ApiError
@@ -102,3 +102,30 @@ async def revoke_key(key_id: str, user: User = Depends(get_current_user), store:
     require_app(key.application_id, "manage", user, store)
     store.revoke_key(key)
     return Response(status_code=204)
+
+
+@router.get("/applications/{app_id}/integration")
+async def integration_guide(
+    app_id: str, request: Request, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)
+):
+    """F02-05: endpoint Gateway, cách xác thực và request mẫu. Chỉ dùng key mẫu, không bao giờ key thật."""
+    require_app(app_id, "read", user, store)
+    base = str(request.base_url).rstrip("/")
+    endpoint = f"{base}/v1/chat/completions"
+    sample_key = "gw_YOUR_GATEWAY_KEY"
+    body = '{"model":"auto","messages":[{"role":"user","content":"Xin chao"}]}'
+    curl = " \\\n".join(
+        [
+            f"curl -X POST {endpoint}",
+            f'  -H "Authorization: Bearer {sample_key}"',
+            '  -H "Content-Type: application/json"',
+            f"  -d '{body}'",
+        ]
+    )
+    return {
+        "gateway_endpoint": endpoint,
+        "models_endpoint": f"{base}/v1/models",
+        "auth": "Authorization: Bearer <gateway_api_key>. Key chỉ hiển thị một lần khi tạo.",
+        "sample_key": sample_key,
+        "sample_curl": curl,
+    }
