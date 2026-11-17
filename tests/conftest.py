@@ -6,6 +6,7 @@ không cần monkeypatch ChatOpenAI — mock đúng tầng (tại seam), phần 
 """
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -57,8 +58,26 @@ def f04_admin(f04_samples):
     return CallerContext.model_validate(f04_samples["callers"]["admin"])
 
 
+@pytest.fixture
+def f04_clock():
+    class FixtureClock:
+        now = datetime(2026, 11, 16, 7, tzinfo=UTC)
+
+        def __call__(self):
+            return self.now
+
+    return FixtureClock()
+
+
+@pytest.fixture
+def f04_alert_monitor(f04_store, f04_pricing, f04_clock):
+    from src.services.observability import AlertMonitor
+
+    return AlertMonitor(f04_store, f04_pricing, f04_clock)
+
+
 @pytest_asyncio.fixture
-async def f04_http_client(f04_samples, f04_store, f04_pricing, f04_quality, monkeypatch):
+async def f04_http_client(f04_samples, f04_store, f04_pricing, f04_quality, f04_alert_monitor, monkeypatch):
     from fastapi import Header
 
     from src.api.observability import (
@@ -73,7 +92,7 @@ async def f04_http_client(f04_samples, f04_store, f04_pricing, f04_quality, monk
         return CallerContext.model_validate(caller) if caller is not None else None
 
     sources = ObservabilitySources(
-        f04_store, f04_pricing, frozenset(f04_samples["applications"]), f04_quality
+        f04_store, f04_pricing, frozenset(f04_samples["applications"]), f04_quality, f04_alert_monitor
     )
     monkeypatch.setitem(app.dependency_overrides, get_caller, fixture_caller)
     monkeypatch.setattr(app.state, "observability_sources", sources, raising=False)

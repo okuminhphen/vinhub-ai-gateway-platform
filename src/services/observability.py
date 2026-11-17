@@ -2,15 +2,20 @@
 
 from base64 import b64decode, urlsafe_b64encode
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
-from datetime import datetime
+from collections.abc import Callable, Iterable, Mapping
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from threading import Lock
 from typing import Protocol
+from uuid import uuid4
 
 from pydantic import ValidationError
 
 from src.models.observability import (
+    Alert,
+    AlertThreshold,
+    AlertThresholdConfig,
+    AlertThresholdPatch,
     DailyRequests,
     MeasurementCoverage,
     MetricsCoverage,
@@ -339,3 +344,139 @@ def get_trace(
     if trace is None:
         raise NotFoundError
     return pricing.price_trace(trace)
+
+
+_SYSTEM_CALLER = CallerContext(role="platform_admin")
+
+
+class AlertMonitor:
+    """In-memory rule versions and evaluations for the F04 fixture."""
+
+    def __init__(
+        self,
+        store: TraceStore,
+        pricing: VersionedPricing,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._store = store
+        self._pricing = pricing
+        self._clock = clock
+        self._thresholds: dict[str, list[AlertThreshold]] = {}
+        self._alerts: dict[tuple[str, int, datetime], Alert] = {}
+        self._lock = Lock()
+
+    def _now(self) -> datetime:
+        now = self._clock()
+        if now.utcoffset() is None:
+            raise ValueError("The alert clock must return an aware datetime")
+        return now.astimezone(UTC)
+
+    def create(self, config: AlertThresholdConfig) -> AlertThreshold:
+        with self._lock:
+            threshold = AlertThreshold(
+                **config.model_dump(),
+                id=uuid4().hex,
+                version=1,
+                effective_from=self._now(),
+            )
+            self._thresholds[threshold.id] = [threshold]
+            return threshold
+
+    def update(self, threshold_id: str, patch: AlertThresholdPatch) -> AlertThreshold:
+        with self._lock:
+            history = self._thresholds.get(threshold_id)
+            if history is None:
+                raise NotFoundError
+            current = history[-1]
+            changes = patch.model_dump(exclude_unset=True)
+            if all(value == getattr(current, field) for field, value in changes.items()):
+                return current
+            changed = current.model_copy(
+                update={
+                    **changes,
+                    "version": current.version + 1,
+                    "effective_from": max(self._now(), current.effective_from),
+                }
+            )
+            history.append(changed)
+            return changed
+
+    def list_thresholds(self) -> tuple[AlertThreshold, ...]:
+        with self._lock:
+            return tuple(versions[-1] for versions in self._thresholds.values())
+
+    def list_alerts(
+        self,
+        caller: CallerContext | None,
+        application_id: str | None = None,
+        *,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> tuple[Alert, ...]:
+        scope = read_scope(caller, application_id)
+        with self._lock:
+            alerts = (
+                item
+                for item in self._alerts.values()
+                if (scope is None or item.application_id in scope)
+                and (start is None or item.window_end > start)
+                and (end is None or item.window_start < end)
+            )
+            return tuple(sorted(alerts, key=lambda item: (item.window_end, item.id), reverse=True))
+
+    def evaluate(self) -> tuple[Alert, ...]:
+        """Evaluate the most recently closed UTC window of each configured size."""
+        with self._lock:
+            now = self._now()
+            hour_end = now.replace(minute=0, second=0, microsecond=0)
+            day_end = hour_end.replace(hour=0)
+            created: list[Alert] = []
+            summaries: dict[tuple[str | None, datetime, datetime], MetricsSummary] = {}
+            for versions in self._thresholds.values():
+                for size, end in ((1, hour_end), (24, day_end)):
+                    start = end - timedelta(hours=size)
+                    rule = next((version for version in reversed(versions) if version.effective_from <= start), None)
+                    if rule is None or not rule.enabled or rule.window_hours != size:
+                        continue
+                    key = (rule.id, rule.version, start)
+                    if key in self._alerts:
+                        continue
+                    scope_window = (rule.application_id, start, end)
+                    if scope_window not in summaries:
+                        summaries[scope_window] = metrics_summary(
+                            self._store,
+                            _SYSTEM_CALLER,
+                            self._pricing,
+                            application_id=rule.application_id,
+                            start=start,
+                            end=end,
+                        )
+                    value = _alert_measurement(rule, summaries[scope_window])
+                    if value is None or value <= rule.threshold:
+                        continue
+                    alert = Alert(
+                        id=uuid4().hex,
+                        threshold_id=rule.id,
+                        threshold_version=rule.version,
+                        metric=rule.metric,
+                        application_id=rule.application_id,
+                        threshold=rule.threshold,
+                        measured_value=value,
+                        window_start=start,
+                        window_end=end,
+                        created_at=now,
+                    )
+                    self._alerts[key] = alert
+                    created.append(alert)
+            return tuple(created)
+
+
+def _alert_measurement(rule: AlertThreshold, summary: MetricsSummary) -> Decimal | None:
+    if not summary.total_requests:
+        return None
+    if rule.metric == "total_cost_usd":
+        coverage = summary.coverage.cost_requests
+        return summary.total_cost_usd if coverage.available == coverage.total else None
+    if summary.coverage.latency.available == summary.total_requests and summary.p95_latency_ms is not None:
+        return Decimal(summary.p95_latency_ms)
+    return None

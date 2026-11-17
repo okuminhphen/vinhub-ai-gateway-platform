@@ -21,6 +21,10 @@ from pydantic import (
 )
 
 from src.models.observability import (
+    Alert,
+    AlertThreshold,
+    AlertThresholdConfig,
+    AlertThresholdPatch,
     Identifier,
     MetricsSummary,
     ModelMetrics,
@@ -30,6 +34,7 @@ from src.models.observability import (
     RequestTrace,
 )
 from src.services.observability import (
+    AlertMonitor,
     InvalidCursorError,
     TraceStore,
     VersionedPricing,
@@ -40,8 +45,10 @@ from src.services.observability import (
 )
 from src.services.observability_access import (
     CallerContext,
+    ForbiddenError,
     NotFoundError,
     UnauthorizedError,
+    require_admin,
 )
 
 
@@ -58,6 +65,8 @@ class ObservabilityRoute(APIRoute):
                 return await handle(request)
             except UnauthorizedError:
                 return _error(401, "UNAUTHORIZED", "Authentication required or invalid credentials")
+            except ForbiddenError:
+                return _error(403, "FORBIDDEN", "Operation requires Platform Admin")
             except NotFoundError:
                 return _error(404, "NOT_FOUND", "Resource not found")
             except (RequestValidationError, InvalidCursorError):
@@ -84,6 +93,7 @@ class ObservabilitySources:
     pricing: VersionedPricing
     application_ids: frozenset[str]
     quality: tuple[QualityScore, ...] = ()
+    alerts: AlertMonitor | None = None
 
 
 def get_caller() -> CallerContext | None:
@@ -170,3 +180,43 @@ def history(caller: Caller, sources: Sources, filters: Annotated[HistoryFilters,
 @router.get("/requests/{request_id}")
 def trace_detail(request_id: Identifier, caller: Caller, sources: Sources) -> RequestTrace:
     return get_trace(sources.store, caller, sources.pricing, request_id)
+
+
+def authorize_admin(caller: Caller) -> None:
+    require_admin(caller)
+
+
+def get_alert_monitor(sources: Sources) -> AlertMonitor:
+    if sources.alerts is None:
+        raise SourcesUnavailableError
+    return sources.alerts
+
+
+Alerts = Annotated[AlertMonitor, Depends(get_alert_monitor)]
+
+
+@router.get("/admin/alert-thresholds", dependencies=[Depends(authorize_admin)])
+def list_alert_thresholds(monitor: Alerts) -> tuple[AlertThreshold, ...]:
+    return monitor.list_thresholds()
+
+
+@router.post("/admin/alert-thresholds", dependencies=[Depends(authorize_admin)], status_code=201)
+def create_alert_threshold(config: AlertThresholdConfig, sources: Sources, monitor: Alerts) -> AlertThreshold:
+    _check_application(sources, config.application_id)
+    return monitor.create(config)
+
+
+@router.patch("/admin/alert-thresholds/{threshold_id}", dependencies=[Depends(authorize_admin)])
+def update_alert_threshold(threshold_id: Identifier, patch: AlertThresholdPatch, monitor: Alerts) -> AlertThreshold:
+    return monitor.update(threshold_id, patch)
+
+
+@router.get("/alerts")
+def list_alerts(
+    caller: Caller,
+    sources: Sources,
+    monitor: Alerts,
+    filters: Annotated[WindowFilters, Query()],
+) -> tuple[Alert, ...]:
+    _check_application(sources, filters.application_id)
+    return monitor.list_alerts(caller, **filters.model_dump())

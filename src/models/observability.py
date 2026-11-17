@@ -7,8 +7,11 @@ from typing import Annotated, Literal
 from pydantic import (
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
+    StrictBool,
+    computed_field,
     field_validator,
     model_validator,
 )
@@ -202,3 +205,77 @@ class RequestHistoryPage(BaseModel):
 class RequestCursor(TraceMetadata):
     created_at: AwareDatetime
     id: Identifier
+
+
+AlertMetric = Literal["total_cost_usd", "p95_latency_ms"]
+AlertUnit = Literal["USD", "ms"]
+PositiveThreshold = Annotated[Decimal, Field(gt=0, allow_inf_nan=False, max_digits=18, decimal_places=8)]
+
+
+def _require_whole_hours(value: object) -> object:
+    if type(value) is not int:
+        raise ValueError("Expected a whole number of hours")
+    return value
+
+
+AlertWindow = Annotated[Literal[1, 24], BeforeValidator(_require_whole_hours)]
+
+
+def alert_unit(metric: AlertMetric) -> AlertUnit:
+    return "USD" if metric == "total_cost_usd" else "ms"
+
+
+class AlertThresholdConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    metric: AlertMetric
+    threshold: PositiveThreshold
+    application_id: Identifier | None = None
+    window_hours: AlertWindow = 1
+    enabled: StrictBool = True
+
+
+class AlertThresholdPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    threshold: PositiveThreshold | None = None
+    window_hours: AlertWindow | None = None
+    enabled: StrictBool | None = None
+
+    @model_validator(mode="after")
+    def require_changes(self) -> "AlertThresholdPatch":
+        changes = self.model_dump(exclude_unset=True)
+        if not changes or None in changes.values():
+            raise ValueError("Supply at least one threshold field with a value")
+        return self
+
+
+class AlertThreshold(AlertThresholdConfig):
+    id: Identifier
+    version: int
+    effective_from: AwareDatetime
+
+    @computed_field
+    @property
+    def unit(self) -> AlertUnit:
+        return alert_unit(self.metric)
+
+
+class Alert(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: Identifier
+    threshold_id: Identifier
+    threshold_version: int
+    metric: AlertMetric
+    application_id: Identifier | None
+    threshold: PositiveThreshold
+    measured_value: Usd
+    window_start: AwareDatetime
+    window_end: AwareDatetime
+    created_at: AwareDatetime
+
+    @computed_field
+    @property
+    def unit(self) -> AlertUnit:
+        return alert_unit(self.metric)
