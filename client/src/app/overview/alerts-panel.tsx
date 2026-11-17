@@ -1,0 +1,77 @@
+import { useEffect, useState } from "react";
+import { getAlerts, type Alert, type AlertFilters } from "@/lib/observability";
+import { utcTime } from "../_observability/format";
+import type { SampleRole } from "../_observability/preview";
+import styles from "../_observability/dashboard.module.css";
+import { alertLabels, alertValue } from "./alert-labels";
+import { ThresholdPanel } from "./threshold-panel";
+import alertStyles from "./alerts.module.css";
+
+type AlertResult = { key: string } & ({ items: Alert[] } | { error: true });
+
+function AlertList({ role, filters }: { role: SampleRole; filters: AlertFilters }) {
+  const { application_id, from, to } = filters;
+  const [result, setResult] = useState<AlertResult>();
+  const [retry, setRetry] = useState(0);
+  const key = JSON.stringify([role, application_id, from, to, retry]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    getAlerts(role, { application_id, from, to }, signal).then((items) => {
+      if (!controller.signal.aborted) setResult({ key, items });
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult({ key, error: true });
+    });
+    return () => controller.abort();
+  }, [application_id, from, key, role, to]);
+
+  const current = result?.key === key ? result : undefined;
+
+  if (!current) return <p className={styles.empty} role="status">Đang tải cảnh báo…</p>;
+  if ("error" in current) {
+    return <p className={styles.empty} role="alert">
+      Không tải được cảnh báo. <button className={styles.textButton} onClick={() => setRetry((value) => value + 1)}>Tải lại</button>
+    </p>;
+  }
+  if (!current.items.length) return <p className={styles.empty}>Không có cảnh báo trong phạm vi đã chọn.</p>;
+
+  return (
+    <div className={styles.tableViewport} tabIndex={0} role="region" aria-label="Bảng cảnh báo Overview">
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th scope="col">Chỉ số</th><th scope="col">Phạm vi</th><th scope="col">Giá trị đo</th>
+            <th scope="col">Ngưỡng lúc phát</th><th scope="col">Cửa sổ (UTC)</th><th scope="col">Phát lúc (UTC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {current.items.map((item) => (
+            <tr key={item.id}>
+              <th scope="row">{alertLabels[item.metric]}</th>
+              <td>{item.application_id ?? "Toàn hệ thống"}</td>
+              <td className={alertStyles.exceeded}>{alertValue(item.measured_value, item.unit)}</td>
+              <td>{alertValue(item.threshold, item.unit)}</td>
+              <td>
+                <time dateTime={item.window_start}>{utcTime.format(new Date(item.window_start))}</time>
+                {" → "}
+                <time dateTime={item.window_end}>{utcTime.format(new Date(item.window_end))}</time>
+              </td>
+              <td><time dateTime={item.created_at}>{utcTime.format(new Date(item.created_at))}</time></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function AlertsPanel({ role, filters, apps }: { role: SampleRole; filters: AlertFilters; apps: readonly string[] }) {
+  return (
+    <section id="overview-alerts" className={styles.panel} aria-labelledby="overview-alerts-heading">
+      <div className={styles.panelHeading}><h2 id="overview-alerts-heading">Cảnh báo vượt ngưỡng</h2></div>
+      <AlertList role={role} filters={filters} />
+      {role === "admin" && <ThresholdPanel token={role} apps={apps} />}
+    </section>
+  );
+}

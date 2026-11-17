@@ -109,6 +109,43 @@ export type HistoryFilters = MetricsFilters & {
   limit?: number;
 };
 
+export type AlertMetric = "total_cost_usd" | "p95_latency_ms";
+export type AlertUnit = "USD" | "ms";
+export type AlertWindow = 1 | 24;
+export type AlertFilters = Pick<MetricsFilters, "application_id" | "from" | "to">;
+
+export type Alert = {
+  id: string;
+  threshold_id: string;
+  threshold_version: number;
+  metric: AlertMetric;
+  application_id: string | null;
+  unit: AlertUnit;
+  threshold: string;
+  measured_value: string;
+  window_start: string;
+  window_end: string;
+  created_at: string;
+};
+
+export type AlertThresholdInput = {
+  metric: AlertMetric;
+  application_id: string | null;
+  threshold: string;
+  window_hours: AlertWindow;
+  enabled?: boolean;
+};
+
+export type AlertThreshold = Omit<AlertThresholdInput, "enabled"> & {
+  id: string;
+  unit: AlertUnit;
+  enabled: boolean;
+  version: number;
+  effective_from: string;
+};
+
+export type AlertThresholdPatch = Partial<Pick<AlertThreshold, "threshold" | "window_hours" | "enabled">>;
+
 export class ObservabilityHttpError extends Error {
   readonly status: number;
 
@@ -134,19 +171,25 @@ export function requestTraceHref(requestId: string, filters: Omit<RequestLocatio
   return requestHistoryHref({ ...filters, request_id: requestId });
 }
 
-type RequestOptions = { filters?: HistoryFilters; signal?: AbortSignal };
+type RequestOptions = { filters?: HistoryFilters; signal?: AbortSignal } & (
+  | { method?: "GET"; body?: never }
+  | { method: "POST" | "PATCH"; body: AlertThresholdInput | AlertThresholdPatch }
+);
 
 async function request<T>(path: string, token: string, options: RequestOptions = {}): Promise<T> {
-  const { filters = {}, signal } = options;
+  const { filters = {}, signal, method = "GET", body } = options;
   const url = new URL(`${apiBase}/api/v1${path}`);
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined) url.searchParams.set(key, String(value));
   }
   const response = await fetch(url, {
+    method,
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${token}`,
+      ...(body ? { "Content-Type": "application/json" } : {}),
     },
+    body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
     signal,
   });
@@ -171,4 +214,21 @@ export async function getRequestTrace(token: string, requestId: string, signal?:
     throw new ObservabilityHttpError(404);
   }
   return request<RequestTrace>(`/requests/${encodeURIComponent(requestId)}`, token, { signal });
+}
+
+export function getAlerts(token: string, filters?: AlertFilters, signal?: AbortSignal) {
+  return request<Alert[]>("/alerts", token, { filters, signal });
+}
+
+export function getAlertThresholds(token: string, signal?: AbortSignal) {
+  return request<AlertThreshold[]>("/admin/alert-thresholds", token, { signal });
+}
+
+export function createAlertThreshold(token: string, body: AlertThresholdInput, signal?: AbortSignal) {
+  return request<AlertThreshold>("/admin/alert-thresholds", token, { method: "POST", body, signal });
+}
+
+export function updateAlertThreshold(token: string, id: string, body: AlertThresholdPatch, signal?: AbortSignal) {
+  const path = `/admin/alert-thresholds/${encodeURIComponent(id)}`;
+  return request<AlertThreshold>(path, token, { method: "PATCH", body, signal });
 }

@@ -17,6 +17,7 @@ import {
 import { DashboardShell, FilterFields, PreviewRoleSelect } from "../_observability/dashboard";
 import { previewEnabled, previewRoleQuery, readSampleRole, sampleDates, sampleRoles } from "../_observability/preview";
 import { MetricsCharts, MetricsStrip, ModelBreakdown, RecentRequests, ScopeMeasurements } from "./panels";
+import { AlertsPanel } from "./alerts-panel";
 import styles from "../_observability/dashboard.module.css";
 
 type OverviewData = { summary: MetricsSummary; models: ModelMetrics[]; recent: RequestHistoryItem[] };
@@ -114,6 +115,7 @@ function OverviewContent() {
                 <RecentRequests rows={data.recent} historyHref={requestHistoryHref(traceLocation)}
                   requestHref={(id) => requestTraceHref(id, traceLocation)} />
                 <MetricsCharts summary={data.summary} from={from} to={to} />
+                <AlertsPanel role={role} filters={query} apps={apps} />
                 <ScopeMeasurements summary={data.summary} />
                 <ModelBreakdown models={data.models} />
               </>
