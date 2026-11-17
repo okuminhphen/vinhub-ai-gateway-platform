@@ -275,6 +275,10 @@ class PromptRouter:
     def _is_eligible(self, candidate: ModelCandidate, policy: PolicySnapshot) -> bool:
         return candidate.model_id not in policy.blocked_models and candidate.model_id not in policy.unsafe_models
 
+    def _prepare_payload(self, request: RoutingRequest, candidate: ModelCandidate) -> str:
+        """Chuẩn bị payload riêng cho lượt sắp gửi (kiểm tra egress/PII ở T017)."""
+        return request.prompt
+
     async def _run(
         self,
         request: RoutingRequest,
@@ -283,22 +287,31 @@ class PromptRouter:
         trace: _TraceBuilder,
         budget: RequestBudget,
     ) -> RoutingResult:
+        tried: set[str] = set()
         for model_id in policy.route_for(difficulty):
+            # FR-004: bỏ mục trùng, model không hợp lệ hoặc vượt ngân sách trước khi gửi.
+            if model_id in tried:
+                continue
             candidate = policy.model(model_id)
             if not self._is_eligible(candidate, policy):
                 continue
             if budget.check(candidate, self._clock.now_ms()) is not None:
                 continue
-            # FR-003: chỉ gọi model hợp lệ đầu tiên; fallback bổ sung ở T012.
+            payload = self._prepare_payload(request, candidate)
+            # Chuẩn bị payload có thể tiêu thời gian: kiểm tra lại ngay trước dispatch.
+            if budget.check(candidate, self._clock.now_ms()) is not None:
+                continue
+
+            tried.add(model_id)
             budget.charge(candidate)
             attempt = trace.open_attempt(candidate, self._clock.now_ms())
             provider = self._providers[candidate.provider_id]
-            task = asyncio.ensure_future(provider.invoke(candidate.model_id, request.prompt))
+            task = asyncio.ensure_future(provider.invoke(candidate.model_id, payload))
             done = await self._clock.wait_ms(task, candidate.max_latency_ms)
             if not done:
                 task.cancel()
                 attempt.close("timeout", self._clock.now_ms())
-                return RoutingResult.fail(request.request_id, "no_route")
+                continue  # timeout của lượt: xét ứng viên tiếp theo theo thứ tự policy
             if task.exception() is not None:
                 attempt.close("error", self._clock.now_ms())
                 return RoutingResult.fail(request.request_id, "provider_error")

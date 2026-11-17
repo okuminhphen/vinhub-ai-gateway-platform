@@ -213,3 +213,65 @@ class TestRouteGuards:
         result = await routing_env.make_router().route_prompt(routing_env.engineer, "app-routing", EASY)
         assert result.answer == "answer-from-B1"
         assert routing_env.log.order == ["B1"]
+
+
+async def _route_easy(env, router=None):
+    router = router or env.make_router()
+    result = await router.route_prompt(env.engineer, "app-routing", EASY)
+    return result, router.traces.get(result.request_id)
+
+
+class TestCandidateLoop:
+    """Duyệt ứng viên, trùng model, điều kiện và ngân sách trước dispatch (FR-004)."""
+
+    async def test_duplicate_entry_is_not_called_twice(self, routing_env):
+        routing_env.use_policy("P1", routes={"easy": ("A1", "A1", "B1"), "medium": ("A2",), "hard": ("A2",)})
+        routing_env.script("A1", "timeout")
+        result, _ = await _route_easy(routing_env)
+        assert result.answer == "answer-from-B1"
+        assert routing_env.log.order == ["A1", "B1"]
+
+    @pytest.mark.parametrize("condition", ["blocked_models", "unsafe_models"])
+    async def test_ineligible_fallback_is_skipped(self, routing_env, condition):
+        routing_env.use_policy("P1", **{condition: frozenset({"B1"})})
+        routing_env.script("A1", "timeout")
+        result, _ = await _route_easy(routing_env)
+        assert result.answer == "answer-from-A2"
+        assert routing_env.log.order == ["A1", "A2"]
+
+    @pytest.mark.parametrize(("b1_cost", "expected_order"), [(70, ["A1", "B1"]), (71, ["A1", "A2"])])
+    async def test_cost_boundary_after_spent_cost(self, routing_env, b1_cost, expected_order):
+        routing_env.use_policy("P1", model_overrides={"B1": {"cost_units": b1_cost}})
+        routing_env.script("A1", "timeout")
+        result, trace = await _route_easy(routing_env)
+        assert result.status == "success"
+        assert routing_env.log.order == expected_order
+        assert trace.cost_units_spent == 30 + (b1_cost if expected_order[-1] == "B1" else 30)
+
+    async def test_skipped_candidate_is_not_charged(self, routing_env):
+        routing_env.use_policy("P1", model_overrides={"B1": {"cost_units": 80}})
+        routing_env.script("A1", "timeout")
+        _, trace = await _route_easy(routing_env)
+        assert [a.model_id for a in trace.attempts] == ["A1", "A2"]
+        assert trace.cost_units_spent == 60
+
+    async def test_recheck_after_payload_preparation(self, routing_env, monkeypatch):
+        routing_env.use_policy(
+            "P1", max_latency_ms=150, model_overrides={"B1": {"max_latency_ms": 50}, "A2": {"max_latency_ms": 40}}
+        )
+        routing_env.script("A1", "timeout")
+        routing_env.script("A2", latency_ms=30)
+        router = routing_env.make_router()
+        original = router._prepare_payload
+
+        def slow_prepare(request, candidate):
+            if candidate.model_id == "B1":
+                routing_env.clock.advance(1)
+            return original(request, candidate)
+
+        monkeypatch.setattr(router, "_prepare_payload", slow_prepare)
+        result, trace = await _route_easy(routing_env, router)
+        assert result.answer == "answer-from-A2"
+        assert routing_env.log.order == ["A1", "A2"]
+        assert [(a.model_id, a.started_ms) for a in trace.attempts] == [("A1", 0), ("A2", 101)]
+        assert trace.cost_units_spent == 60
