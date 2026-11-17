@@ -11,7 +11,7 @@ Mã dạng `T001` là task triển khai. Mã dạng `T01` là ca nghiệm thu tr
 ## Phase 2 — Nền tảng
 
 - [x] T002 Tạo các kiểu dữ liệu dùng chung trong `src/models/routing.py` gồm `CallerContext`, `RoutingRequest`, `PolicySnapshot`, `ModelCandidate` và `RoutingResult`. Snapshot bất biến theo request, có tuyến riêng cho `easy`, `medium`, `hard`; `uncertain_difficulty` phải là một trong ba nhãn. ID model duy nhất, thời gian chờ dương và chi phí không âm. Kết quả có đúng một trạng thái cuối. Bao phủ FR-001–FR-005.
-- [ ] T003 [P] Sau T002, viết fixture quyền ứng dụng, P1/P2/P3, provider spy A1/A2/B1 và đồng hồ đơn điệu điều khiển được trong `tests/conftest.py`. Spy chỉ giữ payload tổng hợp của bộ thử, ghi model, thời điểm và số lượt thực nhận. Đồng hồ và bộ chờ dùng cùng một trục giả lập. Phục vụ các ca `T01`–`T12`.
+- [x] T003 [P] Sau T002, viết fixture quyền ứng dụng, P1/P2/P3, provider spy A1/A2/B1 và đồng hồ đơn điệu điều khiển được trong `tests/conftest.py`. Spy chỉ giữ payload tổng hợp của bộ thử, ghi model, thời điểm và số lượt thực nhận. Đồng hồ và bộ chờ dùng cùng một trục giả lập. Phục vụ các ca `T01`–`T12`.
 - [x] T004 [P] Sau T002, định nghĩa biên `route_prompt`, provider async và các dependency đọc quyền, policy, clock, xử lý payload và lưu trace trong `src/services/prompt_routing.py`. `CallerContext` do bên gọi server đã xác thực cấp. Từ chối cấu hình tham chiếu model chưa có adapter. Các bài kiểm thử của `002` chỉ gọi adapter trong bộ nhớ. Bao phủ FR-001, FR-006, FR-007.
 
 ## Phase 3 — US1 Chọn model theo độ khó và policy

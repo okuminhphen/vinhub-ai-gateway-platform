@@ -71,3 +71,41 @@ class TestServiceBoundary:
         fast_task = asyncio.ensure_future(fast())
         assert await clock.wait_ms(fast_task, 1000) is True
         assert clock.now_ms() > 0
+
+
+class TestRoutingFixtures:
+    """Kiểm tra đồng hồ giả lập và provider spy trước khi dùng cho nghiệm thu."""
+
+    async def test_reply_before_timeout_is_received(self, routing_env):
+        routing_env.script("B1", latency_ms=40)
+        task = asyncio.ensure_future(routing_env.providers["provider-b"].invoke("B1", "x"))
+        assert await routing_env.clock.wait_ms(task, 100) is True
+        assert task.result() == "answer-from-B1"
+        assert routing_env.clock.now_ms() == 40
+
+    async def test_reply_at_deadline_counts_as_timeout(self, routing_env):
+        routing_env.script("A1", latency_ms=100)
+        task = asyncio.ensure_future(routing_env.providers["provider-a"].invoke("A1", "x"))
+        assert await routing_env.clock.wait_ms(task, 100) is False
+        assert routing_env.clock.now_ms() == 100
+        task.cancel()
+
+    async def test_late_reply_is_delivered_after_cancel(self, routing_env):
+        routing_env.script("A1", "timeout", late_ms=120)
+        routing_env.script("B1", latency_ms=40)
+        a1 = asyncio.ensure_future(routing_env.providers["provider-a"].invoke("A1", "x"))
+        assert await routing_env.clock.wait_ms(a1, 100) is False
+        a1.cancel()
+        b1 = asyncio.ensure_future(routing_env.providers["provider-b"].invoke("B1", "x"))
+        assert await routing_env.clock.wait_ms(b1, 100) is True
+        assert [(d.model_id, d.at_ms) for d in routing_env.log.deliveries] == [("A1", 120), ("B1", 140)]
+        assert routing_env.log.order == ["A1", "B1"]
+
+    def test_policies_follow_spec_fixture(self, routing_env):
+        from tests.conftest import make_f01_policy
+
+        p1, p2, p3 = make_f01_policy("P1"), make_f01_policy("P2"), make_f01_policy("P3")
+        assert p1.route_for("easy") == ("A1", "B1", "A2") and p1.uncertain_difficulty == "hard"
+        assert p2.route_for("easy") == ("B1", "A1", "A2") and p2.route_for("hard") == p1.route_for("hard")
+        assert p3.uncertain_difficulty == "medium" and p3.route_for("medium") == ("B1", "A2", "A1")
+        assert make_f01_policy(model_overrides={"B1": {"cost_units": 80}}).model("B1").cost_units == 80
