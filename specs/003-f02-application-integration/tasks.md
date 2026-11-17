@@ -10,10 +10,10 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 
 ## Phase 2 — Nền tảng
 
-- [ ] T002 Tạo `src/models/f02.py`: `User`, `Application`, `ApplicationMember`, `ApiKey`, `CallerContext` và schema request/response theo Contracts 3.1.
-- [ ] T003 [P] Tạo `src/api/errors.py`: envelope lỗi mục 2.1 (`UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `SCHEMA_VALIDATION_ERROR`...) và `x-request-id`.
-- [ ] T004 [P] Tạo `src/services/auth.py`: hash mật khẩu scrypt, ký/xác thực token HMAC có hạn.
-- [ ] T005 Tạo `src/services/applications.py`: repository in-memory + seed (Admin, Engineer A, Engineer B, app mẫu) và hàm kiểm tra quyền read/manage/playground.
+- [x] T002 Tạo `src/models/f02.py`: `User`, `Application`, `ApplicationMember`, `ApiKey`, `CallerContext` và schema request/response theo Contracts 3.1.
+- [x] T003 [P] Tạo `src/api/errors.py`: envelope lỗi mục 2.1 (`UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `SCHEMA_VALIDATION_ERROR`...) và `x-request-id`.
+- [x] T004 [P] Tạo `src/services/auth.py`: hash mật khẩu scrypt, ký/xác thực token HMAC có hạn.
+- [x] T005 Tạo `src/services/applications.py`: repository in-memory + seed (Admin, Engineer A, Engineer B, app mẫu) và hàm kiểm tra quyền read/manage/playground.
 
 ## Phase 3 — US1 Đăng nhập và quản lý application
 
