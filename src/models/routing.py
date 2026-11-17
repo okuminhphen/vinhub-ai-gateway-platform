@@ -165,7 +165,9 @@ class PolicySnapshot:
 
 AttemptOutcome = Literal["success", "timeout", "error", "cancelled"]
 DifficultySource = Literal["rubric", "policy_uncertain"]
-FinalStatus = Literal["success", "access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error", "cancelled"]
+FinalStatus = Literal[
+    "success", "access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error", "cancelled"
+]
 
 
 BudgetSkip = Literal["deadline_exhausted", "insufficient_time", "insufficient_cost"]

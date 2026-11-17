@@ -45,7 +45,7 @@ Mã dạng `T001` là task triển khai. Mã dạng `T01` là ca nghiệm thu tr
 
 ## Phase cuối — Nghiệm thu và bàn giao
 
-- [ ] T019 Chạy lint và toàn bộ pytest, rồi ghi kết quả `SC-001`–`SC-003` theo `specs/002-f01-prompt-routing/quickstart.md`. So sánh với baseline và đối chiếu các mục tích hợp còn lại trong `specs/002-f01-prompt-routing/spec.md`.
+- [x] T019 Chạy lint và toàn bộ pytest, rồi ghi kết quả `SC-001`–`SC-003` theo `specs/002-f01-prompt-routing/quickstart.md`. So sánh với baseline và đối chiếu các mục tích hợp còn lại trong `specs/002-f01-prompt-routing/spec.md`.
 
 ## Phụ thuộc và thứ tự
 

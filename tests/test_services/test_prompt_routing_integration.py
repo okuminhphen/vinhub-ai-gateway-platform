@@ -227,8 +227,10 @@ class TestUS3DataProtectionAndTraceAccess:
         from src.services.prompt_routing import default_payload_guard
 
         def refuse_b1(prompt, candidate, policy, seq):
-            return _deny_all(prompt, candidate, policy, seq) if candidate.model_id == "B1" else default_payload_guard(
-                prompt, candidate, policy, seq
+            return (
+                _deny_all(prompt, candidate, policy, seq)
+                if candidate.model_id == "B1"
+                else default_payload_guard(prompt, candidate, policy, seq)
             )
 
         if not a2_allowed:
