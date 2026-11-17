@@ -1,6 +1,6 @@
 """Metadata-only input for F04-06 through F04-08."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -101,3 +101,104 @@ class RequestTrace(TraceMetadata):
         if any(attempt.attempt_number != index for index, attempt in enumerate(self.attempts, 1)):
             raise ValueError("Attempts must be ordered consecutively from 1")
         return self
+
+
+class ModelPrice(TraceMetadata):
+    model_id: Identifier
+    effective_from: AwareDatetime
+    effective_to: AwareDatetime | None = None
+    input_usd_per_million: Usd
+    output_usd_per_million: Usd
+
+    @model_validator(mode="after")
+    def check_period(self) -> "ModelPrice":
+        if self.effective_to is not None and self.effective_to <= self.effective_from:
+            raise ValueError("Price end must be after its start")
+        return self
+
+
+class QualityScore(TraceMetadata):
+    application_id: Identifier
+    model_id: Identifier
+    score: Annotated[float, Field(allow_inf_nan=False)]
+    source: Identifier
+
+
+class MeasurementCoverage(BaseModel):
+    available: int
+    total: int
+
+
+class MetricsCoverage(BaseModel):
+    tokens: MeasurementCoverage
+    cost_attempts: MeasurementCoverage
+    cost_requests: MeasurementCoverage
+    latency: MeasurementCoverage
+
+
+class MetricsMeasurements(BaseModel):
+    total_requests: int
+    total_attempts: int
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    total_tokens: int | None
+    total_cost_usd: Decimal | None
+    average_cost_usd: Decimal | None
+    average_latency_ms: float | None
+    p50_latency_ms: int | None
+    p95_latency_ms: int | None
+    coverage: MetricsCoverage
+
+
+class DailyRequests(BaseModel):
+    date: date
+    total_requests: int
+
+
+class ModelDistributionEntry(BaseModel):
+    model_id: str | None
+    request_count: int
+
+
+class MetricsSummary(MetricsMeasurements):
+    successful_requests: int
+    error_count: int
+    cancelled_count: int
+    fallback_count: int
+    success_rate: float | None
+    error_rate: float | None
+    fallback_rate: float | None
+    model_distribution: list[ModelDistributionEntry]
+    daily_requests: list[DailyRequests]
+
+
+class ModelMetrics(MetricsMeasurements):
+    model_id: str
+    successful_attempts: int
+    failed_count: int
+    timeout_count: int
+    cancelled_count: int
+    error_rate: float | None
+    quality: list[QualityScore] | None
+
+
+class RequestHistoryItem(BaseModel):
+    id: str
+    application_id: str
+    created_at: datetime
+    status: RequestStatus
+    routing: RoutingMetadata | None
+    latency_ms: int | None
+    estimated_cost_usd: Decimal | None
+    fallback_used: bool
+    error_code: RequestError | None
+
+
+class RequestHistoryPage(BaseModel):
+    items: list[RequestHistoryItem]
+    next_cursor: str | None
+
+
+class RequestCursor(TraceMetadata):
+    created_at: AwareDatetime
+    id: Identifier

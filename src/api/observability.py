@@ -1,0 +1,172 @@
+"""F04 management API. Auth and storage are supplied by server dependencies."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+from src.models.observability import (
+    Identifier,
+    MetricsSummary,
+    ModelMetrics,
+    QualityScore,
+    RequestHistoryPage,
+    RequestStatus,
+    RequestTrace,
+)
+from src.services.observability import (
+    InvalidCursorError,
+    TraceStore,
+    VersionedPricing,
+    get_trace,
+    metrics_by_model,
+    metrics_summary,
+    request_history,
+)
+from src.services.observability_access import (
+    CallerContext,
+    NotFoundError,
+    UnauthorizedError,
+)
+
+
+class SourcesUnavailableError(RuntimeError):
+    pass
+
+
+class ObservabilityRoute(APIRoute):
+    def get_route_handler(self) -> Callable:
+        handle = super().get_route_handler()
+
+        async def route(request: Request) -> Response:
+            try:
+                return await handle(request)
+            except UnauthorizedError:
+                return _error(401, "UNAUTHORIZED", "Authentication required or invalid credentials")
+            except NotFoundError:
+                return _error(404, "NOT_FOUND", "Resource not found")
+            except (RequestValidationError, InvalidCursorError):
+                return _error(422, "SCHEMA_VALIDATION_ERROR", "Invalid request parameters")
+            except SourcesUnavailableError:
+                return _error(503, "SERVICE_UNAVAILABLE", "Observability data is unavailable")
+
+        return route
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        content={"error": {"code": code, "message": message, "details": None}, "request_id": uuid4().hex},
+    )
+
+
+router = APIRouter(tags=["Observability"], route_class=ObservabilityRoute)
+
+
+@dataclass(frozen=True)
+class ObservabilitySources:
+    store: TraceStore
+    pricing: VersionedPricing
+    application_ids: frozenset[str]
+    quality: tuple[QualityScore, ...] = ()
+
+
+def get_caller() -> CallerContext | None:
+    """F02 will supply the server-side authentication dependency."""
+    return None
+
+
+def get_sources(request: Request, caller: Annotated[CallerContext | None, Depends(get_caller)]) -> ObservabilitySources:
+    if caller is None:
+        raise UnauthorizedError
+    sources = getattr(request.app.state, "observability_sources", None)
+    if sources is None:
+        raise SourcesUnavailableError
+    return sources
+
+
+_datetime = TypeAdapter(AwareDatetime)
+
+
+class WindowFilters(BaseModel):
+    application_id: Identifier | None = None
+    start: AwareDatetime | None = Field(default=None, alias="from")
+    end: AwareDatetime | None = Field(default=None, alias="to")
+
+    @field_validator("start", "end", mode="before")
+    @classmethod
+    def parse_utc_boundary(cls, value: object) -> datetime | None:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("Expected an ISO date or datetime")
+        if "T" not in value:
+            parsed = date.fromisoformat(value)
+            return datetime.combine(parsed, time.min, UTC)
+        try:
+            return _datetime.validate_python(value).astimezone(UTC)
+        except (ValidationError, OverflowError):
+            raise ValueError("Expected an ISO datetime with a timezone") from None
+
+    @model_validator(mode="after")
+    def check_window(self) -> "WindowFilters":
+        if self.start is not None and self.end is not None and self.start >= self.end:
+            raise ValueError("from must be earlier than to")
+        return self
+
+
+class MetricsFilters(WindowFilters):
+    model_id: Identifier | None = None
+
+
+class HistoryFilters(MetricsFilters):
+    status: RequestStatus | None = None
+    limit: int = Field(default=25, ge=1, le=100)
+    cursor: str | None = Field(default=None, max_length=512)
+
+
+Caller = Annotated[CallerContext | None, Depends(get_caller)]
+Sources = Annotated[ObservabilitySources, Depends(get_sources)]
+
+
+def _check_application(sources: ObservabilitySources, application_id: str | None) -> None:
+    if application_id is not None and application_id not in sources.application_ids:
+        raise NotFoundError
+
+
+@router.get("/metrics/summary")
+def summary(caller: Caller, sources: Sources, filters: Annotated[MetricsFilters, Query()]) -> MetricsSummary:
+    _check_application(sources, filters.application_id)
+    return metrics_summary(sources.store, caller, sources.pricing, **filters.model_dump())
+
+
+@router.get("/metrics/by-model")
+def by_model(caller: Caller, sources: Sources, filters: Annotated[MetricsFilters, Query()]) -> list[ModelMetrics]:
+    _check_application(sources, filters.application_id)
+    return metrics_by_model(sources.store, caller, sources.pricing, quality=sources.quality, **filters.model_dump())
+
+
+@router.get("/requests")
+def history(caller: Caller, sources: Sources, filters: Annotated[HistoryFilters, Query()]) -> RequestHistoryPage:
+    _check_application(sources, filters.application_id)
+    return request_history(sources.store, caller, sources.pricing, **filters.model_dump())
+
+
+@router.get("/requests/{request_id}")
+def trace_detail(request_id: Identifier, caller: Caller, sources: Sources) -> RequestTrace:
+    return get_trace(sources.store, caller, sources.pricing, request_id)
