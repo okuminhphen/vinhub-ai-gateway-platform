@@ -7,6 +7,7 @@ import pytest
 from src.api.admin_policy import PolicyServices, get_policy_services
 from src.main import app
 from src.models.policy import GateReport
+from src.services.activation import FixtureGateProvider
 
 ADMIN = {"x-user-id": "admin_1", "x-user-role": "platform_admin"}
 ENGINEER = {"x-user-id": "eng_1", "x-user-role": "ai_engineer"}
@@ -14,7 +15,7 @@ ENGINEER = {"x-user-id": "eng_1", "x-user-role": "ai_engineer"}
 
 @pytest.fixture
 def services():
-    svc = PolicyServices()
+    svc = PolicyServices(gate=FixtureGateProvider())
     app.dependency_overrides[get_policy_services] = lambda: svc
     yield svc
     app.dependency_overrides.pop(get_policy_services, None)

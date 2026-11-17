@@ -33,21 +33,46 @@ from src.models.policy import (
     ProviderUpdate,
     ValidationResult,
 )
-from src.services.activation import ActivationService, FixtureGateProvider, GateEvidenceProvider
+from src.services.activation import ActivationService, GateEvidenceProvider
 from src.services.catalog import CatalogService
+from src.services.evaluation import EvaluationService, StrategyFactory
+from src.services.monitoring import AppAccess, MonitoringService, StaticAppAccess
 from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore
+
+
+class UnconfiguredStrategies:
+    """Chưa nối router F01: chạy benchmark/regression trả 501 thay vì số giả."""
+
+    def _fail(self):
+        raise PolicyError(501, "NOT_IMPLEMENTED", "Chưa kết nối strategy định tuyến của F01.")
+
+    def fixed(self, model_id):
+        self._fail()
+
+    def routing(self, snapshot):
+        self._fail()
 
 
 @dataclass
 class PolicyServices:
     store: PolicyStore = field(default_factory=PolicyStore)
-    gate: GateEvidenceProvider = field(default_factory=FixtureGateProvider)
+    gate: GateEvidenceProvider | None = None  # None → bằng chứng lấy từ EvaluationService (F05)
+    access: AppAccess = field(default_factory=StaticAppAccess)  # TODO(F02): quyền app thật
+    strategies: StrategyFactory = field(default_factory=UnconfiguredStrategies)
 
     def __post_init__(self) -> None:
         self.catalog = CatalogService(self.store)
         self.policies = PolicyService(self.store, self.catalog)
-        self.activation = ActivationService(self.store, self.policies, self.gate)
+        self.evaluation = EvaluationService(
+            self.store, self.access, self.strategies,
+            candidate_snapshot=lambda version: self.activation.get_candidate_snapshot(version),
+        )
+        self.monitoring = MonitoringService(
+            self.store, self.catalog, self.access,
+            quality_source=self.evaluation.latest_quality_by_model,
+        )
+        self.activation = ActivationService(self.store, self.policies, self.gate or self.evaluation)
 
 
 @lru_cache
