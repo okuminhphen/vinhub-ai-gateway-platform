@@ -172,12 +172,17 @@ class MonotonicClock:
 # ---------------------------------------------------------------------------
 
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# Bí mật nhận diện được (payload và phản hồi): key dạng sk-/pk-/rk- và cặp khóa=giá trị.
+_SECRET_RE = re.compile(
+    r"(?i)(?<![\w-])(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
+)
 
 PayloadGuard = Callable[[str, ModelCandidate, PolicySnapshot, int], OutboundPayload]
 
 
 def redact_pii(text: str) -> str:
-    return _EMAIL_RE.sub("[EMAIL]", text)
+    """Che PII tổng hợp và bí mật nhận diện được trước khi gửi ra ngoài."""
+    return _EMAIL_RE.sub("[EMAIL]", _SECRET_RE.sub("[SECRET]", text))
 
 
 def default_payload_guard(
@@ -187,15 +192,10 @@ def default_payload_guard(
     if not policy.allow_external_egress:
         return OutboundPayload.deny(attempt_seq, candidate.model_id)
     redacted = redact_pii(prompt)
-    if _EMAIL_RE.search(redacted):  # không xác minh được bản che: không gửi
+    if _EMAIL_RE.search(redacted) or _SECRET_RE.search(redacted):  # không xác minh được bản che: không gửi
         return OutboundPayload.deny(attempt_seq, candidate.model_id)
     return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=redacted)
 
-
-# Bí mật nhận diện được trong phản hồi: key dạng sk-/pk-/rk- và cặp khóa=giá trị.
-_SECRET_RE = re.compile(
-    r"(?i)(?<![\w-])(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
-)
 
 ResponseFilter = Callable[[str], str]
 
@@ -215,7 +215,7 @@ class TraceAccessDeniedError(Exception):
 
 def sanitize_response(text: str) -> str:
     """Che PII và bí mật trước khi công bố, kể cả phản hồi từ model nội bộ."""
-    cleaned = _EMAIL_RE.sub("[EMAIL]", _SECRET_RE.sub("[SECRET]", text))
+    cleaned = redact_pii(text)
     if _EMAIL_RE.search(cleaned) or _SECRET_RE.search(cleaned):
         raise UnsafeContentError("phản hồi còn dữ liệu nhạy cảm sau khi lọc")
     return cleaned

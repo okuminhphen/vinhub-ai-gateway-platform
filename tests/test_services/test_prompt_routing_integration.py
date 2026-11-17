@@ -186,3 +186,90 @@ class TestUS2FallbackOnTimeout:
             await outer
         assert routing_env.log.order == ["A1"]
         assert _attempts(router.traces.get("req-1")) == [("A1", "cancelled")]
+
+
+T09_PII = "Chuyển 2 giờ thành phút cho mai@example.test"
+RAW_EMAIL = "mai@example.test"
+APP_KEY = "sk-test-APPKEY-999"
+
+
+def _deny_all(prompt, candidate, policy, seq):
+    from src.models.routing import OutboundPayload
+
+    return OutboundPayload.deny(seq, candidate.model_id)
+
+
+class TestUS3DataProtectionAndTraceAccess:
+    """T09–T11 — SC-003."""
+
+    async def test_t09_both_attempts_receive_redacted_payload(self, routing_env):
+        routing_env.script("A1", "timeout")
+        result, trace = await _route(routing_env, T09_PII)
+        assert result.answer == "answer-from-B1"
+        assert routing_env.log.order == ["A1", "B1"]
+        for model in ("A1", "B1"):
+            (payload,) = routing_env.log.payloads(model)
+            assert "[EMAIL]" in payload and RAW_EMAIL not in payload
+        assert _attempts(trace) == [("A1", "timeout"), ("B1", "success")]
+
+    @pytest.mark.parametrize(("a2_allowed", "expected_order"), [(True, ["A2"]), (False, [])])
+    async def test_t10_unsafe_redaction_from_start(self, routing_env, a2_allowed, expected_order):
+        if not a2_allowed:
+            routing_env.use_policy("P1", blocked_models=frozenset({"A2"}))
+        result, _ = await _route(routing_env, T09_PII, routing_env.make_router(payload_guard=_deny_all))
+        assert routing_env.log.order == expected_order
+        assert result.status == ("success" if a2_allowed else "error")
+        if not a2_allowed:
+            assert result.error_code == "no_route"
+
+    @pytest.mark.parametrize(("a2_allowed", "expected_order"), [(True, ["A1", "A2"]), (False, ["A1"])])
+    async def test_t10_redaction_refused_only_at_fallback(self, routing_env, a2_allowed, expected_order):
+        from src.services.prompt_routing import default_payload_guard
+
+        def refuse_b1(prompt, candidate, policy, seq):
+            return _deny_all(prompt, candidate, policy, seq) if candidate.model_id == "B1" else default_payload_guard(
+                prompt, candidate, policy, seq
+            )
+
+        if not a2_allowed:
+            routing_env.use_policy("P1", blocked_models=frozenset({"A2"}))
+        routing_env.script("A1", "timeout")
+        result, trace = await _route(routing_env, T09_PII, routing_env.make_router(payload_guard=refuse_b1))
+        assert routing_env.log.order == expected_order
+        assert routing_env.log.payloads("B1") == []
+        assert RAW_EMAIL not in routing_env.log.payloads("A1")[0]
+        assert ("B1", "egress_denied") in [(s.model_id, s.reason) for s in trace.skipped]
+        if not a2_allowed:
+            assert result.error_code == "no_route"
+
+    async def test_t11_outsider_gets_no_call_and_no_trace(self, routing_env):
+        from src.services.prompt_routing import TraceAccessDeniedError
+
+        router = routing_env.make_router()
+        own, _ = await _route(routing_env, T01_EASY, router)
+        calls_before = len(routing_env.log.calls)
+        denied = await router.route_prompt(routing_env.outsider, APP, T01_EASY)
+        assert denied.error_code == "access_denied"
+        assert len(routing_env.log.calls) == calls_before
+        with pytest.raises(TraceAccessDeniedError):
+            router.read_trace(routing_env.outsider, APP, own.request_id)
+
+    async def test_t11_permitted_trace_matches_without_keys_or_pii(self, routing_env, caplog):
+        caplog.set_level("DEBUG")
+        routing_env.script("A1", "timeout")
+        routing_env.script("B1", "timeout")
+        routing_env.script("A2", answer=f"Đã nhận {RAW_EMAIL} với {APP_KEY}")
+        router = routing_env.make_router()
+        prompt = f"Chuyển 2 giờ thành phút cho {RAW_EMAIL}, api_key={APP_KEY}"
+        result = await router.route_prompt(routing_env.engineer, APP, prompt)
+        trace = router.read_trace(routing_env.engineer, APP, result.request_id)
+
+        assert routing_env.log.order == ["A1", "B1", "A2"]
+        assert [a.model_id for a in trace.attempts] == routing_env.log.order
+        assert _attempts(trace) == [("A1", "timeout"), ("B1", "timeout"), ("A2", "success")]
+        assert trace.final_status == "success" and trace.fallback_reasons == ("A1:timeout", "B1:timeout")
+        for external in ("A1", "B1"):
+            (payload,) = routing_env.log.payloads(external)
+            assert RAW_EMAIL not in payload and APP_KEY not in payload
+        for text in (repr(result), repr(trace), caplog.text):
+            assert RAW_EMAIL not in text and APP_KEY not in text
