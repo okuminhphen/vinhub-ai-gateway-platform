@@ -1,0 +1,238 @@
+// F02 API client — Auth, Applications, Keys, Playground (docs/Contracts.md mục 3.1).
+// Mặc định gọi backend thật. Đặt NEXT_PUBLIC_F02_MOCK=true để chạy bằng fixture (không cần backend).
+
+export type Role = "ai_engineer" | "platform_admin";
+export type AppStatus = "active" | "disabled";
+export type User = { id: string; email: string; role: Role };
+export type Application = {
+  id: string;
+  name: string;
+  description: string | null;
+  status: AppStatus;
+  created_at: string;
+};
+export type KeyMeta = { id: string; name: string; prefix: string; created_at: string; revoked_at: string | null };
+export type KeyCreated = { id: string; name: string; key: string; prefix: string; created_at: string };
+export type Integration = {
+  gateway_endpoint: string;
+  models_endpoint: string;
+  auth: string;
+  sample_key: string;
+  sample_curl: string;
+};
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+export type GatewayMetadata = {
+  request_id: string;
+  task_type: string | null;
+  difficulty: string | null;
+  classification_confidence: number | null;
+  selected_model: string | null;
+  actual_model: string | null;
+  policy_version: string | null;
+  routing_reason: string | null;
+  fallback_used: boolean;
+  latency_ms: number | null;
+  estimated_cost_usd: string | null;
+};
+export type Completion = {
+  id: string;
+  model: string;
+  choices: { index: number; message: ChatMessage; finish_reason: string }[];
+  usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } | null;
+  gateway_metadata: GatewayMetadata;
+};
+
+export class ApiClientError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public requestId?: string,
+  ) {
+    super(message);
+  }
+}
+
+export const USE_MOCK = process.env.NEXT_PUBLIC_F02_MOCK === "true";
+const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+const TOKEN_KEY = "p135.f02.token";
+
+export function getToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+export function setToken(token: string | null) {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* sessionStorage không khả dụng: bỏ qua, phiên sẽ mất khi tải lại */
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase}/api/v1${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(120_000),
+    });
+  } catch {
+    throw new ApiClientError(0, "NETWORK", "Không kết nối được với máy chủ. Vui lòng thử lại.");
+  }
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = data?.error;
+    throw new ApiClientError(
+      res.status,
+      err?.code ?? "INTERNAL_ERROR",
+      err?.message ?? "Yêu cầu không thành công.",
+      data?.request_id ?? res.headers.get("x-request-id") ?? undefined,
+    );
+  }
+  return data as T;
+}
+
+const real = {
+  async login(email: string, password: string) {
+    const r = await request<{ access_token: string }>("POST", "/auth/login", { email, password });
+    setToken(r.access_token);
+  },
+  me: () => request<User>("GET", "/auth/me"),
+  listApps: () => request<Application[]>("GET", "/applications"),
+  createApp: (name: string, description: string | null) =>
+    request<Application>("POST", "/applications", { name, description }),
+  updateApp: (id: string, patch: Partial<Pick<Application, "name" | "description" | "status">>) =>
+    request<Application>("PATCH", `/applications/${id}`, patch),
+  listKeys: (appId: string) => request<KeyMeta[]>("GET", `/applications/${appId}/keys`),
+  createKey: (appId: string, name: string) => request<KeyCreated>("POST", `/applications/${appId}/keys`, { name }),
+  revokeKey: (keyId: string) => request<void>("DELETE", `/keys/${keyId}`),
+  integration: (appId: string) => request<Integration>("GET", `/applications/${appId}/integration`),
+  playground: (appId: string, messages: ChatMessage[]) =>
+    request<Completion>("POST", `/applications/${appId}/playground`, { messages }),
+  logout() {
+    setToken(null);
+  },
+};
+
+export type F02Api = typeof real;
+
+// ---- Mock (fixture) — chỉ dùng để dựng UI khi chưa có backend ----
+function makeMock(): F02Api {
+  const now = () => new Date().toISOString();
+  const users: Record<string, { user: User; password: string }> = {
+    "engineer.a@example.test": { user: { id: "u1", email: "engineer.a@example.test", role: "ai_engineer" }, password: "engineer-a-pass" },
+    "admin@example.test": { user: { id: "u0", email: "admin@example.test", role: "platform_admin" }, password: "admin-pass-123" },
+  };
+  let current: User | null = null;
+  const apps: Application[] = [
+    { id: "app_001", name: "IT Helpdesk", description: "Internal IT support application", status: "active", created_at: now() },
+  ];
+  const keys: Record<string, KeyMeta[]> = { app_001: [] };
+  let n = 1;
+  const fail = (status: number, code: string, message: string): never => {
+    throw new ApiClientError(status, code, message, "req_mock");
+  };
+  const needUser = () => current ?? fail(401, "UNAUTHORIZED", "Authentication required or invalid credentials");
+  const findApp = (id: string) => apps.find((a) => a.id === id) ?? fail(404, "NOT_FOUND", "Resource not found");
+  return {
+    async login(email, password) {
+      const u = users[email.trim().toLowerCase()];
+      if (!u || u.password !== password) fail(401, "UNAUTHORIZED", "Authentication required or invalid credentials");
+      current = u.user;
+      setToken("mock-token");
+    },
+    async me() {
+      return needUser();
+    },
+    async listApps() {
+      needUser();
+      return [...apps];
+    },
+    async createApp(name, description) {
+      needUser();
+      if (apps.some((a) => a.name.toLowerCase() === name.trim().toLowerCase())) fail(409, "CONFLICT", "Application name already exists");
+      const app: Application = { id: `app_${String(++n).padStart(3, "0")}`, name: name.trim(), description, status: "active", created_at: now() };
+      apps.push(app);
+      keys[app.id] = [];
+      return app;
+    },
+    async updateApp(id, patch) {
+      needUser();
+      const app = findApp(id);
+      Object.assign(app, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
+      return { ...app };
+    },
+    async listKeys(appId) {
+      needUser();
+      findApp(appId);
+      return [...(keys[appId] ?? [])];
+    },
+    async createKey(appId, name) {
+      needUser();
+      findApp(appId);
+      const raw = `gw_mock${Math.random().toString(36).slice(2, 12)}`;
+      const meta: KeyMeta = { id: `key_${++n}`, name, prefix: raw.slice(0, 7), created_at: now(), revoked_at: null };
+      keys[appId].push(meta);
+      return { id: meta.id, name, key: raw, prefix: meta.prefix, created_at: meta.created_at };
+    },
+    async revokeKey(keyId) {
+      needUser();
+      for (const list of Object.values(keys)) {
+        const k = list.find((x) => x.id === keyId);
+        if (k) k.revoked_at = k.revoked_at ?? now();
+      }
+    },
+    async integration() {
+      needUser();
+      const endpoint = "http://localhost:8000/v1/chat/completions";
+      return {
+        gateway_endpoint: endpoint,
+        models_endpoint: "http://localhost:8000/v1/models",
+        auth: "Authorization: Bearer <gateway_api_key>. Key chỉ hiển thị một lần khi tạo.",
+        sample_key: "gw_YOUR_GATEWAY_KEY",
+        sample_curl: `curl -X POST ${endpoint} \\\n  -H "Authorization: Bearer gw_YOUR_GATEWAY_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"auto","messages":[{"role":"user","content":"Xin chao"}]}'`,
+      };
+    },
+    async playground(appId, messages) {
+      needUser();
+      if (findApp(appId).status !== "active") fail(409, "CONFLICT", "Application is disabled");
+      const fallback = messages.some((m) => m.content.includes("[fallback]"));
+      return {
+        id: "chatcmpl_mock",
+        model: fallback ? "model_balanced" : "model_strong",
+        choices: [{ index: 0, message: { role: "assistant", content: "[MOCK] Phản hồi mẫu." }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+        gateway_metadata: {
+          request_id: "req_mock_001",
+          task_type: "general",
+          difficulty: fallback ? "hard" : "easy",
+          classification_confidence: 0.9,
+          selected_model: "model_strong",
+          actual_model: fallback ? "model_balanced" : "model_strong",
+          policy_version: "policy_v1",
+          routing_reason: "Mock fixture (không phải routing thật)",
+          fallback_used: fallback,
+          latency_ms: 120,
+          estimated_cost_usd: "0.0001",
+        },
+      };
+    },
+    logout() {
+      current = null;
+      setToken(null);
+    },
+  };
+}
+
+export const f02Api: F02Api = USE_MOCK ? makeMock() : real;
