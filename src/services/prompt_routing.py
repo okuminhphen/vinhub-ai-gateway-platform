@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from src.models.routing import (
+    AttemptOutcome,
     CallerContext,
     Difficulty,
     FinalStatus,
@@ -263,7 +264,12 @@ class PromptRouter:
         trace = _TraceBuilder(request, policy, difficulty, source)
         budget = RequestBudget.start(self._clock.now_ms(), policy)
 
-        result = await self._run(request, policy, difficulty, trace, budget)
+        try:
+            result = await self._run(request, policy, difficulty, trace, budget)
+        except asyncio.CancelledError:
+            self.traces.save(trace.build("cancelled", budget))
+            logger.info("f01 request=%s app=%s cancelled_by_caller", request_id, app_id)
+            raise
         final_status = "success" if result.status == "success" else result.error_code
         self.traces.save(trace.build(final_status, budget))
         logger.info(
@@ -303,18 +309,53 @@ class PromptRouter:
                 continue
 
             tried.add(model_id)
-            budget.charge(candidate)
-            attempt = trace.open_attempt(candidate, self._clock.now_ms())
-            provider = self._providers[candidate.provider_id]
-            task = asyncio.ensure_future(provider.invoke(candidate.model_id, payload))
-            done = await self._clock.wait_ms(task, candidate.max_latency_ms)
-            if not done:
-                task.cancel()
-                attempt.close("timeout", self._clock.now_ms())
-                continue  # timeout của lượt: xét ứng viên tiếp theo theo thứ tự policy
-            if task.exception() is not None:
-                attempt.close("error", self._clock.now_ms())
+            outcome, answer = await self._dispatch(candidate, payload, trace, budget)
+            if outcome == "success":
+                return RoutingResult.ok(request.request_id, answer)
+            if outcome == "error":
                 return RoutingResult.fail(request.request_id, "provider_error")
-            attempt.close("success", self._clock.now_ms())
-            return RoutingResult.ok(request.request_id, task.result())
+            # Timeout của lượt: chỉ fallback khi request còn hạn (deadline thắng khi trùng mốc).
+            if budget.expired(self._clock.now_ms()):
+                return RoutingResult.fail(request.request_id, "request_deadline")
+
+        if budget.expired(self._clock.now_ms()):
+            return RoutingResult.fail(request.request_id, "request_deadline")
         return RoutingResult.fail(request.request_id, "no_route")
+
+    async def _dispatch(
+        self, candidate: ModelCandidate, payload: str, trace: _TraceBuilder, budget: RequestBudget
+    ) -> tuple[AttemptOutcome, str | None]:
+        """Gửi một lượt và chờ tối đa min(hạn lượt, thời gian còn lại của request).
+
+        Kết quả đến đúng hoặc sau hạn bị bỏ qua: task bị hủy và giá trị của
+        nó không bao giờ được đọc, nên phản hồi muộn không tạo kết quả thứ hai.
+        """
+        now = self._clock.now_ms()
+        budget.charge(candidate)  # hạch toán đúng một lần tại dispatch, kể cả khi timeout
+        attempt = trace.open_attempt(candidate, now)
+        provider = self._providers[candidate.provider_id]
+        task = asyncio.ensure_future(provider.invoke(candidate.model_id, payload))
+        wait_ms = min(candidate.max_latency_ms, budget.remaining_ms(now))
+        try:
+            done = await self._clock.wait_ms(task, wait_ms)
+        except asyncio.CancelledError:
+            # Hủy từ caller không phải timeout: dừng chờ, không kích hoạt fallback.
+            task.cancel()
+            attempt.close("cancelled", self._clock.now_ms())
+            raise
+
+        if not done:
+            task.cancel()
+            attempt.close("timeout", self._clock.now_ms())
+            return "timeout", None
+        error = task.exception()
+        if isinstance(error, ProviderTimeoutError):
+            attempt.close("timeout", self._clock.now_ms())
+            return "timeout", None
+        if error is not None:
+            # Không ghi nội dung lỗi thô: có thể chứa key hoặc dữ liệu của provider.
+            logger.warning("f01 model=%s provider_error type=%s", candidate.model_id, type(error).__name__)
+            attempt.close("error", self._clock.now_ms())
+            return "error", None
+        attempt.close("success", self._clock.now_ms())
+        return "success", task.result()

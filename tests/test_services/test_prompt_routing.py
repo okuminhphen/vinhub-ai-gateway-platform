@@ -275,3 +275,42 @@ class TestCandidateLoop:
         assert routing_env.log.order == ["A1", "A2"]
         assert [(a.model_id, a.started_ms) for a in trace.attempts] == [("A1", 0), ("A2", 101)]
         assert trace.cost_units_spent == 60
+
+
+class TestTimeoutAndErrors:
+    """Hạn mỗi lượt, deadline toàn request và lỗi khác timeout (FR-004, FR-005)."""
+
+    async def test_attempt_wait_is_capped_by_request_deadline(self, routing_env):
+        routing_env.use_policy("P1", max_latency_ms=100)
+        routing_env.script("A1", latency_ms=100)
+        result, trace = await _route_easy(routing_env)
+        assert result.error_code == "request_deadline"
+        assert routing_env.log.order == ["A1"]
+        assert trace.attempts[0].ended_ms == 100 and trace.final_status == "request_deadline"
+
+    async def test_adapter_classified_timeout_allows_fallback(self, routing_env):
+        routing_env.script("A1", "timeout_error", latency_ms=20)
+        result, trace = await _route_easy(routing_env)
+        assert result.answer == "answer-from-B1"
+        assert [(a.model_id, a.outcome) for a in trace.attempts] == [("A1", "timeout"), ("B1", "success")]
+        assert trace.attempts[1].started_ms == 20
+
+    async def test_non_timeout_error_ends_without_leaking(self, routing_env, caplog):
+        routing_env.script("A1", "error", error_message="boom api_key=sk-test-SECRET-123")
+        result, trace = await _route_easy(routing_env)
+        assert result.error_code == "provider_error"
+        assert routing_env.log.order == ["A1"]
+        assert "SECRET" not in repr(result) and "SECRET" not in repr(trace)
+        assert "SECRET" not in caplog.text
+
+    async def test_caller_cancel_stops_without_fallback(self, routing_env):
+        router = routing_env.make_router()
+        outer = asyncio.ensure_future(router.route_prompt(routing_env.engineer, "app-routing", EASY))
+        routing_env.script("A1", "timeout")
+        routing_env.providers["provider-a"].on_invoke = lambda model_id: outer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await outer
+        assert routing_env.log.order == ["A1"]
+        trace = router.traces.get("req-1")
+        assert trace.final_status == "cancelled"
+        assert [(a.model_id, a.outcome) for a in trace.attempts] == [("A1", "cancelled")]

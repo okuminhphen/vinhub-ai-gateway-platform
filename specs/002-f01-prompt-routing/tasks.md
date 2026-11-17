@@ -27,11 +27,11 @@ Mã dạng `T001` là task triển khai. Mã dạng `T01` là ca nghiệm thu tr
 
 **Kiểm thử độc lập** — Chạy request đơn giản với các kịch bản timeout, kết quả muộn, lỗi khác timeout và thay đổi ngân sách. So sánh thứ tự, số lượt, chi phí và kết quả cuối.
 
-- [ ] T009 [P] [US2] Viết unit test hạn mỗi lượt, deadline toàn request, chi phí đã dùng, điều kiện bằng hoặc thiếu 1 đơn vị, trạng thái ứng viên, trùng model và ứng viên bị loại sau khi chuẩn bị payload trong `tests/test_services/test_prompt_routing.py`. Bao phủ FR-004, FR-005 và các ca biên trong quickstart.
+- [x] T009 [P] [US2] Viết unit test hạn mỗi lượt, deadline toàn request, chi phí đã dùng, điều kiện bằng hoặc thiếu 1 đơn vị, trạng thái ứng viên, trùng model và ứng viên bị loại sau khi chuẩn bị payload trong `tests/test_services/test_prompt_routing.py`. Bao phủ FR-004, FR-005 và các ca biên trong quickstart.
 - [ ] T010 [P] [US2] Viết integration test `T05`–`T08` và các ca deadline/chi phí trong `tests/test_services/test_prompt_routing_integration.py`. Đối chiếu A1 → B1 hoặc A1 → A2, chi phí lượt timeout, kết quả đến muộn, lỗi cuối và deadline đồng thời. Khi caller hủy chỉ ghi nhận lượt A1 và không kích hoạt fallback. Bao phủ FR-004, FR-005, FR-007, SC-002.
 - [x] T011 [US2] Thêm `RequestBudget` và `RoutingAttempt` trong `src/models/routing.py`. Thời gian lấy từ clock đơn điệu và deadline tuyệt đối. Chi phí giảm khi dispatch, kể cả timeout. Chỉ tạo lượt khi dispatch, gồm số thứ tự, model, thời điểm, chi phí đã tính và kết quả được đóng một lần. Bao phủ FR-004, FR-005, FR-007.
 - [x] T012 [US2] Implement vòng duyệt ứng viên trong `src/services/prompt_routing.py`. Bỏ model không đủ quyền, an toàn hoặc ngân sách trước khi gửi. Kiểm tra lại sau chuẩn bị payload. Cho phép chi phí và hạn lượt bằng phần còn lại khi thời gian còn dương. Hạch toán đúng một lần ở dispatch và dùng model chưa thử theo thứ tự policy. Bao phủ FR-004 và `T05`–`T07`.
-- [ ] T013 [US2] Chốt timeout và lỗi trong `src/services/prompt_routing.py`. Timeout của lượt cho phép fallback khi request còn hạn. Deadline toàn request thắng khi trùng mốc. Bỏ kết quả muộn, giữ đúng một trạng thái cuối, xử lý hủy từ caller và trả lỗi công khai khi hết tuyến hoặc provider lỗi. Ghi kết quả từng lượt trong trace. Bao phủ FR-004, FR-005, FR-007, SC-002 và chạy nhóm test US2.
+- [x] T013 [US2] Chốt timeout và lỗi trong `src/services/prompt_routing.py`. Timeout của lượt cho phép fallback khi request còn hạn. Deadline toàn request thắng khi trùng mốc. Bỏ kết quả muộn, giữ đúng một trạng thái cuối, xử lý hủy từ caller và trả lỗi công khai khi hết tuyến hoặc provider lỗi. Ghi kết quả từng lượt trong trace. Bao phủ FR-004, FR-005, FR-007, SC-002 và chạy nhóm test US2.
 
 ## Phase 5 — US3 Bảo vệ dữ liệu và kiểm tra quyền trace
 
