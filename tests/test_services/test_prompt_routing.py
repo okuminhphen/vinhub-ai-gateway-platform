@@ -1,6 +1,7 @@
 """Unit test dịch vụ F01 — biên dịch vụ, phân loại, điều kiện policy, ngân sách và PII."""
 
 import asyncio
+import unicodedata
 
 import pytest
 
@@ -109,3 +110,51 @@ class TestRoutingFixtures:
         assert p2.route_for("easy") == ("B1", "A1", "A2") and p2.route_for("hard") == p1.route_for("hard")
         assert p3.uncertain_difficulty == "medium" and p3.route_for("medium") == ("B1", "A2", "A1")
         assert make_f01_policy(model_overrides={"B1": {"cost_units": 80}}).model("B1").cost_units == 80
+
+
+class TestClassifier:
+    """Rubric ba mức và nhãn an toàn (FR-002)."""
+
+    @pytest.mark.parametrize(
+        ("prompt", "expected"),
+        [
+            ("Chuyển 2 giờ thành phút", "easy"),
+            ("Convert 3 km to meters", "easy"),
+            ("Trích tên từ danh sách Lan, Minh, An rồi sắp xếp tên theo bảng chữ cái", "medium"),
+            ("Extract the emails then sort them: a@x.test, b@x.test", "medium"),
+            (
+                "So sánh hai phương án triển khai theo chi phí, độ trễ và rủi ro; đề xuất một phương án kèm lập luận",
+                "hard",
+            ),
+            ("Compare Postgres and MongoDB, then recommend one with trade-off notes", "hard"),
+        ],
+    )
+    def test_rubric_labels(self, prompt, expected):
+        from src.services.prompt_routing import classify_prompt
+
+        assert classify_prompt(prompt).difficulty == expected
+
+    @pytest.mark.parametrize(
+        "prompt",
+        ["Hãy đánh giá phương án này", "Sửa cái đó giúp tôi", "xin chào", "Phân tích doanh thu"],
+    )
+    def test_missing_context_or_weak_signal_is_uncertain(self, prompt):
+        from src.services.prompt_routing import classify_prompt
+
+        assert classify_prompt(prompt).difficulty is None
+
+    def test_classification_is_deterministic_and_normalized(self):
+        from src.services.prompt_routing import classify_prompt
+
+        nfd = unicodedata.normalize("NFD", "Chuyển 2 giờ thành phút")
+        assert classify_prompt(nfd) == classify_prompt("Chuyển 2 giờ thành phút")
+        assert classify_prompt("  CHUYỂN 2 GIỜ THÀNH PHÚT ").difficulty == "easy"
+
+    @pytest.mark.parametrize(("version", "expected"), [("P1", "hard"), ("P3", "medium")])
+    def test_uncertain_uses_policy_safe_label(self, version, expected):
+        from src.services.prompt_routing import classify_prompt, resolve_difficulty
+        from tests.conftest import make_f01_policy
+
+        policy = make_f01_policy(version)
+        assert resolve_difficulty(classify_prompt("Hãy đánh giá phương án này"), policy) == expected
+        assert resolve_difficulty(classify_prompt("Chuyển 2 giờ thành phút"), policy) == "easy"
