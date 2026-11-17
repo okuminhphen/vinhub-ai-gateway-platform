@@ -1,0 +1,131 @@
+---
+description: "Triển khai F05 theo story, fixture trước và tích hợp theo phụ thuộc"
+---
+
+# Tasks — F05 Evaluation & Optimization
+
+**Đầu vào** — [spec](spec.md), [plan](plan.md), [research](research.md), [data-model](data-model.md), [API](contracts/evaluation-api.md), [integration](contracts/integration.md), [quickstart](quickstart.md).
+
+**Cách đọc** — **Fixture** chạy được bằng dữ liệu tổng hợp và dependency giả lập. **Nhóm khác** cần đầu vào hoặc review liên nhóm, kể cả khi contract test dùng double. **Provider thật** cần credentials server, dữ liệu/quyền và budget đã chốt. **Quyết định** cần người giao việc duyệt các mục D01–D08. Test được đưa vào vì spec yêu cầu các ca độc lập, gate và quyền. Viết test trước logic tương ứng, chỉ đánh dấu task khi đạt điều kiện kiểm tra.
+
+## Phase 1 — Setup
+
+- [X] T001 **Fixture.** Tạo manifest/case/result/config mẫu ở `tests/fixtures/f05/` và fixture nạp trong `tests/conftest.py` theo quickstart. Có development/held-out tách input/lineage, hai app, baseline/candidate, giá đổi hiệu lực, fallback/error, số 0 và thiếu số đo. **Trước** — Không có. **Kiểm tra** — Bốn case mỗi split và hai strategy/repetition, expected PASS/FAIL/insufficient khớp các giá trị quickstart; không có credential hoặc PII thật.
+- [X] T002 [P] **Fixture.** Sửa mô tả hiện trạng trong `eval/README.md` và bổ sung test tương thích ở `tests/test_eval_scripts.py`. Ghi đúng JSONL default, report path, YAML adapter tương lai và ngưỡng prototype. **Trước** — Không có. **Kiểm tra** — CLI judge thiếu arg giữ exit 2; import script an toàn; cách gọi `make eval`/`make eval-strict` hiện tại còn hợp lệ, không thực thi provider trong test.
+
+## Phase 2 — Foundational
+
+**Mục tiêu** — Dataset/config version và kho thử có thể dùng chung cho cả ba story. Fixture giá trị business được phép thử cơ chế, decision thật vẫn theo D01–D08.
+
+- [X] T003 **Fixture.** Thêm DatasetVersion/EvaluationCase trong `src/models/evaluation.py`, test ở `tests/test_services/test_evaluation_datasets.py`. Giữ “dataset_id/version là duy nhất; published version bất biến; content_hash dùng SHA-256 trên JSON canonical UTF-8.” và “case_id duy nhất trong version; messages không rỗng; reference_ref hoặc predicate refs phải có; difficulty là easy/medium/hard hoặc null; application_id bắt buộc.” **Trước** — T001. **Kiểm tra** — Từ chối case trùng, messages rỗng, label sai và thiếu reference/predicate.
+- [X] T004 **Fixture.** Thêm CandidateSnapshot/BaselineSnapshot/RubricVersion/RegressionCriteria trong `src/models/evaluation.py`, test ở `tests/test_services/test_evaluation_configs.py`. Giữ “snapshot và config version bất biến; hash bao phủ cấu hình hiệu lực; secret không thuộc snapshot.”, “rubric dimension có scale và normalization; quality_score hữu hạn trong [0,1] hoặc null; judge dùng calibration_ref đã duyệt cho production.” và “criteria có đủ quality/cost/latency/safety checks, min_samples và TTL dương; chỉ approved trước started_at được dùng cho evidence production.” **Trước** — T003. **Kiểm tra** — Fixture config parse được, scale/NaN/TTL/check thiếu và credential bị từ chối.
+- [X] T005 **Fixture.** Tạo giao diện và kho memory cho dataset/config ở `src/services/evaluation_repository.py`, test ở `tests/test_services/test_evaluation_repository.py`. Khóa version và transaction publish dataset/config. **Trước** — T004. **Kiểm tra** — Cùng payload dedup, khác payload conflict, publish lỗi rollback và published/approved version không bị ghi đè.
+- [X] T006 **Fixture.** Viết test import/publish trong `tests/test_services/test_evaluation_datasets.py`. Kiểm JSONL F05, adapter legacy JSONL/YAML được chọn tường minh, canonical hash ổn định và cross-split. Giữ “development và held_out không trùng input_hash hoặc lineage_group trong corpus đã khóa; held_out chỉ evaluator đọc nội dung.” **Trước** — T005. **Kiểm tra** — Bắt được đổi bytes có ý nghĩa, trùng input/lineage, format sai và đọc held-out bằng caller UI.
+- [X] T007 **Fixture.** Implement import, publish và kiểm split trong `src/services/evaluation_datasets.py`. Import legacy tạo manifest mới có lineage; version publish đóng băng và artifact được lọc trước ghi. **Trước** — T006. **Kiểm tra** — Qua T006, publish lặp cùng nội dung trả version cũ, sửa published version trả conflict.
+- [X] T008 **Fixture.** Thêm dependency auth/repository/execution fixture và routes dataset ở `src/api/evaluations.py`, test ở `tests/test_api/test_evaluations.py`. Reuse scope/role semantics hiện có, expose `GET/POST datasets` và publish theo contract. **Trước** — T007. **Kiểm tra** — Tối thiểu 3 ca API gồm 401, Engineer 403 và Admin publish version; không đọc raw held-out qua Management API.
+
+**Checkpoint** — Dataset/config và kho thử đủ cho story tests, các version còn đọc lại được.
+
+## Phase 3 — US1 Chạy benchmark có thể đối chiếu (P1, MVP)
+
+**Mục tiêu** — Chạy hai chiến lược trên cùng dataset version và lưu report có quality/cost/latency/source/coverage.
+
+**Kiểm thử độc lập** — Execution/scorer/price/clock giả lập, bốn case development, đối chiếu cặp input và toàn bộ metrics. Case lỗi vẫn có row và mẫu số.
+
+- [X] T009 [US1] **Fixture.** Viết tests paired runner ở `tests/test_services/test_evaluation_runner.py`. Assert cùng case IDs/input hash/rubric/settings/repetitions, Fixed Model revision và candidate frozen, mỗi lỗi provider giữ result. **Trước** — T008. **Kiểm tra** — Test phát hiện lệch case/order, dùng active snapshot thay ứng viên và bỏ mất case lỗi; corpus A+B với snapshot chỉ app A bị từ chối trước provider call.
+- [X] T010 [P] [US1] **Fixture.** Viết test scoring ở `tests/test_services/test_evaluation_scoring.py`. Cover reference predicate, missing/zero, normalization 0–1, judge schema/calibration ref và untrusted response có chỉ dẫn chấm điểm. **Trước** — T008. **Kiểm tra** — Judge output sai scale/schema không biến thành điểm hợp lệ; fixture source được ghi rõ.
+- [X] T011 [P] [US1] **Fixture.** Viết test số đo ở `tests/test_services/test_evaluation_metrics.py`. Fallback một result/nhiều attempt, giá trước/tại mốc, classifier billing, zero/missing, latency end-to-end khác judge overhead và imported latency thiếu. **Trước** — T008. **Kiểm tra** — Partial totals có coverage, case cost đầy đủ khi mọi billed call tính được, percentile nearest-rank và paired sample count đúng.
+- [X] T012 [US1] **Fixture.** Thêm Run/CaseResult/Measurement/Report schema trong `src/models/evaluation.py`. Giữ “kind là benchmark/regression; execution_mode là fixture/live/imported_benchmark; status là pending/running/completed/failed.”, “khóa result là (run_id, case_id, strategy, repetition); hai strategy là fixed_model và intelligent_router; repetition bắt đầu từ 1.” và “missing measurement là null kèm reason/source; measured zero giữ 0; available <= expected; tiền không âm dùng Decimal.” **Trước** — T009–T011. **Kiểm tra** — Test schema kiểm invalid enum, duplicate key, repetition 0 và null khác 0.
+- [X] T013 [US1] **Fixture.** Implement execution port và cặp runner trong `src/services/evaluation_runner.py`. Giữ “run/report giữ dataset, baseline, candidate, rubric, criteria và execution settings snapshots; completed report bất biến.” và “mọi case application_id thuộc run scope và phạm vi baseline/candidate do server resolve; ngoài scope bị từ chối trước execution.” **Trước** — T012. **Kiểm tra** — Qua T009, request ID riêng từng execution, cùng input/rubric và lỗi giữ result; input/response được lọc trước artifact.
+- [X] T014 [US1] **Fixture.** Implement scorer interface và rule-based fixture scorer ở `src/services/evaluation_scoring.py`. Ghi rubric/scorer/source, giữ chất lượng thiếu là null và lỗi provider riêng success rate. **Trước** — T013. **Kiểm tra** — Qua T010, hai strategy dùng cùng scoring revision và normalization.
+- [X] T015 [US1] **Fixture.** Tính metrics và report strategy summary ở `src/services/evaluation_reports.py`, reuse `VersionedPricing` từ `src/services/observability.py` qua adapter, giữ price snapshot ở result. **Trước** — T014. **Kiểm tra** — Qua T011, thay giá/rubric/catalog sau completed không đổi report cũ, tổng cost gồm billing execution và judge cost tách riêng.
+- [X] T016 [US1] **Fixture.** Nối lifecycle/job checkpoint trong `src/services/evaluation_runner.py`, thêm conditional claim/result key/atomic report publish vào `src/services/evaluation_repository.py`, mở rộng `tests/test_services/test_evaluation_runner.py`. **Trước** — T015. **Kiểm tra** — pending/running/completed/failed đúng, hai worker không cùng claim, re-delivery dùng result đã ghi, unresolved dispatch có safe outcome, publish lỗi rollback và chỉ có một report.
+- [X] T017 [US1] **Fixture.** Thêm POST runs, GET run và Idempotency-Key ở `src/api/evaluations.py`, đăng ký trong `src/main.py` sau review điểm chung, thêm tests `tests/test_api/test_evaluations.py`. Tạo `tests/fixtures/f05/preview.py` nạp auth/execution/scorer fixture và worker memory cho API loopback theo quickstart. **Trước** — T016. **Kiểm tra** — 202 trước worker, progress/report sau worker, cùng key/body cùng run, khác body 409, Engineer 403 và không có provider call.
+- [X] T018 [US1] **Fixture.** Tạo `eval/run_routing_eval.py` gọi chung service F05 và bổ sung `tests/test_eval_scripts.py`. CLI chọn mode tường minh, output run-specific theo quickstart. **Trước** — T017. **Kiểm tra** — Fixture chạy offline, report hai strategy khớp API, không ghi đè report prototype và giữ exit code hiện có.
+
+**Checkpoint MVP** — US1 demo được qua CLI/API fixture, còn gate và app sharing theo các story sau.
+
+## Phase 4 — US3 Kiểm tra ứng viên trước khi áp dụng (P1)
+
+**Mục tiêu** — Gate held-out với snapshot binding và read port evidence cho F03.
+
+**Kiểm thử độc lập** — Dùng result fixture của US1, criteria fixture và clock cố định cho pass/fail/insufficient, expired và chỉ một config revision khác nhau.
+
+- [X] T019 [US3] **Fixture.** Viết test gate trong `tests/test_services/test_evaluation_gate.py` theo quickstart. Cover PASS/FAIL/missing, số mẫu, thiếu safety/latency, criteria duyệt sau started_at, dataset development, snapshot/scope sai, expiry và revoke. **Trước** — T018. **Kiểm tra** — Thiếu required metric không pass, required violation làm fail và missing check vẫn được giữ.
+- [X] T020 [US3] **Fixture.** Thêm GateEvidence/GateCheck trong `src/models/evaluation.py`. Giữ “regression.status là pass/fail/insufficient_data; thiếu check bắt buộc hoặc dữ liệu không so sánh được không thể pass.” và “evidence gắn đúng snapshot/scope, held_out hash, baseline, rubric và criteria; hiệu lực khi completed_at <= now < valid_until và chưa revoked.” **Trước** — T019. **Kiểm tra** — Parse evidence fixture, missing TTL có valid_until null/eligible false và mode fixture luôn bị chặn ở context production.
+- [X] T021 [US3] **Fixture.** Implement gate ở `src/services/evaluation_gate.py`, thêm evidence transaction trong `src/services/evaluation_repository.py` và nối publish evidence với complete run. **Trước** — T020. **Kiểm tra** — Qua T019, publish evidence lỗi rollback cả trạng thái complete/report, benchmark không có evidence, failed run không cấp evidence, fixture pass đủ thử cơ chế nhưng eligible production false; sửa một config làm mismatch.
+- [X] T022 [US3] **Fixture.** Thêm quản lý/approve rubric và criteria, trả regression/evidence summary ở `src/api/evaluations.py`, bổ sung tests `tests/test_api/test_evaluations.py`. **Trước** — T021. **Kiểm tra** — Version approved bất biến, Admin-only, live admission thiếu tiêu chí từ chối, fixture criteria chỉ đi từ fixture dependency.
+- [X] T023 [US3] **Fixture.** Thêm `resolve_gate` theo contract vào `src/services/evaluation_gate.py` và consumer tests ở `tests/test_services/test_evaluation_consumers.py`. Dùng F03 double dựng expected binding từ server. **Trước** — T022. **Kiểm tra** — Test activation/rollback semantics, source fixture bị chặn production, live-source double kiểm hết hạn/mismatch/confirm; resolver không gọi thao tác đổi active.
+
+## Phase 5 — US2 Báo cáo và nhóm cần điều chỉnh (P2)
+
+**Mục tiêu** — Đọc report có lịch sử, filter/insight có số liệu hỗ trợ, share app và công bố quality F04.
+
+**Kiểm thử độc lập** — Nạp completed report fixture hai app, gồm một case thiếu latency. Engineer A chỉ có grant A, Engineer B grant B. So report projection/export với case gốc.
+
+- [X] T024 [US2] **Fixture.** Viết tests report/query/share ở `tests/test_services/test_evaluation_reports.py`. Cover task/model/outcome filters, group denominators, cursor trùng timestamp, app projection và export/lookup ngoài quyền. **Trước** — T018. **Kiểm tra** — Không có aggregate app B trong response A, case thiếu latency cho N/A/coverage, insight có case/trace ref.
+- [X] T025 [US2] **Fixture.** Thêm ReportGrant và projection metadata trong `src/models/evaluation.py`. Giữ “report/app grant duy nhất còn hiệu lực; lọc quyền và application_id trước aggregate, case lookup hoặc export.” **Trước** — T024. **Kiểm tra** — Grant lặp cùng report/app idempotent, revoke ngừng đọc, report chưa completed không share được.
+- [X] T026 [US2] **Fixture.** Thêm nhóm và truy vấn có scope ở `src/services/evaluation_reports.py`. Group theo task/difficulty/actual model; chi phí attempt phân đúng model, outcome và quality theo response được chấm. **Trước** — T025. **Kiểm tra** — Qua T024, insight chỉ chọn nhóm có số đo và case refs, không diễn giải missing thành chất lượng thấp bằng 0.
+- [X] T027 [US2] **Fixture.** Thêm GET cases/export, POST/DELETE shares và app report GET trong `src/api/evaluations.py`, test `tests/test_api/test_evaluations.py`. **Trước** — T026. **Kiểm tra** — 401/403/404 đúng, filter/cursor/ID không mở rộng quyền, held-out content không rò qua report/share/export.
+- [X] T028 [US2] **Fixture.** Thêm QualityObservation vào `src/models/evaluation.py`, test ở `tests/test_services/test_evaluation_quality.py`. Giữ “observation chỉ xuất từ development report completed đã share/publish cho đúng app; score hữu hạn [0,1] hoặc null; source là Identifier truy về provenance.” và “quality gắn model trả response được chấm; không gán điểm response cuối cho attempt timeout hoặc model khác; revoke grant ngừng projection.” **Trước** — T027. **Kiểm tra** — Sai split/app/model revision, null/NaN, thiếu source và grant bị revoke không được công bố.
+- [X] T029 [US2] **Fixture.** Implement quality publication/resolver trong `src/services/evaluation_quality.py`, POST quality-publications chọn strategy ở `src/api/evaluations.py` và test consumer F04 trong `tests/test_services/test_evaluation_quality.py`. **Trước** — T028. **Kiểm tra** — Projection về bốn field QualityScore F04, đúng source/strategy/scale/revision/scope, giữ 0 và N/A, publication idempotent; baseline/router cùng model khác điểm vẫn chọn đúng strategy và không trộn rubric.
+- [X] T030 [US2] **Fixture.** Soạn 2–3 preview S6/report chia sẻ tại `specs/006-f05-evaluation-optimization/ui-preview.md`, dùng shell/component F04 đã duyệt. **Trước** — T027. **Kiểm tra** — Người giao việc chọn phương án trước full UI theo `client/AGENTS.md`, gồm running/completed/failed, gate insufficient và N/A.
+- [X] T031 [US2] **Fixture.** Thêm typed client `client/src/lib/evaluations.ts` cho dataset/run/report/share/export theo contract. **Trước** — T027. **Kiểm tra** — Đối chiếu 202/progress/completed/failed, null, cursor và 404 với fixture API; Idempotency-Key giữ khi retry submit.
+- [X] T032 [US2] **Fixture.** Dựng S6 tại `client/src/app/evaluations/page.tsx` và components trong `client/src/app/evaluations/`. Dataset/version, baseline/candidate, run state, metric/source/coverage, group/case và export; rubric/criteria/gate hiện đúng version. **Trước** — T030, T031, T022. **Kiểm tra** — Lint/build, browser đối chiếu fixture, preview và nhận xác nhận UI trước khi chốt.
+- [X] T033 [US2] **Fixture.** Dựng report app tại `client/src/app/applications/[app_id]/evaluation-reports/[report_id]/page.tsx`. **Trước** — T031, T032. **Kiểm tra** — Engineer chỉ đọc shared app projection, trạng thái 404 cùng nội dung an toàn, không có thao tác chạy; browser preview và nhận xác nhận UI.
+
+## Phase 6 — Tích hợp, provider và nghiệm thu chung
+
+- [ ] T034 **Quyết định.** Ghi xác nhận D01–D07 vào `specs/006-f05-evaluation-optimization/plan.md` trước live regression đủ điều kiện production. **Trước** — Thiết kế hiện tại và người giao việc review. **Kiểm tra** — Có owner/source/split, rubric/calibration, baseline/settings/budget, từng ngưỡng/sample/safety, TTL/scope và retention/artifact policy cụ thể, cùng thời điểm hiệu lực.
+- [ ] T035 **Nhóm khác — F02.** Nối auth/app grants vào `src/api/evaluations.py` và shell/navigation chung tại `client/src/app/layout.tsx` sau review F02; mở rộng `tests/test_api/test_evaluations.py`. **Trước** — T033 và F02 cung cấp dependency/shell. **Kiểm tra** — Bộ 401/403/404 và share revoke đạt với token/grants thử thật, UI Engineer A không lộ app B.
+- [ ] T036 **Nhóm khác — F03.** Nối candidate/baseline snapshot và price versions trong `src/services/evaluation_runner.py`, adapter metrics ở `src/services/evaluation_reports.py`; cập nhật `tests/test_services/test_evaluation_consumers.py`. **Trước** — T023 và F03 chốt hash/config/scope/giá. **Kiểm tra** — Candidate giữ nguyên active policy, giá đúng UTC dispatch, đổi prompt/model/safety hash làm evidence cũ không khớp.
+- [ ] T037 **Nhóm khác — F01.** Nối eval execution port trong `src/services/evaluation_runner.py` và integration tests ở `tests/test_services/test_evaluation_routing.py`. **Trước** — T036 và F01 port snapshot/UTC/usage sẵn sàng. **Kiểm tra** — Fixed/candidate qua cùng egress/PII, success/error/fallback/cancelled có trace, classifier billing và missing coverage đúng, không nhập eval request vào metrics traffic F04.
+- [ ] T038 **Nhóm khác — G1.** Implement adapter PostgreSQL/artifact ở `src/services/evaluation_repository.py`, migration trong đường dẫn chung G1 sau khi chốt và test `tests/test_services/test_evaluation_postgres.py`. **Trước** — T034, T035 và migration nền G1. **Kiểm tra** — Version/result unique, rollback publish, persistence/restart, grants, evaluator-only held-out access và retention theo D07.
+- [ ] T039 **Nhóm khác — G1.** Nối worker/job/outbox của G1 vào `src/services/evaluation_runner.py`, thêm job tests trong `tests/test_services/test_evaluation_runner.py`. **Trước** — T038, T037. **Kiểm tra** — 202 luôn có persisted job, claim/re-delivery không nhân result/report/evidence, restart tiếp tục checkpoint và xử lý unresolved dispatch theo D04.
+- [ ] T040 **Nhóm khác — F03.** Review/chốt contract evidence và cập nhật `docs/Contracts.md`, nối `resolve_gate` với consumer activation/rollback tại module F03 do nhóm cung cấp; ghi test ở `tests/test_services/test_evaluation_consumers.py`. **Trước** — T036, T039, T034 và F03 consumer sẵn sàng. **Kiểm tra** — Đúng binding/source/TTL và Admin confirm mới activate, thiếu/sai/hết hạn 409, concurrency kiểm lại trước đổi active.
+- [ ] T041 **Quyết định và nhóm khác — F04.** Chốt D08 trong `specs/006-f05-evaluation-optimization/plan.md`, nối quality resolver vào `src/api/observability.py` và `src/services/evaluation_quality.py`, mở rộng `tests/test_services/test_observability_metrics.py`. **Trước** — T029, T035, T036, T038 và F04 review publication policy. **Kiểm tra** — Đúng app/model revision/source/coverage, grant revoke/hết freshness giữ N/A, model timeout không nhận điểm fallback, UI hiện nhãn nguồn.
+- [ ] T042 **Provider thật.** Thêm typed calibrated judge adapter trong `src/services/evaluation_scoring.py`, chỉnh `eval/judge.py` dùng `get_llm("judge")` với F05 rubric schema, mở rộng `tests/test_services/test_evaluation_scoring.py` và `tests/test_eval_scripts.py`. **Trước** — T034, T037, T039 và calibration dataset được duyệt. **Kiểm tra** — Mock tests không gọi mạng; live calibration ghi judge revision/score agreement theo D03, sai schema/input injection không có điểm hợp lệ, lỗi an toàn được lọc.
+- [ ] T043 **Provider thật.** Chạy paired benchmark và held-out regression với profile D04 qua `eval/run_routing_eval.py`, ghi kết quả vào `specs/006-f05-evaluation-optimization/validation.md`. **Trước** — T034–T040, T042 và quyền/ngân sách provider. **Kiểm tra** — Cùng dữ liệu/điều kiện, quality/cost/latency/source hợp lệ, giá/usage đầy đủ theo required checks, có ca lỗi và ID/trace đối chiếu được; outcome gate theo tiêu chí đã duyệt.
+- [ ] T044 **Nghiệm thu.** Chạy `quickstart.md`, toàn bộ pytest/lint/build và luồng S6 → report/gate → F03 activate/rollback, F04 quality theo hai vai trò; ghi `specs/006-f05-evaluation-optimization/validation.md`. **Trước** — T033, T035–T043. **Kiểm tra** — API tối thiểu 3 ca, mọi test đạt, có xác nhận UI, ghi dataset size/mode/provider budget, số đo và bất kỳ phần chưa xác minh.
+
+## Dependencies & Execution Order
+
+- Setup T001/T002 → nền T003–T008 → US1 T009–T018.
+- US3 P1 T019–T023 dùng report US1, không cần UI US2.
+- US2 P2 T024–T033 dùng report US1. T032 dùng gate response T022. Các service tests US2 nạp report fixture nên độc lập provider và F03 consumer.
+- T034 có thể review ngay sau thiết kế, chặn live/production và persistence policy. T035/T036 là hai đường F02 và F03; T037 nối F01, T038 lưu bền vững, T039 worker. T040/T041 nối consumer, T042 calibration, T043 live và T044 nghiệm thu chung.
+
+```mermaid
+flowchart TD
+  Setup[T001–T008 nền fixture] --> US1[T009–T018 US1 benchmark]
+  US1 --> US3[T019–T023 US3 gate]
+  US1 --> US2[T024–T033 US2 report và UI]
+  Review[T034 D01–D07] --> Persist[T038 persistence]
+  US2 --> Auth[T035 F02]
+  Auth --> Persist
+  US3 --> Config[T036 F03 snapshots và giá]
+  Config --> Routing[T037 F01]
+  Routing --> Worker[T039 job]
+  Persist --> Worker
+  Worker --> Consumers[T040 F03 và T041 F04]
+  Worker --> Judge[T042 calibration]
+  Consumers --> Live[T043 provider]
+  Judge --> Live
+  Live --> Accept[T044 nghiệm thu]
+```
+
+## Parallel Opportunities
+
+| Story | Có thể làm đồng thời khi đủ phụ thuộc | Lý do |
+| --- | --- | --- |
+| Setup | T001 và T002 | Fixture corpus và tài liệu/CLI regression ở tệp khác nhau. |
+| US1 | T009, T010, T011 sau T008 | Ba nhóm test runner/scoring/metrics độc lập. Các task cùng models/API chạy tuần tự. |
+| US3 và US2 | T019 gate tests và T024 report tests sau T018 | Tệp test khác nhau, cùng dùng report mẫu. Implementation chung models/API phải tuần tự. |
+| US2 | T030 preview và T031 client sau T027 | File thiết kế UI và typed client độc lập, full UI T032 chờ chọn phương án. |
+| Tích hợp | T035 F02 và T036 F03 khi nhóm cung cấp | Điểm nối khác nhau nhưng phối hợp trước khi sửa chung API/layout. |
+
+Marker [P] chỉ đặt cho task có thể cùng chạy ở phase của nó sau các phụ thuộc ghi rõ. Các ví dụ ở bảng cho biết thêm lịch chia người, không cho phép bỏ phụ thuộc hoặc sửa cùng tệp đồng thời.
+
+## Implementation Strategy
+
+MVP là T001–T018, tập trung US1 bằng fixture. Tiếp theo US3 để kiểm hợp đồng gate trước UI. US2 bổ sung báo cáo có quyền và quality projection. Mỗi task chạy ca kiểm tra của nó rồi mới đánh dấu. T001–T033 đã hoàn thành, bao gồm duyệt UI Admin và Engineer. Xem [validation](validation.md). T034–T044 cần quyết định production, đầu vào từ các nhóm hoặc bằng chứng từ provider thật theo thứ tự phụ thuộc ở trên.

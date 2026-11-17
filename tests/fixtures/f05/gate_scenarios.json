@@ -1,0 +1,23 @@
+{
+  "pass": {
+    "overrides": [],
+    "expected_quality_mean": 1.0,
+    "expected_quality_delta": 0.0,
+    "expected_latency_available": 4,
+    "expected_total_cost_usd": "0.005"
+  },
+  "fail": {
+    "overrides": [{"case_id": "held_1", "strategy": "intelligent_router", "response": "wrong-answer"}],
+    "expected_quality_mean": 0.75,
+    "expected_quality_delta": -0.25,
+    "expected_latency_available": 4,
+    "expected_total_cost_usd": "0.005"
+  },
+  "insufficient_data": {
+    "overrides": [{"case_id": "held_1", "strategy": "intelligent_router", "latency_ms": null}],
+    "expected_quality_mean": 1.0,
+    "expected_quality_delta": 0.0,
+    "expected_latency_available": 3,
+    "expected_total_cost_usd": "0.005"
+  }
+}

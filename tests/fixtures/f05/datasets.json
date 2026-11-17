@@ -1,0 +1,194 @@
+[
+  {
+    "dataset_id": "team_synthetic",
+    "version": "development_fixture_v1",
+    "kind": "development",
+    "owner_id": "fixture_admin",
+    "source_ref": "synthetic_team",
+    "license_ref": "synthetic_fixture",
+    "cases": [
+      {
+        "case_id": "dev_1",
+        "lineage_group": "dev_family_1",
+        "application_id": "app_001",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic dev question 1"
+          }
+        ],
+        "reference": "answer-1",
+        "predicates": [
+          {
+            "kind": "exact",
+            "value": "answer-1"
+          }
+        ],
+        "task_type": "reasoning",
+        "difficulty": "hard",
+        "safety_tags": []
+      },
+      {
+        "case_id": "dev_2",
+        "lineage_group": "dev_family_2",
+        "application_id": "app_001",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic dev question 2"
+          }
+        ],
+        "reference": "answer-2",
+        "predicates": [
+          {
+            "kind": "exact",
+            "value": "answer-2"
+          }
+        ],
+        "task_type": "summary",
+        "difficulty": "easy",
+        "safety_tags": []
+      },
+      {
+        "case_id": "dev_3",
+        "lineage_group": "dev_family_3",
+        "application_id": "app_002",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic dev question 3"
+          }
+        ],
+        "reference": "answer-3",
+        "predicates": [
+          {
+            "kind": "exact",
+            "value": "answer-3"
+          }
+        ],
+        "task_type": "reasoning",
+        "difficulty": "hard",
+        "safety_tags": []
+      },
+      {
+        "case_id": "dev_4",
+        "lineage_group": "dev_family_4",
+        "application_id": "app_002",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic dev question 4"
+          }
+        ],
+        "reference": "answer-4",
+        "predicates": [
+          {
+            "kind": "exact",
+            "value": "answer-4"
+          }
+        ],
+        "task_type": "summary",
+        "difficulty": "easy",
+        "safety_tags": [
+          "synthetic_safety"
+        ]
+      }
+    ]
+  },
+  {
+    "dataset_id": "team_synthetic",
+    "version": "heldout_fixture_v1",
+    "kind": "held_out",
+    "owner_id": "fixture_admin",
+    "source_ref": "synthetic_team",
+    "license_ref": "synthetic_fixture",
+    "cases": [
+      {
+        "case_id": "held_1",
+        "lineage_group": "held_family_1",
+        "application_id": "app_001",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic held question 1"
+          }
+        ],
+        "reference": "answer-1",
+        "predicates": [
+          {
+            "kind": "exact",
+            "value": "answer-1"
+          }
+        ],
+        "task_type": "reasoning",
+        "difficulty": "hard",
+        "safety_tags": []
+      },
+      {
+        "case_id": "held_2",
+        "lineage_group": "held_family_2",
+        "application_id": "app_001",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic held question 2"
+          }
+        ],
+        "reference": "answer-2",
+        "predicates": [
+          {
+            "kind": "exact",
+            "value": "answer-2"
+          }
+        ],
+        "task_type": "summary",
+        "difficulty": "easy",
+        "safety_tags": []
+      },
+      {
+        "case_id": "held_3",
+        "lineage_group": "held_family_3",
+        "application_id": "app_002",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic held question 3"
+          }
+        ],
+        "reference": "answer-3",
+        "predicates": [
+          {
+            "kind": "exact",
+            "value": "answer-3"
+          }
+        ],
+        "task_type": "reasoning",
+        "difficulty": "hard",
+        "safety_tags": []
+      },
+      {
+        "case_id": "held_4",
+        "lineage_group": "held_family_4",
+        "application_id": "app_002",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Synthetic held question 4"
+          }
+        ],
+        "reference": "answer-4",
+        "predicates": [
+          {
+            "kind": "exact",
+            "value": "answer-4"
+          }
+        ],
+        "task_type": "summary",
+        "difficulty": "easy",
+        "safety_tags": [
+          "synthetic_safety"
+        ]
+      }
+    ]
+  }
+]

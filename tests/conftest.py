@@ -171,3 +171,12 @@ def make_test_graph(reasoner, max_iterations: int = 8, checkpointer=None):
 
 # Import cuối file để tránh circular import khi conftest được load sớm.
 from src.main import app  # noqa: E402
+
+
+@pytest.fixture
+def f05_samples():
+    directory = Path(__file__).parent / "fixtures" / "f05"
+    return {
+        name: json.loads((directory / f"{name}.json").read_text(encoding="utf-8"))
+        for name in ("datasets", "configs", "prices", "results", "gate_scenarios")
+    }

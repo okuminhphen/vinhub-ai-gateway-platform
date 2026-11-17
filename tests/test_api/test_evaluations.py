@@ -1,0 +1,322 @@
+"""Management API contract with server-side fixture identities."""
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from src.api.evaluations import EvaluationIdentity, EvaluationSources, app_router, get_caller, router
+from src.services.evaluation_datasets import DatasetService
+from src.services.evaluation_repository import InMemoryEvaluationRepository
+from src.services.observability_access import CallerContext
+
+
+@pytest.fixture
+def evaluation_api():
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    app.include_router(app_router, prefix="/api/v1")
+    app.state.evaluation_sources = EvaluationSources(DatasetService(InMemoryEvaluationRepository()))
+    with TestClient(app) as client:
+        yield app, client
+
+
+def authenticate(app, role="platform_admin", subject="fixture_admin"):
+    app.dependency_overrides[get_caller] = lambda: EvaluationIdentity(subject, CallerContext(role=role))
+
+
+def test_dataset_auth_before_storage(evaluation_api):
+    app, client = evaluation_api
+    path = "/api/v1/admin/evaluations/datasets"
+    assert client.get(path).status_code == 401
+    authenticate(app, "ai_engineer")
+    assert client.get(path).status_code == 403
+    assert client.post(path, json={}).status_code == 403
+
+
+@pytest.mark.parametrize(("origin", "status"), [("http://127.0.0.1:3015", 200), ("https://example.test", 400)])
+def test_preview_cors_for_browser_submission(origin, status):
+    from tests.fixtures.f05.preview import create_preview
+
+    with TestClient(create_preview()) as client:
+        response = client.options(
+            "/api/v1/admin/evaluations/runs",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization,content-type,idempotency-key",
+            },
+        )
+    assert response.status_code == status
+    assert response.headers.get("access-control-allow-origin") == (origin if status == 200 else None)
+
+
+def test_admin_publish_metadata_conflict_and_no_heldout_content(evaluation_api, f05_samples):
+    app, client = evaluation_api
+    authenticate(app)
+    path = "/api/v1/admin/evaluations/datasets"
+    for manifest in f05_samples["datasets"]:
+        response = client.post(path, json=manifest)
+        assert response.status_code == 201, response.text
+        assert "cases" not in response.json()
+        publish = path + f"/{manifest['dataset_id']}/versions/{manifest['version']}/publish"
+        first = client.post(publish)
+        assert first.status_code == 200
+        assert first.json() == client.post(publish).json()
+    page1 = client.get(path, params={"limit": 1}).json()
+    page2 = client.get(path, params={"limit": 1, "cursor": page1["next_cursor"]}).json()
+    assert page1["items"][0]["version"] != page2["items"][0]["version"]
+    assert page2["next_cursor"] is None
+    assert "Synthetic" not in str(page1) + str(page2)
+    modified = {**f05_samples["datasets"][0], "license_ref": "other"}
+    assert client.post(path, json=modified).status_code == 409
+
+
+def test_dataset_validation_safe_errors(evaluation_api, f05_samples):
+    app, client = evaluation_api
+    authenticate(app)
+    path = "/api/v1/admin/evaluations/datasets"
+    assert client.get(path, params={"limit": 0}).status_code == 422
+    assert client.get(path, params={"cursor": "garbage"}).status_code == 422
+    assert client.post(path, json={**f05_samples["datasets"][0], "status": "published"}).status_code == 422
+    assert client.post(path + "/unknown/versions/v1/publish").status_code == 404
+    response = client.post(path, json={"credential": "private-canary"})
+    assert response.status_code == 422 and "private-canary" not in response.text
+
+
+def test_run_submission_lifecycle_idempotency_and_auth(evaluation_api):
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    path = "/api/v1/admin/evaluations/runs"
+    body = benchmark_request().model_dump(mode="json")
+    assert client.post(path, json=body).status_code == 401
+    authenticate(app, "ai_engineer")
+    assert client.post(path, json=body).status_code == 403
+    authenticate(app)
+    first = client.post(path, json=body, headers={"Idempotency-Key": "retry_1"})
+    assert first.status_code == 202 and first.json()["status"] == "pending"
+    run_id = first.json()["run_id"]
+    assert not runtime.executor.calls
+    assert client.post(path, json=body, headers={"Idempotency-Key": "retry_1"}).json() == first.json()
+    assert client.post(path, json={**body, "repetitions": 2}, headers={"Idempotency-Key": "retry_1"}).status_code == 409
+    pending = client.get(path + "/" + run_id).json()
+    assert pending["progress"] == {"completed_pairs": 0, "expected_pairs": 4}
+    assert pending["report"] is None
+    runtime.runner.work(run_id)
+    done = client.get(path + "/" + run_id).json()
+    assert done["status"] == "completed" and done["progress"]["completed_pairs"] == 4
+    assert len(done["report"]["results"]) == 2 and done["report"]["regression"] is None
+    assert done["report"]["eligible_for_production"] is False
+    assert "Synthetic" not in str(done) and "answer-" not in str(done)
+    assert client.get(path + "/unknown").status_code == 404
+    assert client.post(path, json={**body, "execution_profile": "live"}).status_code == 400
+    assert client.post(path, json={**body, "eligible_for_production": True}).status_code == 422
+    assert client.post(path, json={**body, "repetitions": 0}).status_code == 422
+    assert client.post(path, json={**body, "strategies": ["fixed_model", "fixed_model"]}).status_code == 422
+    authenticate(app, subject="different_admin")
+    other = client.post(path, json=body, headers={"Idempotency-Key": "retry_1"})
+    assert other.json()["run_id"] != run_id
+
+
+def test_preview_auth_does_not_enable_main_auth():
+    from src.main import app
+    from tests.fixtures.f05.preview import create_preview
+
+    with TestClient(create_preview()) as client:
+        assert client.get("/api/v1/admin/evaluations/datasets").status_code == 401
+        assert client.get("/api/v1/admin/evaluations/datasets", headers={"Authorization": "Bearer f05-preview-admin"}).status_code == 200
+    with TestClient(app) as client:
+        assert client.get("/api/v1/admin/evaluations/datasets", headers={"Authorization": "Bearer f05-preview-admin"}).status_code == 401
+
+
+def test_config_creation_approval_immutability_and_roles(evaluation_api, f05_samples):
+    app, client = evaluation_api
+    root = "/api/v1/admin/evaluations"
+    payloads = {
+        "rubrics": {**f05_samples["configs"]["rubric"], "version": "rubric_new_v1", "status": "draft"},
+        "criteria": {key: value for key, value in f05_samples["configs"]["criteria"].items() if key != "approved_at"},
+    }
+    payloads["criteria"].update(version="criteria_new_v1", status="draft")
+    for resource, payload in payloads.items():
+        app.dependency_overrides.clear()
+        path = root + "/" + resource
+        approve = path + "/" + payload["version"] + "/approve"
+        assert client.post(path, json=payload).status_code == 401
+        authenticate(app, "ai_engineer")
+        assert client.post(path, json=payload).status_code == 403
+        assert client.post(approve).status_code == 403
+        authenticate(app)
+        first = client.post(path, json=payload)
+        assert first.status_code == 201, first.text
+        assert client.post(path, json=payload).json() == first.json()
+        approved = client.post(approve)
+        assert approved.status_code == 200 and approved.json()["status"] == "approved"
+        assert approved.json()["approved_at"] is not None
+        assert client.post(approve).json() == approved.json()
+        assert client.post(path, json=payload).status_code == 409
+        assert client.post(path, json={**payload, "status": "approved"}).status_code == 422
+        assert client.post(path, json={**payload, "eligible_for_production": True}).status_code == 422
+
+
+def test_judge_approval_requires_trusted_calibration(evaluation_api, f05_samples):
+    from src.models.evaluation import CalibrationApproval
+
+    app, client = evaluation_api
+    authenticate(app)
+    repository = app.state.evaluation_sources.datasets.repository
+    payload = {**f05_samples["configs"]["rubric"], "status": "draft", "version": "judge_v1",
+               "scorer_type": "judge", "scorer_version": "judge_revision_v1", "calibration_ref": "calibration_v1"}
+    root = "/api/v1/admin/evaluations/rubrics"
+    assert client.post(root, json=payload).status_code == 201
+    assert client.post(root + "/judge_v1/approve").status_code == 400
+    repository.put_config("calibration", "calibration_v1", CalibrationApproval(
+        reference="calibration_v1", scorer_version="judge_revision_v1", approved_at=repository.clock()))
+    assert client.post(root + "/judge_v1/approve").status_code == 200
+
+
+def test_newly_approved_versions_are_runnable_and_frozen(evaluation_api, f05_samples):
+    from tests.fixtures.f05.runtime import build_runtime, regression_request
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    authenticate(app)
+    root = "/api/v1/admin/evaluations"
+    for resource, kind in (("rubrics", "rubric"), ("criteria", "criteria")):
+        payload = {key: value for key, value in f05_samples["configs"][kind].items() if key not in {"status", "approved_at"}}
+        payload["version"] = kind + "_fixture_v2"
+        assert client.post(root + "/" + resource, json=payload).status_code == 201
+        assert client.post(root + "/" + resource + "/" + payload["version"] + "/approve").status_code == 200
+    body = regression_request(rubric_version="rubric_fixture_v2", criteria_version="criteria_fixture_v2").model_dump(mode="json")
+    response = client.post(root + "/runs", json=body)
+    assert response.status_code == 202, response.text
+    runtime.runner.work(response.json()["run_id"])
+    view = client.get(root + "/runs/" + response.json()["run_id"]).json()
+    assert view["regression"]["status"] == "pass"
+    assert view["evidence"]["binding"]["rubric_version"] == "rubric_fixture_v2"
+    assert view["evidence"]["binding"]["criteria_version"] == "criteria_fixture_v2"
+
+
+@pytest.mark.parametrize(("scenario", "expected"), [("pass", "pass"), ("fail", "fail"), ("insufficient_data", "insufficient_data")])
+def test_regression_api_reports_gate_without_heldout_content(evaluation_api, scenario, expected):
+    from tests.fixtures.f05.runtime import build_runtime, regression_request
+
+    app, client = evaluation_api
+    runtime = build_runtime(scenario=scenario)
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    authenticate(app)
+    path = "/api/v1/admin/evaluations/runs"
+    body = regression_request().model_dump(mode="json")
+    accepted = client.post(path, json=body)
+    assert accepted.status_code == 202, accepted.text
+    run_id = accepted.json()["run_id"]
+    assert client.get(path + "/" + run_id).json()["evidence"] is None
+    runtime.runner.work(run_id)
+    view = client.get(path + "/" + run_id).json()
+    assert view["regression"]["status"] == expected
+    assert view["evidence"]["eligible_for_production"] is False
+    assert view["report"]["valid_until"] == view["evidence"]["valid_until"]
+    assert "answer-" not in str(view) and "Synthetic held" not in str(view)
+    for change in ({"criteria_version": None}, {"criteria_version": "missing"}, {"execution_profile": "live"},
+                   {"dataset_version": "development_fixture_v1"}):
+        assert client.post(path, json={**body, **change}).status_code == 400
+    authenticate(app, "ai_engineer")
+    assert client.get(path + "/" + run_id).status_code == 403
+
+
+def test_report_share_projection_exports_and_revoke_block_cross_app(evaluation_api):
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    run = runtime.runner.submit(benchmark_request(), actor_id="fixture_admin")
+    runtime.runner.work(run.run_id)
+    report_id = runtime.repository.run(run.run_id).report.report_id
+    share = "/api/v1/admin/evaluations/reports/" + report_id + "/shares"
+    app_a = "/api/v1/applications/app_001/evaluation-reports/" + report_id
+    assert client.post(share, json={"application_id": "app_001"}).status_code == 401
+    authenticate(app)
+    for application_id in ("app_001", "app_002"):
+        response = client.post(share, json={"application_id": application_id})
+        assert response.status_code == 201, response.text
+        assert client.post(share, json={"application_id": application_id}).json() == response.json()
+    app.dependency_overrides[get_caller] = lambda: EvaluationIdentity("engineer_a", CallerContext(role="ai_engineer", application_ids={"app_001"}))
+    view = client.get(app_a)
+    assert view.status_code == 200, view.text
+    assert view.json()["results"][0]["total_cases"] == 2
+    for path in (app_a, app_a + "/export", app_a + "/cases"):
+        response = client.get(path)
+        assert response.status_code == 200, response.text
+        assert "app_002" not in response.text and "dev_3" not in response.text
+        assert client.get(path.replace("app_001", "app_002")).status_code == 404
+    assert client.get(app_a + "/cases/dev_3", params={"strategy": "fixed_model"}).status_code == 404
+    assert client.get(app_a, params={"application_id": "app_002"}).status_code == 422
+    assert client.post(share, json={"application_id": "app_002"}).status_code == 403
+    authenticate(app)
+    assert client.delete(share + "/app_001").status_code == 204
+    app.dependency_overrides[get_caller] = lambda: EvaluationIdentity("engineer_a", CallerContext(role="ai_engineer", application_ids={"app_001"}))
+    for path in (app_a, app_a + "/export", app_a + "/cases"):
+        assert client.get(path).status_code == 404
+
+
+def test_admin_report_filters_cases_cursor_and_heldout_export(evaluation_api):
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime, regression_request
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    authenticate(app)
+    root = "/api/v1/admin/evaluations/runs/"
+    run = runtime.runner.submit(benchmark_request(), actor_id="fixture_admin")
+    runtime.runner.work(run.run_id)
+    view = client.get(root + run.run_id, params={"outcome": "error"})
+    assert view.status_code == 200, view.text
+    assert view.json()["analysis"]["results"][1]["total_cases"] == 1
+    first = client.get(root + run.run_id + "/cases", params={"limit": 1}).json()
+    assert len(first["items"]) == 1 and first["next_cursor"]
+    second = client.get(root + run.run_id + "/cases", params={"limit": 1, "cursor": first["next_cursor"]}).json()
+    assert first["items"][0]["request_id"] != second["items"][0]["request_id"]
+    assert client.get(root + run.run_id + "/cases", params={"cursor": "bad"}).status_code == 422
+    assert client.get(root + run.run_id + "/cases", params={"limit": 101}).status_code == 422
+    heldout = runtime.runner.submit(regression_request(), actor_id="fixture_admin")
+    runtime.runner.work(heldout.run_id)
+    for suffix in ("/cases", "/export", "/cases/held_1?strategy=fixed_model"):
+        response = client.get(root + heldout.run_id + suffix)
+        assert response.status_code == 200, response.text
+        assert "answer-" not in response.text and "Synthetic held" not in response.text
+
+
+def test_quality_publication_is_admin_only_shared_versioned_and_idempotent(evaluation_api):
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime, regression_request
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    run = runtime.runner.submit(benchmark_request(), actor_id="fixture_admin")
+    runtime.runner.work(run.run_id)
+    report_id = runtime.repository.run(run.run_id).report.report_id
+    root = "/api/v1/admin/evaluations/reports/" + report_id
+    body = {"application_id": "app_001", "model_id": "model_balanced", "strategy": "intelligent_router",
+            "rubric_version": "rubric_fixture_v1", "publication_policy_version": "quality_router_fixture_v1"}
+    assert client.post(root + "/quality-publications", json=body).status_code == 401
+    authenticate(app, "ai_engineer")
+    assert client.post(root + "/quality-publications", json=body).status_code == 403
+    authenticate(app)
+    assert client.post(root + "/quality-publications", json=body).status_code == 404
+    assert client.post(root + "/shares", json={"application_id": "app_001"}).status_code == 201
+    first = client.post(root + "/quality-publications", json=body)
+    assert first.status_code == 201, first.text
+    assert first.json()["score"] == "0.5"
+    assert client.post(root + "/quality-publications", json=body).json() == first.json()
+    assert client.post(root + "/quality-publications", json={**body, "score": 1}).status_code == 422
+    assert client.post(root + "/quality-publications", json={**body, "rubric_version": "wrong"}).status_code == 400
+    assert client.post(root + "/quality-publications", json={**body, "publication_policy_version": "unknown"}).status_code == 400
+    assert client.delete(root + "/shares/app_001").status_code == 204
+    assert client.post(root + "/quality-publications", json=body).status_code == 404
+    held = runtime.runner.submit(regression_request(), actor_id="fixture_admin")
+    runtime.runner.work(held.run_id)
+    held_report = runtime.repository.run(held.run_id).report.report_id
+    assert client.post("/api/v1/admin/evaluations/reports/" + held_report + "/quality-publications", json=body).status_code == 400

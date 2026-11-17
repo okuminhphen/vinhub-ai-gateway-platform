@@ -1,42 +1,29 @@
-# Evaluation Framework (C3)
+# Evaluation scripts
 
-Template này có eval framework hoàn chỉnh (inspire team 008 Buddy + 009 VibeMaster
-+ 011 CareerPulse). Chạy được mock-first (không cần API key).
+## Agent prototype
 
-## Files
+`run_eval.py` nạp `datasets/golden_sample.jsonl`, chạy graph agent và giữ kết quả từng case kể cả lỗi. Khi thiếu key, runner dùng injected offline graph và rule judge. Khi có key trong cấu hình backend, runner có thể gọi provider.
 
-| File | Vai trò |
-|---|---|
-| `golden_dataset.yaml` | Dataset 10 cases (happy / ambiguous / safety / citation / injection / robustness) |
-| `run_eval.py` | Runner — chạy agent trên mỗi case, auto-check deterministic |
-| `judge.py` | LLM-as-Judge — chấm faithfulness/helpfulness/safety/citation (1-5) |
-| `cost_benchmark.py` | Ước chi phí chạy eval trên các model |
-| `thresholds.yaml` | Gate: pass_rate ≥ 80%, judge avg ≥ 4.0, safety 0 fail |
-| `results/<ts>/` | Output mỗi đợt: report.md + cases.json + judge_input.jsonl |
-
-## Chạy
-
-```bash
-# 1. Cài pyyaml
-pip install pyyaml
-
-# 2. Chạy eval (mock-first)
+```powershell
+python eval/run_eval.py --help
 python eval/run_eval.py
-
-# 3. (optional) LLM-as-Judge — cần OPENAI_API_KEY
-python eval/judge.py eval/results/<ts>/judge_input.jsonl
-
-# 4. Ước chi phí
-python eval/cost_benchmark.py
+python eval/run_eval.py --strict
 ```
 
-## Mở rộng
+Output hiện tại là `eval/results/report.md`, được ghi lại sau mỗi lần chạy. `--threshold` mặc định 0.8. `--strict` trả exit 1 khi pass rate dưới threshold. `make eval` và `make eval-strict` gọi cùng script.
 
-- Thêm case vào `golden_dataset.yaml` theo category (safety, citation, injection...).
-- Thay auto-check trong `run_eval._check` nếu cần rule riêng.
-- Khi setup vector store thật, cập nhật `retrieve_node` — eval sẽ tự đối chiếu citation.
+`judge.py` đọc JSONL có id/query/response, trả raw judge output trong `judge_output.json`. Phiên bản prototype hiện gọi model mặc định của `get_llm()`. Tích hợp judge F05 có task riêng để dùng rubric/structured output và calibration.
 
-## Tại sao quan trọng
+`golden_dataset.yaml` có schema riêng với JSONL default. `thresholds.yaml` chứa ngưỡng ví dụ của prototype và hiện chưa được runner/judge nạp. `cost_benchmark.py` ước ngân sách từ giá static và số token giả định, chạy offline.
 
-- Cohort 1: chỉ 2/12 teams có evaluation evidence → mất điểm BTC.
-- Eval framework = bằng chứng testing cho Demo Day + regression safety khi đổi prompt/model.
+## Routing benchmark F05
+
+`run_routing_eval.py` là CLI fixture của F05 theo [quickstart](../specs/006-f05-evaluation-optimization/quickstart.md). Nó dùng chung dịch vụ benchmark với API, execution/scorer/clock/price giả lập và output theo run ID.
+
+```powershell
+python eval/run_routing_eval.py --mode fixture --kind benchmark --dataset-id team_synthetic --dataset-version development_fixture_v1 --baseline-model-id model_strong --policy-version policy_fixture_v1 --rubric-version rubric_fixture_v1 --output-dir eval/results/f05-preview
+```
+
+Report F05 ghi source và coverage cho quality/cost/latency, kể cả case provider lỗi hoặc thiếu số đo. Fixture chứng minh cơ chế pipeline. Các quyết định rubric/ngưỡng production nằm trong plan F05.
+
+CLI trả exit 0 khi run completed, exit 2 nếu tham số/cấu hình hoặc ghi file không hợp lệ. Mỗi lượt ghi `<output-dir>/<run_id>/report.json` và `cases.json`. T019–T023 thêm `--kind regression --criteria-version criteria_fixture_v1 --strict` trên `heldout_fixture_v1`: strict trả exit 0 khi gate pass, exit 1 khi fail/insufficient_data. `--fixture-scenario pass|fail|insufficient_data` chọn biến thể offline; artifact held-out bỏ response. Fixture không đủ điều kiện production. Live thuộc giai đoạn tích hợp/provider. Legacy JSONL/YAML có adapter import tường minh trong `DatasetService.import_text`; predicate YAML chưa được hỗ trợ đầy đủ sẽ bị từ chối.

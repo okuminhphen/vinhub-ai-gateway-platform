@@ -1,0 +1,166 @@
+"""Paired execution invariants and memory job recovery."""
+
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
+import pytest
+
+from src.models.evaluation import RunRequest
+from src.services.evaluation_repository import EvaluationConflictError, EvaluationValidationError
+from tests.fixtures.f05.runtime import build_runtime
+
+
+def request(**changes):
+    return RunRequest.model_validate({
+        "kind": "benchmark", "dataset_id": "team_synthetic", "dataset_version": "development_fixture_v1",
+        "strategies": ["fixed_model", "intelligent_router"], "baseline_model_id": "model_strong",
+        "policy_id": "policy_001", "policy_version": "policy_fixture_v1",
+        "rubric_version": "rubric_fixture_v1", "execution_profile": "fixture_v1", "repetitions": 1,
+        **changes,
+    })
+
+
+def test_paired_order_inputs_snapshots_and_errors():
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(repetitions=2), actor_id="admin")
+    assert run.status == "pending" and not runtime.executor.calls
+    runtime.runner.work(run.run_id)
+    done = runtime.repository.run(run.run_id)
+    assert done.status == "completed"
+    rows = runtime.repository.results(run.run_id)
+    assert len(rows) == 16 and len({row.key for row in rows}) == 16
+    assert len({call.request_id for call in runtime.executor.calls}) == 16
+    for first, second in zip(runtime.executor.calls[::2], runtime.executor.calls[1::2], strict=True):
+        assert first.strategy == "fixed_model" and second.strategy == "intelligent_router"
+        assert (first.messages, first.input_hash, first.repetition, first.settings, first.rubric_hash) == (
+            second.messages, second.input_hash, second.repetition, second.settings, second.rubric_hash,
+        )
+        assert first.snapshot == run.baseline and second.snapshot == run.candidate
+        assert not hasattr(first, "reference")
+    assert sum(row.outcome == "error" for row in rows) == 2
+    assert done.report.results[1].total_cases == 8
+
+
+def test_scope_rejected_before_dispatch_and_versions_frozen():
+    runtime = build_runtime()
+    runtime.runner.candidate = runtime.runner.candidate.model_copy(update={"scope": ("app_001",)})
+    with pytest.raises(EvaluationValidationError):
+        runtime.runner.submit(request(), actor_id="admin")
+    assert not runtime.executor.calls
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(), actor_id="admin")
+    runtime.runner.candidate = runtime.runner.candidate.model_copy(update={"effective_config": '{"route":"other"}'})
+    runtime.runner.work(run.run_id)
+    assert runtime.executor.calls[1].snapshot.snapshot_hash == run.candidate.snapshot_hash
+
+
+def test_idempotency_and_provider_exception_are_safe():
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(), actor_id="admin", idempotency_key="key")
+    assert runtime.runner.submit(request(), actor_id="admin", idempotency_key="key").run_id == run.run_id
+    with pytest.raises(EvaluationConflictError):
+        runtime.runner.submit(request(repetitions=2), actor_id="admin", idempotency_key="key")
+    def explode(_):
+        raise RuntimeError("password=private-canary@example.test")
+    runtime.runner.executor.execute = explode
+    runtime.runner.work(run.run_id)
+    rows = runtime.repository.results(run.run_id)
+    assert len(rows) == 8 and all(row.outcome == "error" for row in rows)
+    assert all(row.cost.value is None for row in rows)
+    assert "private-canary" not in str(rows)
+
+
+def test_worker_claim_checkpoint_and_unresolved_dispatch():
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(), actor_id="admin")
+    entered, release = Event(), Event()
+    execute = runtime.executor.execute
+    def blocking(call):
+        entered.set()
+        assert release.wait(5)
+        return execute(call)
+    runtime.executor.execute = blocking
+    with ThreadPoolExecutor(2) as workers:
+        future = workers.submit(runtime.runner.work, run.run_id)
+        assert entered.wait(5)
+        assert runtime.repository.run(run.run_id).status == "running"
+        assert runtime.runner.work(run.run_id) is False
+        release.set()
+        assert future.result(5) is True
+    runtime.runner.work(run.run_id)
+    assert len(runtime.executor.calls) == 8
+    # A dispatch persisted without a result must never be executed a second time.
+    second = runtime.runner.submit(request(), actor_id="admin")
+    runtime.repository.mark_dispatch(second.run_id, "dev_1", "fixed_model", 1)
+    runtime.runner.work(second.run_id)
+    row = runtime.repository.results(second.run_id)[0]
+    assert row.safe_error_code == "UNRESOLVED_DISPATCH" and row.cost.value is None
+    assert len(runtime.executor.calls) == 15
+
+
+def test_atomic_report_publish_failure_keeps_checkpoints(monkeypatch):
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(), actor_id="admin")
+    def fail(_):
+        raise OSError("storage interrupted")
+    monkeypatch.setattr(runtime.repository, "before_complete", fail)
+    with pytest.raises(OSError):
+        runtime.runner.work(run.run_id)
+    assert runtime.repository.run(run.run_id).status == "running"
+    assert runtime.repository.run(run.run_id).report is None
+    assert len(runtime.repository.results(run.run_id)) == 8
+    monkeypatch.setattr(runtime.repository, "before_complete", lambda _: None)
+    runtime.runner.work(run.run_id)
+    assert runtime.repository.run(run.run_id).status == "completed"
+    assert len(runtime.executor.calls) == 8
+
+
+@pytest.mark.parametrize(("outcome", "code"), [("timeout", "GATEWAY_TIMEOUT"), ("cancelled", "CANCELLED")])
+def test_terminal_request_outcomes_do_not_receive_quality(outcome, code):
+    from src.models.evaluation import ExecutionOutcome
+
+    runtime = build_runtime()
+    runtime.runner.executor.execute = lambda _: ExecutionOutcome(outcome=outcome, billing_complete=True)
+    run = runtime.runner.submit(request(), actor_id="admin")
+    runtime.runner.work(run.run_id)
+    assert all(row.safe_error_code == code and row.quality.value is None
+               for row in runtime.repository.results(run.run_id))
+    assert runtime.repository.run(run.run_id).report.results[0].success_rate == 0
+
+
+def test_input_response_redaction_and_scorer_failure():
+    from src.models.evaluation import ExecutionOutcome
+
+    runtime = build_runtime()
+    body = runtime.repository.dataset("team_synthetic", "development_fixture_v1").model_dump(
+        mode="json", exclude_computed_fields=True, exclude={"status", "published_at", "created_at"})
+    body["version"] = "redacted_v1"
+    body["cases"][0]["messages"][0]["content"] = "person@example.test sk-abcdefghijklmnopqrstuv"
+    runtime.datasets.create(body)
+    runtime.datasets.publish(body["dataset_id"], body["version"])
+    execute = runtime.executor.execute
+    def dirty(call):
+        original = execute(call)
+        return ExecutionOutcome.model_validate({**original.model_dump(), "response": "person@example.test sk-abcdefghijklmnopqrstuv"})
+    runtime.executor.execute = dirty
+    def scorer_failure(*_):
+        raise ValueError("person@example.test")
+    runtime.runner.scorer.score = scorer_failure
+    run = runtime.runner.submit(request(dataset_version="redacted_v1"), actor_id="admin")
+    runtime.runner.work(run.run_id)
+    assert "person@example.test" not in str(runtime.executor.calls)
+    assert "sk-abcdefghijklmnopqrstuv" not in str(runtime.repository.results(run.run_id))
+    assert all(row.quality.reason == "SCORER_ERROR" for row in runtime.repository.results(run.run_id))
+
+
+def test_invalid_pair_fails_without_publishing_report(monkeypatch):
+    import src.services.evaluation_runner as module
+
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(), actor_id="admin")
+    def invalid(*_):
+        raise ValueError("invalid results")
+    monkeypatch.setattr(module, "build_report", invalid)
+    assert runtime.runner.work(run.run_id) is False
+    done = runtime.repository.run(run.run_id)
+    assert done.status == "failed" and done.report is None and done.safe_error_code == "INVALID_RESULTS"

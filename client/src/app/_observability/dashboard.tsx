@@ -6,7 +6,7 @@ import styles from "./dashboard.module.css";
 export function DashboardShell({
   current, role, children,
 }: {
-  current: "overview" | "requests";
+  current: "overview" | "requests" | "evaluations" | "shared-evaluation";
   role: SampleRole;
   children: ReactNode;
 }) {
@@ -20,6 +20,10 @@ export function DashboardShell({
         <nav className={styles.nav} aria-label="Điều hướng">
           <Link href={`/overview${search}`} aria-current={current === "overview" ? "page" : undefined}>Overview</Link>
           <Link href={`/requests${search}`} aria-current={current === "requests" ? "page" : undefined}>Request Traces</Link>
+          {process.env.NEXT_PUBLIC_F05_PREVIEW === "1" && role === "admin" && (
+            <Link href="/evaluations" aria-current={current === "evaluations" ? "page" : undefined}>Evaluation</Link>
+          )}
+          {current === "shared-evaluation" && <span aria-current="page">Báo cáo của app</span>}
           <Link href="/">Trợ lý AI</Link>
         </nav>
       </aside>

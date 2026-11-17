@@ -1,0 +1,118 @@
+# Implementation Plan — F05 Evaluation & Optimization
+
+**Ngày lập** 17/11/2026 · **Feature** `006-f05-evaluation-optimization` · **Checkout** `codex/005-f04-observability-monitoring` · **Spec** [F05](spec.md)
+
+**Trạng thái** — T001–T033 đã hoàn thành trên fixture, bao gồm UI Evaluation cho Admin và báo cáo chia sẻ theo app cho Engineer. T034 cần chốt D01–D07. T035 và T036 có đầu vào trên nhánh F02/F03 để review tích hợp, xem [validation](validation.md#review-phụ-thuộc-sau-t033). D08 thuộc T041.
+
+## Summary
+
+F05 quản lý dataset bất biến có phiên bản, chạy Fixed Model và Intelligent Routing trên cùng case, lưu báo cáo theo run, rồi đánh giá regression trên held-out. F03 đọc bằng chứng tin cậy khi Admin yêu cầu kích hoạt đúng snapshot. F04 lấy điểm có nguồn từ báo cáo được chia sẻ đúng app, qua adapter tương thích với `QualityScore` hiện có. [Hợp đồng chung](../../docs/Contracts.md#35-f05--evaluation) · [Feature map](../001-aip-01-gateway/feature-map.md)
+
+Mốc đầu dùng execution port, scorer, giá và clock giả lập. Mốc tích hợp dùng eval port F01 chạy snapshot ứng viên độc lập với active policy. Báo cáo thiếu quality, usage/giá hoặc latency giữ null cùng độ bao phủ và nguồn. Gate thiếu dữ liệu bắt buộc trả `insufficient_data`.
+
+## Technical Context
+
+| Mục | Thiết kế |
+| --- | --- |
+| Language/Version | Python 3.11 theo CI, FastAPI, Pydantic v2. Next.js App Router, TypeScript và CSS module theo repo. |
+| Dependencies | Thư viện hiện có. `get_llm("judge")` khi dùng LLM judge. Giá dùng `Decimal` và `VersionedPricing` F04 với giá F03. |
+| Storage | Repository trong bộ nhớ cho fixture. PostgreSQL G1 cho metadata, run/result, criteria/evidence và grants. Kho artifact và retention thuộc D07. |
+| Testing | pytest ở `tests/test_services/`, `tests/test_api/`, fixture trong `tests/conftest.py`. Tối thiểu 3 ca API. Nếu đổi agent, tối thiểu 2 ca agent. Lint/build và trình duyệt khi đổi UI. |
+| Target Platform | Windows phát triển và Linux CI/deployment. S6 Evaluation trong ứng dụng frontend hiện có. |
+| Project Type | Web service cùng CLI gọi chung dịch vụ F05. |
+| Performance Goals | Chưa có SLO đã duyệt. Nghiệm thu ghi số case/lượt gọi, concurrency, thời gian run và kích thước artifact. Fixture tuần tự, clock điều khiển được. |
+| Constraints | Held-out tách development, cùng cách chấm, snapshot bất biến, quyền app, bảo vệ dữ liệu, binding evidence đúng cấu hình. |
+| Scale/Scope | Dataset version, benchmark, report/insights, chia sẻ app, gate và consumer F03/F04. Fixture hai app, hai model, success/error/timeout/fallback. Số mẫu thật thuộc D01/D05. |
+
+Các lựa chọn kỹ thuật đã phân tích trong [research.md](research.md). Tham số nghiệp vụ chưa chốt được biểu diễn bằng cấu hình có phiên bản và trạng thái duyệt. Theo yêu cầu lập kế hoạch hiện tại, chúng được liệt kê để người giao việc xem trước và chỉ chặn task phụ thuộc, không được tự gán giá trị production.
+
+## Constitution Check
+
+| Nguyên tắc | Trước nghiên cứu | Sau thiết kế |
+| --- | --- | --- |
+| I. Spec dẫn dắt | F05-01–09 và ba story làm nguồn phạm vi. | Dataset, runner, reports, gate và consumer có contract và ca kiểm chứng. D01–D08 có task chốt. |
+| II. FE/BE/AI | FE dùng HTTP, BE kiểm quyền và lifecycle, AI qua F01/judge. | Các biên trong contracts. Mở rộng hợp đồng chung được review cùng bên cung cấp và bên gọi. |
+| III. Duyệt production | F05 cấp evidence, F03 nhận xác nhận Admin. | Evidence gắn đúng snapshot/held-out/criteria/thời hạn. F03 sở hữu activate và rollback. |
+| IV. Dữ liệu thử | Fixture cho phép nghiệm thu độc lập. | PASS/FAIL/thiếu dữ liệu, quyền hai app và history có ca thử. Provider thật có task riêng. |
+| V. Dữ liệu vận hành | Bảo vệ credentials, PII và held-out. | Sanitization, evaluator access, app projection và provenance quality. D07 chốt lưu trữ. |
+
+Thiết kế phù hợp với [constitution](../../.specify/memory/constitution.md), [AIP-01](../001-aip-01-gateway/spec.md), [Brief](../../docs/g1/Brief.md) và [PRD](../../docs/g1/PRD.md#f05-routing-evaluation--optimization). Việc dùng evidence production phụ thuộc các quyết định D01–D07.
+
+## Project Structure
+
+### Documentation
+
+```text
+specs/006-f05-evaluation-optimization/
+├── spec.md
+├── plan.md
+├── research.md
+├── data-model.md
+├── contracts/
+│   ├── evaluation-api.md
+│   └── integration.md
+├── quickstart.md
+└── tasks.md
+```
+
+### Source Code dự kiến
+
+| Vị trí | Trách nhiệm |
+| --- | --- |
+| `src/models/evaluation.py` | Dataset, config, run/result/report, evidence và quality observation. |
+| `src/services/evaluation_datasets.py` | Import tường minh, canonical hash, kiểm split, publish version. |
+| `src/services/evaluation_repository.py` | Giao diện kho và kho fixture, adapter PostgreSQL theo G1. |
+| `src/services/evaluation_runner.py` | Cặp chiến lược, execution port F01, job lifecycle và idempotency. |
+| `src/services/evaluation_scoring.py` | Deterministic scorer, typed judge, calibration và số đo có nguồn. |
+| `src/services/evaluation_reports.py` | Aggregate, coverage, nhóm, chia sẻ và app projection. |
+| `src/services/evaluation_gate.py` | Criteria, held-out, evidence và resolver cho F03. |
+| `src/services/evaluation_quality.py` | Provenance observation và projection sang F04. |
+| `src/api/evaluations.py`, `src/main.py` | Management routes và router registration sau review điểm chung. |
+| `eval/run_routing_eval.py` | CLI F05 gọi chung dịch vụ, fixture mode tường minh. |
+| `client/src/app/evaluations/`, `client/src/lib/evaluations.ts` | S6 và trang report chia sẻ, tái dùng shell F04 đã duyệt sau phối hợp F02. |
+| `tests/fixtures/f05/`, `tests/test_services/test_evaluation_*.py`, `tests/test_api/test_evaluations.py` | Fixture và kiểm chứng từng capability. |
+
+**Structure Decision** — Dùng backend/frontend hiện có. Repository, execution, scorer và price source là các biên cần thay bằng fixture và adapter thật. CLI và HTTP cùng gọi dịch vụ và dùng chung kiểu kết quả.
+
+## Phase 0 — Research
+
+Rà script `eval/`, dữ liệu mẫu và tests. Rà binding evidence F03 và quality F04. Kết quả, phần tái dùng và khác biệt giữa README/code nằm trong [research.md](research.md).
+
+## Phase 1 — Design
+
+1. Dataset có manifest/hash, split và version bất biến sau publish. Held-out do evaluator đọc, giữ tách khỏi đường tune và chia sẻ prompt.
+2. Run ghim dataset, case order/repetition, baseline, candidate, rubric, giá và sampling settings. Mỗi case/strategy có result kể cả khi provider lỗi.
+3. Report có aggregate và nhóm cùng coverage/source, case/trace hỗ trợ. Quyền và app projection được áp dụng trước tổng hợp.
+4. Regression dùng criteria duyệt trước run và held-out được chỉ định. F03 đọc evidence theo run ID và kiểm lại khi kích hoạt.
+5. Quality export F04 lấy báo cáo development được chia sẻ/công bố có chủ đích. Kiểm app/model/provenance trước projection sang kiểu F04.
+
+Chi tiết trong [data-model](data-model.md), [HTTP](contracts/evaluation-api.md), [tích hợp](contracts/integration.md) và [quickstart](quickstart.md).
+
+## Thứ tự triển khai
+
+- Setup và nền tảng dataset/config/repository.
+- US1 (P1) benchmark hai chiến lược bằng fixture, report đối chiếu được.
+- US3 (P1) gate trên report fixture của US1, rồi nối F03.
+- US2 (P2) drilldown, chia sẻ, quality F04 và S6. Preview theo `client/AGENTS.md`.
+- Tích hợp PostgreSQL/worker, auth F02, snapshot/giá F03 và eval port F01. Cuối cùng provider thật, calibration và nghiệm thu production.
+
+## Quyết định cần xem trước triển khai
+
+| ID | Cần chốt | Đề xuất để review | Phần phụ thuộc |
+| --- | --- | --- | --- |
+| D01 | Dataset, owner, quyền dùng, taxonomy, split và số mẫu | Prompt tổng hợp của nhóm trước. Khóa development/held-out theo nhóm câu tương đương. Chốt nhóm task/safety và số mẫu. | Publish thật và gate. |
+| D02 | Rubric, thang điểm, trọng số và lỗi provider/refusal | Quality chuẩn hóa 0–1 với dimension/phép chuẩn hóa có version. Lỗi provider giữ quality null và success rate riêng. Chốt cách diễn giải quality production. | Scorer và criteria thật. |
+| D03 | Judge và calibration | Judge revision khác model đang chấm. Tập calibration human-labeled tách held-out. Chốt agreement, human review và hạn calibration. | Judge/gate production. |
+| D04 | Baseline, sampling, repetitions, provider và ngân sách | Chỉ định Fixed Model revision. Cùng message/template/output cap và tham số chung. Chốt seed, retries/timeouts, concurrency và trần chi phí gồm judge. | Port F01 và provider. |
+| D05 | Công thức và ngưỡng gate | Quality floor/delta, max cost, p95 latency, success floor, safety suite và điều kiện từng case, coverage/min sample. `eval/thresholds.yaml` là ví dụ prototype. | Criteria/evidence production. |
+| D06 | Hiệu lực evidence và phạm vi kích hoạt | TTL, baseline chuẩn, held-out/criteria được chấp nhận, cách thu hồi và scope toàn hệ thống/theo app. | Resolver và F03 activate/rollback. |
+| D07 | Lưu trữ, bảo vệ và chia sẻ | Retention dataset/case output/report/evidence, kho artifact, evaluator access và hạn mức upload. Held-out raw giữ trong evaluator. F04 T030 áp dụng cho trace/cảnh báo F04. | Persistence và chia sẻ thật. |
+| D08 | Công bố quality F04 | Freshness/rubric được phép và chọn run khi nhiều bản. Đề xuất công bố một observation cho app/model/rubric từ development đã chia sẻ. | Quality production. |
+
+Tham số thử mang tên `fixture_v1`. T001–T018 triển khai benchmark; T019–T023 bổ sung gate/evidence fixture và consumer contract tests. Evidence fixture chỉ dùng nghiệm thu cơ chế; phần tích hợp thật thuộc các task sau.
+
+T024–T029 bổ sung query/share/quality fixture. Chính sách thử D08 là source fixture, một rubric/strategy cụ thể, coverage 100%, ít nhất một final-response measurement, TTL một giờ và chọn publication hợp lệ mới nhất. Chia sẻ lại có grant generation mới; publication cũ không tự hồi hiệu lực. Held-out sharing mặc định tắt chờ D07, quality export held-out luôn bị chặn. T041 vẫn chờ quyết định D08 và adapter thật.
+
+## Complexity Tracking
+
+Chưa có ngoại lệ constitution. Adapter PostgreSQL, worker và artifact store theo stack G1 đã thống nhất. Tách module theo dataset, execution, scoring, reports và consumer để từng task có thể kiểm chứng riêng.
