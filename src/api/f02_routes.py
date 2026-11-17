@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from src.api.deps import get_current_user, get_store, require_app
 from src.api.errors import ApiError
@@ -91,3 +91,14 @@ async def create_key(
     app = require_app(app_id, "manage", user, store)
     key, raw = store.create_key(app, body.name)  # plaintext chỉ có ở response này, không log
     return KeyCreated(id=key.id, name=key.name, key=raw, prefix=key.prefix, created_at=key.created_at)
+
+
+@router.delete("/keys/{key_id}", status_code=204)
+async def revoke_key(key_id: str, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+    key = store.keys.get(key_id)
+    if key is None:
+        raise ApiError(404)
+    # Tra app của key trước, rồi mới kiểm tra quyền trên app đó
+    require_app(key.application_id, "manage", user, store)
+    store.revoke_key(key)
+    return Response(status_code=204)
