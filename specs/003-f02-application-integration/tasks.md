@@ -51,7 +51,7 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 
 ## Phase cuối — Nghiệm thu
 
-- [ ] T022 Chạy `ruff check .`, `pytest`, `npm run lint`, `npm run build`; đối chiếu Success Criteria trong spec; cập nhật README/quickstart F02 và mở PR vào `develop`.
+- [x] T022 Chạy `ruff check .`, `pytest`, `npm run lint`, `npm run build`; đối chiếu Success Criteria trong spec; cập nhật README/quickstart F02 và (PR vào `develop` chưa mở, chờ trưởng nhóm).
 
 ## Thứ tự
 
