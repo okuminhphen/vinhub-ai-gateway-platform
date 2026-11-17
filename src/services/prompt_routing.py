@@ -26,6 +26,7 @@ from src.models.routing import (
     Difficulty,
     FinalStatus,
     ModelCandidate,
+    OutboundPayload,
     PendingAttempt,
     PolicySnapshot,
     RequestBudget,
@@ -162,6 +163,34 @@ class MonotonicClock:
         return task in done
 
 
+# ---------------------------------------------------------------------------
+# Egress và che PII (FR-006, research R04)
+#
+# Bộ thử nhận diện email tổng hợp và che bằng [EMAIL]. Phạm vi PII và quyền
+# egress production do team chốt theo AIP-01; thay bằng payload_guard khác.
+# ---------------------------------------------------------------------------
+
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+PayloadGuard = Callable[[str, ModelCandidate, PolicySnapshot, int], OutboundPayload]
+
+
+def redact_pii(text: str) -> str:
+    return _EMAIL_RE.sub("[EMAIL]", text)
+
+
+def default_payload_guard(
+    prompt: str, candidate: ModelCandidate, policy: PolicySnapshot, attempt_seq: int
+) -> OutboundPayload:
+    """Quyết định gửi cho một lượt ra provider ngoài: chỉ cho phép bản đã che."""
+    if not policy.allow_external_egress:
+        return OutboundPayload.deny(attempt_seq, candidate.model_id)
+    redacted = redact_pii(prompt)
+    if _EMAIL_RE.search(redacted):  # không xác minh được bản che: không gửi
+        return OutboundPayload.deny(attempt_seq, candidate.model_id)
+    return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=redacted)
+
+
 def validate_policy_adapters(policy: PolicySnapshot, providers: Mapping[str, ModelProvider]) -> None:
     """Từ chối policy tham chiếu model mà provider chưa có adapter."""
     missing = sorted({m.model_id for m in policy.models if m.provider_id not in providers})
@@ -236,12 +265,14 @@ class PromptRouter:
         policies: PolicySource,
         clock: Clock | None = None,
         traces: TraceStore | None = None,
+        payload_guard: PayloadGuard | None = None,
         id_factory: Callable[[], str] | None = None,
     ) -> None:
         self._providers = dict(providers)
         self._policies = policies
         self._clock = clock or MonotonicClock()
         self.traces = traces if traces is not None else InMemoryTraceStore()
+        self._payload_guard = payload_guard or default_payload_guard
         self._new_id = id_factory or (lambda: uuid.uuid4().hex)
 
     async def route_prompt(self, caller: CallerContext, app_id: str, prompt: str) -> RoutingResult:
@@ -293,9 +324,25 @@ class PromptRouter:
             return "unsafe"
         return None
 
-    def _prepare_payload(self, request: RoutingRequest, candidate: ModelCandidate) -> str:
-        """Chuẩn bị payload riêng cho lượt sắp gửi (kiểm tra egress/PII ở T017)."""
-        return request.prompt
+    def _prepare_payload(
+        self, request: RoutingRequest, candidate: ModelCandidate, policy: PolicySnapshot, attempt_seq: int
+    ) -> OutboundPayload:
+        """Chuẩn bị payload riêng cho lượt sắp gửi.
+
+        Model nội bộ nhận prompt trong phạm vi gateway. Model ngoài chỉ nhận
+        payload mà payload_guard cho phép sau khi che PII; lỗi của bộ che
+        được coi là không thể che an toàn.
+        """
+        if not candidate.external:
+            return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=request.prompt)
+        try:
+            outbound = self._payload_guard(request.prompt, candidate, policy, attempt_seq)
+        except Exception as exc:  # noqa: BLE001 — bất kỳ lỗi nào của bộ che đều chặn gửi ra ngoài
+            logger.warning("f01 model=%s payload_guard_failed type=%s", candidate.model_id, type(exc).__name__)
+            return OutboundPayload.deny(attempt_seq, candidate.model_id)
+        if outbound.model_id != candidate.model_id or outbound.attempt_seq != attempt_seq:
+            return OutboundPayload.deny(attempt_seq, candidate.model_id)
+        return outbound
 
     async def _run(
         self,
@@ -306,17 +353,27 @@ class PromptRouter:
         budget: RequestBudget,
     ) -> RoutingResult:
         tried: set[str] = set()
+        internal_only = False
         for model_id in policy.route_for(difficulty):
             # FR-004: bỏ mục trùng, model không hợp lệ hoặc vượt ngân sách trước khi gửi.
             if model_id in tried:
                 trace.skip(model_id, "duplicate", self._clock.now_ms())
                 continue
             candidate = policy.model(model_id)
-            reason = self._policy_skip(candidate, policy) or budget.check(candidate, self._clock.now_ms())
+            reason = self._policy_skip(candidate, policy)
+            if reason is None and internal_only and candidate.external:
+                reason = "egress_denied"
+            reason = reason or budget.check(candidate, self._clock.now_ms())
             if reason is not None:
                 trace.skip(model_id, reason, self._clock.now_ms())
                 continue
-            payload = self._prepare_payload(request, candidate)
+            # FR-006: quyết định egress và che PII trên payload riêng của lượt này.
+            outbound = self._prepare_payload(request, candidate, policy, len(trace.attempts) + 1)
+            if not outbound.allowed:
+                internal_only = True  # chỉ còn xét model nội bộ được policy cho phép
+                trace.skip(model_id, "egress_denied", self._clock.now_ms())
+                continue
+            payload = outbound.content
             # Chuẩn bị payload có thể tiêu thời gian: kiểm tra lại ngay trước dispatch.
             reason = budget.check(candidate, self._clock.now_ms())
             if reason is not None:

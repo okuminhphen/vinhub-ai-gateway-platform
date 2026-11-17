@@ -264,10 +264,10 @@ class TestCandidateLoop:
         router = routing_env.make_router()
         original = router._prepare_payload
 
-        def slow_prepare(request, candidate):
+        def slow_prepare(request, candidate, *args):
             if candidate.model_id == "B1":
                 routing_env.clock.advance(1)
-            return original(request, candidate)
+            return original(request, candidate, *args)
 
         monkeypatch.setattr(router, "_prepare_payload", slow_prepare)
         result, trace = await _route_easy(routing_env, router)
@@ -337,3 +337,71 @@ class TestTraceMetadata:
     async def test_success_without_fallback(self, routing_env):
         _, trace = await _route_easy(routing_env)
         assert trace.fallback_reasons == () and not trace.fallback_used and trace.skipped == ()
+
+
+PII_PROMPT = "Chuyển 2 giờ thành phút cho mai@example.test"
+
+
+class TestEgressAndPii:
+    """Che PII tổng hợp và quyền gửi ra ngoài ở từng lượt (FR-006)."""
+
+    def test_redact_synthetic_email(self):
+        from src.services.prompt_routing import redact_pii
+
+        assert redact_pii("liên hệ mai@example.test hoặc an.b+1@x.example.test") == "liên hệ [EMAIL] hoặc [EMAIL]"
+
+    def test_default_guard_denies_when_egress_not_allowed(self):
+        from src.services.prompt_routing import default_payload_guard
+        from tests.conftest import make_f01_policy
+
+        policy = make_f01_policy(allow_external_egress=False)
+        outbound = default_payload_guard(PII_PROMPT, policy.model("A1"), policy, 1)
+        assert not outbound.allowed and outbound.content is None
+
+    def test_default_guard_sends_only_redacted_payload(self):
+        from src.services.prompt_routing import default_payload_guard
+        from tests.conftest import make_f01_policy
+
+        policy = make_f01_policy()
+        outbound = default_payload_guard(PII_PROMPT, policy.model("B1"), policy, 2)
+        assert outbound.allowed and "mai@example.test" not in outbound.content and "[EMAIL]" in outbound.content
+
+    async def test_egress_denied_routes_only_to_internal(self, routing_env):
+        routing_env.use_policy("P1", allow_external_egress=False)
+        result, trace = await _route_easy(routing_env)
+        assert result.answer == "answer-from-A2"
+        assert routing_env.log.order == ["A2"]
+        assert [(s.model_id, s.reason) for s in trace.skipped] == [("A1", "egress_denied"), ("B1", "egress_denied")]
+
+    async def test_failing_guard_blocks_external_send(self, routing_env):
+        def broken_guard(*args):
+            raise RuntimeError("redactor crashed on mai@example.test")
+
+        router = routing_env.make_router(payload_guard=broken_guard)
+        result, trace = await _route_easy(routing_env, router)
+        assert routing_env.log.order == ["A2"] and result.answer == "answer-from-A2"
+        assert "mai@example.test" not in repr(trace)
+
+    async def test_guard_runs_for_each_external_attempt(self, routing_env):
+        from src.services.prompt_routing import default_payload_guard
+
+        seen = []
+
+        def recording_guard(prompt, candidate, policy, seq):
+            seen.append((candidate.model_id, seq))
+            return default_payload_guard(prompt, candidate, policy, seq)
+
+        routing_env.script("A1", "timeout")
+        router = routing_env.make_router(payload_guard=recording_guard)
+        await router.route_prompt(routing_env.engineer, "app-routing", PII_PROMPT)
+        assert seen == [("A1", 1), ("B1", 2)]
+
+    async def test_guard_answer_for_other_attempt_is_rejected(self, routing_env):
+        from src.models.routing import OutboundPayload
+
+        def mismatched_guard(prompt, candidate, policy, seq):
+            return OutboundPayload(seq, "other-model", allowed=True, content="[EMAIL]")
+
+        router = routing_env.make_router(payload_guard=mismatched_guard)
+        result, _ = await _route_easy(routing_env, router)
+        assert routing_env.log.order == ["A2"] and result.status == "success"
