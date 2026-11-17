@@ -3,6 +3,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.api.errors import install_error_handlers
+from src.api.f02_routes import router as f02_router
 from src.api.routes import router
 from src.config import get_settings
 
@@ -31,7 +33,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+install_error_handlers(app)
 app.include_router(router, prefix="/api/v1")
+app.include_router(f02_router, prefix="/api/v1")
 
 
 @app.get("/health")

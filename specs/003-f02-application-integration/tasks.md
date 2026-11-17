@@ -19,10 +19,10 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 
 **Kiểm thử độc lập**: hai Engineer + một Admin; A truy cập app B bằng ID đều nhận `404`.
 
-- [ ] T006 [P] [US1] Viết test login đúng/sai, `auth/me`, chưa đăng nhập, token hết hạn trong `tests/test_f02/test_auth.py`.
-- [ ] T007 [P] [US1] Viết test CRUD app và ngoài phạm vi trong `tests/test_f02/test_applications.py`.
-- [ ] T008 [US1] Implement `POST /auth/login`, `GET /auth/me`, dependency `get_current_user` trong `src/api/deps.py` và `src/api/f02_routes.py`, gắn router vào `src/main.py`.
-- [ ] T009 [US1] Implement `GET/POST /applications`, `GET/PATCH /applications/{id}` theo quyền (người tạo tự nhận quyền, Admin thấy tất cả).
+- [x] T006 [P] [US1] Viết test login đúng/sai, `auth/me`, chưa đăng nhập, token hết hạn trong `tests/test_f02/test_auth.py`.
+- [x] T007 [P] [US1] Viết test CRUD app và ngoài phạm vi trong `tests/test_f02/test_applications.py`.
+- [x] T008 [US1] Implement `POST /auth/login`, `GET /auth/me`, dependency `get_current_user` trong `src/api/deps.py` và `src/api/f02_routes.py`, gắn router vào `src/main.py`.
+- [x] T009 [US1] Implement `GET/POST /applications`, `GET/PATCH /applications/{id}` theo quyền (người tạo tự nhận quyền, Admin thấy tất cả).
 
 ## Phase 4 — US2 Cấp key và tích hợp Gateway
 

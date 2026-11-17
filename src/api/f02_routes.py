@@ -1,0 +1,74 @@
+"""F02 — Auth và Application (Contracts 3.1). Key và Playground bổ sung ở các task sau."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+
+from src.api.deps import get_current_user, get_store, require_app
+from src.api.errors import ApiError
+from src.config import get_settings
+from src.models.f02 import (
+    ApplicationCreate,
+    ApplicationOut,
+    ApplicationUpdate,
+    LoginRequest,
+    LoginResponse,
+    MeResponse,
+    User,
+)
+from src.services.applications import AppStore
+from src.services.auth import create_token, verify_password
+
+router = APIRouter()
+
+
+def _app_out(app) -> ApplicationOut:
+    return ApplicationOut(**app.model_dump(include=set(ApplicationOut.model_fields)))
+
+
+@router.post("/auth/login", response_model=LoginResponse)
+async def login(body: LoginRequest, store: AppStore = Depends(get_store)) -> LoginResponse:
+    user = store.find_user_by_email(body.email)
+    # Cùng một lỗi cho email sai và mật khẩu sai
+    if user is None or not verify_password(body.password, user.password_hash):
+        raise ApiError(401)
+    settings = get_settings()
+    ttl = settings.auth_token_ttl_minutes * 60
+    return LoginResponse(access_token=create_token(user.id, settings.auth_secret, ttl), expires_in=ttl)
+
+
+@router.get("/auth/me", response_model=MeResponse)
+async def me(user: User = Depends(get_current_user)) -> MeResponse:
+    return MeResponse(id=user.id, email=user.email, role=user.role)
+
+
+@router.get("/applications", response_model=list[ApplicationOut])
+async def list_applications(user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+    return [_app_out(a) for a in store.list_apps(user)]
+
+
+@router.post("/applications", response_model=ApplicationOut, status_code=201)
+async def create_application(
+    body: ApplicationCreate, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)
+):
+    if store.name_taken(body.name, user.id):
+        raise ApiError(409, message="Application name already exists")
+    return _app_out(store.create_app(user, body.name, body.description))
+
+
+@router.get("/applications/{app_id}", response_model=ApplicationOut)
+async def get_application(app_id: str, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+    return _app_out(require_app(app_id, "read", user, store))
+
+
+@router.patch("/applications/{app_id}", response_model=ApplicationOut)
+async def update_application(
+    app_id: str,
+    body: ApplicationUpdate,
+    user: User = Depends(get_current_user),
+    store: AppStore = Depends(get_store),
+):
+    app = require_app(app_id, "manage", user, store)
+    if body.name is not None and store.name_taken(body.name, app.owner_id, exclude_id=app.id):
+        raise ApiError(409, message="Application name already exists")
+    return _app_out(store.update_app(app, name=body.name, description=body.description, status=body.status))

@@ -1,0 +1,47 @@
+"""F02 — dependency: store, người dùng hiện tại và kiểm tra quyền app."""
+
+from __future__ import annotations
+
+from fastapi import Depends, Header
+
+from src.api.errors import ApiError
+from src.config import get_settings
+from src.models.f02 import Application, User
+from src.services.applications import AppStore, Permission, seed_store
+from src.services.auth import verify_token
+
+_store: AppStore | None = None
+
+
+def get_store() -> AppStore:
+    global _store
+    if _store is None:
+        _store = seed_store()
+    return _store
+
+
+def reset_store(store: AppStore | None = None) -> None:
+    """Dùng cho test: thay hoặc xóa store dùng chung."""
+    global _store
+    _store = store
+
+
+def get_current_user(
+    authorization: str | None = Header(default=None), store: AppStore = Depends(get_store)
+) -> User:
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise ApiError(401)
+    user_id = verify_token(token.strip(), get_settings().auth_secret)
+    user = store.users.get(user_id) if user_id else None
+    if user is None:
+        raise ApiError(401)
+    return user
+
+
+def require_app(app_id: str, permission: Permission, user: User, store: AppStore) -> Application:
+    """Ngoài phạm vi hoặc không tồn tại đều trả 404 (không lộ sự tồn tại)."""
+    app = store.get_app_for(user, app_id, permission)
+    if app is None:
+        raise ApiError(404)
+    return app
