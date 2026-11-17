@@ -11,6 +11,9 @@ from src.models.f02 import (
     ApplicationCreate,
     ApplicationOut,
     ApplicationUpdate,
+    KeyCreate,
+    KeyCreated,
+    KeyOut,
     LoginRequest,
     LoginResponse,
     MeResponse,
@@ -72,3 +75,19 @@ async def update_application(
     if body.name is not None and store.name_taken(body.name, app.owner_id, exclude_id=app.id):
         raise ApiError(409, message="Application name already exists")
     return _app_out(store.update_app(app, name=body.name, description=body.description, status=body.status))
+
+
+@router.get("/applications/{app_id}/keys", response_model=list[KeyOut])
+async def list_keys(app_id: str, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+    require_app(app_id, "manage", user, store)
+    # Chỉ metadata — KeyOut không có trường key/key_hash
+    return [KeyOut(**k.model_dump(include=set(KeyOut.model_fields))) for k in store.list_keys(app_id)]
+
+
+@router.post("/applications/{app_id}/keys", response_model=KeyCreated, status_code=201)
+async def create_key(
+    app_id: str, body: KeyCreate, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)
+):
+    app = require_app(app_id, "manage", user, store)
+    key, raw = store.create_key(app, body.name)  # plaintext chỉ có ở response này, không log
+    return KeyCreated(id=key.id, name=key.name, key=raw, prefix=key.prefix, created_at=key.created_at)
