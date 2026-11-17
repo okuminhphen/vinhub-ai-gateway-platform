@@ -251,7 +251,7 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
         <div>
           <h3 className="mb-1 font-medium">Integration</h3>
           <p className="text-sm">
-            Gateway endpoint: <code>POST {guide.gateway_endpoint}</code>
+            Gateway endpoint: <code className="break-all">POST {guide.gateway_endpoint}</code>
           </p>
           <p className="mb-2 text-sm text-[var(--muted)]">{guide.auth}</p>
           <pre className="overflow-x-auto rounded-md border border-[var(--line)] bg-[var(--canvas)] p-3 text-xs">{guide.sample_curl}</pre>
