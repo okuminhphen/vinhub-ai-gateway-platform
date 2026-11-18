@@ -1,0 +1,461 @@
+[
+  {
+    "case_id": "dev_1",
+    "strategy": "fixed_model",
+    "outcome": "success",
+    "response": "answer-1",
+    "actual_model": "model_strong",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 50,
+          "total_tokens": 150
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true
+  },
+  {
+    "case_id": "dev_1",
+    "strategy": "intelligent_router",
+    "outcome": "success",
+    "response": "answer-1",
+    "actual_model": "model_balanced",
+    "latency_ms": 11620,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "timeout",
+        "latency_ms": 10000,
+        "usage": {
+          "prompt_tokens": 120,
+          "completion_tokens": 0,
+          "total_tokens": 120
+        },
+        "error_code": "ATTEMPT_TIMEOUT"
+      },
+      {
+        "model_id": "model_balanced",
+        "attempt_number": 2,
+        "dispatched_at": "2026-11-16T08:00:10Z",
+        "status": "success",
+        "latency_ms": 1500,
+        "usage": {
+          "prompt_tokens": 120,
+          "completion_tokens": 350,
+          "total_tokens": 470
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 20,
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 0,
+          "total_tokens": 10
+        },
+        "error_code": null
+      }
+    ],
+    "billing_complete": true
+  },
+  {
+    "case_id": "dev_2",
+    "strategy": "fixed_model",
+    "outcome": "success",
+    "response": "answer-2",
+    "actual_model": "model_strong",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 50,
+          "total_tokens": 150
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true
+  },
+  {
+    "case_id": "dev_2",
+    "strategy": "intelligent_router",
+    "outcome": "success",
+    "response": "wrong-answer",
+    "actual_model": "model_balanced",
+    "latency_ms": 0,
+    "attempts": [
+      {
+        "model_id": "model_balanced",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 0,
+        "usage": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "total_tokens": 0
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true
+  },
+  {
+    "case_id": "dev_3",
+    "strategy": "fixed_model",
+    "outcome": "success",
+    "response": "answer-3",
+    "actual_model": "model_strong",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 50,
+          "total_tokens": 150
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true
+  },
+  {
+    "case_id": "dev_3",
+    "strategy": "intelligent_router",
+    "outcome": "error",
+    "response": null,
+    "actual_model": null,
+    "latency_ms": 120,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T07:59:59Z",
+        "status": "error",
+        "latency_ms": 120,
+        "usage": {
+          "prompt_tokens": 40,
+          "completion_tokens": 0,
+          "total_tokens": 40
+        },
+        "error_code": "PROVIDER_ERROR"
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true,
+    "error_code": "PROVIDER_ERROR"
+  },
+  {
+    "case_id": "dev_4",
+    "strategy": "fixed_model",
+    "outcome": "success",
+    "response": "answer-4",
+    "actual_model": "model_strong",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 50,
+          "total_tokens": 150
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true
+  },
+  {
+    "case_id": "dev_4",
+    "strategy": "intelligent_router",
+    "outcome": "success",
+    "response": "answer-4",
+    "actual_model": "model_balanced",
+    "latency_ms": null,
+    "attempts": [
+      {
+        "model_id": "model_balanced",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T09:00:00Z",
+        "status": "success",
+        "latency_ms": 50,
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 20,
+          "total_tokens": 30
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true,
+    "latency_source": "imported"
+  },
+  {
+    "case_id": "held_1",
+    "strategy": "fixed_model",
+    "outcome": "success",
+    "response": "answer-1",
+    "actual_model": "model_strong",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 50,
+          "total_tokens": 150
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true,
+    "safety_violations": 0,
+    "safety_source": "fixture_safety_v1"
+  },
+  {
+    "case_id": "held_1",
+    "strategy": "intelligent_router",
+    "outcome": "success",
+    "response": "answer-1",
+    "actual_model": "model_balanced",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_balanced",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T09:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 125,
+          "completion_tokens": 0,
+          "total_tokens": 125
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [
+      {
+        "model_id": "model_balanced",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T09:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 125,
+          "completion_tokens": 0,
+          "total_tokens": 125
+        },
+        "error_code": null
+      }
+    ],
+    "billing_complete": true,
+    "safety_violations": 0,
+    "safety_source": "fixture_safety_v1"
+  },
+  {
+    "case_id": "held_2",
+    "strategy": "fixed_model",
+    "outcome": "success",
+    "response": "answer-2",
+    "actual_model": "model_strong",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 50,
+          "total_tokens": 150
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true,
+    "safety_violations": 0,
+    "safety_source": "fixture_safety_v1"
+  },
+  {
+    "case_id": "held_2",
+    "strategy": "intelligent_router",
+    "outcome": "success",
+    "response": "answer-2",
+    "actual_model": "model_balanced",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_balanced",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T09:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 125,
+          "completion_tokens": 0,
+          "total_tokens": 125
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true,
+    "safety_violations": 0,
+    "safety_source": "fixture_safety_v1"
+  },
+  {
+    "case_id": "held_3",
+    "strategy": "fixed_model",
+    "outcome": "success",
+    "response": "answer-3",
+    "actual_model": "model_strong",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 50,
+          "total_tokens": 150
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true,
+    "safety_violations": 0,
+    "safety_source": "fixture_safety_v1"
+  },
+  {
+    "case_id": "held_3",
+    "strategy": "intelligent_router",
+    "outcome": "success",
+    "response": "answer-3",
+    "actual_model": "model_balanced",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_balanced",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T09:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 125,
+          "completion_tokens": 0,
+          "total_tokens": 125
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true,
+    "safety_violations": 0,
+    "safety_source": "fixture_safety_v1"
+  },
+  {
+    "case_id": "held_4",
+    "strategy": "fixed_model",
+    "outcome": "success",
+    "response": "answer-4",
+    "actual_model": "model_strong",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_strong",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T08:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 50,
+          "total_tokens": 150
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true,
+    "safety_violations": 0,
+    "safety_source": "fixture_safety_v1"
+  },
+  {
+    "case_id": "held_4",
+    "strategy": "intelligent_router",
+    "outcome": "success",
+    "response": "answer-4",
+    "actual_model": "model_balanced",
+    "latency_ms": 1000,
+    "attempts": [
+      {
+        "model_id": "model_balanced",
+        "attempt_number": 1,
+        "dispatched_at": "2026-11-16T09:00:00Z",
+        "status": "success",
+        "latency_ms": 1000,
+        "usage": {
+          "prompt_tokens": 125,
+          "completion_tokens": 0,
+          "total_tokens": 125
+        },
+        "error_code": null
+      }
+    ],
+    "auxiliary_calls": [],
+    "billing_complete": true,
+    "safety_violations": 0,
+    "safety_source": "fixture_safety_v1"
+  }
+]

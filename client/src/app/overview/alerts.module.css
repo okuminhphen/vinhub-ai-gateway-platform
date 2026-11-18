@@ -1,0 +1,19 @@
+.exceeded { color: var(--error); font-weight: 700; }
+.management { border-top: 1px solid var(--line); }
+.managementBody { display: grid; gap: 0.875rem; min-width: 0; padding: 0 1rem 1rem; }
+.hint, .feedback { font-size: 0.8125rem; color: var(--muted); }
+.feedback[role="alert"] { color: var(--error); }
+
+.ruleForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.ruleForm legend { margin-bottom: 0.375rem; font-size: 0.875rem; font-weight: 650; }
+.ruleScope { padding-block: 0.625rem; color: var(--muted); font-size: 0.8125rem; }
+.ruleForm input { max-width: 9rem; }
+.actions, .rowActions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.rowActions button:disabled { opacity: 0.55; cursor: default; }
