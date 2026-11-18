@@ -4,6 +4,10 @@
 
 Test HTTP chạy regression fixture F05 cho ứng viên có cùng policy ID, phiên bản và hash F03. Thiếu báo cáo hoặc thiếu xác nhận Admin trả 409 và Gateway vẫn dùng policy cũ. Xác nhận Admin cùng PASS hợp lệ làm request tiếp theo chọn model và ghi đúng phiên bản policy mới. Evidence fixture có `eligible_for_production=false`. T036 và T040 vẫn chờ fingerprint, nguồn giá và evidence bền vững đã duyệt. [Ca kiểm thử](../../tests/test_api/test_gateway.py)
 
+- HTTP loopback xác nhận Playground đổi từ `policy_v1` / `model_strong` sang `policy_v2` / `model_balanced` sau khi Admin xác nhận. Trước đó, yêu cầu activate thiếu report hoặc thiếu confirm trả 409 và policy giữ nguyên.
+- Chromium kiểm tra Admin chạy benchmark hai chiến lược và regression PASS, rồi chia sẻ report cho hai app. Engineer chỉ đọc và xuất báo cáo của app được cấp. Thu hồi share làm export trả 404 và gỡ dữ liệu đang hiển thị. Build demo dùng `NEXT_PUBLIC_G1_DEMO_POLICY_VERSION=policy_v2` để gửi đúng ứng viên F03. [Quickstart](quickstart.md)
+- CLI regression fixture trả `pass` (exit 0), `fail` (exit 1) và `insufficient_data` (exit 1). Python 3.11 chạy `python -m pytest tests/ -v` đạt 443 ca. Ruff, `npm run lint`, `npm run build` và `npm run test:evaluations` (6 ca) đạt.
+
 ## Ghép nhánh F04/F05 ngày 18/11/2026
 
 Nhánh local `feature/f04-f05-monitoring-evaluation` ghép bản demo `c7a8d04` với `origin/feature/f04-f05-monitoring-evaluation` tại `f4748de`. Worktree nằm ở `.worktrees/f04-f05-merge` trong repo chính.
@@ -139,11 +143,11 @@ Luồng thử dùng tài khoản F02 và AppStore in-memory. Dataset, snapshot, 
 
 ## T036 — Đầu vào F03 còn chờ xác nhận
 
-Đối chiếu origin ngày 18/11/2026. F03 `bc7c462` cung cấp `get_candidate_snapshot(version)` độc lập với active policy và lịch sử giá catalog theo `effective_from`, đơn vị USD/triệu token. Snapshot hiện ghim mức giá tại lúc tạo policy. T036 cần snapshot lịch sử giá để tính theo thời điểm UTC của mỗi dispatch.
+Đối chiếu `origin/feature/f03-model-policy` tại `0e0f51f` ngày 18/11/2026. Implementation F03 từ `bc7c462` cung cấp `get_candidate_snapshot(version)` độc lập với active policy. `CatalogService.list_models(actor)` cho Admin đọc `Model.id` và `prices[]` gồm `effective_from`, `price_in` và `price_out`, đơn vị USD/triệu token. Snapshot policy ghim mức giá tại lúc tạo. T036 cần snapshot lịch sử giá để tính theo thời điểm UTC của mỗi dispatch.
 
 - F03/F01 cần chốt nguồn và schema canonical cho model/provider revision, classifier/router, prompt/template, sampling/retry và safety/PII. `config_hash` hiện có chưa ghim đủ các trường này để từ chối evidence cũ khi chúng đổi.
 - Cần xác nhận nguồn snapshot Fixed Model và cách ánh xạ scope global của F03 vào app scope đã được resolve cho run F05.
-- Cần xác nhận cổng đọc lịch sử giá bất biến cho cả hai chiến lược và các lượt classifier/fallback, cùng khóa version để đối chiếu khi audit. Giữ thiếu giá là thiếu coverage theo hợp đồng F05.
+- Cần xác nhận cổng đọc lịch sử giá bất biến cho cả hai chiến lược và các lượt classifier/fallback, khóa model/revision và version để đối chiếu khi audit. Chốt việc bắt buộc timezone ở `PriceInput.effective_from` và chuẩn hóa UTC. F05 áp giá trên khoảng từ `effective_from` đến trước mốc kế tiếp. Thiếu giá giữ là thiếu coverage theo hợp đồng F05.
 
 T036 còn mở. Chạy lại pytest cho test_evaluations.py, test_evaluation_consumers.py và test_evaluation_metrics.py đạt 45 test, bao gồm binding và chi phí bằng fixture. [Hợp đồng F03/F01](contracts/integration.md#f01f03--f05-execution)
 

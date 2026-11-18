@@ -28,6 +28,7 @@ Terminal 2 từ gốc repo, build và chạy frontend.
 
 ```powershell
 $env:NEXT_PUBLIC_G1_DEMO = "1"
+$env:NEXT_PUBLIC_G1_DEMO_POLICY_VERSION = "policy_v2"
 $env:NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8017"
 npm.cmd --prefix client run build
 npm.cmd --prefix client run start -- --hostname 127.0.0.1 --port 3017
@@ -45,7 +46,7 @@ Mở [Dashboard](http://127.0.0.1:3017/login). API và frontend bind loopback. D
 
 Để thử API bên ngoài, tạo Gateway key trong **Applications & Keys**, gửi Bearer key vào `GET /v1/models` hoặc `POST /v1/chat/completions` trên API cổng 8017. Dùng `model=auto` và cùng prompt có `[fallback]`. So khớp `x-request-id`, `gateway_metadata.request_id` và chi tiết Request Traces. Thu hồi key trong dashboard rồi gửi lại để kiểm tra `401`.
 
-Preview seed một policy active và một policy ứng viên của F03. Test tích hợp chạy regression F05 và gọi API activate F03. Phiên bản active và model định tuyến chỉ đổi sau PASS khớp policy cùng xác nhận Admin. Evidence này có `eligible_for_production=false`.
+Preview seed policy `policy_v1` đang active và ứng viên `policy_v2` của F03. Biến `NEXT_PUBLIC_G1_DEMO_POLICY_VERSION` được đọc khi build để Evaluation gửi đúng ứng viên. Test tích hợp chạy regression F05 và gọi API activate F03. Phiên bản active và model định tuyến chỉ đổi sau PASS khớp policy cùng xác nhận Admin. Evidence này có `eligible_for_production=false`.
 
 ## 3. Admin chạy benchmark hai chiến lược
 
@@ -92,7 +93,7 @@ foreach ($scenario in @("pass", "fail", "insufficient_data")) {
 3. Chia sẻ cùng report cho HR Assistant. Engineer B xem được link B nhưng nhận 404 khi mở link dùng ID IT Helpdesk. Engineer A nhận 404 khi mở link B.
 4. Quay lại Admin, chọn ID IT Helpdesk rồi **Thu hồi**. Tải lại link A hoặc chọn **Xuất JSON** trong tab A đang mở để xác nhận dữ liệu bị gỡ. Link B vẫn đọc được.
 
-API tại `http://127.0.0.1:8017/api/v1` dùng token từ `POST /auth/login`. Các kiểm tra thiếu evidence, FAIL, PASS sai version và PASS đúng version nhưng thiếu confirm chạy qua API F03 bằng adapter test. Launcher demo dùng nguồn gate mặc định rỗng, nên PASS fixture trên UI giữ trạng thái không đủ điều kiện production. [Hợp đồng API](contracts/evaluation-api.md)
+API tại `http://127.0.0.1:8017/api/v1` dùng token từ `POST /auth/login`. Các kiểm tra thiếu evidence, FAIL, PASS sai version và PASS đúng version nhưng thiếu confirm chạy qua API F03 bằng adapter test. Launcher loopback inject nguồn gate fixture để demo activate trong bộ nhớ. App chạy với cấu hình mặc định dùng nguồn gate rỗng và từ chối activation vì thiếu evidence. [Hợp đồng API](contracts/evaluation-api.md)
 
 ## 6. Chạy lại test
 
