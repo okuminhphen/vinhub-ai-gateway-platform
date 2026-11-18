@@ -1,0 +1,158 @@
+"""F02 — Auth và Application (Contracts 3.1). Key và Playground bổ sung ở các task sau."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
+
+from src.api.deps import get_current_user, get_store, require_app
+from src.api.errors import ApiError
+from src.config import get_settings
+from src.models.f02 import (
+    ApplicationCreate,
+    ApplicationOut,
+    ApplicationUpdate,
+    CallerContext,
+    KeyCreate,
+    KeyCreated,
+    KeyOut,
+    LoginRequest,
+    LoginResponse,
+    MeResponse,
+    PlaygroundRequest,
+    User,
+)
+from src.services.applications import AppStore
+from src.services.auth import create_token, verify_password
+from src.services.playground import RoutingError, RoutingPort, get_routing_port
+
+router = APIRouter()
+
+
+def _app_out(app) -> ApplicationOut:
+    return ApplicationOut(**app.model_dump(include=set(ApplicationOut.model_fields)))
+
+
+@router.post("/auth/login", response_model=LoginResponse)
+async def login(body: LoginRequest, store: AppStore = Depends(get_store)) -> LoginResponse:
+    user = store.find_user_by_email(body.email)
+    # Cùng một lỗi cho email sai và mật khẩu sai
+    if user is None or not verify_password(body.password, user.password_hash):
+        raise ApiError(401)
+    settings = get_settings()
+    ttl = settings.auth_token_ttl_minutes * 60
+    return LoginResponse(access_token=create_token(user.id, settings.auth_secret, ttl), expires_in=ttl)
+
+
+@router.get("/auth/me", response_model=MeResponse)
+async def me(user: User = Depends(get_current_user)) -> MeResponse:
+    return MeResponse(id=user.id, email=user.email, role=user.role)
+
+
+@router.get("/applications", response_model=list[ApplicationOut])
+async def list_applications(user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+    return [_app_out(a) for a in store.list_apps(user)]
+
+
+@router.post("/applications", response_model=ApplicationOut, status_code=201)
+async def create_application(
+    body: ApplicationCreate, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)
+):
+    if store.name_taken(body.name, user.id):
+        raise ApiError(409, message="Application name already exists")
+    return _app_out(store.create_app(user, body.name, body.description))
+
+
+@router.get("/applications/{app_id}", response_model=ApplicationOut)
+async def get_application(app_id: str, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+    return _app_out(require_app(app_id, "read", user, store))
+
+
+@router.patch("/applications/{app_id}", response_model=ApplicationOut)
+async def update_application(
+    app_id: str,
+    body: ApplicationUpdate,
+    user: User = Depends(get_current_user),
+    store: AppStore = Depends(get_store),
+):
+    app = require_app(app_id, "manage", user, store)
+    if body.name is not None and store.name_taken(body.name, app.owner_id, exclude_id=app.id):
+        raise ApiError(409, message="Application name already exists")
+    return _app_out(store.update_app(app, name=body.name, description=body.description, status=body.status))
+
+
+@router.get("/applications/{app_id}/keys", response_model=list[KeyOut])
+async def list_keys(app_id: str, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+    require_app(app_id, "manage", user, store)
+    # Chỉ metadata — KeyOut không có trường key/key_hash
+    return [KeyOut(**k.model_dump(include=set(KeyOut.model_fields))) for k in store.list_keys(app_id)]
+
+
+@router.post("/applications/{app_id}/keys", response_model=KeyCreated, status_code=201)
+async def create_key(
+    app_id: str, body: KeyCreate, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)
+):
+    app = require_app(app_id, "manage", user, store)
+    key, raw = store.create_key(app, body.name)  # plaintext chỉ có ở response này, không log
+    return KeyCreated(id=key.id, name=key.name, key=raw, prefix=key.prefix, created_at=key.created_at)
+
+
+@router.delete("/keys/{key_id}", status_code=204)
+async def revoke_key(key_id: str, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+    key = store.keys.get(key_id)
+    if key is None:
+        raise ApiError(404)
+    # Tra app của key trước, rồi mới kiểm tra quyền trên app đó
+    require_app(key.application_id, "manage", user, store)
+    store.revoke_key(key)
+    return Response(status_code=204)
+
+
+@router.get("/applications/{app_id}/integration")
+async def integration_guide(
+    app_id: str, request: Request, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)
+):
+    """F02-05: endpoint Gateway, cách xác thực và request mẫu. Chỉ dùng key mẫu, không bao giờ key thật."""
+    require_app(app_id, "read", user, store)
+    base = str(request.base_url).rstrip("/")
+    endpoint = f"{base}/v1/chat/completions"
+    sample_key = "gw_YOUR_GATEWAY_KEY"
+    body = '{"model":"auto","messages":[{"role":"user","content":"Xin chao"}]}'
+    curl = " \\\n".join(
+        [
+            f"curl -X POST {endpoint}",
+            f'  -H "Authorization: Bearer {sample_key}"',
+            '  -H "Content-Type: application/json"',
+            f"  -d '{body}'",
+        ]
+    )
+    return {
+        "gateway_endpoint": endpoint,
+        "models_endpoint": f"{base}/v1/models",
+        "auth": "Authorization: Bearer <gateway_api_key>. Key chỉ hiển thị một lần khi tạo.",
+        "sample_key": sample_key,
+        "sample_curl": curl,
+    }
+
+
+@router.post("/applications/{app_id}/playground")
+async def playground(
+    app_id: str,
+    body: PlaygroundRequest,
+    user: User = Depends(get_current_user),
+    store: AppStore = Depends(get_store),
+    port: RoutingPort = Depends(get_routing_port),
+):
+    """F02-06: thử Auto Routing bằng danh tính app. Từ chối thì routing/provider nhận 0 lượt gọi."""
+    app = require_app(app_id, "playground", user, store)
+    if app.status != "active":
+        raise ApiError(409, message="Application is disabled")
+    if not any(m.role == "user" and m.content.strip() for m in body.messages):
+        raise ApiError(400, message="At least one non-empty user message is required")
+    ctx = CallerContext(user_id=user.id, role=user.role, application_id=app.id, source="dashboard")
+    try:
+        result = await port.route(ctx, body.messages, body.temperature)
+    except RoutingError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+    request_id = (result.get("gateway_metadata") or {}).get("request_id")
+    return JSONResponse(content=result, headers={"x-request-id": request_id} if request_id else None)

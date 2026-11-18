@@ -5,6 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.admin_policy import policy_error_handler
 from src.api.admin_policy import router as policy_router
+from src.api.errors import install_error_handlers
+from src.api.f02_routes import router as f02_router
 from src.api.routes import router
 from src.config import get_settings
 from src.services.policy_store import PolicyError
@@ -34,7 +36,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+install_error_handlers(app)
 app.include_router(router, prefix="/api/v1")
+app.include_router(f02_router, prefix="/api/v1")
 app.include_router(policy_router, prefix="/api/v1")
 app.add_exception_handler(PolicyError, policy_error_handler)
 
