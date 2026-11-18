@@ -80,7 +80,7 @@ export type RequestTrace = RequestHistoryItem & {
   classification: {
     task_type: string;
     difficulty: "easy" | "medium" | "hard";
-    confidence: number;
+    confidence: number | null;
   } | null;
   attempts: {
     model_id: string;

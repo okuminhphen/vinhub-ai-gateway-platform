@@ -1,0 +1,167 @@
+"""App credentials, routing and request trace through the public HTTP APIs."""
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from src.main import app
+from tests.fixtures.f05.runtime import regression_request
+from tests.fixtures.g1_integration_preview import configure_demo
+
+
+@pytest.fixture
+def pilot(monkeypatch):
+    monkeypatch.setattr(app, "dependency_overrides", {})
+    monkeypatch.setattr(app, "state", FastAPI().state)
+    provider = configure_demo(app, capture=True)
+    with TestClient(app) as client:
+        session = client.post(
+            "/api/v1/auth/login", json={"email": "engineer.a@example.test", "password": "engineer-a-pass"}
+        ).json()
+        dashboard = {"Authorization": f"Bearer {session['access_token']}"}
+        application = client.post("/api/v1/applications", json={"name": "Integration pilot"}, headers=dashboard).json()
+        key = client.post(
+            f"/api/v1/applications/{application['id']}/keys", json={"name": "Pilot key"}, headers=dashboard
+        ).json()
+        yield client, provider, dashboard, application["id"], key, {"Authorization": f"Bearer {key['key']}"}
+
+
+def test_gateway_and_playground_share_router_and_trace(pilot):
+    client, provider, dashboard, app_id, _, gateway = pilot
+    messages = [
+        {"role": "system", "content": "Contact operator@example.test if needed."},
+        {"role": "assistant", "content": "Prior context"},
+        {"role": "user", "content": "[fallback] Compare and analyze the options."},
+    ]
+    response = client.post(
+        "/v1/chat/completions", headers=gateway, json={"model": "auto", "messages": messages, "temperature": 0.2}
+    )
+    playground = client.post(
+        f"/api/v1/applications/{app_id}/playground", headers=dashboard, json={"messages": messages, "temperature": 0.2}
+    )
+    assert response.status_code == playground.status_code == 200
+    for result in (response, playground):
+        meta = result.json()["gateway_metadata"]
+        assert result.headers["x-request-id"] == meta["request_id"]
+        trace_path = f"/api/v1/requests/{meta['request_id']}"
+        assert client.get(trace_path, headers=gateway).status_code == 401
+        trace = client.get(trace_path, headers=dashboard)
+        assert trace.status_code == 200
+        assert trace.json()["application_id"] == app_id
+        assert trace.json()["classification"]["difficulty"] == "hard"
+        assert trace.json()["fallback_used"] and meta["fallback_used"]
+        assert [attempt["status"] for attempt in trace.json()["attempts"]] == ["timeout", "success"]
+        assert trace.json()["usage"] == result.json()["usage"]
+        assert "operator@example.test" not in trace.text and "Prior context" not in trace.text
+    assert response.headers["x-routed-model"] == response.json()["model"]
+    assert response.headers["x-fallback-used"] == "true"
+    assert len(provider.calls) == 4
+    for _, sent_messages, temperature in provider.calls:
+        assert [m["role"] for m in sent_messages] == ["system", "assistant", "user"]
+        assert "[EMAIL]" in sent_messages[0]["content"]
+        assert temperature == 0.2
+    summary = client.get("/api/v1/metrics/summary", params={"application_id": app_id}, headers=dashboard)
+    assert summary.json()["total_requests"] == 2
+
+
+def test_gateway_requires_its_own_active_app_key_and_refuses_unknown_models(pilot):
+    client, provider, dashboard, app_id, key, gateway = pilot
+    assert client.get("/v1/models", headers=dashboard).status_code == 401
+    assert {row["id"] for row in client.get("/v1/models", headers=gateway).json()["data"]} == {
+        "auto",
+        "model_economy",
+        "model_balanced",
+        "model_strong",
+    }
+    body = {"model": "other", "messages": [{"role": "user", "content": "Test"}]}
+    assert client.post("/v1/chat/completions", json=body, headers=gateway).status_code == 403
+    application = f"/api/v1/applications/{app_id}"
+    assert client.patch(application, headers=dashboard, json={"status": "disabled"}).status_code == 200
+    assert client.get("/v1/models", headers=gateway).status_code == 403
+    assert client.patch(application, headers=dashboard, json={"status": "active"}).status_code == 200
+    assert client.delete(f"/api/v1/keys/{key['id']}", headers=dashboard).status_code == 204
+    body["model"] = "auto"
+    assert client.post("/v1/chat/completions", json=body, headers=gateway).status_code == 401
+    assert provider.calls == []
+
+
+def test_gateway_explicit_model_never_falls_back_and_errors_keep_trace_id(pilot):
+    client, provider, dashboard, _, _, gateway = pilot
+    body = {"model": "model_strong", "messages": [{"role": "user", "content": "[fallback] Synthetic timeout"}]}
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "GATEWAY_TIMEOUT"
+    trace_id = response.headers["x-request-id"]
+    trace = client.get(f"/api/v1/requests/{trace_id}", headers=dashboard).json()
+    assert trace["classification"] is None and not trace["fallback_used"]
+    assert [attempt["model_id"] for attempt in trace["attempts"]] == ["model_strong"]
+    assert len(provider.calls) == 1
+
+
+def test_gateway_excludes_models_disabled_in_f03_catalog(pilot):
+    client, provider, _, _, _, gateway = pilot
+    login = client.post("/api/v1/auth/login", json={"email": "admin@example.test", "password": "admin-pass-123"}).json()
+    admin = {"Authorization": f"Bearer {login['access_token']}"}
+    response = client.patch("/api/v1/admin/models/model_strong", headers=admin, json={"enabled": False})
+    assert response.status_code == 200
+    assert "model_strong" not in {item["id"] for item in client.get("/v1/models", headers=gateway).json()["data"]}
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Synthetic prompt"}]}
+    assert client.post("/v1/chat/completions", headers=gateway, json=body).json()["model"] == "model_balanced"
+    assert [call[0] for call in provider.calls] == ["model_balanced"]
+
+
+@pytest.mark.parametrize(
+    ("payload", "status", "code"),
+    (
+        ({"stream": True}, 400, "STREAM_NOT_SUPPORTED"),
+        ({"stream": "true"}, 422, "SCHEMA_VALIDATION_ERROR"),
+        ({"temperature": "0.2"}, 422, "SCHEMA_VALIDATION_ERROR"),
+        ({"messages": [{"role": "user", "content": " "}]}, 400, "VALIDATION_ERROR"),
+    ),
+)
+def test_gateway_validates_request_before_dispatch(pilot, payload, status, code):
+    client, provider, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}]} | payload
+    result = client.post("/v1/chat/completions", json=body, headers=gateway)
+    assert result.status_code == status and result.json()["error"]["code"] == code
+    assert result.headers["x-request-id"] and provider.calls == []
+
+
+def test_gateway_uses_new_f03_policy_only_after_f05_evidence_and_admin_confirmation(pilot):
+    client, _, _, _, _, gateway = pilot
+    login = client.post("/api/v1/auth/login", json={"email": "admin@example.test", "password": "admin-pass-123"}).json()
+    admin = {"Authorization": f"Bearer {login['access_token']}"}
+    candidate = client.get("/api/v1/admin/routing-policies", headers=admin).json()["items"][0]
+    activate = f"/api/v1/admin/routing-policies/{candidate['id']}/activate"
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Synthetic prompt"}]}
+
+    def route():
+        response = client.post("/v1/chat/completions", headers=gateway, json=body)
+        assert response.status_code == 200
+        return response.json()["model"], response.json()["gateway_metadata"]["policy_version"]
+
+    def set_policy(run_id, confirm):
+        return client.post(
+            activate,
+            headers=admin,
+            json={
+                "version": candidate["version"],
+                "evaluation_run_id": run_id,
+                "confirm": confirm,
+            },
+        )
+
+    active = route()
+    assert active[0] == "model_strong" and active[1] != candidate["version"]
+    assert set_policy("eval_missing", True).status_code == 409
+    request = regression_request(policy_id=candidate["id"], policy_version=candidate["version"])
+    response = client.post("/api/v1/admin/evaluations/runs", headers=admin, json=request.model_dump(mode="json"))
+    assert response.status_code == 202
+    run_id = response.json()["run_id"]
+    report = client.get(f"/api/v1/admin/evaluations/runs/{run_id}", headers=admin).json()
+    assert report["regression"]["status"] == "pass"
+    assert not report["evidence"]["eligible_for_production"]
+    assert set_policy(run_id, False).status_code == 409
+    assert route() == active
+    assert set_policy(run_id, True).status_code == 200
+    assert route() == ("model_balanced", candidate["version"])

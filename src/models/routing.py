@@ -16,6 +16,9 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal, get_args
 
+from src.models.f02 import ChatMessage
+from src.models.observability import TokenUsage
+
 Difficulty = Literal["easy", "medium", "hard"]
 DIFFICULTIES: tuple[Difficulty, ...] = get_args(Difficulty)
 
@@ -67,6 +70,8 @@ class RoutingRequest:
     request_id: str
     app_id: str
     prompt: str
+    messages: tuple[ChatMessage, ...] = ()
+    temperature: float | None = None
 
     def __post_init__(self) -> None:
         if not self.request_id or not self.app_id:
@@ -164,7 +169,7 @@ class PolicySnapshot:
 
 
 AttemptOutcome = Literal["success", "timeout", "error", "cancelled"]
-DifficultySource = Literal["rubric", "policy_uncertain"]
+DifficultySource = Literal["rubric", "policy_uncertain", "explicit"]
 FinalStatus = Literal[
     "success", "access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error", "cancelled"
 ]
@@ -229,6 +234,14 @@ class RoutingAttempt:
     ended_ms: float
     cost_units: float
     outcome: AttemptOutcome
+    usage: TokenUsage | None = None
+
+
+@dataclass(frozen=True)
+class ProviderCompletion:
+    content: str = field(repr=False)
+    usage: TokenUsage | None = None
+    finish_reason: Literal["stop", "length", "content_filter"] = "stop"
 
 
 @dataclass
@@ -242,11 +255,11 @@ class PendingAttempt:
     cost_units: float
     closed: RoutingAttempt | None = None
 
-    def close(self, outcome: AttemptOutcome, ended_ms: float) -> RoutingAttempt:
+    def close(self, outcome: AttemptOutcome, ended_ms: float, usage: TokenUsage | None = None) -> RoutingAttempt:
         if self.closed is not None:
             raise RuntimeError(f"lượt {self.seq} ({self.model_id}) đã đóng")
         self.closed = RoutingAttempt(
-            self.seq, self.model_id, self.provider_id, self.started_ms, ended_ms, self.cost_units, outcome
+            self.seq, self.model_id, self.provider_id, self.started_ms, ended_ms, self.cost_units, outcome, usage
         )
         return self.closed
 
@@ -328,6 +341,7 @@ class RoutingResult:
     answer: str | None = None
     error_code: ErrorCode | None = None
     error_message: str | None = None
+    finish_reason: Literal["stop", "length", "content_filter"] | None = None
 
     def __post_init__(self) -> None:
         if self.status == "success":
@@ -342,8 +356,10 @@ class RoutingResult:
             raise ValueError(f"status không hợp lệ: {self.status!r}")
 
     @classmethod
-    def ok(cls, request_id: str, answer: str) -> RoutingResult:
-        return cls(request_id=request_id, status="success", answer=answer)
+    def ok(
+        cls, request_id: str, answer: str, finish_reason: Literal["stop", "length", "content_filter"] = "stop"
+    ) -> RoutingResult:
+        return cls(request_id=request_id, status="success", answer=answer, finish_reason=finish_reason)
 
     @classmethod
     def fail(cls, request_id: str, code: ErrorCode) -> RoutingResult:

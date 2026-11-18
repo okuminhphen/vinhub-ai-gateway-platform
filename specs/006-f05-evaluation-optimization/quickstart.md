@@ -1,13 +1,12 @@
 # Chạy demo F05 bằng fixture
 
-Nhánh `codex/f04-f05-g1-integration` dùng đăng nhập và quyền app F02 cho Overview, Request Traces và Evaluation. Demo dùng dataset, execution, scorer, bảng giá và clock fixture. Hai server demo chỉ bind loopback. Repo và quyền chia sẻ của preview nằm trong bộ nhớ và mất khi khởi động lại.
+Demo dùng đăng nhập và quyền app F02 cho Overview, Request Traces và Evaluation. Gateway HTTP và Playground dùng chung router F01, nhận policy active từ F03 và ghi cùng loại trace vào F04. Provider, dataset, execution eval, scorer, bảng giá và clock eval dùng fixture. Hai server demo chỉ bind loopback. Dữ liệu trong bộ nhớ mất khi khởi động lại.
 
 ## 1. Chuẩn bị checkout sạch
 
 Clone từ repo có nhánh demo rồi chạy các lệnh từ thư mục gốc. Dùng Python 3.11 và Node.js 24 như môi trường đã kiểm thử. Không cần tạo `.env` hay cấp API key.
 
 ```powershell
-git switch codex/f04-f05-g1-integration
 py -3.11 -m venv .venv
 .venv/Scripts/python.exe -X utf8 -m pip install -r requirements.txt
 npm.cmd --prefix client ci
@@ -43,6 +42,10 @@ Mở [Dashboard](http://127.0.0.1:3017/login). API và frontend bind loopback. D
 | AI Engineer B | `engineer.b@example.test` | `engineer-b-pass` | HR Assistant |
 
 Để thử F04, đăng nhập Engineer A, mở **Playground** và gửi `[fallback] Synthetic request`. Chọn **View Trace** rồi đối chiếu mã request và hai attempt `model_strong` timeout, `model_balanced` thành công. Mở lại chính URL đó trong phiên B để kiểm tra thông báo **Không tìm thấy trace**. B có thể gửi prompt tổng hợp không có `[fallback]` để tạo trace thành công cho HR Assistant. Admin mở **Overview** hoặc **Request Traces** để thấy cả hai app.
+
+Để thử API bên ngoài, tạo Gateway key trong **Applications & Keys**, gửi Bearer key vào `GET /v1/models` hoặc `POST /v1/chat/completions` trên API cổng 8017. Dùng `model=auto` và cùng prompt có `[fallback]`. So khớp `x-request-id`, `gateway_metadata.request_id` và chi tiết Request Traces. Thu hồi key trong dashboard rồi gửi lại để kiểm tra `401`.
+
+Preview seed một policy active và một policy ứng viên của F03. Test tích hợp chạy regression F05 và gọi API activate F03. Phiên bản active và model định tuyến chỉ đổi sau PASS khớp policy cùng xác nhận Admin. Evidence này có `eligible_for_production=false`.
 
 ## 3. Admin chạy benchmark hai chiến lược
 

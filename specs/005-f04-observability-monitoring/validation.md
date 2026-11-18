@@ -1,5 +1,12 @@
 # Hồ sơ nghiệm thu F04
 
+## Gateway HTTP dùng chung trace với Playground
+
+- Test gọi `POST /v1/chat/completions` bằng Gateway key của app mới tạo và gọi Playground bằng token F02. Cả hai đi qua router F01. Khi provider tổng hợp báo timeout, F04 ghi hai attempt theo thứ tự timeout → success, có thời điểm dispatch UTC và token usage khi provider trả.
+- `x-request-id`, metadata completion và trace F04 khớp. Dashboard token đọc trace theo quyền app. Gateway key không đọc được API quản trị và key thu hồi không dispatch.
+- Payload provider tổng hợp xác nhận mọi message được kiểm tra egress và email tổng hợp được che cả ở lượt chính lẫn fallback. Kho trace chỉ lưu metadata.
+- T028 vẫn chờ lưu bền vững, bảng giá versioned từ catalog F03 và kiểm định egress với provider live. [Ca kiểm thử](../../tests/test_api/test_gateway.py) · [Cách chạy demo](../006-f05-evaluation-optimization/quickstart.md#2-khởi-động-preview)
+
 **Mốc kiểm tra** — Nhánh `codex/005-f04-observability-monitoring`, commit `32a5a93`, ngày 17/11/2026. Hồ sơ ghi kết quả với trace mẫu và các ca cần chạy trên tích hợp G1. T033 chờ đủ phụ thuộc trong [danh sách task](tasks.md).
 
 ## Nghiệm thu tích hợp F02 và Playground fixture

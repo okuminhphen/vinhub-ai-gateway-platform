@@ -103,14 +103,14 @@ class AppStore:
             self.keys[key.id] = key
         return key
 
-    def resolve_key(self, raw_key: str) -> CallerContext | None:
+    def resolve_key(self, raw_key: str, *, include_disabled: bool = False) -> CallerContext | None:
         """Gateway dùng hàm này: key hợp lệ + chưa thu hồi + app active → ngữ cảnh app. Ngược lại None."""
         digest = hash_gateway_key(raw_key)
         key = next((k for k in self.keys.values() if hmac_eq(k.key_hash, digest)), None)
         if key is None or key.revoked_at is not None:
             return None
         app = self.apps.get(key.application_id)
-        if app is None or app.status != "active":
+        if app is None or (not include_disabled and app.status != "active"):
             return None
         return CallerContext(application_id=app.id, key_id=key.id, source="gateway_key")
 

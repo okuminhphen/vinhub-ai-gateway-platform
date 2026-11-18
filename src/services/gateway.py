@@ -1,0 +1,188 @@
+"""Shared Gateway and Playground entry point for the F01 router and F04 trace store."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from src.models.f02 import CallerContext, ChatMessage
+from src.models.observability import Classification, RequestAttempt, RequestTrace, RoutingMetadata
+from src.models.routing import CallerContext as RouterCaller
+from src.models.routing import PolicySnapshot, RoutingTrace
+from src.services.observability import TraceStore, VersionedPricing
+from src.services.playground import RoutingError
+from src.services.prompt_routing import ModelProvider, MonotonicClock, PolicySource, PromptRouter
+
+_ERRORS = {
+    "access_denied": (403, "FORBIDDEN"),
+    "invalid_prompt": (400, "VALIDATION_ERROR"),
+    "no_route": (503, "NO_ROUTE"),
+    "request_deadline": (504, "GATEWAY_TIMEOUT"),
+    "provider_error": (502, "PROVIDER_ERROR"),
+}
+_ROUTING_REASONS = {
+    "rubric": "Difficulty-based routing",
+    "policy_uncertain": "Policy default for uncertain prompt",
+    "explicit": "Model specified by caller",
+}
+
+
+class Gateway:
+    def __init__(
+        self,
+        policies: PolicySource,
+        providers: Mapping[str, ModelProvider],
+        traces: TraceStore,
+        pricing: VersionedPricing,
+    ) -> None:
+        self.policies = policies
+        self.providers = dict(providers)
+        self.traces = traces
+        self.pricing = pricing
+        self.clock = MonotonicClock()
+
+    def _available_models(self, policy: PolicySnapshot) -> tuple[str, ...]:
+        routed = {model_id for route in policy.routes.values() for model_id in route}
+        allowed = routed - policy.blocked_models - policy.unsafe_models
+        return tuple(
+            sorted(
+                candidate.model_id
+                for candidate in policy.models
+                if candidate.model_id in allowed
+                and candidate.provider_id in self.providers
+                and (policy.allow_external_egress or not candidate.external)
+            )
+        )
+
+    def _policy(self, caller: CallerContext) -> PolicySnapshot:
+        policy = self.policies.get(caller.application_id) if caller.application_id else None
+        if policy is None or policy.app_id != caller.application_id:
+            raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
+        return policy
+
+    def models(self, caller: CallerContext) -> tuple[str, ...]:
+        return self._available_models(self._policy(caller))
+
+    async def route(
+        self,
+        caller: CallerContext,
+        messages: list[ChatMessage],
+        temperature: float | None,
+        *,
+        model: str = "auto",
+        request_id: str | None = None,
+    ) -> dict:
+        prompt = next((msg.content for msg in reversed(messages) if msg.role == "user" and msg.content.strip()), None)
+        if prompt is None:
+            raise RoutingError(400, "VALIDATION_ERROR", "At least one non-empty user message is required")
+        policy = self._policy(caller)
+        if model != "auto" and model not in self._available_models(policy):
+            raise RoutingError(403, "FORBIDDEN", "Model is not allowed for this application")
+
+        identity = RouterCaller(caller.key_id or caller.user_id, "ai_engineer", frozenset({policy.app_id}))
+        router = PromptRouter(providers=self.providers, policies={policy.app_id: policy}, clock=self.clock)
+        created_at = datetime.now(UTC)
+        started_ms = self.clock.now_ms()
+        request_id = request_id or f"req_{uuid4().hex}"
+        try:
+            result = await router.route_prompt(
+                identity,
+                policy.app_id,
+                prompt,
+                messages=tuple(messages),
+                temperature=temperature,
+                model_id=None if model == "auto" else model,
+                request_id=request_id,
+            )
+        except asyncio.CancelledError:
+            self._record_trace(router, request_id, created_at, started_ms)
+            raise
+
+        trace = self._record_trace(router, request_id, created_at, started_ms)
+        if result.error_code:
+            status, code = _ERRORS[result.error_code]
+            raise RoutingError(status, code, result.error_message, request_id=request_id)
+        return self._completion(result.answer, result.finish_reason, trace)
+
+    def _record_trace(
+        self, router: PromptRouter, request_id: str, created_at: datetime, started_ms: float
+    ) -> RequestTrace | None:
+        trace = router.traces.get(request_id)
+        if trace is None:
+            return None
+        record = _to_observability(trace, created_at, started_ms, int(self.clock.now_ms() - started_ms))
+        return self.pricing.price_trace(self.traces.save(record))
+
+    @staticmethod
+    def _completion(answer: str, finish_reason: str, trace: RequestTrace) -> dict:
+        classification, routing = trace.classification, trace.routing
+        return {
+            "id": f"chatcmpl_{trace.id}",
+            "object": "chat.completion",
+            "created": int(trace.created_at.timestamp()),
+            "model": routing.actual_model,
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": answer},
+                    "finish_reason": finish_reason,
+                }
+            ],
+            "usage": trace.usage.model_dump() if trace.usage else None,
+            "gateway_metadata": {
+                "request_id": trace.id,
+                "task_type": classification.task_type if classification else None,
+                "difficulty": classification.difficulty if classification else None,
+                "classification_confidence": classification.confidence if classification else None,
+                "selected_model": routing.selected_model,
+                "actual_model": routing.actual_model,
+                "policy_version": routing.policy_version,
+                "routing_reason": routing.reason,
+                "fallback_used": trace.fallback_used,
+                "latency_ms": trace.latency_ms,
+                "estimated_cost_usd": str(trace.estimated_cost_usd) if trace.estimated_cost_usd is not None else None,
+            },
+        }
+
+
+def _to_observability(trace: RoutingTrace, created_at: datetime, started_ms: float, elapsed_ms: int) -> RequestTrace:
+    attempts = tuple(
+        RequestAttempt(
+            model_id=attempt.model_id,
+            attempt_number=attempt.seq,
+            dispatched_at=created_at + timedelta(milliseconds=attempt.started_ms - started_ms),
+            status=attempt.outcome,
+            latency_ms=int(attempt.ended_ms - attempt.started_ms),
+            usage=attempt.usage,
+            error_code={"timeout": "ATTEMPT_TIMEOUT", "error": "PROVIDER_ERROR"}.get(attempt.outcome),
+        )
+        for attempt in trace.attempts
+    )
+    success = trace.final_status == "success"
+    status = trace.final_status if trace.final_status in ("success", "cancelled") else "error"
+    return RequestTrace(
+        id=trace.request_id,
+        application_id=trace.app_id,
+        created_at=created_at,
+        status=status,
+        classification=(
+            None
+            if trace.difficulty_source == "explicit"
+            else Classification(task_type="general", difficulty=trace.difficulty, confidence=None)
+        ),
+        routing=RoutingMetadata(
+            selected_model=attempts[0].model_id,
+            actual_model=attempts[-1].model_id if success else None,
+            policy_version=trace.policy_version,
+            reason=_ROUTING_REASONS[trace.difficulty_source],
+            fallback_models=tuple(attempt.model_id for attempt in attempts[1:]),
+        )
+        if attempts
+        else None,
+        attempts=attempts,
+        latency_ms=elapsed_ms,
+        fallback_used=trace.fallback_used,
+        error_code=_ERRORS[trace.final_status][1] if status == "error" else None,
+    )

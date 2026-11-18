@@ -9,6 +9,7 @@ from src.api.errors import install_error_handlers
 from src.api.evaluations import app_router as evaluation_app_router
 from src.api.evaluations import router as evaluations_router
 from src.api.f02_routes import router as f02_router
+from src.api.gateway import router as gateway_router
 from src.api.observability import router as observability_router
 from src.api.routes import router
 from src.config import get_settings
@@ -47,6 +48,7 @@ app.add_exception_handler(PolicyError, policy_error_handler)
 app.include_router(observability_router, prefix="/api/v1")
 app.include_router(evaluations_router, prefix="/api/v1")
 app.include_router(evaluation_app_router, prefix="/api/v1")
+app.include_router(gateway_router)
 
 
 @app.get("/health")

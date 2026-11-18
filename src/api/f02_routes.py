@@ -153,6 +153,6 @@ async def playground(
     try:
         result = await port.route(ctx, body.messages, body.temperature)
     except RoutingError as exc:
-        raise ApiError(exc.status, exc.code, exc.message) from exc
+        raise ApiError(exc.status, exc.code, exc.message, request_id=exc.request_id) from exc
     request_id = (result.get("gateway_metadata") or {}).get("request_id")
     return JSONResponse(content=result, headers={"x-request-id": request_id} if request_id else None)

@@ -1,6 +1,6 @@
 """F04 management API. Auth and storage are supplied by server dependencies."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from typing import Annotated
@@ -93,7 +93,7 @@ router = APIRouter(tags=["Observability"], route_class=ObservabilityRoute)
 class ObservabilitySources:
     store: TraceStore
     pricing: VersionedPricing
-    application_ids: frozenset[str]
+    application_ids: Collection[str]
     quality: tuple[QualityScore, ...] = ()
     alerts: AlertMonitor | None = None
 

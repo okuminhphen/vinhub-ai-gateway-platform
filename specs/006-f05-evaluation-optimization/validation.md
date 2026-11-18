@@ -1,5 +1,9 @@
 # F05 — Validation
 
+## Regression và policy trong luồng Gateway local
+
+Test HTTP chạy regression fixture F05 cho ứng viên có cùng policy ID, phiên bản và hash F03. Thiếu báo cáo hoặc thiếu xác nhận Admin trả 409 và Gateway vẫn dùng policy cũ. Xác nhận Admin cùng PASS hợp lệ làm request tiếp theo chọn model và ghi đúng phiên bản policy mới. Evidence fixture có `eligible_for_production=false`. T036 và T040 vẫn chờ fingerprint, nguồn giá và evidence bền vững đã duyệt. [Ca kiểm thử](../../tests/test_api/test_gateway.py)
+
 ## Ghép nhánh F04/F05 ngày 18/11/2026
 
 Nhánh local `feature/f04-f05-monitoring-evaluation` ghép bản demo `c7a8d04` với `origin/feature/f04-f05-monitoring-evaluation` tại `f4748de`. Worktree nằm ở `.worktrees/f04-f05-merge` trong repo chính.
