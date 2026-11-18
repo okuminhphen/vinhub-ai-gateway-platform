@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import Depends, Header
 
 from src.api.errors import ApiError
@@ -16,7 +18,7 @@ _store: AppStore | None = None
 def get_store() -> AppStore:
     global _store
     if _store is None:
-        _store = seed_store()
+        _store = AppStore() if get_settings().app_env == "production" else seed_store()
     return _store
 
 
@@ -37,6 +39,13 @@ def get_current_user(
     if user is None:
         raise ApiError(401)
     return user
+
+
+def get_readable_app_ids(
+    user: Annotated[User, Depends(get_current_user)],
+    store: Annotated[AppStore, Depends(get_store)],
+) -> frozenset[str]:
+    return frozenset(app.id for app in store.list_apps(user))
 
 
 def require_app(app_id: str, permission: Permission, user: User, store: AppStore) -> Application:

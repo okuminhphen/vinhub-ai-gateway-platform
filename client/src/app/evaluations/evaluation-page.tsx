@@ -11,7 +11,9 @@ import {
   type EvaluationRunView,
   type ReportQuery,
 } from "@/lib/evaluations";
-import { DashboardShell } from "../_observability/dashboard";
+import { useSessionUser } from "@/components/AppShell";
+import { getToken } from "@/lib/f02Api";
+import { g1DemoEnabled } from "@/lib/g1-demo";
 import dashboard from "../_observability/dashboard.module.css";
 import { CompletedRun } from "./completed-run";
 import { runStatus } from "./evaluation-format";
@@ -19,21 +21,26 @@ import styles from "./evaluation.module.css";
 import { createFixtureInput, datasetKey, RunHistory, RunSetup, type HistoryEntry } from "./run-setup";
 import { errorMessage, useRun } from "./use-run-history";
 
-const previewEnabled = process.env.NEXT_PUBLIC_F05_PREVIEW === "1";
-const token = "f05-preview-admin";
 const defaultQuery: ReportQuery = { group_by: "task_type" };
 
-export default function EvaluationPage() {
-  return <DashboardShell current="evaluations" role="admin">
+export function EvaluationPage() {
+  const user = useSessionUser();
+  const token = getToken();
+  if (!user || !token) return null;
+  if (user.role !== "platform_admin") {
+    return <div className={dashboard.notice} role="alert">Chỉ Platform Admin được mở Evaluation.</div>;
+  }
+
+  return <div className={styles.stack}>
     <header className={dashboard.header}>
       <div><h1>Routing Evaluation</h1><p>So sánh Fixed Model và Intelligent Routing</p></div>
-      {previewEnabled && <span className={dashboard.status}>Platform Admin · Dữ liệu fixture</span>}
     </header>
-    {previewEnabled ? <EvaluationWorkspace /> : <p className={dashboard.notice}>Evaluation cần phiên Dashboard do F02 cấp.</p>}
-  </DashboardShell>;
+    {g1DemoEnabled ? <EvaluationWorkspace key={user.id} token={token} />
+      : <p className={dashboard.notice}>Chưa có cấu hình chạy đánh giá được bật cho môi trường này.</p>}
+  </div>;
 }
 
-function EvaluationWorkspace() {
+function EvaluationWorkspace({ token }: { token: string }) {
   const [datasetRead, setDatasetRead] = useState<{ items?: DatasetMetadata[]; error?: string }>();
   const [datasetRetry, setDatasetRetry] = useState(0);
   const [kind, setKind] = useState<EvaluationKind>("benchmark");
@@ -66,7 +73,7 @@ function EvaluationWorkspace() {
     }
     void load();
     return () => controller.abort();
-  }, [datasetRetry]);
+  }, [datasetRetry, token]);
 
   const syncStatus = useCallback((view: EvaluationRunView) => {
     setEntries((current) => current.map((entry) => entry.runId === view.run_id && entry.status !== view.status

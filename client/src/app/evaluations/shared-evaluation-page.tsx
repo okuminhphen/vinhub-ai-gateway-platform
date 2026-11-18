@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EvaluationHttpError, getAppEvaluationReport, type ReportProjection, type ReportQuery } from "@/lib/evaluations";
-import { DashboardShell } from "../_observability/dashboard";
+import { useSessionUser } from "@/components/AppShell";
+import { getToken } from "@/lib/f02Api";
 import dashboard from "../_observability/dashboard.module.css";
 import { utcTime } from "../_observability/format";
 import styles from "./evaluation.module.css";
@@ -11,29 +12,31 @@ import { ReportResults } from "./report-results";
 import { kindName } from "./run-setup";
 import { errorMessage } from "./use-run-history";
 
-const previewEnabled = process.env.NEXT_PUBLIC_F05_PREVIEW === "1";
-const token = "f05-preview-engineer";
 const defaultQuery: ReportQuery = { group_by: "task_type" };
 const unavailableMessage = "Không tìm thấy báo cáo hoặc bạn chưa được chia sẻ quyền xem.";
 
 export function SharedEvaluationPage({ appId, reportId }: { appId: string; reportId: string }) {
-  return <DashboardShell current="shared-evaluation" role="engineer_a">
+  const user = useSessionUser();
+  const token = getToken();
+  if (!user || !token) return null;
+
+  return <div className={styles.stack}>
     <header className={dashboard.header}>
       <div><h1>Báo cáo được chia sẻ</h1><p>Kết quả đánh giá của ứng dụng được cấp quyền</p></div>
-      {previewEnabled && <span className={dashboard.status}>AI Engineer · Chỉ đọc · Dữ liệu fixture</span>}
+      <span className={dashboard.status}>Chỉ đọc</span>
     </header>
-    {previewEnabled ? <SharedReport appId={appId} reportId={reportId} /> : <p className={dashboard.notice}>Báo cáo cần phiên Dashboard do F02 cấp.</p>}
-  </DashboardShell>;
+    <SharedReport key={user.id} token={token} appId={appId} reportId={reportId} />
+  </div>;
 }
 
 type Read = { key: string; report?: ReportProjection; error?: string; unavailable?: boolean };
 
-function SharedReport({ appId, reportId }: { appId: string; reportId: string }) {
+function SharedReport({ token, appId, reportId }: { token: string; appId: string; reportId: string }) {
   const [query, setQuery] = useState(defaultQuery);
   const [retry, setRetry] = useState(0);
   const [read, setRead] = useState<Read>();
   const key = JSON.stringify([query, retry]);
-  const access = useMemo(() => sharedAccess(token, appId, reportId), [appId, reportId]);
+  const access = useMemo(() => sharedAccess(token, appId, reportId), [token, appId, reportId]);
   const markUnavailable = useCallback(() => { setRead({ key, unavailable: true }); }, [key]);
 
   useEffect(() => {
@@ -56,7 +59,7 @@ function SharedReport({ appId, reportId }: { appId: string; reportId: string }) 
     }
     void load();
     return () => controller.abort();
-  }, [appId, key, query, reportId]);
+  }, [appId, key, query, reportId, token]);
 
   useEffect(() => {
     function onVisibility() {

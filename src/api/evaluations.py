@@ -10,6 +10,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import Field
 
+from src.api.deps import get_current_user, get_readable_app_ids
+from src.api.errors import ApiError
 from src.api.observability import _error
 from src.models.evaluation import (
     DatasetVersion,
@@ -21,6 +23,7 @@ from src.models.evaluation import (
     RubricVersion,
     RunRequest,
 )
+from src.models.f02 import User
 from src.models.observability import Identifier
 from src.services.evaluation_datasets import DatasetService
 from src.services.evaluation_quality import QualityService
@@ -35,6 +38,7 @@ from src.services.observability_access import (
     ForbiddenError,
     NotFoundError,
     UnauthorizedError,
+    read_scope,
     require_admin,
 )
 
@@ -43,6 +47,12 @@ from src.services.observability_access import (
 class EvaluationIdentity:
     subject_id: str
     context: CallerContext
+    registered_app_ids: frozenset[str] | None = None
+
+    def require_app(self, app_id: str) -> None:
+        read_scope(self.context, app_id)
+        if self.registered_app_ids is not None and app_id not in self.registered_app_ids:
+            raise NotFoundError
 
 
 @dataclass(frozen=True)
@@ -59,6 +69,8 @@ class EvaluationsRoute(APIRoute):
         async def route(request: Request) -> Response:
             try:
                 return await handle(request)
+            except ApiError as error:
+                return _error(error.status, error.code, error.message)
             except UnauthorizedError:
                 return _error(401, "UNAUTHORIZED", "Authentication required")
             except ForbiddenError:
@@ -83,9 +95,11 @@ class EvaluationUnavailableError(RuntimeError):
     pass
 
 
-def get_caller() -> EvaluationIdentity | None:
-    """F02 supplies verified identity. Fixture auth exists only in preview."""
-    return None
+def get_caller(
+    user: Annotated[User, Depends(get_current_user)],
+    app_ids: Annotated[frozenset[str], Depends(get_readable_app_ids)],
+) -> EvaluationIdentity:
+    return EvaluationIdentity(user.id, CallerContext(role=user.role, application_ids=app_ids), app_ids)
 
 
 Identity = Annotated[EvaluationIdentity | None, Depends(get_caller)]
@@ -120,7 +134,8 @@ def authenticated(caller: Identity) -> EvaluationIdentity:
 Authenticated = Annotated[EvaluationIdentity, Depends(authenticated)]
 
 
-def get_shared_sources(request: Request, caller: Authenticated) -> EvaluationSources:
+def get_shared_sources(request: Request, application_id: Identifier, caller: Authenticated) -> EvaluationSources:
+    caller.require_app(application_id)
     sources = getattr(request.app.state, "evaluation_sources", None)
     if sources is None:
         raise EvaluationUnavailableError
@@ -285,6 +300,7 @@ class ShareBody(EvaluationModel):
 
 @router.post("/reports/{report_id}/shares", status_code=201)
 def share_report(report_id: Identifier, body: ShareBody, admin: Admin, sources: Sources):
+    admin.require_app(body.application_id)
     return _reports(sources).share(admin.context, report_id, body.application_id, actor_id=admin.subject_id)
 
 

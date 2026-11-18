@@ -77,7 +77,7 @@ description: "Triển khai F05 theo story, fixture trước và tích hợp theo
 ## Phase 6 — Tích hợp, provider và nghiệm thu chung
 
 - [ ] T034 **Quyết định.** Ghi xác nhận D01–D07 vào `specs/006-f05-evaluation-optimization/plan.md` trước live regression đủ điều kiện production. **Trước** — Thiết kế hiện tại và người giao việc review. **Kiểm tra** — Có owner/source/split, rubric/calibration, baseline/settings/budget, từng ngưỡng/sample/safety, TTL/scope và retention/artifact policy cụ thể, cùng thời điểm hiệu lực.
-- [ ] T035 **Nhóm khác — F02.** Nối auth/app grants vào `src/api/evaluations.py` và shell/navigation chung tại `client/src/app/layout.tsx` sau review F02; mở rộng `tests/test_api/test_evaluations.py`. **Trước** — T033 và F02 cung cấp dependency/shell. **Kiểm tra** — Bộ 401/403/404 và share revoke đạt với token/grants thử thật, UI Engineer A không lộ app B.
+- [X] T035 **Nhóm khác — F02.** Nối auth/app grants vào `src/api/evaluations.py` và shell/navigation chung của F02 tại `client/src/app/(dashboard)/layout.tsx` và `client/src/components/AppShell.tsx` sau review F02; mở rộng `tests/test_api/test_evaluations.py`. **Trước** — T033 và F02 cung cấp dependency/shell. **Kiểm tra** — Bộ 401/403/404 và share revoke đạt với token/grants thử thật, UI Engineer A không lộ app B.
 - [ ] T036 **Nhóm khác — F03.** Nối candidate/baseline snapshot và price versions trong `src/services/evaluation_runner.py`, adapter metrics ở `src/services/evaluation_reports.py`; cập nhật `tests/test_services/test_evaluation_consumers.py`. **Trước** — T023 và F03 chốt hash/config/scope/giá. **Kiểm tra** — Candidate giữ nguyên active policy, giá đúng UTC dispatch, đổi prompt/model/safety hash làm evidence cũ không khớp.
 - [ ] T037 **Nhóm khác — F01.** Nối eval execution port trong `src/services/evaluation_runner.py` và integration tests ở `tests/test_services/test_evaluation_routing.py`. **Trước** — T036 và F01 port snapshot/UTC/usage sẵn sàng. **Kiểm tra** — Fixed/candidate qua cùng egress/PII, success/error/fallback/cancelled có trace, classifier billing và missing coverage đúng, không nhập eval request vào metrics traffic F04.
 - [ ] T038 **Nhóm khác — G1.** Implement adapter PostgreSQL/artifact ở `src/services/evaluation_repository.py`, migration trong đường dẫn chung G1 sau khi chốt và test `tests/test_services/test_evaluation_postgres.py`. **Trước** — T034, T035 và migration nền G1. **Kiểm tra** — Version/result unique, rollback publish, persistence/restart, grants, evaluator-only held-out access và retention theo D07.
@@ -128,4 +128,9 @@ Marker [P] chỉ đặt cho task có thể cùng chạy ở phase của nó sau 
 
 ## Implementation Strategy
 
-MVP là T001–T018, tập trung US1 bằng fixture. Tiếp theo US3 để kiểm hợp đồng gate trước UI. US2 bổ sung báo cáo có quyền và quality projection. Mỗi task chạy ca kiểm tra của nó rồi mới đánh dấu. T001–T033 đã hoàn thành, bao gồm duyệt UI Admin và Engineer. Xem [validation](validation.md). T034–T044 cần quyết định production, đầu vào từ các nhóm hoặc bằng chứng từ provider thật theo thứ tự phụ thuộc ở trên.
+MVP là T001–T018, tập trung US1 bằng fixture. Tiếp theo US3 để kiểm hợp đồng gate trước UI. US2 bổ sung báo cáo có quyền và quality projection. Mỗi task chạy ca kiểm tra của nó rồi mới đánh dấu. T001–T033 đã hoàn thành, bao gồm duyệt UI Admin và Engineer. Xem [validation](validation.md). T035 đã hoàn thành trên nhánh tích hợp F02. T034 và T036–T044 cần quyết định production, đầu vào từ các nhóm hoặc bằng chứng từ provider thật theo thứ tự phụ thuộc ở trên.
+
+### Trạng thái trên nhánh tích hợp G1
+
+- **T035** — Đã tái sử dụng phần F02 từ `8b4ac6c` và kiểm thử trên nền `develop` bằng token login, hai Engineer và Admin.
+- **T036/T040** — Kiểm chứng giá, binding và activation qua fixture/test adapter. Đầu vào production về snapshot, lịch sử giá và expected binding vẫn mở. [Kết quả tích hợp G1](validation.md#nghiệm-thu-tích-hợp-g1-trên-develop)

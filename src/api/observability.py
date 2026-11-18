@@ -20,6 +20,8 @@ from pydantic import (
     model_validator,
 )
 
+from src.api.deps import get_current_user, get_readable_app_ids
+from src.models.f02 import User
 from src.models.observability import (
     Alert,
     AlertThreshold,
@@ -96,9 +98,11 @@ class ObservabilitySources:
     alerts: AlertMonitor | None = None
 
 
-def get_caller() -> CallerContext | None:
-    """F02 will supply the server-side authentication dependency."""
-    return None
+def get_caller(
+    user: Annotated[User, Depends(get_current_user)],
+    app_ids: Annotated[frozenset[str], Depends(get_readable_app_ids)],
+) -> CallerContext:
+    return CallerContext(role=user.role, application_ids=app_ids)
 
 
 def get_sources(request: Request, caller: Annotated[CallerContext | None, Depends(get_caller)]) -> ObservabilitySources:

@@ -1,9 +1,4 @@
-"""API F03 — provider, model, routing policy (Contracts §3.3).
-
-Xác thực: `current_actor` bên dưới là chỗ nối TẠM cho tới khi F02 có đăng nhập
-thật. Nó tin header nên bị chặn hẳn ở production; khi F02 xong chỉ cần thay
-dependency này, các route không đổi.
-"""
+"""API F03 — provider, model, routing policy (Contracts §3.3)."""
 
 from __future__ import annotations
 
@@ -11,11 +6,12 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 
-from src.config import get_settings
+from src.api.deps import get_current_user
+from src.models.f02 import User
 from src.models.policy import (
     ActivateRequest,
     ActivationRecord,
@@ -33,7 +29,7 @@ from src.models.policy import (
     ProviderUpdate,
     ValidationResult,
 )
-from src.services.activation import ActivationService, FixtureGateProvider, GateEvidenceProvider
+from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider
 from src.services.catalog import CatalogService
 from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore
@@ -42,7 +38,7 @@ from src.services.policy_store import PolicyError, PolicyStore
 @dataclass
 class PolicyServices:
     store: PolicyStore = field(default_factory=PolicyStore)
-    gate: GateEvidenceProvider = field(default_factory=FixtureGateProvider)
+    gate: GateEvidenceProvider = field(default_factory=UnconfiguredGateProvider)
 
     def __post_init__(self) -> None:
         self.catalog = CatalogService(self.store)
@@ -55,17 +51,8 @@ def get_policy_services() -> PolicyServices:
     return PolicyServices()
 
 
-def current_actor(
-    x_user_id: Annotated[str | None, Header()] = None,
-    x_user_role: Annotated[str | None, Header()] = None,
-) -> Actor:
-    # TODO(F02): thay bằng Bearer token đã xác thực.
-    if get_settings().app_env == "production" or not x_user_id or not x_user_role:
-        raise PolicyError(401, "UNAUTHORIZED", "Thiếu hoặc sai thông tin xác thực.")
-    if x_user_role not in ("ai_engineer", "platform_admin"):
-        raise PolicyError(401, "UNAUTHORIZED", "Thiếu hoặc sai thông tin xác thực.")
-    return Actor(id=x_user_id, role=x_user_role)  # type: ignore[arg-type]
-
+def current_actor(user: Annotated[User, Depends(get_current_user)]) -> Actor:
+    return Actor(id=user.id, role=user.role)
 
 ActorDep = Annotated[Actor, Depends(current_actor)]
 ServicesDep = Annotated[PolicyServices, Depends(get_policy_services)]

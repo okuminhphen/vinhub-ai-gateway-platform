@@ -2,6 +2,20 @@
 
 **Mốc kiểm tra** — Nhánh `codex/005-f04-observability-monitoring`, commit `32a5a93`, ngày 17/11/2026. Hồ sơ ghi kết quả với trace mẫu và các ca cần chạy trên tích hợp G1. T033 chờ đủ phụ thuộc trong [danh sách task](tasks.md).
 
+## Nghiệm thu tích hợp F02 và Playground fixture
+
+Kiểm tra trên nhánh `codex/f04-f05-g1-integration` từ `origin/develop` `8dd0012`. API F04 dựng caller từ `get_current_user` và quyền `read` app của F02 theo từng request. Overview và Request Traces nằm trong AppShell F02. Bộ lọc app lấy từ API F02.
+
+| Phần | Bằng chứng |
+| --- | --- |
+| **T026, tích hợp API/UI** | `test_observability_gateway.py` dùng token đăng nhập F02 của hai Engineer và Admin trên app chính. Thiếu token hoặc chỉ có token fixture cũ trả 401, Engineer gọi quản lý ngưỡng trả 403. History và metrics của mỗi Engineer chỉ có app mình. Ép app qua query và đọc trace app khác trả 404 như trace không tồn tại. Admin thấy hai app và gọi được quản lý ngưỡng. Khi gỡ quyền đọc app, cùng token Engineer vẫn đăng nhập được nhưng đọc trace nhận 404 và lịch sử rỗng. Admin vẫn đọc được trace. |
+| **T026, Chromium** | Engineer A đăng nhập, gửi request ở Playground và chọn **View Trace**. Khi chưa đăng nhập, link trace giữ đúng request ID qua trang login. Engineer B mở chính URL của A nhận **Không tìm thấy trace**. Admin mở Overview thấy cả hai request, Engineer A chỉ thấy dữ liệu IT Helpdesk. Kiểm 1440 và 390 px. Người giao việc đã duyệt AppShell tích hợp ngày 18/11/2026 theo [quy trình UI](../../client/AGENTS.md). |
+| **T028, fixture** | HTTP Playground gọi `RoutingPort` fixture và ghi qua `ingest_trace` trước response. `gateway_metadata.request_id`, header `x-request-id` và trace ID khớp. Một trace success có một attempt. Ca fallback có timeout `model_strong` rồi success `model_balanced`. Trace dùng app ID thực của F02 và `policy_fixture_v1`, không chứa prompt hoặc response. |
+
+`.venv/Scripts/python.exe -m pytest tests/ -v --tb=short` đạt **434 ca**. Ruff, frontend lint và production build với cờ demo đạt. Demo loopback gắn nhãn **Dữ liệu demo tổng hợp**, có **0 lượt gọi provider**. [Cách chạy](../006-f05-evaluation-optimization/quickstart.md#2-khởi-động-preview)
+
+**Hợp đồng F01 còn thiếu cho T028.** `PromptRouter` có `TraceStore.save(RoutingTrace)`, ordered attempts và status cuối. `RoutingTrace` hiện giữ app/request/policy ID và đồng hồ đơn điệu `started_ms`/`ended_ms` cùng `cost_units`. Cần thống nhất nguồn UTC `created_at` và `dispatched_at`, token usage từng attempt và kết quả cuối, classification task/confidence, model cuối cùng và mapping mã lỗi/lý do an toàn, cùng điểm phát `request_id` dùng chung cho HTTP Gateway, Playground và trace. Chốt ghi trước response và xử lý lỗi lưu/hủy. Hoàn tất production còn cần T025/T027 để lưu và định giá. [Hợp đồng trace](../../docs/Contracts.md#34-f04--monitoring--trace)
+
 ## Kết quả với trace mẫu
 
 | Kiểm tra | Kết quả |

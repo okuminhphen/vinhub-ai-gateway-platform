@@ -48,6 +48,12 @@
 
 .nav [aria-current="page"] { font-weight: 650; }
 
+.content {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
 .main {
   display: grid;
   align-content: start;

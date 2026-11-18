@@ -80,7 +80,7 @@ description: "Danh sách triển khai F04 Observability & Monitoring"
 ## Phase 7 — Tích hợp dùng chung và nghiệm thu
 
 - [ ] T025 **Tích hợp.** Nối kho trace/attempt với PostgreSQL ở `src/services/observability.py` theo `docs/Database_Design.md`. Tạo migration trace trong thư mục migration chung sau khi đầu mối G1 chốt đường dẫn và FK app/model/policy với F02/F03. Ghi test giao dịch ở `tests/test_services/test_observability_postgres.py`. **Trước** — T005, T014 và schema nền G1. **Kiểm tra** — Chạy trên PostgreSQL thử nghiệm, xác nhận khóa duy nhất, rollback request khi lỗi attempt, dedup và cursor theo app.
-- [ ] T026 **Tích hợp.** Thay auth fixture bằng dependency F02 trong `src/api/observability.py` và nối shell/navigations chung tại `client/src/app/layout.tsx` sau khi review với F02. **Trước** — T014, T019, T023, T024 và F02 cung cấp app context/shell. **Kiểm tra** — Chạy lại bộ test 401/403/404 với token và grants thử do F02 cấp, xác nhận Engineer A không thấy app B qua API hoặc UI.
+- [X] T026 **Tích hợp.** Thay auth fixture bằng dependency F02 trong `src/api/observability.py` và nối shell/navigation chung của F02 tại `client/src/app/(dashboard)/layout.tsx` và `client/src/components/AppShell.tsx`. **Trước** — T014, T019, T023, T024 và F02 cung cấp app context/shell. **Kiểm tra** — Chạy lại bộ test 401/403/404 với token và grants thử do F02 cấp, xác nhận Engineer A không thấy app B qua API hoặc UI.
 - [ ] T027 **Tích hợp.** Nối bảng giá phiên bản F03 ở `src/services/observability.py` và mở rộng test `tests/test_services/test_observability_metrics.py`. **Trước** — T008, T009, T025 và F03 chốt model ID, đơn vị, khoảng hiệu lực. **Kiểm tra** — Giá trước/tại mốc đổi khớp, giá hoặc usage thiếu giữ null, không áp giá mới cho attempt cũ.
 - [ ] T028 **Tích hợp.** Nối Gateway F01 vào đầu nhận F04 ở `src/services/observability.py` sau khi hai bên chốt schema, thứ tự ghi và lỗi ghi. Dùng test mới `tests/test_api/test_observability_gateway.py`. **Trước** — T025, T026, T027 và F01 phát trace G1 đã lọc. **Kiểm tra** — Với Gateway/Playground, cùng ID trong response/header mở đúng trace ngay sau kết quả, kiểm tra success/error/fallback/cancelled, cùng app scope và không có dữ liệu nhạy cảm.
 - [ ] T029 **Tích hợp.** Ghép nguồn quality F05 vào breakdown ở `src/services/observability.py`, kiểm tra trong `tests/test_services/test_observability_metrics.py`. **Trước** — T009, T027 và F05 cung cấp khóa ghép, nguồn và phạm vi. **Kiểm tra** — Chỉ hiện điểm có nguồn đúng model/app và quyền, còn thiếu nguồn giữ null và UI hiện N/A.
@@ -128,10 +128,14 @@ Ngày 17/11/2026, người giao việc chọn tiếp tục tích hợp F04 khi c
 | Task | Điều kiện cần có |
 | --- | --- |
 | T025 | Nhánh hoặc commit chứa migration nền G1 cho app, model và policy version, cùng vị trí migration và FK được đầu mối G1 xác nhận. |
-| T026 | Dependency xác thực, quyền app và shell F02. Nhánh `feature/f02-app-apikey-playground` tại `33a88f1` có plan/task list cho phần này. |
 | T027 | T025 và bảng giá phiên bản F03 với model ID, đơn vị token và khoảng hiệu lực đã chốt. |
 | T028 | T025–T027 và Gateway F01 phát trace G1 đã lọc cùng ID với response/header. Nhánh `feature/f01-gateway-routing` tại `4628c2b` đã có router và trace trong bộ nhớ với provider giả lập. Các điểm cần thống nhất để nối nằm trong [plan](plan.md#trạng-thái-tích-hợp). |
 | T029 | T027 và nguồn điểm F05 có khóa ghép, nhãn nguồn và phạm vi model/app. |
 | T031 | T025 và mốc ghi trace UTC từ kho dùng chung để lưu bền vững ngưỡng/cảnh báo và đánh giá theo hạn T030. |
 | T032 | T025 và T031 để dọn dữ liệu hết hạn trên PostgreSQL thử nghiệm và kiểm tra việc giữ các bản ghi còn hạn. |
 | T033 | Đã ghi kết quả fixture và danh sách ca G1 trong [hồ sơ nghiệm thu](validation.md). Hoàn tất các mốc tích hợp và chạy luồng Gateway → Playground → Trace thật với hai vai trò. |
+
+### Trạng thái trên nhánh tích hợp G1
+
+- **T026** — API và UI đã dùng phiên và quyền app F02. Đã kiểm thử 401/403/404, phạm vi hai Engineer và Admin qua API cùng Chromium. Người giao việc đã duyệt AppShell F04.
+- **T028** — Đã kiểm chứng Playground HTTP qua `RoutingPort` fixture với trace thành công và timeout → fallback. Còn chờ trace G1 từ F01 và các nguồn T025/T027. [Kết quả và hợp đồng còn thiếu](validation.md#nghiệm-thu-tích-hợp-f02-và-playground-fixture)

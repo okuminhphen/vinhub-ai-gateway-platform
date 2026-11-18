@@ -2,6 +2,10 @@
 
 Đây là contract đề xuất để các nhóm review trước khi nối code. F05-09 và [Contracts §3.3–3.5](../../../docs/Contracts.md) là nguồn hành vi. Các ví dụ dùng fixture, không xác định rubric/ngưỡng production.
 
+## F02 → F05 danh tính và quyền app
+
+F05 lấy user đã xác minh từ dependency F02 `get_current_user` và nạp quyền `read` từ `AppStore` mỗi request. Admin sở hữu các route quản lý. Engineer cần đồng thời có quyền đọc app và grant chia sẻ còn hiệu lực cho report. Cùng kiểm tra này áp dụng khi đọc report, danh sách case, chi tiết case và export. App ngoài phạm vi, report chưa chia sẻ hoặc đã thu hồi dùng cùng envelope 404. Dashboard dùng token phiên F02, cùng API origin, và menu Evaluation chỉ có ở phiên Admin.
+
 ## F01/F03 → F05 execution
 
 Backend F05 kiểm Admin và scope trước khi lấy snapshots từ F03. Execution port nhận context nội bộ đã xác thực, run/case/strategy/repetition IDs, messages đã validate, baseline hoặc candidate snapshot bất biến, common execution settings và request ID do server cấp.

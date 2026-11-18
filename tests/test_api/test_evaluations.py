@@ -320,3 +320,108 @@ def test_quality_publication_is_admin_only_shared_versioned_and_idempotent(evalu
     runtime.runner.work(held.run_id)
     held_report = runtime.repository.run(held.run_id).report.report_id
     assert client.post("/api/v1/admin/evaluations/reports/" + held_report + "/quality-publications", json=body).status_code == 400
+
+
+@pytest.fixture
+def f02_evaluation_api(monkeypatch):
+    from src.api.deps import get_store
+    from src.main import app
+    from tests.fixtures.f05.preview import create_preview
+    from tests.fixtures.f05.runtime import benchmark_request
+
+    fixture_app = create_preview(with_f02=True)
+    store = fixture_app.state.fixture_store
+    monkeypatch.setitem(app.dependency_overrides, get_store, lambda: store)
+    monkeypatch.setattr(app.state, "evaluation_sources", fixture_app.state.evaluation_sources, raising=False)
+
+    with TestClient(app) as client:
+        def login(email, password):
+            result = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+            assert result.status_code == 200, result.text
+            return {"Authorization": "Bearer " + result.json()["access_token"]}
+
+        admin = login("admin@example.test", "admin-pass-123")
+        engineer_a = login("engineer.a@example.test", "engineer-a-pass")
+        engineer_b = login("engineer.b@example.test", "engineer-b-pass")
+
+        def app_for(headers):
+            response = client.get("/api/v1/applications", headers=headers)
+            assert response.status_code == 200 and len(response.json()) == 1
+            return response.json()[0]["id"]
+
+        app_a, app_b = app_for(engineer_a), app_for(engineer_b)
+        assert app_a != app_b
+        accepted = client.post(
+            "/api/v1/admin/evaluations/runs", headers=admin, json=benchmark_request().model_dump(mode="json"),
+        )
+        assert accepted.status_code == 202, accepted.text
+        run_id = accepted.json()["run_id"]
+        result = client.get(f"/api/v1/admin/evaluations/runs/{run_id}", headers=admin)
+        assert result.status_code == 200 and result.json()["status"] == "completed"
+        report = result.json()["report"]
+        assert report["eligible_for_production"] is False
+        report_id = report["report_id"]
+        yield client, store, admin, engineer_a, engineer_b, app_a, app_b, report_id
+
+
+def test_f02_session_protects_admin_actions(f02_evaluation_api):
+    client, _, admin, engineer_a, engineer_b, app_a, _, report_id = f02_evaluation_api
+    datasets = "/api/v1/admin/evaluations/datasets"
+    share = f"/api/v1/admin/evaluations/reports/{report_id}/shares"
+    assert client.get(datasets).status_code == 401
+    assert client.get(datasets, headers={"Authorization": "Bearer forged"}).status_code == 401
+    assert client.get(datasets, headers=admin).status_code == 200
+    for engineer in (engineer_a, engineer_b):
+        assert client.get(datasets, headers=engineer).status_code == 403
+        assert client.post(share, headers=engineer, json={"application_id": app_a}).status_code == 403
+        assert client.delete(f"{share}/{app_a}", headers=engineer).status_code == 403
+
+
+def test_f02_report_requires_both_application_membership_and_active_share(f02_evaluation_api):
+    client, store, admin, engineer_a, engineer_b, app_a, app_b, report_id = f02_evaluation_api
+    share = f"/api/v1/admin/evaluations/reports/{report_id}/shares"
+    root_a = f"/api/v1/applications/{app_a}/evaluation-reports/{report_id}"
+    root_b = f"/api/v1/applications/{app_b}/evaluation-reports/{report_id}"
+    assert client.get(root_a).status_code == 401
+    assert client.get(root_a, headers=engineer_a).status_code == 404
+    assert client.get(root_b, headers=engineer_b).status_code == 404
+    for app_id in (app_a, app_b):
+        assert client.post(share, headers=admin, json={"application_id": app_id}).status_code == 201
+    for root, own, other, app_id, other_id, case in (
+        (root_a, engineer_a, engineer_b, app_a, app_b, "dev_1"),
+        (root_b, engineer_b, engineer_a, app_b, app_a, "dev_3"),
+    ):
+        for segment in ("", "/cases", "/export", f"/cases/{case}?strategy=fixed_model"):
+            result = client.get(root + segment, headers=own)
+            assert result.status_code == 200, result.text
+            assert other_id not in result.text
+            forbidden = client.get(root + segment, headers=other)
+            assert forbidden.status_code == 404
+            missing = client.get(root.replace(app_id, "app_missing") + segment, headers=other)
+            assert missing.status_code == 404
+            assert forbidden.json()["error"] == missing.json()["error"]
+        assert client.get(root, headers=own).json()["application_ids"] == [app_id]
+        foreign_case = "dev_3" if case == "dev_1" else "dev_1"
+        assert client.get(root + f"/cases/{foreign_case}?strategy=fixed_model", headers=own).status_code == 404
+
+    user_a = client.get("/api/v1/auth/me", headers=engineer_a).json()["id"]
+    assert store.members.pop((app_a, user_a)).can_read
+    for segment in ("", "/cases", "/export", "/cases/dev_1?strategy=fixed_model"):
+        assert client.get(root_a + segment, headers=engineer_a).status_code == 404
+        assert client.get(root_a + segment, headers=admin).status_code == 200
+    assert client.get(root_b, headers=engineer_b).status_code == 200
+
+
+def test_f02_admin_revocation_removes_report_case_and_export_access(f02_evaluation_api):
+    client, _, admin, engineer_a, engineer_b, app_a, app_b, report_id = f02_evaluation_api
+    share = f"/api/v1/admin/evaluations/reports/{report_id}/shares"
+    root_a = f"/api/v1/applications/{app_a}/evaluation-reports/{report_id}"
+    root_b = f"/api/v1/applications/{app_b}/evaluation-reports/{report_id}"
+    for app_id in (app_a, app_b):
+        assert client.post(share, headers=admin, json={"application_id": app_id}).status_code == 201
+    assert client.get(root_a, headers=engineer_a).status_code == 200
+    assert client.delete(f"{share}/{app_a}", headers=admin).status_code == 204
+    for segment in ("", "/cases", "/export", "/cases/dev_1?strategy=fixed_model"):
+        assert client.get(root_a + segment, headers=engineer_a).status_code == 404
+        assert client.get(root_a + segment, headers=admin).status_code == 200
+    assert client.get(root_b, headers=engineer_b).status_code == 200

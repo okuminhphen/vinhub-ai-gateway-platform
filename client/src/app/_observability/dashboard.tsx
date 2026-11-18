@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { previewRoleQuery, readSampleRole, sampleModels, sampleRoles, type SampleRole } from "./preview";
+import { previewRoleQuery, readSampleRole, sampleRoles, type SampleRole } from "./preview";
 import styles from "./dashboard.module.css";
 
 export function DashboardShell({
   current, role, children,
 }: {
-  current: "overview" | "requests" | "evaluations" | "shared-evaluation";
+  current: "overview" | "requests";
   role: SampleRole;
   children: ReactNode;
 }) {
@@ -20,10 +20,6 @@ export function DashboardShell({
         <nav className={styles.nav} aria-label="Điều hướng">
           <Link href={`/overview${search}`} aria-current={current === "overview" ? "page" : undefined}>Overview</Link>
           <Link href={`/requests${search}`} aria-current={current === "requests" ? "page" : undefined}>Request Traces</Link>
-          {process.env.NEXT_PUBLIC_F05_PREVIEW === "1" && role === "admin" && (
-            <Link href="/evaluations" aria-current={current === "evaluations" ? "page" : undefined}>Evaluation</Link>
-          )}
-          {current === "shared-evaluation" && <span aria-current="page">Báo cáo của app</span>}
           <Link href="/">Trợ lý AI</Link>
         </nav>
       </aside>
@@ -58,16 +54,14 @@ export function FilterFields({
       <label className={styles.field}>
         Ứng dụng
         <select value={values.application_id} onChange={(event) => onChange("application_id", event.target.value)}>
-          {apps.length > 1 && <option value="">Mọi ứng dụng</option>}
+          <option value="">Ứng dụng được cấp quyền</option>
           {apps.map((id) => <option key={id} value={id}>{id}</option>)}
         </select>
       </label>
       <label className={styles.field}>
         Model
-        <select value={values.model_id} onChange={(event) => onChange("model_id", event.target.value)}>
-          <option value="">Mọi model</option>
-          {sampleModels.map((model) => <option key={model} value={model}>{model}</option>)}
-        </select>
+        <input value={values.model_id} onChange={(event) => onChange("model_id", event.target.value)}
+          placeholder="Mọi model" />
       </label>
       <label className={styles.field}>
         Từ ngày (UTC)
