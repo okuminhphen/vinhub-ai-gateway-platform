@@ -67,11 +67,16 @@ class FakeRoutingPort:
         }
 
 
+class UnconfiguredRoutingPort:
+    async def route(self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None) -> dict:
+        raise RoutingError(503, "SERVICE_UNAVAILABLE", "Playground routing is unavailable")
+
+
 _port: RoutingPort | None = None
 
 
 def get_routing_port() -> RoutingPort:
     global _port
     if _port is None:
-        _port = FakeRoutingPort()
+        _port = UnconfiguredRoutingPort()
     return _port

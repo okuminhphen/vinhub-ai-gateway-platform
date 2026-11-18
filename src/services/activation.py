@@ -34,6 +34,11 @@ class GateEvidenceProvider(Protocol):
     def get_report(self, evaluation_run_id: str) -> GateReport | None: ...
 
 
+class UnconfiguredGateProvider:
+    def get_report(self, evaluation_run_id: str) -> None:
+        return None
+
+
 class FixtureGateProvider:
     """Báo cáo giả lập cho dev/test; điều kiện phát hành dùng kết quả F05 thật."""
 
@@ -57,7 +62,7 @@ class ActivationService:
     ):
         self.store = store
         self.policies = policies
-        self.gate: GateEvidenceProvider = gate or FixtureGateProvider()
+        self.gate = gate if gate is not None else UnconfiguredGateProvider()
 
     def activate(self, actor: Actor, policy_id: str, req: ActivateRequest) -> ActivationRecord:
         require_admin(actor)
@@ -113,7 +118,7 @@ class ActivationService:
             return conflict(reason, message, evaluation_run_id=run_id)
 
         report = self.gate.get_report(run_id)
-        if report is None:
+        if report is None or report.evaluation_run_id != run_id:
             raise fail("EVIDENCE_MISSING", "Chưa có báo cáo hồi quy cho lần chạy này.")
         if report.policy_version != snapshot.version or report.config_hash != snapshot.config_hash:
             raise fail("EVIDENCE_VERSION_MISMATCH", "Báo cáo thuộc phiên bản/cấu hình khác.")

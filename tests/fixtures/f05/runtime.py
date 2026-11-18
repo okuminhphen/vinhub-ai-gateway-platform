@@ -75,19 +75,30 @@ def regression_request(**changes):
     })
 
 
-def build_runtime(*, scenario="pass"):
+def build_runtime(*, scenario="pass", app_ids=("app_001", "app_002"), policy_binding=None):
     root = Path(__file__).parent
     def read(name):
         return json.loads((root / f"{name}.json").read_text(encoding="utf-8"))
     clock = FixtureClock()
     repository = InMemoryEvaluationRepository(clock)
     datasets = DatasetService(repository)
+    app_map = dict(zip(("app_001", "app_002"), app_ids, strict=True))
     for body in read("datasets"):
+        body["cases"] = [
+            {**case, "application_id": app_map[case["application_id"]]} for case in body["cases"]
+        ]
         dataset = datasets.create({**body, "created_at": clock()})
         datasets.publish(dataset.dataset_id, dataset.version)
     configs = read("configs")
-    baseline = BaselineSnapshot.model_validate(configs["baseline"])
-    candidate = CandidateSnapshot.model_validate(configs["candidate"])
+    baseline = BaselineSnapshot.model_validate({**configs["baseline"], "scope": app_ids})
+    candidate_data = {**configs["candidate"], "scope": app_ids}
+    if policy_binding is not None:
+        policy_id, policy_version, config_hash = policy_binding
+        candidate_data.update(
+            policy_id=policy_id, policy_version=policy_version,
+            effective_config={**candidate_data["effective_config"], "f03_config_hash": config_hash},
+        )
+    candidate = CandidateSnapshot.model_validate(candidate_data)
     rubric = RubricVersion.model_validate(configs["rubric"])
     for kind, version, value in (
         ("baseline", baseline.baseline_model_id, baseline), ("candidate", candidate.policy_version, candidate),
@@ -104,5 +115,5 @@ def build_runtime(*, scenario="pass"):
     executor = FixtureExecutor(results, clock)
     runner = EvaluationRunner(repository, executor, RuleScorer(), baseline=baseline, candidate=candidate,
         rubric=rubric, prices=tuple(ModelPrice.model_validate(p) for p in read("prices")),
-        scope=("app_001", "app_002"), clock=clock)
+        scope=app_ids, clock=clock)
     return FixtureRuntime(repository, datasets, runner, executor, clock)

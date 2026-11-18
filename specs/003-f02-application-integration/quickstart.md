@@ -55,5 +55,5 @@ cd client && npm run lint && npm run build
 ## Giới hạn hiện tại
 
 - Lưu trữ trong bộ nhớ, chưa nối PostgreSQL.
-- Playground dùng `FakeRoutingPort`. Thay bằng adapter gọi `route_prompt` của F01 qua `RoutingPort` trong `src/services/playground.py`.
+- Playground dùng `RoutingPort`. Demo tích hợp inject adapter fixture theo [quickstart G1](../006-f05-evaluation-optimization/quickstart.md#2-khởi-động-preview). Cấu hình mặc định trả 503 cho Playground đến khi có adapter F01.
 - `GET /applications/{id}/integration` là endpoint bổ sung ngoài Contracts 3.1.

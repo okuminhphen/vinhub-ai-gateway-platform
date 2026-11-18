@@ -7,15 +7,20 @@ import type { ReactNode } from "react";
 import { f02Api, getToken } from "@/lib/f02Api";
 import type { User } from "@/lib/f02Api";
 import { btnGhost } from "@/components/ui";
+import { g1DemoEnabled } from "@/lib/g1-demo";
 
 const SessionContext = createContext<User | null>(null);
 export const useSessionUser = () => useContext(SessionContext);
 
-// Menu theo wireframe G1. Chỉ F02 (Applications, Playground); các màn khác do feature khác làm.
+// Các mục Dashboard đã nối vào phiên đăng nhập chung.
 const NAV = [
+  { href: "/overview", label: "Overview", icon: "◷" },
   { href: "/applications", label: "Applications & Keys", icon: "▦" },
   { href: "/playground", label: "Playground", icon: "⌘" },
+  { href: "/requests", label: "Request Traces", icon: "≡" },
 ];
+
+const EVALUATION_NAV = { href: "/evaluations", label: "Evaluation", icon: "◉" };
 
 const ROLE_LABEL = { ai_engineer: "AI Engineer", platform_admin: "Platform Admin" } as const;
 
@@ -26,24 +31,29 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
+    const login = "/login?next=" + encodeURIComponent(window.location.pathname + window.location.search);
     if (!getToken()) {
-      router.replace("/login");
+      router.replace(login);
       return;
     }
-    f02Api
-      .me()
-      .then(setUser)
-      .catch(() => {
-        f02Api.logout();
-        router.replace("/login");
-      });
+    let active = true;
+    f02Api.me().then((session) => {
+      if (active) setUser(session);
+    }).catch(() => {
+      if (!active) return;
+      f02Api.logout();
+      router.replace(login);
+    });
+    return () => { active = false; };
   }, [router]);
 
   if (!user) {
     return <div className="grid min-h-dvh place-items-center text-sm text-[var(--muted)]">Loading…</div>;
   }
 
-  const current = NAV.find((n) => pathname.startsWith(n.href));
+  const nav = user.role === "platform_admin" ? [...NAV, EVALUATION_NAV] : NAV;
+  const current = nav.find((n) => pathname === n.href || pathname.startsWith(n.href + "/"));
+  const currentLabel = pathname.includes("/evaluation-reports/") ? "Báo cáo của app" : current?.label;
 
   return (
     <SessionContext.Provider value={user}>
@@ -53,8 +63,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <div className="mb-6 text-lg font-semibold text-[var(--accent)]">◈ SmartRoute</div>
           <nav aria-label="Main" className="space-y-1">
-            {NAV.map((n) => {
-              const active = pathname.startsWith(n.href);
+            {nav.map((n) => {
+              const active = n === current;
               return (
                 <Link
                   key={n.href}
@@ -76,7 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button className={`${btnGhost} md:hidden`} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
                 Menu
               </button>
-              <span className="text-sm text-[var(--muted)]">Dashboard / {current?.label ?? ""}</span>
+              <span className="text-sm text-[var(--muted)]">Dashboard / {currentLabel ?? ""}</span>
             </div>
             <div className="flex items-center gap-3 text-sm">
               <span className="hidden sm:inline">{user.email}</span>
@@ -85,6 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={btnGhost}
                 onClick={() => {
                   f02Api.logout();
+                  setUser(null);
                   router.replace("/login");
                 }}
               >
@@ -92,7 +103,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             </div>
           </header>
-          <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
+          <main className="min-w-0 flex-1 p-4 md:p-6">
+            {g1DemoEnabled && <p className="mb-4 text-sm text-[var(--muted)]">Dữ liệu demo tổng hợp</p>}
+            {children}
+          </main>
         </div>
       </div>
     </SessionContext.Provider>

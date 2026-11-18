@@ -187,8 +187,7 @@ export class EvaluationSubmission {
 
 type Options = { method?: "GET" | "POST" | "DELETE"; body?: unknown; bodyJSON?: string; query?: ReportQuery | { limit?: number; cursor?: string }; signal?: AbortSignal; key?: string };
 async function request<T>(token: string, path: string, options: Options = {}): Promise<T> {
-  const evaluationBase = (process.env.NEXT_PUBLIC_EVALUATION_API_BASE_URL || apiBase).replace(/\/+$/, "");
-  const url = new URL(`${evaluationBase}/api/v1${path}`);
+  const url = new URL(`${apiBase}/api/v1${path}`);
   for (const [key, value] of Object.entries(options.query ?? {})) if (value !== undefined) url.searchParams.set(key, String(value));
   const body = options.bodyJSON ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
   const response = await fetch(url, {

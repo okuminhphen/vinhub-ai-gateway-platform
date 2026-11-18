@@ -1,13 +1,13 @@
 # Chạy demo F05 bằng fixture
 
-Bản demo dùng nhánh `codex/006-f05-evaluation-optimization`, phát triển từ `6a81143`. Benchmark, regression và chia sẻ báo cáo chạy bằng dataset, execution, scorer, bảng giá và clock fixture. Hai server demo chỉ bind loopback. Repo và quyền chia sẻ của preview nằm trong bộ nhớ và mất khi khởi động lại.
+Nhánh `codex/f04-f05-g1-integration` dùng đăng nhập và quyền app F02 cho Overview, Request Traces và Evaluation. Demo dùng dataset, execution, scorer, bảng giá và clock fixture. Hai server demo chỉ bind loopback. Repo và quyền chia sẻ của preview nằm trong bộ nhớ và mất khi khởi động lại.
 
 ## 1. Chuẩn bị checkout sạch
 
 Clone từ repo có nhánh demo rồi chạy các lệnh từ thư mục gốc. Dùng Python 3.11 và Node.js 24 như môi trường đã kiểm thử. Không cần tạo `.env` hay cấp API key.
 
 ```powershell
-git switch codex/006-f05-evaluation-optimization
+git switch codex/f04-f05-g1-integration
 py -3.11 -m venv .venv
 .venv/Scripts/python.exe -X utf8 -m pip install -r requirements.txt
 npm.cmd --prefix client ci
@@ -17,26 +17,36 @@ Cờ `-X utf8` cho pip đọc được các chú thích tiếng Việt trong `re
 
 ## 2. Khởi động preview
 
-Terminal 1 từ gốc repo, chạy API fixture:
+Terminal 1 từ gốc repo, chạy app FastAPI chính với các nguồn demo được inject rõ ràng.
 
 ```powershell
-.venv/Scripts/python.exe -m tests.fixtures.f05.preview --scenario pass
+$env:APP_ENV = "development"
+$env:CORS_ORIGINS = "http://127.0.0.1:3017"
+.venv/Scripts/python.exe -m tests.fixtures.g1_integration_preview --scenario pass
 ```
 
-Terminal 2 từ gốc repo, build và chạy frontend:
+Terminal 2 từ gốc repo, build và chạy frontend.
 
 ```powershell
-$env:NEXT_PUBLIC_F05_PREVIEW = "1"
-$env:NEXT_PUBLIC_EVALUATION_API_BASE_URL = "http://127.0.0.1:8015"
+$env:NEXT_PUBLIC_G1_DEMO = "1"
+$env:NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8017"
 npm.cmd --prefix client run build
-npm.cmd --prefix client run start -- --hostname 127.0.0.1 --port 3015
+npm.cmd --prefix client run start -- --hostname 127.0.0.1 --port 3017
 ```
 
-Mở [Evaluation](http://127.0.0.1:3015/evaluations). Nếu cổng 8015 hoặc 3015 đang do một preview khác sử dụng, dừng preview đó trước khi chạy. Dùng cùng một API process từ lúc chạy benchmark tới khi thử chia sẻ và thu hồi.
+Mở [Dashboard](http://127.0.0.1:3017/login). API và frontend bind loopback. Dùng cửa sổ trình duyệt riêng cho mỗi phiên hoặc đăng xuất khi đổi vai trò. Tài khoản dưới đây được tạo bởi harness cục bộ và API login F02 cấp token.
+
+| Vai trò | Email | Mật khẩu demo | Phạm vi |
+| --- | --- | --- | --- |
+| Platform Admin | `admin@example.test` | `admin-pass-123` | Toàn hệ thống, gồm quản lý Evaluation và ngưỡng F04 |
+| AI Engineer A | `engineer.a@example.test` | `engineer-a-pass` | IT Helpdesk |
+| AI Engineer B | `engineer.b@example.test` | `engineer-b-pass` | HR Assistant |
+
+Để thử F04, đăng nhập Engineer A, mở **Playground** và gửi `[fallback] Synthetic request`. Chọn **View Trace** rồi đối chiếu mã request và hai attempt `model_strong` timeout, `model_balanced` thành công. Mở lại chính URL đó trong phiên B để kiểm tra thông báo **Không tìm thấy trace**. B có thể gửi prompt tổng hợp không có `[fallback]` để tạo trace thành công cho HR Assistant. Admin mở **Overview** hoặc **Request Traces** để thấy cả hai app.
 
 ## 3. Admin chạy benchmark hai chiến lược
 
-1. Tại **Evaluation**, chọn **Benchmark** và `team_synthetic/development_fixture_v1`. Chọn **Chạy đánh giá**.
+1. Đăng nhập Admin. Tại **Evaluation**, chọn **Benchmark** và `team_synthetic/development_fixture_v1`. Chọn **Chạy đánh giá**.
 2. Khi hoàn tất, đối chiếu **Fixed Model** với **Intelligent Routing** trên 4 cặp. Báo cáo có quality, cost, latency, success rate và coverage cho từng chiến lược. Router có fallback, một case provider error, một latency thiếu và một latency đo được bằng 0.
 3. Lọc kết quả theo chiến lược hoặc tác vụ. Mở case để xem lần gọi model và xuất JSON. Khi coverage chi phí chưa đủ, số tiền hiện trong report chỉ là phần đã đo.
 
@@ -74,12 +84,12 @@ foreach ($scenario in @("pass", "fail", "insufficient_data")) {
 
 ## 5. Engineer chỉ đọc báo cáo đã chia sẻ cho app mình
 
-1. Sau benchmark, giữ trang Admin mở. Trong **Chia sẻ báo cáo**, chọn `app_001` rồi chọn **Chia sẻ**. Mở link được tạo trong tab mới để dễ quay lại trang Admin.
-2. Link `/applications/app_001/evaluation-reports/{report_id}` tự dùng vai trò Engineer fixture của `app_001`. Báo cáo chỉ có `app_001` và hai case `dev_1`, `dev_2`. Kiểm tra cả chi tiết case lẫn **Xuất JSON**. Màn Engineer chỉ có thao tác đọc và export.
-3. Để thử cách ly, Admin có thể chia sẻ cùng report cho `app_002`. Mở URL thay `app_001` bằng `app_002` với cùng phiên Engineer fixture. Màn hình báo không tìm thấy.
-4. Quay lại Admin, chọn `app_001` rồi **Thu hồi**. Tải lại link của `app_001` hoặc chọn **Xuất JSON** ở tab Engineer đang mở. Quyền đọc bị thu hồi và dữ liệu không còn hiển thị.
+1. Sau benchmark, Admin chọn app ID của IT Helpdesk trong **Chia sẻ báo cáo** rồi chọn **Chia sẻ**. Có thể đối chiếu ID ở **Applications & Keys**. Sao chép URL báo cáo.
+2. Mở URL trong phiên Engineer A. Report, case và **Xuất JSON** giới hạn trong IT Helpdesk, gồm `dev_1` và `dev_2`. Nếu mở link khi chưa đăng nhập, Dashboard quay lại đúng báo cáo sau login.
+3. Chia sẻ cùng report cho HR Assistant. Engineer B xem được link B nhưng nhận 404 khi mở link dùng ID IT Helpdesk. Engineer A nhận 404 khi mở link B.
+4. Quay lại Admin, chọn ID IT Helpdesk rồi **Thu hồi**. Tải lại link A hoặc chọn **Xuất JSON** trong tab A đang mở để xác nhận dữ liệu bị gỡ. Link B vẫn đọc được.
 
-Harness dùng token riêng `Bearer f05-preview-admin` và `Bearer f05-preview-engineer` nếu cần gọi API trực tiếp. Cổng API là `http://127.0.0.1:8015/api/v1`. Admin POST `/admin/evaluations/reports/{report_id}/shares` với `{"application_id":"app_001"}`, Engineer GET `/applications/{app_id}/evaluation-reports/{report_id}`, `/cases` hoặc `/export`. Admin DELETE `/admin/evaluations/reports/{report_id}/shares/{app_id}` để thu hồi. [Hợp đồng API](contracts/evaluation-api.md)
+API tại `http://127.0.0.1:8017/api/v1` dùng token từ `POST /auth/login`. Các kiểm tra thiếu evidence, FAIL, PASS sai version và PASS đúng version nhưng thiếu confirm chạy qua API F03 bằng adapter test. Launcher demo dùng nguồn gate mặc định rỗng, nên PASS fixture trên UI giữ trạng thái không đủ điều kiện production. [Hợp đồng API](contracts/evaluation-api.md)
 
 ## 6. Chạy lại test
 
@@ -96,4 +106,4 @@ Chạy build và test typed client lần lượt vì cả hai dùng thư mục `
 
 Quality publication phía fixture dùng `quality_router_fixture_v1` hoặc `quality_fixed_fixture_v1`. Consumer test gọi `QualityService.resolve_quality` và chuyển kết quả vào `metrics_by_model`. Điểm chỉ gắn model thực sự trả kết quả, và thu hồi chia sẻ sẽ ngừng xuất điểm qua resolver. T041 phụ trách kết nối API F04. [Hợp đồng quality](contracts/integration.md#f05--f04-quality)
 
-Xem [tasks](tasks.md) cho D01–D08, eval port F01, đăng nhập F02, snapshot/giá F03, nguồn quality F04 và persistence/worker/artifact G1. Những hạng mục này giữ mở trên nhánh demo. Khi có quyền và ngân sách thực tế, kiểm lại ranh giới giá theo UTC, timeout/fallback, dữ liệu thiếu, resume worker, thu hồi quyền và bằng chứng cho F03. [Hợp đồng tích hợp](contracts/integration.md)
+Xem [tasks](tasks.md) cho D01–D08, eval port F01, snapshot/giá F03, nguồn quality F04 và persistence/worker/artifact G1. Các hạng mục production còn mở được ghi theo từng task. Khi có quyền và ngân sách thực tế, kiểm lại ranh giới giá theo UTC, timeout/fallback, dữ liệu thiếu, resume worker, thu hồi quyền và bằng chứng cho F03. [Hợp đồng tích hợp](contracts/integration.md)

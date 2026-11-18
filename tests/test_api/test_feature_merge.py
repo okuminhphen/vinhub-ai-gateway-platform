@@ -15,9 +15,9 @@ def test_merged_application_exposes_all_feature_contracts():
     assert "total_requests" in schema["components"]["schemas"][reference.rsplit("/", 1)[1]]["properties"]
 
 
-async def test_policy_headers_do_not_authenticate_monitoring_or_evaluations(client):
+async def test_forged_role_headers_do_not_authenticate_management_apis(client):
     headers = {"x-user-id": "admin_1", "x-user-role": "platform_admin"}
-    for path in ("/api/v1/metrics/summary", "/api/v1/admin/evaluations/datasets"):
+    for path in ("/api/v1/metrics/summary", "/api/v1/admin/evaluations/datasets", "/api/v1/admin/models"):
         response = await client.get(path, headers=headers)
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "UNAUTHORIZED"

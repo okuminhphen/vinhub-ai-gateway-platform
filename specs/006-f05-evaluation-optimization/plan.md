@@ -2,7 +2,7 @@
 
 **Ngày lập** 17/11/2026 · **Feature** `006-f05-evaluation-optimization` · **Checkout** `codex/005-f04-observability-monitoring` · **Spec** [F05](spec.md)
 
-**Trạng thái** — T001–T033 đã hoàn thành trên fixture, bao gồm UI Evaluation cho Admin và báo cáo chia sẻ theo app cho Engineer. T034 cần chốt D01–D07. T035 và T036 có đầu vào trên nhánh F02/F03 để review tích hợp, xem [validation](validation.md#review-phụ-thuộc-sau-t033). D08 thuộc T041.
+**Trạng thái** — T001–T033 đã hoàn thành trên fixture, bao gồm UI Evaluation cho Admin và báo cáo chia sẻ theo app cho Engineer. T034 cần chốt D01–D07. T035 dùng phiên F02 và đã được kiểm thử lại trên nền develop. T036/T040 có bằng chứng fixture và còn chờ contract production từ F03. Xem [validation](validation.md). D08 thuộc T041.
 
 ## Summary
 
@@ -97,6 +97,8 @@ Chi tiết trong [data-model](data-model.md), [HTTP](contracts/evaluation-api.md
 - Tích hợp PostgreSQL/worker, auth F02, snapshot/giá F03 và eval port F01. Cuối cùng provider thật, calibration và nghiệm thu production.
 
 ## Quyết định cần xem trước triển khai
+
+[Bản review T034](t034-review.md) liệt kê trường cần chốt, sáu ngưỡng gate và bằng chứng cần ghi trước khi bật profile production.
 
 | ID | Cần chốt | Đề xuất để review | Phần phụ thuộc |
 | --- | --- | --- | --- |

@@ -5,28 +5,11 @@ from datetime import timedelta
 
 import pytest
 
-from src.models.evaluation import GateBinding, GateEvidence, content_hash
+from src.models.evaluation import GateEvidence
 from src.services.evaluation_gate import GateRejectedError, GateResolver
 from src.services.observability_access import CallerContext, ForbiddenError, require_admin
+from tests.fixtures.f05.f03_gate import server_binding
 from tests.fixtures.f05.runtime import benchmark_request, build_runtime, regression_request
-
-
-def server_binding(runtime):
-    """Accepted references come from the F03 server catalog, independent of evidence input."""
-    candidate, baseline = runtime.runner.candidate, runtime.runner.baseline
-    dataset = runtime.repository.dataset("team_synthetic", "heldout_fixture_v1")
-    rubric = runtime.repository.config("rubric", "rubric_fixture_v1")
-    criteria = runtime.repository.config("criteria", "criteria_fixture_v1")
-    return GateBinding(
-        policy_id=candidate.policy_id, policy_version=candidate.policy_version,
-        candidate_snapshot_hash=candidate.snapshot_hash, scope=runtime.runner.scope,
-        baseline_model_id=baseline.baseline_model_id, baseline_model_revision=baseline.model_revisions[0].revision,
-        baseline_snapshot_hash=baseline.snapshot_hash, execution_settings_hash=content_hash(runtime.runner.settings),
-        dataset_id=dataset.dataset_id, dataset_version=dataset.version, dataset_content_hash=dataset.content_hash,
-        dataset_split=dataset.kind, rubric_version=rubric.version, rubric_hash=rubric.content_hash,
-        scorer_version=rubric.scorer_version, scorer_type=rubric.scorer_type, calibration_ref=rubric.calibration_ref,
-        criteria_version=criteria.version, criteria_hash=criteria.content_hash, criteria_approved_at=criteria.approved_at,
-    )
 
 
 class LiveSourceDouble:

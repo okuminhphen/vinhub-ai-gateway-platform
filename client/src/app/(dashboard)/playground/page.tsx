@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { requestTraceHref } from "@/lib/observability";
 import type { FormEvent } from "react";
 import { RoutingDecisionPanel } from "@/components/RoutingDecisionPanel";
 import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
@@ -141,14 +143,10 @@ export default function PlaygroundPage() {
 
         <div className="space-y-3">
           <RoutingDecisionPanel meta={loading ? null : meta} />
-          {meta && (
-            <button
-              className={`${btnGhost} w-full`}
-              disabled
-              title="Trang Request Traces (F04) chưa có. Mã request ở trên dùng để mở trace sau khi F04 sẵn sàng."
-            >
-              View Trace (chờ F04)
-            </button>
+          {!loading && meta && (
+            <Link className={`${btnGhost} block w-full text-center`} href={requestTraceHref(meta.request_id)}>
+              View Trace
+            </Link>
           )}
         </div>
       </div>

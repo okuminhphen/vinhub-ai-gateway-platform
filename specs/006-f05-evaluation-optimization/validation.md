@@ -21,6 +21,23 @@ Các lệnh pytest/lint/build được chạy ngoài sandbox sau khi tiến trì
 
 Ngày 17/11/2026, checkout `codex/005-f04-observability-monitoring`. Hoàn thành T001–T033 bằng fixture. Các quyết định D01–D08 vẫn cần chốt cho production.
 
+## Nghiệm thu tích hợp G1 trên develop
+
+Kiểm tra nhánh `codex/f04-f05-g1-integration` trên nền `8dd0012`. Tái sử dụng T035 từ `8b4ac6c`. F04, F05 và API quản trị F03 cùng dùng phiên F02. AppShell chỉ hiện Evaluation với Admin. Route báo cáo Engineer kiểm đồng thời quyền `read` app và grant chia sẻ đang hiệu lực.
+
+| Task | Kết quả |
+| --- | --- |
+| **T035, đã nối F02** | Test app chính dùng token do `POST /api/v1/auth/login` cấp cho Admin, Engineer A và Engineer B. Kiểm tra 401/403/404, hai app, thu hồi membership F02 và share F05, phạm vi report/cases/detail/export. Chromium chạy benchmark và regression PASS có nhãn demo. Mỗi Engineer mở đúng báo cáo đã được chia sẻ, link app khác trả 404 và export sau revoke gỡ dữ liệu đang hiển thị. |
+| **T036, fixture** | Test giá theo UTC dispatch trước và đúng mốc đổi, classifier/fallback, thiếu giá giữ coverage thiếu. Test đổi prompt, model revision hoặc safety làm evidence cũ mismatch. Candidate lookup F03 độc lập với policy active. Cổng đọc snapshot và bảng giá F03 chưa được nối vào F05 production. |
+| **T040, adapter test** | `test_evaluation_activation.py` gọi API login F02, chạy rồi đọc report F05 và gọi endpoint activate thật của F03. Thiếu run, FAIL, thiếu số đo, PASS sai version, PASS hết hạn và PASS thiếu confirm đều trả 409, giữ nguyên active và lịch sử. PASS đúng version có confirm kích hoạt trong test với nguồn gate được inject. Sau khi kích hoạt version mới, bằng chứng gốc đã thu hồi bị từ chối khi rollback. Rollback thành công với PASS mới và confirm đúng version. Nguồn mặc định của F03 trả `EVIDENCE_MISSING` kể cả khi F05 fixture có PASS. |
+
+Chạy `.venv/Scripts/python.exe -m pytest tests/ -v --tb=short` đạt **434 test**. `.venv/Scripts/python.exe -m ruff check src/ tests/ eval/run_routing_eval.py` đạt. `npm run lint`, `npm run build` với cờ demo và `npm run test:evaluations` đạt, gồm **6 test client contract**. Chromium kiểm hai vai trò, hai app và màn hẹp 390 px. **0 lượt gọi provider.** [Cách chạy](quickstart.md#2-khởi-động-preview)
+
+### Hợp đồng F03 còn thiếu cho T036/T040
+
+- **T036** — `get_candidate_snapshot(version)` và catalog `Model.prices[]` đã có. Cần nguồn snapshot Fixed Model cùng model/provider revision và app scope được resolve. Candidate fingerprint cần schema canonical gồm prompt/template, classifier/router, sampling/retry và safety/PII. Chốt khóa model/revision và version lịch sử giá đã ghim cho từng run. [Đối chiếu chi tiết](#t036--đầu-vào-f03-còn-chờ-xác-nhận)
+- **T040** — `GateEvidenceProvider.get_report(run_id)` chỉ trả bản rút gọn và chưa nhận binding kỳ vọng từ F03. Cần chốt chỗ F03 dựng `expected_binding` độc lập từ snapshot, scope, baseline, dataset held-out, execution settings, rubric và criteria. Cần nguồn bằng chứng bền vững và có thẩm quyền để gọi `GateResolver.resolve_gate(run_id, expected_binding, now_utc)` trong giao dịch activate/rollback, kiểm cả provenance, TTL và revoke trước khi đổi active. Adapter test chỉ chạy trong `tests/`. [Hợp đồng tích hợp](contracts/integration.md#f05--f03-gate-evidence)
+
 ## Nghiệm thu bản demo độc lập
 
 Ngày 18/11/2026, worktree sạch từ `6a81143` trên `codex/006-f05-evaluation-optimization`. Windows, Python 3.11.4, Node.js 24.14.1 và Next.js 16.4.6. Cài mới từ `requirements.txt` và `client/package-lock.json`. Pip mặc định trên Windows gặp lỗi mã hóa chú thích trong requirements, chạy lại với `-X utf8` đã cài thành công. [Hướng dẫn chạy](quickstart.md)
@@ -102,6 +119,29 @@ Platform Admin mở benchmark đã hoàn tất trong Evaluation, chọn app đ�
 - **T036:** F03 `bc7c462` có `get_candidate_snapshot` và lịch sử giá theo `effective_from`. Cần thống nhất fingerprint bao phủ model/provider revision, prompt và safety/PII, cùng cách ghim snapshot baseline và phiên bản giá theo UTC dispatch. Contract `GateEvidenceProvider` với F03 được review riêng ở T040.
 
 Đã kiểm tra các commit trên origin trong đợt duyệt T033. Các nhánh F02/F03 được fetch để đọc và chưa được merge. Đợt này chỉ cập nhật tài liệu, giữ kết quả kiểm thử T033 phía trên.
+
+## T035 — Tích hợp F02, đã duyệt UI
+
+Đã triển khai trên `codex/f05-f02-integration`, ghép F05 `6a81143` với F02 `0b483da`. F05 sử dụng phiên Bearer do F02 cấp. Quyền đọc app được lấy lại từ F02 cho từng request; Engineer cần thêm chia sẻ còn hiệu lực của báo cáo. Trang Evaluation dùng AppShell và menu chỉ xuất hiện cho Platform Admin. Link báo cáo mở lại đúng địa chỉ sau khi đăng nhập. Báo cáo app dùng layout chung, giữ các bảng và bộ lọc đã duyệt ở T033.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest tests/ -v` | **287 passed**. Ba test mới vào app chính, đăng nhập qua `/api/v1/auth/login` với Admin và hai Engineer ở hai app khác nhau. Bao phủ 401, 403, 404 cùng nội dung an toàn, bỏ membership F02 và thu hồi share F05. Kiểm report, danh sách case, chi tiết và export; app còn quyền vẫn đọc được. |
+| `.venv/Scripts/python.exe -m ruff check src/ tests/ eval/run_routing_eval.py` | Đạt. |
+| `npm.cmd run lint`, `npm.cmd run build`, `npm.cmd run test:evaluations` | Đạt ở worktree tích hợp. Sáu test typed client đạt. |
+| Chromium, 1440 px và 390 px | Admin đăng nhập và chia sẻ benchmark cho hai app. Mỗi Engineer đăng nhập từ link báo cáo, chỉ xem được app mình, mở link app kia nhận cùng thông báo 404. Engineer A tải JSON có đúng phạm vi, truy cập thẳng Evaluation bị chặn. Sau khi Admin thu hồi A qua API, lần export tiếp theo xóa dữ liệu đang hiển thị và báo 404. Trang Engineer không tràn ngang ở 390 px. |
+
+Luồng thử dùng tài khoản F02 và AppStore in-memory. Dataset, snapshot, execution và clock vẫn là fixture, không gọi provider. Phiên bản tích hợp dùng cùng API origin cho phiên F02 và request F05. Ngày 18/11/2026, người giao việc xác nhận tiếp tục sau khi xem preview AppShell tích hợp theo [quy trình UI](../../client/AGENTS.md). [Cách chạy lại](quickstart.md#preview-dashboard-tích-hợp-f02)
+
+## T036 — Đầu vào F03 còn chờ xác nhận
+
+Đối chiếu origin ngày 18/11/2026. F03 `bc7c462` cung cấp `get_candidate_snapshot(version)` độc lập với active policy và lịch sử giá catalog theo `effective_from`, đơn vị USD/triệu token. Snapshot hiện ghim mức giá tại lúc tạo policy. T036 cần snapshot lịch sử giá để tính theo thời điểm UTC của mỗi dispatch.
+
+- F03/F01 cần chốt nguồn và schema canonical cho model/provider revision, classifier/router, prompt/template, sampling/retry và safety/PII. `config_hash` hiện có chưa ghim đủ các trường này để từ chối evidence cũ khi chúng đổi.
+- Cần xác nhận nguồn snapshot Fixed Model và cách ánh xạ scope global của F03 vào app scope đã được resolve cho run F05.
+- Cần xác nhận cổng đọc lịch sử giá bất biến cho cả hai chiến lược và các lượt classifier/fallback, cùng khóa version để đối chiếu khi audit. Giữ thiếu giá là thiếu coverage theo hợp đồng F05.
+
+T036 còn mở. Chạy lại pytest cho test_evaluations.py, test_evaluation_consumers.py và test_evaluation_metrics.py đạt 45 test, bao gồm binding và chi phí bằng fixture. [Hợp đồng F03/F01](contracts/integration.md#f01f03--f05-execution)
 
 ## Nghiệm thu T024–T029
 

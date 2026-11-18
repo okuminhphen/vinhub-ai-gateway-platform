@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { getAlerts, type Alert, type AlertFilters } from "@/lib/observability";
 import { utcTime } from "../_observability/format";
-import type { SampleRole } from "../_observability/preview";
 import styles from "../_observability/dashboard.module.css";
 import { alertLabels, alertValue } from "./alert-labels";
 import { ThresholdPanel } from "./threshold-panel";
@@ -9,22 +8,22 @@ import alertStyles from "./alerts.module.css";
 
 type AlertResult = { key: string } & ({ items: Alert[] } | { error: true });
 
-function AlertList({ role, filters }: { role: SampleRole; filters: AlertFilters }) {
+function AlertList({ token, filters }: { token: string; filters: AlertFilters }) {
   const { application_id, from, to } = filters;
   const [result, setResult] = useState<AlertResult>();
   const [retry, setRetry] = useState(0);
-  const key = JSON.stringify([role, application_id, from, to, retry]);
+  const key = JSON.stringify([token, application_id, from, to, retry]);
 
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
-    getAlerts(role, { application_id, from, to }, signal).then((items) => {
+    getAlerts(token, { application_id, from, to }, signal).then((items) => {
       if (!controller.signal.aborted) setResult({ key, items });
     }).catch(() => {
       if (!controller.signal.aborted) setResult({ key, error: true });
     });
     return () => controller.abort();
-  }, [application_id, from, key, role, to]);
+  }, [application_id, from, key, to, token]);
 
   const current = result?.key === key ? result : undefined;
 
@@ -66,12 +65,12 @@ function AlertList({ role, filters }: { role: SampleRole; filters: AlertFilters 
   );
 }
 
-export function AlertsPanel({ role, filters, apps }: { role: SampleRole; filters: AlertFilters; apps: readonly string[] }) {
+export function AlertsPanel({ token, isAdmin, filters, apps }: { token: string; isAdmin: boolean; filters: AlertFilters; apps: readonly string[] }) {
   return (
     <section id="overview-alerts" className={styles.panel} aria-labelledby="overview-alerts-heading">
       <div className={styles.panelHeading}><h2 id="overview-alerts-heading">Cảnh báo vượt ngưỡng</h2></div>
-      <AlertList role={role} filters={filters} />
-      {role === "admin" && <ThresholdPanel token={role} apps={apps} />}
+      <AlertList token={token} filters={filters} />
+      {isAdmin && <ThresholdPanel token={token} apps={apps} />}
     </section>
   );
 }
