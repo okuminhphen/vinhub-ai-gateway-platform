@@ -38,3 +38,23 @@ Bước cài dependencies cần nguồn gói sẵn có. Các lệnh pytest chạ
 | T11, FR-001 và FR-007, SC-003 | Gửi và đọc trace bằng danh tính ngoài phạm vi. Lặp lại bằng danh tính được phép, có key và PII tổng hợp ở dữ liệu thử. Cho A2 phản hồi nhắc lại địa chỉ gốc. | Truy cập ngoài quyền có 0 lượt gọi và 0 trace bị lộ. Trace được phép đọc khớp thứ tự và trạng thái từng lượt. Kết quả, trace và log F01 không chứa key, PII gốc hoặc nội dung lỗi nhạy cảm. |
 
 Các ca biên bổ sung bằng fixture phải giữ mọi điều kiện còn lại hợp lệ để lỗi quan sát được chỉ do điều kiện đang thử. Ghi kết quả thực tế theo SC-001–SC-003 khi triển khai. Bộ thử ở đây xác minh hành vi với dữ liệu tổng hợp, còn policy production cần ngưỡng và bằng chứng hồi quy theo AIP-01.
+
+## Kết quả nghiệm thu `002` (2026-11-17)
+
+Chạy trên nhánh `feature/f01-gateway-routing`, Windows, venv Python 3.13.
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `ruff check src/ tests/` | Sạch |
+| `python -m pytest tests/ -v` | 175 passed. Baseline trước thay đổi là 58 passed. |
+| Ba file test F01 | 117 passed: `test_routing_models.py`, `test_prompt_routing.py` và `test_prompt_routing_integration.py` |
+
+| Tiêu chí | Kết quả |
+| --- | --- |
+| SC-001 | Đạt. T01–T04 và T12 trả đúng nhãn, đúng model và đúng phiên bản policy với P1/P2/P3. Bộ thử gọi A1, A2, B1 trên ba provider giả lập. |
+| SC-002 | Đạt. T05 trả kết quả B1 tại 140 ms với chi phí 60, bỏ qua phản hồi muộn của A1 ở 120 ms và 200 ms. T06 đạt ở các biến thể cấm, không an toàn, chi phí và thời gian, gồm biên 40/39 ms và 70/69 đơn vị. T07 có số lượt 0/1/3, ca cả ba timeout kết thúc ở 300 ms với chi phí 90. T08 có đúng một lượt và không lộ chuỗi lỗi. |
+| SC-003 | Đạt. A1 và B1 chỉ nhận payload đã che. Khi che không an toàn, không có lượt gọi ra ngoài. Truy cập ngoài quyền có 0 lượt gọi và 0 trace. Trace, kết quả và log không chứa key hoặc PII gốc. |
+
+T11 phát hiện bộ che mặc định chỉ che email, nên key nằm trong prompt vẫn được gửi ra ngoài. Đã sửa `redact_pii` để che cả bí mật nhận diện được.
+
+Các mục còn lại thuộc [nghiệm thu tích hợp G1](spec.md#nghiệm-thu-tích-hợp-g1) và chưa làm trong `002`: Gateway API `POST /v1/chat/completions` và `GET /v1/models`, Small LLM classifier, tích hợp LiteLLM và danh sách lỗi retry, metadata gửi Playground F02 và Trace F04. Phạm vi PII và quyền egress production vẫn chờ team chốt.
