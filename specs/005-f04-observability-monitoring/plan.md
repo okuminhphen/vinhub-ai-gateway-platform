@@ -100,12 +100,24 @@ Contract fixture dùng `metric` là `total_cost_usd` hoặc `p95_latency_ms`, `t
 
 ## Decisions to Confirm Before Production
 
-- Đề xuất retention trace và attempt là 30 ngày, cấu hình được, xóa cùng nhau và không lưu prompt hay response. Team xác nhận thời hạn trace/cảnh báo, backup và chính sách dùng dữ liệu. Chưa bật xóa tự động trên dữ liệu thật trước khi team xác nhận.
-- Review cùng F01 schema và lỗi ghi trace, cùng F02 chuẩn app scope, cùng F03 đơn vị giá và ranh giới hiệu lực, cùng F05 khóa ghép và phạm vi điểm chất lượng. Fixture cho phép nghiệm thu từng mốc trong thời gian chờ.
-- Team duyệt định nghĩa cửa sổ cảnh báo, điều kiện đủ dữ liệu, và thời gian chờ dữ liệu đến muộn trước khi chạy job production. Dùng 1 giờ/24 giờ và thời gian điều khiển được cho fixture.
+### T030 — Chính sách production đã duyệt
+
+**Xác nhận** — Người giao việc duyệt phương án T030 ngày 17/11/2026 cho lần triển khai G1 đầu tiên.
+
+| Quyết định | Giá trị đã duyệt |
+| --- | --- |
+| Retention trace và attempt | 30 ngày tính từ `created_at` UTC của request. Xóa request cùng toàn bộ attempt theo FK cascade. Trace chỉ chứa metadata đã lọc. |
+| Retention cảnh báo | 30 ngày tính từ thời điểm phát `created_at` UTC. Cảnh báo giữ giá trị đo và ngưỡng lúc phát. Giữ phiên bản ngưỡng còn được cảnh báo tham chiếu. |
+| Backup | Mỗi ngày dọn bản ghi quá hạn trước khi tạo snapshot PostgreSQL mã hóa. Giữ snapshot 7 ngày tính từ lúc tạo và chỉ cấp quyền cho đầu mối vận hành. Sau khi phục hồi, áp dụng retention trước khi mở lại API. Một bản ghi có thể còn trong backup đến tối đa 37 ngày kể từ mốc bắt đầu retention của bản ghi đó. |
+| Cửa sổ cảnh báo | 1 giờ hoặc 24 giờ, mặc định 1 giờ. Các cửa sổ nửa mở `[start, end)` theo UTC. Dùng phiên bản ngưỡng có hiệu lực lúc bắt đầu cửa sổ. |
+| Điều kiện đủ dữ liệu | Có ít nhất một request và mọi request có số đo cần thiết cho chỉ số đang xét. Phát khi giá trị đo lớn hơn ngưỡng. Dùng khóa ngưỡng, phiên bản và đầu cửa sổ để chạy lại an toàn. |
+| Dữ liệu đến muộn | Chờ 10 phút sau khi cửa sổ đóng. Job dùng trace đã ghi trước hoặc đúng hạn chờ, kể cả khi job chạy trễ hoặc chạy lại. Trace ghi muộn hơn vẫn xuất hiện trong lịch sử và metrics trong thời hạn lưu. Cửa sổ đã chốt giữ kết quả cảnh báo. |
+
+T025 và T031 cần thống nhất nơi ghi thời điểm lưu trace UTC để áp dụng hạn dữ liệu đến muộn. Mỗi lần thay đổi chính sách sau này ghi ngày duyệt và thời điểm hiệu lực trong plan. Cảnh báo đã phát giữ số đo và ngưỡng ban đầu.
 
 ## Trạng thái tích hợp
 
+- T025 cần đối chiếu hai điểm với migration nền G1. Thiết kế database hiện khai báo `latency_ms integer` ở cả `requests` và `request_attempts`, với quy ước mặc định `NOT NULL`. Hợp đồng trace F04 yêu cầu giữ `null` khi thiếu số đo và giữ `0` khi thực sự đo được. Đề nghị dùng cột nullable có ràng buộc không âm khi có giá trị, rồi xác nhận với đầu mối migration. T030 cũng cần mốc ghi trace UTC để tính hạn dữ liệu muộn. Mốc này cần được chốt riêng với `created_at`, vốn là thời điểm bắt đầu xử lý request.
 - F01 tại commit `4628c2b` có `RoutingTrace` và cổng lưu trace trong bộ nhớ cho router thử. Đầu nhận F04 cần `created_at` và `dispatched_at` UTC để truy vấn và chọn giá, còn đồng hồ của router thử dùng số mili giây đơn điệu. Chốt nguồn timestamp UTC ở biên Gateway, quy tắc ánh xạ kết quả/mã lỗi/lý do định tuyến, usage từng attempt và thứ tự lưu trace trước khi trả response. `cost_units` phục vụ ngân sách dispatch của F01. F04 tính USD từ usage và bảng giá phiên bản F03.
 - Nhánh F02 tại commit `33a88f1` mô tả auth, quyền app, shell và Playground trong plan. Nối F04 khi dependency dựng caller đã xác thực và schema dùng chung cho app, model và policy version sẵn sàng.
 - Nghiệm thu trace thật qua Playground cần cùng request ID trong trace, metadata và response header, kiểm tra success/error/fallback/cancelled và quyền hai app. [Hợp đồng F01–F05](../001-aip-01-gateway/feature-map.md) · [Hợp đồng Trace G1](../../docs/Contracts.md#34-f04--monitoring--trace)

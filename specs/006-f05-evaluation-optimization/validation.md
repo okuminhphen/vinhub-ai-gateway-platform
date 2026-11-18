@@ -1,5 +1,24 @@
 # F05 — Validation
 
+## Ghép nhánh F04/F05 ngày 18/11/2026
+
+Nhánh local `feature/f04-f05-monitoring-evaluation` ghép bản demo `c7a8d04` với `origin/feature/f04-f05-monitoring-evaluation` tại `f4748de`. Worktree nằm ở `.worktrees/f04-f05-merge` trong repo chính.
+
+- Dùng API F04 tại `src/api/observability.py`, model F05 tại `src/models/evaluation.py` và các service `evaluation_*` của bản demo làm hợp đồng cho frontend đã duyệt. Chọn các implementation này khi giải quyết phần F04/F05 trùng chức năng từ nhánh GitHub, bao gồm các test tương ứng của bản demo.
+- Giữ catalog, policy, activation và bộ test F03 từ `bc7c462`. `PolicyServices` sử dụng cổng `GateEvidenceProvider` của F03. Provider mặc định rỗng trả thiếu bằng chứng, chờ adapter F05 thuộc T040.
+- `src/main.py` đăng ký API F03 cùng API F04 và F05. Bộ hồi quy mới xác nhận OpenAPI có đủ ba nhóm, schema metrics phù hợp frontend và header scaffold F03 không cấp quyền vào F04/F05.
+- Metadata nghiệm thu và chính sách T030 của F04 được mang vào worktree ghép. Nhánh `codex/f05-f02-integration` tiếp tục chứa phần nối phiên F02 của T035. Nhánh ghép này dùng mốc demo độc lập làm nền.
+
+| Kiểm tra bản ghép | Kết quả |
+| --- | --- |
+| `python -X utf8 -m pytest tests/ -v` | 266 passed trên Python 3.12.2, Windows. |
+| `python -m ruff check src/ tests/ eval/run_routing_eval.py` | Đạt. |
+| `npm.cmd run lint` | Đạt. |
+| `npm.cmd run test:evaluations` | 6 passed, gồm đối chiếu DTO TypeScript từ API fixture. |
+| `npm.cmd run build` với preview F04/F05 | Đạt, gồm Overview, Requests, Evaluation và report cấp app. |
+
+Các lệnh pytest/lint/build được chạy ngoài sandbox sau khi tiến trình trong sandbox bị kẹt. Worktree tái sử dụng `.venv` và `client/node_modules` từ checkout chính bằng junction. Frontend giữ các màn đã duyệt. Các bước nối Gateway, dữ liệu bền vững, giá và fingerprint production tiếp tục theo task tích hợp của F04/F05.
+
 Ngày 17/11/2026, checkout `codex/005-f04-observability-monitoring`. Hoàn thành T001–T033 bằng fixture. Các quyết định D01–D08 vẫn cần chốt cho production.
 
 ## Nghiệm thu bản demo độc lập

@@ -84,7 +84,7 @@ description: "Danh sách triển khai F04 Observability & Monitoring"
 - [ ] T027 **Tích hợp.** Nối bảng giá phiên bản F03 ở `src/services/observability.py` và mở rộng test `tests/test_services/test_observability_metrics.py`. **Trước** — T008, T009, T025 và F03 chốt model ID, đơn vị, khoảng hiệu lực. **Kiểm tra** — Giá trước/tại mốc đổi khớp, giá hoặc usage thiếu giữ null, không áp giá mới cho attempt cũ.
 - [ ] T028 **Tích hợp.** Nối Gateway F01 vào đầu nhận F04 ở `src/services/observability.py` sau khi hai bên chốt schema, thứ tự ghi và lỗi ghi. Dùng test mới `tests/test_api/test_observability_gateway.py`. **Trước** — T025, T026, T027 và F01 phát trace G1 đã lọc. **Kiểm tra** — Với Gateway/Playground, cùng ID trong response/header mở đúng trace ngay sau kết quả, kiểm tra success/error/fallback/cancelled, cùng app scope và không có dữ liệu nhạy cảm.
 - [ ] T029 **Tích hợp.** Ghép nguồn quality F05 vào breakdown ở `src/services/observability.py`, kiểm tra trong `tests/test_services/test_observability_metrics.py`. **Trước** — T009, T027 và F05 cung cấp khóa ghép, nguồn và phạm vi. **Kiểm tra** — Chỉ hiện điểm có nguồn đúng model/app và quyền, còn thiếu nguồn giữ null và UI hiện N/A.
-- [ ] T030 **Production.** Chốt policy lưu trữ và chạy cảnh báo trong `specs/005-f04-observability-monitoring/plan.md` trước khi bật trên dữ liệu thật. Ghi quyết định về retention trace/cảnh báo, backup, cửa sổ, quy tắc đủ dữ liệu và thời gian chờ dữ liệu muộn. **Trước** — T022 và team xác nhận. **Kiểm tra** — Có quyết định cụ thể cho từng mục đang mở, đối chiếu đề xuất 30 ngày và 1 giờ/24 giờ với giá trị đã duyệt.
+- [X] T030 **Production.** Chốt policy lưu trữ và chạy cảnh báo trong `specs/005-f04-observability-monitoring/plan.md` trước khi bật trên dữ liệu thật. Ghi quyết định về retention trace/cảnh báo, backup, cửa sổ, quy tắc đủ dữ liệu và thời gian chờ dữ liệu muộn. **Trước** — T022 và team xác nhận. **Kiểm tra** — Có quyết định cụ thể cho từng mục đang mở, đối chiếu đề xuất 30 ngày và 1 giờ/24 giờ với giá trị đã duyệt.
 - [ ] T031 **Tích hợp.** Lưu bền vững ngưỡng/cảnh báo và nối job đánh giá cửa sổ theo quyết định đã duyệt trong `src/services/observability.py` và migration chung G1. Thêm ca job trong `tests/test_services/test_observability_alerts.py`. **Trước** — T023, T025, T030. **Kiểm tra** — Chỉ xử lý cửa sổ đủ dữ liệu, thử dữ liệu đến muộn theo quy tắc đã duyệt và chạy lại không nhân bản cảnh báo.
 - [ ] T032 **Tích hợp.** Áp dụng retention đã duyệt cho trace/attempt và cảnh báo. Thêm ca lưu trữ và dọn dữ liệu hết hạn trong `tests/test_services/test_observability_postgres.py`. **Trước** — T025, T030, T031. **Kiểm tra** — Trên database thử, xóa trace hết hạn cùng attempts, giữ trace còn hạn và kiểm tra hạn lưu cảnh báo theo cấu hình.
 - [ ] T033 **Tích hợp.** Ghi kết quả nghiệm thu vào `specs/005-f04-observability-monitoring/validation.md`. **Trước** — T024, T026, T027, T028, T029, T031, T032. **Kiểm tra** — `python -m pytest tests/ -v` đạt toàn bộ và có tối thiểu ba ca API phù hợp. Chạy `npm run lint` và `npm run build` trong `client/`, kiểm tra Gateway → Playground → Trace, Dashboard và cảnh báo trên trình duyệt bằng hai vai trò. Ghi riêng các phần chưa xác minh được.
@@ -118,17 +118,20 @@ MVP dùng trace mẫu để demo Overview theo quyền và Request Traces với 
 - **T019** — Kiểm tra Edge qua API mẫu đạt với Admin và AI Engineer, gồm mở từ Overview và Playground mẫu, phân trang, lọc, thành công, lỗi, fallback, hủy, số 0, N/A và 404 ngoài quyền. Người giao việc đã duyệt UI Request Traces.
 - **T020–T023** — 24 ca pytest đạt cho quy tắc cửa sổ UTC, ngưỡng, phiên bản, ghi một lần và quyền Admin/Engineer. Bộ đánh giá fixture nhận đồng hồ điều khiển được. Job và lưu trữ production thuộc T030–T032.
 - **T024** — Overview đã hiển thị cảnh báo và quản lý ngưỡng qua API fixture. Edge xác nhận Admin thấy 2 cảnh báo, Engineer A thấy 1 cảnh báo app, Engineer B thấy danh sách rỗng. Tạo/sửa/tắt ngưỡng, bộ lọc ngày và snapshot cảnh báo đã phát qua kiểm tra. Người giao việc đã duyệt UI cảnh báo.
+- **T030** — Người giao việc xác nhận [chính sách production](plan.md#t030--chính-sách-production-đã-duyệt) ngày 17/11/2026. Retention trace/attempt và cảnh báo 30 ngày, snapshot mã hóa 7 ngày, cửa sổ UTC 1/24 giờ, yêu cầu đủ số đo và hạn dữ liệu muộn 10 phút.
 - **Kiểm tra fixture** — `python -m pytest tests/ -v` đạt 136 ca, gồm 24 ca dịch vụ/API cảnh báo. Ruff, `npm run lint`, `npm run build` và các luồng UI fixture trên Edge đều đạt. Xem [cách chạy lại](ui-preview.md).
 
 ### Điều kiện còn thiếu để tích hợp
 
+Ngày 17/11/2026, người giao việc chọn tiếp tục tích hợp F04 khi các nhánh phụ thuộc của team sẵn sàng. Mốc tiếp theo là T025 với migration nền G1 đã chốt.
+
 | Task | Điều kiện cần có |
 | --- | --- |
-| T025 | Migration nền G1 cho app, model và policy version, cùng vị trí migration và FK được đầu mối G1 xác nhận. |
+| T025 | Nhánh hoặc commit chứa migration nền G1 cho app, model và policy version, cùng vị trí migration và FK được đầu mối G1 xác nhận. |
 | T026 | Dependency xác thực, quyền app và shell F02. Nhánh `feature/f02-app-apikey-playground` tại `33a88f1` có plan/task list cho phần này. |
 | T027 | T025 và bảng giá phiên bản F03 với model ID, đơn vị token và khoảng hiệu lực đã chốt. |
 | T028 | T025–T027 và Gateway F01 phát trace G1 đã lọc cùng ID với response/header. Nhánh `feature/f01-gateway-routing` tại `4628c2b` đã có router và trace trong bộ nhớ với provider giả lập. Các điểm cần thống nhất để nối nằm trong [plan](plan.md#trạng-thái-tích-hợp). |
 | T029 | T027 và nguồn điểm F05 có khóa ghép, nhãn nguồn và phạm vi model/app. |
-| T030 | Team xác nhận retention của trace/attempt và cảnh báo, backup, cửa sổ, điều kiện đủ dữ liệu và thời gian chờ dữ liệu muộn. |
-| T031–T032 | Schema PostgreSQL dùng chung và quyết định T030 để lưu bền vững cảnh báo, chạy job và dọn dữ liệu hết hạn. |
-| T033 | Hoàn tất các mốc tích hợp và chạy luồng Gateway → Playground → Trace thật với hai vai trò. |
+| T031 | T025 và mốc ghi trace UTC từ kho dùng chung để lưu bền vững ngưỡng/cảnh báo và đánh giá theo hạn T030. |
+| T032 | T025 và T031 để dọn dữ liệu hết hạn trên PostgreSQL thử nghiệm và kiểm tra việc giữ các bản ghi còn hạn. |
+| T033 | Đã ghi kết quả fixture và danh sách ca G1 trong [hồ sơ nghiệm thu](validation.md). Hoàn tất các mốc tích hợp và chạy luồng Gateway → Playground → Trace thật với hai vai trò. |

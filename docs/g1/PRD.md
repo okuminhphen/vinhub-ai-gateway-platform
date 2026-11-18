@@ -990,3 +990,39 @@ Các hạng mục sau không thuộc phạm vi chức năng hiện tại:
     hình domain/HTTPS.
 8.  **Retention:** Chốt thời gian lưu request metadata, trace và nội
     dung prompt/response.
+
+## 14. Phạm vi bản đầu và phân công
+
+1.  **Người dùng và vấn đề.** Kỹ sư AI tích hợp LLM cho ứng dụng nội bộ
+    và đang phải tự chọn model, xử lý lỗi và theo dõi chi phí cho từng
+    ứng dụng. Admin nền tảng cần quản lý model và chính sách định tuyến
+    tập trung, đồng thời theo dõi chi phí, độ trễ và chất lượng theo model.
+2.  **Model dự kiến.** OpenAI (`gpt-4o-mini`, `gpt-4o`) và Google
+    (`gemini-2.5-flash`). Nhóm dự kiến gọi cả ba qua LiteLLM để thử định
+    tuyến và fallback. Danh sách sẽ được chốt sau khi kiểm tra quyền truy
+    cập và ngân sách API.
+3.  **Nguồn câu hỏi đánh giá.** Nhóm dự kiến tự soạn câu hỏi từ các tình
+    huống của ứng dụng demo, kèm đáp án hoặc tiêu chí chấm. Nhóm giữ
+    riêng một tập câu hỏi để so sánh model cố định với định tuyến tự động
+    trên cùng dữ liệu. Cách đánh giá tham chiếu RouterBench.
+4.  **Phân công theo tính năng.**
+
+    - **Kiên** phụ trách F01 (định tuyến tự động).
+    - **Linh** phụ trách F02 (tích hợp ứng dụng và quản lý API key).
+    - **Hoàng** phụ trách F03 (quản lý model và chính sách định tuyến).
+    - **Phụng** phụ trách F04 (giám sát Gateway) và F05 (đánh giá và
+      tối ưu định tuyến).
+
+5.  **Nghiên cứu.**
+
+    - **Kiên và Hoàng** tìm hiểu cách dùng LiteLLM để gọi model từ nhiều
+      nhà cung cấp và thực hiện fallback, đồng thời đánh giá khi nào cần
+      LangGraph để điều phối các bước có trạng thái và rẽ nhánh. Hai
+      bạn cũng nghiên cứu cách dùng LLM nhỏ để phân loại prompt theo
+      loại tác vụ và độ khó, và thử dùng embedding để tìm ví dụ tương
+      tự đã gán nhãn nhằm hỗ trợ phân loại.
+    - **Phụng và Linh** khảo sát các bộ dữ liệu đánh giá, gồm RouterBench
+      và các câu hỏi nhóm tự soạn theo tình huống demo. Hai bạn đề xuất
+      nguồn dữ liệu phù hợp, cách gắn đáp án hoặc tiêu chí chấm, và cách
+      giữ riêng một tập câu hỏi để so sánh model cố định với định tuyến
+      tự động trên cùng dữ liệu.
