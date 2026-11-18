@@ -2,6 +2,42 @@
 
 Ngày 17/11/2026, checkout `codex/005-f04-observability-monitoring`. Hoàn thành T001–T033 bằng fixture. Các quyết định D01–D08 vẫn cần chốt cho production.
 
+## Nghiệm thu bản demo độc lập
+
+Ngày 18/11/2026, worktree sạch từ `6a81143` trên `codex/006-f05-evaluation-optimization`. Windows, Python 3.11.4, Node.js 24.14.1 và Next.js 16.4.6. Cài mới từ `requirements.txt` và `client/package-lock.json`. Pip mặc định trên Windows gặp lỗi mã hóa chú thích trong requirements, chạy lại với `-X utf8` đã cài thành công. [Hướng dẫn chạy](quickstart.md)
+
+### Admin benchmark
+
+Admin chạy từ Chromium và HTTP loopback. POST trả `202/pending`; lượt chạy hoàn tất **4/4 cặp** và có đủ hai chiến lược. CLI tạo 8 result từ cùng 4 case và ghi report/cases theo run ID `eval_5357b54fcf0c477eaab4682b22d19b37`.
+
+| Chiến lược | Quality (coverage) | Chi phí USD (coverage) | p95 ms (coverage) | Thành công |
+| --- | --- | --- | --- | --- |
+| Fixed Model | 1,00 (4/4) | 0,00540 (4/4) | 1.000 (4/4) | 4/4 |
+| Intelligent Routing | 0,667 (3/4) | 0,005495, phần đo được (3/4) | 11.620 (3/4) | 3/4 |
+
+Chromium mở được chi tiết case latency 0 ms, lọc theo chiến lược và xuất JSON đúng bộ lọc.
+
+### Regression held-out
+
+| Scenario | Gate | Exit strict | p95 coverage | Run ID |
+| --- | --- | --- | --- | --- |
+| `pass` | PASS | 0 | 4/4 | `eval_5537003277cc4c57bcd8f28687777e53` |
+| `fail` | FAIL, quality 0,75 và delta −0,25 | 1 | 4/4 | `eval_22c8f0f377924502a41206b40069cda1` |
+| `insufficient_data` | Thiếu dữ liệu | 1 | 3/4 | `eval_2f11d981769d46889b6f6d6e1d0c6f9a` |
+
+Cả ba lượt CLI hoàn tất, artifact có `eligible_for_production=false` và không ghi response held-out. Test API bao phủ cả ba kết quả. Chromium xác nhận badge **Đạt** cho scenario pass.
+
+### Quyền đọc báo cáo Engineer
+
+HTTP loopback dùng run `eval_a01b64e7d53e489ab31cdd10e63dee56`. Request thiếu auth trả 401 và Engineer chạy benchmark trả 403. Trước khi share, Engineer nhận 404 trên report, danh sách case, chi tiết case và export. Sau khi Admin chia sẻ cùng report cho cả hai app, Engineer A chỉ truy cập projection `app_001` và các case của app đó. Link `app_002`, báo cáo chưa chia sẻ và báo cáo bị thu hồi dùng cùng nội dung 404. Sau DELETE share trả 204, cả bốn đường đọc của app tiếp tục trả 404. Chromium kiểm thêm dữ liệu đang hiện bị gỡ khi export sau thu hồi, và layout 390 px không tràn ngang.
+
+### Kiểm tra trước commit
+
+- `.venv/Scripts/python.exe -m pytest tests/ -v` — **241 passed**.
+- `.venv/Scripts/python.exe -m ruff check src/ tests/ eval/run_routing_eval.py` — đạt.
+- `npm run lint`, `npm run build` với cờ fixture và `npm run test:evaluations` — lint/build đạt, **6 test contract đạt**.
+- Các số liệu là fixture, **0 lượt gọi provider**. Trạng thái T034–T044 vẫn mở trên nhánh demo.
+
 ## Nghiệm thu T030–T031
 
 T030 có ba mockup tương tác cho Admin Evaluation và báo cáo cấp app của Engineer. Đã kiểm tra bằng Chromium tại 1024, 390 và 320 px. Các phương án hiển thị đủ trạng thái, giữ N/A và số 0, mở đúng case, giới hạn báo cáo Engineer theo app và ẩn dữ liệu khi quyền bị thu hồi. Người giao việc chọn **Lịch sử** trong preview và xác nhận UI ổn. [Các phương án](ui-preview.md)
