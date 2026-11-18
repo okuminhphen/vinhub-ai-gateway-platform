@@ -1,11 +1,13 @@
-"""The merged application keeps the reviewed F03, F04 and F05 contracts."""
+"""The merged application keeps the reviewed management API contracts."""
 
 from src.main import app
 
 
-def test_merged_application_exposes_all_three_feature_contracts():
+def test_merged_application_exposes_all_feature_contracts():
     schema = app.openapi()
     paths = schema["paths"]
+    assert "post" in paths["/api/v1/auth/login"]
+    assert "post" in paths["/api/v1/applications/{app_id}/playground"]
     assert "post" in paths["/api/v1/admin/routing-policies/{policy_id}/activate"]
     assert "post" in paths["/api/v1/admin/evaluations/runs"]
     metrics = paths["/api/v1/metrics/summary"]["get"]["responses"]["200"]

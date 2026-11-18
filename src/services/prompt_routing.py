@@ -1,0 +1,489 @@
+"""Dịch vụ F01 — định tuyến prompt theo độ khó, policy và fallback khi timeout.
+
+Vì sao tồn tại: prototype chọn model theo vai trò tác vụ agent (`get_llm`),
+còn F01 chọn theo độ khó của prompt và policy của ứng dụng. Điểm gọi này
+dành cho phía server: bên gọi truyền CallerContext đã xác thực, dịch vụ tự
+kiểm tra quyền, chụp policy, phân loại và duyệt model. Mọi phụ thuộc bên
+ngoài (provider, clock, policy, trace) được inject để kiểm thử tại biên
+provider với thời gian giả lập. [Hợp đồng](specs/002-f01-prompt-routing/contracts/f01-routing.md)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import time
+import unicodedata
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from src.models.routing import (
+    PUBLIC_ERROR_MESSAGES,
+    AttemptOutcome,
+    CallerContext,
+    Difficulty,
+    FinalStatus,
+    ModelCandidate,
+    OutboundPayload,
+    PendingAttempt,
+    PolicySnapshot,
+    RequestBudget,
+    RoutingRequest,
+    RoutingResult,
+    RoutingTrace,
+    SkippedCandidate,
+    SkipReason,
+)
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Rubric phân loại cục bộ (FR-002, research R02)
+#
+# Phân loại trong dịch vụ để prompt chưa rời khỏi gateway trước bước kiểm
+# tra egress. Kết quả lặp lại được; khi không đủ căn cứ trả None để dùng
+# nhãn an toàn của policy. Small LLM classifier thuộc phần tích hợp G1.
+# ---------------------------------------------------------------------------
+
+
+def _word_pattern(words: tuple[str, ...]) -> re.Pattern[str]:
+    alternatives = "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+    return re.compile(rf"(?<!\w)(?:{alternatives})(?!\w)")
+
+
+# Suy luận tổng hợp, so sánh nhiều tiêu chí hoặc cân nhắc đánh đổi.
+_HARD_MARKERS = (
+    "so sánh", "đánh đổi", "đề xuất", "lập luận", "rủi ro", "phân tích", "đánh giá", "cân nhắc",
+    "ưu nhược", "compare", "trade-off", "tradeoff", "recommend", "justify", "evaluate", "analyze",
+    "analyse", "pros and cons",
+)  # fmt: skip
+# Thao tác trực tiếp, xác định.
+_OPERATIONS = (
+    "chuyển", "đổi", "tính", "dịch", "trích", "sắp xếp", "lọc", "đếm", "liệt kê", "tóm tắt",
+    "viết lại", "định dạng", "convert", "calculate", "compute", "translate", "extract", "sort",
+    "filter", "count", "list", "summarize", "format",
+)  # fmt: skip
+# Nối các bước tuần tự.
+_SEQUENCE_MARKERS = ("rồi", "sau đó", "tiếp theo", "sau khi", "then", "after that")
+# Tham chiếu tới thứ chưa có trong prompt.
+_DEICTIC = ("này", "đó", "ấy", "kia", "trên", "this", "that", "it", "above")
+
+_HARD_RE = _word_pattern(_HARD_MARKERS)
+_OPERATION_RE = _word_pattern(_OPERATIONS)
+_SEQUENCE_RE = _word_pattern(_SEQUENCE_MARKERS)
+_DEICTIC_RE = _word_pattern(_DEICTIC)
+_EXPLICIT_INPUT_RE = re.compile(r"\d|[\"“”'‘’:]")
+_SHORT_PROMPT_WORDS = 10
+
+
+@dataclass(frozen=True)
+class Classification:
+    """Nhãn theo rubric; difficulty=None nghĩa là không chắc chắn."""
+
+    difficulty: Difficulty | None
+    reason: Literal["missing_context", "multi_criteria", "multi_step", "direct", "insufficient_signal"]
+
+
+def classify_prompt(prompt: str) -> Classification:
+    """Gắn nhãn `easy` / `medium` / `hard` theo rubric của spec F01.
+
+    - hard: từ hai dấu hiệu suy luận tổng hợp, so sánh hoặc đánh đổi trở lên.
+    - medium: nhiều thao tác xác định hoặc có từ nối các bước.
+    - easy: một thao tác trực tiếp với đầu vào rõ (số, trích dẫn, dấu hai chấm).
+    - None: prompt ngắn tham chiếu thứ chưa cung cấp, hoặc không đủ căn cứ.
+    """
+    text = unicodedata.normalize("NFC", prompt).casefold().strip()
+    has_explicit_input = bool(_EXPLICIT_INPUT_RE.search(text))
+
+    if _DEICTIC_RE.search(text) and not has_explicit_input and len(text.split()) <= _SHORT_PROMPT_WORDS:
+        return Classification(None, "missing_context")
+
+    hard_markers = set(_HARD_RE.findall(text))
+    if len(hard_markers) >= 2:
+        return Classification("hard", "multi_criteria")
+
+    operations = set(_OPERATION_RE.findall(text))
+    if hard_markers:
+        return Classification(None, "insufficient_signal")
+    if len(operations) >= 2 or (operations and _SEQUENCE_RE.search(text)):
+        return Classification("medium", "multi_step")
+    if len(operations) == 1 and has_explicit_input:
+        return Classification("easy", "direct")
+    return Classification(None, "insufficient_signal")
+
+
+def resolve_difficulty(classification: Classification, policy: PolicySnapshot) -> Difficulty:
+    """Nhãn dùng cho cả request: nhãn rubric, hoặc nhãn an toàn của policy."""
+    return classification.difficulty or policy.uncertain_difficulty
+
+
+class RoutingConfigError(ValueError):
+    """Cấu hình policy tham chiếu model không gọi được (thiếu adapter)."""
+
+
+class ProviderTimeoutError(Exception):
+    """Adapter tự phân loại lỗi là timeout — được phép kích hoạt fallback."""
+
+
+class ModelProvider(Protocol):
+    """Adapter của một nhà cung cấp. Lỗi khác ProviderTimeoutError là lỗi cuối."""
+
+    async def invoke(self, model_id: str, payload: str) -> str: ...
+
+
+class Clock(Protocol):
+    """Đồng hồ đơn điệu (ms) và cơ chế chờ có hạn trên cùng trục thời gian."""
+
+    def now_ms(self) -> float: ...
+
+    async def wait_ms(self, task: asyncio.Task, timeout_ms: float) -> bool:
+        """Chờ task tối đa timeout_ms. True nếu task xong trước hạn."""
+        ...
+
+
+class PolicySource(Protocol):
+    """Nguồn policy đang áp dụng theo ứng dụng. dict cũng thoả giao diện này."""
+
+    def get(self, app_id: str) -> PolicySnapshot | None: ...
+
+
+class MonotonicClock:
+    """Clock thật cho runtime — dùng time.monotonic và asyncio.wait."""
+
+    def now_ms(self) -> float:
+        return time.monotonic() * 1000
+
+    async def wait_ms(self, task: asyncio.Task, timeout_ms: float) -> bool:
+        if timeout_ms <= 0:
+            return task.done()
+        done, _ = await asyncio.wait({task}, timeout=timeout_ms / 1000)
+        return task in done
+
+
+# ---------------------------------------------------------------------------
+# Egress và che PII (FR-006, research R04)
+#
+# Bộ thử nhận diện email tổng hợp và che bằng [EMAIL]. Phạm vi PII và quyền
+# egress production do team chốt theo AIP-01; thay bằng payload_guard khác.
+# ---------------------------------------------------------------------------
+
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# Bí mật nhận diện được (payload và phản hồi): key dạng sk-/pk-/rk- và cặp khóa=giá trị.
+_SECRET_RE = re.compile(
+    r"(?i)(?<![\w-])(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
+)
+
+PayloadGuard = Callable[[str, ModelCandidate, PolicySnapshot, int], OutboundPayload]
+
+
+def redact_pii(text: str) -> str:
+    """Che PII tổng hợp và bí mật nhận diện được trước khi gửi ra ngoài."""
+    return _EMAIL_RE.sub("[EMAIL]", _SECRET_RE.sub("[SECRET]", text))
+
+
+def default_payload_guard(
+    prompt: str, candidate: ModelCandidate, policy: PolicySnapshot, attempt_seq: int
+) -> OutboundPayload:
+    """Quyết định gửi cho một lượt ra provider ngoài: chỉ cho phép bản đã che."""
+    if not policy.allow_external_egress:
+        return OutboundPayload.deny(attempt_seq, candidate.model_id)
+    redacted = redact_pii(prompt)
+    if _EMAIL_RE.search(redacted) or _SECRET_RE.search(redacted):  # không xác minh được bản che: không gửi
+        return OutboundPayload.deny(attempt_seq, candidate.model_id)
+    return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=redacted)
+
+
+ResponseFilter = Callable[[str], str]
+
+
+class UnsafeContentError(Exception):
+    """Phản hồi không thể làm sạch an toàn — trả provider_error thay vì công bố."""
+
+
+class TraceAccessDeniedError(Exception):
+    """Từ chối đọc trace. Dùng chung cho thiếu quyền và trace không tồn tại."""
+
+    code = "access_denied"
+
+    def __init__(self) -> None:
+        super().__init__(PUBLIC_ERROR_MESSAGES["access_denied"])
+
+
+def sanitize_response(text: str) -> str:
+    """Che PII và bí mật trước khi công bố, kể cả phản hồi từ model nội bộ."""
+    cleaned = redact_pii(text)
+    if _EMAIL_RE.search(cleaned) or _SECRET_RE.search(cleaned):
+        raise UnsafeContentError("phản hồi còn dữ liệu nhạy cảm sau khi lọc")
+    return cleaned
+
+
+def validate_policy_adapters(policy: PolicySnapshot, providers: Mapping[str, ModelProvider]) -> None:
+    """Từ chối policy tham chiếu model mà provider chưa có adapter."""
+    missing = sorted({m.model_id for m in policy.models if m.provider_id not in providers})
+    if missing:
+        raise RoutingConfigError(f"policy {policy.version} tham chiếu model chưa có adapter: {missing}")
+
+
+class TraceStore(Protocol):
+    def save(self, trace: RoutingTrace) -> None: ...
+
+    def get(self, request_id: str) -> RoutingTrace | None: ...
+
+
+class InMemoryTraceStore:
+    """Kho trace trong bộ nhớ cho lát cắt nghiệm thu `002`."""
+
+    def __init__(self) -> None:
+        self._traces: dict[str, RoutingTrace] = {}
+
+    def save(self, trace: RoutingTrace) -> None:
+        self._traces[trace.request_id] = trace
+
+    def get(self, request_id: str) -> RoutingTrace | None:
+        return self._traces.get(request_id)
+
+
+class _TraceBuilder:
+    """Gom metadata trong lúc định tuyến; chốt thành RoutingTrace một lần."""
+
+    def __init__(self, request: RoutingRequest, policy: PolicySnapshot, difficulty: Difficulty, source) -> None:
+        self.request = request
+        self.policy = policy
+        self.difficulty = difficulty
+        self.source = source
+        self.attempts: list[PendingAttempt] = []
+        self.skipped: list[SkippedCandidate] = []
+
+    def skip(self, model_id: str, reason: SkipReason, now_ms: float) -> None:
+        self.skipped.append(SkippedCandidate(model_id, reason, now_ms))
+
+    def open_attempt(self, candidate: ModelCandidate, now_ms: float) -> PendingAttempt:
+        attempt = PendingAttempt(
+            len(self.attempts) + 1, candidate.model_id, candidate.provider_id, now_ms, candidate.cost_units
+        )
+        self.attempts.append(attempt)
+        return attempt
+
+    def build(self, final_status: FinalStatus, budget: RequestBudget) -> RoutingTrace:
+        closed = tuple(a.closed for a in self.attempts if a.closed is not None)
+        if len(closed) != len(self.attempts):
+            raise RuntimeError("còn lượt chưa đóng khi chốt trace")
+        return RoutingTrace(
+            request_id=self.request.request_id,
+            app_id=self.request.app_id,
+            policy_version=self.policy.version,
+            difficulty=self.difficulty,
+            difficulty_source=self.source,
+            attempts=closed,
+            skipped=tuple(self.skipped),
+            cost_units_spent=budget.cost_spent,
+            final_status=final_status,
+        )
+
+
+class PromptRouter:
+    """Điểm gọi F01 phía server: route_prompt và read_trace."""
+
+    def __init__(
+        self,
+        *,
+        providers: Mapping[str, ModelProvider],
+        policies: PolicySource,
+        clock: Clock | None = None,
+        traces: TraceStore | None = None,
+        payload_guard: PayloadGuard | None = None,
+        response_filter: ResponseFilter | None = None,
+        id_factory: Callable[[], str] | None = None,
+    ) -> None:
+        self._providers = dict(providers)
+        self._policies = policies
+        self._clock = clock or MonotonicClock()
+        self.traces = traces if traces is not None else InMemoryTraceStore()
+        self._payload_guard = payload_guard or default_payload_guard
+        self._response_filter = response_filter or sanitize_response
+        self._new_id = id_factory or (lambda: uuid.uuid4().hex)
+
+    async def route_prompt(self, caller: CallerContext, app_id: str, prompt: str) -> RoutingResult:
+        """Định tuyến một prompt cho ứng dụng và trả đúng một kết quả cuối."""
+        request_id = self._new_id()
+        # FR-001: quyền xác nhận trước mọi bước khác — 0 lượt gọi khi bị từ chối.
+        if not caller.can_access_app(app_id):
+            logger.info("f01 request=%s app=%s access_denied", request_id, app_id)
+            return RoutingResult.fail(request_id, "access_denied")
+        if not prompt or not prompt.strip():
+            return RoutingResult.fail(request_id, "invalid_prompt")
+
+        # Chụp policy một lần sau khi xác thực; request giữ snapshot tới khi kết thúc.
+        policy = self._policies.get(app_id)
+        if policy is None or policy.app_id != app_id:
+            return RoutingResult.fail(request_id, "no_route")
+        try:
+            validate_policy_adapters(policy, self._providers)
+        except RoutingConfigError:
+            logger.error("f01 request=%s app=%s policy=%s config_error", request_id, app_id, policy.version)
+            return RoutingResult.fail(request_id, "no_route")
+
+        request = RoutingRequest(request_id, app_id, prompt)
+        classification = classify_prompt(prompt)
+        difficulty = resolve_difficulty(classification, policy)
+        source = "rubric" if classification.difficulty else "policy_uncertain"
+        trace = _TraceBuilder(request, policy, difficulty, source)
+        budget = RequestBudget.start(self._clock.now_ms(), policy)
+
+        try:
+            result = await self._run(request, policy, difficulty, trace, budget)
+        except asyncio.CancelledError:
+            self.traces.save(trace.build("cancelled", budget))
+            logger.info("f01 request=%s app=%s cancelled_by_caller", request_id, app_id)
+            raise
+        final_status = "success" if result.status == "success" else result.error_code
+        self.traces.save(trace.build(final_status, budget))
+        logger.info(
+            "f01 request=%s app=%s policy=%s difficulty=%s attempts=%d final=%s",
+            request_id, app_id, policy.version, difficulty, len(trace.attempts), final_status,
+        )  # fmt: skip
+        return result
+
+    def read_trace(self, caller: CallerContext, app_id: str, request_id: str) -> RoutingTrace:
+        """Đọc trace metadata theo quyền của ứng dụng (FR-001, FR-007).
+
+        Thiếu quyền, sai ứng dụng hoặc không có trace đều trả cùng một lỗi
+        công khai để không xác nhận trace có tồn tại.
+        """
+        trace = self.traces.get(request_id) if caller.can_access_app(app_id) else None
+        if trace is None or trace.app_id != app_id:
+            raise TraceAccessDeniedError()
+        return trace
+
+    @staticmethod
+    def _policy_skip(candidate: ModelCandidate, policy: PolicySnapshot) -> SkipReason | None:
+        if candidate.model_id in policy.blocked_models:
+            return "blocked"
+        if candidate.model_id in policy.unsafe_models:
+            return "unsafe"
+        return None
+
+    def _prepare_payload(
+        self, request: RoutingRequest, candidate: ModelCandidate, policy: PolicySnapshot, attempt_seq: int
+    ) -> OutboundPayload:
+        """Chuẩn bị payload riêng cho lượt sắp gửi.
+
+        Model nội bộ nhận prompt trong phạm vi gateway. Model ngoài chỉ nhận
+        payload mà payload_guard cho phép sau khi che PII; lỗi của bộ che
+        được coi là không thể che an toàn.
+        """
+        if not candidate.external:
+            return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=request.prompt)
+        try:
+            outbound = self._payload_guard(request.prompt, candidate, policy, attempt_seq)
+        except Exception as exc:  # noqa: BLE001 — bất kỳ lỗi nào của bộ che đều chặn gửi ra ngoài
+            logger.warning("f01 model=%s payload_guard_failed type=%s", candidate.model_id, type(exc).__name__)
+            return OutboundPayload.deny(attempt_seq, candidate.model_id)
+        if outbound.model_id != candidate.model_id or outbound.attempt_seq != attempt_seq:
+            return OutboundPayload.deny(attempt_seq, candidate.model_id)
+        return outbound
+
+    async def _run(
+        self,
+        request: RoutingRequest,
+        policy: PolicySnapshot,
+        difficulty: Difficulty,
+        trace: _TraceBuilder,
+        budget: RequestBudget,
+    ) -> RoutingResult:
+        tried: set[str] = set()
+        internal_only = False
+        for model_id in policy.route_for(difficulty):
+            # FR-004: bỏ mục trùng, model không hợp lệ hoặc vượt ngân sách trước khi gửi.
+            if model_id in tried:
+                trace.skip(model_id, "duplicate", self._clock.now_ms())
+                continue
+            candidate = policy.model(model_id)
+            reason = self._policy_skip(candidate, policy)
+            if reason is None and internal_only and candidate.external:
+                reason = "egress_denied"
+            reason = reason or budget.check(candidate, self._clock.now_ms())
+            if reason is not None:
+                trace.skip(model_id, reason, self._clock.now_ms())
+                continue
+            # FR-006: quyết định egress và che PII trên payload riêng của lượt này.
+            outbound = self._prepare_payload(request, candidate, policy, len(trace.attempts) + 1)
+            if not outbound.allowed:
+                internal_only = True  # chỉ còn xét model nội bộ được policy cho phép
+                trace.skip(model_id, "egress_denied", self._clock.now_ms())
+                continue
+            payload = outbound.content
+            # Chuẩn bị payload có thể tiêu thời gian: kiểm tra lại ngay trước dispatch.
+            reason = budget.check(candidate, self._clock.now_ms())
+            if reason is not None:
+                trace.skip(model_id, reason, self._clock.now_ms())
+                continue
+
+            tried.add(model_id)
+            outcome, answer = await self._dispatch(candidate, payload, trace, budget)
+            if outcome == "success":
+                return self._publish(request, answer, budget)
+            if outcome == "error":
+                return RoutingResult.fail(request.request_id, "provider_error")
+            # Timeout của lượt: chỉ fallback khi request còn hạn (deadline thắng khi trùng mốc).
+            if budget.expired(self._clock.now_ms()):
+                return RoutingResult.fail(request.request_id, "request_deadline")
+
+        if budget.expired(self._clock.now_ms()):
+            return RoutingResult.fail(request.request_id, "request_deadline")
+        return RoutingResult.fail(request.request_id, "no_route")
+
+    def _publish(self, request: RoutingRequest, answer: str, budget: RequestBudget) -> RoutingResult:
+        """Lọc phản hồi rồi kiểm tra deadline lần cuối trước khi công bố."""
+        try:
+            cleaned = self._response_filter(answer)
+        except Exception as exc:  # noqa: BLE001 — không công bố nội dung chưa lọc được
+            logger.warning("f01 request=%s response_filter_failed type=%s", request.request_id, type(exc).__name__)
+            cleaned = None
+        if budget.expired(self._clock.now_ms()):
+            return RoutingResult.fail(request.request_id, "request_deadline")
+        if cleaned is None:
+            return RoutingResult.fail(request.request_id, "provider_error")
+        return RoutingResult.ok(request.request_id, cleaned)
+
+    async def _dispatch(
+        self, candidate: ModelCandidate, payload: str, trace: _TraceBuilder, budget: RequestBudget
+    ) -> tuple[AttemptOutcome, str | None]:
+        """Gửi một lượt và chờ tối đa min(hạn lượt, thời gian còn lại của request).
+
+        Kết quả đến đúng hoặc sau hạn bị bỏ qua: task bị hủy và giá trị của
+        nó không bao giờ được đọc, nên phản hồi muộn không tạo kết quả thứ hai.
+        """
+        now = self._clock.now_ms()
+        budget.charge(candidate)  # hạch toán đúng một lần tại dispatch, kể cả khi timeout
+        attempt = trace.open_attempt(candidate, now)
+        provider = self._providers[candidate.provider_id]
+        task = asyncio.ensure_future(provider.invoke(candidate.model_id, payload))
+        wait_ms = min(candidate.max_latency_ms, budget.remaining_ms(now))
+        try:
+            done = await self._clock.wait_ms(task, wait_ms)
+        except asyncio.CancelledError:
+            # Hủy từ caller không phải timeout: dừng chờ, không kích hoạt fallback.
+            task.cancel()
+            attempt.close("cancelled", self._clock.now_ms())
+            raise
+
+        if not done:
+            task.cancel()
+            attempt.close("timeout", self._clock.now_ms())
+            return "timeout", None
+        error = task.exception()
+        if isinstance(error, ProviderTimeoutError):
+            attempt.close("timeout", self._clock.now_ms())
+            return "timeout", None
+        if error is not None:
+            # Không ghi nội dung lỗi thô: có thể chứa key hoặc dữ liệu của provider.
+            logger.warning("f01 model=%s provider_error type=%s", candidate.model_id, type(error).__name__)
+            attempt.close("error", self._clock.now_ms())
+            return "error", None
+        attempt.close("success", self._clock.now_ms())
+        return "success", task.result()

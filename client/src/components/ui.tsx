@@ -1,0 +1,129 @@
+"use client";
+
+import type { ReactNode } from "react";
+
+export const btn =
+  "inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
+export const btnPrimary = `${btn} bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]`;
+export const btnGhost = `${btn} border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--soft)]`;
+export const btnDanger = `${btn} border border-[var(--error)] text-[var(--error)] hover:bg-red-50`;
+export const input =
+  "w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]";
+
+const tones = {
+  green: "bg-emerald-100 text-emerald-800",
+  gray: "bg-gray-200 text-gray-700",
+  red: "bg-red-100 text-red-800",
+  amber: "bg-amber-100 text-amber-800",
+} as const;
+
+export function StatusBadge({ tone, children }: { tone: keyof typeof tones; children: ReactNode }) {
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>{children}</span>;
+}
+
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <section className={`rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 ${className}`}>{children}</section>;
+}
+
+export function ErrorNote({ message }: { message: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="rounded-md border border-[var(--error)] bg-red-50 px-3 py-2 text-sm text-[var(--error)]">
+      {message}
+    </p>
+  );
+}
+
+export type Column<T> = { header: string; cell: (row: T) => ReactNode; className?: string };
+
+export function DataTable<T>({
+  columns,
+  rows,
+  rowKey,
+  empty,
+  onRowClick,
+  selectedKey,
+}: {
+  columns: Column<T>[];
+  rows: T[];
+  rowKey: (row: T) => string;
+  empty: ReactNode;
+  onRowClick?: (row: T) => void;
+  selectedKey?: string;
+}) {
+  if (!rows.length) return <div className="py-8 text-center text-sm text-[var(--muted)]">{empty}</div>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-[var(--line)] text-xs uppercase text-[var(--muted)]">
+            {columns.map((c) => (
+              <th key={c.header} className={`px-3 py-2 font-medium ${c.className ?? ""}`}>
+                {c.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const key = rowKey(row);
+            return (
+              <tr
+                key={key}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                className={`border-b border-[var(--line)] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-[var(--soft)]" : ""} ${selectedKey === key ? "bg-[var(--soft)]" : ""}`}
+              >
+                {columns.map((c) => (
+                  <td key={c.header} className={`px-3 py-2 ${c.className ?? ""}`}>
+                    {c.cell(row)}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose?: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onKeyDown={(e) => e.key === "Escape" && onClose?.()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-lg rounded-lg bg-[var(--surface)] p-5 shadow-xl">
+        <h2 className="mb-3 text-lg font-semibold">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmDialog({
+  title,
+  message,
+  confirmLabel,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Modal title={title} onClose={onCancel}>
+      <p className="mb-4 text-sm text-[var(--muted)]">{message}</p>
+      <div className="flex justify-end gap-2">
+        <button className={btnGhost} onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+        <button className={btnDanger} onClick={onConfirm} disabled={busy}>
+          {busy ? "..." : confirmLabel}
+        </button>
+      </div>
+    </Modal>
+  );
+}
