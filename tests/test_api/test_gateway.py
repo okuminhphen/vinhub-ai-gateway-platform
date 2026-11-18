@@ -1,10 +1,13 @@
 """App credentials, routing and request trace through the public HTTP APIs."""
 
+import asyncio
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.main import app
+from src.models.routing import ProviderCompletion
 from tests.fixtures.f05.runtime import regression_request
 from tests.fixtures.g1_integration_preview import configure_demo
 
@@ -62,6 +65,59 @@ def test_gateway_and_playground_share_router_and_trace(pilot):
         assert temperature == 0.2
     summary = client.get("/api/v1/metrics/summary", params={"application_id": app_id}, headers=dashboard)
     assert summary.json()["total_requests"] == 2
+
+
+def test_gateway_masks_app_keys_in_provider_input_and_output(pilot, monkeypatch):
+    client, provider, dashboard, _, key, gateway = pilot
+    raw_key = key["key"]
+    original_invoke = provider.invoke
+
+    async def reply_with_key(model_id, payload):
+        await original_invoke(model_id, payload)
+        return ProviderCompletion(f"Example credential: {raw_key}")
+
+    monkeypatch.setattr(provider, "invoke", reply_with_key)
+    messages = [
+        {"role": "system", "content": f"Example credential: {raw_key}"},
+        {"role": "user", "content": "[fallback] Compare and analyze the options."},
+    ]
+    response = client.post("/v1/chat/completions", headers=gateway, json={"model": "auto", "messages": messages})
+
+    assert response.status_code == 200
+    response_masked = response.json()["choices"][0]["message"]["content"] == "Example credential: [SECRET]"
+    assert response_masked, "Expected the completion's credential to be masked"
+    assert len(provider.calls) == 2
+    outbound_masked = all(sent[0]["content"] == "Example credential: [SECRET]" for _, sent, _ in provider.calls)
+    assert outbound_masked, "Expected the credential to be masked before each dispatch"
+    trace = client.get(f"/api/v1/requests/{response.headers['x-request-id']}", headers=dashboard)
+    assert trace.status_code == 200
+    trace_contains_key = raw_key in trace.text
+    assert not trace_contains_key, "Expected trace metadata to exclude the credential"
+
+
+@pytest.mark.parametrize("provider_outcome", ["unexpected_value", "cancelled"])
+def test_gateway_records_provider_failure_for_unusable_completion(pilot, monkeypatch, provider_outcome):
+    client, provider, dashboard, _, _, gateway = pilot
+    calls = []
+
+    async def unusable_completion(model_id, _payload):
+        calls.append(model_id)
+        if provider_outcome == "cancelled":
+            raise asyncio.CancelledError
+        return None
+
+    monkeypatch.setattr(provider, "invoke", unusable_completion)
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Compare and analyze the options."}]}
+    response = client.post("/v1/chat/completions", headers=gateway, json=body)
+
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "PROVIDER_ERROR"
+    trace_response = client.get(f"/api/v1/requests/{response.headers['x-request-id']}", headers=dashboard)
+    assert trace_response.status_code == 200
+    trace = trace_response.json()
+    assert trace["error_code"] == "PROVIDER_ERROR"
+    assert [attempt["status"] for attempt in trace["attempts"]] == ["error"]
+    assert calls == ["model_strong"]
 
 
 def test_gateway_requires_its_own_active_app_key_and_refuses_unknown_models(pilot):

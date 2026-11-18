@@ -175,9 +175,10 @@ class MonotonicClock:
 # ---------------------------------------------------------------------------
 
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# Bí mật nhận diện được (payload và phản hồi): key dạng sk-/pk-/rk- và cặp khóa=giá trị.
+# Bí mật nhận diện được trong payload và phản hồi, gồm key Gateway do F02 cấp.
 _SECRET_RE = re.compile(
-    r"(?i)(?<![\w-])(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
+    r"(?i)(?<![\w-])(?:(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|gw_[A-Za-z0-9_-]{43,})"
+    r"|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
 )
 
 PayloadGuard = Callable[[str, ModelCandidate, PolicySnapshot, int], OutboundPayload]
@@ -512,6 +513,10 @@ class PromptRouter:
             task.cancel()
             attempt.close("timeout", self._clock.now_ms())
             return "timeout", None
+        if task.cancelled():
+            # Adapter cancellation is a provider failure. Caller cancellation is handled above.
+            attempt.close("error", self._clock.now_ms())
+            return "error", None
         error = task.exception()
         if isinstance(error, ProviderTimeoutError):
             attempt.close("timeout", self._clock.now_ms())
@@ -523,5 +528,9 @@ class PromptRouter:
             return "error", None
         value = task.result()
         completion = ProviderCompletion(value) if isinstance(value, str) else value
+        if not isinstance(completion, ProviderCompletion):
+            logger.warning("f01 model=%s invalid_provider_response", candidate.model_id)
+            attempt.close("error", self._clock.now_ms())
+            return "error", None
         attempt.close("success", self._clock.now_ms(), completion.usage)
         return "success", completion

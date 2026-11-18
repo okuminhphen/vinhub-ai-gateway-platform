@@ -5,6 +5,7 @@
 - Test gọi `POST /v1/chat/completions` bằng Gateway key của app mới tạo và gọi Playground bằng token F02. Cả hai đi qua router F01. Khi provider tổng hợp báo timeout, F04 ghi hai attempt theo thứ tự timeout → success, có thời điểm dispatch UTC và token usage khi provider trả.
 - `x-request-id`, metadata completion và trace F04 khớp. Dashboard token đọc trace theo quyền app. Gateway key không đọc được API quản trị và key thu hồi không dispatch.
 - Payload provider tổng hợp xác nhận mọi message được kiểm tra egress và email tổng hợp được che cả ở lượt chính lẫn fallback. Kho trace chỉ lưu metadata.
+- Test review PR #8 xác nhận key Gateway do F02 cấp được che trước cả lượt chính và fallback, đồng thời được che khi model trả về. Adapter trả kết quả sai kiểu hoặc tự hủy trả `502 PROVIDER_ERROR` với request ID đọc được trong F04; trace ghi một attempt lỗi.
 - HTTP loopback và Chromium xác nhận Engineer A tìm đúng trace fallback theo request ID, Engineer B nhận 404 và Admin xem được trace của hai app. Ca success của B và ca timeout/fallback của A dùng cùng router F01 với Gateway.
 - T028 vẫn chờ lưu bền vững, bảng giá versioned từ catalog F03 và kiểm định egress với provider live. [Ca kiểm thử](../../tests/test_api/test_gateway.py) · [Cách chạy demo](../006-f05-evaluation-optimization/quickstart.md#2-khởi-động-preview)
 
