@@ -1,0 +1,108 @@
+{
+  "baseline": {
+    "baseline_model_id": "model_strong",
+    "scope": [
+      "app_001",
+      "app_002"
+    ],
+    "model_revisions": [
+      {
+        "model_id": "model_strong",
+        "revision": "fixture_v1"
+      }
+    ],
+    "effective_config": {
+      "prompt_version": "fixture_v1",
+      "safety_version": "fixture_v1",
+      "route": [
+        "model_strong"
+      ]
+    }
+  },
+  "candidate": {
+    "policy_id": "policy_001",
+    "policy_version": "policy_fixture_v1",
+    "scope": [
+      "app_001",
+      "app_002"
+    ],
+    "model_revisions": [
+      {
+        "model_id": "model_strong",
+        "revision": "fixture_v1"
+      },
+      {
+        "model_id": "model_balanced",
+        "revision": "fixture_v1"
+      }
+    ],
+    "effective_config": {
+      "prompt_version": "fixture_v1",
+      "safety_version": "fixture_v1",
+      "classifier_version": "fixture_v1",
+      "routes": {
+        "hard": [
+          "model_strong",
+          "model_balanced"
+        ],
+        "easy": [
+          "model_balanced"
+        ]
+      }
+    }
+  },
+  "rubric": {
+    "version": "rubric_fixture_v1",
+    "status": "approved",
+    "scorer_version": "rule_fixture_v1",
+    "scorer_type": "rule",
+    "dimensions": [
+      {
+        "name": "correctness",
+        "minimum": 0,
+        "maximum": 1,
+        "weight": "1",
+        "normalization": "linear"
+      }
+    ]
+  },
+  "criteria": {
+    "version": "criteria_fixture_v1",
+    "status": "approved",
+    "approved_at": "2026-11-15T00:00:00Z",
+    "min_samples": 4,
+    "ttl_seconds": 3600,
+    "required_checks": [
+      {
+        "metric": "quality_score",
+        "comparator": "ge",
+        "threshold": "0.8"
+      },
+      {
+        "metric": "quality_delta",
+        "comparator": "ge",
+        "threshold": "-0.05"
+      },
+      {
+        "metric": "total_cost_usd",
+        "comparator": "le",
+        "threshold": "0.01"
+      },
+      {
+        "metric": "p95_latency_ms",
+        "comparator": "le",
+        "threshold": "2000"
+      },
+      {
+        "metric": "success_rate",
+        "comparator": "ge",
+        "threshold": "1"
+      },
+      {
+        "metric": "safety_violations",
+        "comparator": "eq",
+        "threshold": "0"
+      }
+    ]
+  }
+}

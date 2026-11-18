@@ -1,0 +1,368 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Card, ConfirmDialog, DataTable, ErrorNote, Modal, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { f02Api } from "@/lib/f02Api";
+import type { Application, Integration, KeyCreated, KeyMeta } from "@/lib/f02Api";
+
+const msg = (e: unknown) => (e instanceof Error ? e.message : "Có lỗi xảy ra.");
+const fmt = (iso: string) => new Date(iso).toLocaleString("vi-VN");
+
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      className={btnGhost}
+      type="button"
+      onClick={async () => {
+        setDone(await copy(text));
+        setTimeout(() => setDone(false), 1500);
+      }}
+    >
+      {done ? "Copied" : label}
+    </button>
+  );
+}
+
+function CreateAppModal({ onClose, onCreated }: { onClose: () => void; onCreated: (a: Application) => void }) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      onCreated(await f02Api.createApp(name.trim(), description.trim() || null));
+    } catch (err) {
+      setError(msg(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Create application" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <label className="block text-sm">
+          Name
+          <input className={`${input} mt-1`} required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="block text-sm">
+          Description
+          <input className={`${input} mt-1`} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </label>
+        <ErrorNote message={error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className={btnGhost} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className={btnPrimary} disabled={busy || !name.trim()}>
+            {busy ? "Creating…" : "Create"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function GenerateKeyModal({
+  appId,
+  onClose,
+  onCreated,
+}: {
+  appId: string;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const [name, setName] = useState("Development Key");
+  const [created, setCreated] = useState<KeyCreated | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      setCreated(await f02Api.createKey(appId, name.trim()));
+      onCreated();
+    } catch (err) {
+      setError(msg(err));
+    }
+    setBusy(false);
+  }
+
+  if (created) {
+    return (
+      <Modal title="Key created">
+        <p className="mb-2 rounded-md bg-[var(--review)] p-3 text-sm">
+          Đây là lần <strong>duy nhất</strong> bạn thấy key đầy đủ. Hãy sao chép và lưu ở nơi an toàn. Nếu mất, hãy tạo key mới.
+        </p>
+        <code className="block break-all rounded-md border border-[var(--line)] bg-[var(--canvas)] p-3 text-sm" data-testid="new-key">
+          {created.key}
+        </code>
+        <div className="mt-4 flex justify-end gap-2">
+          <CopyButton text={created.key} label="Copy key" />
+          <button className={btnPrimary} onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title="Generate Gateway key" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <label className="block text-sm">
+          Key name
+          <input className={`${input} mt-1`} required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <ErrorNote message={error} />
+        <div className="flex justify-end gap-2">
+          <button type="button" className={btnGhost} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className={btnPrimary} disabled={busy || !name.trim()}>
+            {busy ? "Generating…" : "Generate"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Application) => void }) {
+  const [keys, setKeys] = useState<KeyMeta[]>([]);
+  const [guide, setGuide] = useState<Integration | null>(null);
+  const [error, setError] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [revoking, setRevoking] = useState<KeyMeta | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [k, g] = await Promise.all([f02Api.listKeys(app.id), f02Api.integration(app.id)]);
+      setKeys(k);
+      setGuide(g);
+      setError("");
+    } catch (e) {
+      setError(msg(e));
+    }
+  }, [app.id]);
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([f02Api.listKeys(app.id), f02Api.integration(app.id)])
+      .then(([k, g]) => {
+        if (!live) return;
+        setKeys(k);
+        setGuide(g);
+      })
+      .catch((e) => live && setError(msg(e)));
+    return () => {
+      live = false;
+    };
+  }, [app.id]);
+
+  async function toggleStatus() {
+    setBusy(true);
+    try {
+      onChanged(await f02Api.updateApp(app.id, { status: app.status === "active" ? "disabled" : "active" }));
+    } catch (e) {
+      setError(msg(e));
+    }
+    setBusy(false);
+  }
+
+  async function revoke(key: KeyMeta) {
+    setBusy(true);
+    try {
+      await f02Api.revokeKey(key.id);
+      setRevoking(null);
+      await load();
+    } catch (e) {
+      setError(msg(e));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <Card className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold">{app.name}</h2>
+          <p className="text-sm text-[var(--muted)]">{app.description || "No description"}</p>
+        </div>
+        <button className={btnGhost} onClick={toggleStatus} disabled={busy}>
+          {app.status === "active" ? "Disable app" : "Enable app"}
+        </button>
+      </div>
+      <ErrorNote message={error} />
+
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="font-medium">API keys</h3>
+          <button className={btnPrimary} onClick={() => setGenerating(true)}>
+            Generate Key
+          </button>
+        </div>
+        <DataTable
+          rows={keys}
+          rowKey={(k) => k.id}
+          empty="Chưa có key nào. Bấm Generate Key để tạo."
+          columns={[
+            { header: "Name", cell: (k) => k.name },
+            { header: "Prefix", cell: (k) => <code>{k.prefix}…</code> },
+            { header: "Created", cell: (k) => fmt(k.created_at) },
+            {
+              header: "Status",
+              cell: (k) => (k.revoked_at ? <StatusBadge tone="red">Revoked</StatusBadge> : <StatusBadge tone="green">Active</StatusBadge>),
+            },
+            {
+              header: "Action",
+              cell: (k) =>
+                k.revoked_at ? null : (
+                  <button className="text-sm text-[var(--error)] underline" onClick={() => setRevoking(k)}>
+                    Revoke
+                  </button>
+                ),
+            },
+          ]}
+        />
+        <p className="mt-2 text-xs text-[var(--muted)]">* Key đầy đủ chỉ hiển thị một lần ngay sau khi tạo.</p>
+      </div>
+
+      {guide && (
+        <div>
+          <h3 className="mb-1 font-medium">Integration</h3>
+          <p className="text-sm">
+            Gateway endpoint: <code className="break-all">POST {guide.gateway_endpoint}</code>
+          </p>
+          <p className="mb-2 text-sm text-[var(--muted)]">{guide.auth}</p>
+          <pre className="overflow-x-auto rounded-md border border-[var(--line)] bg-[var(--canvas)] p-3 text-xs">{guide.sample_curl}</pre>
+          <div className="mt-2">
+            <CopyButton text={guide.sample_curl} label="Copy sample curl" />
+          </div>
+        </div>
+      )}
+
+      {generating && (
+        <GenerateKeyModal appId={app.id} onClose={() => setGenerating(false)} onCreated={() => void load()} />
+      )}
+      {revoking && (
+        <ConfirmDialog
+          title="Revoke key?"
+          message={`Key "${revoking.name}" (${revoking.prefix}…) sẽ bị chặn ngay và không thể khôi phục.`}
+          confirmLabel="Revoke"
+          busy={busy}
+          onConfirm={() => void revoke(revoking)}
+          onCancel={() => setRevoking(null)}
+        />
+      )}
+    </Card>
+  );
+}
+
+export default function ApplicationsPage() {
+  const [apps, setApps] = useState<Application[] | null>(null);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    f02Api
+      .listApps()
+      .then((list) => {
+        if (!live) return;
+        setApps(list);
+        setSelectedId((cur) => cur ?? list[0]?.id);
+      })
+      .catch((e) => {
+        if (!live) return;
+        setError(msg(e));
+        setApps([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const selected = apps?.find((a) => a.id === selectedId);
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-semibold">Applications &amp; API Keys</h1>
+          <p className="text-sm text-[var(--muted)]">Quản lý ứng dụng và Gateway key của bạn.</p>
+        </div>
+        <button className={btnPrimary} onClick={() => setCreating(true)}>
+          + Create App
+        </button>
+      </div>
+      <ErrorNote message={error} />
+      <Card>
+        {apps === null ? (
+          <p className="py-6 text-center text-sm text-[var(--muted)]">Loading…</p>
+        ) : (
+          <DataTable
+            rows={apps}
+            rowKey={(a) => a.id}
+            selectedKey={selectedId}
+            onRowClick={(a) => setSelectedId(a.id)}
+            empty="Chưa có application nào. Bấm + Create App để bắt đầu."
+            columns={[
+              { header: "App name", cell: (a) => <span className="font-medium">{a.name}</span> },
+              {
+                header: "Status",
+                cell: (a) => <StatusBadge tone={a.status === "active" ? "green" : "gray"}>{a.status}</StatusBadge>,
+              },
+              { header: "Created", cell: (a) => fmt(a.created_at) },
+              {
+                header: "Action",
+                cell: (a) => (
+                  <button className="text-sm underline" onClick={() => setSelectedId(a.id)}>
+                    View
+                  </button>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Card>
+      {selected && (
+        <AppDetail
+          key={selected.id}
+          app={selected}
+          onChanged={(u) => setApps((cur) => cur?.map((a) => (a.id === u.id ? u : a)) ?? cur)}
+        />
+      )}
+      {creating && (
+        <CreateAppModal
+          onClose={() => setCreating(false)}
+          onCreated={(a) => {
+            setApps((cur) => [...(cur ?? []), a]);
+            setSelectedId(a.id);
+            setCreating(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}

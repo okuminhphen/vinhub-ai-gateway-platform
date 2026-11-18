@@ -1,0 +1,130 @@
+"""F02 — repository in-memory + kiểm tra quyền app + vòng đời Gateway key.
+
+Bản đầu dùng bộ nhớ và dữ liệu seed. Giữ nguyên các phương thức công khai khi chuyển sang PostgreSQL.
+Quy tắc: tài nguyên ngoài phạm vi người gọi luôn là NOT FOUND (trả None), không lộ sự tồn tại.
+"""
+
+from __future__ import annotations
+
+import secrets
+import uuid
+from typing import Literal
+
+from src.models.f02 import (
+    ApiKey,
+    Application,
+    ApplicationMember,
+    CallerContext,
+    User,
+    utcnow,
+)
+from src.services.auth import hash_gateway_key, hash_password
+
+Permission = Literal["read", "manage", "playground"]
+_FIELD = {"read": "can_read", "manage": "can_manage", "playground": "can_use_playground"}
+
+
+def _new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:8]}"
+
+
+class AppStore:
+    def __init__(self) -> None:
+        self.users: dict[str, User] = {}
+        self.apps: dict[str, Application] = {}
+        self.members: dict[tuple[str, str], ApplicationMember] = {}
+        self.keys: dict[str, ApiKey] = {}
+
+    # ---- users ----
+    def add_user(self, email: str, password: str, role: str) -> User:
+        user = User(id=_new_id("usr"), email=email.strip().lower(), role=role, password_hash=hash_password(password))
+        self.users[user.id] = user
+        return user
+
+    def find_user_by_email(self, email: str) -> User | None:
+        email = email.strip().lower()
+        return next((u for u in self.users.values() if u.email == email), None)
+
+    # ---- permissions ----
+    def can(self, user: User, app_id: str, permission: Permission) -> bool:
+        if user.role == "platform_admin":
+            return app_id in self.apps
+        member = self.members.get((app_id, user.id))
+        return bool(member and getattr(member, _FIELD[permission]))
+
+    def get_app_for(self, user: User, app_id: str, permission: Permission) -> Application | None:
+        """None nếu app không tồn tại HOẶC user không có quyền (cả hai cùng trả 404)."""
+        return self.apps.get(app_id) if self.can(user, app_id, permission) else None
+
+    # ---- applications ----
+    def list_apps(self, user: User) -> list[Application]:
+        apps = [a for a in self.apps.values() if self.can(user, a.id, "read")]
+        return sorted(apps, key=lambda a: a.created_at)
+
+    def create_app(self, user: User, name: str, description: str | None) -> Application:
+        app = Application(id=_new_id("app"), owner_id=user.id, name=name.strip(), description=description)
+        self.apps[app.id] = app
+        # Người tạo nhận đủ quyền trong cùng một thao tác (giao dịch khi chuyển sang DB)
+        self.members[(app.id, user.id)] = ApplicationMember(
+            application_id=app.id, user_id=user.id, can_read=True, can_manage=True, can_use_playground=True
+        )
+        return app
+
+    def name_taken(self, name: str, owner_id: str, exclude_id: str | None = None) -> bool:
+        wanted = name.strip().lower()
+        return any(
+            a.owner_id == owner_id and a.id != exclude_id and a.name.lower() == wanted for a in self.apps.values()
+        )
+
+    def update_app(self, app: Application, **changes) -> Application:
+        updated = app.model_copy(update={k: v for k, v in changes.items() if v is not None})
+        self.apps[app.id] = updated
+        return updated
+
+    # ---- keys ----
+    def create_key(self, app: Application, name: str) -> tuple[ApiKey, str]:
+        raw = "gw_" + secrets.token_urlsafe(32)
+        key = ApiKey(
+            id=_new_id("key"),
+            application_id=app.id,
+            name=name.strip(),
+            key_hash=hash_gateway_key(raw),
+            prefix=raw[:7],
+        )
+        self.keys[key.id] = key
+        return key, raw  # raw chỉ được trả lại một lần ở lớp API
+
+    def list_keys(self, app_id: str) -> list[ApiKey]:
+        return sorted((k for k in self.keys.values() if k.application_id == app_id), key=lambda k: k.created_at)
+
+    def revoke_key(self, key: ApiKey) -> ApiKey:
+        if key.revoked_at is None:
+            key = key.model_copy(update={"revoked_at": utcnow()})
+            self.keys[key.id] = key
+        return key
+
+    def resolve_key(self, raw_key: str) -> CallerContext | None:
+        """Gateway dùng hàm này: key hợp lệ + chưa thu hồi + app active → ngữ cảnh app. Ngược lại None."""
+        digest = hash_gateway_key(raw_key)
+        key = next((k for k in self.keys.values() if hmac_eq(k.key_hash, digest)), None)
+        if key is None or key.revoked_at is not None:
+            return None
+        app = self.apps.get(key.application_id)
+        if app is None or app.status != "active":
+            return None
+        return CallerContext(application_id=app.id, key_id=key.id, source="gateway_key")
+
+
+def hmac_eq(a: str, b: str) -> bool:
+    return secrets.compare_digest(a, b)
+
+
+def seed_store() -> AppStore:
+    """Dữ liệu thử cho dev/test: 1 Admin, 2 Engineer, mỗi Engineer 1 app. Mật khẩu chỉ dùng cục bộ."""
+    store = AppStore()
+    store.add_user("admin@example.test", "admin-pass-123", "platform_admin")
+    eng_a = store.add_user("engineer.a@example.test", "engineer-a-pass", "ai_engineer")
+    eng_b = store.add_user("engineer.b@example.test", "engineer-b-pass", "ai_engineer")
+    store.create_app(eng_a, "IT Helpdesk", "Internal IT support application")
+    store.create_app(eng_b, "HR Assistant", "Internal HR assistant")
+    return store

@@ -4,7 +4,7 @@ type ChatReply = { response: string; analysis: string; session_id: string };
 type ChatInput = { message: string; session_id?: string };
 type ReviewInput = { session_id: string; resume: ReviewDecision };
 
-const apiBase = (
+export const apiBase = (
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
 ).replace(/\/+$/, "");
 

@@ -1,0 +1,144 @@
+"""F02 — kiểu dữ liệu cho Auth, Application và Gateway API key (Contracts 3.1)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Role = Literal["ai_engineer", "platform_admin"]
+AppStatus = Literal["active", "disabled"]
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+# ---- Domain (lưu trong repository) ----
+
+
+class User(BaseModel):
+    id: str
+    email: str
+    role: Role
+    password_hash: str = Field(repr=False)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Application(BaseModel):
+    id: str
+    owner_id: str
+    name: str
+    description: str | None = None
+    status: AppStatus = "active"
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ApplicationMember(BaseModel):
+    application_id: str
+    user_id: str
+    can_read: bool = False
+    can_manage: bool = False
+    can_use_playground: bool = False
+
+
+class ApiKey(BaseModel):
+    id: str
+    application_id: str
+    name: str
+    key_hash: str = Field(repr=False)
+    prefix: str
+    created_at: datetime = Field(default_factory=utcnow)
+    revoked_at: datetime | None = None
+
+
+class CallerContext(BaseModel):
+    """Danh tính đã xác thực, dựng ở server. KHÔNG chứa bí mật key."""
+
+    model_config = ConfigDict(frozen=True)
+
+    user_id: str | None = None
+    role: Role | None = None
+    application_id: str | None = None
+    key_id: str | None = None
+    source: Literal["dashboard", "gateway_key"]
+
+
+# ---- HTTP schema ----
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str
+    password: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+
+
+class MeResponse(BaseModel):
+    id: str
+    email: str
+    role: Role
+
+
+class ApplicationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class ApplicationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    status: AppStatus | None = None
+
+
+class ApplicationOut(BaseModel):
+    id: str
+    name: str
+    description: str | None
+    status: AppStatus
+    created_at: datetime
+
+
+class KeyCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=100)
+
+
+class KeyCreated(BaseModel):
+    """Chỉ response tạo key có field `key` (plaintext, hiện một lần)."""
+
+    id: str
+    name: str
+    key: str
+    prefix: str
+    created_at: datetime
+
+
+class KeyOut(BaseModel):
+    id: str
+    name: str
+    prefix: str
+    created_at: datetime
+    revoked_at: datetime | None
+
+
+class ChatMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["system", "user", "assistant"]
+    content: str
+
+
+class PlaygroundRequest(BaseModel):
+    """Chỉ `messages` và `temperature`. `model=auto` và non-stream do backend đặt."""
+
+    model_config = ConfigDict(extra="forbid")
+    messages: list[ChatMessage] = Field(min_length=1)
+    temperature: float | None = Field(default=None, ge=0, le=2)

@@ -1,0 +1,112 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  getMetricsByModel,
+  getMetricsSummary,
+  getRequestHistory,
+  ObservabilityHttpError,
+  requestHistoryHref,
+  requestTraceHref,
+  type MetricsFilters,
+  type MetricsSummary,
+  type ModelMetrics,
+  type RequestHistoryItem,
+} from "@/lib/observability";
+import { useSessionUser } from "@/components/AppShell";
+import { getToken } from "@/lib/f02Api";
+import { FilterFields } from "../_observability/dashboard";
+import { useReadableApps } from "../_observability/use-readable-apps";
+import { MetricsCharts, MetricsStrip, ModelBreakdown, RecentRequests, ScopeMeasurements } from "./panels";
+import { AlertsPanel } from "./alerts-panel";
+import styles from "../_observability/dashboard.module.css";
+
+type OverviewData = { summary: MetricsSummary; models: ModelMetrics[]; recent: RequestHistoryItem[] };
+type OverviewResult = { key: string } & (
+  | { data: OverviewData }
+  | { error: string }
+);
+
+function useOverview(token: string | null, filters: MetricsFilters, valid: boolean, retry: number) {
+  const { application_id, model_id, from, to } = filters;
+  const key = JSON.stringify([token, application_id, model_id, from, to, retry]);
+  const [result, setResult] = useState<OverviewResult>();
+
+  useEffect(() => {
+    if (!token || !valid) return;
+
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    const filters = { application_id, model_id, from, to };
+    Promise.all([
+      getMetricsSummary(token, filters, signal),
+      getMetricsByModel(token, filters, signal),
+      getRequestHistory(token, { ...filters, limit: 5 }, signal),
+    ]).then(([summary, models, history]) => {
+      if (!controller.signal.aborted) setResult({ key, data: { summary, models, recent: history.items } });
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      const message = error instanceof ObservabilityHttpError && error.status === 401
+        ? "Phiên xem dữ liệu không hợp lệ."
+        : "Không tải được dữ liệu theo dõi. Hãy thử lại.";
+      setResult({ key, error: message });
+    });
+    return () => controller.abort();
+  }, [application_id, from, key, model_id, to, token, valid]);
+
+  return result?.key === key ? result : undefined;
+}
+
+export default function OverviewPage() {
+  const user = useSessionUser();
+  const token = getToken();
+  const [filters, setFilters] = useState<Record<keyof MetricsFilters, string>>({
+    application_id: "", model_id: "", from: "", to: "",
+  });
+  const [retry, setRetry] = useState(0);
+  const apps = useReadableApps();
+  const { from, to, model_id } = filters;
+  const query = { application_id: filters.application_id || undefined, model_id: model_id || undefined,
+    from: from || undefined, to: to || undefined };
+  const validWindow = !from || !to || from < to;
+  const result = useOverview(token, query, validWindow, retry);
+  const data = result && "data" in result ? result.data : null;
+
+  return (
+    <div className={styles.content}>
+      <header className={styles.header}>
+        <div>
+          <h1>Overview</h1>
+          <p>Hoạt động AI Gateway theo ứng dụng và model</p>
+        </div>
+      </header>
+
+      <section className={styles.filters} aria-label="Bộ lọc Overview">
+        <FilterFields
+          values={filters}
+          apps={apps}
+          onChange={(field, value) => setFilters((current) => ({ ...current, [field]: value }))}
+        />
+      </section>
+
+      {!validWindow && <p className={styles.notice} role="alert">Chọn ngày bắt đầu trước ngày kết thúc.</p>}
+      {validWindow && !result && <p className={styles.notice} role="status">Đang tải dữ liệu theo dõi…</p>}
+      {validWindow && result && "error" in result && (
+        <div className={styles.notice} role="alert">
+          {result.error} <button className={styles.textButton} onClick={() => setRetry(retry + 1)}>Tải lại</button>
+        </div>
+      )}
+      {validWindow && token && data && (
+        <>
+          <MetricsStrip summary={data.summary} />
+          <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
+            requestHref={(id) => requestTraceHref(id, query)} />
+          <MetricsCharts summary={data.summary} from={from} to={to} />
+          <AlertsPanel token={token} isAdmin={user?.role === "platform_admin"} filters={query} apps={apps} />
+          <ScopeMeasurements summary={data.summary} />
+          <ModelBreakdown models={data.models} />
+        </>
+      )}
+    </div>
+  );
+}

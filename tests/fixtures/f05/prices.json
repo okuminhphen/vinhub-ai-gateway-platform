@@ -1,0 +1,21 @@
+[
+  {
+    "model_id": "model_strong",
+    "effective_from": "2026-11-16T08:00:00Z",
+    "input_usd_per_million": "7.5",
+    "output_usd_per_million": "12"
+  },
+  {
+    "model_id": "model_balanced",
+    "effective_from": "2026-11-16T08:00:00Z",
+    "effective_to": "2026-11-16T09:00:00Z",
+    "input_usd_per_million": "7",
+    "output_usd_per_million": "9.6"
+  },
+  {
+    "model_id": "model_balanced",
+    "effective_from": "2026-11-16T09:00:00Z",
+    "input_usd_per_million": "8",
+    "output_usd_per_million": "12"
+  }
+]

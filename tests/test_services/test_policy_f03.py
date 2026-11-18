@@ -1,0 +1,346 @@
+"""Nghiệm thu F03 ở tầng service: catalog, validate, kích hoạt/khôi phục, đồng thời."""
+
+import threading
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from src.models.policy import (
+    ActivateRequest,
+    Actor,
+    GateReport,
+    ModelCreate,
+    ModelUpdate,
+    PolicyDraft,
+    PolicyUpdate,
+    PriceInput,
+    ProviderCreate,
+    ProviderUpdate,
+    RoutingRule,
+)
+from src.services.activation import ActivationService, FixtureGateProvider
+from src.services.catalog import CatalogService
+from src.services.policy import PolicyService
+from src.services.policy_store import PolicyError, PolicyStore
+
+NOW = datetime(2026, 11, 17, 8, 0, tzinfo=UTC)
+ADMIN = Actor(id="admin_1", role="platform_admin")
+ADMIN2 = Actor(id="admin_2", role="platform_admin")
+ENGINEER = Actor(id="eng_1", role="ai_engineer")
+
+
+class Env:
+    def __init__(self):
+        self.store = PolicyStore(clock=lambda: NOW)
+        self.catalog = CatalogService(self.store)
+        self.policies = PolicyService(self.store, self.catalog)
+        self.gate = FixtureGateProvider()
+        self.activation = ActivationService(self.store, self.policies, self.gate)
+        prov = self.catalog.create_provider(
+            ADMIN, ProviderCreate(name="P1", base_url="https://p1", secret_ref="P1_KEY")
+        )
+        self.prov_id = prov.id
+        price = PriceInput(price_in=Decimal("1"), price_out=Decimal("2"))
+        self.fast = self._model("fast", price)
+        self.balanced = self._model("balanced", price)
+        self.strong = self._model("strong", price)
+
+    def _model(self, name: str, price: PriceInput | None) -> str:
+        return self.catalog.create_model(
+            ADMIN, ModelCreate(provider_id=self.prov_id, model_name=name, price=price)
+        ).id
+
+    def draft(self, name: str = "Default") -> PolicyDraft:
+        return PolicyDraft(
+            name=name,
+            rules=[
+                RoutingRule(difficulty="easy", primary_model=self.fast, fallback_models=(self.balanced,)),
+                RoutingRule(difficulty="medium", primary_model=self.balanced, fallback_models=(self.strong,)),
+                RoutingRule(difficulty="hard", primary_model=self.strong, fallback_models=(self.balanced,)),
+            ],
+        )
+
+    def passing_report(self, version, **overrides) -> GateReport:
+        fields = dict(
+            evaluation_run_id=f"eval_{version.version}",
+            kind="regression",
+            run_status="completed",
+            status="pass",
+            policy_version=version.version,
+            config_hash=version.snapshot.config_hash,
+            dataset_version="heldout_v1",
+            held_out=True,
+            criteria_version="criteria_v1",
+            valid_until=NOW + timedelta(days=1),
+        )
+        fields.update(overrides)
+        report = GateReport(**fields)
+        self.gate.add(report)
+        return report
+
+    def activate(self, actor, version, run_id=None, confirm=True):
+        return self.activation.activate(
+            actor, version.policy_id,
+            ActivateRequest(version=version.version, evaluation_run_id=run_id or f"eval_{version.version}", confirm=confirm),
+        )
+
+
+@pytest.fixture
+def env():
+    return Env()
+
+
+def reason(excinfo) -> str:
+    return excinfo.value.details["reason"]
+
+
+# ── Story 1: catalog ──
+
+
+def test_disabled_or_misconfigured_models_are_not_candidates(env):
+    no_price = env._model("no_price", None)
+    env.catalog.update_model(ADMIN, env.balanced, ModelUpdate(enabled=False))
+    candidates = env.catalog.routing_candidates()
+    assert env.fast in candidates and env.strong in candidates
+    assert env.balanced not in candidates  # bị tắt
+    assert no_price not in candidates  # thiếu giá → cấu hình không hợp lệ
+    assert env.catalog.model_issue("missing") == "MODEL_NOT_FOUND"
+
+
+def test_provider_disable_removes_its_models(env):
+    env.catalog.update_provider(ADMIN, env.prov_id, ProviderUpdate(status="disabled"))
+    assert env.catalog.routing_candidates() == []
+
+
+def test_price_lookup_uses_effective_from(env):
+    later = NOW + timedelta(days=1)
+    env.catalog.update_model(
+        ADMIN, env.fast,
+        ModelUpdate(price=PriceInput(price_in=Decimal("9"), price_out=Decimal("9"), effective_from=later)),
+    )
+    model = env.store.models[env.fast]
+    assert env.catalog.current_price(model, NOW).price_in == Decimal("1")
+    assert env.catalog.current_price(model, later).price_in == Decimal("9")
+
+
+def test_secret_never_exposed_to_engineer_and_raw_keys_rejected(env):
+    public = env.catalog.list_public_models()
+    dumped = " ".join(m.model_dump_json() for m in public)
+    assert "P1_KEY" not in dumped and "https://p1" not in dumped
+    with pytest.raises(ValueError):
+        ProviderCreate(name="X", base_url="u", secret_ref="sk-live-abc123")
+    with pytest.raises(PolicyError) as exc:
+        env.catalog.list_providers(ENGINEER)
+    assert exc.value.status == 403
+
+
+# ── Story 2: policy + validate ──
+
+
+def test_valid_policy_passes_and_active_policy_untouched_by_edits(env):
+    v1 = env.policies.create_policy(ADMIN, env.draft())
+    assert env.policies.validate(ADMIN, v1.policy_id).valid
+    env.passing_report(v1)
+    env.activate(ADMIN, v1)
+
+    v2 = env.policies.update_policy(ADMIN, v1.policy_id, PolicyUpdate(name="Edited"))
+    assert v2.version != v1.version
+    assert env.policies.validate(ADMIN, v1.policy_id, v2.version).valid
+    assert env.activation.get_active_snapshot().version == v1.version
+
+
+@pytest.mark.parametrize(
+    "setup,code",
+    [
+        ("missing", "MODEL_NOT_FOUND"),
+        ("disabled", "MODEL_DISABLED"),
+    ],
+)
+def test_validate_reports_bad_model_refs_with_path(env, setup, code):
+    draft = env.draft()
+    if setup == "missing":
+        draft.rules[0] = RoutingRule(difficulty="easy", primary_model="ghost", fallback_models=(env.balanced,))
+    else:
+        env.catalog.update_model(ADMIN, env.fast, ModelUpdate(enabled=False))
+    v = env.policies.create_policy(ADMIN, draft)
+    result = env.policies.validate(ADMIN, v.policy_id)
+    assert not result.valid
+    issue = next(i for i in result.issues if i.code == code)
+    assert issue.path == "rules[0].primary_model"
+
+
+def test_validate_reports_missing_route_and_no_fallback(env):
+    draft = PolicyDraft(
+        name="Thin",
+        rules=[
+            RoutingRule(difficulty="easy", primary_model=env.fast),
+            RoutingRule(difficulty="medium", primary_model=env.balanced, fallback_models=(env.strong,)),
+        ],
+    )
+    result = env.policies.validate(ADMIN, env.policies.create_policy(ADMIN, draft).policy_id)
+    codes = {(i.code, i.path) for i in result.issues}
+    assert ("NO_FALLBACK_AVAILABLE", "rules[0].fallback_models") in codes
+    assert ("ROUTE_MISSING", "rules[default/hard]") in codes
+
+
+def test_global_fallback_unavailable_is_reported(env):
+    draft = env.draft()
+    draft.on_exhausted = "global_fallback"
+    result = env.policies.validate(ADMIN, env.policies.create_policy(ADMIN, draft).policy_id)
+    assert "GLOBAL_FALLBACK_UNAVAILABLE" in {i.code for i in result.issues}
+
+
+def test_rule_rejects_duplicate_models():
+    with pytest.raises(ValueError):
+        RoutingRule(difficulty="easy", primary_model="a", fallback_models=("a",))
+
+
+def test_engineer_cannot_write_policy(env):
+    with pytest.raises(PolicyError) as exc:
+        env.policies.create_policy(ENGINEER, env.draft())
+    assert exc.value.status == 403
+
+
+# ── Story 3: activate / rollback ──
+
+
+def test_activation_rejections(env):
+    v = env.policies.create_policy(ADMIN, env.draft())
+    pid = v.policy_id
+
+    with pytest.raises(PolicyError) as e:  # ngoài quyền
+        env.activation.activate(ENGINEER, pid, ActivateRequest(version=v.version, evaluation_run_id="x", confirm=True))
+    assert e.value.status == 403
+
+    with pytest.raises(PolicyError) as e:  # thiếu bằng chứng
+        env.activate(ADMIN, v, run_id="nope")
+    assert reason(e) == "EVIDENCE_MISSING"
+
+    env.passing_report(v, status="fail")
+    with pytest.raises(PolicyError) as e:
+        env.activate(ADMIN, v)
+    assert reason(e) == "EVIDENCE_FAILED"
+
+    env.passing_report(v, status="insufficient_data")
+    with pytest.raises(PolicyError) as e:
+        env.activate(ADMIN, v)
+    assert reason(e) == "EVIDENCE_INSUFFICIENT"
+
+    env.passing_report(v, run_status="running")
+    with pytest.raises(PolicyError) as e:
+        env.activate(ADMIN, v)
+    assert reason(e) == "EVIDENCE_RUN_INCOMPLETE"
+
+    env.passing_report(v, valid_until=NOW - timedelta(seconds=1))
+    with pytest.raises(PolicyError) as e:
+        env.activate(ADMIN, v)
+    assert reason(e) == "EVIDENCE_EXPIRED"
+
+    env.passing_report(v, held_out=False)
+    with pytest.raises(PolicyError) as e:
+        env.activate(ADMIN, v)
+    assert reason(e) == "EVIDENCE_NOT_HELD_OUT"
+
+    env.passing_report(v, kind="benchmark")
+    with pytest.raises(PolicyError) as e:
+        env.activate(ADMIN, v)
+    assert reason(e) == "EVIDENCE_NOT_REGRESSION"
+
+    env.passing_report(v)
+    with pytest.raises(PolicyError) as e:  # thiếu xác nhận
+        env.activate(ADMIN, v, confirm=False)
+    assert reason(e) == "CONFIRMATION_REQUIRED"
+    assert env.activation.get_active_snapshot() is None  # chưa gì được áp dụng
+
+
+def test_evidence_for_other_version_or_edited_config_is_rejected(env):
+    v1 = env.policies.create_policy(ADMIN, env.draft())
+    env.passing_report(v1)
+    v2 = env.policies.update_policy(ADMIN, v1.policy_id, PolicyUpdate(uncertain_difficulty="hard"))
+    assert v1.snapshot.config_hash != v2.snapshot.config_hash
+
+    with pytest.raises(PolicyError) as e:  # sửa sau khi chạy gate → báo cáo v1 không dùng cho v2
+        env.activation.activate(
+            ADMIN, v1.policy_id,
+            ActivateRequest(version=v2.version, evaluation_run_id=f"eval_{v1.version}", confirm=True),
+        )
+    assert reason(e) == "EVIDENCE_VERSION_MISMATCH"
+
+    env.passing_report(v2, config_hash="0" * 64)  # đúng version, sai hash cấu hình
+    with pytest.raises(PolicyError) as e:
+        env.activate(ADMIN, v2)
+    assert reason(e) == "EVIDENCE_VERSION_MISMATCH"
+
+
+def test_activate_then_rollback_records_version_and_actor(env):
+    v1 = env.policies.create_policy(ADMIN, env.draft())
+    v2 = env.policies.update_policy(ADMIN, v1.policy_id, PolicyUpdate(name="v2"))
+    env.passing_report(v1)
+    env.passing_report(v2)
+
+    first = env.activate(ADMIN, v1)
+    assert (first.action, first.version, first.previous_version, first.actor_id) == ("activate", v1.version, None, "admin_1")
+    second = env.activate(ADMIN2, v2)
+    assert (second.action, second.previous_version, second.actor_id) == ("activate", v1.version, "admin_2")
+
+    back = env.activate(ADMIN, v1)  # khôi phục = cùng luồng, cần bằng chứng hợp lệ
+    assert (back.action, back.previous_version) == ("rollback", v2.version)
+    assert env.activation.get_active_snapshot().version == v1.version
+    assert [a.action for a in env.store.audit if a.action.startswith("policy.") and "." in a.action][-3:] == [
+        "policy.activate", "policy.activate", "policy.rollback",
+    ]
+
+    with pytest.raises(PolicyError) as e:
+        env.activate(ADMIN, v1)
+    assert reason(e) == "ALREADY_ACTIVE"
+
+
+def test_rollback_blocked_when_catalog_no_longer_supports_version(env):
+    v1 = env.policies.create_policy(ADMIN, env.draft())
+    env.passing_report(v1)
+    env.catalog.update_model(ADMIN, env.strong, ModelUpdate(enabled=False))
+    with pytest.raises(PolicyError) as e:
+        env.activate(ADMIN, v1)
+    assert e.value.code == "VALIDATION_ERROR"
+    assert e.value.details["issues"]
+
+
+def test_in_flight_request_keeps_snapshot_after_activation_change(env):
+    v1 = env.policies.create_policy(ADMIN, env.draft())
+    v2 = env.policies.update_policy(ADMIN, v1.policy_id, PolicyUpdate(name="v2"))
+    env.passing_report(v1)
+    env.passing_report(v2)
+    env.activate(ADMIN, v1)
+    held = env.activation.get_active_snapshot()  # F01 chụp ở đầu request
+    env.activate(ADMIN, v2)
+    assert held.version == v1.version
+    assert env.activation.get_active_snapshot().version == v2.version
+    assert env.activation.get_candidate_snapshot(v1.version).config_hash == held.config_hash
+
+
+def test_concurrent_activations_leave_one_consistent_state(env):
+    v1 = env.policies.create_policy(ADMIN, env.draft())
+    v2 = env.policies.update_policy(ADMIN, v1.policy_id, PolicyUpdate(name="v2"))
+    env.passing_report(v1)
+    env.passing_report(v2)
+
+    outcomes: list = []
+
+    def go(actor, version):
+        try:
+            outcomes.append(env.activate(actor, version))
+        except PolicyError as exc:  # pragma: no cover - không kỳ vọng xảy ra
+            outcomes.append(exc)
+
+    threads = [threading.Thread(target=go, args=(ADMIN, v1)), threading.Thread(target=go, args=(ADMIN2, v2))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    history = env.store.activations
+    assert len(history) == 2
+    assert history[0].previous_version is None
+    assert history[1].previous_version == history[0].version  # chuỗi lịch sử liền mạch
+    assert env.store.active_version == history[1].version

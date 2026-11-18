@@ -1,0 +1,281 @@
+"""Metadata-only input for F04-06 through F04-08."""
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    computed_field,
+    field_validator,
+    model_validator,
+)
+
+Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
+NonNegativeInt = Annotated[int, Field(strict=True, ge=0)]
+Usd = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+RequestStatus = Literal["success", "error", "cancelled"]
+AttemptStatus = Literal["success", "timeout", "error", "cancelled"]
+RequestError = Literal["PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR"]
+AttemptError = Literal["PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "INTERNAL_ERROR"]
+
+
+class TraceMetadata(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True, hide_input_in_errors=True)
+
+    @field_validator("created_at", "dispatched_at", "effective_from", "effective_to", mode="before", check_fields=False)
+    @classmethod
+    def require_datetime(cls, value: object) -> object:
+        if value is None or isinstance(value, datetime):
+            return value
+        if not isinstance(value, str) or "T" not in value:
+            raise ValueError("Expected an ISO datetime with a timezone")
+        return value
+
+    @field_validator("created_at", "dispatched_at", "effective_from", "effective_to", check_fields=False)
+    @classmethod
+    def normalize_to_utc(cls, value: datetime | None) -> datetime | None:
+        try:
+            return value.astimezone(UTC) if value is not None else None
+        except OverflowError:
+            raise ValueError("Timestamp is outside the supported UTC range") from None
+
+
+class TokenUsage(TraceMetadata):
+    prompt_tokens: NonNegativeInt
+    completion_tokens: NonNegativeInt
+    total_tokens: NonNegativeInt
+
+    @model_validator(mode="after")
+    def check_total(self) -> "TokenUsage":
+        if self.total_tokens != self.prompt_tokens + self.completion_tokens:
+            raise ValueError("Total tokens must equal prompt plus completion tokens")
+        return self
+
+
+class Classification(TraceMetadata):
+    task_type: Identifier
+    difficulty: Literal["easy", "medium", "hard"]
+    confidence: Annotated[float, Field(ge=0, le=1)]
+
+
+class RoutingMetadata(TraceMetadata):
+    selected_model: Identifier
+    actual_model: Identifier | None = None
+    policy_version: Identifier
+    # Only known, pre-reviewed text may enter this field. Extend with the F01 adapter.
+    reason: Literal["Hard reasoning task; quality-first policy"] | None = None
+    fallback_models: tuple[Identifier, ...] = ()
+
+
+class RequestAttempt(TraceMetadata):
+    model_id: Identifier
+    attempt_number: Annotated[int, Field(strict=True, ge=1)]
+    dispatched_at: AwareDatetime
+    status: AttemptStatus
+    latency_ms: NonNegativeInt | None = None
+    usage: TokenUsage | None = None
+    estimated_cost_usd: Usd | None = None
+    error_code: AttemptError | None = None
+
+
+class RequestTrace(TraceMetadata):
+    id: Identifier
+    application_id: Identifier
+    created_at: AwareDatetime
+    status: RequestStatus
+    classification: Classification | None = None
+    routing: RoutingMetadata | None = None
+    attempts: tuple[RequestAttempt, ...] = ()
+    usage: TokenUsage | None = None
+    estimated_cost_usd: Usd | None = None
+    latency_ms: NonNegativeInt | None = None
+    fallback_used: bool = False
+    pii_masked_count: NonNegativeInt | None = None
+    error_code: RequestError | None = None
+
+    @model_validator(mode="after")
+    def check_attempt_sequence(self) -> "RequestTrace":
+        if any(attempt.attempt_number != index for index, attempt in enumerate(self.attempts, 1)):
+            raise ValueError("Attempts must be ordered consecutively from 1")
+        return self
+
+
+class ModelPrice(TraceMetadata):
+    model_id: Identifier
+    effective_from: AwareDatetime
+    effective_to: AwareDatetime | None = None
+    input_usd_per_million: Usd
+    output_usd_per_million: Usd
+
+    @model_validator(mode="after")
+    def check_period(self) -> "ModelPrice":
+        if self.effective_to is not None and self.effective_to <= self.effective_from:
+            raise ValueError("Price end must be after its start")
+        return self
+
+
+class QualityScore(TraceMetadata):
+    application_id: Identifier
+    model_id: Identifier
+    score: Annotated[float, Field(allow_inf_nan=False)]
+    source: Identifier
+
+
+class MeasurementCoverage(BaseModel):
+    available: int
+    total: int
+
+
+class MetricsCoverage(BaseModel):
+    tokens: MeasurementCoverage
+    cost_attempts: MeasurementCoverage
+    cost_requests: MeasurementCoverage
+    latency: MeasurementCoverage
+
+
+class MetricsMeasurements(BaseModel):
+    total_requests: int
+    total_attempts: int
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    total_tokens: int | None
+    total_cost_usd: Decimal | None
+    average_cost_usd: Decimal | None
+    average_latency_ms: float | None
+    p50_latency_ms: int | None
+    p95_latency_ms: int | None
+    coverage: MetricsCoverage
+
+
+class DailyRequests(BaseModel):
+    date: date
+    total_requests: int
+
+
+class ModelDistributionEntry(BaseModel):
+    model_id: str | None
+    request_count: int
+
+
+class MetricsSummary(MetricsMeasurements):
+    successful_requests: int
+    error_count: int
+    cancelled_count: int
+    fallback_count: int
+    success_rate: float | None
+    error_rate: float | None
+    fallback_rate: float | None
+    model_distribution: list[ModelDistributionEntry]
+    daily_requests: list[DailyRequests]
+
+
+class ModelMetrics(MetricsMeasurements):
+    model_id: str
+    successful_attempts: int
+    failed_count: int
+    timeout_count: int
+    cancelled_count: int
+    error_rate: float | None
+    quality: list[QualityScore] | None
+
+
+class RequestHistoryItem(BaseModel):
+    id: str
+    application_id: str
+    created_at: datetime
+    status: RequestStatus
+    routing: RoutingMetadata | None
+    latency_ms: int | None
+    estimated_cost_usd: Decimal | None
+    fallback_used: bool
+    error_code: RequestError | None
+
+
+class RequestHistoryPage(BaseModel):
+    items: list[RequestHistoryItem]
+    next_cursor: str | None
+
+
+class RequestCursor(TraceMetadata):
+    created_at: AwareDatetime
+    id: Identifier
+
+
+AlertMetric = Literal["total_cost_usd", "p95_latency_ms"]
+AlertUnit = Literal["USD", "ms"]
+PositiveThreshold = Annotated[Decimal, Field(gt=0, allow_inf_nan=False, max_digits=18, decimal_places=8)]
+
+
+def _require_whole_hours(value: object) -> object:
+    if type(value) is not int:
+        raise ValueError("Expected a whole number of hours")
+    return value
+
+
+AlertWindow = Annotated[Literal[1, 24], BeforeValidator(_require_whole_hours)]
+
+
+def alert_unit(metric: AlertMetric) -> AlertUnit:
+    return "USD" if metric == "total_cost_usd" else "ms"
+
+
+class AlertThresholdConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    metric: AlertMetric
+    threshold: PositiveThreshold
+    application_id: Identifier | None = None
+    window_hours: AlertWindow = 1
+    enabled: StrictBool = True
+
+
+class AlertThresholdPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    threshold: PositiveThreshold | None = None
+    window_hours: AlertWindow | None = None
+    enabled: StrictBool | None = None
+
+    @model_validator(mode="after")
+    def require_changes(self) -> "AlertThresholdPatch":
+        changes = self.model_dump(exclude_unset=True)
+        if not changes or None in changes.values():
+            raise ValueError("Supply at least one threshold field with a value")
+        return self
+
+
+class AlertThreshold(AlertThresholdConfig):
+    id: Identifier
+    version: int
+    effective_from: AwareDatetime
+
+    @computed_field
+    @property
+    def unit(self) -> AlertUnit:
+        return alert_unit(self.metric)
+
+
+class Alert(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: Identifier
+    threshold_id: Identifier
+    threshold_version: int
+    metric: AlertMetric
+    application_id: Identifier | None
+    threshold: PositiveThreshold
+    measured_value: Usd
+    window_start: AwareDatetime
+    window_end: AwareDatetime
+    created_at: AwareDatetime
+
+    @computed_field
+    @property
+    def unit(self) -> AlertUnit:
+        return alert_unit(self.metric)
