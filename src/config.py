@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     database_url: str = Field(default="sqlite:///./data/app.db", repr=False)
     redis_url: str | None = Field(default=None, repr=False)
 
+    # F02 auth - access token cho Dashboard (dat AUTH_SECRET that trong .env)
+    auth_secret: str = Field(default="dev-insecure-secret-change-me", repr=False)
+    auth_token_ttl_minutes: int = Field(default=60, ge=1, le=1440)
+
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"
 
