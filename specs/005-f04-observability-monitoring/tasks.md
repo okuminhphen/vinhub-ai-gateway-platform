@@ -79,6 +79,8 @@ description: "Danh sách triển khai F04 Observability & Monitoring"
 
 ## Phase 7 — Tích hợp dùng chung và nghiệm thu
 
+Thực hiện T031 sau T023, T025 và T030 của F04, rồi T032 sau T031. Hai phần này có thể triển khai song song với việc F01/F03 nối provider và catalog. Cùng F01 T022 xác nhận request ID trên Playground mở đúng trace PostgreSQL, kể cả khi chưa có giá. T027 cần lịch sử giá từ F03, T029 cần nguồn quality từ F05. T028 và T033 vẫn cần nghiệm thu luồng G1 đầy đủ. [Mốc tích hợp chung](../001-aip-01-gateway/feature-map.md#tích-hợp-luồng-thật)
+
 - [X] T025 **Tích hợp.** Nối kho trace/attempt với PostgreSQL qua `TraceStore` theo `docs/Database_Design.md`. Dùng migration chung trong `migrations/` với FK app/model/policy. **Kiểm tra** — `tests/test_services/test_observability_postgres.py` xác nhận khóa duy nhất, rollback request khi lỗi attempt, dedup và cursor theo app trên PostgreSQL 16.
 - [X] T026 **Tích hợp.** Thay auth fixture bằng dependency F02 trong `src/api/observability.py` và nối shell/navigation chung của F02 tại `client/src/app/(dashboard)/layout.tsx` và `client/src/components/AppShell.tsx`. **Trước** — T014, T019, T023, T024 và F02 cung cấp app context/shell. **Kiểm tra** — Chạy lại bộ test 401/403/404 với token và grants thử do F02 cấp, xác nhận Engineer A không thấy app B qua API hoặc UI.
 - [ ] T027 **Tích hợp.** Nối bảng giá phiên bản F03 ở `src/services/observability.py` và mở rộng test `tests/test_services/test_observability_metrics.py`. **Trước** — T008, T009, T025 và F03 chốt model ID, đơn vị, khoảng hiệu lực. **Kiểm tra** — Giá trước/tại mốc đổi khớp, giá hoặc usage thiếu giữ null, không áp giá mới cho attempt cũ.

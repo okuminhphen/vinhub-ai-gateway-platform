@@ -13,7 +13,7 @@ Ngày 19/11/2026 trên `codex/mvp-integration`. Startup FastAPI dùng `DATABASE_
 
 Chạy `python -m pytest tests/ -v --tb=short` với `P135_TEST_POSTGRES_URL` đạt **455 ca**. Ruff cho `src/`, `tests/` và `eval/run_routing_eval.py` đạt. [Bộ test PostgreSQL F04](../../tests/test_services/test_observability_postgres.py) · [Chạy lại nghiệm thu F02](../003-f02-application-integration/quickstart.md#chạy-với-postgresql)
 
-**Còn mở.** T027 phải cấp và ghim phiên bản giá theo thời điểm dispatch. Chi phí hiện trả `null` trên đường startup PostgreSQL. T022 của F01 phải nối catalog/active policy và provider thật, kiểm định classifier và egress. Giữ T028 mở cho hai điều kiện đó. T031/T032 phụ trách worker cảnh báo và retention.
+**Còn mở.** T027 phải cấp và ghim phiên bản giá theo thời điểm dispatch. Chi phí hiện trả `null` trên đường startup PostgreSQL. F01 T022 nối một provider local để kiểm tra trace. F01 T023 nối policy active, kiểm định classifier và egress, rồi nghiệm thu nhiều model. Giữ T028 mở đến khi đủ giá và luồng live G1. T031/T032 phụ trách worker cảnh báo và retention.
 
 ## Gateway HTTP dùng chung trace với Playground
 

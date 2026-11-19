@@ -72,7 +72,7 @@ cd client && npm run lint && npm run build
 | Không lộ key sau khi tạo (reload, chi tiết, log) | `test_keys.py::test_list_keys_has_no_secret_fields`, `test_key_not_written_to_logs` |
 | Playground đi qua cổng routing và hiển thị metadata F01 | `test_playground.py`; Playground UI |
 | Playground mở trace F04 bằng mã request | Demo Gateway và kiểm thử PostgreSQL xác nhận cùng request ID và quyền app. |
-| Request qua ví dụ tích hợp vào Gateway | `/v1/chat/completions` đã thử với provider tổng hợp. Provider live và active policy production thuộc F01 T022. |
+| Request qua ví dụ tích hợp vào Gateway | `/v1/chat/completions` đã thử với provider tổng hợp. F01 T022 nối một provider local, T023 nghiệm thu nhiều model với nguồn policy active. |
 
 ## Giới hạn hiện tại
 
