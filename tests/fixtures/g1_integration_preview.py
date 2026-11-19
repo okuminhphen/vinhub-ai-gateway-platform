@@ -17,10 +17,12 @@ from src.models.policy import (
     PolicyConstraints,
     PolicyDraft,
     PolicyUpdate,
+    PolicyVersion,
     PriceInput,
     ProviderCreate,
 )
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion
+from src.services.activation import GateEvidenceProvider, UnconfiguredGateProvider
 from src.services.applications import seed_store
 from src.services.gateway import Gateway
 from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing
@@ -81,15 +83,13 @@ class DemoPolicies:
 _DEMO_COSTS = {"model_economy": 1, "model_balanced": 2, "model_strong": 3}
 
 
-def configure_demo(app: FastAPI, *, scenario: str = "pass", capture: bool = False) -> DemoProvider:
-    if get_settings().app_env == "production":
-        raise RuntimeError("The G1 demo requires a non-production environment")
-
-    apps = seed_store()
-    admin = apps.find_user_by_email("admin@example.test")
-    actor = Actor(id=admin.id, role="platform_admin")
-    gate = FixtureF03Gate()
-    services = PolicyServices(store=PolicyStore(clock=FixtureClock()), gate=gate)
+def build_demo_policy(
+    actor: Actor, gate: GateEvidenceProvider | None = None
+) -> tuple[PolicyServices, PolicyVersion]:
+    services = PolicyServices(
+        store=PolicyStore(clock=FixtureClock()),
+        gate=gate if gate is not None else UnconfiguredGateProvider(),
+    )
     providers = [
         services.catalog.create_provider(
             actor,
@@ -132,6 +132,18 @@ def configure_demo(app: FastAPI, *, scenario: str = "pass", capture: bool = Fals
     # The local fixture starts with an already-active policy.
     services.store.active_version = initial.version
     candidate = services.policies.update_policy(actor, initial.policy_id, PolicyUpdate(uncertain_difficulty="medium"))
+    return services, candidate
+
+
+def configure_demo(app: FastAPI, *, scenario: str = "pass", capture: bool = False) -> DemoProvider:
+    if get_settings().app_env == "production":
+        raise RuntimeError("The G1 demo requires a non-production environment")
+
+    apps = seed_store()
+    admin = apps.find_user_by_email("admin@example.test")
+    actor = Actor(id=admin.id, role="platform_admin")
+    gate = FixtureF03Gate()
+    services, candidate = build_demo_policy(actor, gate)
     runtime = build_runtime(
         scenario=scenario,
         app_ids=tuple(apps.apps),
@@ -144,13 +156,13 @@ def configure_demo(app: FastAPI, *, scenario: str = "pass", capture: bool = Fals
     provider = DemoProvider(capture=capture)
     app.state.gateway = Gateway(
         DemoPolicies(services),
-        {entry.id: provider for entry in providers},
+        dict.fromkeys(services.store.providers, provider),
         trace_store,
         pricing,
     )
     app.dependency_overrides[get_store] = lambda: apps
     app.dependency_overrides[get_policy_services] = lambda: services
-    app.state.observability_sources = ObservabilitySources(trace_store, pricing, apps.apps.keys(), alerts=alerts)
+    app.state.observability_sources = ObservabilitySources(trace_store, pricing, apps.apps.__contains__, alerts=alerts)
     app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner, auto_work=True)
     return provider
 

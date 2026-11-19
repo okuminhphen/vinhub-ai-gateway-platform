@@ -1,0 +1,149 @@
+"""Persistent F02 storage. The HTTP and in-memory stores share domain models and key issuance."""
+
+from psycopg import sql
+from psycopg.errors import UniqueViolation
+
+from src.db import open_postgres
+from src.models.f02 import ApiKey, Application, CallerContext, Role, User
+from src.services.applications import (
+    PERMISSION_FIELD,
+    ApplicationNameConflictError,
+    Permission,
+    issue_key,
+    new_application,
+    new_user,
+)
+from src.services.auth import hash_gateway_key
+
+
+class PostgresApplicationStore:
+    def __init__(self, url: str):
+        self._url = url
+
+    def add_user(self, email: str, password: str, role: Role) -> User:
+        user = new_user(email, password, role)
+        with open_postgres(self._url) as conn:
+            conn.execute("""
+                INSERT INTO users (id, email, role, password_hash, created_at)
+                VALUES (%(id)s, %(email)s, %(role)s, %(password_hash)s, %(created_at)s)
+            """, user.model_dump())
+        return user
+
+    def get_user(self, user_id: str) -> User | None:
+        with open_postgres(self._url) as conn:
+            row = conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
+        return User.model_validate(row) if row else None
+
+    def find_user_by_email(self, email: str) -> User | None:
+        with open_postgres(self._url) as conn:
+            row = conn.execute("SELECT * FROM users WHERE email = %s", (email.strip().lower(),)).fetchone()
+        return User.model_validate(row) if row else None
+
+    def get_app(self, app_id: str) -> Application | None:
+        with open_postgres(self._url) as conn:
+            row = conn.execute("SELECT * FROM applications WHERE id = %s", (app_id,)).fetchone()
+        return Application.model_validate(row) if row else None
+
+    def get_app_for(self, user: User, app_id: str, permission: Permission) -> Application | None:
+        if user.role == "platform_admin":
+            return self.get_app(app_id)
+        query = sql.SQL("""
+            SELECT a.* FROM applications a
+            JOIN application_members m ON m.application_id = a.id
+            WHERE a.id = %s AND m.user_id = %s AND m.{}
+        """).format(sql.Identifier(PERMISSION_FIELD[permission]))
+        with open_postgres(self._url) as conn:
+            row = conn.execute(query, (app_id, user.id)).fetchone()
+        return Application.model_validate(row) if row else None
+
+    def list_apps(self, user: User) -> list[Application]:
+        with open_postgres(self._url) as conn:
+            if user.role == "platform_admin":
+                rows = conn.execute("SELECT * FROM applications ORDER BY created_at, id").fetchall()
+            else:
+                rows = conn.execute("""
+                    SELECT a.* FROM applications a
+                    JOIN application_members m ON m.application_id = a.id
+                    WHERE m.user_id = %s AND m.can_read
+                    ORDER BY a.created_at, a.id
+                """, (user.id,)).fetchall()
+        return [Application.model_validate(row) for row in rows]
+
+    def name_taken(self, name: str, owner_id: str, exclude_id: str | None = None) -> bool:
+        with open_postgres(self._url) as conn:
+            return conn.execute("""
+                SELECT id FROM applications
+                WHERE owner_id = %s AND lower(name) = lower(%s) AND id IS DISTINCT FROM %s
+            """, (owner_id, name.strip(), exclude_id)).fetchone() is not None
+
+    def create_app(self, user: User, name: str, description: str | None) -> Application:
+        app = new_application(user, name, description)
+        try:
+            with open_postgres(self._url) as conn:
+                conn.execute("""
+                    INSERT INTO applications (id, owner_id, name, description, status, created_at)
+                    VALUES (%(id)s, %(owner_id)s, %(name)s, %(description)s, %(status)s, %(created_at)s)
+                """, app.model_dump())
+                conn.execute("""
+                    INSERT INTO application_members (application_id, user_id, can_read, can_manage, can_use_playground)
+                    VALUES (%s, %s, true, true, true)
+                """, (app.id, user.id))
+        except UniqueViolation as error:
+            if error.diag.constraint_name == "applications_owner_name_idx":
+                raise ApplicationNameConflictError from None
+            raise
+        return app
+
+    def update_app(self, app: Application, **changes) -> Application:
+        try:
+            with open_postgres(self._url) as conn:
+                row = conn.execute("""
+                    UPDATE applications
+                    SET name = coalesce(%s, name), description = coalesce(%s, description), status = coalesce(%s, status)
+                    WHERE id = %s RETURNING *
+                """, (changes.get("name"), changes.get("description"), changes.get("status"), app.id)).fetchone()
+        except UniqueViolation as error:
+            if error.diag.constraint_name == "applications_owner_name_idx":
+                raise ApplicationNameConflictError from None
+            raise
+        return Application.model_validate(row)
+
+    def get_key(self, key_id: str) -> ApiKey | None:
+        with open_postgres(self._url) as conn:
+            row = conn.execute("SELECT * FROM api_keys WHERE id = %s", (key_id,)).fetchone()
+        return ApiKey.model_validate(row) if row else None
+
+    def create_key(self, app: Application, name: str) -> tuple[ApiKey, str]:
+        key, raw = issue_key(app, name)
+        with open_postgres(self._url) as conn:
+            conn.execute("""
+                INSERT INTO api_keys (id, application_id, name, key_hash, prefix, created_at)
+                VALUES (%(id)s, %(application_id)s, %(name)s, %(key_hash)s, %(prefix)s, %(created_at)s)
+            """, key.model_dump())
+        return key, raw
+
+    def list_keys(self, app_id: str) -> list[ApiKey]:
+        with open_postgres(self._url) as conn:
+            rows = conn.execute(
+                "SELECT * FROM api_keys WHERE application_id = %s ORDER BY created_at, id", (app_id,)
+            ).fetchall()
+        return [ApiKey.model_validate(row) for row in rows]
+
+    def revoke_key(self, key: ApiKey) -> ApiKey:
+        with open_postgres(self._url) as conn:
+            row = conn.execute("""
+                UPDATE api_keys SET revoked_at = coalesce(revoked_at, greatest(statement_timestamp(), created_at))
+                WHERE id = %s RETURNING *
+            """, (key.id,)).fetchone()
+        return ApiKey.model_validate(row)
+
+    def resolve_key(self, raw_key: str, *, include_disabled: bool = False) -> CallerContext | None:
+        with open_postgres(self._url) as conn:
+            row = conn.execute("""
+                SELECT k.id, k.application_id FROM api_keys k
+                JOIN applications a ON a.id = k.application_id
+                WHERE k.key_hash = %s AND k.revoked_at IS NULL AND (%s OR a.status = 'active')
+            """, (hash_gateway_key(raw_key), include_disabled)).fetchone()
+        if row is None:
+            return None
+        return CallerContext(application_id=row["application_id"], key_id=row["id"], source="gateway_key")

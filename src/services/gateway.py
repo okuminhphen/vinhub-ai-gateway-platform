@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -11,9 +12,11 @@ from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import Classification, RequestAttempt, RequestTrace, RoutingMetadata
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
-from src.services.observability import TraceStore, VersionedPricing
+from src.services.observability import TraceConflictError, TraceStore, TraceWriteError, VersionedPricing
 from src.services.playground import RoutingError
 from src.services.prompt_routing import ModelProvider, MonotonicClock, PolicySource, PromptRouter
+
+logger = logging.getLogger(__name__)
 
 _ERRORS = {
     "access_denied": (403, "FORBIDDEN"),
@@ -97,23 +100,33 @@ class Gateway:
                 request_id=request_id,
             )
         except asyncio.CancelledError:
-            self._record_trace(router, request_id, created_at, started_ms)
+            try:
+                await self._record_trace(router, request_id, created_at, started_ms)
+            except RoutingError:
+                pass  # Preserve cancellation even if trace storage failed.
             raise
 
-        trace = self._record_trace(router, request_id, created_at, started_ms)
+        trace = await self._record_trace(router, request_id, created_at, started_ms)
         if result.error_code:
             status, code = _ERRORS[result.error_code]
             raise RoutingError(status, code, result.error_message, request_id=request_id)
+        if trace is None:
+            raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id)
         return self._completion(result.answer, result.finish_reason, trace)
 
-    def _record_trace(
+    async def _record_trace(
         self, router: PromptRouter, request_id: str, created_at: datetime, started_ms: float
     ) -> RequestTrace | None:
         trace = router.traces.get(request_id)
         if trace is None:
             return None
         record = _to_observability(trace, created_at, started_ms, int(self.clock.now_ms() - started_ms))
-        return self.pricing.price_trace(self.traces.save(record))
+        try:
+            saved = await asyncio.to_thread(self.traces.save, record)
+        except (TraceWriteError, TraceConflictError):
+            logger.error("f04 request=%s trace_commit_failed", request_id)
+            raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id) from None
+        return self.pricing.price_trace(saved)
 
     @staticmethod
     def _completion(answer: str, finish_reason: str, trace: RequestTrace) -> dict:

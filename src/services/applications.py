@@ -8,24 +8,60 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from typing import Literal
+from typing import Literal, Protocol
 
 from src.models.f02 import (
     ApiKey,
     Application,
     ApplicationMember,
     CallerContext,
+    Role,
     User,
     utcnow,
 )
 from src.services.auth import hash_gateway_key, hash_password
 
 Permission = Literal["read", "manage", "playground"]
-_FIELD = {"read": "can_read", "manage": "can_manage", "playground": "can_use_playground"}
+PERMISSION_FIELD = {"read": "can_read", "manage": "can_manage", "playground": "can_use_playground"}
+
+
+class ApplicationNameConflictError(ValueError):
+    pass
+
+
+class ApplicationStore(Protocol):
+    def get_user(self, user_id: str) -> User | None: ...
+    def find_user_by_email(self, email: str) -> User | None: ...
+    def get_app(self, app_id: str) -> Application | None: ...
+    def get_app_for(self, user: User, app_id: str, permission: Permission) -> Application | None: ...
+    def list_apps(self, user: User) -> list[Application]: ...
+    def name_taken(self, name: str, owner_id: str, exclude_id: str | None = None) -> bool: ...
+    def create_app(self, user: User, name: str, description: str | None) -> Application: ...
+    def update_app(self, app: Application, **changes) -> Application: ...
+    def get_key(self, key_id: str) -> ApiKey | None: ...
+    def create_key(self, app: Application, name: str) -> tuple[ApiKey, str]: ...
+    def list_keys(self, app_id: str) -> list[ApiKey]: ...
+    def revoke_key(self, key: ApiKey) -> ApiKey: ...
+    def resolve_key(self, raw_key: str, *, include_disabled: bool = False) -> CallerContext | None: ...
 
 
 def _new_id(prefix: str) -> str:
-    return f"{prefix}_{uuid.uuid4().hex[:8]}"
+    return f"{prefix}_{uuid.uuid4().hex}"
+
+
+def new_user(email: str, password: str, role: Role) -> User:
+    return User(id=_new_id("usr"), email=email.strip().lower(), role=role, password_hash=hash_password(password))
+
+
+def new_application(user: User, name: str, description: str | None) -> Application:
+    return Application(id=_new_id("app"), owner_id=user.id, name=name.strip(), description=description)
+
+
+def issue_key(app: Application, name: str) -> tuple[ApiKey, str]:
+    raw = "gw_" + secrets.token_urlsafe(32)
+    return ApiKey(
+        id=_new_id("key"), application_id=app.id, name=name.strip(), key_hash=hash_gateway_key(raw), prefix=raw[:7]
+    ), raw
 
 
 class AppStore:
@@ -36,10 +72,13 @@ class AppStore:
         self.keys: dict[str, ApiKey] = {}
 
     # ---- users ----
-    def add_user(self, email: str, password: str, role: str) -> User:
-        user = User(id=_new_id("usr"), email=email.strip().lower(), role=role, password_hash=hash_password(password))
+    def add_user(self, email: str, password: str, role: Role) -> User:
+        user = new_user(email, password, role)
         self.users[user.id] = user
         return user
+
+    def get_user(self, user_id: str) -> User | None:
+        return self.users.get(user_id)
 
     def find_user_by_email(self, email: str) -> User | None:
         email = email.strip().lower()
@@ -50,7 +89,10 @@ class AppStore:
         if user.role == "platform_admin":
             return app_id in self.apps
         member = self.members.get((app_id, user.id))
-        return bool(member and getattr(member, _FIELD[permission]))
+        return bool(member and getattr(member, PERMISSION_FIELD[permission]))
+
+    def get_app(self, app_id: str) -> Application | None:
+        return self.apps.get(app_id)
 
     def get_app_for(self, user: User, app_id: str, permission: Permission) -> Application | None:
         """None nếu app không tồn tại HOẶC user không có quyền (cả hai cùng trả 404)."""
@@ -62,7 +104,7 @@ class AppStore:
         return sorted(apps, key=lambda a: a.created_at)
 
     def create_app(self, user: User, name: str, description: str | None) -> Application:
-        app = Application(id=_new_id("app"), owner_id=user.id, name=name.strip(), description=description)
+        app = new_application(user, name, description)
         self.apps[app.id] = app
         # Người tạo nhận đủ quyền trong cùng một thao tác (giao dịch khi chuyển sang DB)
         self.members[(app.id, user.id)] = ApplicationMember(
@@ -83,16 +125,12 @@ class AppStore:
 
     # ---- keys ----
     def create_key(self, app: Application, name: str) -> tuple[ApiKey, str]:
-        raw = "gw_" + secrets.token_urlsafe(32)
-        key = ApiKey(
-            id=_new_id("key"),
-            application_id=app.id,
-            name=name.strip(),
-            key_hash=hash_gateway_key(raw),
-            prefix=raw[:7],
-        )
+        key, raw = issue_key(app, name)
         self.keys[key.id] = key
         return key, raw  # raw chỉ được trả lại một lần ở lớp API
+
+    def get_key(self, key_id: str) -> ApiKey | None:
+        return self.keys.get(key_id)
 
     def list_keys(self, app_id: str) -> list[ApiKey]:
         return sorted((k for k in self.keys.values() if k.application_id == app_id), key=lambda k: k.created_at)

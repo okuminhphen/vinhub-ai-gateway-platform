@@ -45,7 +45,7 @@ class ApiError(Exception):
 
 
 def new_request_id() -> str:
-    return f"req_{uuid.uuid4().hex[:12]}"
+    return f"req_{uuid.uuid4().hex}"
 
 
 def error_response(status: int, code: str, message: str, details=None, request_id: str | None = None):

@@ -1,6 +1,6 @@
 """F04 management API. Auth and storage are supplied by server dependencies."""
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from typing import Annotated
@@ -93,7 +93,7 @@ router = APIRouter(tags=["Observability"], route_class=ObservabilityRoute)
 class ObservabilitySources:
     store: TraceStore
     pricing: VersionedPricing
-    application_ids: Collection[str]
+    application_exists: Callable[[str], bool]
     quality: tuple[QualityScore, ...] = ()
     alerts: AlertMonitor | None = None
 
@@ -159,7 +159,7 @@ Sources = Annotated[ObservabilitySources, Depends(get_sources)]
 
 
 def _check_application(sources: ObservabilitySources, application_id: str | None) -> None:
-    if application_id is not None and application_id not in sources.application_ids:
+    if application_id is not None and not sources.application_exists(application_id):
         raise NotFoundError
 
 

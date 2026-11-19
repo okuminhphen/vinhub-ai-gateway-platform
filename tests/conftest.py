@@ -97,7 +97,7 @@ async def f04_http_client(f04_samples, f04_store, f04_pricing, f04_quality, f04_
         return CallerContext.model_validate(caller) if caller is not None else None
 
     sources = ObservabilitySources(
-        f04_store, f04_pricing, frozenset(f04_samples["applications"]), f04_quality, f04_alert_monitor
+        f04_store, f04_pricing, frozenset(f04_samples["applications"]).__contains__, f04_quality, f04_alert_monitor
     )
     monkeypatch.setitem(app.dependency_overrides, get_caller, fixture_caller)
     monkeypatch.setattr(app.state, "observability_sources", sources, raising=False)
@@ -406,3 +406,4 @@ def f05_samples():
         name: json.loads((directory / f"{name}.json").read_text(encoding="utf-8"))
         for name in ("datasets", "configs", "prices", "results", "gate_scenarios")
     }
+pytest_plugins = ("tests.fixtures.postgres",)

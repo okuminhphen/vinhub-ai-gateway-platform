@@ -37,7 +37,7 @@ def main() -> None:
     app.state.observability_sources = ObservabilitySources(
         store=store,
         pricing=pricing,
-        application_ids=frozenset(samples["applications"]),
+        application_exists=frozenset(samples["applications"]).__contains__,
         quality=tuple(QualityScore.model_validate(row) for row in samples["quality"]),
         alerts=alerts,
     )

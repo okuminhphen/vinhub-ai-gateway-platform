@@ -69,6 +69,7 @@
 | 500 | `INTERNAL_ERROR` | Lỗi hệ thống ngoài dự kiến |
 | 502 | `PROVIDER_ERROR` | Không thể hoàn tất do lỗi provider hoặc không thể trả kết quả đã lọc an toàn |
 | 503 | `NO_ROUTE` | Không còn ứng viên hợp lệ và deadline request vẫn còn |
+| 503 | `SERVICE_UNAVAILABLE` | Kho PostgreSQL không sẵn sàng hoặc chưa commit được trace của lượt gọi |
 | 504 | `GATEWAY_TIMEOUT` | Vượt deadline toàn request |
 
 Management API, gồm Playground, trả body lỗi như trên. Gateway API trả `{"error":{"message":"...","type":"...","code":"..."}}`. Trong Gateway, `type` là `invalid_request_error` cho 4xx (trừ 429), `rate_limit_error` cho 429 và `server_error` cho 5xx. Cả hai API dùng `x-request-id` trên phản hồi Gateway/Playground, kể cả lỗi trước bước routing. Một mã tương quan trên phản hồi lỗi không bảo đảm có trace.
@@ -313,6 +314,7 @@ Response:
 - `id` bằng `gateway_metadata.request_id` và `x-request-id` của lượt gọi tương ứng. `status` là `success`, `error` hoặc `cancelled`. `routing.actual_model`, `usage`, `classification` hoặc `routing` có thể là `null` nếu bước tương ứng chưa hoàn tất. Khi thất bại, `error_code` là mã công khai của kết quả cuối. Các attempt được xếp theo `attempt_number`, chỉ gồm lượt đã dispatch. `ATTEMPT_TIMEOUT` là lỗi một lượt, `GATEWAY_TIMEOUT` là lỗi deadline toàn request.
 - `usage` cấp trace là usage của attempt trả kết quả, giống Gateway. Số liệu monitoring tổng hợp token và chi phí từ các attempt có dữ liệu của đúng model. Đếm request logic một lần, kể cả khi có nhiều attempt. Dữ liệu thiếu hiển thị `N/A` ở FE. `latency_ms` cấp request bao gồm phân loại, gọi model và hoàn tất phản hồi.
 - Trace mặc định chỉ chứa metadata đã lọc. API trace không trả prompt, câu trả lời, key hoặc lỗi provider thô. Backend trả `404` khi trace ngoài quyền. Với request đã được nhận vào router và kết thúc khi caller còn kết nối, ghi trace trước khi trả kết quả cuối để Playground có thể mở ngay.
+- Request và toàn bộ attempt commit cùng nhau. Khi kho trace không commit được, Gateway và Playground trả `503 SERVICE_UNAVAILABLE` cùng mã tương quan. `latency_ms` của request và attempt dùng `null` khi thiếu số đo.
 - Cảnh báo tối thiểu cần có chỉ số, giá trị đo, ngưỡng, thời gian và phạm vi (`application_id` hoặc toàn hệ thống). Quy tắc tạo cảnh báo, cửa sổ và schema quản lý chi tiết thuộc plan [F04](../specs/005-f04-observability-monitoring/spec.md). Chỉ cảnh báo khi có dữ liệu và giá trị vượt ngưỡng.
 
 ### 3.5. F05 — Evaluation
