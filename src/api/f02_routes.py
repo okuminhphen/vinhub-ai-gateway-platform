@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from src.api.deps import get_current_user, get_store, require_app
@@ -22,7 +23,7 @@ from src.models.f02 import (
     PlaygroundRequest,
     User,
 )
-from src.services.applications import AppStore
+from src.services.applications import ApplicationNameConflictError, ApplicationStore
 from src.services.auth import create_token, verify_password
 from src.services.playground import RoutingError, RoutingPort, get_routing_port
 
@@ -34,7 +35,7 @@ def _app_out(app) -> ApplicationOut:
 
 
 @router.post("/auth/login", response_model=LoginResponse)
-async def login(body: LoginRequest, store: AppStore = Depends(get_store)) -> LoginResponse:
+def login(body: LoginRequest, store: ApplicationStore = Depends(get_store)) -> LoginResponse:
     user = store.find_user_by_email(body.email)
     # Cùng một lỗi cho email sai và mật khẩu sai
     if user is None or not verify_password(body.password, user.password_hash):
@@ -50,47 +51,53 @@ async def me(user: User = Depends(get_current_user)) -> MeResponse:
 
 
 @router.get("/applications", response_model=list[ApplicationOut])
-async def list_applications(user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+def list_applications(user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)):
     return [_app_out(a) for a in store.list_apps(user)]
 
 
 @router.post("/applications", response_model=ApplicationOut, status_code=201)
-async def create_application(
-    body: ApplicationCreate, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)
+def create_application(
+    body: ApplicationCreate, user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)
 ):
     if store.name_taken(body.name, user.id):
         raise ApiError(409, message="Application name already exists")
-    return _app_out(store.create_app(user, body.name, body.description))
+    try:
+        return _app_out(store.create_app(user, body.name, body.description))
+    except ApplicationNameConflictError:
+        raise ApiError(409, message="Application name already exists") from None
 
 
 @router.get("/applications/{app_id}", response_model=ApplicationOut)
-async def get_application(app_id: str, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+def get_application(app_id: str, user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)):
     return _app_out(require_app(app_id, "read", user, store))
 
 
 @router.patch("/applications/{app_id}", response_model=ApplicationOut)
-async def update_application(
+def update_application(
     app_id: str,
     body: ApplicationUpdate,
     user: User = Depends(get_current_user),
-    store: AppStore = Depends(get_store),
+    store: ApplicationStore = Depends(get_store),
 ):
     app = require_app(app_id, "manage", user, store)
     if body.name is not None and store.name_taken(body.name, app.owner_id, exclude_id=app.id):
         raise ApiError(409, message="Application name already exists")
-    return _app_out(store.update_app(app, name=body.name, description=body.description, status=body.status))
+    try:
+        return _app_out(store.update_app(app, name=body.name, description=body.description, status=body.status))
+    except ApplicationNameConflictError:
+        raise ApiError(409, message="Application name already exists") from None
 
 
 @router.get("/applications/{app_id}/keys", response_model=list[KeyOut])
-async def list_keys(app_id: str, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
+def list_keys(app_id: str, user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)):
     require_app(app_id, "manage", user, store)
     # Chỉ metadata — KeyOut không có trường key/key_hash
     return [KeyOut(**k.model_dump(include=set(KeyOut.model_fields))) for k in store.list_keys(app_id)]
 
 
 @router.post("/applications/{app_id}/keys", response_model=KeyCreated, status_code=201)
-async def create_key(
-    app_id: str, body: KeyCreate, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)
+def create_key(
+    app_id: str, body: KeyCreate, user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)
 ):
     app = require_app(app_id, "manage", user, store)
     key, raw = store.create_key(app, body.name)  # plaintext chỉ có ở response này, không log
@@ -98,8 +105,8 @@ async def create_key(
 
 
 @router.delete("/keys/{key_id}", status_code=204)
-async def revoke_key(key_id: str, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)):
-    key = store.keys.get(key_id)
+def revoke_key(key_id: str, user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)):
+    key = store.get_key(key_id)
     if key is None:
         raise ApiError(404)
     # Tra app của key trước, rồi mới kiểm tra quyền trên app đó
@@ -109,8 +116,8 @@ async def revoke_key(key_id: str, user: User = Depends(get_current_user), store:
 
 
 @router.get("/applications/{app_id}/integration")
-async def integration_guide(
-    app_id: str, request: Request, user: User = Depends(get_current_user), store: AppStore = Depends(get_store)
+def integration_guide(
+    app_id: str, request: Request, user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)
 ):
     """F02-05: endpoint Gateway, cách xác thực và request mẫu. Chỉ dùng key mẫu, không bao giờ key thật."""
     require_app(app_id, "read", user, store)
@@ -140,11 +147,11 @@ async def playground(
     app_id: str,
     body: PlaygroundRequest,
     user: User = Depends(get_current_user),
-    store: AppStore = Depends(get_store),
+    store: ApplicationStore = Depends(get_store),
     port: RoutingPort = Depends(get_routing_port),
 ):
     """F02-06: thử Auto Routing bằng danh tính app. Từ chối thì routing/provider nhận 0 lượt gọi."""
-    app = require_app(app_id, "playground", user, store)
+    app = await run_in_threadpool(require_app, app_id, "playground", user, store)
     if app.status != "active":
         raise ApiError(409, message="Application is disabled")
     if not any(m.role == "user" and m.content.strip() for m in body.messages):
@@ -153,6 +160,6 @@ async def playground(
     try:
         result = await port.route(ctx, body.messages, body.temperature)
     except RoutingError as exc:
-        raise ApiError(exc.status, exc.code, exc.message) from exc
+        raise ApiError(exc.status, exc.code, exc.message, request_id=exc.request_id) from exc
     request_id = (result.get("gateway_metadata") or {}).get("request_id")
     return JSONResponse(content=result, headers={"x-request-id": request_id} if request_id else None)

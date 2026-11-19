@@ -47,6 +47,12 @@ Mã dạng `T001` là task triển khai. Mã dạng `T01` là ca nghiệm thu tr
 
 - [x] T019 Chạy lint và toàn bộ pytest, rồi ghi kết quả `SC-001`–`SC-003` theo `specs/002-f01-prompt-routing/quickstart.md`. So sánh với baseline và đối chiếu các mục tích hợp còn lại trong `specs/002-f01-prompt-routing/spec.md`.
 
+## Tích hợp G1
+
+- [x] T020 Đăng ký `/v1/models` và `/v1/chat/completions`. Dùng key F02 để dựng phạm vi app, dùng cùng router với Playground và ghi trace F04 theo ID của completion. Kiểm thử ba model, key bị thu hồi, model chỉ định, lỗi schema, timeout và egress với provider tổng hợp.
+- [x] T021 Chứng minh luồng local F05 → F03 → F01: evidence khớp ứng viên và Admin confirm mới làm request tiếp theo dùng phiên bản policy đã kích hoạt. Dùng fixture tách khỏi runtime mặc định.
+- [ ] T022 Cấu hình provider live, classifier đã hiệu chuẩn, chính sách egress và chi phí đã duyệt. Kiểm thử ít nhất ba model live và nghiệm thu trên staging.
+
 ## Phụ thuộc và thứ tự
 
 - T001 → T002 → T003/T004 → US1 → US2 → US3 → T019. T003 và T004 có thể chia cho hai người sau khi thống nhất kiểu dữ liệu ở T002.

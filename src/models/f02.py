@@ -141,4 +141,4 @@ class PlaygroundRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     messages: list[ChatMessage] = Field(min_length=1)
-    temperature: float | None = Field(default=None, ge=0, le=2)
+    temperature: float | None = Field(default=None, strict=True, ge=0, le=2)

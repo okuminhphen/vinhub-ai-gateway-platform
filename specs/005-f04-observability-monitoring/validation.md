@@ -1,5 +1,29 @@
 # Hồ sơ nghiệm thu F04
 
+## T025 — PostgreSQL và luồng Gateway
+
+Ngày 19/11/2026 trên `codex/mvp-integration`. Startup FastAPI dùng `DATABASE_URL` PostgreSQL để áp dụng migration nền F02, các bảng tham chiếu F03 và kho trace F04. Kiểm thử dùng PostgreSQL 16 riêng. ID opaque nối trực tiếp qua FK, `latency_ms` nullable và `recorded_at` riêng với lúc bắt đầu lượt gọi. [Quyết định schema](../../docs/Database_Design.md)
+
+| Phạm vi | Kết quả |
+| --- | --- |
+| **F02** | Chạy Uvicorn ở cấu hình production ba lần trên cùng schema thử. App và quyền Admin/Engineer giữ nguyên. Key hợp lệ sau restart vẫn resolve đúng app và qua được xác thực Gateway. App tắt trả 403. Sau thu hồi và restart tiếp theo, key trả 401 và mốc thu hồi giữ nguyên. DB lưu hash và prefix. |
+| **T025** | Cùng ID và payload ghi đồng thời chỉ tạo một request. Payload xung đột bị từ chối. Attempt sai FK làm rollback cả request và attempt đã ghi. Đọc lại đúng ID, latency `null` và `0`. Cursor PostgreSQL đi qua timestamp trùng nhau theo thứ tự ID và scope app. FK giá chặn bản giá khác model. |
+| **T028 trên PostgreSQL** | Gateway HTTP và Playground dùng cùng router với provider tổng hợp. Thành công và timeout → fallback trả cùng ID mà F04 đọc được ngay. Provider error trả 502 có trace. Hủy task ở biên Gateway ghi trace `cancelled`. Lỗi commit trace trả 503 cùng ID và giữ kho nhất quán. Engineer app khác nhận 404, Admin đọc được trace. |
+| **Điều kiện đổi policy** | Bộ hồi quy F03/F05 tiếp tục chặn bằng chứng thiếu, sai hoặc chưa có Admin xác nhận. Luồng PASS hợp lệ và Admin confirm qua nguồn fixture tiếp tục đạt. Adapter PostgreSQL đợt này bổ sung bảng tham chiếu F03, chưa ghi trạng thái active hay thay nguồn evidence production. |
+
+Chạy `python -m pytest tests/ -v --tb=short` với `P135_TEST_POSTGRES_URL` đạt **455 ca**. Ruff cho `src/`, `tests/` và `eval/run_routing_eval.py` đạt. [Bộ test PostgreSQL F04](../../tests/test_services/test_observability_postgres.py) · [Chạy lại nghiệm thu F02](../003-f02-application-integration/quickstart.md#chạy-với-postgresql)
+
+**Còn mở.** T027 phải cấp và ghim phiên bản giá theo thời điểm dispatch. Chi phí hiện trả `null` trên đường startup PostgreSQL. T022 của F01 phải nối catalog/active policy và provider thật, kiểm định classifier và egress. Giữ T028 mở cho hai điều kiện đó. T031/T032 phụ trách worker cảnh báo và retention.
+
+## Gateway HTTP dùng chung trace với Playground
+
+- Test gọi `POST /v1/chat/completions` bằng Gateway key của app mới tạo và gọi Playground bằng token F02. Cả hai đi qua router F01. Khi provider tổng hợp báo timeout, F04 ghi hai attempt theo thứ tự timeout → success, có thời điểm dispatch UTC và token usage khi provider trả.
+- `x-request-id`, metadata completion và trace F04 khớp. Dashboard token đọc trace theo quyền app. Gateway key không đọc được API quản trị và key thu hồi không dispatch.
+- Payload provider tổng hợp xác nhận mọi message được kiểm tra egress và email tổng hợp được che cả ở lượt chính lẫn fallback. Kho trace chỉ lưu metadata.
+- Test review PR #8 xác nhận key Gateway do F02 cấp được che trước cả lượt chính và fallback, đồng thời được che khi model trả về. Adapter trả kết quả sai kiểu hoặc tự hủy trả `502 PROVIDER_ERROR` với request ID đọc được trong F04; trace ghi một attempt lỗi.
+- HTTP loopback và Chromium xác nhận Engineer A tìm đúng trace fallback theo request ID, Engineer B nhận 404 và Admin xem được trace của hai app. Ca success của B và ca timeout/fallback của A dùng cùng router F01 với Gateway.
+- T028 đã kiểm thử lưu bền vững ở mục T025. Phần giá versioned từ catalog F03 và kiểm định egress với provider live còn mở. [Ca kiểm thử](../../tests/test_api/test_gateway.py) · [Cách chạy demo](../006-f05-evaluation-optimization/quickstart.md#2-khởi-động-preview)
+
 **Mốc kiểm tra** — Nhánh `codex/005-f04-observability-monitoring`, commit `32a5a93`, ngày 17/11/2026. Hồ sơ ghi kết quả với trace mẫu và các ca cần chạy trên tích hợp G1. T033 chờ đủ phụ thuộc trong [danh sách task](tasks.md).
 
 ## Nghiệm thu tích hợp F02 và Playground fixture
@@ -14,7 +38,7 @@ Kiểm tra trên nhánh `codex/f04-f05-g1-integration` từ `origin/develop` `8d
 
 `.venv/Scripts/python.exe -m pytest tests/ -v --tb=short` đạt **434 ca**. Ruff, frontend lint và production build với cờ demo đạt. Demo loopback gắn nhãn **Dữ liệu demo tổng hợp**, có **0 lượt gọi provider**. [Cách chạy](../006-f05-evaluation-optimization/quickstart.md#2-khởi-động-preview)
 
-**Hợp đồng F01 còn thiếu cho T028.** `PromptRouter` có `TraceStore.save(RoutingTrace)`, ordered attempts và status cuối. `RoutingTrace` hiện giữ app/request/policy ID và đồng hồ đơn điệu `started_ms`/`ended_ms` cùng `cost_units`. Cần thống nhất nguồn UTC `created_at` và `dispatched_at`, token usage từng attempt và kết quả cuối, classification task/confidence, model cuối cùng và mapping mã lỗi/lý do an toàn, cùng điểm phát `request_id` dùng chung cho HTTP Gateway, Playground và trace. Chốt ghi trước response và xử lý lỗi lưu/hủy. Hoàn tất production còn cần T025/T027 để lưu và định giá. [Hợp đồng trace](../../docs/Contracts.md#34-f04--monitoring--trace)
+**Hợp đồng F01 cho T028 tại mốc PR #7.** Khi kiểm thử bằng `RoutingPort` fixture, F01 còn thiếu ánh xạ UTC, usage từng attempt và request ID xuyên luồng. Gateway local ở phần đầu hồ sơ đã bổ sung các trường này. Production còn cần T025/T027 để lưu và định giá, cùng nghiệm thu cách xử lý lỗi ghi trên kho dùng thật. [Hợp đồng trace](../../docs/Contracts.md#34-f04--monitoring--trace)
 
 ## Kết quả với trace mẫu
 

@@ -3,6 +3,7 @@
 from base64 import b64decode, urlsafe_b64encode
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from threading import Lock
@@ -43,12 +44,26 @@ class TraceConflictError(ValueError):
     pass
 
 
+class TraceWriteError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class TraceQuery:
+    start: datetime | None = None
+    end: datetime | None = None
+    model_id: str | None = None
+    status: RequestStatus | None = None
+    before: tuple[datetime, str] | None = None
+    limit: int | None = None
+
+
 class TraceStore(Protocol):
     def save(self, trace: RequestTrace) -> RequestTrace:
         """Atomically save a request and its attempts, or handle replay by ID."""
         ...
 
-    def snapshot(self, scope: AppScope) -> tuple[RequestTrace, ...]:
+    def snapshot(self, scope: AppScope, query: TraceQuery = TraceQuery()) -> tuple[RequestTrace, ...]:
         """Read only traces for the authorized app scope."""
         ...
 
@@ -79,9 +94,21 @@ class InMemoryTraceStore:
     def _stage_attempts(self, attempts: tuple[RequestAttempt, ...]) -> Iterable[RequestAttempt]:
         return attempts
 
-    def snapshot(self, scope: AppScope) -> tuple[RequestTrace, ...]:
+    def snapshot(self, scope: AppScope, query: TraceQuery = TraceQuery()) -> tuple[RequestTrace, ...]:
         with self._lock:
-            return tuple(trace for trace in self._traces.values() if scope is None or trace.application_id in scope)
+            rows = [
+                trace
+                for trace in self._traces.values()
+                if (scope is None or trace.application_id in scope)
+                and (query.start is None or trace.created_at >= query.start)
+                and (query.end is None or trace.created_at < query.end)
+                and (query.status is None or trace.status == query.status)
+                and (query.model_id is None or any(attempt.model_id == query.model_id for attempt in trace.attempts))
+                and (query.before is None or (trace.created_at, trace.id) < query.before)
+            ]
+        if query.limit is not None:
+            rows.sort(key=lambda trace: (trace.created_at, trace.id), reverse=True)
+        return tuple(rows[:query.limit])
 
     def find(self, scope: AppScope, request_id: str) -> RequestTrace | None:
         with self._lock:
@@ -156,14 +183,8 @@ def _filtered_traces(
     model_id: str | None,
     start: datetime | None,
     end: datetime | None,
-) -> list[RequestTrace]:
-    return [
-        trace
-        for trace in store.snapshot(read_scope(caller, application_id))
-        if (start is None or trace.created_at >= start)
-        and (end is None or trace.created_at < end)
-        and (model_id is None or any(attempt.model_id == model_id for attempt in trace.attempts))
-    ]
+) -> tuple[RequestTrace, ...]:
+    return store.snapshot(read_scope(caller, application_id), TraceQuery(start=start, end=end, model_id=model_id))
 
 
 def _attempts_for(trace: RequestTrace, model_id: str | None) -> tuple[RequestAttempt, ...]:
@@ -311,17 +332,11 @@ def request_history(
     cursor: str | None = None,
     limit: int = 25,
 ) -> RequestHistoryPage:
-    traces = _filtered_traces(store, caller, application_id, model_id, start, end)
+    scope = read_scope(caller, application_id)
     position = _decode_cursor(cursor) if cursor is not None else None
-    rows = sorted(
-        (
-            trace
-            for trace in traces
-            if (status is None or trace.status == status)
-            and (position is None or (trace.created_at, trace.id) < position)
-        ),
-        key=lambda trace: (trace.created_at, trace.id),
-        reverse=True,
+    rows = store.snapshot(
+        scope,
+        TraceQuery(start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1),
     )
     page = rows[:limit]
     next_cursor = None

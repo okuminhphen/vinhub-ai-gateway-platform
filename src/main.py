@@ -1,26 +1,63 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from psycopg import Error, OperationalError
 
 from src.api.admin_policy import policy_error_handler
 from src.api.admin_policy import router as policy_router
-from src.api.errors import install_error_handlers
+from src.api.errors import error_response, install_error_handlers
 from src.api.evaluations import app_router as evaluation_app_router
 from src.api.evaluations import router as evaluations_router
 from src.api.f02_routes import router as f02_router
+from src.api.gateway import router as gateway_router
+from src.api.observability import ObservabilitySources
 from src.api.observability import router as observability_router
 from src.api.routes import router
 from src.config import get_settings
+from src.db import is_postgres, migrate
+from src.services.observability import VersionedPricing
 from src.services.policy_store import PolicyError
+from src.services.postgres_applications import PostgresApplicationStore
+from src.services.postgres_observability import PostgresTraceStore
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    postgres = is_postgres(settings.database_url)
+    if not postgres and not settings.database_url.startswith("sqlite:///"):
+        raise RuntimeError("G1 persistence expects a PostgreSQL DATABASE_URL")
+    if settings.app_env == "production":
+        if not postgres:
+            raise RuntimeError("Production requires a PostgreSQL DATABASE_URL")
+        if len(settings.auth_secret) < 32 or settings.auth_secret == "change-me-to-a-long-random-string":
+            raise RuntimeError("Production requires a private AUTH_SECRET of at least 32 characters")
+    installed_observability = False
+    if postgres:
+        try:
+            await run_in_threadpool(migrate, settings.database_url)
+        except Error:
+            raise RuntimeError("Could not initialize the G1 PostgreSQL schema") from None
+        applications = PostgresApplicationStore(settings.database_url)
+        app.state.application_store = applications
+        if getattr(app.state, "observability_sources", None) is None:
+            app.state.observability_sources = ObservabilitySources(
+                PostgresTraceStore(settings.database_url),
+                VersionedPricing(()),
+                lambda app_id: applications.get_app(app_id) is not None,
+            )
+            installed_observability = True
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
-    yield
-    print("Shutting down...")
+    try:
+        yield
+    finally:
+        if postgres:
+            del app.state.application_store
+        if installed_observability:
+            del app.state.observability_sources
+        print("Shutting down...")
 
 
 app = FastAPI(
@@ -47,6 +84,12 @@ app.add_exception_handler(PolicyError, policy_error_handler)
 app.include_router(observability_router, prefix="/api/v1")
 app.include_router(evaluations_router, prefix="/api/v1")
 app.include_router(evaluation_app_router, prefix="/api/v1")
+app.include_router(gateway_router)
+
+
+@app.exception_handler(OperationalError)
+async def database_unavailable(_request: Request, _error: OperationalError):
+    return error_response(503, "SERVICE_UNAVAILABLE", "The database is unavailable")
 
 
 @app.get("/health")

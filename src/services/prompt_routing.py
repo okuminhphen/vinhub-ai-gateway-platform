@@ -11,6 +11,7 @@ provider với thời gian giả lập. [Hợp đồng](specs/002-f01-prompt-rou
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -20,6 +21,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from src.models.f02 import ChatMessage
 from src.models.routing import (
     PUBLIC_ERROR_MESSAGES,
     AttemptOutcome,
@@ -30,6 +32,7 @@ from src.models.routing import (
     OutboundPayload,
     PendingAttempt,
     PolicySnapshot,
+    ProviderCompletion,
     RequestBudget,
     RoutingRequest,
     RoutingResult,
@@ -132,7 +135,7 @@ class ProviderTimeoutError(Exception):
 class ModelProvider(Protocol):
     """Adapter của một nhà cung cấp. Lỗi khác ProviderTimeoutError là lỗi cuối."""
 
-    async def invoke(self, model_id: str, payload: str) -> str: ...
+    async def invoke(self, model_id: str, payload: str) -> str | ProviderCompletion: ...
 
 
 class Clock(Protocol):
@@ -172,9 +175,10 @@ class MonotonicClock:
 # ---------------------------------------------------------------------------
 
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# Bí mật nhận diện được (payload và phản hồi): key dạng sk-/pk-/rk- và cặp khóa=giá trị.
+# Bí mật nhận diện được trong payload và phản hồi, gồm key Gateway do F02 cấp.
 _SECRET_RE = re.compile(
-    r"(?i)(?<![\w-])(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
+    r"(?i)(?<![\w-])(?:(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|gw_[A-Za-z0-9_-]{43,})"
+    r"|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
 )
 
 PayloadGuard = Callable[[str, ModelCandidate, PolicySnapshot, int], OutboundPayload]
@@ -307,9 +311,19 @@ class PromptRouter:
         self._response_filter = response_filter or sanitize_response
         self._new_id = id_factory or (lambda: uuid.uuid4().hex)
 
-    async def route_prompt(self, caller: CallerContext, app_id: str, prompt: str) -> RoutingResult:
+    async def route_prompt(
+        self,
+        caller: CallerContext,
+        app_id: str,
+        prompt: str,
+        *,
+        messages: tuple[ChatMessage, ...] = (),
+        temperature: float | None = None,
+        model_id: str | None = None,
+        request_id: str | None = None,
+    ) -> RoutingResult:
         """Định tuyến một prompt cho ứng dụng và trả đúng một kết quả cuối."""
-        request_id = self._new_id()
+        request_id = request_id or self._new_id()
         # FR-001: quyền xác nhận trước mọi bước khác — 0 lượt gọi khi bị từ chối.
         if not caller.can_access_app(app_id):
             logger.info("f01 request=%s app=%s access_denied", request_id, app_id)
@@ -327,15 +341,21 @@ class PromptRouter:
             logger.error("f01 request=%s app=%s policy=%s config_error", request_id, app_id, policy.version)
             return RoutingResult.fail(request_id, "no_route")
 
-        request = RoutingRequest(request_id, app_id, prompt)
-        classification = classify_prompt(prompt)
-        difficulty = resolve_difficulty(classification, policy)
-        source = "rubric" if classification.difficulty else "policy_uncertain"
+        request = RoutingRequest(request_id, app_id, prompt, messages, temperature)
+        if model_id is None:
+            classification = classify_prompt(prompt)
+            difficulty = resolve_difficulty(classification, policy)
+            source = "rubric" if classification.difficulty else "policy_uncertain"
+            route = policy.route_for(difficulty)
+        else:
+            if model_id not in {model.model_id for model in policy.models}:
+                return RoutingResult.fail(request_id, "access_denied")
+            difficulty, source, route = policy.uncertain_difficulty, "explicit", (model_id,)
         trace = _TraceBuilder(request, policy, difficulty, source)
         budget = RequestBudget.start(self._clock.now_ms(), policy)
 
         try:
-            result = await self._run(request, policy, difficulty, trace, budget)
+            result = await self._run(request, policy, route, trace, budget)
         except asyncio.CancelledError:
             self.traces.save(trace.build("cancelled", budget))
             logger.info("f01 request=%s app=%s cancelled_by_caller", request_id, app_id)
@@ -376,10 +396,25 @@ class PromptRouter:
         payload mà payload_guard cho phép sau khi che PII; lỗi của bộ che
         được coi là không thể che an toàn.
         """
+        if not request.messages:
+            return self._prepare_text(request.prompt, candidate, policy, attempt_seq)
+
+        messages = []
+        for message in request.messages:
+            outbound = self._prepare_text(message.content, candidate, policy, attempt_seq)
+            if not outbound.allowed:
+                return outbound
+            messages.append({"role": message.role, "content": outbound.content})
+        content = json.dumps({"messages": messages, "temperature": request.temperature}, ensure_ascii=False)
+        return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=content)
+
+    def _prepare_text(
+        self, text: str, candidate: ModelCandidate, policy: PolicySnapshot, attempt_seq: int
+    ) -> OutboundPayload:
         if not candidate.external:
-            return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=request.prompt)
+            return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=text)
         try:
-            outbound = self._payload_guard(request.prompt, candidate, policy, attempt_seq)
+            outbound = self._payload_guard(text, candidate, policy, attempt_seq)
         except Exception as exc:  # noqa: BLE001 — bất kỳ lỗi nào của bộ che đều chặn gửi ra ngoài
             logger.warning("f01 model=%s payload_guard_failed type=%s", candidate.model_id, type(exc).__name__)
             return OutboundPayload.deny(attempt_seq, candidate.model_id)
@@ -391,13 +426,13 @@ class PromptRouter:
         self,
         request: RoutingRequest,
         policy: PolicySnapshot,
-        difficulty: Difficulty,
+        route: tuple[str, ...],
         trace: _TraceBuilder,
         budget: RequestBudget,
     ) -> RoutingResult:
         tried: set[str] = set()
         internal_only = False
-        for model_id in policy.route_for(difficulty):
+        for model_id in route:
             # FR-004: bỏ mục trùng, model không hợp lệ hoặc vượt ngân sách trước khi gửi.
             if model_id in tried:
                 trace.skip(model_id, "duplicate", self._clock.now_ms())
@@ -435,12 +470,14 @@ class PromptRouter:
 
         if budget.expired(self._clock.now_ms()):
             return RoutingResult.fail(request.request_id, "request_deadline")
+        if trace.source == "explicit" and trace.attempts:
+            return RoutingResult.fail(request.request_id, "request_deadline")
         return RoutingResult.fail(request.request_id, "no_route")
 
-    def _publish(self, request: RoutingRequest, answer: str, budget: RequestBudget) -> RoutingResult:
+    def _publish(self, request: RoutingRequest, answer: ProviderCompletion, budget: RequestBudget) -> RoutingResult:
         """Lọc phản hồi rồi kiểm tra deadline lần cuối trước khi công bố."""
         try:
-            cleaned = self._response_filter(answer)
+            cleaned = self._response_filter(answer.content)
         except Exception as exc:  # noqa: BLE001 — không công bố nội dung chưa lọc được
             logger.warning("f01 request=%s response_filter_failed type=%s", request.request_id, type(exc).__name__)
             cleaned = None
@@ -448,11 +485,11 @@ class PromptRouter:
             return RoutingResult.fail(request.request_id, "request_deadline")
         if cleaned is None:
             return RoutingResult.fail(request.request_id, "provider_error")
-        return RoutingResult.ok(request.request_id, cleaned)
+        return RoutingResult.ok(request.request_id, cleaned, answer.finish_reason)
 
     async def _dispatch(
         self, candidate: ModelCandidate, payload: str, trace: _TraceBuilder, budget: RequestBudget
-    ) -> tuple[AttemptOutcome, str | None]:
+    ) -> tuple[AttemptOutcome, ProviderCompletion | None]:
         """Gửi một lượt và chờ tối đa min(hạn lượt, thời gian còn lại của request).
 
         Kết quả đến đúng hoặc sau hạn bị bỏ qua: task bị hủy và giá trị của
@@ -476,6 +513,10 @@ class PromptRouter:
             task.cancel()
             attempt.close("timeout", self._clock.now_ms())
             return "timeout", None
+        if task.cancelled():
+            # Adapter cancellation is a provider failure. Caller cancellation is handled above.
+            attempt.close("error", self._clock.now_ms())
+            return "error", None
         error = task.exception()
         if isinstance(error, ProviderTimeoutError):
             attempt.close("timeout", self._clock.now_ms())
@@ -485,5 +526,11 @@ class PromptRouter:
             logger.warning("f01 model=%s provider_error type=%s", candidate.model_id, type(error).__name__)
             attempt.close("error", self._clock.now_ms())
             return "error", None
-        attempt.close("success", self._clock.now_ms())
-        return "success", task.result()
+        value = task.result()
+        completion = ProviderCompletion(value) if isinstance(value, str) else value
+        if not isinstance(completion, ProviderCompletion):
+            logger.warning("f01 model=%s invalid_provider_response", candidate.model_id)
+            attempt.close("error", self._clock.now_ms())
+            return "error", None
+        attempt.close("success", self._clock.now_ms(), completion.usage)
+        return "success", completion

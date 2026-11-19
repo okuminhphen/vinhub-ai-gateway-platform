@@ -1,13 +1,12 @@
 # Chạy demo F05 bằng fixture
 
-Nhánh `codex/f04-f05-g1-integration` dùng đăng nhập và quyền app F02 cho Overview, Request Traces và Evaluation. Demo dùng dataset, execution, scorer, bảng giá và clock fixture. Hai server demo chỉ bind loopback. Repo và quyền chia sẻ của preview nằm trong bộ nhớ và mất khi khởi động lại.
+Demo dùng đăng nhập và quyền app F02 cho Overview, Request Traces và Evaluation. Gateway HTTP và Playground dùng chung router F01, nhận policy active từ F03 và ghi cùng loại trace vào F04. Provider, dataset, execution eval, scorer, bảng giá và clock eval dùng fixture. Hai server demo chỉ bind loopback. Dữ liệu trong bộ nhớ mất khi khởi động lại.
 
 ## 1. Chuẩn bị checkout sạch
 
 Clone từ repo có nhánh demo rồi chạy các lệnh từ thư mục gốc. Dùng Python 3.11 và Node.js 24 như môi trường đã kiểm thử. Không cần tạo `.env` hay cấp API key.
 
 ```powershell
-git switch codex/f04-f05-g1-integration
 py -3.11 -m venv .venv
 .venv/Scripts/python.exe -X utf8 -m pip install -r requirements.txt
 npm.cmd --prefix client ci
@@ -29,6 +28,7 @@ Terminal 2 từ gốc repo, build và chạy frontend.
 
 ```powershell
 $env:NEXT_PUBLIC_G1_DEMO = "1"
+$env:NEXT_PUBLIC_G1_DEMO_POLICY_VERSION = "policy_v2"
 $env:NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8017"
 npm.cmd --prefix client run build
 npm.cmd --prefix client run start -- --hostname 127.0.0.1 --port 3017
@@ -43,6 +43,10 @@ Mở [Dashboard](http://127.0.0.1:3017/login). API và frontend bind loopback. D
 | AI Engineer B | `engineer.b@example.test` | `engineer-b-pass` | HR Assistant |
 
 Để thử F04, đăng nhập Engineer A, mở **Playground** và gửi `[fallback] Synthetic request`. Chọn **View Trace** rồi đối chiếu mã request và hai attempt `model_strong` timeout, `model_balanced` thành công. Mở lại chính URL đó trong phiên B để kiểm tra thông báo **Không tìm thấy trace**. B có thể gửi prompt tổng hợp không có `[fallback]` để tạo trace thành công cho HR Assistant. Admin mở **Overview** hoặc **Request Traces** để thấy cả hai app.
+
+Để thử API bên ngoài, tạo Gateway key trong **Applications & Keys**, gửi Bearer key vào `GET /v1/models` hoặc `POST /v1/chat/completions` trên API cổng 8017. Dùng `model=auto` và cùng prompt có `[fallback]`. So khớp `x-request-id`, `gateway_metadata.request_id` và chi tiết Request Traces. Thu hồi key trong dashboard rồi gửi lại để kiểm tra `401`.
+
+Preview seed policy `policy_v1` đang active và ứng viên `policy_v2` của F03. Biến `NEXT_PUBLIC_G1_DEMO_POLICY_VERSION` được đọc khi build để Evaluation gửi đúng ứng viên. Test tích hợp chạy regression F05 và gọi API activate F03. Phiên bản active và model định tuyến chỉ đổi sau PASS khớp policy cùng xác nhận Admin. Evidence này có `eligible_for_production=false`.
 
 ## 3. Admin chạy benchmark hai chiến lược
 
@@ -89,7 +93,7 @@ foreach ($scenario in @("pass", "fail", "insufficient_data")) {
 3. Chia sẻ cùng report cho HR Assistant. Engineer B xem được link B nhưng nhận 404 khi mở link dùng ID IT Helpdesk. Engineer A nhận 404 khi mở link B.
 4. Quay lại Admin, chọn ID IT Helpdesk rồi **Thu hồi**. Tải lại link A hoặc chọn **Xuất JSON** trong tab A đang mở để xác nhận dữ liệu bị gỡ. Link B vẫn đọc được.
 
-API tại `http://127.0.0.1:8017/api/v1` dùng token từ `POST /auth/login`. Các kiểm tra thiếu evidence, FAIL, PASS sai version và PASS đúng version nhưng thiếu confirm chạy qua API F03 bằng adapter test. Launcher demo dùng nguồn gate mặc định rỗng, nên PASS fixture trên UI giữ trạng thái không đủ điều kiện production. [Hợp đồng API](contracts/evaluation-api.md)
+API tại `http://127.0.0.1:8017/api/v1` dùng token từ `POST /auth/login`. Các kiểm tra thiếu evidence, FAIL, PASS sai version và PASS đúng version nhưng thiếu confirm chạy qua API F03 bằng adapter test. Launcher loopback inject nguồn gate fixture để demo activate trong bộ nhớ. App chạy với cấu hình mặc định dùng nguồn gate rỗng và từ chối activation vì thiếu evidence. [Hợp đồng API](contracts/evaluation-api.md)
 
 ## 6. Chạy lại test
 

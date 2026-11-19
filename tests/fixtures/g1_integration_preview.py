@@ -1,81 +1,170 @@
 """Explicit loopback harness for the authenticated F02/F04/F05 application."""
 
-from datetime import UTC, datetime, timedelta
+import json
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 
+from src.api.admin_policy import PolicyServices, get_policy_services
 from src.api.deps import get_store
 from src.api.evaluations import EvaluationSources
 from src.api.observability import ObservabilitySources
 from src.config import get_settings
-from src.models.f02 import CallerContext, ChatMessage
+from src.models.observability import TokenUsage
+from src.models.policy import (
+    Actor,
+    ModelCreate,
+    PolicyConstraints,
+    PolicyDraft,
+    PolicyUpdate,
+    PolicyVersion,
+    PriceInput,
+    ProviderCreate,
+)
+from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion
+from src.services.activation import GateEvidenceProvider, UnconfiguredGateProvider
 from src.services.applications import seed_store
-from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing, ingest_trace
-from src.services.playground import FakeRoutingPort, get_routing_port
-from tests.fixtures.f05.runtime import build_runtime
+from src.services.gateway import Gateway
+from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing
+from src.services.policy_store import PolicyStore
+from src.services.prompt_routing import ProviderTimeoutError
+from tests.fixtures.f05.f03_gate import FixtureF03Gate
+from tests.fixtures.f05.runtime import FixtureClock, build_runtime
 
 
-class TraceDemoPort(FakeRoutingPort):
-    """Synthetic completions that publish one metadata-only trace before returning."""
+class DemoProvider:
+    """Synthetic provider at the egress boundary of the real F01 router."""
 
-    def __init__(self, store: InMemoryTraceStore, pricing: VersionedPricing, policy_version: str):
-        super().__init__()
-        self.store, self.pricing, self.policy_version = store, pricing, policy_version
+    def __init__(self, *, capture: bool):
+        self.capture = capture
+        self.calls = []
 
-    async def route(self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None) -> dict:
-        response = await super().route(ctx, messages, temperature)
-        metadata = response["gateway_metadata"]
-        started = datetime.now(UTC)
-        fallback = metadata["fallback_used"]
-        actual = metadata["actual_model"]
-        selected = metadata["selected_model"]
-        attempts = []
-        if fallback:
-            attempts.append({
-                "model_id": selected, "attempt_number": 1, "status": "timeout",
-                "dispatched_at": started, "latency_ms": 1000, "error_code": "ATTEMPT_TIMEOUT",
-            })
-        attempts.append({
-            "model_id": actual, "attempt_number": len(attempts) + 1, "status": "success",
-            "dispatched_at": started + timedelta(seconds=int(fallback)), "latency_ms": 120,
-            "usage": response["usage"],
-        })
-        trace = ingest_trace(self.store, {
-            "id": metadata["request_id"], "application_id": ctx.application_id, "created_at": started,
-            "status": "success", "attempts": attempts, "fallback_used": fallback,
-            "latency_ms": 1120 if fallback else 120, "usage": response["usage"],
-            "classification": {
-                "task_type": metadata["task_type"], "difficulty": metadata["difficulty"],
-                "confidence": metadata["classification_confidence"],
-            },
-            "routing": {
-                "selected_model": selected, "actual_model": actual, "policy_version": self.policy_version,
-                "fallback_models": [actual] if fallback else [],
-            },
-        })
-        cost = self.pricing.price_trace(trace).estimated_cost_usd
-        metadata.update(
-            policy_version=self.policy_version, latency_ms=trace.latency_ms,
-            estimated_cost_usd=str(cost) if cost is not None else None,
-            routing_reason="Dữ liệu demo tổng hợp",
+    async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
+        body = json.loads(payload)
+        messages = body["messages"]
+        if self.capture:
+            self.calls.append((model_id, messages, body["temperature"]))
+        if model_id == "model_strong" and any("[fallback]" in message["content"] for message in messages):
+            raise ProviderTimeoutError
+        return ProviderCompletion(
+            "[MOCK] Phản hồi mẫu từ provider giả lập.",
+            usage=TokenUsage(prompt_tokens=12, completion_tokens=8, total_tokens=20),
         )
-        return response
 
 
-def configure_demo(app: FastAPI, *, scenario: str = "pass") -> None:
+class DemoPolicies:
+    def __init__(self, services: PolicyServices):
+        self.services = services
+
+    def get(self, app_id: str) -> PolicySnapshot | None:
+        with self.services.store.lock:
+            active = self.services.activation.get_active_snapshot()
+            if active is None:
+                return None
+            available = frozenset(self.services.catalog.routing_candidates())
+        return PolicySnapshot(
+            version=active.version,
+            app_id=app_id,
+            models=tuple(
+                ModelCandidate(model.id, model.provider_id, True, 100, _DEMO_COSTS[model.id]) for model in active.models
+            ),
+            routes={
+                rule.difficulty: (rule.primary_model, *rule.fallback_models)
+                for rule in active.rules
+                if rule.task_type == "default"
+            },
+            uncertain_difficulty=active.uncertain_difficulty,
+            max_latency_ms=active.constraints.max_latency_ms or 1000,
+            max_cost_units=5,
+            blocked_models=frozenset(model.id for model in active.models if model.id not in available),
+        )
+
+
+_DEMO_COSTS = {"model_economy": 1, "model_balanced": 2, "model_strong": 3}
+
+
+def build_demo_policy(
+    actor: Actor, gate: GateEvidenceProvider | None = None
+) -> tuple[PolicyServices, PolicyVersion]:
+    services = PolicyServices(
+        store=PolicyStore(clock=FixtureClock()),
+        gate=gate if gate is not None else UnconfiguredGateProvider(),
+    )
+    providers = [
+        services.catalog.create_provider(
+            actor,
+            ProviderCreate(
+                name=name,
+                base_url=f"https://{name}.invalid",
+                secret_ref="DEMO_PROVIDER",
+            ),
+        )
+        for name in ("demo-alpha", "demo-beta")
+    ]
+    for desired_id, index in (("model_economy", 0), ("model_balanced", 1), ("model_strong", 0)):
+        model = services.catalog.create_model(
+            actor,
+            ModelCreate(
+                model_name=desired_id,
+                provider_id=providers[index].id,
+                price=PriceInput(price_in="8", price_out="12"),
+            ),
+        )
+        services.store.models[desired_id] = services.store.models.pop(model.id).model_copy(update={"id": desired_id})
+    initial = services.policies.create_policy(
+        actor,
+        PolicyDraft.model_validate(
+            {
+                "name": "G1 synthetic pilot",
+                "uncertain_difficulty": "hard",
+                "constraints": PolicyConstraints(max_latency_ms=1000),
+                "rules": [
+                    {"difficulty": difficulty, "primary_model": primary, "fallback_models": [fallback]}
+                    for difficulty, primary, fallback in (
+                        ("easy", "model_economy", "model_balanced"),
+                        ("medium", "model_balanced", "model_economy"),
+                        ("hard", "model_strong", "model_balanced"),
+                    )
+                ],
+            }
+        ),
+    )
+    # The local fixture starts with an already-active policy.
+    services.store.active_version = initial.version
+    candidate = services.policies.update_policy(actor, initial.policy_id, PolicyUpdate(uncertain_difficulty="medium"))
+    return services, candidate
+
+
+def configure_demo(app: FastAPI, *, scenario: str = "pass", capture: bool = False) -> DemoProvider:
     if get_settings().app_env == "production":
         raise RuntimeError("The G1 demo requires a non-production environment")
 
     apps = seed_store()
-    runtime = build_runtime(scenario=scenario, app_ids=tuple(apps.apps))
+    admin = apps.find_user_by_email("admin@example.test")
+    actor = Actor(id=admin.id, role="platform_admin")
+    gate = FixtureF03Gate()
+    services, candidate = build_demo_policy(actor, gate)
+    runtime = build_runtime(
+        scenario=scenario,
+        app_ids=tuple(apps.apps),
+        policy_binding=(candidate.policy_id, candidate.version, candidate.snapshot.config_hash),
+    )
+    gate.add_source(runtime, candidate)
     trace_store = InMemoryTraceStore()
     pricing = VersionedPricing(runtime.runner.prices)
     alerts = AlertMonitor(trace_store, pricing, lambda: datetime.now(UTC))
-    port = TraceDemoPort(trace_store, pricing, runtime.runner.candidate.policy_version)
+    provider = DemoProvider(capture=capture)
+    app.state.gateway = Gateway(
+        DemoPolicies(services),
+        dict.fromkeys(services.store.providers, provider),
+        trace_store,
+        pricing,
+    )
     app.dependency_overrides[get_store] = lambda: apps
-    app.dependency_overrides[get_routing_port] = lambda: port
-    app.state.observability_sources = ObservabilitySources(trace_store, pricing, frozenset(apps.apps), alerts=alerts)
+    app.dependency_overrides[get_policy_services] = lambda: services
+    app.state.observability_sources = ObservabilitySources(trace_store, pricing, apps.apps.__contains__, alerts=alerts)
     app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner, auto_work=True)
+    return provider
 
 
 if __name__ == "__main__":
