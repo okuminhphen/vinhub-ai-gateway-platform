@@ -47,6 +47,13 @@ Mã dạng `T001` là task triển khai. Mã dạng `T01` là ca nghiệm thu tr
 
 - [x] T019 Chạy lint và toàn bộ pytest, rồi ghi kết quả `SC-001`–`SC-003` theo `specs/002-f01-prompt-routing/quickstart.md`. So sánh với baseline và đối chiếu các mục tích hợp còn lại trong `specs/002-f01-prompt-routing/spec.md`.
 
+## Tích hợp G1
+
+- [x] T020 Đăng ký `/v1/models` và `/v1/chat/completions`. Dùng key F02 để dựng phạm vi app, dùng cùng router với Playground và ghi trace F04 theo ID của completion. Kiểm thử ba model, key bị thu hồi, model chỉ định, lỗi schema, timeout và egress với provider tổng hợp.
+- [x] T021 Chứng minh luồng local F05 → F03 → F01: evidence khớp ứng viên và Admin confirm mới làm request tiếp theo dùng phiên bản policy đã kích hoạt. Dùng fixture tách khỏi runtime mặc định.
+- [ ] T022 **Luồng thật local.** Khởi tạo `Gateway` trong `src/main.py`, thêm adapter provider server-side và nguồn policy thử gắn app đã được cấp quyền. Dùng kho trace PostgreSQL hiện có. Cần tài khoản và app từ F02 T023, cấu hình thử từ F03 và đầu nhận F04. Kiểm tra Playground trả phản hồi từ một model thật, cùng request ID đọc được từ F04. Cùng F02 T024 kiểm tra key thu hồi hoặc app ngoài quyền bị chặn trước lời gọi. Dùng prompt tổng hợp, kiểm tra egress và giới hạn chi phí trước khi gọi.
+- [ ] T023 **Nghiệm thu G1.** Sau T022, nối policy active F03 qua nguồn đã thống nhất, hiệu chuẩn classifier và trả `task_type`, `difficulty`, `confidence` theo spec. Chốt loại lỗi provider được retry/fallback và kiểm tra giới hạn chi phí, độ trễ, egress và che PII trên từng attempt. Nghiệm thu ít nhất ba model live qua nhiều provider trên staging và ghi kết quả trong hồ sơ nghiệm thu F01.
+
 ## Phụ thuộc và thứ tự
 
 - T001 → T002 → T003/T004 → US1 → US2 → US3 → T019. T003 và T004 có thể chia cho hai người sau khi thống nhất kiểu dữ liệu ở T002.

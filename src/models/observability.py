@@ -61,7 +61,7 @@ class TokenUsage(TraceMetadata):
 class Classification(TraceMetadata):
     task_type: Identifier
     difficulty: Literal["easy", "medium", "hard"]
-    confidence: Annotated[float, Field(ge=0, le=1)]
+    confidence: Annotated[float, Field(ge=0, le=1)] | None
 
 
 class RoutingMetadata(TraceMetadata):
@@ -69,7 +69,12 @@ class RoutingMetadata(TraceMetadata):
     actual_model: Identifier | None = None
     policy_version: Identifier
     # Only known, pre-reviewed text may enter this field. Extend with the F01 adapter.
-    reason: Literal["Hard reasoning task; quality-first policy"] | None = None
+    reason: Literal[
+        "Hard reasoning task; quality-first policy",
+        "Difficulty-based routing",
+        "Policy default for uncertain prompt",
+        "Model specified by caller",
+    ] | None = None
     fallback_models: tuple[Identifier, ...] = ()
 
 

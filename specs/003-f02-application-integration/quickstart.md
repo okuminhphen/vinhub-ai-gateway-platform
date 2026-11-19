@@ -16,7 +16,29 @@ cd client && npm install && npm run dev      # http://localhost:3000/login
 
 Biến môi trường: `AUTH_SECRET` (đặt chuỗi ngẫu nhiên dài trong `.env`), `NEXT_PUBLIC_API_BASE_URL` (mặc định `http://localhost:8000`). Đặt `NEXT_PUBLIC_F02_MOCK=true` để chạy giao diện bằng fixture, không cần backend.
 
-## Tài khoản thử (dữ liệu seed, chỉ dùng cục bộ)
+## Chạy với PostgreSQL
+
+Cấu hình `DATABASE_URL` bằng URL PostgreSQL của môi trường trong `.env`. Khởi động `uvicorn src.main:app` như trên. Backend tự áp dụng migration và dùng PostgreSQL cho login, app, quyền app và Gateway key. Vai trò DB phải có quyền tạo bảng trong schema được cấu hình. `APP_ENV=production` yêu cầu PostgreSQL và `AUTH_SECRET` riêng dài ít nhất 32 ký tự.
+
+Tạo người dùng từ thư mục gốc repo. Lệnh hỏi mật khẩu qua terminal và lưu hash scrypt.
+
+```powershell
+.venv/Scripts/python.exe -m src.manage_user --email engineer@example.test --role ai_engineer
+.venv/Scripts/python.exe -m src.manage_user --email admin@example.test --role platform_admin
+```
+
+Đăng nhập bằng tài khoản vừa tạo, tạo app và cấp key. Sau khi khởi động lại backend, app và key giữ nguyên. Với Gateway chưa cấu hình nguồn routing, `GET /v1/models` dùng key hợp lệ nhận `503 NO_ROUTE` sau bước xác thực. App bị tắt nhận `403`. Key sai hoặc thu hồi nhận `401`, kể cả sau lần khởi động lại tiếp theo.
+
+Ca kiểm thử dưới đây khởi động lại Uvicorn thật ba lần. Dùng database PostgreSQL riêng cho test. Fixture tạo và dọn schema riêng trong database đó.
+
+```powershell
+$env:P135_TEST_POSTGRES_URL = "<PostgreSQL URL của database kiểm thử>"
+.venv/Scripts/python.exe -m pytest tests/postgres/test_f02_persistence.py -v
+```
+
+Test đã qua trên PostgreSQL 16. Phạm vi app và quyền Admin/Engineer lấy từ dữ liệu bền vững. Query trực tiếp xác nhận DB chỉ lưu hash và prefix của key. [Ca restart](../../tests/postgres/test_f02_persistence.py) · [Thiết kế database](../../docs/Database_Design.md)
+
+## Tài khoản thử (chế độ bộ nhớ cục bộ)
 
 | Vai trò | Email | Mật khẩu |
 | --- | --- | --- |
@@ -24,7 +46,7 @@ Biến môi trường: `AUTH_SECRET` (đặt chuỗi ngẫu nhiên dài trong `.
 | AI Engineer A (app IT Helpdesk) | `engineer.a@example.test` | `engineer-a-pass` |
 | AI Engineer B (app HR Assistant) | `engineer.b@example.test` | `engineer-b-pass` |
 
-Dữ liệu lưu trong bộ nhớ: khởi động lại server sẽ về trạng thái seed.
+Các tài khoản bên trên chỉ có ở chế độ bộ nhớ dev/test khi không cấu hình PostgreSQL hoặc khi gọi launcher demo. Database PostgreSQL mới bắt đầu với danh sách người dùng rỗng.
 
 ## Kịch bản kiểm tra tay
 
@@ -49,11 +71,10 @@ cd client && npm run lint && npm run build
 | Đúng quyền, ngoài app, app tắt, key sai/thu hồi: provider 0 lượt | `tests/test_f02/test_applications.py`, `test_keys.py`, `test_playground.py` |
 | Không lộ key sau khi tạo (reload, chi tiết, log) | `test_keys.py::test_list_keys_has_no_secret_fields`, `test_key_not_written_to_logs` |
 | Playground đi qua cổng routing và hiển thị metadata F01 | `test_playground.py`; Playground UI |
-| Playground mở trace F04 bằng mã request | **Chưa**: chờ F04 (nút View Trace đang khóa) |
-| Request qua ví dụ tích hợp vào Gateway | **Chưa**: chờ Gateway F01 (`/v1/chat/completions`) |
+| Playground mở trace F04 bằng mã request | Demo Gateway và kiểm thử PostgreSQL xác nhận cùng request ID và quyền app. |
+| Request qua ví dụ tích hợp vào Gateway | `/v1/chat/completions` đã thử với provider tổng hợp. F01 T022 nối một provider local, T023 nghiệm thu nhiều model với nguồn policy active. |
 
 ## Giới hạn hiện tại
 
-- Lưu trữ trong bộ nhớ, chưa nối PostgreSQL.
-- Playground dùng `RoutingPort`. Demo tích hợp inject adapter fixture theo [quickstart G1](../006-f05-evaluation-optimization/quickstart.md#2-khởi-động-preview). Cấu hình mặc định trả 503 cho Playground đến khi có adapter F01.
+- Playground dùng `RoutingPort`. Demo tích hợp inject adapter fixture theo [quickstart G1](../006-f05-evaluation-optimization/quickstart.md#2-khởi-động-preview). Cấu hình mặc định trả 503 cho Playground đến khi nối nguồn policy và provider F01 theo T022.
 - `GET /applications/{id}/integration` là endpoint bổ sung ngoài Contracts 3.1.

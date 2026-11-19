@@ -4,18 +4,22 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 
 from src.api.errors import ApiError
 from src.config import get_settings
 from src.models.f02 import Application, User
-from src.services.applications import AppStore, Permission, seed_store
+from src.services.applications import ApplicationStore, AppStore, Permission, seed_store
 from src.services.auth import verify_token
 
 _store: AppStore | None = None
 
 
-def get_store() -> AppStore:
+def get_store(request: Request = None) -> ApplicationStore:
+    if request is not None:
+        store = getattr(request.app.state, "application_store", None)
+        if store is not None:
+            return store
     global _store
     if _store is None:
         _store = AppStore() if get_settings().app_env == "production" else seed_store()
@@ -29,13 +33,13 @@ def reset_store(store: AppStore | None = None) -> None:
 
 
 def get_current_user(
-    authorization: str | None = Header(default=None), store: AppStore = Depends(get_store)
+    authorization: str | None = Header(default=None), store: ApplicationStore = Depends(get_store)
 ) -> User:
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise ApiError(401)
     user_id = verify_token(token.strip(), get_settings().auth_secret)
-    user = store.users.get(user_id) if user_id else None
+    user = store.get_user(user_id) if user_id else None
     if user is None:
         raise ApiError(401)
     return user
@@ -43,12 +47,12 @@ def get_current_user(
 
 def get_readable_app_ids(
     user: Annotated[User, Depends(get_current_user)],
-    store: Annotated[AppStore, Depends(get_store)],
+    store: Annotated[ApplicationStore, Depends(get_store)],
 ) -> frozenset[str]:
     return frozenset(app.id for app in store.list_apps(user))
 
 
-def require_app(app_id: str, permission: Permission, user: User, store: AppStore) -> Application:
+def require_app(app_id: str, permission: Permission, user: User, store: ApplicationStore) -> Application:
     """Ngoài phạm vi hoặc không tồn tại đều trả 404 (không lộ sự tồn tại)."""
     app = store.get_app_for(user, app_id, permission)
     if app is None:

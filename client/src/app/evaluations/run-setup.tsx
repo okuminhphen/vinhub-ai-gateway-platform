@@ -12,7 +12,7 @@ export type HistoryEntry = {
 export const fixtureVersions = {
   baseline_model_id: "model_strong",
   policy_id: "policy_001",
-  policy_version: "policy_fixture_v1",
+  policy_version: process.env.NEXT_PUBLIC_G1_DEMO_POLICY_VERSION ?? "policy_fixture_v1",
   rubric_version: "rubric_fixture_v1",
   execution_profile: "fixture_v1",
 };

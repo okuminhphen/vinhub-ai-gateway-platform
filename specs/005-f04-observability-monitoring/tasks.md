@@ -79,7 +79,9 @@ description: "Danh sách triển khai F04 Observability & Monitoring"
 
 ## Phase 7 — Tích hợp dùng chung và nghiệm thu
 
-- [ ] T025 **Tích hợp.** Nối kho trace/attempt với PostgreSQL ở `src/services/observability.py` theo `docs/Database_Design.md`. Tạo migration trace trong thư mục migration chung sau khi đầu mối G1 chốt đường dẫn và FK app/model/policy với F02/F03. Ghi test giao dịch ở `tests/test_services/test_observability_postgres.py`. **Trước** — T005, T014 và schema nền G1. **Kiểm tra** — Chạy trên PostgreSQL thử nghiệm, xác nhận khóa duy nhất, rollback request khi lỗi attempt, dedup và cursor theo app.
+Thực hiện T031 sau T023, T025 và T030 của F04, rồi T032 sau T031. Hai phần này có thể triển khai song song với việc F01/F03 nối provider và catalog. Cùng F01 T022 xác nhận request ID trên Playground mở đúng trace PostgreSQL, kể cả khi chưa có giá. T027 cần lịch sử giá từ F03, T029 cần nguồn quality từ F05. T028 và T033 vẫn cần nghiệm thu luồng G1 đầy đủ. [Mốc tích hợp chung](../001-aip-01-gateway/feature-map.md#tích-hợp-luồng-thật)
+
+- [X] T025 **Tích hợp.** Nối kho trace/attempt với PostgreSQL qua `TraceStore` theo `docs/Database_Design.md`. Dùng migration chung trong `migrations/` với FK app/model/policy. **Kiểm tra** — `tests/test_services/test_observability_postgres.py` xác nhận khóa duy nhất, rollback request khi lỗi attempt, dedup và cursor theo app trên PostgreSQL 16.
 - [X] T026 **Tích hợp.** Thay auth fixture bằng dependency F02 trong `src/api/observability.py` và nối shell/navigation chung của F02 tại `client/src/app/(dashboard)/layout.tsx` và `client/src/components/AppShell.tsx`. **Trước** — T014, T019, T023, T024 và F02 cung cấp app context/shell. **Kiểm tra** — Chạy lại bộ test 401/403/404 với token và grants thử do F02 cấp, xác nhận Engineer A không thấy app B qua API hoặc UI.
 - [ ] T027 **Tích hợp.** Nối bảng giá phiên bản F03 ở `src/services/observability.py` và mở rộng test `tests/test_services/test_observability_metrics.py`. **Trước** — T008, T009, T025 và F03 chốt model ID, đơn vị, khoảng hiệu lực. **Kiểm tra** — Giá trước/tại mốc đổi khớp, giá hoặc usage thiếu giữ null, không áp giá mới cho attempt cũ.
 - [ ] T028 **Tích hợp.** Nối Gateway F01 vào đầu nhận F04 ở `src/services/observability.py` sau khi hai bên chốt schema, thứ tự ghi và lỗi ghi. Dùng test mới `tests/test_api/test_observability_gateway.py`. **Trước** — T025, T026, T027 và F01 phát trace G1 đã lọc. **Kiểm tra** — Với Gateway/Playground, cùng ID trong response/header mở đúng trace ngay sau kết quả, kiểm tra success/error/fallback/cancelled, cùng app scope và không có dữ liệu nhạy cảm.
@@ -127,7 +129,7 @@ Ngày 17/11/2026, người giao việc chọn tiếp tục tích hợp F04 khi c
 
 | Task | Điều kiện cần có |
 | --- | --- |
-| T025 | Nhánh hoặc commit chứa migration nền G1 cho app, model và policy version, cùng vị trí migration và FK được đầu mối G1 xác nhận. |
+| T025 | Migration nền G1 cho app, model, policy version và kho trace đã nghiệm thu. |
 | T027 | T025 và bảng giá phiên bản F03 với model ID, đơn vị token và khoảng hiệu lực đã chốt. |
 | T028 | T025–T027 và Gateway F01 phát trace G1 đã lọc cùng ID với response/header. Nhánh `feature/f01-gateway-routing` tại `4628c2b` đã có router và trace trong bộ nhớ với provider giả lập. Các điểm cần thống nhất để nối nằm trong [plan](plan.md#trạng-thái-tích-hợp). |
 | T029 | T027 và nguồn điểm F05 có khóa ghép, nhãn nguồn và phạm vi model/app. |
@@ -138,4 +140,4 @@ Ngày 17/11/2026, người giao việc chọn tiếp tục tích hợp F04 khi c
 ### Trạng thái trên nhánh tích hợp G1
 
 - **T026** — API và UI đã dùng phiên và quyền app F02. Đã kiểm thử 401/403/404, phạm vi hai Engineer và Admin qua API cùng Chromium. Người giao việc đã duyệt AppShell F04.
-- **T028** — Đã kiểm chứng Playground HTTP qua `RoutingPort` fixture với trace thành công và timeout → fallback. Còn chờ trace G1 từ F01 và các nguồn T025/T027. [Kết quả và hợp đồng còn thiếu](validation.md#nghiệm-thu-tích-hợp-f02-và-playground-fixture)
+- **T028** — Gateway và Playground dùng cùng router, ghi trace PostgreSQL qua kho T025. Đã kiểm chứng success, timeout → fallback, provider error và cancel với provider tổng hợp. Giữ task mở đến khi nối giá T027 và nghiệm thu Gateway live T022. [Kết quả](validation.md#t025--postgresql-và-luồng-gateway)

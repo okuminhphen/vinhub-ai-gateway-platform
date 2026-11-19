@@ -9,17 +9,20 @@ from __future__ import annotations
 import time
 from typing import Protocol
 
+from fastapi import Request
+
 from src.models.f02 import CallerContext, ChatMessage
 
 
 class RoutingError(Exception):
     """Lỗi công khai từ tầng routing (mã HTTP + mã lỗi theo Contracts 2.1)."""
 
-    def __init__(self, status: int, code: str, message: str):
+    def __init__(self, status: int, code: str, message: str, *, request_id: str | None = None):
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        self.request_id = request_id
 
 
 class RoutingPort(Protocol):
@@ -72,11 +75,5 @@ class UnconfiguredRoutingPort:
         raise RoutingError(503, "SERVICE_UNAVAILABLE", "Playground routing is unavailable")
 
 
-_port: RoutingPort | None = None
-
-
-def get_routing_port() -> RoutingPort:
-    global _port
-    if _port is None:
-        _port = UnconfiguredRoutingPort()
-    return _port
+def get_routing_port(request: Request) -> RoutingPort:
+    return getattr(request.app.state, "gateway", None) or UnconfiguredRoutingPort()
