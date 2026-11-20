@@ -78,3 +78,11 @@ cd client && npm run lint && npm run build
 
 - Playground dùng `RoutingPort`. Demo tích hợp inject adapter fixture theo [quickstart G1](../006-f05-evaluation-optimization/quickstart.md#2-khởi-động-preview). Cấu hình mặc định trả 503 cho Playground đến khi nối nguồn policy và provider F01 theo T022.
 - `GET /applications/{id}/integration` là endpoint bổ sung ngoài Contracts 3.1.
+
+## Mốc live local T023–T024 — 2026-11-20
+
+Đã tạo Admin, Engineer và app IT Helpdesk live demo trong PostgreSQL, xác nhận login hai vai trò và quyền còn sau khi khởi động lại. Thông tin đăng nhập của lượt nghiệm thu được lưu ngoài Git tại data/local-demo-accounts.json trong worktree develop. CLI hỏi mật khẩu và dùng PostgresApplicationStore.add_user.
+
+Playground và Gateway đã dùng chung một model thật theo app. Key hợp lệ trả OK., key thu hồi nhận 401, app tắt bị chặn trước dispatch và Engineer ngoài quyền nhận 404. Giao diện Playground trả 120 rồi View Trace mở req_ea84fa38642c4272a0951e1d015b3e1b đã lưu trong PostgreSQL. Hướng dẫn cấu hình và kết quả chi tiết nằm trong [quickstart F01](../002-f01-prompt-routing/quickstart.md#demo-một-model-thật-local--2026-11-20). Test bổ sung dùng PostgreSQL và provider giả lập tại [test_local_model_demo.py](../../tests/postgres/test_local_model_demo.py).
+
+Kiểm tra cuối mốc demo đạt 468 test backend, gồm PostgreSQL schema thử; ruff check src/ tests/ đạt. Các test tự động dùng provider giả lập. Ba phản hồi live thành công có tổng chi phí ước tính 0.00001475 USD.

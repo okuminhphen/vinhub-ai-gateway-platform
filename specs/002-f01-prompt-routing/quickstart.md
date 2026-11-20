@@ -58,3 +58,113 @@ Chạy trên nhánh `feature/f01-gateway-routing`, Windows, venv Python 3.13.
 T11 phát hiện bộ che mặc định chỉ che email, nên key nằm trong prompt vẫn được gửi ra ngoài. Đã sửa `redact_pii` để che cả bí mật nhận diện được.
 
 Các mục còn lại thuộc [nghiệm thu tích hợp G1](spec.md#nghiệm-thu-tích-hợp-g1) và chưa làm trong `002`: Gateway API `POST /v1/chat/completions` và `GET /v1/models`, Small LLM classifier, tích hợp LiteLLM và danh sách lỗi retry, metadata gửi Playground F02 và Trace F04. Phạm vi PII và quyền egress production vẫn chờ team chốt.
+
+## Demo một model thật local — 2026-11-20
+
+Mốc đã chạy theo thứ tự F02 T023 → F03 T010 → F01 T022 → F02 T024 trên worktree develop local. Backend có PostgreSQL và API key riêng ở server. Lệnh bên dưới chạy từ gốc worktree develop. Với checkout này, Python nằm tại gốc repo chính, dùng đường dẫn tuyệt đối tới .venv/Scripts/python.exe hoặc kích hoạt môi trường đó trước.
+
+### 1. F02 — Tài khoản và ứng dụng
+
+Đặt DATABASE_URL và AUTH_SECRET riêng dài ít nhất 32 ký tự trong .env. Khởi động PostgreSQL. Với hạ tầng local đang dùng, container là p135-infra-postgres-1, cổng host 5433.
+
+~~~powershell
+docker start p135-infra-postgres-1
+python -m src.manage_user --email demo.admin@example.test --role platform_admin
+python -m src.manage_user --email demo.engineer@example.test --role ai_engineer
+python -m uvicorn src.main:app --host 127.0.0.1 --port 8019
+~~~
+
+CLI hỏi mật khẩu qua terminal rồi dùng PostgresApplicationStore.add_user để lưu hash. Đăng nhập Engineer và tạo app IT Helpdesk live demo qua Applications. Lấy ID app để cấu hình bước sau. Tài khoản và app đã tồn tại có thể dùng lại. CLI giữ lỗi rõ ràng khi trùng email. Tài khoản tạo trong lượt nghiệm thu này có thông tin đăng nhập riêng tại data/local-demo-accounts.json của worktree, được Git bỏ qua.
+
+### 2. F03 — Nạp catalog thử theo app
+
+Xác nhận key server truy cập được model và cho phép thử quota trước lượt sinh phản hồi. Lượt này người giao việc cho phép thử với chi phí tối thiểu. Chọn gpt-5-nano sau khi kiểm tra endpoint model bằng key của dự án. Giá dùng cho lần nghiệm thu là 0.05 USD/triệu input token và 0.40 USD/triệu output token. Ghi cấu hình sau trong .env, thay APP_ID bằng app đã tạo.
+
+~~~dotenv
+APP_ENV=development
+LIVE_DEMO_ENABLED=false
+LIVE_DEMO_APP_ID=APP_ID
+LIVE_DEMO_MODEL=gpt-5-nano
+LIVE_DEMO_PRICE_IN=0.05
+LIVE_DEMO_PRICE_OUT=0.40
+LIVE_DEMO_QUOTA_CONFIRMED=true
+LIVE_DEMO_EGRESS_CONFIRMED=true
+LIVE_DEMO_MAX_COST_USD=0.01
+LIVE_DEMO_MAX_INPUT_TOKENS=2048
+LIVE_DEMO_MAX_OUTPUT_TOKENS=64
+LIVE_DEMO_REASONING_EFFORT=minimal
+LIVE_DEMO_ATTEMPT_TIMEOUT_MS=15000
+LIVE_DEMO_REQUEST_TIMEOUT_MS=20000
+~~~
+
+~~~powershell
+python -m src.manage_demo --admin-email demo.admin@example.test
+python -m src.manage_demo --admin-email demo.admin@example.test
+~~~
+
+Cùng cấu hình giữ nguyên model ID, policy ID và version. Catalog lưu secret_ref=OPENAI_API_KEY. Ba nhãn easy/medium/hard cùng trỏ một model, mỗi route chỉ có một ứng viên. Snapshot gắn đúng app, giữ ngân sách USD và giới hạn token đã cấu hình. Thao tác nạp dùng các bảng nền hiện có, khóa giao dịch khi cấp số phiên bản và giữ nguyên luồng kích hoạt policy của F03.
+
+[Giá model đã đối chiếu](https://developers.openai.com/api/docs/models/gpt-5-nano) · [Tham số giới hạn output](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [Retry và timeout của SDK](https://github.com/openai/openai-python#retries)
+
+### 3. F01 — Khởi động Gateway và Playground
+
+Dừng backend tạm ở bước 1 rồi khởi động lại với demo được bật. Cấu hình môi trường của tiến trình ưu tiên hơn .env. Nếu shell có OPENAI_API_KEY cũ, xóa giá trị ở tiến trình để backend đọc đúng .env của worktree.
+
+~~~powershell
+Remove-Item Env:OPENAI_API_KEY -ErrorAction SilentlyContinue
+$env:LIVE_DEMO_ENABLED = "true"
+$env:CORS_ORIGINS = "http://localhost:3019,http://127.0.0.1:3019"
+python -m uvicorn src.main:app --host 127.0.0.1 --port 8019
+~~~
+
+Mở terminal frontend riêng.
+
+~~~powershell
+$env:NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8019"
+$env:NEXT_PUBLIC_F02_MOCK = "false"
+npm.cmd --prefix client run dev -- --hostname 127.0.0.1 --port 3019
+~~~
+
+Mở http://127.0.0.1:3019/login, đăng nhập Engineer, chọn app trong Playground và gửi “Convert 2 hours to minutes. Reply with the number only.”. Bấm View Trace để xem đúng request trong F04.
+
+Backend kiểm tra app scope, key/egress và giá đã xác nhận khi bật demo. Mỗi request giữ một snapshot và dùng cùng Gateway cho Playground/API. Dự phòng chi phí bằng toàn bộ giới hạn input/output trước dispatch. Input dùng chặn trên theo byte UTF-8 cộng phần framing, tối đa 2048 token dự phòng. Mốc đang chạy đặt output 64 token, reasoning minimal, SDK max_retries=0, attempt 15 giây và request 20 giây. Với giá trên, chi phí dự phòng là 0.000128 USD/request. Model reasoning dùng sampling mặc định của provider. Bộ che email và bí mật hiện có được chạy ở biên gửi. Phạm vi che PII của production vẫn theo nghiệm thu G1.
+
+### 4. F02 — Key và nghiệm thu trace
+
+Tạo key trong Applications, dùng một lần với /v1/chat/completions, kiểm tra model=auto và đọc request_id từ gateway_metadata hoặc x-request-id. Tra GET /api/v1/requests/{request_id} bằng phiên Dashboard của người có quyền. Sau khi thu hồi key, gửi lại phải nhận 401 trước dispatch. App tắt trả 403 ở Gateway và 409 ở Playground. Người ngoài app nhận 404 ở Playground và trace.
+
+| Ca nghiệm thu local | Kết quả |
+| --- | --- |
+| Admin/Engineer đăng nhập, Engineer tạo app, khởi động lại | PASS, app và quyền lưu trong PostgreSQL |
+| Seed F03 hai lần | PASS, version local_v_e8e993653d774d8f3c78c22f giữ nguyên |
+| Playground HTTP → model thật → PostgreSQL | PASS, trả 120, req_9a31486d0ba0404cbb8036163c1b516e, 19 input + 10 output = 29 token, 2219 ms, 0.00000495 USD |
+| Playground trên trình duyệt → View Trace | PASS, trả 120, req_ea84fa38642c4272a0951e1d015b3e1b, một attempt success, 29 token, 1359 ms, 0.00000495 USD |
+| Gateway key hợp lệ | PASS, req_f6012809de414dee999ad10b6e44869d, trả OK., 20 token, 0.00000485 USD |
+| Key thu hồi / app tắt / app ngoài quyền | PASS, lần lượt 401 / 403 hoặc 409 / 404, số trace mới bằng 0 |
+| Lưu trace | PASS, request và attempt cùng ID trong PostgreSQL, cost đã tính được lưu trước response, trace API đọc được ngay |
+| Quota và cấu hình key | Key dự án truy cập được model và sinh phản hồi thành công. Trước đó key thừa kế từ shell trả 429, key cũ trong .env worktree trả 401 khi kiểm tra model. Đã chọn đúng key dự án cho backend nghiệm thu. |
+
+Ba phản hồi thành công dùng tổng chi phí ước tính 0.00001475 USD theo usage và giá đã cấu hình. Các lỗi 429 trước đó thiếu usage nên giữ số đo chi phí null. Kết quả này xác nhận quota đủ cho các lượt đã thực hiện, không cung cấp số dư tài khoản.
+
+### Kiểm thử chạy lại
+
+Các test tự động dùng provider HTTP giả lập và PostgreSQL schema tách riêng. Đặt P135_TEST_POSTGRES_URL tới database test đã được cho phép tạo/dọn schema. Khi dùng database local như lượt này, fixture tạo schema g1_test_* riêng rồi dọn sau ca.
+
+~~~powershell
+$env:LIVE_DEMO_ENABLED = "false"
+python -m pytest tests/test_services/test_live_demo.py tests/postgres/test_local_model_demo.py -v
+python -m pytest tests/ -v
+python -m ruff check src/ tests/
+~~~
+
+Bộ test bao phủ cấu hình thiếu, quota chưa xác nhận, token/cost vượt trần, timeout một attempt, usage, PII tại provider, quyền app, key thu hồi sau khởi động lại, seed lặp và trace PostgreSQL. Khi chạy trong shell đang có cấu hình khác, kiểm tra DATABASE_URL và LIVE_DEMO_* của tiến trình trước. Kết quả cuối ngày 2026-11-20 đạt 468 passed trong 78.29 giây, gồm các schema PostgreSQL thử tách riêng. Lệnh ruff check src/ tests/ và git diff --check đều đạt. Suite được chạy qua pytest.main với tham số tests/ -v để lấy DATABASE_URL từ cấu hình server và đặt P135_TEST_POSTGRES_URL mà không in credential. Runtime frontend đã được kiểm tra bằng trình duyệt ở Playground và View Trace.
+
+## Fallback Gemini local
+
+Provider chính là OpenAI `gpt-5-nano`. Khi OpenAI timeout, Gateway gọi `gemini-3.5-flash-lite` trong thời gian và ngân sách còn lại. Cấu hình mặc định 20 giây cho request dành tối đa 8 giây cho mỗi provider. Dùng prompt tổng hợp. Google công bố giá Standard theo triệu token là 0,30 USD input và 2,50 USD output, gồm token suy luận. [Gemini API](https://aistudio.google.com/api-reference/generate-content) · [Bảng giá Google](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+
+1. Với setup mới, nạp catalog cho app demo bằng `python -m src.manage_demo --admin-email demo.admin@example.test --with-gemini`. Với catalog đã nạp, dùng version hiện tại.
+2. Điền `GEMINI_API_KEY` trong `.env` của worktree backend. Khởi động lại Uvicorn theo bước 3 để đọc key. API key của app trong Playground vẫn được cấp riêng ở F02.
+3. Dùng Playground của app demo và mở View Trace. Một lần OpenAI timeout và Gemini trả lời thành công tạo hai attempt theo thứ tự `timeout` rồi `success`. Lỗi xác thực hoặc quota kết thúc request theo policy F01 hiện hành.
+
+Kiểm tra luồng fallback có thể lặp qua `python -m pytest tests/postgres/test_local_model_demo.py -k gemini -v` với PostgreSQL test. Test dùng hai biên HTTP giả lập, đối chiếu che email, usage Gemini và hai attempt PostgreSQL. Xác minh Google API thật sau khi có key.

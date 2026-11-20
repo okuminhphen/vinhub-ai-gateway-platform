@@ -4,7 +4,7 @@
 
 **Input** — Phân loại `easy`, `medium`, `hard`, chọn model theo policy và fallback khi timeout. Nghiệm thu thứ tự gọi, ngân sách request và che PII tại từng lượt với provider giả lập.
 
-Plan và `tasks.md` hiện tại dành cho mốc router giả lập. [Nghiệm thu tích hợp G1](spec.md#nghiệm-thu-tích-hợp-g1) cần các công việc tích hợp riêng.
+Phần đầu ghi lại thiết kế router giả lập. [Demo local với một model thật](#demo-local-với-một-model-thật) mô tả bước T022. Các tiêu chí tích hợp đầy đủ nằm ở [nghiệm thu G1](spec.md#nghiệm-thu-tích-hợp-g1) và task T023.
 
 ## Summary
 
@@ -76,6 +76,31 @@ tests/
 2. Thêm vòng thử tuần tự và ngân sách. Tách hạn mỗi lượt khỏi thời hạn tuyệt đối của request. Kiểm thử timeout, loại ứng viên, chi phí đã dùng, mốc 39/40 ms, danh sách trống hoặc trùng, và một kết quả duy nhất khi phản hồi muộn. Dùng T05–T08 và các ca biên.
 3. Hoàn thiện kiểm tra egress ở từng lần gửi, lọc phản hồi và trace theo quyền. Kiểm tra payload thực nhận ở A1 và B1, chặn B1 khi chính lượt fallback không che an toàn, và kiểm tra nhánh nội bộ với T09–T11.
 4. Chạy suite theo quickstart và đối chiếu SC-001–SC-003. Khi bàn giao implementation, ghi kết quả suite đầy đủ và điều kiện production cần team chốt. [Quickstart](quickstart.md)
+
+## Demo local với một model thật
+
+Mục tiêu T022 là chạy một lượt thật từ Playground và đọc đúng trace F04 trong PostgreSQL. Dùng tài khoản Admin và Engineer tạo qua CLI `src.manage_user` của F02. Engineer tạo app IT Helpdesk; cấu hình thử F03 cấp model và policy cho đúng ID app đó. [Quickstart F02](../003-f02-application-integration/quickstart.md#chạy-với-postgresql) · [F03 T010](../004-f03-model-routing-policy/tasks.md#phase-4--us2-tạo-và-kiểm-tra-policy-p1)
+
+| Hạng mục | Cấu hình khởi đầu cho demo |
+| --- | --- |
+| Phạm vi | Bật rõ ràng trong backend local với `APP_ENV=development`, giới hạn đúng một app. Quyền egress, key và quota phải được xác nhận trước lượt thử thật. |
+| Provider | OpenAI `gpt-5-nano`. Adapter nhận `OPENAI_API_KEY` từ môi trường backend. DB lưu `secret_ref`. |
+| Policy thử | Ba nhãn `easy`, `medium`, `hard` cùng trỏ về model thử. Mỗi request có tối đa một lượt dispatch, kể cả khi SDK hỗ trợ retry. Khi quá hạn, Gateway trả lỗi kèm request ID. |
+| Thời hạn và token | Mặc định đề xuất 15 giây cho lượt gọi và 20 giây cho routing. Giới hạn 2.048 token input và 256 token output cho một request thử. Cấu hình các giới hạn này ở backend. |
+| Chi phí | Trần đề xuất `0.01` USD/request. Kiểm tra trước dispatch bằng giới hạn token và giá đã xác nhận cho model thử. Trace hiển thị chi phí khi có đủ usage và giá hợp lệ. Lịch sử giá và ghim giá vào từng lượt thuộc F04 T027. |
+
+1. **F02 T023.** Dùng CLI hiện có để tạo hai vai trò trong PostgreSQL. Xác nhận Engineer quản lý được app thử theo quyền.
+2. **F03 T010.** Nạp provider, model, giá và policy version cho app thử bằng thao tác có thể chạy lặp. Dùng dữ liệu từ các bảng nền đã có để bảo đảm khóa ngoại của `requests` và `request_attempts`. Nguồn policy thử chỉ phục vụ local và giữ snapshot ổn định trong mỗi request.
+3. **F01 T022.** Khởi tạo cùng một `Gateway` cho Playground và Gateway API, nối adapter thật với kho trace PostgreSQL. Thực hiện che PII và kiểm tra egress tại biên dispatch. Dùng prompt tổng hợp khi gọi thử.
+4. **F02 T024 cùng F04.** Engineer gửi prompt trong Playground, nhận phản hồi thật và mở đúng trace theo request ID. Gọi Gateway API bằng key hợp lệ, rồi xác minh key đã thu hồi và app ngoài quyền bị chặn trước dispatch. Test tự động dùng provider giả lập để kiểm tra cả thành công, timeout và ứng xử khi thiếu cấu hình.
+
+T022 giữ bộ phân loại cục bộ cho mốc một model. T023 mở rộng sang classifier có `task_type` và `confidence`, policy active và nhiều provider. Luồng đổi hoặc khôi phục policy production vẫn yêu cầu hồi quy held-out F05 và xác nhận Admin.
+
+## Fallback Gemini trong demo local
+
+Giữ OpenAI `gpt-5-nano` làm model chính và nối Gemini `gemini-3.5-flash-lite` làm dự phòng khi model chính timeout. Snapshot hai model của F03 chỉ dùng cho app demo đã cấu hình. Áp dụng kiểm tra quyền egress và che PII trước từng lần dispatch. Khi bật hai provider, mỗi lượt nhận tối đa 40% thời hạn request, trong giới hạn attempt đã cấu hình. Gateway kiểm tra ngân sách đủ cho cả hai lượt trước khi nạp snapshot.
+
+Kiểm chứng qua Playground, mô phỏng timeout ở biên HTTP OpenAI và nhận Gemini response fixture có usage. F04 lưu cả hai attempt dưới một request ID. Mốc T023 tiếp tục theo tiêu chí nghiệm thu G1. [Quickstart fallback Gemini](quickstart.md#fallback-gemini-local)
 
 ## Complexity Tracking
 
