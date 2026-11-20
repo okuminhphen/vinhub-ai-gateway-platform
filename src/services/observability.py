@@ -130,12 +130,15 @@ def ingest_trace(store: TraceStore, payload: Mapping[str, object]) -> RequestTra
 class VersionedPricing:
     """F04-06 prices each attempt by model and dispatch time in half-open periods."""
 
-    def __init__(self, prices: Iterable[ModelPrice]) -> None:
+    def __init__(self, prices: Iterable[ModelPrice], *, use_recorded_cost: bool = False) -> None:
+        self._use_recorded_cost = use_recorded_cost
         self._by_model: dict[str, list[ModelPrice]] = defaultdict(list)
         for price in sorted(prices, key=lambda price: price.effective_from, reverse=True):
             self._by_model[price.model_id].append(price)
 
     def _price_attempt(self, attempt: RequestAttempt) -> RequestAttempt:
+        if self._use_recorded_cost and attempt.usage is not None and attempt.estimated_cost_usd is not None:
+            return attempt
         cost = None
         if attempt.usage is not None:
             for price in self._by_model.get(attempt.model_id, ()):

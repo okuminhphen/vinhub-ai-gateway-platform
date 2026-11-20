@@ -55,8 +55,8 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 
 ## Tích hợp PostgreSQL và Gateway thật
 
-- [ ] T023 Hướng dẫn khởi tạo Admin và Engineer local trong `quickstart.md`. Dùng `PostgresApplicationStore.add_user` để hash mật khẩu, đọc `AUTH_SECRET` từ cấu hình server và nhập mật khẩu ngoài Git. Kiểm tra login hai vai trò, Engineer tạo app và quyền được giữ sau khi khởi động lại backend. Dùng `tests/postgres/test_f02_persistence.py` cho ca lưu bền vững.
-- [ ] T024 Kiểm thử cấp, dùng và thu hồi key trên PostgreSQL trong `tests/test_api/test_gateway.py` và `tests/test_f02/test_playground.py`. Xác nhận key chỉ hiện đầy đủ khi tạo, key đã thu hồi hoặc app tắt bị từ chối trước dispatch. Tạo app thử và chạy Playground tại mốc F01 T022, đối chiếu request ID với F04. Bộ test tự động dùng adapter giả lập, còn ca nghiệm thu local chạy provider đã cấu hình.
+- [x] T023 Hướng dẫn khởi tạo Admin và Engineer local trong `quickstart.md`. Dùng `PostgresApplicationStore.add_user` để hash mật khẩu, đọc `AUTH_SECRET` từ cấu hình server và nhập mật khẩu ngoài Git. Kiểm tra login hai vai trò, Engineer tạo app và quyền được giữ sau khi khởi động lại backend. Dùng `tests/postgres/test_f02_persistence.py` cho ca lưu bền vững.
+- [x] T024 Kiểm thử cấp, dùng và thu hồi key trên PostgreSQL trong `tests/test_api/test_gateway.py` và `tests/test_f02/test_playground.py`. Xác nhận key chỉ hiện đầy đủ khi tạo, key đã thu hồi hoặc app tắt bị từ chối trước dispatch. Tạo app thử và chạy Playground tại mốc F01 T022, đối chiếu request ID với F04. Bộ test tự động dùng adapter giả lập, còn ca nghiệm thu local chạy provider đã cấu hình.
 
 ## Thứ tự
 

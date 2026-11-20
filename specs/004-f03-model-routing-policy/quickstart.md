@@ -12,3 +12,17 @@ python -m pytest tests/ -v
 ```
 
 Khi bàn giao S5, chạy `npm run lint` và `npm run build` trong `client/`. Kiểm tra hai vai trò theo quy trình duyệt của client và đính kèm kết quả trong PR.
+
+## Catalog local T010 — 2026-11-20
+
+Sau khi Engineer tạo app PostgreSQL, đặt LIVE_DEMO_APP_ID cùng model, đơn giá và ngân sách trong .env rồi chạy python -m src.manage_demo --admin-email demo.admin@example.test từ gốc worktree. Cần Admin có sẵn và app đang active. Thao tác seed có thể lặp, giữ định danh theo cấu hình và lưu secret_ref=OPENAI_API_KEY.
+
+Đã seed hai lần cho app app_1b6abaabec054c489937a5c12fdd5970. Version local_v_e8e993653d774d8f3c78c22f và model local_model_6c13251734cdef30 tham chiếu đúng FK trace. Cả ba nhãn chỉ có một ứng viên. Gateway chỉ có snapshot của app đã cấu hình. Test PostgreSQL chứng minh app khác không nhận route và seed lặp giữ một version. Các lượt Playground/Gateway thật đã ghi trace thành công.
+
+[Thông số, lệnh chạy và kết quả live](../002-f01-prompt-routing/quickstart.md#demo-một-model-thật-local--2026-11-20) · [Seed catalog](../../src/manage_demo.py) · [Test PostgreSQL](../../tests/postgres/test_local_model_demo.py)
+
+Kiểm tra cuối mốc demo đạt 468 test backend, gồm PostgreSQL schema thử; ruff check src/ tests/ đạt. Các test tự động dùng provider giả lập. Ba phản hồi live thành công có tổng chi phí ước tính 0.00001475 USD.
+
+### Catalog tùy chọn cho fallback Gemini
+
+Chạy `python -m src.manage_demo --admin-email demo.admin@example.test --with-gemini` để nạp snapshot hai model cho app demo. Có thể nạp trước khi điền key. PostgreSQL lưu tên biến `GEMINI_API_KEY` trong `secret_ref`. Lặp lại cùng cấu hình giữ nguyên version. Backend chọn snapshot hai model khi bật demo và đọc được key Gemini từ môi trường server. [Nghiệm thu fallback F01](../002-f01-prompt-routing/quickstart.md#fallback-gemini-local)
