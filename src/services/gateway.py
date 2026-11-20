@@ -121,6 +121,7 @@ class Gateway:
         if trace is None:
             return None
         record = _to_observability(trace, created_at, started_ms, int(self.clock.now_ms() - started_ms))
+        record = self.pricing.price_trace(record)
         try:
             saved = await asyncio.to_thread(self.traces.save, record)
         except (TraceWriteError, TraceConflictError):

@@ -1,0 +1,90 @@
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+from openai import APITimeoutError, RateLimitError
+
+from src.config import Settings
+from src.models.observability import TokenUsage
+from src.services.live_demo import LiveDemoSettings, OpenAIDemoProvider, validate_demo
+
+
+def config(**changes):
+    values = dict(_env_file=None, app_id="app_demo", model="test-model",
+                  price_in="0.15", price_out="0.60")
+    return LiveDemoSettings(**(values | changes))
+
+
+def test_demo_requires_development_postgres_secret_and_confirmations():
+    base = dict(_env_file=None, database_url="postgresql://localhost/test",
+                auth_secret="s" * 40, openai_api_key="synthetic-key")
+    ready = config(quota_confirmed=True, egress_confirmed=True)
+    validate_demo(Settings(**base), ready)
+    for change in (dict(app_env="production"), dict(database_url="sqlite:///test.db"),
+                   dict(openai_api_key=""), dict(auth_secret="short"),
+                   dict(auth_secret="change-me-to-a-long-random-string")):
+        with pytest.raises(ValueError):
+            validate_demo(Settings(**(base | change)), ready)
+    with pytest.raises(ValueError):
+        validate_demo(Settings(**base), config())
+
+
+@pytest.mark.parametrize("field,value", [("price_in", "-1"), ("price_out", "NaN"),
+                                        ("max_cost_usd", "0.000001"),
+                                        ("max_input_tokens", 0)])
+def test_demo_rejects_invalid_budget(field, value):
+    with pytest.raises(ValueError):
+        config(**{field: value})
+
+
+async def test_provider_caps_output_and_preserves_usage_without_retries():
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="120 minutes"), finish_reason="stop")],
+        usage=SimpleNamespace(prompt_tokens=10, completion_tokens=3, total_tokens=13),
+    )
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(return_value=response))))
+    provider = OpenAIDemoProvider(config(), client)
+    result = await provider.invoke("model_demo", json.dumps({"messages": [{"role": "user", "content": "Convert 2 hours"}],
+                                                           "temperature": None}))
+    assert result.content == "120 minutes"
+    assert result.usage == TokenUsage(prompt_tokens=10, completion_tokens=3, total_tokens=13)
+    assert client.chat.completions.create.await_args.kwargs["max_completion_tokens"] == 256
+    assert "temperature" not in client.chat.completions.create.await_args.kwargs
+    assert client.chat.completions.create.await_count == 1
+
+
+async def test_provider_rejects_oversized_payload_before_sdk_call():
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock())))
+    provider = OpenAIDemoProvider(config(), client)
+    with pytest.raises(ValueError):
+        await provider.invoke("model_demo", json.dumps({"messages": [{"role": "user", "content": "x" * 3000}]}))
+    client.chat.completions.create.assert_not_called()
+
+
+async def test_provider_timeout_is_typed_and_never_retried():
+    from src.services.prompt_routing import ProviderTimeoutError
+    error = APITimeoutError(request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+    create = AsyncMock(side_effect=error)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    with pytest.raises(ProviderTimeoutError):
+        await OpenAIDemoProvider(config(), client).invoke(
+            "model_demo", json.dumps({"messages": [{"role": "user", "content": "Test"}]})
+        )
+    assert create.await_count == 1
+
+
+async def test_provider_quota_failure_logs_only_safe_metadata(caplog):
+    response = httpx.Response(429, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+    error = RateLimitError("sensitive provider diagnostic", response=response,
+                           body={"code": "insufficient_quota", "message": "synthetic-secret"})
+    create = AsyncMock(side_effect=error)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    with pytest.raises(ValueError, match="provider rejected"):
+        await OpenAIDemoProvider(config(), client).invoke(
+            "model_demo", json.dumps({"messages": [{"role": "user", "content": "Test"}]})
+        )
+    assert create.await_count == 1
+    assert "insufficient_quota" in caplog.text
+    assert "synthetic-secret" not in caplog.text and "sensitive provider diagnostic" not in caplog.text

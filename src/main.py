@@ -1,8 +1,10 @@
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from httpx import AsyncClient
+from openai import AsyncOpenAI
 from psycopg import Error, OperationalError
 
 from src.api.admin_policy import policy_error_handler
@@ -17,6 +19,9 @@ from src.api.observability import router as observability_router
 from src.api.routes import router
 from src.config import get_settings
 from src.db import is_postgres, migrate
+from src.services.live_demo import GeminiDemoProvider, LiveDemoSettings, OpenAIDemoProvider, validate_demo
+from src.services.live_gateway import LocalDemoGateway
+from src.services.local_catalog import GEMINI_PROVIDER_ID, OPENAI_BASE_URL, PROVIDER_ID, load_demo_catalog
 from src.services.observability import VersionedPricing
 from src.services.policy_store import PolicyError
 from src.services.postgres_applications import PostgresApplicationStore
@@ -35,6 +40,9 @@ async def lifespan(app: FastAPI):
         if len(settings.auth_secret) < 32 or settings.auth_secret == "change-me-to-a-long-random-string":
             raise RuntimeError("Production requires a private AUTH_SECRET of at least 32 characters")
     installed_observability = False
+    live_config = LiveDemoSettings()
+    if live_config.enabled:
+        validate_demo(settings, live_config)
     if postgres:
         try:
             await run_in_threadpool(migrate, settings.database_url)
@@ -45,19 +53,44 @@ async def lifespan(app: FastAPI):
         if getattr(app.state, "observability_sources", None) is None:
             app.state.observability_sources = ObservabilitySources(
                 PostgresTraceStore(settings.database_url),
-                VersionedPricing(()),
+                VersionedPricing((), use_recorded_cost=True),
                 lambda app_id: applications.get_app(app_id) is not None,
             )
             installed_observability = True
-    print(f"Starting {settings.app_name} in {settings.app_env} mode")
-    try:
-        yield
-    finally:
+    async with AsyncExitStack() as resources:
         if postgres:
-            del app.state.application_store
-        if installed_observability:
-            del app.state.observability_sources
-        print("Shutting down...")
+            resources.callback(delattr, app.state, "application_store")
+        try:
+            if live_config.enabled:
+                gemini_key = settings.gemini_api_key.strip()
+                include_gemini = bool(gemini_key)
+                policy, pricing = await run_in_threadpool(
+                    load_demo_catalog, settings.database_url, live_config, include_gemini=include_gemini,
+                )
+                timeout = live_config.provider_timeout_ms(include_gemini) / 1000
+                openai_client = AsyncOpenAI(
+                    api_key=settings.openai_api_key, base_url=OPENAI_BASE_URL,
+                    max_retries=0, timeout=timeout,
+                )
+                resources.push_async_callback(openai_client.close)
+                providers: dict[str, OpenAIDemoProvider | GeminiDemoProvider] = {PROVIDER_ID: OpenAIDemoProvider(live_config, openai_client)}
+                if include_gemini:
+                    gemini_client = AsyncClient(headers={"x-goog-api-key": gemini_key}, timeout=timeout)
+                    resources.push_async_callback(gemini_client.aclose)
+                    providers[GEMINI_PROVIDER_ID] = GeminiDemoProvider(live_config, gemini_client)
+                traces = PostgresTraceStore(settings.database_url)
+                app.state.gateway = LocalDemoGateway(live_config, {policy.app_id: policy}, providers, traces, pricing)
+                resources.callback(delattr, app.state, "gateway")
+                app.state.observability_sources = ObservabilitySources(
+                    traces, pricing, lambda app_id: applications.get_app(app_id) is not None,
+                )
+                installed_observability = True
+            print(f"Starting {settings.app_name} in {settings.app_env} mode")
+            yield
+        finally:
+            if installed_observability:
+                del app.state.observability_sources
+            print("Shutting down...")
 
 
 app = FastAPI(
