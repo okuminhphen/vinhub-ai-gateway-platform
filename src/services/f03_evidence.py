@@ -1,0 +1,49 @@
+"""F03 adapter for the server-owned F05 regression resolver."""
+
+from collections.abc import Callable
+from datetime import datetime
+
+from src.models.evaluation import GateBinding
+from src.models.policy import GateReport, PolicyVersion
+from src.services.evaluation_gate import GateRejectedError, GateResolver
+from src.services.policy_store import conflict
+
+
+class F05GateProvider:
+    def __init__(
+        self,
+        resolver: GateResolver,
+        expected_binding: Callable[[PolicyVersion], GateBinding | None],
+    ):
+        self.resolver = resolver
+        self.expected_binding = expected_binding
+
+    def get_report(self, evaluation_run_id: str, *, candidate: PolicyVersion, now: datetime) -> GateReport | None:
+        # Rebuild from the saved candidate and the approved F05 execution profile.
+        binding = self.expected_binding(candidate)
+        if binding is None:
+            return None
+        snapshot = candidate.snapshot
+        if (binding.policy_id != candidate.policy_id or binding.policy_version != candidate.version
+                or (snapshot.application_id is not None and binding.scope != (snapshot.application_id,))):
+            raise conflict("EVIDENCE_VERSION_MISMATCH", "Cấu hình hồi quy không khớp với phiên bản policy.")
+
+        try:
+            evidence = self.resolver.resolve_gate(evaluation_run_id, binding, now)
+        except GateRejectedError as error:
+            raise conflict(error.reason_code, "Bằng chứng hồi quy F05 không đủ điều kiện.") from None
+        if not evidence.eligible_for_production or evidence.execution_mode != "live":
+            raise conflict("NON_PRODUCTION_SOURCE", "Bằng chứng hồi quy chưa được duyệt cho production.")
+
+        return GateReport(
+            evaluation_run_id=evidence.evaluation_run_id,
+            kind=evidence.kind,
+            run_status=evidence.run_status,
+            status=evidence.regression.status,
+            policy_version=binding.policy_version,
+            config_hash=snapshot.config_hash,
+            dataset_version=binding.dataset_version,
+            held_out=binding.dataset_split == "held_out",
+            criteria_version=binding.criteria_version,
+            valid_until=evidence.valid_until,
+        )

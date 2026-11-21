@@ -63,7 +63,7 @@ def _policy_body(ids):
             {"difficulty": "medium", "primary_model": balanced, "fallback_models": [strong]},
             {"difficulty": "hard", "primary_model": strong, "fallback_models": [balanced]},
         ],
-        "constraints": {"quality_floor": 0.85, "max_cost_per_request_usd": "0.05"},
+        "constraints": {"max_cost_per_request_usd": "0.05"},
     }
 
 
@@ -78,10 +78,23 @@ async def test_requires_auth_and_admin_role(client, services, auth_headers):
     assert r.json()["error"]["code"] == "FORBIDDEN"
 
 
-async def test_engineer_sees_only_public_model_info(client, services, auth_headers):
-    admin, engineer, _ = auth_headers
+async def test_gemini_key_is_rejected_without_echo_or_audit(client, services, auth_headers):
+    admin, _, _ = auth_headers
+    synthetic_key = "AQ." + "SyntheticKeyForRegression123456789"
+    response = await client.post("/api/v1/admin/providers", headers=admin, json={
+        "name": "Gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta",
+        "secret_ref": synthetic_key,
+    })
+    assert response.status_code == 422
+    assert synthetic_key not in response.text
+    assert not services.store.providers
+    assert not services.store.audit
+
+
+async def test_public_catalog_omits_provider_configuration(client, services, auth_headers):
+    admin, _, _ = auth_headers
     await _seed(client, admin)
-    r = await client.get("/api/v1/models", headers=engineer)
+    r = await client.get("/api/v1/models", headers=admin)
     assert r.status_code == 200
     items = r.json()["items"]
     assert len(items) == 3
@@ -116,7 +129,10 @@ async def test_create_validate_activate_flow(client, services, auth_headers):
     assert r.status_code == 200
     assert r.json()["actor_id"] == admin_id and r.json()["version"] == policy["version"]
 
-    active = (await client.get("/api/v1/routing-policy/active", headers=engineer)).json()["active"]
+    readable = (await client.get("/api/v1/applications", headers=engineer)).json()
+    active = (await client.get(
+        "/api/v1/routing-policy/active", params={"application_id": readable[0]["id"]}, headers=engineer,
+    )).json()["active"]
     assert active["version"] == policy["version"]
 
 
@@ -140,7 +156,7 @@ async def test_patch_creates_new_version_and_rejects_bad_schema(client, services
 
     bad = await client.post(
         "/api/v1/admin/providers",
-        json={"name": "Leaky", "base_url": "u", "secret_ref": "sk-live-123"}, headers=admin,
+        json={"name": "Leaky", "base_url": "https://example.test", "secret_ref": "sk-live-123"}, headers=admin,
     )
     assert bad.status_code == 422
     assert (await client.patch("/api/v1/admin/routing-policies/policy_999", json={}, headers=admin)).status_code == 404

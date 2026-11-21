@@ -3,8 +3,7 @@
 Vì sao tồn tại: F01 cũng chạy mốc đầu bằng fixture trong bộ nhớ; giữ cùng cách
 để test offline. Mọi service dùng chung một `PolicyStore` và một RLock, nên
 thao tác kích hoạt (kiểm tra lại bằng chứng → đổi active → ghi audit) là một
-đơn vị nguyên tử. Khi chuyển sang PostgreSQL, thay lock bằng `SELECT ... FOR
-UPDATE` trên bản ghi active và giữ nguyên interface của các service.
+đơn vị nguyên tử. Adapter PostgreSQL mở giao dịch trước khi gọi các service.
 """
 
 from __future__ import annotations
@@ -61,6 +60,7 @@ class PolicyStore:
         self.policies: dict[str, PolicyMeta] = {}
         self.versions: dict[str, PolicyVersion] = {}
         self.active_version: str | None = None  # một policy active cho toàn hệ thống
+        self.app_active_versions: dict[str, str] = {}
         self.activations: list[ActivationRecord] = []
         self.audit: list[AuditLog] = []
         self._counters: dict[str, int] = {}
@@ -75,6 +75,19 @@ class PolicyStore:
 
     def next_id(self, prefix: str) -> str:
         return f"{prefix}_{self.next_number(prefix):03d}"
+
+    def active_for(self, application_id: str | None) -> str | None:
+        return self.active_version if application_id is None else self.app_active_versions.get(application_id)
+
+    def set_active(self, application_id: str | None, version: str) -> None:
+        if application_id is None:
+            self.active_version = version
+        else:
+            self.app_active_versions[application_id] = version
+
+    def audit_history(self, limit: int) -> list[AuditLog]:
+        with self.lock:
+            return [row.model_copy(deep=True) for row in self.audit[-limit:][::-1]]
 
     def record_audit(
         self,

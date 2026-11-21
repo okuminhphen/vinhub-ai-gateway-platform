@@ -1,0 +1,81 @@
+import { requestApi } from "./f02Api";
+
+export type Provider = {
+  id: string;
+  name: string;
+  base_url: string;
+  secret_ref: string;
+  kind: "external" | "internal";
+  status: "active" | "disabled";
+};
+
+export type Price = { price_in: string | null; price_out: string | null; effective_from: string };
+export type PriceInput = { price_in: string; price_out: string; effective_from?: string };
+export type CatalogModel = {
+  id: string;
+  provider_id: string;
+  model_name: string;
+  enabled: boolean;
+  context_limit: number | null;
+  capabilities: Record<string, unknown>;
+  prices: Price[];
+};
+export const difficulties = ["easy", "medium", "hard"] as const;
+export type Difficulty = (typeof difficulties)[number];
+export type RoutingRule = { task_type: string; difficulty: Difficulty; primary_model: string; fallback_models: string[] };
+export type PolicyInput = {
+  name: string;
+  application_id: string | null;
+  rules: RoutingRule[];
+  uncertain_difficulty: Difficulty;
+  on_exhausted: "error" | "global_fallback";
+  global_fallback_models: string[];
+  constraints: {
+    max_cost_per_request_usd: string | null;
+    quality_floor: number | null;
+    max_latency_ms: number | null;
+  };
+};
+
+export type PolicyVersion = PolicyInput & { id: string; version: string; status: "draft" | "active"; config_hash: string };
+export type PolicyValidation = { valid: boolean; issues: { code: string; path: string; message: string }[] };
+export type Activation = {
+  id: string; action: "activate" | "rollback"; policy_id: string; application_id: string | null;
+  version: string; previous_version: string | null; actor_id: string; evaluation_run_id: string; created_at: string;
+};
+type List<T> = { items: T[] };
+export type PolicyList = List<PolicyVersion> & {
+  active_versions: { application_id: string | null; version: string }[];
+  production_gate_available: boolean;
+};
+type ModelEdit = Pick<CatalogModel, "enabled" | "context_limit" | "capabilities"> & { price?: PriceInput };
+
+const policyPath = "/admin/routing-policies";
+const idPath = (path: string, id: string) => path + "/" + encodeURIComponent(id);
+const modelsPath = "/admin/models";
+const providersPath = "/admin/providers";
+
+export const f03Api = {
+  providers: () => requestApi<List<Provider>>("GET", providersPath),
+  addProvider: (provider: Omit<Provider, "id">) => requestApi<Provider>("POST", providersPath, provider),
+  editProvider: (id: string, changes: Partial<Omit<Provider, "id" | "kind">>) =>
+    requestApi<Provider>("PATCH", idPath(providersPath, id), changes),
+  models: () => requestApi<List<CatalogModel>>("GET", modelsPath),
+  addModel: (model: ModelEdit & Pick<CatalogModel, "provider_id" | "model_name">) =>
+    requestApi<CatalogModel>("POST", modelsPath, model),
+  editModel: (id: string, changes: Partial<ModelEdit>) => requestApi<CatalogModel>("PATCH", idPath(modelsPath, id), changes),
+  policies: () => requestApi<PolicyList>("GET", policyPath),
+  versions: (id: string) => requestApi<List<PolicyVersion>>("GET", idPath(policyPath, id) + "/versions"),
+  addPolicy: (policy: PolicyInput) => requestApi<PolicyVersion>("POST", policyPath, policy),
+  editPolicy: (id: string, policy: Omit<PolicyInput, "application_id">) =>
+    requestApi<PolicyVersion>("PATCH", idPath(policyPath, id), policy),
+  validate: (policy: PolicyVersion) => requestApi<PolicyValidation>(
+    "POST", idPath(policyPath, policy.id) + "/validate?version=" + encodeURIComponent(policy.version),
+  ),
+  activate: (policy: PolicyVersion, runId: string) => requestApi<Activation>(
+    "POST", idPath(policyPath, policy.id) + "/activate", { version: policy.version, evaluation_run_id: runId, confirm: true },
+  ),
+  history: () => requestApi<List<Activation>>("GET", policyPath + "/activations"),
+};
+
+export const messageOf = (error: unknown) => error instanceof Error ? error.message : "Yêu cầu không thành công.";

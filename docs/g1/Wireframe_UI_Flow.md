@@ -219,6 +219,8 @@ Admin → Evaluation
 
 ### S5 — Models & Routing Policy (F03) — **Admin only**
 
+Admin có hai mục ở sidebar. **Models** mở danh mục model, lịch sử giá và phần Providers. **Policies** mở trình sửa policy theo tác vụ, phần kiểm tra hồi quy và lịch sử kích hoạt. Sơ đồ dưới đây nhóm các thao tác thuộc S5.
+
 ```text
 ┌──────────────────┬────────────────────────────────────────────────────────────────────┐
 │ Sidebar          │ Models & Routing Policy                      Active policy: v1      │
