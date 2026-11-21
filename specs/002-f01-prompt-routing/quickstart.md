@@ -168,3 +168,74 @@ Provider chính là OpenAI `gpt-5-nano`. Khi OpenAI timeout, Gateway gọi `gemi
 3. Dùng Playground của app demo và mở View Trace. Một lần OpenAI timeout và Gemini trả lời thành công tạo hai attempt theo thứ tự `timeout` rồi `success`. Lỗi xác thực hoặc quota kết thúc request theo policy F01 hiện hành.
 
 Kiểm tra luồng fallback có thể lặp qua `python -m pytest tests/postgres/test_local_model_demo.py -k gemini -v` với PostgreSQL test. Test dùng hai biên HTTP giả lập, đối chiếu che email, usage Gemini và hai attempt PostgreSQL. Xác minh Google API thật sau khi có key.
+
+## Demo Small LLM classifier và fallback giả lập (T023, một phần) — 2026-11-21
+
+Mốc này thêm Small LLM classifier và định tuyến theo độ khó giữa hai model OpenAI. Khi không có key Gemini, demo dùng một lượt timeout giả lập để minh hoạ fallback. Phần còn lại của T023 vẫn mở: nối policy active F03, hiệu chuẩn ngưỡng trên tập có nhãn và nghiệm thu ba model qua nhiều provider trên staging.
+
+### Hành vi
+
+- Classifier `gpt-4o-mini` nhận prompt đã che PII và trả `task_type`, `difficulty`, `confidence` theo JSON schema strict. Prompt nằm ở `prompts/prompt_classifier.md`.
+- Khi confidence đạt ngưỡng 0,6, router dùng nhãn của classifier. Khi dưới ngưỡng, router dùng nhãn an toàn của policy (`hard`). Khi classifier timeout, lỗi hoặc trả sai schema, router dùng rubric cục bộ. Policy chặn egress thì classifier không chạy.
+- Thời gian phân loại tính vào deadline của request. Classifier chờ tối đa 4 giây theo cấu hình demo.
+- `easy` gọi `gpt-5-nano` trước, `medium` và `hard` gọi `gpt-5-mini` trước. Model còn lại là fallback.
+- Model hard có giới hạn output riêng 1536 token. Với giới hạn 256, `gpt-5-mini` dùng hết token cho suy luận dù `reasoning_effort=minimal` và trả nội dung rỗng. Provider demo coi phản hồi rỗng là lỗi provider, không công bố câu trả lời trống.
+- Prompt chứa `[simulate-timeout]` làm lượt đầu báo timeout sau 1,5 giây mà không gọi provider. Gateway bỏ thẻ này khỏi prompt trước khi phân loại và gửi. Trace ghi lượt đó với `error_code=SIMULATED_TIMEOUT` và usage 0 token vì không có token nào được gửi, lượt fallback gọi model thật.
+
+### Cấu hình
+
+Thêm vào `.env` sau cấu hình demo một model ở trên. Giá `gpt-5-mini` là 0,25 USD input và 2,00 USD output mỗi triệu token theo [trang model](https://developers.openai.com/api/docs/models/gpt-5-mini). Model này đang ở trạng thái deprecated nhưng vẫn nhận request, có thể đổi sang model khác qua biến môi trường.
+
+~~~dotenv
+LIVE_DEMO_MAX_OUTPUT_TOKENS=256
+LIVE_DEMO_HARD_MODEL=gpt-5-mini
+LIVE_DEMO_HARD_PRICE_IN=0.25
+LIVE_DEMO_HARD_PRICE_OUT=2.00
+LIVE_DEMO_HARD_MAX_OUTPUT_TOKENS=1536
+LIVE_DEMO_CLASSIFIER_MODEL=gpt-4o-mini
+LIVE_DEMO_CLASSIFIER_TIMEOUT_MS=4000
+LIVE_DEMO_CONFIDENCE_THRESHOLD=0.6
+LIVE_DEMO_FAULT_INJECTION=true
+LIVE_DEMO_FAULT_DELAY_MS=1500
+~~~
+
+Nạp catalog mới bằng `python -m src.manage_demo --admin-email demo.admin@example.test`, rồi khởi động lại backend. Biến classifier, ngưỡng và fault injection không đổi version catalog. Catalog đã nạp trước đó giữ ID model cũ. Catalog mới dùng ID dễ đọc như `openai-gpt-5-nano` và `openai-gpt-5-mini`.
+
+### Kịch bản trình bày
+
+Đăng nhập Engineer, mở Playground, chọn app demo. Sau mỗi prompt, xem Routing Decision rồi bấm View Trace.
+
+| Bước | Prompt | Kỳ vọng |
+| --- | --- | --- |
+| 1 | `Convert 2 hours to minutes. Reply with the number only.` | `task_type=conversion`, `easy`, confidence cao. Model `openai-gpt-5-nano`, chi phí thấp. |
+| 2 | `Compare PostgreSQL and MongoDB for an internal ticketing system and recommend one in 5 short bullet points.` | `reasoning`, `medium` hoặc `hard`. Model `openai-gpt-5-mini`. Yêu cầu trả lời ngắn để giữ độ trễ dưới khoảng 6 giây. |
+| 3 | `[simulate-timeout] Convert 2 hours to minutes. Reply with the number only.` | Trace có hai attempt: `openai-gpt-5-nano` timeout `SIMULATED_TIMEOUT`, sau đó `openai-gpt-5-mini` success. `fallback_used=true`. |
+| 4 | `Translate to French: hello, please contact me at mai@example.test` | `translation`, `easy`. Câu trả lời chứa `[EMAIL]` vì classifier và model chỉ nhận bản đã che. |
+
+Request Traces và Overview hiển thị cả ba request với chi phí theo từng model. Trước khi chạy pytest, đặt `LIVE_DEMO_ENABLED=false` trong shell vì `.env` của demo bật chế độ live.
+
+### Kiểm thử tự động
+
+~~~powershell
+$env:LIVE_DEMO_ENABLED = "false"
+python -m pytest tests/test_services/test_prompt_classifier.py tests/test_services/test_prompt_routing_classifier.py tests/test_services/test_live_demo.py tests/test_api/test_gateway.py tests/postgres/test_local_model_demo.py -v
+python -m pytest tests/ -v
+python -m ruff check src/ tests/
+~~~
+
+Bộ test dùng classifier và provider giả lập. Các ca gồm nhãn đạt ngưỡng, dưới ngưỡng, classifier lỗi, timeout tính vào deadline, che PII trước khi phân loại, egress bị chặn, model chỉ định, metadata Gateway, trace PostgreSQL và fallback giả lập.
+
+### Kết quả nghiệm thu local (2026-11-21)
+
+Chạy trên nhánh `feature/f01-llm-classifier`, Windows, venv Python 3.13, PostgreSQL Docker, key OpenAI của dự án. Classifier `gpt-4o-mini`, catalog `local_v_504388cd2d86f52aa757bf40`. Playground được kiểm tra trên trình duyệt bằng tài khoản Engineer.
+
+| Bước | Kết quả |
+| --- | --- |
+| 1. Prompt dễ | PASS. `conversion`, `easy`, confidence 0,9, `openai-gpt-5-nano`, trả `120`, 29 token, 0,00000495 USD, 3321 ms. |
+| 2. Prompt so sánh | PASS. `reasoning`, `medium`, confidence 0,7, `openai-gpt-5-mini`, trả 5 gạch đầu dòng, 0,000641 USD, 5743 ms. Lần chạy đầu với giới hạn 256 token trả nội dung rỗng; đã sửa như mô tả ở trên. |
+| 3. Timeout giả lập | PASS. Attempt 1 `openai-gpt-5-nano` timeout `SIMULATED_TIMEOUT` sau 1508 ms, 0 token. Attempt 2 `openai-gpt-5-mini` success, 853 ms. Trả `120`, tổng 0,00002475 USD, 3692 ms. View Trace hiển thị đúng hai attempt. |
+| 4. Che PII | PASS. `translation`, `easy`, `openai-gpt-5-nano`. Câu trả lời chứa `[EMAIL]`, không chứa địa chỉ gốc. |
+| Classifier lỗi | PASS. Với key không hợp lệ, log ghi `classifier_failed type=AuthenticationError`, router dùng rubric và Playground nhận lỗi provider 502 có mã request. |
+| Tự động | `python -m pytest tests/ -v` với `LIVE_DEMO_ENABLED=false`: 513 passed. `ruff check src/ tests/` sạch. |
+
+Chưa xác minh: hiệu chuẩn ngưỡng 0,6 trên tập có nhãn, nối policy active F03, ba model qua nhiều provider trên staging và ghi chi phí của lượt classifier vào trace. Chi phí classifier hiện chỉ có trong log.

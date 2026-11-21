@@ -221,3 +221,44 @@ def test_gateway_uses_new_f03_policy_only_after_f05_evidence_and_admin_confirmat
     assert route() == active
     assert set_policy(run_id, True).status_code == 200
     assert route() == ("model_balanced", candidate["version"])
+
+
+class _StaticClassifier:
+    def __init__(self, result=None, error=None):
+        self.result, self.error, self.prompts = result, error, []
+
+    async def classify(self, prompt):
+        self.prompts.append(prompt)
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+@pytest.mark.parametrize(
+    ("classifier", "expected"),
+    [
+        (_StaticClassifier(("reasoning", "hard", 0.87)), ("reasoning", "hard", 0.87, "Small LLM classification")),
+        (_StaticClassifier(("conversion", "easy", 0.3)),
+         ("conversion", "hard", 0.3, "Low classifier confidence; policy safe route")),
+        (_StaticClassifier(error=TimeoutError()), ("general", "easy", None, "Difficulty-based routing")),
+    ],
+    ids=["confident", "low-confidence", "classifier-down"],
+)
+def test_gateway_exposes_classifier_label_in_metadata_and_trace(pilot, classifier, expected):
+    from src.services.prompt_classifier import LLMClassification
+
+    client, _, dashboard, _, _, gateway = pilot
+    if classifier.result is not None:
+        classifier.result = LLMClassification(*classifier.result)
+    app.state.gateway.classifier = classifier
+    messages = [{"role": "user", "content": "Convert 2 hours to minutes for ops@example.test"}]
+    response = client.post("/v1/chat/completions", headers=gateway, json={"model": "auto", "messages": messages})
+    assert response.status_code == 200
+    meta = response.json()["gateway_metadata"]
+    task_type, difficulty, confidence, reason = expected
+    assert (meta["difficulty"], meta["classification_confidence"], meta["routing_reason"]) == (
+        difficulty, confidence, reason)
+    trace = client.get(f"/api/v1/requests/{meta['request_id']}", headers=dashboard).json()
+    assert trace["classification"] == {"task_type": task_type, "difficulty": difficulty, "confidence": confidence}
+    assert trace["routing"]["reason"] == reason
+    assert classifier.prompts == ["Convert 2 hours to minutes for [EMAIL]"]

@@ -1,7 +1,10 @@
 """Explicit, app-scoped local demo using server-side provider credentials."""
 
+import asyncio
 import json
 import logging
+from collections.abc import Mapping
+from contextvars import ContextVar
 from decimal import Decimal
 
 from httpx import AsyncClient, HTTPError, TimeoutException
@@ -13,7 +16,7 @@ from src.config import Settings
 from src.db import is_postgres
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services.prompt_routing import ProviderTimeoutError
+from src.services.prompt_routing import ModelProvider, ProviderTimeoutError
 
 logger = logging.getLogger(__name__)
 
@@ -39,10 +42,29 @@ class LiveDemoSettings(BaseSettings):
     attempt_timeout_ms: int = Field(default=15000, gt=0, le=15000)
     request_timeout_ms: int = Field(default=20000, gt=0, le=20000)
     reasoning_effort: str | None = None
+    # Model mạnh cho nhãn medium/hard. Để trống thì giữ demo một model như trước.
+    hard_model: str = ""
+    hard_price_in: Decimal = Field(default=Decimal(0), ge=0, allow_inf_nan=False)
+    hard_price_out: Decimal = Field(default=Decimal(0), ge=0, allow_inf_nan=False)
+    # gpt-5 models can spend a 256-token cap on reasoning alone, so the hard model gets its own cap.
+    hard_max_output_tokens: int = Field(default=1536, gt=0, le=2048)
+    # Small LLM classifier (F01-02 → F01-04). Để trống thì router dùng rubric.
+    classifier_model: str = ""
+    classifier_timeout_ms: int = Field(default=3000, gt=0, le=5000)
+    confidence_threshold: float = Field(default=0.6, ge=0, le=1)
+    # Chỉ cho demo: prompt có FAULT_TAG làm lượt đầu báo timeout giả lập để minh hoạ fallback.
+    fault_injection: bool = False
+    fault_delay_ms: int = Field(default=1500, ge=0, le=5000)
 
     @property
     def reserved_cost(self) -> Decimal:
         return (self.max_input_tokens * self.price_in + self.max_output_tokens * self.price_out) / 1_000_000
+
+    @property
+    def hard_reserved_cost(self) -> Decimal:
+        return (
+            self.max_input_tokens * self.hard_price_in + self.hard_max_output_tokens * self.hard_price_out
+        ) / 1_000_000
 
     @property
     def gemini_reserved_cost(self) -> Decimal:
@@ -62,6 +84,13 @@ class LiveDemoSettings(BaseSettings):
             raise ValueError("The request deadline must include time outside the provider attempt")
         if self.reasoning_effort not in (None, "minimal", "low"):
             raise ValueError("The demo supports minimal or low reasoning effort")
+        if self.hard_model:
+            if self.hard_model == self.model:
+                raise ValueError("The hard model must differ from the default model")
+            if self.reserved_cost + self.hard_reserved_cost > self.max_cost_usd:
+                raise ValueError("The request cost limit must cover both OpenAI attempts")
+        if self.classifier_timeout_ms >= self.request_timeout_ms:
+            raise ValueError("The classifier timeout must leave time for the model attempt")
         return self
 
 
@@ -75,6 +104,8 @@ def validate_demo(settings: Settings, config: LiveDemoSettings) -> None:
         raise ValueError("Confirm the demo application, provider quota and external egress")
     if config.price_in <= 0 or config.price_out <= 0:
         raise ValueError("Confirm both model prices in USD per million tokens")
+    if config.hard_model and (config.hard_price_in <= 0 or config.hard_price_out <= 0):
+        raise ValueError("Confirm both hard model prices in USD per million tokens")
 
 
 def validate_input(config: LiveDemoSettings, messages: list[dict]) -> None:
@@ -86,21 +117,25 @@ def validate_input(config: LiveDemoSettings, messages: list[dict]) -> None:
 
 
 class OpenAIDemoProvider:
-    def __init__(self, config: LiveDemoSettings, client: AsyncOpenAI):
+    def __init__(self, config: LiveDemoSettings, client: AsyncOpenAI, model_names: Mapping[str, str] | None = None):
         self.config = config
         self.client = client
+        # Catalog model ID → tên model OpenAI. Chỉ model đã nạp trong catalog mới được gọi.
+        self.model_names = dict(model_names or {})
 
     async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
         body = json.loads(payload)
         validate_input(self.config, body["messages"])
         # The client is constructed with a fixed official URL, max_retries=0 and
         # a finite timeout. Do not forward a client-supplied model or token cap.
+        model = self.model_names.get(model_id, self.config.model)
+        hard = bool(self.config.hard_model) and model == self.config.hard_model
         try:
             options = {"reasoning_effort": self.config.reasoning_effort} if self.config.reasoning_effort else {}
             result = await self.client.chat.completions.create(
-                model=self.config.model,
+                model=model,
                 messages=body["messages"],
-                max_completion_tokens=self.config.max_output_tokens,
+                max_completion_tokens=self.config.hard_max_output_tokens if hard else self.config.max_output_tokens,
                 **options,
             )
         except APITimeoutError:
@@ -114,6 +149,10 @@ class OpenAIDemoProvider:
         choice = result.choices[0]
         if choice.message.content is None or choice.finish_reason not in ("stop", "length", "content_filter"):
             raise ValueError("The provider did not return a text completion")
+        if not choice.message.content.strip():
+            # Reasoning can use the whole output cap and leave no visible text. Never publish a blank answer.
+            logger.warning("local_demo empty_completion finish_reason=%s", choice.finish_reason)
+            raise ValueError("The provider returned no visible text")
         usage = None
         if result.usage is not None:
             usage = TokenUsage(
@@ -182,3 +221,43 @@ class GeminiDemoProvider:
                 total_tokens=counts["totalTokenCount"],
             )
         return ProviderCompletion(answer, usage, finish_reason)
+
+
+# Thẻ trong prompt để bật timeout giả lập ở lượt đầu. Chỉ có tác dụng khi LIVE_DEMO_FAULT_INJECTION=true.
+FAULT_TAG = "[simulate-timeout]"
+_FAULT_STATE: ContextVar[dict | None] = ContextVar("local_demo_fault_state", default=None)
+
+
+def arm_fault(armed: bool) -> object:
+    """Gắn trạng thái fault injection cho request hiện tại; trả token để reset."""
+    return _FAULT_STATE.set({"armed": armed, "fired": False})
+
+
+def reset_fault(token: object) -> None:
+    _FAULT_STATE.reset(token)
+
+
+def fault_fired() -> bool:
+    state = _FAULT_STATE.get()
+    return bool(state and state["fired"])
+
+
+class FaultInjectingProvider:
+    """Bọc provider thật: lượt đầu của request đã gắn thẻ báo timeout sau fault_delay_ms.
+
+    Lượt fallback sau đó gọi provider thật. Dict trạng thái được chia sẻ giữa
+    các task con nên chỉ đúng một lượt bị ép timeout cho mỗi request.
+    """
+
+    def __init__(self, inner: ModelProvider, delay_ms: int):
+        self.inner = inner
+        self.delay_ms = delay_ms
+
+    async def invoke(self, model_id: str, payload: str):
+        state = _FAULT_STATE.get()
+        if state and state["armed"] and not state["fired"]:
+            state["fired"] = True
+            await asyncio.sleep(self.delay_ms / 1000)
+            logger.info("local_demo simulated_timeout model=%s", model_id)
+            raise ProviderTimeoutError
+        return await self.inner.invoke(model_id, payload)

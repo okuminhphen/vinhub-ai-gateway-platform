@@ -40,8 +40,14 @@ from src.models.routing import (
     SkippedCandidate,
     SkipReason,
 )
+from src.services.prompt_classifier import LLMClassification, PromptClassifier
 
 logger = logging.getLogger(__name__)
+
+# Ngưỡng tin cậy mặc định của Small LLM classifier (F01-04). Dưới ngưỡng thì dùng nhãn an toàn của policy.
+DEFAULT_CONFIDENCE_THRESHOLD = 0.6
+# Thời gian chờ tối đa cho classifier; phần còn lại của deadline dành cho model trả lời.
+DEFAULT_CLASSIFIER_TIMEOUT_MS = 3000.0
 
 
 # ---------------------------------------------------------------------------
@@ -254,11 +260,21 @@ class InMemoryTraceStore:
 class _TraceBuilder:
     """Gom metadata trong lúc định tuyến; chốt thành RoutingTrace một lần."""
 
-    def __init__(self, request: RoutingRequest, policy: PolicySnapshot, difficulty: Difficulty, source) -> None:
+    def __init__(
+        self,
+        request: RoutingRequest,
+        policy: PolicySnapshot,
+        difficulty: Difficulty,
+        source,
+        task_type: str | None = None,
+        confidence: float | None = None,
+    ) -> None:
         self.request = request
         self.policy = policy
         self.difficulty = difficulty
         self.source = source
+        self.task_type = task_type
+        self.confidence = confidence
         self.attempts: list[PendingAttempt] = []
         self.skipped: list[SkippedCandidate] = []
 
@@ -286,7 +302,19 @@ class _TraceBuilder:
             skipped=tuple(self.skipped),
             cost_units_spent=budget.cost_spent,
             final_status=final_status,
+            task_type=self.task_type,
+            confidence=self.confidence,
         )
+
+
+@dataclass(frozen=True)
+class _Decision:
+    """Nhãn dùng cho cả request và nguồn của nhãn đó."""
+
+    difficulty: Difficulty
+    source: str
+    task_type: str | None = None
+    confidence: float | None = None
 
 
 class PromptRouter:
@@ -302,7 +330,17 @@ class PromptRouter:
         payload_guard: PayloadGuard | None = None,
         response_filter: ResponseFilter | None = None,
         id_factory: Callable[[], str] | None = None,
+        classifier: PromptClassifier | None = None,
+        confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+        classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
     ) -> None:
+        if not 0 <= confidence_threshold <= 1:
+            raise ValueError("confidence_threshold phải nằm trong 0..1")
+        if classifier_timeout_ms <= 0:
+            raise ValueError("classifier_timeout_ms phải dương")
+        self._classifier = classifier
+        self._confidence_threshold = confidence_threshold
+        self._classifier_timeout_ms = classifier_timeout_ms
         self._providers = dict(providers)
         self._policies = policies
         self._clock = clock or MonotonicClock()
@@ -342,17 +380,19 @@ class PromptRouter:
             return RoutingResult.fail(request_id, "no_route")
 
         request = RoutingRequest(request_id, app_id, prompt, messages, temperature)
-        if model_id is None:
-            classification = classify_prompt(prompt)
-            difficulty = resolve_difficulty(classification, policy)
-            source = "rubric" if classification.difficulty else "policy_uncertain"
-            route = policy.route_for(difficulty)
-        else:
-            if model_id not in {model.model_id for model in policy.models}:
-                return RoutingResult.fail(request_id, "access_denied")
-            difficulty, source, route = policy.uncertain_difficulty, "explicit", (model_id,)
-        trace = _TraceBuilder(request, policy, difficulty, source)
+        if model_id is not None and model_id not in {model.model_id for model in policy.models}:
+            return RoutingResult.fail(request_id, "access_denied")
+        # Deadline tính từ trước bước phân loại: thời gian của classifier thuộc ngân sách request.
         budget = RequestBudget.start(self._clock.now_ms(), policy)
+        if model_id is None:
+            decision = await self._decide(prompt, policy, budget)
+            route = policy.route_for(decision.difficulty)
+        else:
+            decision, route = _Decision(policy.uncertain_difficulty, "explicit"), (model_id,)
+        difficulty = decision.difficulty
+        trace = _TraceBuilder(
+            request, policy, difficulty, decision.source, decision.task_type, decision.confidence
+        )
 
         try:
             result = await self._run(request, policy, route, trace, budget)
@@ -365,6 +405,61 @@ class PromptRouter:
         logger.info(
             "f01 request=%s app=%s policy=%s difficulty=%s attempts=%d final=%s",
             request_id, app_id, policy.version, difficulty, len(trace.attempts), final_status,
+        )  # fmt: skip
+        return result
+
+    async def _decide(self, prompt: str, policy: PolicySnapshot, budget: RequestBudget) -> _Decision:
+        """Chọn nhãn: Small LLM khi đủ tin cậy, nhãn an toàn khi dưới ngưỡng, rubric khi classifier lỗi.
+
+        Classifier là một lượt gửi ra ngoài (F01-10): chỉ chạy khi policy cho
+        phép egress và chỉ nhận prompt đã che PII xác minh được.
+        """
+        llm = await self._run_classifier(prompt, policy, budget)
+        if llm is not None:
+            if llm.confidence >= self._confidence_threshold:
+                return _Decision(llm.difficulty, "llm", llm.task_type, llm.confidence)
+            return _Decision(policy.uncertain_difficulty, "llm_low_confidence", llm.task_type, llm.confidence)
+        rubric = classify_prompt(prompt)
+        source = "rubric" if rubric.difficulty else "policy_uncertain"
+        return _Decision(resolve_difficulty(rubric, policy), source)
+
+    async def _run_classifier(
+        self, prompt: str, policy: PolicySnapshot, budget: RequestBudget
+    ) -> LLMClassification | None:
+        if self._classifier is None or not policy.allow_external_egress:
+            return None
+        redacted = redact_pii(prompt)
+        if _EMAIL_RE.search(redacted) or _SECRET_RE.search(redacted):
+            return None
+        now = self._clock.now_ms()
+        wait_ms = min(self._classifier_timeout_ms, budget.remaining_ms(now))
+        if wait_ms <= 0:
+            return None
+        task = asyncio.ensure_future(self._classifier.classify(redacted))
+        try:
+            done = await self._clock.wait_ms(task, wait_ms)
+        except asyncio.CancelledError:
+            task.cancel()
+            raise
+        if not done:
+            task.cancel()
+            logger.info("f01 classifier_timeout wait_ms=%d", wait_ms)
+            return None
+        if task.cancelled():
+            return None
+        error = task.exception()
+        if error is not None:
+            # Không ghi nội dung lỗi: có thể chứa dữ liệu của provider.
+            logger.warning("f01 classifier_failed type=%s", type(error).__name__)
+            return None
+        result = task.result()
+        if not isinstance(result, LLMClassification):
+            logger.warning("f01 classifier_invalid_result")
+            return None
+        usage = result.usage
+        logger.info(
+            "f01 classifier task_type=%s difficulty=%s confidence=%.2f tokens=%s",
+            result.task_type, result.difficulty, result.confidence, usage.total_tokens if usage else None,
         )  # fmt: skip
         return result
 
