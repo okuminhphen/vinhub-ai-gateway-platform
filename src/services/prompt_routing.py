@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from src.models.f02 import ChatMessage
+from src.models.observability import TokenUsage
 from src.models.routing import (
     PUBLIC_ERROR_MESSAGES,
     AttemptOutcome,
@@ -33,6 +34,7 @@ from src.models.routing import (
     PendingAttempt,
     PolicySnapshot,
     ProviderCompletion,
+    ProviderOutputCode,
     RequestBudget,
     RoutingRequest,
     RoutingResult,
@@ -138,6 +140,13 @@ class ProviderTimeoutError(Exception):
     """Adapter tự phân loại lỗi là timeout — được phép kích hoạt fallback."""
 
 
+class ProviderOutputError(Exception):
+    def __init__(self, code: ProviderOutputCode, usage: TokenUsage | None = None):
+        super().__init__(code)
+        self.code = code
+        self.usage = usage
+
+
 class ModelProvider(Protocol):
     """Adapter của một nhà cung cấp. Lỗi khác ProviderTimeoutError là lỗi cuối."""
 
@@ -183,7 +192,8 @@ class MonotonicClock:
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # Bí mật nhận diện được trong payload và phản hồi, gồm key Gateway do F02 cấp.
 _SECRET_RE = re.compile(
-    r"(?i)(?<![\w-])(?:(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|gw_[A-Za-z0-9_-]{43,})"
+    r"(?i)(?<![\w-])(?:(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|gw_[A-Za-z0-9_-]{43,}"
+    r"|AIza[A-Za-z0-9_-]{20,}|AQ\.[A-Za-z0-9_.-]{20,})"
     r"|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
 )
 
@@ -359,6 +369,7 @@ class PromptRouter:
         temperature: float | None = None,
         model_id: str | None = None,
         request_id: str | None = None,
+        started_ms: float | None = None,
     ) -> RoutingResult:
         """Định tuyến một prompt cho ứng dụng và trả đúng một kết quả cuối."""
         request_id = request_id or self._new_id()
@@ -383,10 +394,10 @@ class PromptRouter:
         if model_id is not None and model_id not in {model.model_id for model in policy.models}:
             return RoutingResult.fail(request_id, "access_denied")
         # Deadline tính từ trước bước phân loại: thời gian của classifier thuộc ngân sách request.
-        budget = RequestBudget.start(self._clock.now_ms(), policy)
+        budget = RequestBudget.start(self._clock.now_ms() if started_ms is None else started_ms, policy)
         if model_id is None:
             decision = await self._decide(prompt, policy, budget)
-            route = policy.route_for(decision.difficulty)
+            route = policy.route_for(decision.difficulty, decision.task_type if decision.source == "llm" else None)
         else:
             decision, route = _Decision(policy.uncertain_difficulty, "explicit"), (model_id,)
         difficulty = decision.difficulty
@@ -419,6 +430,8 @@ class PromptRouter:
             if llm.confidence >= self._confidence_threshold:
                 return _Decision(llm.difficulty, "llm", llm.task_type, llm.confidence)
             return _Decision(policy.uncertain_difficulty, "llm_low_confidence", llm.task_type, llm.confidence)
+        if not policy.use_rubric_on_classifier_failure:
+            return _Decision(policy.uncertain_difficulty, "policy_uncertain")
         rubric = classify_prompt(prompt)
         source = "rubric" if rubric.difficulty else "policy_uncertain"
         return _Decision(resolve_difficulty(rubric, policy), source)
@@ -426,7 +439,8 @@ class PromptRouter:
     async def _run_classifier(
         self, prompt: str, policy: PolicySnapshot, budget: RequestBudget
     ) -> LLMClassification | None:
-        if self._classifier is None or not policy.allow_external_egress:
+        if (self._classifier is None or not policy.allow_external_egress or not policy.models
+                or policy.classifier_cost_units > budget.remaining_cost):
             return None
         redacted = redact_pii(prompt)
         if _EMAIL_RE.search(redacted) or _SECRET_RE.search(redacted):
@@ -435,6 +449,7 @@ class PromptRouter:
         wait_ms = min(self._classifier_timeout_ms, budget.remaining_ms(now))
         if wait_ms <= 0:
             return None
+        budget.cost_spent += policy.classifier_cost_units
         task = asyncio.ensure_future(self._classifier.classify(redacted))
         try:
             done = await self._clock.wait_ms(task, wait_ms)
@@ -558,7 +573,8 @@ class PromptRouter:
             if outcome == "success":
                 return self._publish(request, answer, budget)
             if outcome == "error":
-                return RoutingResult.fail(request.request_id, "provider_error")
+                code = trace.attempts[-1].closed.output_error or "provider_error"
+                return RoutingResult.fail(request.request_id, code)
             # Timeout của lượt: chỉ fallback khi request còn hạn (deadline thắng khi trùng mốc).
             if budget.expired(self._clock.now_ms()):
                 return RoutingResult.fail(request.request_id, "request_deadline")
@@ -616,6 +632,9 @@ class PromptRouter:
         if isinstance(error, ProviderTimeoutError):
             attempt.close("timeout", self._clock.now_ms())
             return "timeout", None
+        if isinstance(error, ProviderOutputError):
+            attempt.close("error", self._clock.now_ms(), error.usage, output_error=error.code)
+            return "error", None
         if error is not None:
             # Không ghi nội dung lỗi thô: có thể chứa key hoặc dữ liệu của provider.
             logger.warning("f01 model=%s provider_error type=%s", candidate.model_id, type(error).__name__)

@@ -20,7 +20,7 @@ from src.models.policy import (
     RoutingRule,
 )
 from src.services.activation import ActivationService, FixtureGateProvider
-from src.services.catalog import CatalogService
+from src.services.catalog import CatalogService, catalog_revision
 from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore
 
@@ -122,6 +122,22 @@ def test_price_lookup_uses_effective_from(env):
     model = env.store.models[env.fast]
     assert env.catalog.current_price(model, NOW).price_in == Decimal("1")
     assert env.catalog.current_price(model, later).price_in == Decimal("9")
+
+
+def test_catalog_revision_with_pinned_prices_still_checks_provider_binding(env):
+    provider = env.store.providers[env.prov_id]
+    original = env.store.models[env.fast]
+    snapshot = env.policies.create_policy(ADMIN, env.draft()).snapshot
+    pinned = next(model for model in snapshot.models if model.id == env.fast)
+    assert pinned.catalog_revision == catalog_revision(provider, original)
+    updated = env.catalog.update_model(ADMIN, env.fast, ModelUpdate(
+        price=PriceInput(price_in=Decimal("9"), price_out=Decimal("9"), effective_from=NOW + timedelta(days=1)),
+    ))
+    assert pinned.catalog_revision != catalog_revision(provider, updated)
+    assert pinned.catalog_revision == catalog_revision(provider, updated, prices=pinned.prices)
+
+    rebound = env.catalog.update_provider(ADMIN, provider.id, ProviderUpdate(base_url="https://new-provider.test"))
+    assert pinned.catalog_revision != catalog_revision(rebound, updated, prices=pinned.prices)
 
 
 def test_secret_never_exposed_to_engineer_and_raw_keys_rejected(env):

@@ -31,3 +31,23 @@ CallerContext đến từ phía server. Mã phiên chat, prompt và giá trị d
 ## Biên kiểm thử
 
 Fixture đăng ký A1 và B1 là provider ngoài, A2 là provider nội bộ. Mỗi adapter ghi thời điểm, model và bản sao payload nó thực nhận, rồi phát kết quả theo kịch bản. Đồng hồ và cơ chế chờ giả lập dùng cùng trục thời gian. Chi tiết trạng thái và các ca kiểm tra nằm trong [mô hình dữ liệu](../data-model.md) và [quickstart](../quickstart.md).
+
+## T023 — Giao diện active và dữ liệu bàn giao F05
+
+- Gateway và Playground dùng chung chu trình. Sau kiểm tra quyền app, đọc `read_active_snapshot(database_url, application_id)` đúng một lần. Bản riêng của app được ưu tiên trước global. Thiếu policy trả `503 NO_ROUTE` trước khi phân loại hay gọi model. [Hợp đồng snapshot F03](../../004-f03-model-routing-policy/contracts/integration.md)
+- Khi confidence đạt ngưỡng, chọn đúng cặp `task_type` và `difficulty`, sau đó thử `default` cùng độ khó nếu thiếu cặp đó. Nếu classifier lỗi, hết hạn, dưới ngưỡng hoặc bị chặn egress, chọn `default/<uncertain_difficulty>`. Model chỉ định cần thuộc các tuyến của app, đi qua kiểm tra binding, egress và ngân sách, bỏ qua classifier và chỉ thử model đó.
+- F03 ghim thứ tự tuyến chính và dự phòng. T023 chỉ chuyển tuyến sau timeout và khi model kế tiếp còn phù hợp ngân sách. Lỗi `OUTPUT_TOKEN_LIMIT` dùng khi hết token mà chưa có nội dung hiển thị. `EMPTY_COMPLETION` dùng khi phản hồi còn lại rỗng. Cả hai trả HTTP 502 và kết thúc lượt xử lý. Phản hồi có nội dung và `finish_reason=length` giữ finish reason để client biết nội dung bị cắt.
+- Runtime đối chiếu metadata model/provider hiện hành cùng lịch giá ghim, đồng thời kiểm tra trạng thái bật và quyền egress. Giá mới trong catalog chỉ vào snapshot khi lưu phiên bản mới. Nếu cấu hình `capabilities.max_output_tokens`, dùng số nguyên dương làm giới hạn đầu vào cho bước tính cap theo context và ngân sách.
+- Gate F03 giữ nguyên. Ứng viên F05 được đọc bằng policy ID cùng version. Nhận diện policy qua `routing.policy_version` trên trace. Nếu cần policy ID, lấy từ bản ghi `routing_policy_versions` có cùng version trước khi gọi candidate reader. Ghim `config_hash`, `catalog_revision` và `models[].prices` theo hợp đồng F03.
+
+Ví dụ request để F05 chạy lại với cùng đầu vào và quyền app hợp lệ.
+
+```http
+POST /v1/chat/completions
+Authorization: Bearer <gateway-key-cua-app-thu>
+Content-Type: application/json
+
+{"model":"auto","messages":[{"role":"user","content":"Compare PostgreSQL and MongoDB for an internal ticketing system and recommend one in 5 short bullet points."}]}
+```
+
+Ghi `X-Request-ID` và đối chiếu `GET /api/v1/requests/{request_id}` bằng phiên Dashboard có quyền đọc app. Trace chứa `application_id`, `classification.{task_type,difficulty,confidence}`, `routing.{policy_version,selected_model,actual_model,reason}`, `fallback_used`, `latency_ms` và các `attempts`. Mỗi attempt có `attempt_number`, `model_id`, `status`, `error_code`, `dispatched_at`, `latency_ms`, `usage`, `model_price_id` và `estimated_cost_usd`. `selected_model` là model đầu tiên thật sự được gọi. `actual_model` là lượt thành công cuối. Giá áp dụng tại thời điểm dispatch. Chi phí có thể là `null` khi provider timeout và thiếu usage. Chi phí classifier được dự trữ riêng và chưa xuất trong trace. Lưu bộ prompt đánh giá ngoài trace để có thể tái hiện theo quyền dữ liệu. Khi replay qua Gateway, xác nhận app đang áp dụng đúng version cần so sánh. Khi chấm draft, F05 ghim snapshot ứng viên theo cặp ID/version trong runner.

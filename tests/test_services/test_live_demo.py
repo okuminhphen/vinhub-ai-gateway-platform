@@ -18,7 +18,7 @@ def config(**changes):
 
 
 def test_demo_requires_development_postgres_secret_and_confirmations():
-    base = dict(_env_file=None, database_url="postgresql://localhost/test",
+    base = dict(_env_file=None, app_env="development", database_url="postgresql://localhost/test",
                 auth_secret="s" * 40, openai_api_key="synthetic-key")
     ready = config(quota_confirmed=True, egress_confirmed=True)
     validate_demo(Settings(**base), ready)

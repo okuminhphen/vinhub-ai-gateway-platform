@@ -160,3 +160,44 @@ async def test_patch_creates_new_version_and_rejects_bad_schema(client, services
     )
     assert bad.status_code == 422
     assert (await client.patch("/api/v1/admin/routing-policies/policy_999", json={}, headers=admin)).status_code == 404
+
+
+@pytest.mark.parametrize("value", ["1536", True, False, 1536.5, 1536.0, 0, -1, None])
+async def test_model_api_rejects_invalid_output_token_limit_at_capability(client, services, auth_headers, value):
+    admin, _, _ = auth_headers
+    model_id, *_ = await _seed(client, admin)
+    provider_id = services.store.models[model_id].provider_id
+    capabilities = {"chat": True, "max_output_tokens": value}
+
+    created = await client.post("/api/v1/admin/models", headers=admin, json={
+        "provider_id": provider_id, "model_name": "bad-limit", "capabilities": capabilities,
+    })
+    updated = await client.patch(f"/api/v1/admin/models/{model_id}", headers=admin, json={
+        "capabilities": capabilities,
+    })
+    for response in (created, updated):
+        assert response.status_code == 422, response.text
+        assert response.json()["error"]["details"][0]["loc"] == ["body", "capabilities", "max_output_tokens"]
+    assert "max_output_tokens" not in services.store.models[model_id].capabilities
+
+
+async def test_model_api_accepts_optional_output_token_limit_and_other_capabilities(client, services, auth_headers):
+    admin, _, _ = auth_headers
+    model_id, *_ = await _seed(client, admin)
+    capabilities = {"chat": True, "max_output_tokens": 1536, "modalities": ["text"]}
+
+    created = await client.post("/api/v1/admin/models", headers=admin, json={
+        "provider_id": services.store.models[model_id].provider_id,
+        "model_name": "valid-limit", "capabilities": capabilities,
+    })
+    assert created.status_code == 201, created.text
+    assert created.json()["capabilities"] == capabilities
+    model_path = f"/api/v1/admin/models/{model_id}"
+    updated = await client.patch(model_path, headers=admin, json={"capabilities": capabilities})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["capabilities"] == capabilities
+    unchanged = await client.patch(model_path, headers=admin, json={"context_limit": 8192})
+    assert unchanged.json()["capabilities"] == capabilities
+    changed = await client.patch(model_path, headers=admin, json={"capabilities": {"chat": True}})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["capabilities"] == {"chat": True}

@@ -239,3 +239,17 @@ Chạy trên nhánh `feature/f01-llm-classifier`, Windows, venv Python 3.13, Pos
 | Tự động | `python -m pytest tests/ -v` với `LIVE_DEMO_ENABLED=false`: 513 passed. `ruff check src/ tests/` sạch. |
 
 Chưa xác minh: hiệu chuẩn ngưỡng 0,6 trên tập có nhãn, nối policy active F03, ba model qua nhiều provider trên staging và ghi chi phí của lượt classifier vào trace. Chi phí classifier hiện chỉ có trong log.
+
+## T023 — Cấu hình active trên PostgreSQL
+
+1. Dùng PostgreSQL đã chạy migration F03 và tạo app F02. Đặt `LIVE_DEMO_ENABLED=false` để dùng active policy chung cho Playground và Gateway. Điền app đã duyệt egress vào `F01_EXTERNAL_EGRESS_APP_IDS`.
+2. Tạo provider với `https://api.openai.com/v1` và `OPENAI_API_KEY`, hoặc `https://generativelanguage.googleapis.com/v1beta` và `GEMINI_API_KEY`. Lưu credential tương ứng ở môi trường backend.
+3. Dùng catalog F03 để cấu hình `easy → gpt-5-nano`, `medium/hard → gpt-5-mini` và Gemini dự phòng. Cho `gpt-5-mini` capability `{"chat":true,"max_output_tokens":1536}` theo mốc thử PostgreSQL/MongoDB. Mặc định model khác dùng 256 token. Xác nhận bảng giá và quota staging trước khi bật, đồng thời dùng đúng app đã duyệt.
+4. Active candidate bằng evidence held-out F05 và xác nhận Admin. Fixture trong pytest chỉ tạo trạng thái cho DB test. Nếu policy chưa active, endpoint trả `NO_ROUTE`. Đọc [hợp đồng F05](contracts/f01-routing.md#t023--giao-diện-active-và-dữ-liệu-bàn-giao-f05) để chạy lại request và đối chiếu trace.
+
+Ảnh Docker nạp sẵn tokenizer `cl100k_base` cho LiteLLM khi build. Khi chạy trực tiếp ngoài container, nạp cache trước khi nhận request bằng lệnh sau. Lượt này chỉ tải tài nguyên tokenizer đã kiểm hash, không gửi prompt hay credential.
+
+```powershell
+$env:LITELLM_LOCAL_MODEL_COST_MAP = "True"
+python -c "from litellm.litellm_core_utils.default_encoding import encoding"
+```

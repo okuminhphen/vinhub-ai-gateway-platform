@@ -13,10 +13,11 @@ import json
 import re
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal, NotRequired
 from urllib.parse import urlsplit
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from typing_extensions import TypedDict
 
 Difficulty = Literal["easy", "medium", "hard"]
 DIFFICULTIES: tuple[str, ...] = ("easy", "medium", "hard")
@@ -138,19 +139,23 @@ class ModelPrice(BaseModel):
         return value.astimezone(UTC)
 
 
+class ModelCapabilities(TypedDict, extra_items=bool | int | float | str | list[str]):
+    max_output_tokens: NotRequired[Annotated[int, Field(strict=True, gt=0)]]
+
+
 class ModelCreate(BaseModel):
     provider_id: str
     model_name: str = Field(min_length=1, max_length=200)
     enabled: bool = True
     context_limit: int | None = Field(default=None, gt=0)
-    capabilities: dict[str, bool | int | float | str | list[str]] = Field(default_factory=dict)
+    capabilities: ModelCapabilities = Field(default_factory=dict)
     price: PriceInput | None = None
 
 
 class ModelUpdate(BaseModel):
     enabled: bool | None = None
     context_limit: int | None = Field(default=None, gt=0)
-    capabilities: dict[str, bool | int | float | str | list[str]] | None = None
+    capabilities: ModelCapabilities | None = None
     price: PriceInput | None = None
 
 

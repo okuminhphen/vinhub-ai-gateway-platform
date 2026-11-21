@@ -20,7 +20,7 @@ from src.models.policy import (
     ValidationIssue,
     ValidationResult,
 )
-from src.services.catalog import MODEL_PRICE_MISSING, CatalogService, catalog_revision
+from src.services.catalog import MODEL_OUTPUT_TOKEN_LIMIT_INVALID, MODEL_PRICE_MISSING, CatalogService, catalog_revision
 from src.services.policy_store import PolicyStore, not_found, require_admin
 
 ROUTE_MISSING = "ROUTE_MISSING"
@@ -109,10 +109,20 @@ class PolicyService:
     def check_snapshot(self, snapshot: PolicySnapshot) -> ValidationResult:
         """Kiểm tra cấu hình với catalog HIỆN TẠI; lỗi chỉ rõ đường dẫn cần sửa."""
         issues: list[ValidationIssue] = []
+        invalid_output_limits: set[str] = set()
         at = self.store.now()
 
         def check_ref(model_id: str, path: str) -> bool:
             reason = self.catalog.model_issue(model_id, at)
+            if reason == MODEL_OUTPUT_TOKEN_LIMIT_INVALID:
+                if model_id not in invalid_output_limits:
+                    invalid_output_limits.add(model_id)
+                    issues.append(ValidationIssue(
+                        code=reason,
+                        path=f"models[{model_id}].capabilities.max_output_tokens",
+                        message=f"Model '{model_id}': capabilities.max_output_tokens phải là số nguyên dương.",
+                    ))
+                return False
             if reason:
                 if reason == MODEL_PRICE_MISSING:
                     message = f"Model '{model_id}' chưa có đủ giá input và output đang hiệu lực."
