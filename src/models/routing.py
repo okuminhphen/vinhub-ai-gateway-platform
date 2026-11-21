@@ -169,7 +169,8 @@ class PolicySnapshot:
 
 
 AttemptOutcome = Literal["success", "timeout", "error", "cancelled"]
-DifficultySource = Literal["rubric", "policy_uncertain", "explicit"]
+# llm: Small LLM classifier đạt ngưỡng tin cậy; llm_low_confidence: dưới ngưỡng nên dùng nhãn an toàn.
+DifficultySource = Literal["llm", "llm_low_confidence", "rubric", "policy_uncertain", "explicit"]
 FinalStatus = Literal[
     "success", "access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error", "cancelled"
 ]
@@ -318,6 +319,9 @@ class RoutingTrace:
     skipped: tuple[SkippedCandidate, ...]
     cost_units_spent: float
     final_status: FinalStatus
+    # Nhãn của classifier khi có: loại tác vụ đã chuẩn hoá và độ tin cậy 0–1.
+    task_type: str | None = None
+    confidence: float | None = None
 
     @property
     def fallback_reasons(self) -> tuple[str, ...]:

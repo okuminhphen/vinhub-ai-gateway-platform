@@ -19,13 +19,26 @@ from src.api.observability import router as observability_router
 from src.api.routes import router
 from src.config import get_settings
 from src.db import is_postgres, migrate
-from src.services.live_demo import GeminiDemoProvider, LiveDemoSettings, OpenAIDemoProvider, validate_demo
+from src.services.live_demo import (
+    FaultInjectingProvider,
+    GeminiDemoProvider,
+    LiveDemoSettings,
+    OpenAIDemoProvider,
+    validate_demo,
+)
 from src.services.live_gateway import LocalDemoGateway
-from src.services.local_catalog import GEMINI_PROVIDER_ID, OPENAI_BASE_URL, PROVIDER_ID, load_demo_catalog
+from src.services.local_catalog import (
+    GEMINI_PROVIDER_ID,
+    OPENAI_BASE_URL,
+    PROVIDER_ID,
+    load_demo_catalog,
+    openai_model_names,
+)
 from src.services.observability import VersionedPricing
 from src.services.policy_store import PolicyError
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_observability import PostgresTraceStore
+from src.services.prompt_classifier import OpenAIPromptClassifier
 
 
 @asynccontextmanager
@@ -73,13 +86,35 @@ async def lifespan(app: FastAPI):
                     max_retries=0, timeout=timeout,
                 )
                 resources.push_async_callback(openai_client.close)
-                providers: dict[str, OpenAIDemoProvider | GeminiDemoProvider] = {PROVIDER_ID: OpenAIDemoProvider(live_config, openai_client)}
+                providers: dict = {
+                    PROVIDER_ID: OpenAIDemoProvider(live_config, openai_client, openai_model_names(policy, live_config))
+                }
                 if include_gemini:
                     gemini_client = AsyncClient(headers={"x-goog-api-key": gemini_key}, timeout=timeout)
                     resources.push_async_callback(gemini_client.aclose)
                     providers[GEMINI_PROVIDER_ID] = GeminiDemoProvider(live_config, gemini_client)
+                if live_config.fault_injection:
+                    providers = {pid: FaultInjectingProvider(p, live_config.fault_delay_ms) for pid, p in providers.items()}
+                classifier = None
+                if live_config.classifier_model:
+                    classifier_client = AsyncOpenAI(
+                        api_key=settings.openai_api_key, base_url=OPENAI_BASE_URL,
+                        max_retries=0, timeout=live_config.classifier_timeout_ms / 1000,
+                    )
+                    resources.push_async_callback(classifier_client.close)
+                    reasoning = live_config.classifier_model.startswith(("gpt-5", "o"))
+                    classifier = OpenAIPromptClassifier(
+                        classifier_client, live_config.classifier_model,
+                        max_output_tokens=512 if reasoning else 64,
+                        reasoning_effort="minimal" if reasoning else None,
+                    )
                 traces = PostgresTraceStore(settings.database_url)
-                app.state.gateway = LocalDemoGateway(live_config, {policy.app_id: policy}, providers, traces, pricing)
+                app.state.gateway = LocalDemoGateway(
+                    live_config, {policy.app_id: policy}, providers, traces, pricing,
+                    classifier=classifier,
+                    confidence_threshold=live_config.confidence_threshold,
+                    classifier_timeout_ms=live_config.classifier_timeout_ms,
+                )
                 resources.callback(delattr, app.state, "gateway")
                 app.state.observability_sources = ObservabilitySources(
                     traces, pricing, lambda app_id: applications.get_app(app_id) is not None,
