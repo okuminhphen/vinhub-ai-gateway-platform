@@ -2,26 +2,30 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 
-from src.api.deps import get_current_user
+from src.api.deps import get_current_user, get_readable_app_ids
+from src.api.errors import error_response
+from src.config import get_settings
+from src.db import is_postgres
 from src.models.f02 import User
 from src.models.policy import (
     ActivateRequest,
     ActivationRecord,
     Actor,
+    AuditLog,
     Model,
     ModelCreate,
     ModelPublic,
     ModelUpdate,
     PolicyDraft,
-    PolicySnapshot,
     PolicyUpdate,
     PolicyVersion,
     Provider,
@@ -32,7 +36,8 @@ from src.models.policy import (
 from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider
 from src.services.catalog import CatalogService
 from src.services.policy import PolicyService
-from src.services.policy_store import PolicyError, PolicyStore
+from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
+from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
 
 
 @dataclass
@@ -47,33 +52,56 @@ class PolicyServices:
 
 
 @lru_cache
-def get_policy_services() -> PolicyServices:
+def _memory_policy_services() -> PolicyServices:
     return PolicyServices()
+
+
+GateFactory = Callable[[PostgresPolicyStore], GateEvidenceProvider]
+
+
+def get_policy_gate() -> GateFactory:
+    return lambda _store: UnconfiguredGateProvider()
+
+
+def get_policy_services(
+    request: Request, gate_factory: Annotated[GateFactory, Depends(get_policy_gate)],
+) -> Iterator[PolicyServices]:
+    url = get_settings().database_url
+    if not is_postgres(url):
+        yield _memory_policy_services()
+        return
+    write = request.method in {"POST", "PATCH"} and request.scope["route"].name != "validate_policy"
+    with policy_transaction(url, write=write) as store:
+        yield PolicyServices(store=store, gate=gate_factory(store))
 
 
 def current_actor(user: Annotated[User, Depends(get_current_user)]) -> Actor:
     return Actor(id=user.id, role=user.role)
 
 ActorDep = Annotated[Actor, Depends(current_actor)]
-ServicesDep = Annotated[PolicyServices, Depends(get_policy_services)]
+
+
+def admin_actor(actor: ActorDep) -> Actor:
+    require_admin(actor)
+    return actor
+
+
+AdminDep = Annotated[Actor, Depends(admin_actor)]
+ServicesDep = Annotated[PolicyServices, Depends(get_policy_services, scope="function")]
+ReadableAppsDep = Annotated[frozenset[str], Depends(get_readable_app_ids)]
 
 router = APIRouter()
 
 
-def policy_error_handler(request: Request, exc: PolicyError) -> JSONResponse:
-    return JSONResponse(
-        status_code=exc.status,
-        content={
-            "error": {"code": exc.code, "message": exc.message, "details": exc.details},
-            "request_id": request.headers.get("x-request-id"),
-        },
-    )
+def policy_error_handler(_request: Request, exc: PolicyError) -> JSONResponse:
+    return error_response(exc.status, exc.code, exc.message, exc.details)
 
 
 def _policy_body(v: PolicyVersion, active_version: str | None) -> dict:
     s = v.snapshot
     return {
         "id": v.policy_id,
+        "application_id": s.application_id,
         "version": v.version,
         "name": s.name,
         "status": "active" if v.version == active_version else "draft",
@@ -90,96 +118,137 @@ def _policy_body(v: PolicyVersion, active_version: str | None) -> dict:
 
 # ── providers ──
 @router.get("/admin/providers")
-def list_providers(actor: ActorDep, svc: ServicesDep) -> dict:
+def list_providers(actor: AdminDep, svc: ServicesDep) -> dict:
     items = svc.catalog.list_providers(actor)
     return {"items": [Provider.model_dump(p, mode="json") for p in items], "next_cursor": None}
 
 
 @router.post("/admin/providers", status_code=201)
-def create_provider(body: ProviderCreate, actor: ActorDep, svc: ServicesDep) -> Provider:
+def create_provider(body: ProviderCreate, actor: AdminDep, svc: ServicesDep) -> Provider:
     return svc.catalog.create_provider(actor, body)
 
 
 @router.patch("/admin/providers/{provider_id}")
 def update_provider(
-    provider_id: str, body: ProviderUpdate, actor: ActorDep, svc: ServicesDep
+    provider_id: str, body: ProviderUpdate, actor: AdminDep, svc: ServicesDep
 ) -> Provider:
     return svc.catalog.update_provider(actor, provider_id, body)
 
 
 # ── models ──
 @router.get("/admin/models")
-def list_models(actor: ActorDep, svc: ServicesDep) -> dict:
+def list_models(actor: AdminDep, svc: ServicesDep) -> dict:
     items = svc.catalog.list_models(actor)
     return {"items": [Model.model_dump(m, mode="json") for m in items], "next_cursor": None}
 
 
 @router.post("/admin/models", status_code=201)
-def create_model(body: ModelCreate, actor: ActorDep, svc: ServicesDep) -> Model:
+def create_model(body: ModelCreate, actor: AdminDep, svc: ServicesDep) -> Model:
     return svc.catalog.create_model(actor, body)
 
 
 @router.patch("/admin/models/{model_id}")
-def update_model(model_id: str, body: ModelUpdate, actor: ActorDep, svc: ServicesDep) -> Model:
+def update_model(model_id: str, body: ModelUpdate, actor: AdminDep, svc: ServicesDep) -> Model:
     return svc.catalog.update_model(actor, model_id, body)
 
 
 @router.get("/models")
-def list_public_models(_actor: ActorDep, svc: ServicesDep) -> dict:
-    """Cả hai vai trò: chỉ model đang dùng được, không lộ cấu hình provider."""
+def list_public_models(actor: ActorDep, svc: ServicesDep, readable_apps: ReadableAppsDep) -> dict:
+    """Return usable models without provider configuration."""
     items = svc.catalog.list_public_models()
+    if actor.role == "ai_engineer":
+        allowed = {
+            model.id
+            for app_id in readable_apps
+            if (snapshot := svc.activation.get_active_snapshot(app_id)) is not None
+            for model in snapshot.models
+        }
+        items = [item for item in items if item.id in allowed]
     return {"items": [ModelPublic.model_dump(m, mode="json") for m in items], "next_cursor": None}
 
 
 # ── policies ──
 @router.get("/admin/routing-policies")
-def list_policies(actor: ActorDep, svc: ServicesDep) -> dict:
-    active = svc.store.active_version
-    items = [_policy_body(v, active) for v in svc.policies.list_policies(actor)]
-    return {"items": items, "next_cursor": None}
+def list_policies(actor: AdminDep, svc: ServicesDep) -> dict:
+    items = [
+        _policy_body(v, svc.store.active_for(v.snapshot.application_id))
+        for v in svc.policies.list_policies(actor)
+    ]
+    active_versions = [{"application_id": app_id, "version": version}
+                       for app_id, version in svc.store.app_active_versions.items()]
+    if svc.store.active_version:
+        active_versions.append({"application_id": None, "version": svc.store.active_version})
+    return {
+        "items": items, "next_cursor": None, "active_versions": active_versions,
+        "production_gate_available": not isinstance(svc.gate, UnconfiguredGateProvider),
+    }
 
 
 @router.post("/admin/routing-policies", status_code=201)
-def create_policy(body: PolicyDraft, actor: ActorDep, svc: ServicesDep) -> dict:
-    return _policy_body(svc.policies.create_policy(actor, body), svc.store.active_version)
+def create_policy(body: PolicyDraft, actor: AdminDep, svc: ServicesDep, readable_apps: ReadableAppsDep) -> dict:
+    if body.application_id is not None and body.application_id not in readable_apps:
+        raise not_found("application")
+    version = svc.policies.create_policy(actor, body)
+    return _policy_body(version, svc.store.active_for(version.snapshot.application_id))
 
 
 @router.patch("/admin/routing-policies/{policy_id}")
-def update_policy(policy_id: str, body: PolicyUpdate, actor: ActorDep, svc: ServicesDep) -> dict:
-    return _policy_body(svc.policies.update_policy(actor, policy_id, body), svc.store.active_version)
+def update_policy(policy_id: str, body: PolicyUpdate, actor: AdminDep, svc: ServicesDep) -> dict:
+    version = svc.policies.update_policy(actor, policy_id, body)
+    return _policy_body(version, svc.store.active_for(version.snapshot.application_id))
+
+
+@router.get("/admin/routing-policies/{policy_id}/versions")
+def list_policy_versions(policy_id: str, actor: AdminDep, svc: ServicesDep) -> dict:
+    return {"items": [
+        _policy_body(version, svc.store.active_for(version.snapshot.application_id))
+        for version in svc.policies.list_versions(actor, policy_id)
+    ], "next_cursor": None}
 
 
 @router.post("/admin/routing-policies/{policy_id}/validate")
 def validate_policy(
-    policy_id: str, actor: ActorDep, svc: ServicesDep, version: str | None = None
+    policy_id: str, actor: AdminDep, svc: ServicesDep, version: str | None = None
 ) -> ValidationResult:
     return svc.policies.validate(actor, policy_id, version)
 
 
 @router.post("/admin/routing-policies/{policy_id}/activate")
-def activate_policy(
-    policy_id: str, body: ActivateRequest, actor: ActorDep, svc: ServicesDep
-) -> ActivationRecord:
+def activate_policy(policy_id: str, body: ActivateRequest, actor: AdminDep, svc: ServicesDep) -> ActivationRecord:
     return svc.activation.activate(actor, policy_id, body)
 
 
+@router.post("/admin/routing-policies/{policy_id}/rollback")
+def rollback_policy(policy_id: str, body: ActivateRequest, actor: AdminDep, svc: ServicesDep) -> ActivationRecord:
+    return svc.activation.activate(actor, policy_id, body, rollback=True)
+
+
 @router.get("/admin/routing-policies/activations")
-def list_activations(actor: ActorDep, svc: ServicesDep) -> dict:
+def list_activations(actor: AdminDep, svc: ServicesDep) -> dict:
     items = [ActivationRecord.model_dump(r, mode="json") for r in svc.activation.history(actor)]
     return {"items": items, "next_cursor": None}
 
 
+@router.get("/admin/routing-policies/{policy_id}/versions/{version}/snapshot")
+def get_candidate_snapshot(policy_id: str, version: str, actor: AdminDep, svc: ServicesDep) -> PolicyVersion:
+    return svc.policies.get_version(actor, policy_id, version)
+
+
+@router.get("/admin/f03/audit")
+def list_audit(_actor: AdminDep, svc: ServicesDep, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
+    items = svc.store.audit_history(limit)
+    return {"items": [AuditLog.model_dump(row, mode="json") for row in items]}
+
+
 @router.get("/routing-policy/active")
-def get_active_policy(_actor: ActorDep, svc: ServicesDep) -> dict:
-    """Cả hai vai trò: policy đang áp dụng (cho toàn hệ thống), không kèm cấu hình nhạy cảm."""
-    snapshot: PolicySnapshot | None = svc.activation.get_active_snapshot()
-    if snapshot is None:
+def get_active_policy(
+    actor: ActorDep, svc: ServicesDep, readable_apps: ReadableAppsDep, application_id: str | None = None,
+) -> dict:
+    if application_id is not None and application_id not in readable_apps:
+        raise not_found("application")
+    if application_id is None and actor.role == "ai_engineer":
         return {"active": None}
-    return {
-        "active": {
-            "version": snapshot.version,
-            "name": snapshot.name,
-            "rules": [r.model_dump(mode="json") for r in snapshot.rules],
-            "constraints": snapshot.constraints.model_dump(mode="json"),
-        }
-    }
+    record = svc.activation.get_active_version(application_id)
+    if record is None:
+        return {"active": None}
+    return {"active": record.snapshot.model_dump(mode="json") | {"policy_id": record.policy_id}}

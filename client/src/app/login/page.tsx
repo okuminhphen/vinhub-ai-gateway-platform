@@ -23,7 +23,7 @@ export default function LoginPage() {
       const next = new URLSearchParams(window.location.search).get("next") ?? "";
       const reportPath = /^\/applications\/[A-Za-z0-9_-]+\/evaluation-reports\/[A-Za-z0-9_-]+$/;
       const requestsPath = /^\/requests(?:\?[^#]*)?$/;
-      const knownPage = next === "/overview" || next === "/evaluations" || next === "/playground";
+      const knownPage = ["/overview", "/evaluations", "/playground", "/models", "/policies"].includes(next);
       router.replace(knownPage || requestsPath.test(next) || reportPath.test(next) ? next : "/applications");
     } catch (err) {
       setError(

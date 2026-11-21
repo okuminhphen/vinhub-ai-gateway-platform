@@ -1,6 +1,7 @@
 """Test-only bridge from F05 fixture results to the current F03 gate port."""
 
 import json
+from datetime import datetime
 
 from src.models.evaluation import GateBinding, content_hash
 from src.models.policy import GateReport, PolicyVersion
@@ -41,7 +42,7 @@ class FixtureF03Gate:
             raise ValueError("Fixture candidate must pin the F03 config hash")
         self.sources.append((runtime, version, server_binding(runtime)))
 
-    def get_report(self, evaluation_run_id: str) -> GateReport | None:
+    def get_report(self, evaluation_run_id: str, *, candidate: PolicyVersion, now: datetime) -> GateReport | None:
         for runtime, version, expected in self.sources:
             try:
                 run, evidence = runtime.repository.gate_record(evaluation_run_id)

@@ -6,7 +6,7 @@
 
 ## Tóm tắt
 
-F03 có FastAPI cho catalog, policy version, validate và activation/rollback. API dùng kho theo tiến trình và cổng gate mặc định chưa cấu hình. Dùng các bảng hiện có để lưu catalog và phiên bản. Sau đó nối nguồn snapshot và giá cho F01/F04/F05, thêm màn Admin S5 và triển khai kích hoạt có gate và audit.
+F03 có hai màn Admin Models và Policies. FastAPI lưu catalog, giá, policy version, active, lịch sử và audit vào PostgreSQL. F03 cung cấp snapshot active cho F01 và snapshot đúng ứng viên cho F05. Chờ nguồn evidence production để mở cổng kích hoạt. [Hợp đồng bàn giao](contracts/integration.md)
 
 ## Bối cảnh kỹ thuật
 
@@ -30,9 +30,9 @@ Các nguyên tắc tiếp tục áp dụng sau thiết kế chi tiết. Quyết 
 ## Thiết kế và thứ tự
 
 1. **Nền dùng chung.** Dùng hợp đồng hiện có và [thiết kế DB](../../docs/Database_Design.md). Review định danh, scope và thứ tự migration với F01/F02/F04/F05. Lưu dữ liệu qua adapter PostgreSQL và dùng service hiện có làm điểm vào.
-2. **US1 — Catalog.** Dùng `src/api/admin_policy.py`, `src/services/catalog.py` và kho dự kiến `src/services/postgres_policy_store.py`. Bàn giao giá theo thời điểm dispatch và màn catalog cho Admin.
-3. **US2 — Policy.** Dùng `src/services/policy.py` và `src/models/policy.py` cho validate và immutable version. Cấu hình thử local gắn một app cho F01 T022. Sau khi chốt scope và fingerprint, nối active, candidate và baseline cho F01 T023, F05 T036.
-4. **US3 — Activation.** Dùng `src/services/activation.py`, cổng evidence thật F05 và bảng bổ sung sau khi chốt scope. Thử đồng thời, rollback khi audit lỗi, đổi active và xem lịch sử ở S5. Evidence thật được nghiệm thu cùng F05 T043–T044.
+2. **US1 — Catalog.** Dùng `src/api/admin_policy.py`, `src/services/catalog.py` và kho `src/services/postgres_policy_store.py`. Bàn giao giá theo thời điểm dispatch và màn catalog cho Admin.
+3. **US2 — Policy.** Dùng `src/services/policy.py` và `src/models/policy.py` cho validate và immutable version. Cấu hình thử local gắn một app cho F01 T022. Xuất reader active theo phạm vi và candidate theo cặp ID/version. F01 và F05 nối các reader theo hợp đồng bàn giao.
+4. **US3 — Activation.** Dùng `src/services/activation.py`, cổng F05 và migration 003 cho một active theo scope. Thử đồng thời, rollback khi audit lỗi, đổi active và xem lịch sử ở S5. Evidence thật được nghiệm thu cùng F05 T043–T044.
 
 Tệp dự kiến bổ sung nằm trong `src/services/`, `migrations/`, `client/src/` và `tests/`. Phối hợp với F01/F02 trước khi sửa startup và AppShell.
 

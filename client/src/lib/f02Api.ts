@@ -73,7 +73,7 @@ export function setToken(token: string | null) {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function requestApi<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = getToken();
   let res: Response;
   try {
@@ -105,21 +105,21 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 const real = {
   async login(email: string, password: string) {
-    const r = await request<{ access_token: string }>("POST", "/auth/login", { email, password });
+    const r = await requestApi<{ access_token: string }>("POST", "/auth/login", { email, password });
     setToken(r.access_token);
   },
-  me: () => request<User>("GET", "/auth/me"),
-  listApps: () => request<Application[]>("GET", "/applications"),
+  me: () => requestApi<User>("GET", "/auth/me"),
+  listApps: () => requestApi<Application[]>("GET", "/applications"),
   createApp: (name: string, description: string | null) =>
-    request<Application>("POST", "/applications", { name, description }),
+    requestApi<Application>("POST", "/applications", { name, description }),
   updateApp: (id: string, patch: Partial<Pick<Application, "name" | "description" | "status">>) =>
-    request<Application>("PATCH", `/applications/${id}`, patch),
-  listKeys: (appId: string) => request<KeyMeta[]>("GET", `/applications/${appId}/keys`),
-  createKey: (appId: string, name: string) => request<KeyCreated>("POST", `/applications/${appId}/keys`, { name }),
-  revokeKey: (keyId: string) => request<void>("DELETE", `/keys/${keyId}`),
-  integration: (appId: string) => request<Integration>("GET", `/applications/${appId}/integration`),
+    requestApi<Application>("PATCH", `/applications/${id}`, patch),
+  listKeys: (appId: string) => requestApi<KeyMeta[]>("GET", `/applications/${appId}/keys`),
+  createKey: (appId: string, name: string) => requestApi<KeyCreated>("POST", `/applications/${appId}/keys`, { name }),
+  revokeKey: (keyId: string) => requestApi<void>("DELETE", `/keys/${keyId}`),
+  integration: (appId: string) => requestApi<Integration>("GET", `/applications/${appId}/integration`),
   playground: (appId: string, messages: ChatMessage[]) =>
-    request<Completion>("POST", `/applications/${appId}/playground`, { messages }),
+    requestApi<Completion>("POST", `/applications/${appId}/playground`, { messages }),
   logout() {
     setToken(null);
   },

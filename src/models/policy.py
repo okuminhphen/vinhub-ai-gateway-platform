@@ -11,11 +11,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Difficulty = Literal["easy", "medium", "hard"]
 DIFFICULTIES: tuple[str, ...] = ("easy", "medium", "hard")
@@ -24,9 +25,8 @@ ProviderKind = Literal["external", "internal"]
 ProviderStatus = Literal["active", "disabled"]
 ExhaustedAction = Literal["error", "global_fallback"]
 
-# secret_ref là tên biến môi trường / đường dẫn secret storage, không phải khóa thật.
-_SECRET_REF_RE = re.compile(r"^[A-Za-z0-9_./:-]{1,128}$")
-_RAW_KEY_PREFIXES = ("sk-", "sk_", "AIza", "xoxb-", "ghp_")
+# secret_ref là tên biến môi trường của backend.
+_SECRET_REF_RE = re.compile(r"[A-Z][A-Z0-9_]{0,127}")
 
 
 class Actor(BaseModel):
@@ -42,15 +42,30 @@ class Actor(BaseModel):
 
 
 def _check_secret_ref(v: str) -> str:
-    if not _SECRET_REF_RE.match(v) or v.startswith(_RAW_KEY_PREFIXES):
+    if not _SECRET_REF_RE.fullmatch(v):
         raise ValueError("secret_ref phải là tham chiếu tới secret, không phải khóa thật")
     return v
+
+
+def _check_base_url(value: str) -> str:
+    try:
+        url = urlsplit(value)
+        valid = (
+            url.scheme == "https" and url.hostname and url.port in (None, 443)
+            and not (url.username or url.password or url.query or url.fragment)
+            and not any(char.isspace() or char == "\\" for char in value)
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValueError("base_url phải là URL HTTPS không có credential, query hoặc fragment")
+    return value.rstrip("/")
 
 
 class ProviderCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     base_url: str = Field(min_length=1, max_length=500)
-    secret_ref: str = Field(description="Tên biến môi trường / secret storage chứa credential")
+    secret_ref: str = Field(description="Tên biến môi trường chứa credential")
     kind: ProviderKind = "external"
     status: ProviderStatus = "active"
 
@@ -58,6 +73,11 @@ class ProviderCreate(BaseModel):
     @classmethod
     def _secret_ref_is_reference(cls, v: str) -> str:
         return _check_secret_ref(v)
+
+    @field_validator("base_url")
+    @classmethod
+    def _base_url_is_https(cls, value: str) -> str:
+        return _check_base_url(value)
 
 
 class ProviderUpdate(BaseModel):
@@ -70,6 +90,11 @@ class ProviderUpdate(BaseModel):
     @classmethod
     def _secret_ref_is_reference(cls, v: str | None) -> str | None:
         return None if v is None else _check_secret_ref(v)
+
+    @field_validator("base_url")
+    @classmethod
+    def _base_url_is_https(cls, value: str | None) -> str | None:
+        return _check_base_url(value) if value is not None else None
 
 
 class Provider(BaseModel):
@@ -85,15 +110,32 @@ class Provider(BaseModel):
 class PriceInput(BaseModel):
     """Giá USD trên một triệu token, áp dụng từ `effective_from`."""
 
-    price_in: Decimal = Field(ge=0)
-    price_out: Decimal = Field(ge=0)
+    price_in: Decimal = Field(ge=0, allow_inf_nan=False)
+    price_out: Decimal = Field(ge=0, allow_inf_nan=False)
     effective_from: datetime | None = None
+
+    @field_validator("effective_from")
+    @classmethod
+    def _utc(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.utcoffset() is None:
+            raise ValueError("effective_from phải có múi giờ")
+        return value.astimezone(UTC)
 
 
 class ModelPrice(BaseModel):
-    price_in: Decimal
-    price_out: Decimal
+    model_config = ConfigDict(frozen=True)
+
+    price_in: Decimal | None
+    price_out: Decimal | None
     effective_from: datetime
+    id: int | None = Field(default=None, exclude=True)
+
+    @field_validator("effective_from")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        return value.astimezone(UTC)
 
 
 class ModelCreate(BaseModel):
@@ -164,6 +206,7 @@ class PolicyConstraints(BaseModel):
 
 class PolicyDraft(BaseModel):
     name: str = Field(min_length=1, max_length=200)
+    application_id: str | None = Field(default=None, min_length=1, max_length=128)
     rules: list[RoutingRule] = Field(min_length=1)
     constraints: PolicyConstraints = Field(default_factory=PolicyConstraints)
     uncertain_difficulty: Difficulty = "medium"
@@ -189,6 +232,10 @@ class PolicyUpdate(BaseModel):
     global_fallback_models: list[str] | None = None
 
 
+class SnapshotPrice(ModelPrice):
+    id: int | None = None
+
+
 class ModelSnapshot(BaseModel):
     """Trạng thái model tại lúc chụp snapshot — không chứa secret."""
 
@@ -201,6 +248,11 @@ class ModelSnapshot(BaseModel):
     price_in: Decimal | None
     price_out: Decimal | None
     context_limit: int | None
+    catalog_revision: str | None = None
+    prices: tuple[SnapshotPrice, ...] = ()
+
+    def price_at(self, at: datetime) -> SnapshotPrice | None:
+        return next((price for price in reversed(self.prices) if price.effective_from <= at), None)
 
 
 class PolicySnapshot(BaseModel):
@@ -214,7 +266,8 @@ class PolicySnapshot(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     version: str
-    scope: Literal["global"] = "global"
+    scope: Literal["global", "application"] = "global"
+    application_id: str | None = None
     name: str
     rules: tuple[RoutingRule, ...]
     constraints: PolicyConstraints
@@ -278,19 +331,20 @@ class GateReport(BaseModel):
     dataset_version: str | None = None
     held_out: bool = False
     criteria_version: str | None = None
-    valid_until: datetime | None = None
+    valid_until: AwareDatetime | None = None
 
 
 class ActivateRequest(BaseModel):
     version: str
     evaluation_run_id: str
-    confirm: bool = False
+    confirm: bool = Field(default=False, strict=True)
 
 
 class ActivationRecord(BaseModel):
     id: str
     action: Literal["activate", "rollback"]
     policy_id: str
+    application_id: str | None = None
     version: str
     previous_version: str | None
     actor_id: str
