@@ -139,18 +139,18 @@ class VersionedPricing:
     def _price_attempt(self, attempt: RequestAttempt) -> RequestAttempt:
         if self._use_recorded_cost and attempt.usage is not None and attempt.estimated_cost_usd is not None:
             return attempt
-        cost = None
-        if attempt.usage is not None:
-            for price in self._by_model.get(attempt.model_id, ()):
-                if price.effective_from <= attempt.dispatched_at and (
-                    price.effective_to is None or attempt.dispatched_at < price.effective_to
-                ):
+        for price in self._by_model.get(attempt.model_id, ()):
+            if price.effective_from <= attempt.dispatched_at and (
+                price.effective_to is None or attempt.dispatched_at < price.effective_to
+            ):
+                cost = None
+                if attempt.usage is not None:
                     cost = (
                         attempt.usage.prompt_tokens * price.input_usd_per_million
                         + attempt.usage.completion_tokens * price.output_usd_per_million
                     ) / Decimal(1_000_000)
-                    break
-        return attempt.model_copy(update={"estimated_cost_usd": cost})
+                return attempt.model_copy(update={"estimated_cost_usd": cost, "model_price_id": price.id})
+        return attempt.model_copy(update={"estimated_cost_usd": None})
 
     def price_trace(self, trace: RequestTrace) -> RequestTrace:
         attempts = tuple(self._price_attempt(attempt) for attempt in trace.attempts)

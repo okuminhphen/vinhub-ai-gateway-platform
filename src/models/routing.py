@@ -24,7 +24,11 @@ DIFFICULTIES: tuple[Difficulty, ...] = get_args(Difficulty)
 
 Role = Literal["ai_engineer", "admin"]
 
-ErrorCode = Literal["access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error"]
+ErrorCode = Literal[
+    "access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error",
+    "output_token_limit", "empty_completion",
+]
+ProviderOutputCode = Literal["output_token_limit", "empty_completion"]
 
 # Thông báo công khai — không chứa chi tiết nội bộ, key hay nội dung lỗi thô.
 PUBLIC_ERROR_MESSAGES: Mapping[ErrorCode, str] = MappingProxyType(
@@ -34,6 +38,8 @@ PUBLIC_ERROR_MESSAGES: Mapping[ErrorCode, str] = MappingProxyType(
         "no_route": "Không còn model phù hợp để xử lý yêu cầu.",
         "request_deadline": "Yêu cầu đã hết thời gian chờ.",
         "provider_error": "Không thể hoàn tất yêu cầu.",
+        "output_token_limit": "Model đã dùng hết giới hạn token mà chưa có nội dung trả lời.",
+        "empty_completion": "Model không trả nội dung.",
     }
 )
 
@@ -122,6 +128,9 @@ class PolicySnapshot:
     blocked_models: frozenset[str] = frozenset()
     unsafe_models: frozenset[str] = frozenset()
     allow_external_egress: bool = True
+    task_routes: Mapping[tuple[str, Difficulty], tuple[str, ...]] = field(default_factory=dict)
+    use_rubric_on_classifier_failure: bool = True
+    classifier_cost_units: float = 0.0
     _by_id: Mapping[str, ModelCandidate] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -155,6 +164,14 @@ class PolicySnapshot:
                 raise ValueError(f"tuyến {difficulty} tham chiếu model chưa đăng ký: {unknown}")
             routes[difficulty] = route
 
+        task_routes = {key: tuple(route) for key, route in self.task_routes.items()}
+        for (task, difficulty), route in task_routes.items():
+            if not task or difficulty not in DIFFICULTIES or any(model_id not in by_id for model_id in route):
+                raise ValueError("Tuyến theo tác vụ không hợp lệ")
+        if self.classifier_cost_units < 0:
+            raise ValueError("Chi phí dự kiến của classifier phải không âm")
+
+        object.__setattr__(self, "task_routes", MappingProxyType(task_routes))
         object.__setattr__(self, "models", tuple(self.models))
         object.__setattr__(self, "routes", MappingProxyType(routes))
         object.__setattr__(self, "blocked_models", frozenset(self.blocked_models))
@@ -164,7 +181,9 @@ class PolicySnapshot:
     def model(self, model_id: str) -> ModelCandidate:
         return self._by_id[model_id]
 
-    def route_for(self, difficulty: Difficulty) -> tuple[str, ...]:
+    def route_for(self, difficulty: Difficulty, task_type: str | None = None) -> tuple[str, ...]:
+        if task_type is not None and (task_type, difficulty) in self.task_routes:
+            return self.task_routes[task_type, difficulty]
         return self.routes[difficulty]
 
 
@@ -172,7 +191,8 @@ AttemptOutcome = Literal["success", "timeout", "error", "cancelled"]
 # llm: Small LLM classifier đạt ngưỡng tin cậy; llm_low_confidence: dưới ngưỡng nên dùng nhãn an toàn.
 DifficultySource = Literal["llm", "llm_low_confidence", "rubric", "policy_uncertain", "explicit"]
 FinalStatus = Literal[
-    "success", "access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error", "cancelled"
+    "success", "access_denied", "invalid_prompt", "no_route", "request_deadline", "provider_error", "cancelled",
+    "output_token_limit", "empty_completion",
 ]
 
 
@@ -236,6 +256,7 @@ class RoutingAttempt:
     cost_units: float
     outcome: AttemptOutcome
     usage: TokenUsage | None = None
+    output_error: ProviderOutputCode | None = None
 
 
 @dataclass(frozen=True)
@@ -256,11 +277,15 @@ class PendingAttempt:
     cost_units: float
     closed: RoutingAttempt | None = None
 
-    def close(self, outcome: AttemptOutcome, ended_ms: float, usage: TokenUsage | None = None) -> RoutingAttempt:
+    def close(
+        self, outcome: AttemptOutcome, ended_ms: float, usage: TokenUsage | None = None,
+        *, output_error: ProviderOutputCode | None = None,
+    ) -> RoutingAttempt:
         if self.closed is not None:
             raise RuntimeError(f"lượt {self.seq} ({self.model_id}) đã đóng")
         self.closed = RoutingAttempt(
-            self.seq, self.model_id, self.provider_id, self.started_ms, ended_ms, self.cost_units, outcome, usage
+            self.seq, self.model_id, self.provider_id, self.started_ms, ended_ms, self.cost_units,
+            outcome, usage, output_error,
         )
         return self.closed
 

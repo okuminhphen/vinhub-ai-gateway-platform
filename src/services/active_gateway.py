@@ -1,0 +1,219 @@
+"""Resolve the approved F03 policy once and bind dispatch to that snapshot."""
+
+from __future__ import annotations
+
+import asyncio
+from collections import defaultdict
+from datetime import datetime, timedelta
+from decimal import ROUND_CEILING, Decimal
+from typing import Annotated
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from src.config import Settings
+from src.db import open_postgres
+from src.models.f02 import CallerContext, ChatMessage
+from src.models.observability import ModelPrice as TracePrice
+from src.models.policy import Model, ModelPrice, ModelSnapshot, Provider
+from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
+from src.services.catalog import catalog_revision
+from src.services.gateway import Gateway, RequestRouting
+from src.services.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound, official_vendor
+from src.services.observability import TraceStore, VersionedPricing
+from src.services.playground import RoutingError
+from src.services.postgres_policy_store import read_active_snapshot
+from src.services.prompt_classifier import PromptClassifier, load_classifier_prompt
+from src.services.prompt_routing import redact_pii
+
+_PRICE_SCALE = Decimal(1_000_000)
+# Integer nanodollars keep budget comparisons exact, with reservations rounded upward.
+_COST_SCALE = Decimal(1_000_000_000)
+Price = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+
+
+class ActiveRoutingSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="F01_", env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    external_egress_app_ids: str = ""
+    max_input_tokens: int = Field(default=2048, ge=128, le=8192)
+    default_output_tokens: int = Field(default=256, ge=1, le=2048)
+    max_output_tokens: int = Field(default=2048, ge=1, le=8192)
+    attempt_timeout_ms: int = Field(default=8000, ge=1, le=60000)
+    request_timeout_ms: int = Field(default=20000, ge=1, le=120000)
+    max_cost_usd: Decimal = Field(default=Decimal("0.01"), gt=0, le=10, allow_inf_nan=False)
+    classifier_model: str = "gpt-4o-mini"
+    classifier_timeout_ms: int = Field(default=4000, gt=0, le=5000)
+    confidence_threshold: float = Field(default=0.6, ge=0, le=1)
+    classifier_price_in: Price = Decimal("0.15")
+    classifier_price_out: Price = Decimal("0.60")
+
+    @model_validator(mode="after")
+    def require_prices_for_alternate_classifier(self):
+        required = {"classifier_price_in", "classifier_price_out"}
+        if self.classifier_model not in ("", "gpt-4o-mini") and not required <= self.model_fields_set:
+            raise ValueError("Configure both classifier prices when changing its model")
+        return self
+
+    @property
+    def classifier_max_output(self) -> int:
+        return 512 if self.classifier_model.startswith(("gpt-5", "o")) else 64
+
+    @property
+    def classifier_reservation(self) -> int:
+        # The extra framing includes the delimiters, response schema and classifier template.
+        max_input = self.max_input_tokens + len(load_classifier_prompt().encode("utf-8")) + 512
+        maximum = (max_input * self.classifier_price_in + self.classifier_max_output * self.classifier_price_out)
+        return _reserve(maximum / _PRICE_SCALE)
+
+
+def _reserve(usd: Decimal) -> int:
+    return int((usd * _COST_SCALE).to_integral_value(rounding=ROUND_CEILING))
+
+
+def _catalog_bindings(url: str, model_ids: list[str]) -> list[tuple[Provider, Model]]:
+    """Load only referenced bindings in one consistent catalog read."""
+    with open_postgres(url) as connection:
+        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        connection.execute("SET LOCAL TIME ZONE 'UTC'")
+        models = connection.execute("""
+            SELECT models.*, to_jsonb(providers) AS provider FROM models
+            JOIN providers ON providers.id = models.provider_id
+            WHERE models.id = ANY(%s)
+        """, (model_ids,)).fetchall()
+        prices = defaultdict(list)
+        for row in connection.execute("""
+            SELECT * FROM model_prices WHERE model_id = ANY(%s) ORDER BY effective_from
+        """, (model_ids,)):
+            prices[row["model_id"]].append(ModelPrice.model_validate(row))
+    return [
+        (Provider.model_validate(row["provider"]), Model.model_validate({**row, "prices": prices[row["id"]]}))
+        for row in models
+    ]
+
+
+def _trace_prices(model: ModelSnapshot):
+    for index, price in enumerate(model.prices):
+        if price.price_in is None or price.price_out is None:
+            continue
+        yield TracePrice(
+            id=price.id, model_id=model.id, effective_from=price.effective_from,
+            effective_to=model.prices[index + 1].effective_from if index + 1 < len(model.prices) else None,
+            input_usd_per_million=price.price_in, output_usd_per_million=price.price_out,
+        )
+
+
+def _token_plan(
+    model: Model, pinned: ModelSnapshot, settings: ActiveRoutingSettings,
+    input_bound: int, cost_limit: Decimal, at: datetime, deadline: datetime,
+) -> tuple[int, int] | None:
+    current = pinned.price_at(at)
+    if current is None:
+        return None
+    prices = [current, *(price for price in pinned.prices if at < price.effective_from <= deadline)]
+    if any(price.price_in is None or price.price_out is None for price in prices):
+        return None
+
+    configured = model.capabilities.get("max_output_tokens", settings.default_output_tokens)
+    if type(configured) is not int or configured <= 0:
+        return None
+    max_output = min(configured, settings.max_output_tokens)
+    if model.context_limit is not None:
+        max_output = min(max_output, model.context_limit - input_bound)
+
+    input_cost = max(price.price_in for price in prices) * input_bound
+    output_rate = max(price.price_out for price in prices)
+    remaining = cost_limit * _PRICE_SCALE - input_cost
+    if remaining < 0:
+        return None
+    if output_rate:
+        max_output = min(max_output, int(remaining // output_rate))
+    if max_output <= 0:
+        return None
+    return max_output, _reserve((input_cost + max_output * output_rate) / _PRICE_SCALE)
+
+
+class ActivePolicyGateway(Gateway):
+    def __init__(
+        self, settings: Settings, config: ActiveRoutingSettings, traces: TraceStore,
+        *, classifier: PromptClassifier | None = None,
+    ):
+        super().__init__(
+            {}, {}, traces, VersionedPricing((), use_recorded_cost=True), classifier=classifier,
+            confidence_threshold=config.confidence_threshold, classifier_timeout_ms=config.classifier_timeout_ms,
+        )
+        self._database_url = settings.database_url
+        self._config = config
+        self._credentials = {
+            "openai": settings.openai_api_key.strip(),
+            "gemini": settings.gemini_api_key.strip(),
+        }
+        self._egress_apps = {value.strip() for value in config.external_egress_app_ids.split(",") if value.strip()}
+        self._classifier_cost = config.classifier_reservation if classifier else 0
+
+    async def _resolve(self, caller: CallerContext, messages: list[ChatMessage], at: datetime) -> RequestRouting:
+        return await asyncio.to_thread(self._bind_request, caller.application_id, messages, at)
+
+    def _bind_request(self, app_id: str, messages: list[ChatMessage], at: datetime) -> RequestRouting:
+        record = read_active_snapshot(self._database_url, app_id)
+        if record is None:
+            raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
+
+        # Bound the redacted payload too, since replacement markers can grow short messages.
+        input_bound = input_token_bound([
+            {"content": max((message.content, redact_pii(message.content)), key=lambda text: len(text.encode("utf-8")))}
+            for message in messages
+        ])
+        if input_bound > self._config.max_input_tokens:
+            raise RoutingError(400, "VALIDATION_ERROR", "The input exceeds the gateway token reservation")
+
+        snapshot = record.snapshot
+        config = self._config
+        constraints = snapshot.constraints
+        request_ms = min(constraints.max_latency_ms or config.request_timeout_ms, config.request_timeout_ms)
+        # Reserve time for classification and a possible second provider attempt.
+        attempt_ms = min(config.attempt_timeout_ms, max(1, request_ms * 2 // 5))
+        cost_limit = config.max_cost_usd
+        if constraints.max_cost_per_request_usd is not None:
+            cost_limit = min(cost_limit, constraints.max_cost_per_request_usd)
+        allow_egress = app_id in self._egress_apps
+        pinned = {model.id: model for model in snapshot.models}
+        models, bindings, prices = [], {}, []
+        if allow_egress and constraints.quality_floor is None and pinned:
+            deadline = at + timedelta(milliseconds=request_ms)
+            for provider, model in _catalog_bindings(self._database_url, list(pinned)):
+                selected = pinned[model.id]
+                vendor = official_vendor(provider.base_url, provider.secret_ref, selected.model_name)
+                if (selected.provider_kind != "external" or selected.provider_id != provider.id
+                        or provider.status != "active" or not model.enabled
+                        or model.capabilities.get("chat") is False or vendor is None or not self._credentials[vendor]
+                        or selected.catalog_revision != catalog_revision(provider, model)):
+                    continue
+                plan = _token_plan(model, selected, config, input_bound, cost_limit, at, deadline)
+                if plan is None:
+                    continue
+                cap, cost = plan
+                models.append(ModelCandidate(model.id, provider.id, True, attempt_ms, cost))
+                bindings[model.id] = ModelBinding(
+                    vendor=vendor, model_name=selected.model_name, api_key=self._credentials[vendor],
+                    max_output_tokens=cap, timeout_seconds=attempt_ms / 1000, max_input_tokens=input_bound,
+                )
+                prices.extend(_trace_prices(selected))
+
+        global_fallback = snapshot.global_fallback_models if snapshot.on_exhausted == "global_fallback" else ()
+        task_routes = {
+            (rule.task_type, rule.difficulty): tuple(
+                model_id for model_id in (rule.primary_model, *rule.fallback_models, *global_fallback)
+                if model_id in bindings
+            )
+            for rule in snapshot.rules
+        }
+        defaults = {difficulty: task_routes.pop(("default", difficulty), ()) for difficulty in DIFFICULTIES}
+        policy = PolicySnapshot(
+            version=record.version, app_id=app_id, models=tuple(models), routes=defaults,
+            task_routes=task_routes, uncertain_difficulty=snapshot.uncertain_difficulty,
+            max_latency_ms=request_ms, max_cost_units=int(cost_limit * _COST_SCALE), allow_external_egress=allow_egress,
+            classifier_cost_units=self._classifier_cost, use_rubric_on_classifier_failure=False,
+        )
+        adapter = LiteLLMProvider(bindings)
+        return RequestRouting(policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices))

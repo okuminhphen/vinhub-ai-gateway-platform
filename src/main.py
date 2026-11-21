@@ -1,4 +1,5 @@
 from contextlib import AsyncExitStack, asynccontextmanager
+from importlib import import_module
 
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
@@ -19,6 +20,7 @@ from src.api.observability import router as observability_router
 from src.api.routes import router
 from src.config import get_settings
 from src.db import is_postgres, migrate
+from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.services.live_demo import (
     FaultInjectingProvider,
     GeminiDemoProvider,
@@ -120,6 +122,32 @@ async def lifespan(app: FastAPI):
                     traces, pricing, lambda app_id: applications.get_app(app_id) is not None,
                 )
                 installed_observability = True
+            elif postgres and getattr(app.state, "gateway", None) is None:
+                active_config = ActiveRoutingSettings()
+                if active_config.external_egress_app_ids.strip():
+                    await run_in_threadpool(import_module, "litellm")
+                classifier = None
+                if active_config.external_egress_app_ids.strip() and active_config.classifier_model and settings.openai_api_key.strip():
+                    classifier_client = AsyncOpenAI(
+                        api_key=settings.openai_api_key, base_url=OPENAI_BASE_URL, max_retries=0,
+                        timeout=active_config.classifier_timeout_ms / 1000,
+                    )
+                    resources.push_async_callback(classifier_client.close)
+                    classifier = OpenAIPromptClassifier(
+                        classifier_client, active_config.classifier_model,
+                        max_output_tokens=active_config.classifier_max_output,
+                        reasoning_effort="minimal" if active_config.classifier_max_output == 512 else None,
+                    )
+                active_gateway = ActivePolicyGateway(
+                    settings, active_config, PostgresTraceStore(settings.database_url), classifier=classifier,
+                )
+                app.state.gateway = active_gateway
+
+                def remove_active_gateway() -> None:
+                    if getattr(app.state, "gateway", None) is active_gateway:
+                        del app.state.gateway
+
+                resources.callback(remove_active_gateway)
             print(f"Starting {settings.app_name} in {settings.app_env} mode")
             yield
         finally:

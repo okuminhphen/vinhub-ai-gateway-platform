@@ -1,0 +1,122 @@
+"""F01's LiteLLM boundary limits token use and routes credentials to their own provider."""
+
+import json
+import socket
+from importlib import import_module
+from types import SimpleNamespace
+
+import httpx
+import httpx2
+import pytest
+
+from src.services.litellm_provider import (
+    GEMINI_ENDPOINT,
+    OPENAI_ENDPOINT,
+    LiteLLMProvider,
+    ModelBinding,
+    official_vendor,
+)
+from src.services.prompt_routing import ProviderOutputError
+
+
+@pytest.mark.parametrize(("endpoint", "secret_ref", "model", "vendor"), [
+    (OPENAI_ENDPOINT, "OPENAI_API_KEY", "gpt-5-mini", "openai"),
+    (GEMINI_ENDPOINT, "GEMINI_API_KEY", "gemini-3.5-flash-lite", "gemini"),
+    (OPENAI_ENDPOINT, "GEMINI_API_KEY", "gpt-5-mini", None),
+    (OPENAI_ENDPOINT, "AUTH_SECRET", "gpt-5-mini", None),
+    ("https://api.openai.com.example.test/v1", "OPENAI_API_KEY", "gpt-5-mini", None),
+    (GEMINI_ENDPOINT, "GEMINI_API_KEY", "openai/override", None),
+])
+def test_official_binding(endpoint, secret_ref, model, vendor):
+    assert official_vendor(endpoint, secret_ref, model) == vendor
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("vendor", "model", "token_parameter", "endpoint"), [
+    ("openai", "gpt-5-mini", "max_completion_tokens", OPENAI_ENDPOINT),
+    ("gemini", "gemini-3.5-flash-lite", "max_tokens", GEMINI_ENDPOINT),
+])
+async def test_litellm_call_uses_bound_model_caps_and_no_hidden_retries(monkeypatch, vendor, model, token_parameter, endpoint):
+    calls = []
+
+    async def complete(**options):
+        calls.append(options)
+        return SimpleNamespace(choices=[
+            SimpleNamespace(message=SimpleNamespace(content="Visible answer"), finish_reason="length"),
+        ], usage=SimpleNamespace(prompt_tokens=9, completion_tokens=11))
+
+    monkeypatch.setattr("litellm.acompletion", complete)
+    binding = ModelBinding(vendor, model, "synthetic-secret", 1536, 8, 2048)
+    adapter = LiteLLMProvider({"model_id": binding})
+    payload = json.dumps({"messages": [{"role": "user", "content": "Question"}], "temperature": None})
+    response = await adapter.invoke("model_id", payload)
+    assert response.content == "Visible answer" and response.finish_reason == "length"
+    assert response.usage.total_tokens == 20
+    assert calls[0]["model"] == f"{vendor}/{model}"
+    assert calls[0][token_parameter] == 1536
+    assert calls[0]["api_base"] == endpoint
+    assert calls[0]["timeout"] == 8
+    assert calls[0]["max_retries"] == calls[0]["num_retries"] == 0
+    assert calls[0]["no-log"]
+
+    with pytest.raises(ValueError, match="token reservation"):
+        await adapter.invoke("model_id", payload.replace("Question", "a" * 2100))
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("reason", "error"), [("length", "output_token_limit"), ("stop", "empty_completion")])
+async def test_no_visible_completion_is_terminal_with_known_usage(monkeypatch, reason, error):
+    async def complete(**_options):
+        return SimpleNamespace(choices=[
+            SimpleNamespace(message=SimpleNamespace(content=None), finish_reason=reason),
+        ], usage=SimpleNamespace(prompt_tokens=9, completion_tokens=11))
+
+    monkeypatch.setattr("litellm.acompletion", complete)
+    binding = ModelBinding("openai", "gpt-5-mini", "synthetic-secret", 1536, 8, 2048)
+    adapter = LiteLLMProvider({"model_id": binding})
+    payload = json.dumps({"messages": [{"role": "user", "content": "Question"}]})
+    with pytest.raises(ProviderOutputError) as failure:
+        await adapter.invoke("model_id", payload)
+    assert failure.value.code == error
+    assert failure.value.usage.total_tokens == 20
+
+
+
+@pytest.mark.asyncio
+async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
+    # Reach LiteLLM's HTTP transformation with synthetic data, without the tokenizer download.
+    sdk = import_module("litellm.main")
+    monkeypatch.setattr(sdk, "_get_encoding", lambda: SimpleNamespace(encode=lambda text, **_: list(text.encode())))
+
+    def deny_dns(*_args, **_kwargs):
+        raise AssertionError("The SDK transport test must not use real network access")
+
+    monkeypatch.setattr(socket, "getaddrinfo", deny_dns)
+    calls = []
+
+    def transport(response_type):
+        async def send(_client, request, **_kwargs):
+            calls.append(request.url.path)
+            assert request.url.host == "generativelanguage.googleapis.com"
+            assert request.url.path == "/v1beta/models/gemini-3.5-flash-lite:generateContent"
+            assert json.loads(request.content)["generationConfig"]["max_output_tokens"] == 256
+            return response_type(200, request=request, json={
+                "candidates": [{
+                    "content": {"role": "model", "parts": [{"text": "Fixture reply"}]}, "finishReason": "STOP",
+                }],
+                "usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 11, "totalTokenCount": 20},
+            })
+
+        return send
+
+    for client in (httpx, httpx2):
+        monkeypatch.setattr(client.AsyncClient, "send", transport(client.Response))
+
+    binding = ModelBinding("gemini", "gemini-3.5-flash-lite", "synthetic-secret", 256, 8, 2048)
+    adapter = LiteLLMProvider({"gemini_model": binding})
+    payload = json.dumps({"messages": [{"role": "user", "content": "Question"}]})
+    response = await adapter.invoke("gemini_model", payload)
+    assert response.content == "Fixture reply"
+    assert response.usage.total_tokens == 20
+    assert len(calls) == 1

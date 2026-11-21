@@ -1,0 +1,283 @@
+"""F01 T023 through the normal FastAPI startup, F03 policy and F04 PostgreSQL traces."""
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from src.api.admin_policy import PolicyServices
+from src.config import get_settings
+from src.db import migrate
+from src.main import app
+from src.models.policy import ActivateRequest, Actor
+from src.services.activation import FixtureGateProvider
+from src.services.postgres_applications import PostgresApplicationStore
+from src.services.postgres_policy_store import policy_transaction
+from src.services.prompt_classifier import LLMClassification
+from tests.postgres.test_f02_persistence import login
+from tests.postgres.test_f03_catalog import change_policy, gate_report, save_policy
+
+ADMIN = "t023-admin@example.test"
+ENGINEER = "t023-engineer@example.test"
+EASY = "Convert 2 hours to minutes. Reply with the number only."
+MEDIUM = "Sort these names and then count them: Lan, Minh, An."
+HARD = "Compare PostgreSQL and MongoDB for an internal ticketing system and recommend one in 5 short bullet points."
+
+
+class SyntheticLLM:
+    def __init__(self):
+        self.classification = LLMClassification("conversion", "easy", 0.95)
+        self.classifier_inputs = []
+        self.calls = []
+        self.before_reply = None
+        self.failure = None
+
+    async def classify(self, prompt):
+        self.classifier_inputs.append(prompt)
+        if self.classification is None:
+            raise ValueError("synthetic classifier failure")
+        return self.classification
+
+    async def complete(self, *, api_key, **options):
+        self.calls.append(options)
+        if self.before_reply:
+            switch = self.before_reply
+            self.before_reply = None
+            await asyncio.to_thread(switch)
+        if self.failure == "timeout":
+            from litellm import Timeout
+
+            self.failure = None
+            raise Timeout(message="synthetic timeout", model=options["model"], llm_provider="openai")
+        answer = {"openai/gpt-5-nano": "120", "openai/gpt-5-mini": "PostgreSQL suits relational ticket data.",
+                  "gemini/gemini-3.5-flash-lite": "Synthetic Gemini reply"}[options["model"]]
+        finish_reason = "stop"
+        if self.failure in ("length", "empty"):
+            answer = ""
+            if self.failure == "length":
+                finish_reason = "length"
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=answer), finish_reason=finish_reason)],
+            usage=SimpleNamespace(prompt_tokens=20, completion_tokens=40, total_tokens=60),
+        )
+
+
+def activate_fixture(url, draft):
+    evidence = gate_report(draft, "active_" + draft["version"])
+    with policy_transaction(url, write=True) as store:
+        services = PolicyServices(store=store, gate=FixtureGateProvider([evidence]))
+        return services.activation.activate(
+            Actor(id=draft["created_by"], role="platform_admin"), draft["id"],
+            ActivateRequest(version=draft["version"], evaluation_run_id=evidence.evaluation_run_id, confirm=True),
+        )
+
+
+@pytest.fixture
+def pilot(postgres_settings, monkeypatch):
+    url = postgres_settings.database_url
+    migrate(url)
+    users = PostgresApplicationStore(url)
+    users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
+    engineer = users.add_user(ENGINEER, "synthetic-test-pass", "ai_engineer")
+    application = users.create_app(engineer, "F01 routing", None)
+    _, key = users.create_key(application, "Application key")
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", application.id)
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-openai-f01")
+    monkeypatch.setenv("GEMINI_API_KEY", "synthetic-gemini-f01")
+    get_settings.cache_clear()
+    synthetic = SyntheticLLM()
+    monkeypatch.setattr("src.main.OpenAIPromptClassifier", lambda *_args, **_kwargs: synthetic)
+    monkeypatch.setattr("litellm.acompletion", synthetic.complete)
+    with TestClient(app) as client:
+        admin, dashboard = login(client, ADMIN), login(client, ENGINEER)
+        models = {}
+        for provider, endpoint, ref, names in (
+            ("OpenAI", "https://api.openai.com/v1", "OPENAI_API_KEY", ("gpt-5-nano", "gpt-5-mini")),
+            ("Gemini", "https://generativelanguage.googleapis.com/v1beta", "GEMINI_API_KEY",
+             ("gemini-3.5-flash-lite",)),
+        ):
+            created = client.post("/api/v1/admin/providers", headers=admin, json={
+                "name": provider, "base_url": endpoint, "secret_ref": ref,
+            })
+            assert created.is_success, created.text
+            for name in names:
+                output_cap = 1536 if name == "gpt-5-mini" else 256
+                model = client.post("/api/v1/admin/models", headers=admin, json={
+                    "provider_id": created.json()["id"], "model_name": name, "context_limit": 8192,
+                    "capabilities": {"chat": True, "max_output_tokens": output_cap},
+                    "price": {"price_in": "1", "price_out": "2"},
+                })
+                assert model.is_success, model.text
+                models[name] = model.json()["id"]
+        yield SimpleNamespace(
+            client=client, url=url, admin=admin, dashboard=dashboard, app_id=application.id, llm=synthetic,
+            gateway={"Authorization": f"Bearer {key}"}, models=models,
+        )
+
+
+def draft_for(pilot, *, max_cost="0.01", global_scope=False):
+    nano = pilot.models["gpt-5-nano"]
+    mini = pilot.models["gpt-5-mini"]
+    gemini = pilot.models["gemini-3.5-flash-lite"]
+    rules = [
+        {"difficulty": difficulty, "primary_model": primary, "fallback_models": [gemini]}
+        for difficulty, primary in (("easy", nano), ("medium", mini), ("hard", mini))
+    ]
+    rules += [
+        rule | {"task_type": "coding", "primary_model": nano if rule["difficulty"] == "hard" else mini}
+        for rule in rules
+    ]
+    return save_policy(pilot.client, pilot.admin, {
+        "name": "T023 policy", "application_id": None if global_scope else pilot.app_id,
+        "rules": rules, "uncertain_difficulty": "hard",
+        "constraints": {"max_cost_per_request_usd": max_cost},
+    })
+
+
+def send(pilot, prompt, *, playground=False, model="auto"):
+    messages = [{"role": "user", "content": prompt}]
+    if playground:
+        return pilot.client.post(
+            f"/api/v1/applications/{pilot.app_id}/playground", headers=pilot.dashboard, json={"messages": messages},
+        )
+    return pilot.client.post(
+        "/v1/chat/completions", headers=pilot.gateway, json={"messages": messages, "model": model},
+    )
+
+
+def trace_for(pilot, response):
+    trace = pilot.client.get(f"/api/v1/requests/{response.headers['x-request-id']}", headers=pilot.dashboard)
+    assert trace.is_success, trace.text
+    return trace.json()
+
+
+def test_auto_routes_from_postgres_share_playground_and_gateway(pilot):
+    assert send(pilot, EASY, playground=True).json()["error"]["code"] == "NO_ROUTE"
+    assert not pilot.llm.calls and not pilot.llm.classifier_inputs
+    draft = draft_for(pilot, global_scope=True)
+    activate_fixture(pilot.url, draft)
+
+    for prompt, task, difficulty, model in (
+        (EASY, "conversion", "easy", "gpt-5-nano"),
+        (MEDIUM, "extraction", "medium", "gpt-5-mini"),
+        (HARD, "reasoning", "hard", "gpt-5-mini"),
+        (EASY, "coding", "easy", "gpt-5-mini"),
+    ):
+        pilot.llm.classification = LLMClassification(task, difficulty, 0.91)
+        response = send(pilot, prompt, playground=prompt != HARD)
+        assert response.is_success, response.text
+        result = response.json()
+        meta = result["gateway_metadata"]
+        assert (meta["task_type"], meta["difficulty"], meta["classification_confidence"]) == (task, difficulty, 0.91)
+        assert meta["policy_version"] == draft["version"]
+        assert meta["selected_model"] == meta["actual_model"] == pilot.models[model]
+        assert result["choices"][0]["message"]["content"]
+        trace = trace_for(pilot, response)
+        assert trace["routing"]["actual_model"] == pilot.models[model]
+        assert trace["attempts"][0]["model_price_id"] is not None
+        assert pilot.llm.calls[-1]["max_completion_tokens"] == (1536 if model == "gpt-5-mini" else 256)
+
+    pilot.llm.classification = LLMClassification("coding", "easy", 0.2)
+    low_confidence = send(pilot, EASY).json()["gateway_metadata"]
+    assert low_confidence["difficulty"] == "hard"
+    assert low_confidence["selected_model"] == pilot.models["gpt-5-mini"]
+    pilot.llm.classification = None
+    safe = send(pilot, EASY)
+    assert safe.json()["gateway_metadata"]["difficulty"] == "hard"
+    classified = len(pilot.llm.classifier_inputs)
+    listed = pilot.client.get("/v1/models", headers=pilot.gateway)
+    assert {model["id"] for model in listed.json()["data"]} == {"auto", *pilot.models.values()}
+    explicit = send(pilot, EASY, model=pilot.models["gemini-3.5-flash-lite"])
+    assert explicit.is_success, explicit.text
+    assert len(pilot.llm.classifier_inputs) == classified
+    assert send(pilot, EASY, model="foreign-model").status_code == 403
+
+
+def test_active_switch_during_timeout_keeps_original_fallback_and_trace(pilot, monkeypatch):
+    from src.services import active_gateway
+
+    original_reader = active_gateway.read_active_snapshot
+    reads = []
+
+    def read(url, app_id):
+        reads.append(app_id)
+        return original_reader(url, app_id)
+
+    monkeypatch.setattr(active_gateway, "read_active_snapshot", read)
+    first = draft_for(pilot)
+    activate_fixture(pilot.url, first)
+    changed = [
+        rule | {"primary_model": pilot.models["gpt-5-mini"]} if rule["task_type"] == "default" else rule
+        for rule in first["rules"]
+    ]
+    next_policy = change_policy(pilot.client, pilot.admin, first, rules=changed)
+    pilot.llm.before_reply = lambda: activate_fixture(pilot.url, next_policy)
+    pilot.llm.failure = "timeout"
+    prompt = EASY + " Context email: mai@example.test"
+    before = send(pilot, prompt, playground=True)
+    after = send(pilot, prompt)
+    assert before.is_success and after.is_success
+    assert reads == [pilot.app_id, pilot.app_id]
+    first_trace, second_trace = trace_for(pilot, before), trace_for(pilot, after)
+    assert first_trace["routing"]["policy_version"] == first["version"]
+    assert [attempt["status"] for attempt in first_trace["attempts"]] == ["timeout", "success"]
+    assert first_trace["routing"]["selected_model"] == pilot.models["gpt-5-nano"]
+    assert first_trace["routing"]["actual_model"] == pilot.models["gemini-3.5-flash-lite"]
+    assert second_trace["routing"]["policy_version"] == next_policy["version"]
+    assert second_trace["routing"]["actual_model"] == pilot.models["gpt-5-mini"]
+    for sent in pilot.llm.calls:
+        assert "[EMAIL]" in sent["messages"][-1]["content"]
+        assert "mai@example.test" not in sent["messages"][-1]["content"]
+    assert all("mai@example.test" not in prompt for prompt in pilot.llm.classifier_inputs)
+    print("F01 policy switch request IDs:", before.headers["x-request-id"], after.headers["x-request-id"])
+
+
+@pytest.mark.parametrize(("failure", "terminal", "attempt_error"), [
+    ("length", "OUTPUT_TOKEN_LIMIT", "OUTPUT_TOKEN_LIMIT"),
+    ("empty", "EMPTY_COMPLETION", "EMPTY_COMPLETION"),
+    ("timeout", "NO_ROUTE", "ATTEMPT_TIMEOUT"),
+])
+def test_terminal_output_errors_or_budget_exhaustion_do_not_call_fallback(pilot, failure, terminal, attempt_error):
+    # Both models fit separately, but after a billed reservation for the first the second cannot fit.
+    draft = draft_for(pilot, max_cost="0.0016" if failure == "timeout" else "0.01")
+    activate_fixture(pilot.url, draft)
+    pilot.llm.failure = failure
+    result = send(pilot, EASY)
+    assert result.json()["error"]["code"] == terminal
+    assert len(pilot.llm.calls) == 1
+    assert [attempt["error_code"] for attempt in trace_for(pilot, result)["attempts"]] == [attempt_error]
+
+
+def test_active_policy_checks_egress_and_rejects_stale_catalog_binding(pilot):
+    draft = draft_for(pilot, global_scope=True)
+    activate_fixture(pilot.url, draft)
+    users = PostgresApplicationStore(pilot.url)
+    engineer = users.find_user_by_email(ENGINEER)
+    other = users.create_app(engineer, "Egress not approved", None)
+    blocked = pilot.client.post(f"/api/v1/applications/{other.id}/playground", headers=pilot.dashboard, json={
+        "messages": [{"role": "user", "content": EASY}],
+    })
+    assert blocked.json()["error"]["code"] == "NO_ROUTE"
+    assert not pilot.llm.calls and not pilot.llm.classifier_inputs
+
+    nano = pilot.models["gpt-5-nano"]
+    update = pilot.client.patch(f"/api/v1/admin/models/{nano}", headers=pilot.admin, json={"context_limit": 4096})
+    assert update.is_success
+    assert send(pilot, EASY, model=nano).status_code == 403
+    assert not pilot.llm.calls and not pilot.llm.classifier_inputs
+    auto = send(pilot, EASY)
+    assert auto.is_success
+    assert auto.json()["gateway_metadata"]["actual_model"] == pilot.models["gemini-3.5-flash-lite"]
+
+
+def test_terminal_output_trace_distinguishes_length_and_empty(pilot):
+    draft = draft_for(pilot)
+    activate_fixture(pilot.url, draft)
+    for failure in ("length", "empty"):
+        pilot.llm.failure = failure
+        result = send(pilot, HARD)
+        trace = trace_for(pilot, result)
+        assert trace["attempts"][0]["usage"]["completion_tokens"] == 40
+        assert trace["attempts"][0]["estimated_cost_usd"] is not None
+        assert trace["routing"]["policy_version"] == draft["version"]

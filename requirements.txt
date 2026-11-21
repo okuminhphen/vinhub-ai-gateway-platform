@@ -13,6 +13,9 @@ langchain-openai>=1.6.0        # GPT series
 langchain-anthropic>=1.7.0     # Claude series
 # langchain-google-genai>=4.4.0 # Gemini series (uncomment nếu dùng)
 
+# F01 Gateway provider adapter
+litellm==1.110.2
+
 # Database
 psycopg[binary]>=3.2,<4
 

@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import chain
 from uuid import uuid4
 
 from src.models.f02 import CallerContext, ChatMessage
@@ -32,6 +34,8 @@ _ERRORS = {
     "no_route": (503, "NO_ROUTE"),
     "request_deadline": (504, "GATEWAY_TIMEOUT"),
     "provider_error": (502, "PROVIDER_ERROR"),
+    "output_token_limit": (502, "OUTPUT_TOKEN_LIMIT"),
+    "empty_completion": (502, "EMPTY_COMPLETION"),
 }
 _ROUTING_REASONS = {
     "llm": "Small LLM classification",
@@ -40,6 +44,13 @@ _ROUTING_REASONS = {
     "policy_uncertain": "Policy default for uncertain prompt",
     "explicit": "Model specified by caller",
 }
+
+
+@dataclass(frozen=True)
+class RequestRouting:
+    policy: PolicySnapshot
+    providers: Mapping[str, ModelProvider]
+    pricing: VersionedPricing
 
 
 class Gateway:
@@ -63,15 +74,17 @@ class Gateway:
         self.pricing = pricing
         self.clock = MonotonicClock()
 
-    def _available_models(self, policy: PolicySnapshot) -> tuple[str, ...]:
-        routed = {model_id for route in policy.routes.values() for model_id in route}
+    @staticmethod
+    def _available_models(routing: RequestRouting) -> tuple[str, ...]:
+        policy = routing.policy
+        routed = {model_id for route in chain(policy.routes.values(), policy.task_routes.values()) for model_id in route}
         allowed = routed - policy.blocked_models - policy.unsafe_models
         return tuple(
             sorted(
                 candidate.model_id
                 for candidate in policy.models
                 if candidate.model_id in allowed
-                and candidate.provider_id in self.providers
+                and candidate.provider_id in routing.providers
                 and (policy.allow_external_egress or not candidate.external)
             )
         )
@@ -82,8 +95,13 @@ class Gateway:
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
         return policy
 
-    def models(self, caller: CallerContext) -> tuple[str, ...]:
-        return self._available_models(self._policy(caller))
+    async def _resolve(
+        self, caller: CallerContext, messages: list[ChatMessage], at: datetime,
+    ) -> RequestRouting:
+        return RequestRouting(self._policy(caller), self.providers, self.pricing)
+
+    async def models(self, caller: CallerContext) -> tuple[str, ...]:
+        return self._available_models(await self._resolve(caller, [], datetime.now(UTC)))
 
     async def route(
         self,
@@ -97,21 +115,22 @@ class Gateway:
         prompt = next((msg.content for msg in reversed(messages) if msg.role == "user" and msg.content.strip()), None)
         if prompt is None:
             raise RoutingError(400, "VALIDATION_ERROR", "At least one non-empty user message is required")
-        policy = self._policy(caller)
-        if model != "auto" and model not in self._available_models(policy):
+        created_at = datetime.now(UTC)
+        started_ms = self.clock.now_ms()
+        routing = await self._resolve(caller, messages, created_at)
+        policy = routing.policy
+        if model != "auto" and model not in self._available_models(routing):
             raise RoutingError(403, "FORBIDDEN", "Model is not allowed for this application")
 
         identity = RouterCaller(caller.key_id or caller.user_id, "ai_engineer", frozenset({policy.app_id}))
         router = PromptRouter(
-            providers=self.providers,
+            providers=routing.providers,
             policies={policy.app_id: policy},
             clock=self.clock,
             classifier=self.classifier,
             confidence_threshold=self.confidence_threshold,
             classifier_timeout_ms=self.classifier_timeout_ms,
         )
-        created_at = datetime.now(UTC)
-        started_ms = self.clock.now_ms()
         request_id = request_id or f"req_{uuid4().hex}"
         try:
             result = await router.route_prompt(
@@ -122,15 +141,16 @@ class Gateway:
                 temperature=temperature,
                 model_id=None if model == "auto" else model,
                 request_id=request_id,
+                started_ms=started_ms,
             )
         except asyncio.CancelledError:
             try:
-                await self._record_trace(router, request_id, created_at, started_ms)
+                await self._record_trace(router, request_id, created_at, started_ms, routing.pricing)
             except RoutingError:
                 pass  # Preserve cancellation even if trace storage failed.
             raise
 
-        trace = await self._record_trace(router, request_id, created_at, started_ms)
+        trace = await self._record_trace(router, request_id, created_at, started_ms, routing.pricing)
         if result.error_code:
             status, code = _ERRORS[result.error_code]
             raise RoutingError(status, code, result.error_message, request_id=request_id)
@@ -139,19 +159,19 @@ class Gateway:
         return self._completion(result.answer, result.finish_reason, trace)
 
     async def _record_trace(
-        self, router: PromptRouter, request_id: str, created_at: datetime, started_ms: float
+        self, router: PromptRouter, request_id: str, created_at: datetime, started_ms: float, pricing: VersionedPricing,
     ) -> RequestTrace | None:
         trace = router.traces.get(request_id)
         if trace is None:
             return None
         record = _to_observability(trace, created_at, started_ms, int(self.clock.now_ms() - started_ms))
-        record = self.pricing.price_trace(self._annotate(record))
+        record = pricing.price_trace(self._annotate(record))
         try:
             saved = await asyncio.to_thread(self.traces.save, record)
         except (TraceWriteError, TraceConflictError):
             logger.error("f04 request=%s trace_commit_failed", request_id)
             raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id) from None
-        return self.pricing.price_trace(saved)
+        return saved
 
     def _annotate(self, record: RequestTrace) -> RequestTrace:
         """Điểm mở rộng cho subclass bổ sung metadata đã kiểm duyệt trước khi lưu trace."""
@@ -198,7 +218,10 @@ def _to_observability(trace: RoutingTrace, created_at: datetime, started_ms: flo
             status=attempt.outcome,
             latency_ms=int(attempt.ended_ms - attempt.started_ms),
             usage=attempt.usage,
-            error_code={"timeout": "ATTEMPT_TIMEOUT", "error": "PROVIDER_ERROR"}.get(attempt.outcome),
+            error_code=(
+                _ERRORS[attempt.output_error][1] if attempt.output_error else
+                {"timeout": "ATTEMPT_TIMEOUT", "error": "PROVIDER_ERROR"}.get(attempt.outcome)
+            ),
         )
         for attempt in trace.attempts
     )

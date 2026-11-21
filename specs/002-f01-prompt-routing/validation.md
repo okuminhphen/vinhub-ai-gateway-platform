@@ -1,0 +1,40 @@
+# Nghiệm thu F01 T023
+
+Nhánh `codex/f01-t023-active-policy` bắt đầu từ `origin/develop` tại `558901b`, sau khi F03 Models & Policies merge qua PR #14.
+
+## Playground đến PostgreSQL
+
+Edge chạy Playground hiện có, FastAPI và PostgreSQL 17 thử nghiệm. Small LLM và biên `litellm.acompletion` dùng fixture để kiểm tra kết quả xác định được. Các request dưới đây dùng policy `policy_v1` và lưu trace trong DB thử.
+
+| Ca và phần hiển thị | Confidence | Model đầu tiên → model trả lời | Request ID |
+| --- | --- | --- | --- |
+| Easy, đổi hai giờ thành phút | 0.95 | `gpt-5-nano` → `gpt-5-nano` | `req_64f1852701364e52b47bddb4a560f7ee` |
+| Medium, sắp xếp rồi đếm tên | 0.90 | `gpt-5-mini` → `gpt-5-mini` | `req_36d50b66488d407784479f079fbb30b8` |
+| Hard, so sánh PostgreSQL/MongoDB | 0.93 | `gpt-5-mini` → `gpt-5-mini` | `req_c8e994f422cd414a942d779954db7254` |
+| Easy, timeout giả lập | 0.95 | `gpt-5-nano` → `gemini-3.5-flash-lite` | `req_dddded34403f4764adf91b2a4a88506a` |
+
+Playground hiển thị task, độ khó, confidence, model, câu trả lời và View Trace. Trace của ca dự phòng có đúng hai attempt `timeout`, `success`. Với câu PostgreSQL/MongoDB, test adapter xác nhận cap 1.536 token tới LiteLLM bằng `max_completion_tokens`. Nội dung trong bảng là phản hồi fixture.
+
+## Ca tự động
+
+- Đọc active đúng một lần mỗi request. Cùng một prompt đi qua provider đầu tiên khi policy bị đổi giữa lượt. Fallback vẫn ghi bản cũ và request sau lấy bản mới. Ca này ghi `req_bb411b33d0964a0d8cd9415afe6a73a8` cho request trước và `req_6ceaf04c6d0f427b8ed189ff7423a126` cho request sau. Policy global có hiệu lực cho app chưa cài policy riêng, và app có policy riêng dùng đúng bản đã áp dụng.
+- Dùng tuyến theo task/độ khó rồi `default`. Classifier thiếu tín hiệu dùng tuyến an toàn của F03. Model chỉ định đi thẳng đến model đã cấp phép, ngoài phạm vi trả 403. App thiếu quyền egress hoặc thiếu active không dispatch. Model có revision catalog lệch bị loại.
+- Timeout có thể fallback nếu còn ngân sách. Hết ngân sách không dispatch lượt kế tiếp. Hết token khi chưa có nội dung và phản hồi rỗng kết thúc với hai mã riêng. Trace còn usage và giá các lượt lỗi có số liệu. PII tổng hợp được che trước classifier và ở từng attempt.
+- Regression gate và xác nhận Admin của F03 tiếp tục dùng luồng hiện có. Fixture PASS chỉ thiết lập trạng thái active trong DB thử. F03 hiện chưa có trường cho phép fallback theo mã lỗi. T023 dùng quy tắc timeout-only và bàn giao phần mở rộng taxonomy cho F03.
+- Kho trace dùng các bảng và cột hiện có. Lưu `model_price_id` theo giá ghim tại thời điểm dispatch.
+
+## Lệnh kiểm tra
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `python -m pytest tests/ -v --tb=short` với `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17 thử nghiệm | 538 đạt |
+| `python -m ruff check src/ tests/` | Đạt |
+| Edge headless với frontend production build, FastAPI, PostgreSQL 17 và fixture provider | Bốn ca Playground đạt |
+| Kiểm tra HTTP của SDK LiteLLM với transport giả lập và chặn DNS | Đúng endpoint, nội dung và cap của cả ba model |
+| `docker build --tag p135-f01-t023:verify .` và `pytest tests/test_services/test_litellm_provider.py` trong container `--network none` | Build đạt, tokenizer đã có trong ảnh, 11 test adapter đạt |
+
+## Staging và bàn giao F05
+
+Chưa có profile staging xác nhận quyền model, quota và egress cho policy active F03. Ba model OpenAI/Gemini trong lượt nghiệm thu này đều dùng fixture. Hiệu chuẩn ngưỡng classifier trên tập có nhãn, kiểm chứng ngân sách và chạy lại ca PostgreSQL/MongoDB với provider thật là các bước staging còn mở. Cấu hình demo local giữ đường chạy riêng.
+
+F05 dùng request ID để nối Gateway/Playground với trace, dùng policy ID/version để đọc ứng viên, rồi ghim hash, revision và lịch giá trong bằng chứng eval. [Trường trace, ví dụ request và cách tái hiện](contracts/f01-routing.md#t023--giao-diện-active-và-dữ-liệu-bàn-giao-f05)
