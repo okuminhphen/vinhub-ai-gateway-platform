@@ -3,16 +3,20 @@
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from shutil import copyfile
 
 import pytest
 from fastapi.testclient import TestClient
 from psycopg.errors import CheckViolation
 
+from src import db
 from src.api.admin_policy import get_policy_gate
 from src.db import open_postgres
 from src.main import app
 from src.models.policy import GateReport
 from src.services.activation import FixtureGateProvider
+from src.services.live_demo import LiveDemoSettings
+from src.services.local_catalog import demo_binding, load_demo_catalog, seed_demo_catalog
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_policy_store import read_active_snapshot, read_candidate_snapshot
 from tests.postgres.test_f02_persistence import login, running_backend
@@ -24,6 +28,7 @@ MODELS = "/api/v1/admin/models"
 POLICIES = "/api/v1/admin/routing-policies"
 AUDIT = "/api/v1/admin/f03/audit"
 ACTIVE = "/api/v1/routing-policy/active"
+F03_MIGRATION = "003_f03_active_and_audit.sql"
 
 
 def seed_catalog(client, admin):
@@ -66,10 +71,19 @@ def change_policy(client, admin, original, **patch):
     return response.json()
 
 
+def migration_state(url):
+    with open_postgres(url) as conn:
+        return {row["name"]: row for row in conn.execute("SELECT * FROM schema_migrations")}
+
+
 def test_catalog_draft_and_price_history_survive_process_restart(postgres_url):
+    with open_postgres(postgres_url) as conn:
+        assert conn.execute("SELECT to_regclass('schema_migrations') AS table_name").fetchone()["table_name"] is None
     auth_secret = secrets.token_urlsafe(32)
     later = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
     with running_backend(postgres_url, auth_secret) as client:
+        applied = migration_state(postgres_url)
+        assert F03_MIGRATION in applied
         users = PostgresApplicationStore(postgres_url)
         users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
         admin = login(client, ADMIN)
@@ -85,6 +99,7 @@ def test_catalog_draft_and_price_history_survive_process_restart(postgres_url):
         newer = change_policy(client, admin, policy, name="Revised draft")
 
     with running_backend(postgres_url, auth_secret) as client:
+        assert migration_state(postgres_url) == applied
         assert client.get(PROVIDERS, headers=admin).json()["items"] == [provider]
         assert client.get(MODELS, headers=admin).json()["items"] == models
         policy_path = f"{POLICIES}/{policy['id']}"
@@ -104,6 +119,44 @@ def test_catalog_draft_and_price_history_survive_process_restart(postgres_url):
         new = priced.price_at(later)
         assert str(old.price_in) == "1.25" and str(new.price_in) == "2.5"
         assert old.id and new.id and old.id != new.id
+
+
+def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres_url, tmp_path, monkeypatch):
+    # Use the unchanged SQL files present on develop before F03, then boot the new backend.
+    for name in ("001_f02_f03.sql", "002_f04_traces.sql"):
+        copyfile(db.MIGRATIONS / name, tmp_path / name)
+    with monkeypatch.context() as legacy_schema:
+        legacy_schema.setattr(db, "MIGRATIONS", tmp_path)
+        db.migrate(postgres_url)
+    before = migration_state(postgres_url)
+
+    users = PostgresApplicationStore(postgres_url)
+    admin_user = users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
+    application = users.create_app(admin_user, "Develop demo app", None)
+    key, raw_key = users.create_key(application, "Develop integration")
+    config = LiveDemoSettings(_env_file=None, app_id=application.id, model="develop-demo-model",
+                              price_in="0.05", price_out="0.40")
+    demo_version = seed_demo_catalog(postgres_url, config, ADMIN)
+    develop_demo, _ = load_demo_catalog(postgres_url, config)
+
+    with running_backend(postgres_url, secrets.token_urlsafe(32)) as client:
+        after = migration_state(postgres_url)
+        assert F03_MIGRATION in after
+        assert {name: after[name] for name in before} == before
+        assert users.get_app(application.id) == application
+        assert users.resolve_key(raw_key).key_id == key.id
+        assert load_demo_catalog(postgres_url, config)[0] == develop_demo
+
+        admin = login(client, ADMIN)
+        models = client.get(MODELS, headers=admin).json()["items"]
+        assert [model["model_name"] for model in models] == ["develop-demo-model"]
+        assert models[0]["prices"][0]["price_in"] == "0.05"
+        assert client.get(POLICIES, headers=admin).json()["items"] == []
+        assert read_candidate_snapshot(postgres_url, demo_binding(config)[1], demo_version) is None
+        assert read_active_snapshot(postgres_url, application.id) is None
+        _, managed_models = seed_catalog(client, admin)
+        draft = save_policy(client, admin, policy_body(managed_models, application_id=application.id))
+        assert read_candidate_snapshot(postgres_url, draft["id"], draft["version"]).seq == 2
 
 
 @pytest.fixture
@@ -154,6 +207,52 @@ def test_scoped_permissions_and_validation(f03_client):
     } <= issues
 
 
+def test_candidate_versions_pin_provider_model_and_price_revisions(f03_client, postgres_url):
+    client, admin, _, models, app_id = f03_client
+    primary = models[0]
+    draft = save_policy(client, admin, policy_body(models, application_id=app_id))
+
+    def candidate(version):
+        return read_candidate_snapshot(postgres_url, draft["id"], version["version"]).snapshot
+
+    def bindings(snapshot):
+        return {model.id: model for model in snapshot.models}
+
+    original = candidate(draft)
+    provider_update = client.patch(f"{PROVIDERS}/{primary['provider_id']}", headers=admin, json={
+        "base_url": "https://new-provider.example.test/v1", "secret_ref": "F03_ROTATED_REF",
+    })
+    assert provider_update.is_success
+    provider_draft = change_policy(client, admin, draft, name="New provider binding")
+    after_provider = candidate(provider_draft)
+    assert original.config_hash == draft["config_hash"]
+    assert original.config_hash != after_provider.config_hash
+    assert all(
+        model.catalog_revision and model.catalog_revision != bindings(original)[model.id].catalog_revision
+        for model in after_provider.models
+    )
+
+    later = datetime.now(UTC) + timedelta(days=1)
+    model_update = client.patch(f"{MODELS}/{primary['id']}", headers=admin, json={
+        "context_limit": 8192,
+        "price": {"price_in": "3", "price_out": "9", "effective_from": later.isoformat()},
+    })
+    assert model_update.is_success
+    model_draft = change_policy(client, admin, provider_draft, name="New model binding")
+    after_model = candidate(model_draft)
+    pinned = bindings(after_model)[primary["id"]]
+    assert after_model.config_hash == model_draft["config_hash"] != after_provider.config_hash
+    assert pinned.catalog_revision != bindings(after_provider)[primary["id"]].catalog_revision
+    assert pinned.context_limit == 8192
+    assert len(pinned.prices) == 2 and all(price.id is not None for price in pinned.prices)
+    assert pinned.price_at(later).price_out == 9
+    assert candidate(draft) == original and candidate(provider_draft) == after_provider
+    assert bindings(original)[primary["id"]].price_at(later).price_out == 4
+    for snapshot in (original, after_provider, after_model):
+        assert "secret_ref" not in snapshot.model_dump_json()
+        assert "F03_ROTATED_REF" not in snapshot.model_dump_json()
+
+
 def gate_report(policy, suffix, **fields):
     return GateReport.model_validate({
         "evaluation_run_id": f"f05_{suffix}", "kind": "regression", "run_status": "completed",
@@ -172,7 +271,12 @@ def submit(client, headers, policy, run_id, *, route="activate", confirm=True):
 def test_evidence_gate_nominal_and_rejected_transitions(f03_client, postgres_url, monkeypatch):
     client, admin, engineer, models, app_id = f03_client
     global_policy = save_policy(client, admin, policy_body(models))
-    initial = save_policy(client, admin, policy_body(models, application_id=app_id))
+    routes = policy_body(models)["rules"]
+    task_routes = [
+        {**rule, "task_type": "summarization", "primary_model": models[1]["id"], "fallback_models": [models[0]["id"]]}
+        for rule in routes
+    ]
+    initial = save_policy(client, admin, policy_body(models, application_id=app_id, rules=routes + task_routes))
     global_report = gate_report(global_policy, "global")
     first = gate_report(initial, "first")
     assert not client.get(POLICIES, headers=admin).json()["production_gate_available"]
@@ -190,6 +294,17 @@ def test_evidence_gate_nominal_and_rejected_transitions(f03_client, postgres_url
     assert submit(client, admin, initial, first.evaluation_run_id).is_success
     held = read_active_snapshot(postgres_url, app_id)
     assert held.version == initial["version"]
+    for difficulty in ("easy", "medium", "hard"):
+        unknown_task = held.snapshot.route("other-task", difficulty)
+        assert unknown_task == held.snapshot.route("default", difficulty)
+        assert unknown_task.primary_model == models[0]["id"]
+        assert unknown_task.fallback_models == (models[1]["id"],)
+        assert held.snapshot.route("summarization", difficulty).primary_model == models[1]["id"]
+    app_path = f"/api/v1/applications/{app_id}"
+    assert client.patch(app_path, headers=admin, json={"status": "disabled"}).is_success
+    assert read_active_snapshot(postgres_url, app_id) is None  # even with app and global active policies
+    assert client.patch(app_path, headers=admin, json={"status": "active"}).is_success
+    assert read_active_snapshot(postgres_url, app_id) == held
     scoped = client.get(ACTIVE, headers=engineer, params={"application_id": app_id}).json()["active"]
     assert scoped["version"] == held.version
     public_models = client.get("/api/v1/models", headers=engineer)

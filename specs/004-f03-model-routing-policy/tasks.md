@@ -41,7 +41,8 @@
 
 ## Phase cuối — Nghiệm thu
 
-- [ ] T017 Hoàn tất nghiệm thu live với F05 T043–T044 và các consumer F01. Nghiệm thu độc lập F03 được ghi ở `validation.md`.
+- [ ] T017 Hoàn tất nghiệm thu live với F05 T043–T044 và consumer F01 T023.
+- [x] T018 Nghiệm thu độc lập F03 bằng UI, migration mới/nâng cấp, snapshot consumer và toàn bộ suite. Ghi lệnh, kết quả và phụ thuộc production trong `validation.md` và `contracts/integration.md`.
 
 ## Thứ tự và chia việc
 
