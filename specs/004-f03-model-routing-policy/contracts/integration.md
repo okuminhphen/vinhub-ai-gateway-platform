@@ -35,7 +35,7 @@ else:
     # Giữ record, snapshot và route trong ngữ cảnh xử lý của request.
 ```
 
-F01 kiểm tra binding catalog và trạng thái khả dụng trước dispatch. `catalog_revision(provider, model)` dùng để đối chiếu catalog hiện hành với snapshot khi chuẩn bị lượt gọi. F01 chịu trách nhiệm làm sạch PII, hạn chế egress và đọc credential ở backend theo binding được tin cậy.
+F01 kiểm tra binding catalog và trạng thái khả dụng trước dispatch. Khi chuẩn bị lượt gọi, F01 tính `catalog_revision(provider, model, prices=snapshot_model.prices)` với metadata hiện hành và lịch giá đã ghim. Việc thêm giá vào catalog không đổi tuyến, token budget hoặc bản giá trace của policy đang chạy. Để áp dụng lịch giá mới, lưu phiên bản policy mới và duyệt qua cổng regression cùng xác nhận Admin. F01 chịu trách nhiệm làm sạch PII, hạn chế egress và đọc credential ở backend theo binding được tin cậy.
 
 ## Ứng viên và bằng chứng cho F05
 
@@ -89,4 +89,5 @@ Nguồn production và quality chưa được cấu hình trong nhánh này. Fac
 - Dùng phiên F02 ở tất cả API quản trị. AI Engineer đọc `GET /api/v1/routing-policy/active?application_id=...` trong app được cấp. `GET /api/v1/models` chỉ trả model thuộc policy áp dụng trong các app được cấp và đang khả dụng.
 - `POST /api/v1/admin/routing-policies/{policy_id}/activate` và `/rollback` nhận `{version, evaluation_run_id, confirm}`. Cả hai kiểm tra với cùng nguồn evidence. Chọn phiên bản cũ hơn active cùng scope để khôi phục. API `/activate` cũng giữ hành vi cũ khi áp dụng lại một phiên bản trước.
 - `POST /api/v1/admin/routing-policies/{policy_id}/validate?version=...` trả `issues[].path` cho phiên bản được chỉ định. `GET /api/v1/admin/routing-policies/activations` trả lịch sử. `GET /api/v1/admin/f03/audit?limit=50` trả các sự kiện audit mới nhất. Màn Policies đọc `production_gate_available` từ danh sách policy.
+- API tạo và sửa model cho phép bỏ `capabilities.max_output_tokens`. Nếu có trường này, giá trị phải là số nguyên JSON dương. Validate Policy báo `MODEL_OUTPUT_TOKEN_LIMIT_INVALID` tại `models[<model_id>].capabilities.max_output_tokens` cho cấu hình cũ sai kiểu hoặc ngoài miền.
 - Migration `003_f03_active_and_audit.sql` được áp dụng theo startup PostgreSQL hiện có. Catalog F03 lưu tên biến môi trường trong `secret_ref`. API quản trị chấp nhận tên biến viết hoa và từ chối giá trị khóa thật. Snapshot và audit được lưu với cấu hình định tuyến và tham chiếu cần thiết để kiểm tra.

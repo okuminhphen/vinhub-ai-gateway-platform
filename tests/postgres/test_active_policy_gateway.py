@@ -1,19 +1,21 @@
 """F01 T023 through the normal FastAPI startup, F03 policy and F04 PostgreSQL traces."""
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 from src.api.admin_policy import PolicyServices
 from src.config import get_settings
-from src.db import migrate
+from src.db import migrate, open_postgres
 from src.main import app
 from src.models.policy import ActivateRequest, Actor
 from src.services.activation import FixtureGateProvider
 from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_policy_store import policy_transaction
+from src.services.postgres_policy_store import policy_transaction, read_candidate_snapshot
 from src.services.prompt_classifier import LLMClassification
 from tests.postgres.test_f02_persistence import login
 from tests.postgres.test_f03_catalog import change_policy, gate_report, save_policy
@@ -281,3 +283,83 @@ def test_terminal_output_trace_distinguishes_length_and_empty(pilot):
         assert trace["attempts"][0]["usage"]["completion_tokens"] == 40
         assert trace["attempts"][0]["estimated_cost_usd"] is not None
         assert trace["routing"]["policy_version"] == draft["version"]
+
+
+def test_future_price_update_keeps_active_playground_binding_and_price(pilot):
+    draft = draft_for(pilot)
+    activate_fixture(pilot.url, draft)
+    nano = pilot.models["gpt-5-nano"]
+    before = send(pilot, EASY, playground=True)
+    assert before.is_success, before.text
+    original = trace_for(pilot, before)
+    assert original["routing"]["actual_model"] == nano
+    assert original["attempts"][0]["model_price_id"] is not None
+
+    later = datetime.now(UTC) + timedelta(days=1)
+    update = pilot.client.patch(f"/api/v1/admin/models/{nano}", headers=pilot.admin, json={
+        "price": {"price_in": "100", "price_out": "200", "effective_from": later.isoformat()},
+    })
+    assert update.is_success, update.text
+    assert len(update.json()["prices"]) == 2
+    after = send(pilot, EASY, playground=True)
+    assert after.is_success, after.text
+    trace = trace_for(pilot, after)
+    assert trace["routing"]["policy_version"] == original["routing"]["policy_version"] == draft["version"]
+    assert trace["routing"]["selected_model"] == trace["routing"]["actual_model"] == nano
+    assert len(trace["attempts"]) == 1 and not trace["fallback_used"]
+    assert trace["attempts"][0]["model_price_id"] == original["attempts"][0]["model_price_id"]
+    assert trace["attempts"][0]["estimated_cost_usd"] == original["attempts"][0]["estimated_cost_usd"]
+    assert [call["model"] for call in pilot.llm.calls] == ["openai/gpt-5-nano"] * 2
+
+    # A newly saved candidate sees the new price and must use the existing review gate.
+    revised = change_policy(pilot.client, pilot.admin, draft, name="Future pricing")
+    pinned = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
+    proposed = read_candidate_snapshot(pilot.url, revised["id"], revised["version"])
+    old_model = next(model for model in pinned.snapshot.models if model.id == nano)
+    new_model = next(model for model in proposed.snapshot.models if model.id == nano)
+    assert old_model.catalog_revision != new_model.catalog_revision
+    assert old_model.price_at(later).id == original["attempts"][0]["model_price_id"]
+    assert new_model.price_at(later).id != old_model.price_at(later).id
+    assert proposed.snapshot.config_hash != pinned.snapshot.config_hash
+    denied = pilot.client.post(f"/api/v1/admin/routing-policies/{revised['id']}/activate", headers=pilot.admin, json={
+        "version": revised["version"], "evaluation_run_id": "eval_missing", "confirm": True,
+    })
+    assert denied.status_code == 409
+    assert denied.json()["error"]["details"]["reason"] == "EVIDENCE_MISSING"
+
+
+def test_legacy_output_token_limit_is_reported_before_activation(pilot):
+    mini = pilot.models["gpt-5-mini"]
+    with open_postgres(pilot.url) as conn:
+        conn.execute("UPDATE models SET capabilities = %s WHERE id = %s",
+                     (Jsonb({"chat": True, "max_output_tokens": "1536"}), mini))
+    draft = draft_for(pilot)
+    path = f"/api/v1/admin/routing-policies/{draft['id']}"
+    result = pilot.client.post(path + "/validate", headers=pilot.admin)
+    assert result.status_code == 200, result.text
+    assert not result.json()["valid"]
+    issues = result.json()["issues"]
+    assert len(issues) == 1
+    assert issues[0]["code"] == "MODEL_OUTPUT_TOKEN_LIMIT_INVALID"
+    assert issues[0]["path"] == f"models[{mini}].capabilities.max_output_tokens"
+    assert mini in issues[0]["message"] and "max_output_tokens" in issues[0]["message"]
+    denied = pilot.client.post(path + "/activate", headers=pilot.admin, json={
+        "version": draft["version"], "evaluation_run_id": "eval_missing", "confirm": True,
+    })
+    assert denied.status_code == 400
+    assert denied.json()["error"]["details"]["issues"] == issues
+
+    model_path = f"/api/v1/admin/models/{mini}"
+    patched = pilot.client.patch(model_path, headers=pilot.admin, json={
+        "capabilities": {"chat": True, "max_output_tokens": 1536},
+    })
+    assert patched.is_success, patched.text
+    revised = change_policy(pilot.client, pilot.admin, draft, name="Correct output limit")
+    assert pilot.client.post(path + "/validate", headers=pilot.admin).json()["valid"]
+    activate_fixture(pilot.url, revised)
+    pilot.llm.classification = LLMClassification("reasoning", "hard", 0.95)
+    completion = send(pilot, HARD, playground=True)
+    assert completion.is_success, completion.text
+    assert completion.json()["gateway_metadata"]["actual_model"] == mini
+    assert pilot.llm.calls[-1]["model"] == "openai/gpt-5-mini"
+    assert pilot.llm.calls[-1]["max_completion_tokens"] == 1536

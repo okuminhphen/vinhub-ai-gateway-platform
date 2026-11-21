@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from collections import defaultdict
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from typing import Annotated
@@ -15,7 +14,7 @@ from src.config import Settings
 from src.db import open_postgres
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import ModelPrice as TracePrice
-from src.models.policy import Model, ModelPrice, ModelSnapshot, Provider
+from src.models.policy import Model, ModelSnapshot, Provider
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
 from src.services.catalog import catalog_revision
 from src.services.gateway import Gateway, RequestRouting
@@ -72,22 +71,15 @@ def _reserve(usd: Decimal) -> int:
 
 
 def _catalog_bindings(url: str, model_ids: list[str]) -> list[tuple[Provider, Model]]:
-    """Load only referenced bindings in one consistent catalog read."""
+    """Read the current model and provider metadata with a single statement."""
     with open_postgres(url) as connection:
-        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        connection.execute("SET LOCAL TIME ZONE 'UTC'")
         models = connection.execute("""
             SELECT models.*, to_jsonb(providers) AS provider FROM models
             JOIN providers ON providers.id = models.provider_id
             WHERE models.id = ANY(%s)
         """, (model_ids,)).fetchall()
-        prices = defaultdict(list)
-        for row in connection.execute("""
-            SELECT * FROM model_prices WHERE model_id = ANY(%s) ORDER BY effective_from
-        """, (model_ids,)):
-            prices[row["model_id"]].append(ModelPrice.model_validate(row))
     return [
-        (Provider.model_validate(row["provider"]), Model.model_validate({**row, "prices": prices[row["id"]]}))
+        (Provider.model_validate(row["provider"]), Model.model_validate({**row, "prices": []}))
         for row in models
     ]
 
@@ -187,7 +179,7 @@ class ActivePolicyGateway(Gateway):
                 if (selected.provider_kind != "external" or selected.provider_id != provider.id
                         or provider.status != "active" or not model.enabled
                         or model.capabilities.get("chat") is False or vendor is None or not self._credentials[vendor]
-                        or selected.catalog_revision != catalog_revision(provider, model)):
+                        or selected.catalog_revision != catalog_revision(provider, model, prices=selected.prices)):
                     continue
                 plan = _token_plan(model, selected, config, input_bound, cost_limit, at, deadline)
                 if plan is None:

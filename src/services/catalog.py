@@ -5,6 +5,7 @@ Chỉ Admin ghi. Audit lưu trạng thái catalog trước và sau, bỏ trườ
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 
 from src.models.policy import (
@@ -34,15 +35,20 @@ MODEL_DISABLED = "MODEL_DISABLED"
 PROVIDER_DISABLED = "PROVIDER_DISABLED"
 MODEL_MISCONFIGURED = "MODEL_MISCONFIGURED"
 MODEL_PRICE_MISSING = "MODEL_PRICE_MISSING"
+MODEL_OUTPUT_TOKEN_LIMIT_INVALID = "MODEL_OUTPUT_TOKEN_LIMIT_INVALID"
 
 
-def catalog_revision(provider: Provider, model: Model) -> str:
+def catalog_revision(
+    provider: Provider, model: Model, *, prices: Sequence[ModelPrice] | None = None,
+) -> str:
+    """Hash the catalog for F03, or verify live bindings against F01's pinned prices."""
+    price_history = model.prices if prices is None else prices
     return PolicySnapshot.compute_hash({
         "provider": provider.model_dump(mode="json", exclude={"created_at", "name"}),
         "model": model.model_dump(mode="json", exclude={"created_at", "prices"}),
         "prices": [
             price.model_dump(mode="json") | {"id": price.id}
-            for price in sorted(model.prices, key=lambda price: price.effective_from)
+            for price in sorted(price_history, key=lambda price: price.effective_from)
         ],
     })
 
@@ -187,6 +193,10 @@ class CatalogService:
                 return MODEL_NOT_FOUND
             if not model.enabled:
                 return MODEL_DISABLED
+            if "max_output_tokens" in model.capabilities:
+                limit = model.capabilities["max_output_tokens"]
+                if type(limit) is not int or limit <= 0:
+                    return MODEL_OUTPUT_TOKEN_LIMIT_INVALID
             provider = self.store.providers.get(model.provider_id)
             if provider is None or provider.status != "active":
                 return PROVIDER_DISABLED

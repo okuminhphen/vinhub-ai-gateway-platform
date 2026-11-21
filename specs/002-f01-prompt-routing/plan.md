@@ -108,7 +108,7 @@ Các bước trên nằm trong kiến trúc backend hiện có và đáp ứng c
 
 ## T023 — Snapshot active và LiteLLM
 
-Gateway PostgreSQL đọc snapshot active của F03 một lần sau kiểm tra quyền app. Catalog chỉ được đọc cho các model tham chiếu và phải khớp `catalog_revision`. Router ghim policy, binding provider và giá cho cả request. Với classifier thiếu tín hiệu, dùng `default/<uncertain_difficulty>` trong policy active. Local demo giữ cấu hình riêng và rubric dự phòng hiện có. [Hợp đồng F03](../004-f03-model-routing-policy/contracts/integration.md)
+Gateway PostgreSQL đọc snapshot active của F03 một lần sau kiểm tra quyền app. Metadata catalog chỉ được đọc cho các model tham chiếu và phải khớp `catalog_revision` khi tính cùng lịch giá đã ghim. Router ghim policy, binding provider và giá cho cả request. Với classifier thiếu tín hiệu, dùng `default/<uncertain_difficulty>` trong policy active. Local demo giữ cấu hình riêng và rubric dự phòng hiện có. [Hợp đồng F03](../004-f03-model-routing-policy/contracts/integration.md)
 
 LiteLLM dispatch model OpenAI và Gemini qua các endpoint chính thức đã ghép đúng tham chiếu key backend. Giới hạn token dựa trên kích thước payload, context limit, giới hạn output của catalog và thời hạn/chi phí còn lại. Giá và usage của các lượt generation dùng bảng giá đã ghim. Chi phí classifier được dự trữ trong ngân sách F01 nhưng chưa tách thành attempt trong trace F04.
 

@@ -38,3 +38,20 @@ Playground hiển thị task, độ khó, confidence, model, câu trả lời v�
 Chưa có profile staging xác nhận quyền model, quota và egress cho policy active F03. Ba model OpenAI/Gemini trong lượt nghiệm thu này đều dùng fixture. Hiệu chuẩn ngưỡng classifier trên tập có nhãn, kiểm chứng ngân sách và chạy lại ca PostgreSQL/MongoDB với provider thật là các bước staging còn mở. Cấu hình demo local giữ đường chạy riêng.
 
 F05 dùng request ID để nối Gateway/Playground với trace, dùng policy ID/version để đọc ứng viên, rồi ghim hash, revision và lịch giá trong bằng chứng eval. [Trường trace, ví dụ request và cách tái hiện](contracts/f01-routing.md#t023--giao-diện-active-và-dữ-liệu-bàn-giao-f05)
+
+## Kiểm tra lại hai lỗi review PR #15
+
+Mốc đối chiếu `c77ec4d`. Hai ca PostgreSQL tái hiện lỗi trên mã cũ và đạt sau bản sửa.
+
+- **P1 — Giá tương lai.** Cùng prompt Playground vẫn gọi `gpt-5-nano` sau khi Admin thêm giá có hiệu lực ngày hôm sau. Policy version, `model_price_id` và chi phí trong trace giữ nguyên. Candidate mới ghim bảng giá mới và đổi fingerprint. API vẫn yêu cầu evidence regression trước khi kích hoạt.
+- **P2 — Giới hạn token.** POST và PATCH model trả HTTP 422 tại `body.capabilities.max_output_tokens` cho chuỗi, boolean, số thập phân, 0, số âm và `null`. Số nguyên 1536 và trường vắng mặt đều hợp lệ. Với dữ liệu cũ chèn trực tiếp vào PostgreSQL, Validate Policy chỉ ra ID model và `capabilities.max_output_tokens`. Sau khi sửa và kích hoạt phiên bản mới bằng fixture, Gateway gửi `max_completion_tokens=1536` tới adapter LiteLLM thử nghiệm.
+
+| Lệnh kiểm tra | Kết quả |
+| --- | --- |
+| `python -m pytest tests/postgres/test_active_policy_gateway.py -k 'future_price or legacy_output' -v --tb=short` với `P135_TEST_POSTGRES_URL` trỏ cụm PostgreSQL 17 riêng | 2 đạt |
+| `python -m pytest tests/test_api/test_admin_policy.py -k output_token_limit -v --tb=short` | 9 đạt |
+| `python -m ruff check src/ tests/` | Đạt |
+| `python -m pytest tests/ -v --tb=short` với `APP_ENV=development` và `P135_TEST_POSTGRES_URL` trỏ cụm PostgreSQL 17 riêng | 550 đạt |
+| Kiểm tra schema capability trong Docker Python 3.11, `--network none` | Đạt |
+
+Nghiệm thu provider thật và tích hợp evidence production của F05 vẫn thuộc bước sau.
