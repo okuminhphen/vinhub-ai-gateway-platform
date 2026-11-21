@@ -22,7 +22,8 @@ Usd = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 RequestStatus = Literal["success", "error", "cancelled"]
 AttemptStatus = Literal["success", "timeout", "error", "cancelled"]
 RequestError = Literal["PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR"]
-AttemptError = Literal["PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "INTERNAL_ERROR"]
+# SIMULATED_TIMEOUT chỉ xuất hiện khi bật fault injection của demo local.
+AttemptError = Literal["PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "SIMULATED_TIMEOUT", "INTERNAL_ERROR"]
 
 
 class TraceMetadata(BaseModel):
@@ -74,6 +75,8 @@ class RoutingMetadata(TraceMetadata):
         "Difficulty-based routing",
         "Policy default for uncertain prompt",
         "Model specified by caller",
+        "Small LLM classification",
+        "Low classifier confidence; policy safe route",
     ] | None = None
     fallback_models: tuple[Identifier, ...] = ()
 

@@ -88,3 +88,84 @@ async def test_provider_quota_failure_logs_only_safe_metadata(caplog):
     assert create.await_count == 1
     assert "insufficient_quota" in caplog.text
     assert "synthetic-secret" not in caplog.text and "sensitive provider diagnostic" not in caplog.text
+
+
+def test_hard_model_must_differ_and_fit_the_request_budget():
+    ready = config(hard_model="strong-model", hard_price_in="0.25", hard_price_out="2.00")
+    assert ready.hard_reserved_cost > 0
+    with pytest.raises(ValueError):
+        config(hard_model="test-model", hard_price_in="0.25", hard_price_out="2.00")
+    with pytest.raises(ValueError):
+        config(hard_model="strong-model", hard_price_in="3", hard_price_out="30")
+    with pytest.raises(ValueError):
+        config(classifier_timeout_ms=5000, attempt_timeout_ms=4000, request_timeout_ms=5000)
+
+
+def test_demo_requires_confirmed_hard_model_prices():
+    base = Settings(_env_file=None, database_url="postgresql://localhost/test",
+                    auth_secret="s" * 40, openai_api_key="synthetic-key")
+    with pytest.raises(ValueError):
+        validate_demo(base, config(quota_confirmed=True, egress_confirmed=True, hard_model="strong-model"))
+
+
+async def test_provider_calls_the_model_mapped_to_the_catalog_id():
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="OK"), finish_reason="stop")], usage=None,
+    )
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(return_value=response))))
+    provider = OpenAIDemoProvider(config(), client, {"openai-a": "test-model", "openai-b": "strong-model"})
+    payload = json.dumps({"messages": [{"role": "user", "content": "Hi"}], "temperature": None})
+    await provider.invoke("openai-b", payload)
+    assert client.chat.completions.create.await_args.kwargs["model"] == "strong-model"
+
+
+async def test_fault_injection_times_out_only_the_first_armed_attempt():
+    from src.services.live_demo import FaultInjectingProvider, arm_fault, fault_fired, reset_fault
+    from src.services.prompt_routing import ProviderTimeoutError
+
+    inner = SimpleNamespace(invoke=AsyncMock(return_value="real answer"))
+    provider = FaultInjectingProvider(inner, delay_ms=0)
+    token = arm_fault(True)
+    try:
+        with pytest.raises(ProviderTimeoutError):
+            await provider.invoke("first", "{}")
+        assert fault_fired()
+        assert await provider.invoke("second", "{}") == "real answer"
+    finally:
+        reset_fault(token)
+    token = arm_fault(False)
+    try:
+        assert await provider.invoke("first", "{}") == "real answer"
+        assert not fault_fired()
+    finally:
+        reset_fault(token)
+    assert [call.args[0] for call in inner.invoke.await_args_list] == ["second", "first"]
+
+
+def _completion_client(content, finish_reason="stop"):
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content), finish_reason=finish_reason)],
+        usage=SimpleNamespace(prompt_tokens=22, completion_tokens=256, total_tokens=278),
+    )
+    return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(return_value=response))))
+
+
+async def test_hard_model_uses_its_own_output_cap():
+    client = _completion_client("Use PostgreSQL.")
+    names = {"openai-a": "test-model", "openai-b": "strong-model"}
+    hard = config(hard_model="strong-model", hard_price_in="0.25", hard_price_out="2.00")
+    provider = OpenAIDemoProvider(hard, client, names)
+    payload = json.dumps({"messages": [{"role": "user", "content": "Compare"}], "temperature": None})
+    await provider.invoke("openai-b", payload)
+    assert client.chat.completions.create.await_args.kwargs["max_completion_tokens"] == 1536
+    await provider.invoke("openai-a", payload)
+    assert client.chat.completions.create.await_args.kwargs["max_completion_tokens"] == 256
+
+
+@pytest.mark.parametrize("content", ["", "   "])
+async def test_blank_completion_cut_by_reasoning_is_a_provider_error(content):
+    # Regression: gpt-5-mini spent the whole 256-token cap on reasoning and the Playground showed a blank answer.
+    provider = OpenAIDemoProvider(config(), _completion_client(content, "length"))
+    payload = json.dumps({"messages": [{"role": "user", "content": "Compare"}], "temperature": None})
+    with pytest.raises(ValueError):
+        await provider.invoke("model_demo", payload)

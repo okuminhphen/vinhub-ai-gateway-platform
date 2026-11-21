@@ -253,3 +253,85 @@ def test_openai_timeout_falls_back_to_gemini_and_persists_both_attempts(local_de
         headers = login(client, "engineer@demo.test")
         reloaded = client.get(f"/api/v1/requests/{request_id}", headers=headers).json()
         assert reloaded["attempts"] == trace["attempts"]
+
+
+def test_classifier_routes_two_models_and_simulated_timeout_falls_back(local_demo, postgres_url, monkeypatch):
+    """Small LLM label picks the cheap or strong model; the demo tag forces one labelled fallback."""
+    _, application, _, config, _, _ = local_demo
+    demo_env = {"HARD_MODEL": "hard-model", "HARD_PRICE_IN": "0.25", "HARD_PRICE_OUT": "2.00",
+                "CLASSIFIER_MODEL": "classifier-model", "FAULT_INJECTION": "true", "FAULT_DELAY_MS": "0"}
+    for name, value in demo_env.items():
+        monkeypatch.setenv(f"LIVE_DEMO_{name}", value)
+    multi = LiveDemoSettings(_env_file=None)
+    version = seed_demo_catalog(postgres_url, multi, "admin@demo.test")
+    assert seed_demo_catalog(postgres_url, multi, "admin@demo.test") == version
+    snapshot, _ = load_demo_catalog(postgres_url, multi)
+    # The earlier single-model seed keeps its hashed ID; the new hard model gets a readable one.
+    cheap, strong = demo_binding(config)[0], "openai-hard-model"
+    assert snapshot.routes == {"easy": (cheap, strong), "medium": (strong, cheap), "hard": (strong, cheap)}
+    sent = []
+
+    async def reply(request):
+        body = json.loads(request.content)
+        if "response_format" in body:
+            assert body["model"] == "classifier-model"
+            prompt = body["messages"][1]["content"]
+            assert "[simulate-timeout]" not in prompt and "test@example.test" not in prompt
+            hard = "Compare" in prompt
+            label = {"task_type": "reasoning" if hard else "conversion",
+                     "difficulty": "hard" if hard else "easy", "confidence": 0.9 if hard else 0.95}
+            content, usage = json.dumps(label), {"prompt_tokens": 80, "completion_tokens": 9, "total_tokens": 89}
+        else:
+            sent.append((body["model"], json.dumps(body["messages"])))
+            content, usage = "OK", {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}
+        return httpx.Response(200, json={
+            "id": "synthetic", "object": "chat.completion", "created": 1, "model": body["model"],
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+            "usage": usage,
+        })
+
+    def openai_client(**kwargs):
+        assert kwargs["max_retries"] == 0
+        return AsyncOpenAI(**kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(reply)))
+
+    monkeypatch.setattr("src.main.AsyncOpenAI", openai_client)
+    with TestClient(app) as client:
+        headers = login(client, "engineer@demo.test")
+
+        def run(prompt):
+            result = client.post(f"/api/v1/applications/{application.id}/playground", headers=headers,
+                                 json={"messages": [{"role": "user", "content": prompt}]})
+            assert result.status_code == 200, result.json()
+            trace = client.get(f"/api/v1/requests/{result.headers['x-request-id']}", headers=headers).json()
+            return result.json()["gateway_metadata"], trace
+
+        meta, trace = run("Convert 2 hours to minutes for test@example.test")
+        assert (meta["task_type"], meta["difficulty"], meta["classification_confidence"]) == ("conversion", "easy", 0.95)
+        assert meta["routing_reason"] == "Small LLM classification" and meta["actual_model"] == cheap
+        assert trace["classification"] == {"task_type": "conversion", "difficulty": "easy", "confidence": 0.95}
+
+        meta, trace = run("Compare two rollout plans and recommend one")
+        assert (meta["difficulty"], meta["actual_model"]) == ("hard", strong)
+        assert trace["routing"]["reason"] == "Small LLM classification"
+
+        meta, trace = run("[simulate-timeout] Convert 2 hours to minutes")
+        assert meta["fallback_used"] is True and meta["actual_model"] == strong
+        assert [(a["model_id"], a["status"], a["error_code"]) for a in trace["attempts"]] == [
+            (cheap, "timeout", "SIMULATED_TIMEOUT"), (strong, "success", None)]
+        # No tokens were sent on the simulated attempt, so the request keeps a complete cost.
+        assert trace["attempts"][0]["usage"] == {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+        assert Decimal(trace["attempts"][0]["estimated_cost_usd"]) == 0
+        assert meta["estimated_cost_usd"] is not None
+        assert Decimal(trace["estimated_cost_usd"]) == Decimal(trace["attempts"][1]["estimated_cost_usd"])
+        request_id = meta["request_id"]
+    # The simulated attempt never reached the provider; only the real models were called.
+    assert [model for model, _ in sent] == ["test-model", "hard-model", "hard-model"]
+    assert all("simulate-timeout" not in messages and "test@example.test" not in messages for _, messages in sent)
+    with open_postgres(postgres_url) as conn:
+        rows = conn.execute("SELECT error_code FROM request_attempts WHERE request_id = %s ORDER BY attempt_number",
+                            (request_id,)).fetchall()
+        assert [row["error_code"] for row in rows] == ["SIMULATED_TIMEOUT", None]
+        row = conn.execute("SELECT task_type, confidence, routing_reason FROM requests WHERE id = %s",
+                           (request_id,)).fetchone()
+        assert (row["task_type"], row["confidence"], row["routing_reason"]) == (
+            "conversion", 0.95, "Small LLM classification")

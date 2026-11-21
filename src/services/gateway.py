@@ -14,7 +14,15 @@ from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
 from src.services.observability import TraceConflictError, TraceStore, TraceWriteError, VersionedPricing
 from src.services.playground import RoutingError
-from src.services.prompt_routing import ModelProvider, MonotonicClock, PolicySource, PromptRouter
+from src.services.prompt_classifier import PromptClassifier
+from src.services.prompt_routing import (
+    DEFAULT_CLASSIFIER_TIMEOUT_MS,
+    DEFAULT_CONFIDENCE_THRESHOLD,
+    ModelProvider,
+    MonotonicClock,
+    PolicySource,
+    PromptRouter,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +34,8 @@ _ERRORS = {
     "provider_error": (502, "PROVIDER_ERROR"),
 }
 _ROUTING_REASONS = {
+    "llm": "Small LLM classification",
+    "llm_low_confidence": "Low classifier confidence; policy safe route",
     "rubric": "Difficulty-based routing",
     "policy_uncertain": "Policy default for uncertain prompt",
     "explicit": "Model specified by caller",
@@ -39,7 +49,14 @@ class Gateway:
         providers: Mapping[str, ModelProvider],
         traces: TraceStore,
         pricing: VersionedPricing,
+        *,
+        classifier: PromptClassifier | None = None,
+        confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
+        classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
     ) -> None:
+        self.classifier = classifier
+        self.confidence_threshold = confidence_threshold
+        self.classifier_timeout_ms = classifier_timeout_ms
         self.policies = policies
         self.providers = dict(providers)
         self.traces = traces
@@ -85,7 +102,14 @@ class Gateway:
             raise RoutingError(403, "FORBIDDEN", "Model is not allowed for this application")
 
         identity = RouterCaller(caller.key_id or caller.user_id, "ai_engineer", frozenset({policy.app_id}))
-        router = PromptRouter(providers=self.providers, policies={policy.app_id: policy}, clock=self.clock)
+        router = PromptRouter(
+            providers=self.providers,
+            policies={policy.app_id: policy},
+            clock=self.clock,
+            classifier=self.classifier,
+            confidence_threshold=self.confidence_threshold,
+            classifier_timeout_ms=self.classifier_timeout_ms,
+        )
         created_at = datetime.now(UTC)
         started_ms = self.clock.now_ms()
         request_id = request_id or f"req_{uuid4().hex}"
@@ -121,13 +145,17 @@ class Gateway:
         if trace is None:
             return None
         record = _to_observability(trace, created_at, started_ms, int(self.clock.now_ms() - started_ms))
-        record = self.pricing.price_trace(record)
+        record = self.pricing.price_trace(self._annotate(record))
         try:
             saved = await asyncio.to_thread(self.traces.save, record)
         except (TraceWriteError, TraceConflictError):
             logger.error("f04 request=%s trace_commit_failed", request_id)
             raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id) from None
         return self.pricing.price_trace(saved)
+
+    def _annotate(self, record: RequestTrace) -> RequestTrace:
+        """Điểm mở rộng cho subclass bổ sung metadata đã kiểm duyệt trước khi lưu trace."""
+        return record
 
     @staticmethod
     def _completion(answer: str, finish_reason: str, trace: RequestTrace) -> dict:
@@ -184,7 +212,9 @@ def _to_observability(trace: RoutingTrace, created_at: datetime, started_ms: flo
         classification=(
             None
             if trace.difficulty_source == "explicit"
-            else Classification(task_type="general", difficulty=trace.difficulty, confidence=None)
+            else Classification(
+                task_type=trace.task_type or "general", difficulty=trace.difficulty, confidence=trace.confidence
+            )
         ),
         routing=RoutingMetadata(
             selected_model=attempts[0].model_id,
