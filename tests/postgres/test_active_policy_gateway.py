@@ -76,7 +76,7 @@ def activate_fixture(url, draft):
 
 
 @pytest.fixture
-def pilot(postgres_settings, monkeypatch):
+def pilot(postgres_settings, monkeypatch, mock_catalog_verification):
     url = postgres_settings.database_url
     migrate(url)
     users = PostgresApplicationStore(url)
@@ -107,7 +107,9 @@ def pilot(postgres_settings, monkeypatch):
                 output_cap = 1536 if name == "gpt-5-mini" else 256
                 model = client.post("/api/v1/admin/models", headers=admin, json={
                     "provider_id": created.json()["id"], "model_name": name, "context_limit": 8192,
-                    "capabilities": {"chat": True, "max_output_tokens": output_cap},
+                    "capabilities": {"max_output_tokens": output_cap} if name == "gpt-5-nano" else {
+                        "chat": True, "max_output_tokens": output_cap,
+                    },
                     "price": {"price_in": "1", "price_out": "2"},
                 })
                 assert model.is_success, model.text
@@ -351,7 +353,7 @@ def test_legacy_output_token_limit_is_reported_before_activation(pilot):
 
     model_path = f"/api/v1/admin/models/{mini}"
     patched = pilot.client.patch(model_path, headers=pilot.admin, json={
-        "capabilities": {"chat": True, "max_output_tokens": 1536},
+        "capabilities": {"chat": True, "max_output_tokens": 1536}, "verify": True,
     })
     assert patched.is_success, patched.text
     revised = change_policy(pilot.client, pilot.admin, draft, name="Correct output limit")
@@ -363,3 +365,64 @@ def test_legacy_output_token_limit_is_reported_before_activation(pilot):
     assert completion.json()["gateway_metadata"]["actual_model"] == mini
     assert pilot.llm.calls[-1]["model"] == "openai/gpt-5-mini"
     assert pilot.llm.calls[-1]["max_completion_tokens"] == 1536
+
+def test_legacy_active_keeps_route_while_new_draft_requires_verified_models(pilot):
+    draft = draft_for(pilot)
+    activate_fixture(pilot.url, draft)
+    model_id = pilot.models["gpt-5-nano"]
+    with open_postgres(pilot.url) as conn:
+        # Recreate the schema on develop before the verification columns existed.
+        conn.execute("ALTER TABLE models DROP COLUMN verified_at")
+        conn.execute("ALTER TABLE providers DROP COLUMN verified_at")
+        conn.execute("DELETE FROM schema_migrations WHERE name = '004_f03_catalog_verification.sql'")
+    migrate(pilot.url)
+
+    pilot.llm.classification = LLMClassification("general", "easy", 0.99)
+    result = send(pilot, EASY, playground=True)
+    assert result.is_success, result.text
+    routing = result.json()["gateway_metadata"]
+    assert routing["actual_model"] == model_id and routing["policy_version"] == draft["version"]
+
+    path = f"/api/v1/admin/routing-policies/{draft['id']}/validate"
+    assert pilot.client.post(path, headers=pilot.admin).json()["valid"]
+    revised = change_policy(pilot.client, pilot.admin, draft, name="Fresh but uses legacy models")
+    assert revised["version"] != draft["version"] and revised["config_hash"] == draft["config_hash"]
+    validation = pilot.client.post(path, headers=pilot.admin).json()
+    assert validation["valid"] is False
+    assert {issue["code"] for issue in validation["issues"]} == {"PROVIDER_NOT_VERIFIED", "NO_FALLBACK_AVAILABLE"}
+
+
+def test_legacy_non_chat_model_is_rejected_until_chat_config_is_fixed(pilot):
+    primary = pilot.models["gpt-5-nano"]
+    with open_postgres(pilot.url) as conn:
+        row = conn.execute(
+            "UPDATE models SET capabilities = capabilities || %s WHERE id = %s RETURNING verified_at",
+            (Jsonb({"chat": False}), primary),
+        ).fetchone()
+        assert row["verified_at"] is not None
+
+    draft = draft_for(pilot)
+    path = f"/api/v1/admin/routing-policies/{draft['id']}/validate"
+    result = pilot.client.post(path, headers=pilot.admin).json()
+    assert result["valid"] is False
+    assert [issue["path"] for issue in result["issues"] if issue["code"] == "MODEL_CHAT_UNSUPPORTED"] == [
+        f"models[{primary}].capabilities.chat",
+    ]
+
+    model_path = f"/api/v1/admin/models/{primary}"
+    rejected = pilot.client.patch(model_path, headers=pilot.admin, json={"verify": True})
+    assert rejected.status_code == 422, rejected.text
+    assert rejected.json()["error"]["details"]["field"] == "capabilities.chat"
+    repaired = pilot.client.patch(model_path, headers=pilot.admin, json={
+        "capabilities": {"chat": True, "max_output_tokens": 256}, "verify": True,
+    })
+    assert repaired.status_code == 200, repaired.text
+    revised = change_policy(pilot.client, pilot.admin, draft, name="Use verified chat model")
+    assert pilot.client.post(path, headers=pilot.admin).json()["valid"]
+    activate_fixture(pilot.url, revised)
+    completion = send(pilot, EASY, playground=True)
+    assert completion.is_success, completion.text
+    metadata = completion.json()["gateway_metadata"]
+    assert metadata["selected_model"] == metadata["actual_model"] == primary
+    assert metadata["policy_version"] == revised["version"]
+    assert pilot.llm.calls[-1]["model"] == "openai/gpt-5-nano"

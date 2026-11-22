@@ -32,3 +32,34 @@ Ngày nghiệm thu 2026-11-21. Nhánh `codex/f03-models-policies` lấy `5bf58a3
 ## Còn chờ tích hợp production
 
 F01 T023 nối Gateway vào reader active. F05 cần profile production đã duyệt, evidence held-out có thể kiểm tra revoke trong giao dịch và nguồn chất lượng có provenance. Cổng activate/rollback đang đóng ở cấu hình mặc định. Nút thử kết nối trên Models chờ tích hợp provider. Nghiệm thu lần này dùng dữ liệu tổng hợp trên PostgreSQL 17 test.
+
+## Bổ sung F03-11 · Xác minh catalog
+
+Ngày kiểm tra 2026-11-23. Nhánh `codex/f03-provider-verification` bắt đầu từ `origin/develop` tại `0757e46`. Tiêu chí PRD, spec, plan, task, API và luồng Models được cập nhật trước khi sửa code tại `5dc916f`.
+
+- **Edge và PostgreSQL 17 thử nghiệm.** Admin xem lại thông tin trong hộp thoại trước khi xác minh provider hoặc model. Lỗi thiếu quyền hiển thị tại Model ID. Timeout cho phép thử lại với dữ liệu đã nhập. Trạng thái xác minh hiển thị trong bảng sau khi lưu, tải lại trang và khởi động lại FastAPI. Kiểm tra hộp thoại trên viewport 420 px, phím Escape và chặn AI Engineer khỏi Models.
+- **Fixture HTTP.** `httpx.MockTransport` kiểm tra cặp endpoint và header riêng của OpenAI/Gemini, từ chối chuyển hướng, key thiếu hoặc sai không tạo bản ghi, lỗi quyền model, quota, rate limit, timeout và retry. Probe gửi đúng model ID và prompt tổng hợp cố định. Kết quả kiểm tra audit và log không chứa key fixture. Test PostgreSQL xác nhận model đã xác minh hợp lệ trong draft, cổng kích hoạt vẫn yêu cầu evidence F05 và Engineer nhận 403 trên API quản trị.
+- **Migration.** Schema mới áp dụng 001–004. Test nâng cấp từ schema có dữ liệu trước F03-11 áp dụng 004 và giữ hash cấu hình. Playground vẫn dùng model và version active cũ khi chưa có `verified_at`. Draft mới trả lỗi ở các tham chiếu provider chưa xác minh. Chạy lại migration giữ nguyên checksum đã áp dụng.
+- **Endpoint thật.** Với cấu hình server của dự án, OpenAI Models và Gemini Models đều trả thành công. Probe OpenAI `gpt-5-nano` trả `PROVIDER_QUOTA_EXCEEDED`. Probe Gemini `gemini-2.5-flash` trả `MODEL_UNAVAILABLE`, sau đó `gemini-3.5-flash-lite` trả văn bản thành công. Các probe thật gọi riêng adapter bằng prompt tổng hợp và không ghi catalog production. [OpenAI Models API](https://developers.openai.com/api/reference/resources/models/methods/list) · [Gemini Models API](https://aistudio.google.com/api-reference/models) · [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
+- **Bàn giao.** F01 T023 đã có trên base. Snapshot và cổng hồi quy giữ hợp đồng hiện tại. Nguồn evidence production của F05 và ca sinh văn bản OpenAI với quota đủ còn chờ. [Hợp đồng tích hợp](contracts/integration.md)
+
+| Lệnh hoặc môi trường | Kết quả |
+| --- | --- |
+| `python -m pytest tests/ -v --tb=short` với `APP_ENV=development`, `LIVE_DEMO_ENABLED=false` và `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17 thử nghiệm | 560 đạt, 17 cảnh báo thư viện, 297,88 giây |
+| `python -m ruff check src tests` | Đạt |
+| `npm run lint` và `npm run build` trong `client/` với `NEXT_PUBLIC_API_BASE_URL` trỏ FastAPI thử nghiệm khi build | Đạt |
+| Edge headless với production build, FastAPI và PostgreSQL 17 | Đạt trên desktop và mobile, đọc lại được dữ liệu sau restart |
+
+## Review PR #17 · Điều kiện chat và giao dịch probe
+
+Ngày kiểm tra 2026-11-23. HEAD của nhánh và PR khớp mốc `ee4960b` trước khi sửa. Bản cũ tái hiện 7 ca lỗi với PostgreSQL test.
+
+- **P1.** API tạo và xác minh lại từ chối `capabilities.chat=false` trước khi gửi probe. Validate báo đúng trường cho model cũ đã có `verified_at`. Sau khi sửa và xác minh lại model chính, Playground qua FastAPI và policy active gửi đúng model ID đến LiteLLM giả lập. Catalog bỏ trống `chat` vẫn gọi được qua Playground.
+- **P2.** Tạm giữ probe ở HTTP fixture trong khi giao dịch ghi thứ hai hoàn tất. Kiểm tra cả tạo provider, xác minh lại provider, tạo model và xác minh lại model. Provider trùng tên chỉ có một bản ghi. Provider bị tắt hoặc model đổi giới hạn token trong lúc chờ trả HTTP 409 và giữ trạng thái do giao dịch song song ghi. Probe thất bại giữ thời điểm xác minh trước đó. Các ca bị chặn không thêm sự kiện audit.
+- Tất cả probe và lượt gọi LiteLLM của vòng review dùng fixture. Hai finding được sửa ở backend. Kết quả gọi provider thật và preview Models của lượt triển khai vẫn được ghi ở mục trước.
+
+Lệnh kiểm tra dùng `APP_ENV=development`, `LIVE_DEMO_ENABLED=false` và `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17 thử nghiệm.
+
+- `python -m pytest tests/postgres/test_f03_verification.py tests/postgres/test_active_policy_gateway.py tests/postgres/test_f03_catalog.py tests/test_api/test_admin_policy.py tests/test_services/test_policy_f03.py tests/test_services/test_catalog_verification.py -q --tb=short` — 64 đạt.
+- `python -m pytest tests/ -v --tb=short` — 566 đạt, 17 cảnh báo thư viện, 288,73 giây.
+- `python -m ruff check src tests` — đạt.

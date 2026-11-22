@@ -7,6 +7,7 @@ export type Provider = {
   secret_ref: string;
   kind: "external" | "internal";
   status: "active" | "disabled";
+  verified_at: string | null;
 };
 
 export type Price = { price_in: string | null; price_out: string | null; effective_from: string };
@@ -19,6 +20,7 @@ export type CatalogModel = {
   context_limit: number | null;
   capabilities: Record<string, unknown>;
   prices: Price[];
+  verified_at: string | null;
 };
 export const difficulties = ["easy", "medium", "hard"] as const;
 export type Difficulty = (typeof difficulties)[number];
@@ -49,6 +51,7 @@ export type PolicyList = List<PolicyVersion> & {
   production_gate_available: boolean;
 };
 type ModelEdit = Pick<CatalogModel, "enabled" | "context_limit" | "capabilities"> & { price?: PriceInput };
+type ProviderInput = Omit<Provider, "id" | "verified_at">;
 
 const policyPath = "/admin/routing-policies";
 const idPath = (path: string, id: string) => path + "/" + encodeURIComponent(id);
@@ -57,13 +60,13 @@ const providersPath = "/admin/providers";
 
 export const f03Api = {
   providers: () => requestApi<List<Provider>>("GET", providersPath),
-  addProvider: (provider: Omit<Provider, "id">) => requestApi<Provider>("POST", providersPath, provider),
-  editProvider: (id: string, changes: Partial<Omit<Provider, "id" | "kind">>) =>
+  addProvider: (provider: ProviderInput) => requestApi<Provider>("POST", providersPath, provider),
+  editProvider: (id: string, changes: Partial<Omit<ProviderInput, "kind">> & { verify?: boolean }) =>
     requestApi<Provider>("PATCH", idPath(providersPath, id), changes),
   models: () => requestApi<List<CatalogModel>>("GET", modelsPath),
   addModel: (model: ModelEdit & Pick<CatalogModel, "provider_id" | "model_name">) =>
     requestApi<CatalogModel>("POST", modelsPath, model),
-  editModel: (id: string, changes: Partial<ModelEdit>) => requestApi<CatalogModel>("PATCH", idPath(modelsPath, id), changes),
+  editModel: (id: string, changes: Partial<ModelEdit> & { verify?: boolean }) => requestApi<CatalogModel>("PATCH", idPath(modelsPath, id), changes),
   policies: () => requestApi<PolicyList>("GET", policyPath),
   versions: (id: string) => requestApi<List<PolicyVersion>>("GET", idPath(policyPath, id) + "/versions"),
   addPolicy: (policy: PolicyInput) => requestApi<PolicyVersion>("POST", policyPath, policy),

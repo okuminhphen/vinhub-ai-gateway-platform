@@ -37,9 +37,18 @@ Admin xem bằng chứng hồi quy của ứng viên, xác nhận rồi mới k�
 
 **Dữ liệu chính** gồm Provider, Model, bảng giá, Routing Policy Version, snapshot cấu hình hiệu lực, Activation Record và tham chiếu kết quả F05.
 
+### F03-11 — Xác minh catalog trước khi dùng trong policy mới
+
+- Admin chọn OpenAI hoặc Gemini. Backend giải `secret_ref` từ cấu hình server, gọi endpoint chính thức với thời gian chờ giới hạn và chỉ lưu provider nếu kết nối thành công. Lỗi thiếu key, key sai, quyền, quota và timeout có mã riêng. Lỗi tạm thời cho phép Admin thử lại. API, UI, audit và log không lộ key.
+- Admin chọn provider đã xác minh, nhập đúng model ID, giới hạn context/đầu ra và giá. Backend gọi đúng model bằng prompt tổng hợp cố định và chỉ ghi nhận xác minh sau khi có nội dung văn bản. Lỗi quyền gọi model được gắn với trường model.
+- Probe, Validate Policy và runtime F01 dùng cùng điều kiện chat. `capabilities.chat=false` chặn gọi thử và làm model không hợp lệ cho tuyến chat. Model cũ bỏ trống trường này tiếp tục đủ điều kiện chat nếu đạt các kiểm tra khác.
+- Probe provider/model hoàn tất trước giao dịch ghi. Kiểm tra lại dữ liệu được dùng để probe và ràng buộc duy nhất trong giao dịch. Nếu cấu hình thay đổi, trả xung đột để Admin thử lại.
+- Validate mọi tham chiếu của policy chưa từng áp dụng dựa trên trạng thái xác minh và cấu hình sử dụng được. Migration giữ snapshot, lịch sử và tuyến của policy đang chạy. Xác minh catalog không mở cổng production. Điều kiện F05 PASS và Admin xác nhận tiếp tục áp dụng.
+
 ## Success Criteria
 
 - Admin quản lý được catalog và policy có ba mức. Bộ nghiệm thu có ca model tắt hoặc cấu hình lỗi bị loại khi chọn ứng viên và ca validate policy không khả dụng.
+- Admin thấy kết quả kiểm tra provider/model và có thể dùng model đã xác minh trong draft. Test bao phủ quyền Admin, lỗi key/quyền model, retry và catalog trước nâng cấp.
 - Bộ nghiệm thu có ca từ chối ngoài quyền, thiếu bằng chứng, report không đạt, lệch phiên bản, thiếu xác nhận, kích hoạt hợp lệ và khôi phục hợp lệ. Mỗi thao tác thành công ghi đúng version và người thực hiện.
 - Sau thay đổi active, request đang xử lý tiếp tục theo snapshot đã chốt, request mới nhận snapshot theo trạng thái mới.
 

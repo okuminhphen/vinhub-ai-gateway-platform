@@ -213,10 +213,10 @@ Content-Type: application/json
 
 | Method | Endpoint | Role | Nội dung |
 |---|---|---|---|
-| GET/POST | `/api/v1/admin/providers` | Admin | Danh sách / tạo provider |
-| PATCH | `/api/v1/admin/providers/{id}` | Admin | Cập nhật trạng thái/cấu hình |
-| GET/POST | `/api/v1/admin/models` | Admin | Danh sách / tạo model |
-| PATCH | `/api/v1/admin/models/{id}` | Admin | Cập nhật model |
+| GET/POST | `/api/v1/admin/providers` | Admin | Danh sách / kiểm tra kết nối rồi tạo provider |
+| PATCH | `/api/v1/admin/providers/{id}` | Admin | Cập nhật trạng thái/cấu hình hoặc xác minh lại |
+| GET/POST | `/api/v1/admin/models` | Admin | Danh sách / gọi thử model rồi tạo |
+| PATCH | `/api/v1/admin/models/{id}` | Admin | Cập nhật model hoặc gọi thử lại |
 | GET/POST | `/api/v1/admin/routing-policies` | Admin | Danh sách / tạo policy draft |
 | PATCH | `/api/v1/admin/routing-policies/{id}` | Admin | Sửa draft, sinh `version` mới |
 | POST | `/api/v1/admin/routing-policies/{id}/validate` | Admin | Kiểm tra logic/model refs của phiên bản được chỉ định |
@@ -227,6 +227,29 @@ Content-Type: application/json
 | GET | `/api/v1/admin/f03/audit` | Admin | Sự kiện audit gần nhất |
 | GET | `/api/v1/routing-policy/active?application_id={id}` | Engineer/Admin | Snapshot đang áp dụng theo quyền app |
 | GET | `/api/v1/models` | Engineer/Admin | Thông tin public của model khả dụng |
+
+**Xác minh catalog.** POST provider nhận `name`, `base_url`, `secret_ref`, `kind` và `status` như trước. MVP chỉ nhận `kind=external` và cặp chính xác `https://api.openai.com/v1` / `OPENAI_API_KEY` hoặc `https://generativelanguage.googleapis.com/v1beta` / `GEMINI_API_KEY`. Backend kiểm tra kết nối qua API danh sách model của hãng. POST model yêu cầu provider đã xác minh và đang bật, model ID chính xác, `context_limit`, `capabilities.max_output_tokens` và giá input/output. Backend gửi một prompt tổng hợp ngắn để xác nhận model có thể trả văn bản.
+
+Admin có thể thêm `"verify": true` vào PATCH để xác minh lại cùng lúc lưu. Kiểm tra kết nối lại hoặc đổi endpoint/tham chiếu provider đặt lại trạng thái xác minh của các model liên quan. Đổi giới hạn token bằng PATCH thường đặt lại trạng thái model. Phản hồi catalog bổ sung `verified_at` (UTC hoặc `null`). Trường `secret_ref` vẫn chỉ chứa tên tham chiếu cấu hình. Không lưu giá trị key, prompt trả lời hay payload lỗi hãng. Kiểm tra thất bại không ghi catalog hoặc audit. Envelope lỗi chứa `details.field` và `details.retryable`, với mã `CREDENTIAL_MISSING`, `CREDENTIAL_INVALID`, `PROVIDER_PERMISSION_DENIED`, `PROVIDER_QUOTA_EXCEEDED`, `PROVIDER_RATE_LIMITED`, `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `MODEL_UNAVAILABLE`, `MODEL_CHAT_UNSUPPORTED`, `MODEL_PROBE_FAILED`, `MODEL_CONFIG_REQUIRED`, `PROVIDER_NOT_SUPPORTED` hoặc `PROVIDER_NOT_VERIFIED`. Admin có thể gửi lại cùng thông tin sau lỗi tạm thời.
+
+Ví dụ phản hồi khi gọi đúng model ID nhưng key thiếu quyền trên hãng:
+
+```json
+{
+  "error": {
+    "code": "PROVIDER_PERMISSION_DENIED",
+    "message": "Key chưa được cấp quyền cho thao tác này tại provider.",
+    "details": {"field": "model_name", "retryable": false}
+  },
+  "request_id": "req_example"
+}
+```
+
+F01 và F03 đều loại model khai báo `capabilities.chat: false` khỏi tuyến chat. Bỏ trống trường này vẫn tương thích với catalog cũ. Gọi thử trả `MODEL_CHAT_UNSUPPORTED` tại `details.field=capabilities.chat`. Validate Policy báo cùng mã tại `models[<model_id>].capabilities.chat`, kể cả khi model đã có `verified_at`.
+
+Probe chạy ngoài giao dịch ghi. Backend chỉ lưu sau khi probe thành công và giao dịch mới xác nhận cấu hình cùng các ràng buộc duy nhất. Cấu hình bị thay đổi trong lúc probe trả HTTP 409 với `details.reason=CATALOG_CHANGED_DURING_VERIFICATION` và `details.retryable=true`.
+
+Policy chưa từng áp dụng chỉ validate thành công khi mọi model được tham chiếu đủ cấu hình và đã xác minh. Validate báo theo vị trí tham chiếu với mã `MODEL_NOT_VERIFIED` hoặc `PROVIDER_NOT_VERIFIED`. Policy active và lịch sử trước nâng cấp tiếp tục sử dụng snapshot hiện có. Xác minh không thay thế hồi quy F05 hoặc xác nhận Admin.
 
 `application_id` trong draft chọn scope app. Giá trị `null` chọn scope toàn hệ thống. Validate yêu cầu đủ ba tuyến `default` và báo lỗi theo `issues[].path` nếu cấu hình ngưỡng chất lượng khi chưa có nguồn đáng tin cậy. [Hợp đồng bàn giao F03](../specs/004-f03-model-routing-policy/contracts/integration.md)
 
