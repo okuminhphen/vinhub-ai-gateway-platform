@@ -1,6 +1,6 @@
 # AIP-01 — Thiết kế database PostgreSQL
 
-Migration [001](../migrations/001_f02_f03.sql) tạo kho F02 và bảng tham chiếu F03. Migration [002](../migrations/002_f04_traces.sql) tạo kho trace/attempt cho F04 T025. Migration [003](../migrations/003_f03_active_and_audit.sql) lưu active, lịch sử và audit F03. Các bảng trong phần mở rộng vẫn là thiết kế dự kiến. [System Contracts](Contracts.md) · [PRD G1](g1/PRD.md#9-mô-hình-dữ-liệu-chính) · [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
+Migration [001](../migrations/001_f02_f03.sql) tạo kho F02 và bảng tham chiếu F03. Migration [002](../migrations/002_f04_traces.sql) tạo kho trace/attempt cho F04 T025. Migration [003](../migrations/003_f03_active_and_audit.sql) lưu active, lịch sử và audit F03. Các bảng trong phần mở rộng vẫn là thiết kế dự kiến. [System Contracts](Contracts.md) · [PRD G1](g1/PRD.md) · [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
 
 ## 1. Quy ước schema
 

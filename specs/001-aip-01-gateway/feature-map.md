@@ -25,7 +25,7 @@ Các hàng mô tả dữ liệu tối thiểu và chủ sở hữu. Chốt schem
 | F03 → F04, F05 | Giá input/output gắn model, đơn vị và khoảng hiệu lực để bên tính chi phí dùng đúng thời điểm. Thiếu giá hoặc usage phải thể hiện là chưa đủ dữ liệu. |
 | F05 → F03, F04 | F03 nhận bằng chứng gate gắn đúng cấu hình ứng viên, bộ held-out, phiên bản tiêu chí, kết quả và thời điểm; F03 giữ quyền kích hoạt sau xác nhận của Admin. F04 dùng điểm chất lượng có nguồn và phạm vi tương ứng, hiển thị `N/A` khi thiếu. |
 
-Các endpoint tại mục 10 của [PRD G1](../../docs/g1/PRD.md#10-api-đề-xuất) là điểm xuất phát. Review đường dẫn, kiểu dữ liệu, mã lỗi và fixture tích hợp trong [AIP-01 System Contracts](../../docs/Contracts.md). Bên sở hữu review cùng bên dùng trước khi đổi schema API, mã lỗi, định danh hoặc quy tắc version. Cập nhật spec, bên gọi và test liên quan trong cùng thay đổi.
+Tra endpoint, kiểu dữ liệu, mã lỗi và fixture tích hợp trong [AIP-01 System Contracts](../../docs/Contracts.md#3-api-contracts). Bên sở hữu review cùng bên dùng trước khi đổi schema API, mã lỗi, định danh hoặc quy tắc version. Cập nhật spec, bên gọi và test liên quan trong cùng thay đổi.
 
 ## Tổ chức làm song song
 
@@ -35,7 +35,7 @@ Các endpoint tại mục 10 của [PRD G1](../../docs/g1/PRD.md#10-api-đề-xu
 
 Ví dụ yêu cầu cho agent phụ trách F02: `$speckit-plan cho specs/003-f02-application-integration. Đọc feature-map.md của AIP-01, thống nhất hợp đồng app context và Playground với F01, dùng fixture để bắt đầu độc lập.`
 
-Team cần chốt provider/model thật, phân loại và ngưỡng tin cậy, cấu hình PII, ngưỡng regression và retention theo [PRD G1](../../docs/g1/PRD.md#13-giả-định-và-điểm-cần-xác-nhận). Fixture chỉ minh họa cách phối hợp, các giá trị nghiệm thu thật theo quyết định đã ghi trong plan của tính năng.
+Team cần chốt provider/model thật, phân loại và ngưỡng tin cậy, cấu hình PII, ngưỡng regression và retention theo [PRD G1](../../docs/g1/PRD.md#9-câu-hỏi-cần-chốt). Fixture chỉ minh họa cách phối hợp, các giá trị nghiệm thu thật theo quyết định đã ghi trong plan của tính năng.
 
 ## Tích hợp luồng thật
 
