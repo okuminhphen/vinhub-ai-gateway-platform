@@ -1,0 +1,13 @@
+# Bằng chứng nghiệm thu thủ công AIP-01 G1
+
+**Kết quả ghi nhận** 5/5 ca đạt tại môi trường demo local ngày 20–21/11/2026. Bảng tổng hợp các lượt kiểm tra trên Playground và Gateway API đã ghi trong quickstart F01. Các ca thành công gọi model thật. Ca fallback chủ động giả lập timeout ở lượt đầu và gọi model thật ở lượt dự phòng.
+
+| Mã · ngày chạy | Đầu vào và thao tác | Kết quả mong đợi | Output thực tế | Kết luận |
+| --- | --- | --- | --- | --- |
+| MAN-01 · 20/11 | Đăng nhập AI Engineer, chọn app demo trong Playground, gửi `Convert 2 hours to minutes. Reply with the number only.` rồi mở **View Trace**. | Response là `120` và trace khớp mã request. | Trả `120`. Trace `req_ea84fa38642c4272a0951e1d015b3e1b` ghi một lượt `success`, 29 token, 1.359 ms và chi phí ước tính 0,00000495 USD. [Nguồn](../../specs/002-f01-prompt-routing/quickstart.md#4-f02--key-và-nghiệm-thu-trace) | PASS |
+| MAN-02 · 20/11 | Gửi request `model=auto` tới `POST /v1/chat/completions` bằng Gateway key vừa cấp cho app demo. | Gateway chấp nhận key, trả phản hồi từ model và mã request. | Trả `OK.` với mã `req_f6012809de414dee999ad10b6e44869d`, 20 token và chi phí ước tính 0,00000485 USD. [Nguồn](../../specs/002-f01-prompt-routing/quickstart.md#4-f02--key-và-nghiệm-thu-trace) | PASS |
+| MAN-03 · 20/11 | Thu hồi Gateway key rồi gửi lại cùng request API bằng key đó. | Gateway trả HTTP `401` trước khi gọi model. | HTTP `401`. Biên bản ghi 0 trace mới cho nhóm kiểm tra key thu hồi, app bị tắt và truy cập ngoài quyền. [Nguồn](../../specs/002-f01-prompt-routing/quickstart.md#4-f02--key-và-nghiệm-thu-trace) | PASS |
+| MAN-04 · 21/11 | Gửi `Translate to French: hello, please contact me at mai@example.test` từ Playground với địa chỉ email tổng hợp. | Phản hồi dùng `[EMAIL]` thay cho địa chỉ gốc. | Phản hồi có `[EMAIL]`. Classifier ghi `translation`, `easy`. Model thực thi là `openai-gpt-5-nano`. [Nguồn](../../specs/002-f01-prompt-routing/quickstart.md#kết-quả-nghiệm-thu-local-2026-11-21) | PASS |
+| MAN-05 · 21/11 | Bật fault injection của demo local và gửi `[simulate-timeout] Convert 2 hours to minutes. Reply with the number only.` trong Playground. | Trace có lượt timeout giả lập và một lượt fallback thành công. Response cuối là `120`. | Trả `120`. Trace ghi `openai-gpt-5-nano` với `SIMULATED_TIMEOUT` sau 1.508 ms và 0 token, sau đó `openai-gpt-5-mini` gọi thật thành công sau 853 ms. Tổng độ trễ 3.692 ms và chi phí ước tính 0,00002475 USD. [Nguồn](../../specs/002-f01-prompt-routing/quickstart.md#kết-quả-nghiệm-thu-local-2026-11-21) | PASS |
+
+[Kịch bản chạy lại](../../specs/002-f01-prompt-routing/quickstart.md#kịch-bản-trình-bày) · [Đối chiếu F02](../../specs/003-f02-application-integration/quickstart.md#mốc-live-local-t023t024--2026-11-20)

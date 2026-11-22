@@ -1,5 +1,9 @@
 # Evaluation scripts
 
+## Bằng chứng nghiệm thu thủ công G1
+
+[Manual evidence](results/manual-evidence.md) tổng hợp 5 ca đã chạy qua Playground và Gateway API. Mỗi ca ghi thao tác, kỳ vọng, output quan sát được và nguồn đối chiếu. Báo cáo này được lưu riêng để giữ kết quả khi chạy lại `make eval`.
+
 ## Agent prototype
 
 `run_eval.py` nạp `datasets/golden_sample.jsonl`, chạy graph agent và giữ kết quả từng case kể cả lỗi. Khi thiếu key, runner dùng injected offline graph và rule judge. Khi có key trong cấu hình backend, runner có thể gọi provider.
