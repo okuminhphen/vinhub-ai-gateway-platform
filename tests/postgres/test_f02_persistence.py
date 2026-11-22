@@ -16,13 +16,14 @@ from src.services.postgres_applications import PostgresApplicationStore
 
 
 @contextmanager
-def running_backend(url: str, auth_secret: str):
+def running_backend(url: str, auth_secret: str, *, app_factory: str | None = None):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     env = {**os.environ, "APP_ENV": "production", "DATABASE_URL": url, "AUTH_SECRET": auth_secret}
     with subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "src.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        [sys.executable, "-m", "uvicorn", *(["--factory", app_factory] if app_factory else ["src.main:app"]),
+         "--host", "127.0.0.1", "--port", str(port)],
         env=env,
     ) as server, httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=3) as client:
         try:

@@ -12,6 +12,7 @@ from src.services.applications import seed_store
 from src.services.evaluation_gate import GateResolver
 from src.services.f03_evidence import F05GateProvider
 from src.services.policy_store import PolicyStore
+from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 from tests.fixtures.f05.f03_gate import FixtureF03Gate, server_binding
 from tests.fixtures.f05.runtime import FixtureClock, build_runtime, regression_request
 
@@ -43,7 +44,7 @@ def test_f02_admin_reads_f05_report_and_f03_requires_valid_evidence_and_confirma
     user = store.find_user_by_email("admin@example.test")
     actor = Actor(id=user.id, role="platform_admin")
     gate = FixtureF03Gate()
-    services = PolicyServices(store=PolicyStore(clock=FixtureClock()), gate=gate)
+    services = PolicyServices(store=PolicyStore(clock=FixtureClock()), gate=gate, verifier=SuccessfulCatalogVerifier())
     candidate = create_candidate(services, actor)
     newer = services.policies.update_policy(actor, candidate.policy_id, PolicyUpdate(uncertain_difficulty="hard"))
     monkeypatch.setattr(app, "state", State())

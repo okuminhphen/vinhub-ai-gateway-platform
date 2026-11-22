@@ -21,6 +21,7 @@ from src.models.policy import (
     ProviderCreate,
     ProviderUpdate,
 )
+from src.services.catalog_verification import CatalogVerifier, verification_error
 from src.services.policy_store import (
     PolicyError,
     PolicyStore,
@@ -36,6 +37,8 @@ PROVIDER_DISABLED = "PROVIDER_DISABLED"
 MODEL_MISCONFIGURED = "MODEL_MISCONFIGURED"
 MODEL_PRICE_MISSING = "MODEL_PRICE_MISSING"
 MODEL_OUTPUT_TOKEN_LIMIT_INVALID = "MODEL_OUTPUT_TOKEN_LIMIT_INVALID"
+MODEL_NOT_VERIFIED = "MODEL_NOT_VERIFIED"
+PROVIDER_NOT_VERIFIED = "PROVIDER_NOT_VERIFIED"
 
 
 def catalog_revision(
@@ -44,8 +47,8 @@ def catalog_revision(
     """Hash the catalog for F03, or verify live bindings against F01's pinned prices."""
     price_history = model.prices if prices is None else prices
     return PolicySnapshot.compute_hash({
-        "provider": provider.model_dump(mode="json", exclude={"created_at", "name"}),
-        "model": model.model_dump(mode="json", exclude={"created_at", "prices"}),
+        "provider": provider.model_dump(mode="json", exclude={"created_at", "name", "verified_at"}),
+        "model": model.model_dump(mode="json", exclude={"created_at", "prices", "verified_at"}),
         "prices": [
             price.model_dump(mode="json") | {"id": price.id}
             for price in sorted(price_history, key=lambda price: price.effective_from)
@@ -54,8 +57,9 @@ def catalog_revision(
 
 
 class CatalogService:
-    def __init__(self, store: PolicyStore):
+    def __init__(self, store: PolicyStore, verifier: CatalogVerifier | None = None):
         self.store = store
+        self.verifier = verifier if verifier is not None else CatalogVerifier()
 
     # ── provider ──
     def create_provider(self, actor: Actor, data: ProviderCreate) -> Provider:
@@ -68,6 +72,8 @@ class CatalogService:
                 created_at=self.store.now(),
                 **data.model_dump(),
             )
+            self.verifier.verify_provider(provider)
+            provider.verified_at = self.store.now()
             self.store.providers[provider.id] = provider
             self.store.record_audit(
                 actor, "provider.create", "provider", provider.id,
@@ -79,13 +85,18 @@ class CatalogService:
         require_admin(actor)
         with self.store.lock:
             current = self._provider(provider_id)
-            changes = data.model_dump(exclude_none=True)
+            changes = data.model_dump(exclude_none=True, exclude={"verify"})
             new_name = changes.get("name")
             if new_name and any(
                 p.name == new_name and p.id != provider_id for p in self.store.providers.values()
             ):
                 raise conflict("DUPLICATE_PROVIDER", "Tên provider đã tồn tại.")
             updated = current.model_copy(update=changes)
+            binding_changed = (updated.base_url, updated.secret_ref) != (current.base_url, current.secret_ref)
+            if binding_changed or data.verify:
+                self.verifier.verify_provider(updated)
+                updated.verified_at = self.store.now()
+                self._reset_provider_models(actor, provider_id)
             self.store.providers[provider_id] = updated
             self.store.record_audit(
                 actor, "provider.update", "provider", provider_id,
@@ -103,7 +114,7 @@ class CatalogService:
     def create_model(self, actor: Actor, data: ModelCreate) -> Model:
         require_admin(actor)
         with self.store.lock:
-            self._provider(data.provider_id)
+            provider = self._provider(data.provider_id)
             if any(
                 m.provider_id == data.provider_id and m.model_name == data.model_name
                 for m in self.store.models.values()
@@ -121,6 +132,7 @@ class CatalogService:
             )
             if data.price:
                 model.prices.append(self._price_row(data.price))
+            self._verify_model(provider, model)
             self.store.models[model.id] = model
             self.store.record_audit(
                 actor, "model.create", "model", model.id, after=model.model_dump(mode="json")
@@ -133,7 +145,7 @@ class CatalogService:
             current = self._model(model_id)
             before = current.model_dump(mode="json")
             updated = current.model_copy(deep=True)
-            changes = data.model_dump(exclude_none=True, exclude={"price"})
+            changes = data.model_dump(exclude_none=True, exclude={"price", "verify"})
             if "context_limit" in data.model_fields_set:
                 changes["context_limit"] = data.context_limit
             for key, value in changes.items():
@@ -144,6 +156,11 @@ class CatalogService:
                     raise conflict("DUPLICATE_PRICE", "Đã có giá với cùng thời điểm hiệu lực.")
                 updated.prices.append(row)
                 updated.prices.sort(key=lambda price: price.effective_from)
+            if data.verify:
+                self._verify_model(self._provider(updated.provider_id), updated)
+            elif (updated.context_limit != current.context_limit or
+                  updated.capabilities.get("max_output_tokens") != current.capabilities.get("max_output_tokens")):
+                updated.verified_at = None
             self.store.models[model_id] = updated
             self.store.record_audit(
                 actor, "model.update", "model", model_id,
@@ -184,7 +201,9 @@ class CatalogService:
         eligible = [p for p in model.prices if p.effective_from <= at]
         return max(eligible, key=lambda p: p.effective_from) if eligible else None
 
-    def model_issue(self, model_id: str, at: datetime | None = None) -> str | None:
+    def model_issue(
+        self, model_id: str, at: datetime | None = None, *, require_verification: bool = False,
+    ) -> str | None:
         """None nếu model là ứng viên routing hợp lệ, ngược lại mã lý do."""
         at = at or self.store.now()
         with self.store.lock:
@@ -205,6 +224,11 @@ class CatalogService:
             price = self.current_price(model, at)
             if price is None or price.price_in is None or price.price_out is None:
                 return MODEL_PRICE_MISSING
+            if require_verification:
+                if provider.verified_at is None:
+                    return PROVIDER_NOT_VERIFIED
+                if model.verified_at is None:
+                    return MODEL_NOT_VERIFIED
             return None
 
     def routing_candidates(self, at: datetime | None = None) -> list[str]:
@@ -224,6 +248,22 @@ class CatalogService:
         if model is None:
             raise not_found("model")
         return model
+
+    def _verify_model(self, provider: Provider, model: Model) -> None:
+        if provider.verified_at is None or provider.status != "active":
+            raise verification_error(PROVIDER_NOT_VERIFIED, "provider_id")
+        self.verifier.verify_model(provider, model)
+        model.verified_at = self.store.now()
+
+    def _reset_provider_models(self, actor: Actor, provider_id: str) -> None:
+        for model_id, model in self.store.models.items():
+            if model.provider_id != provider_id or model.verified_at is None:
+                continue
+            self.store.models[model_id] = model.model_copy(update={"verified_at": None})
+            self.store.record_audit(
+                actor, "model.verification_reset", "model", model_id,
+                before={"verified_at": model.verified_at.isoformat()}, after={"verified_at": None},
+            )
 
     def _price_row(self, price: PriceInput) -> ModelPrice:
         return ModelPrice(

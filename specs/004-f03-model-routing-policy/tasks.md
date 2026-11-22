@@ -47,10 +47,10 @@
 ## Phase bổ sung — F03-11 Xác minh catalog
 
 - [x] T019 Cập nhật tiêu chí nghiệm thu F03, spec, plan, API contract và luồng Models trước khi sửa code.
-- [ ] T020 Thêm probe chính thức OpenAI/Gemini, phân loại lỗi an toàn, xác minh provider trước khi lưu và kiểm tra quyền Admin.
-- [ ] T021 Gọi thử model, lưu metadata PostgreSQL, kiểm tra cấu hình/verification trong draft và giữ nguyên tuyến active, fingerprint và cổng F05.
-- [ ] T022 Duyệt preview và nối luồng xác minh trong Models, gồm các bản ghi cũ và retry.
-- [ ] T023 Kiểm thử qua PostgreSQL, trình duyệt, Ruff, frontend lint/build và ghi nghiệm thu fixture/provider thật.
+- [x] T020 Thêm probe chính thức OpenAI/Gemini, phân loại lỗi an toàn, xác minh provider trước khi lưu và kiểm tra quyền Admin.
+- [x] T021 Gọi thử model, lưu metadata PostgreSQL, kiểm tra cấu hình/verification trong draft và giữ nguyên tuyến active, fingerprint và cổng F05.
+- [x] T022 Duyệt preview và nối luồng xác minh trong Models, gồm các bản ghi cũ và retry.
+- [x] T023 Kiểm thử qua PostgreSQL, trình duyệt, Ruff, frontend lint/build và ghi nghiệm thu fixture/provider thật.
 
 ## Thứ tự và chia việc
 

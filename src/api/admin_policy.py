@@ -35,6 +35,7 @@ from src.models.policy import (
 )
 from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider
 from src.services.catalog import CatalogService
+from src.services.catalog_verification import CatalogVerifier
 from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
 from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
@@ -44,16 +45,17 @@ from src.services.postgres_policy_store import PostgresPolicyStore, policy_trans
 class PolicyServices:
     store: PolicyStore = field(default_factory=PolicyStore)
     gate: GateEvidenceProvider = field(default_factory=UnconfiguredGateProvider)
+    verifier: CatalogVerifier = field(default_factory=CatalogVerifier)
 
     def __post_init__(self) -> None:
-        self.catalog = CatalogService(self.store)
+        self.catalog = CatalogService(self.store, self.verifier)
         self.policies = PolicyService(self.store, self.catalog)
         self.activation = ActivationService(self.store, self.policies, self.gate)
 
 
 @lru_cache
-def _memory_policy_services() -> PolicyServices:
-    return PolicyServices()
+def _memory_policy_store() -> PolicyStore:
+    return PolicyStore()
 
 
 GateFactory = Callable[[PostgresPolicyStore], GateEvidenceProvider]
@@ -63,16 +65,21 @@ def get_policy_gate() -> GateFactory:
     return lambda _store: UnconfiguredGateProvider()
 
 
+def get_catalog_verifier() -> CatalogVerifier:
+    return CatalogVerifier()
+
+
 def get_policy_services(
     request: Request, gate_factory: Annotated[GateFactory, Depends(get_policy_gate)],
+    verifier: Annotated[CatalogVerifier, Depends(get_catalog_verifier)],
 ) -> Iterator[PolicyServices]:
     url = get_settings().database_url
     if not is_postgres(url):
-        yield _memory_policy_services()
+        yield PolicyServices(store=_memory_policy_store(), verifier=verifier)
         return
     write = request.method in {"POST", "PATCH"} and request.scope["route"].name != "validate_policy"
     with policy_transaction(url, write=write) as store:
-        yield PolicyServices(store=store, gate=gate_factory(store))
+        yield PolicyServices(store=store, gate=gate_factory(store), verifier=verifier)
 
 
 def current_actor(user: Annotated[User, Depends(get_current_user)]) -> Actor:

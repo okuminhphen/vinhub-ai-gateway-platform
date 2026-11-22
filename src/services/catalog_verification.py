@@ -1,0 +1,162 @@
+"""F03 uses bounded probes against the official OpenAI and Gemini APIs."""
+
+from typing import Any
+
+import httpx
+
+from src.config import get_settings
+from src.models.policy import Model, Provider
+from src.services.litellm_provider import Vendor, input_token_bound, official_vendor
+from src.services.policy_store import PolicyError
+
+_PROBE_MESSAGES = [{"role": "user", "content": "Reply with OK only."}]
+_PROBE_OUTPUT_LIMIT = 1536
+_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
+_RETRYABLE = frozenset({"PROVIDER_RATE_LIMITED", "PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE"})
+_ERRORS = {
+    "PROVIDER_NOT_SUPPORTED": (422, "Chọn kết nối OpenAI hoặc Gemini với tham chiếu cấu hình tương ứng."),
+    "CREDENTIAL_MISSING": (422, "Backend chưa cấu hình key của provider này."),
+    "CREDENTIAL_INVALID": (422, "Provider từ chối key đã cấu hình."),
+    "PROVIDER_PERMISSION_DENIED": (422, "Key chưa được cấp quyền cho thao tác này tại provider."),
+    "PROVIDER_QUOTA_EXCEEDED": (429, "Provider đã hết quota hoặc hạn mức thanh toán."),
+    "PROVIDER_RATE_LIMITED": (429, "Provider đang giới hạn tần suất. Hãy thử lại sau."),
+    "PROVIDER_TIMEOUT": (504, "Provider phản hồi quá thời gian. Hãy thử lại."),
+    "PROVIDER_UNAVAILABLE": (502, "Chưa nhận được phản hồi hợp lệ từ provider. Hãy thử lại."),
+    "MODEL_UNAVAILABLE": (422, "Provider không tìm thấy model ID hoặc key chưa được cấp quyền gọi model này."),
+    "MODEL_PROBE_FAILED": (422, "Model chưa trả được văn bản. Kiểm tra model ID và giới hạn token."),
+    "MODEL_CONFIG_REQUIRED": (422, "Cần cấu hình giới hạn token và giá trước khi gọi thử model."),
+    "PROVIDER_NOT_VERIFIED": (422, "Hãy chọn provider đang bật và đã xác minh kết nối."),
+}
+_QUOTA_CODES = {"insufficient_quota", "billing_hard_limit_reached", "quota_exceeded"}
+
+
+def verification_error(code: str, field: str) -> PolicyError:
+    status, message = _ERRORS[code]
+    return PolicyError(status, code, message, {"field": field, "retryable": code in _RETRYABLE})
+
+
+def _object(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _objects(value: Any) -> list[dict]:
+    return [_object(item) for item in value] if isinstance(value, list) else []
+
+
+def _upstream_error(status: int, payload: dict, field: str, vendor: Vendor) -> PolicyError:
+    error = _object(payload.get("error"))
+    codes = tuple(str(error.get(key, "")) for key in ("code", "type", "status"))
+    details = _objects(error.get("details"))
+    reasons = tuple(str(detail.get("reason", "")) for detail in details)
+    if status == 401 or any(code in {"invalid_api_key", "API_KEY_INVALID", "API_KEY_EXPIRED"}
+                            for code in (*codes, *reasons)):
+        code = "CREDENTIAL_INVALID"
+    elif status == 403:
+        code = "PROVIDER_PERMISSION_DENIED"
+    elif status == 429:
+        hard_quota = any(code in _QUOTA_CODES for code in codes)
+        google_quota = vendor == "gemini" and not any(
+            detail.get("@type") == "type.googleapis.com/google.rpc.RetryInfo" for detail in details
+        )
+        code = "PROVIDER_QUOTA_EXCEEDED" if hard_quota or google_quota else "PROVIDER_RATE_LIMITED"
+    elif status in (408, 504):
+        code = "PROVIDER_TIMEOUT"
+    elif status == 404 and field == "model_name":
+        code = "MODEL_UNAVAILABLE"
+    elif status in (400, 422) and field == "model_name":
+        code = "MODEL_PROBE_FAILED"
+    else:
+        code = "PROVIDER_UNAVAILABLE"
+    return verification_error(code, field)
+
+
+class CatalogVerifier:
+    """Validate access without retaining credentials, provider errors or generated content."""
+
+    def __init__(self, transport: httpx.BaseTransport | None = None):
+        self._transport = transport
+
+    def verify_provider(self, provider: Provider) -> None:
+        vendor = self._vendor(provider)
+        response = self._request(provider, vendor, "GET", "/models", "secret_ref")
+        if not isinstance(response.get("data" if vendor == "openai" else "models"), list):
+            raise verification_error("PROVIDER_UNAVAILABLE", "secret_ref")
+
+    def verify_model(self, provider: Provider, model: Model) -> None:
+        field = "model_name"
+        vendor = self._vendor(provider)
+        if official_vendor(provider.base_url, provider.secret_ref, model.model_name) is None:
+            raise verification_error("MODEL_UNAVAILABLE", field)
+        output = model.capabilities.get("max_output_tokens")
+        if type(output) is not int or output < 1:
+            raise verification_error("MODEL_CONFIG_REQUIRED", "capabilities.max_output_tokens")
+        input_bound = input_token_bound(_PROBE_MESSAGES)
+        if model.context_limit is None or model.context_limit <= input_bound:
+            raise verification_error("MODEL_CONFIG_REQUIRED", "context_limit")
+        if not any(price.price_in is not None and price.price_out is not None for price in model.prices):
+            raise verification_error("MODEL_CONFIG_REQUIRED", "price")
+        limit = min(output, model.context_limit - input_bound, _PROBE_OUTPUT_LIMIT)
+        if vendor == "openai":
+            reasoning = model.model_name.startswith(("gpt-5", "o"))
+            body: dict[str, Any] = {
+                "model": model.model_name, "messages": _PROBE_MESSAGES,
+                "max_completion_tokens" if reasoning else "max_tokens": limit,
+            }
+            family = model.model_name.split("-20", 1)[0]
+            if family in {"gpt-5", "gpt-5-nano", "gpt-5-mini"}:
+                body["reasoning_effort"] = "minimal"
+            payload = self._request(provider, vendor, "POST", "/chat/completions", field, json=body)
+            texts = [_object(choice.get("message")).get("content") for choice in _objects(payload.get("choices"))]
+        else:
+            config: dict[str, Any] = {"maxOutputTokens": limit}
+            if model.model_name.startswith("gemini-3"):
+                level = "LOW" if "pro" in model.model_name else "MINIMAL"
+                config["thinkingConfig"] = {"thinkingLevel": level}
+            payload = self._request(provider, vendor, "POST", f"/models/{model.model_name}:generateContent", field, json={
+                "contents": [{"role": "user", "parts": [{"text": _PROBE_MESSAGES[0]["content"]}]}],
+                "generationConfig": config,
+            })
+            texts = [
+                part.get("text")
+                for candidate in _objects(payload.get("candidates"))
+                for part in _objects(_object(candidate.get("content")).get("parts"))
+                if not part.get("thought")
+            ]
+        if not any(isinstance(value, str) and value.strip() for value in texts):
+            raise verification_error("MODEL_PROBE_FAILED", field)
+
+    @staticmethod
+    def _vendor(provider: Provider) -> Vendor:
+        vendor = official_vendor(provider.base_url, provider.secret_ref, "catalog")
+        if provider.kind != "external" or vendor is None:
+            raise verification_error("PROVIDER_NOT_SUPPORTED", "base_url")
+        return vendor
+
+    def _request(
+        self, provider: Provider, vendor: Vendor, method: str, path: str, field: str, *, json: dict | None = None,
+    ) -> dict:
+        settings = get_settings()
+        if vendor == "openai":
+            key = settings.openai_api_key.strip()
+            headers = {"Authorization": f"Bearer {key}"}
+        else:
+            key = settings.gemini_api_key.strip()
+            headers = {"x-goog-api-key": key}
+        if not key:
+            raise verification_error("CREDENTIAL_MISSING", field)
+        try:
+            with httpx.Client(
+                transport=self._transport, timeout=_TIMEOUT, follow_redirects=False, trust_env=False,
+            ) as client:
+                response = client.request(method, provider.base_url + path, headers=headers, json=json)
+                try:
+                    payload = _object(response.json())
+                except ValueError:
+                    payload = {}
+        except httpx.TimeoutException:
+            raise verification_error("PROVIDER_TIMEOUT", field) from None
+        except (httpx.RequestError, ValueError):
+            raise verification_error("PROVIDER_UNAVAILABLE", field) from None
+        if not response.is_success:
+            raise _upstream_error(response.status_code, payload, field, vendor)
+        return payload

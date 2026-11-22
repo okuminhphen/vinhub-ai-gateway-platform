@@ -20,7 +20,14 @@ from src.models.policy import (
     ValidationIssue,
     ValidationResult,
 )
-from src.services.catalog import MODEL_OUTPUT_TOKEN_LIMIT_INVALID, MODEL_PRICE_MISSING, CatalogService, catalog_revision
+from src.services.catalog import (
+    MODEL_NOT_VERIFIED,
+    MODEL_OUTPUT_TOKEN_LIMIT_INVALID,
+    MODEL_PRICE_MISSING,
+    PROVIDER_NOT_VERIFIED,
+    CatalogService,
+    catalog_revision,
+)
 from src.services.policy_store import PolicyStore, not_found, require_admin
 
 ROUTE_MISSING = "ROUTE_MISSING"
@@ -111,9 +118,13 @@ class PolicyService:
         issues: list[ValidationIssue] = []
         invalid_output_limits: set[str] = set()
         at = self.store.now()
+        previously_applied = (
+            snapshot.version == self.store.active_for(snapshot.application_id)
+            or any(snapshot.version == record.version for record in self.store.activations)
+        )
 
         def check_ref(model_id: str, path: str) -> bool:
-            reason = self.catalog.model_issue(model_id, at)
+            reason = self.catalog.model_issue(model_id, at, require_verification=not previously_applied)
             if reason == MODEL_OUTPUT_TOKEN_LIMIT_INVALID:
                 if model_id not in invalid_output_limits:
                     invalid_output_limits.add(model_id)
@@ -126,6 +137,10 @@ class PolicyService:
             if reason:
                 if reason == MODEL_PRICE_MISSING:
                     message = f"Model '{model_id}' chưa có đủ giá input và output đang hiệu lực."
+                elif reason == PROVIDER_NOT_VERIFIED:
+                    message = f"Xác minh kết nối provider của model '{model_id}' trong Models."
+                elif reason == MODEL_NOT_VERIFIED:
+                    message = f"Gọi thử và xác minh model '{model_id}' trong Models."
                 else:
                     message = f"Model '{model_id}' không dùng được để định tuyến ({reason})."
                 issues.append(ValidationIssue(code=reason, path=path, message=message))

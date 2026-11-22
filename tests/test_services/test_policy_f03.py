@@ -23,6 +23,7 @@ from src.services.activation import ActivationService, FixtureGateProvider
 from src.services.catalog import CatalogService, catalog_revision
 from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore
+from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 
 NOW = datetime(2026, 11, 17, 8, 0, tzinfo=UTC)
 ADMIN = Actor(id="admin_1", role="platform_admin")
@@ -33,7 +34,7 @@ ENGINEER = Actor(id="eng_1", role="ai_engineer")
 class Env:
     def __init__(self):
         self.store = PolicyStore(clock=lambda: NOW)
-        self.catalog = CatalogService(self.store)
+        self.catalog = CatalogService(self.store, SuccessfulCatalogVerifier())
         self.policies = PolicyService(self.store, self.catalog)
         self.gate = FixtureGateProvider()
         self.activation = ActivationService(self.store, self.policies, self.gate)

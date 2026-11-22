@@ -28,6 +28,7 @@ from src.services.gateway import Gateway
 from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing
 from src.services.policy_store import PolicyStore
 from src.services.prompt_routing import ProviderTimeoutError
+from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 from tests.fixtures.f05.f03_gate import FixtureF03Gate
 from tests.fixtures.f05.runtime import FixtureClock, build_runtime
 
@@ -89,6 +90,7 @@ def build_demo_policy(
     services = PolicyServices(
         store=PolicyStore(clock=FixtureClock()),
         gate=gate if gate is not None else UnconfiguredGateProvider(),
+        verifier=SuccessfulCatalogVerifier(),
     )
     providers = [
         services.catalog.create_provider(

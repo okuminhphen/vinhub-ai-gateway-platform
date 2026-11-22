@@ -76,7 +76,7 @@ def activate_fixture(url, draft):
 
 
 @pytest.fixture
-def pilot(postgres_settings, monkeypatch):
+def pilot(postgres_settings, monkeypatch, mock_catalog_verification):
     url = postgres_settings.database_url
     migrate(url)
     users = PostgresApplicationStore(url)
@@ -351,7 +351,7 @@ def test_legacy_output_token_limit_is_reported_before_activation(pilot):
 
     model_path = f"/api/v1/admin/models/{mini}"
     patched = pilot.client.patch(model_path, headers=pilot.admin, json={
-        "capabilities": {"chat": True, "max_output_tokens": 1536},
+        "capabilities": {"chat": True, "max_output_tokens": 1536}, "verify": True,
     })
     assert patched.is_success, patched.text
     revised = change_policy(pilot.client, pilot.admin, draft, name="Correct output limit")
@@ -363,3 +363,28 @@ def test_legacy_output_token_limit_is_reported_before_activation(pilot):
     assert completion.json()["gateway_metadata"]["actual_model"] == mini
     assert pilot.llm.calls[-1]["model"] == "openai/gpt-5-mini"
     assert pilot.llm.calls[-1]["max_completion_tokens"] == 1536
+
+def test_legacy_active_keeps_route_while_new_draft_requires_verified_models(pilot):
+    draft = draft_for(pilot)
+    activate_fixture(pilot.url, draft)
+    model_id = pilot.models["gpt-5-nano"]
+    with open_postgres(pilot.url) as conn:
+        # Recreate the schema on develop before the verification columns existed.
+        conn.execute("ALTER TABLE models DROP COLUMN verified_at")
+        conn.execute("ALTER TABLE providers DROP COLUMN verified_at")
+        conn.execute("DELETE FROM schema_migrations WHERE name = '004_f03_catalog_verification.sql'")
+    migrate(pilot.url)
+
+    pilot.llm.classification = LLMClassification("general", "easy", 0.99)
+    result = send(pilot, EASY, playground=True)
+    assert result.is_success, result.text
+    routing = result.json()["gateway_metadata"]
+    assert routing["actual_model"] == model_id and routing["policy_version"] == draft["version"]
+
+    path = f"/api/v1/admin/routing-policies/{draft['id']}/validate"
+    assert pilot.client.post(path, headers=pilot.admin).json()["valid"]
+    revised = change_policy(pilot.client, pilot.admin, draft, name="Fresh but uses legacy models")
+    assert revised["version"] != draft["version"] and revised["config_hash"] == draft["config_hash"]
+    validation = pilot.client.post(path, headers=pilot.admin).json()
+    assert validation["valid"] is False
+    assert {issue["code"] for issue in validation["issues"]} == {"PROVIDER_NOT_VERIFIED", "NO_FALLBACK_AVAILABLE"}
