@@ -20,6 +20,7 @@ Admin xem bằng chứng hồi quy của ứng viên, xác nhận rồi mới k�
 
 ### Edge Cases
 
+- Tuyến mặc định cần đủ `easy`, `medium`, `hard` ngay cả khi policy khai báo đầy đủ tuyến riêng theo tác vụ. Validate đánh dấu `constraints.quality_floor` nếu chưa có nguồn chất lượng F05 đáng tin cậy.
 - Báo cáo thiếu, `FAIL`, chưa hoàn tất, hết hiệu lực hoặc thuộc version cấu hình khác đều không cho kích hoạt. Sửa ứng viên sau khi chạy gate phải có kết quả hợp lệ cho cấu hình sau sửa.
 - Hai Admin cùng xác nhận phải ra một trạng thái active nhất quán cho cùng phạm vi và lịch sử phản ánh thay đổi đã áp dụng. Một thay đổi provider/model/prompt/quy tắc an toàn ảnh hưởng routing production phải có bằng chứng cho đúng cấu hình hiệu lực.
 - Khi không có ứng viên đáp ứng ràng buộc, thực hiện phương án được policy định nghĩa; lượt dự phòng vẫn bị kiểm tra quyền, khả năng xử lý và ràng buộc bắt buộc.

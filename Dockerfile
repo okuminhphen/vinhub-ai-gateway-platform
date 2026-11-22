@@ -5,7 +5,8 @@ WORKDIR /app
 
 COPY requirements.txt .
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+    && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt \
+    && LITELLM_LOCAL_MODEL_COST_MAP=True /opt/venv/bin/python -c "from litellm.litellm_core_utils.default_encoding import encoding"
 
 # ---- Stage 2: Production ----
 FROM python:3.11-slim

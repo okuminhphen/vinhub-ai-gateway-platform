@@ -220,7 +220,15 @@ Content-Type: application/json
 | GET/POST | `/api/v1/admin/routing-policies` | Admin | Danh sách / tạo policy draft |
 | PATCH | `/api/v1/admin/routing-policies/{id}` | Admin | Sửa draft, sinh `version` mới |
 | POST | `/api/v1/admin/routing-policies/{id}/validate` | Admin | Kiểm tra logic/model refs của phiên bản được chỉ định |
-| POST | `/api/v1/admin/routing-policies/{id}/activate` | Admin | Kích hoạt hoặc khôi phục đúng phiên bản đã đạt regression và được xác nhận |
+| POST | `/api/v1/admin/routing-policies/{id}/activate`, `/rollback` | Admin | Áp dụng phiên bản đã đạt regression và được xác nhận |
+| GET | `/api/v1/admin/routing-policies/{id}/versions` | Admin | Liệt kê phiên bản |
+| GET | `/api/v1/admin/routing-policies/{id}/versions/{version}/snapshot` | Admin | Đọc snapshot ứng viên chính xác |
+| GET | `/api/v1/admin/routing-policies/activations` | Admin | Lịch sử kích hoạt và khôi phục |
+| GET | `/api/v1/admin/f03/audit` | Admin | Sự kiện audit gần nhất |
+| GET | `/api/v1/routing-policy/active?application_id={id}` | Engineer/Admin | Snapshot đang áp dụng theo quyền app |
+| GET | `/api/v1/models` | Engineer/Admin | Thông tin public của model khả dụng |
+
+`application_id` trong draft chọn scope app. Giá trị `null` chọn scope toàn hệ thống. Validate yêu cầu đủ ba tuyến `default` và báo lỗi theo `issues[].path` nếu cấu hình ngưỡng chất lượng khi chưa có nguồn đáng tin cậy. [Hợp đồng bàn giao F03](../specs/004-f03-model-routing-policy/contracts/integration.md)
 
 **Policy create request:**
 ```json
@@ -251,7 +259,7 @@ Content-Type: application/json
 }
 ```
 
-**Policy activation và rollback:** `POST /api/v1/admin/routing-policies/{id}/activate` nhận `{ "version": "policy_v1", "evaluation_run_id": "eval_001", "confirm": true }`. `version` định danh snapshot bất biến, gồm policy và cấu hình ảnh hưởng kết quả. BE chỉ đổi policy active khi Admin đã xác nhận và F05 có bằng chứng `pass` còn hiệu lực cho đúng snapshot, dataset held-out và bộ tiêu chí. Dùng `409 CONFLICT` nếu bằng chứng thiếu, cũ, khác phiên bản hoặc chưa đạt. Khôi phục dùng cùng luồng với version đã lưu. Ghi người xác nhận, version cũ/mới và thời điểm trong audit. Request đang xử lý giữ snapshot đã chụp.
+**Policy activation và rollback:** `POST /api/v1/admin/routing-policies/{id}/activate` và `/rollback` nhận `{ "version": "policy_v1", "evaluation_run_id": "eval_001", "confirm": true }`. `version` định danh snapshot bất biến, gồm policy và cấu hình ảnh hưởng kết quả. BE chỉ đổi policy active khi Admin đã xác nhận và F05 có bằng chứng `pass` còn hiệu lực cho đúng snapshot, dataset held-out và bộ tiêu chí. Dùng `409 CONFLICT` nếu bằng chứng thiếu, cũ, khác phiên bản hoặc chưa đạt. Khôi phục dùng cùng luồng với version đã lưu. Ghi người xác nhận, version cũ/mới và thời điểm trong audit. Request đang xử lý giữ snapshot đã chụp.
 
 ### 3.4. F04 — Monitoring & Trace
 

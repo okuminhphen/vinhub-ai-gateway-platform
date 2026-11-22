@@ -20,6 +20,8 @@ const NAV = [
   { href: "/requests", label: "Request Traces", icon: "≡" },
 ];
 
+const MODELS_NAV = { href: "/models", label: "Models", icon: "▤" };
+const POLICIES_NAV = { href: "/policies", label: "Policies", icon: "⚙" };
 const EVALUATION_NAV = { href: "/evaluations", label: "Evaluation", icon: "◉" };
 
 const ROLE_LABEL = { ai_engineer: "AI Engineer", platform_admin: "Platform Admin" } as const;
@@ -51,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return <div className="grid min-h-dvh place-items-center text-sm text-[var(--muted)]">Loading…</div>;
   }
 
-  const nav = user.role === "platform_admin" ? [...NAV, EVALUATION_NAV] : NAV;
+  const nav = user.role === "platform_admin" ? [...NAV, MODELS_NAV, POLICIES_NAV, EVALUATION_NAV] : NAV;
   const current = nav.find((n) => pathname === n.href || pathname.startsWith(n.href + "/"));
   const currentLabel = pathname.includes("/evaluation-reports/") ? "Báo cáo của app" : current?.label;
 

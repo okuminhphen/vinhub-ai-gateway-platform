@@ -9,8 +9,10 @@ from src.api.evaluations import EvaluationSources
 from src.main import app
 from src.models.policy import Actor, ModelCreate, PolicyDraft, PolicyUpdate, PriceInput, ProviderCreate
 from src.services.applications import seed_store
+from src.services.evaluation_gate import GateResolver
+from src.services.f03_evidence import F05GateProvider
 from src.services.policy_store import PolicyStore
-from tests.fixtures.f05.f03_gate import FixtureF03Gate
+from tests.fixtures.f05.f03_gate import FixtureF03Gate, server_binding
 from tests.fixtures.f05.runtime import FixtureClock, build_runtime, regression_request
 
 
@@ -106,6 +108,13 @@ def test_f02_admin_reads_f05_report_and_f03_requires_valid_evidence_and_confirma
         unconfigured = PolicyServices(store=services.store)
         monkeypatch.setitem(app.dependency_overrides, get_policy_services, lambda: unconfigured)
         rejected(candidate.version, run_id, "EVIDENCE_MISSING")
+
+        production_gate = F05GateProvider(GateResolver(runtime.repository), lambda candidate: server_binding(runtime))
+        production = PolicyServices(store=services.store, gate=production_gate)
+        monkeypatch.setitem(app.dependency_overrides, get_policy_services, lambda: production)
+        with monkeypatch.context() as clock_patch:
+            clock_patch.setattr(services.store, "clock", runtime.clock)
+            rejected(candidate.version, run_id, "NON_PRODUCTION_SOURCE")
 
         monkeypatch.setitem(app.dependency_overrides, get_policy_services, lambda: services)
         accepted = activation(candidate.version, run_id, True)

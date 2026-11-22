@@ -25,10 +25,10 @@ _INSERT_REQUEST = """
 _INSERT_ATTEMPT = """
     INSERT INTO request_attempts (
         request_id, attempt_number, model_id, dispatched_at, status, latency_ms, error_code,
-        prompt_tokens, completion_tokens, total_tokens, cost_usd
+        prompt_tokens, completion_tokens, total_tokens, cost_usd, model_price_id
     ) VALUES (
         %(request_id)s, %(attempt_number)s, %(model_id)s, %(dispatched_at)s, %(status)s, %(latency_ms)s,
-        %(error_code)s, %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s, %(estimated_cost_usd)s
+        %(error_code)s, %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s, %(estimated_cost_usd)s, %(model_price_id)s
     )
 """
 _SELECT = sql.SQL("""

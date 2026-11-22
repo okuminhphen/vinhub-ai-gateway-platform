@@ -10,6 +10,7 @@ nên provider rỗng → mọi kích hoạt bị từ chối `EVIDENCE_MISSING` 
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
 
 from src.models.policy import (
@@ -31,11 +32,13 @@ from src.services.policy_store import (
 
 
 class GateEvidenceProvider(Protocol):
-    def get_report(self, evaluation_run_id: str) -> GateReport | None: ...
+    """Server-owned source. Production must verify the full F05 binding and revocation."""
+
+    def get_report(self, evaluation_run_id: str, *, candidate: PolicyVersion, now: datetime) -> GateReport | None: ...
 
 
 class UnconfiguredGateProvider:
-    def get_report(self, evaluation_run_id: str) -> None:
+    def get_report(self, evaluation_run_id: str, *, candidate: PolicyVersion, now: datetime) -> None:
         return None
 
 
@@ -48,7 +51,7 @@ class FixtureGateProvider:
     def add(self, report: GateReport) -> None:
         self._reports[report.evaluation_run_id] = report
 
-    def get_report(self, evaluation_run_id: str) -> GateReport | None:
+    def get_report(self, evaluation_run_id: str, *, candidate: PolicyVersion, now: datetime) -> GateReport | None:
         report = self._reports.get(evaluation_run_id)
         return report.model_copy(deep=True) if report else None
 
@@ -64,7 +67,9 @@ class ActivationService:
         self.policies = policies
         self.gate = gate if gate is not None else UnconfiguredGateProvider()
 
-    def activate(self, actor: Actor, policy_id: str, req: ActivateRequest) -> ActivationRecord:
+    def activate(
+        self, actor: Actor, policy_id: str, req: ActivateRequest, *, rollback: bool = False,
+    ) -> ActivationRecord:
         require_admin(actor)
         with self.store.lock:
             meta = self.store.policies.get(policy_id)
@@ -74,7 +79,9 @@ class ActivationService:
 
             if not req.confirm:
                 raise conflict("CONFIRMATION_REQUIRED", "Cần Admin xác nhận để kích hoạt.")
-            if self.store.active_version == target.version:
+            scope = target.snapshot.application_id
+            previous = self.store.active_for(scope)
+            if previous == target.version:
                 raise conflict("ALREADY_ACTIVE", "Phiên bản này đang là policy active.")
 
             result = self.policies.check_snapshot(target.snapshot)
@@ -86,22 +93,26 @@ class ActivationService:
                     {"issues": [i.model_dump() for i in result.issues]},
                 )
 
-            self._check_evidence(target.snapshot, req.evaluation_run_id)
+            if not self.policies.matches_catalog(target.snapshot):
+                raise conflict("CATALOG_CHANGED", "Catalog đã thay đổi. Hãy lưu draft mới và chạy lại regression.")
 
-            previous = self.store.active_version
             prev_seq = self.store.versions[previous].seq if previous else None
             action = "rollback" if prev_seq is not None and target.seq < prev_seq else "activate"
+            if rollback and action != "rollback":
+                raise conflict("NOT_A_PREVIOUS_VERSION", "Chọn phiên bản cũ hơn policy active trong cùng phạm vi.")
+            self._check_evidence(target, req.evaluation_run_id)
             record = ActivationRecord(
                 id=self.store.next_id("activation"),
                 action=action,
                 policy_id=policy_id,
+                application_id=scope,
                 version=target.version,
                 previous_version=previous,
                 actor_id=actor.id,
                 evaluation_run_id=req.evaluation_run_id,
                 created_at=self.store.now(),
             )
-            self.store.active_version = target.version
+            self.store.set_active(scope, target.version)
             self.store.activations.append(record)
             self.store.record_audit(
                 actor, f"policy.{action}", "routing_policy_version", target.version,
@@ -113,11 +124,12 @@ class ActivationService:
             )
             return record.model_copy(deep=True)
 
-    def _check_evidence(self, snapshot: PolicySnapshot, run_id: str) -> None:
+    def _check_evidence(self, target: PolicyVersion, run_id: str) -> None:
         def fail(reason: str, message: str) -> PolicyError:
             return conflict(reason, message, evaluation_run_id=run_id)
 
-        report = self.gate.get_report(run_id)
+        snapshot = target.snapshot
+        report = self.gate.get_report(run_id, candidate=target, now=self.store.now())
         if report is None or report.evaluation_run_id != run_id:
             raise fail("EVIDENCE_MISSING", "Chưa có báo cáo hồi quy cho lần chạy này.")
         if report.policy_version != snapshot.version or report.config_hash != snapshot.config_hash:
@@ -138,17 +150,21 @@ class ActivationService:
             raise fail("EVIDENCE_INSUFFICIENT", "Hồi quy thiếu dữ liệu (insufficient_data).")
 
     # ── điểm đọc cho F01 / F05 ──
-    def get_active_snapshot(self) -> PolicySnapshot | None:
+    def get_active_snapshot(self, application_id: str | None = None) -> PolicySnapshot | None:
         """Snapshot ổn định cho F01; request giữ bản này suốt lượt xử lý."""
-        with self.store.lock:
-            version = self.store.active_version
-            return self.store.versions[version].snapshot.model_copy(deep=True) if version else None
+        record = self.get_active_version(application_id)
+        return record.snapshot if record else None
 
-    def get_candidate_snapshot(self, version: str) -> PolicySnapshot:
+    def get_active_version(self, application_id: str | None = None) -> PolicyVersion | None:
+        with self.store.lock:
+            version = self.store.active_for(application_id) or self.store.active_for(None)
+            return self.store.versions[version].model_copy(deep=True) if version else None
+
+    def get_candidate_snapshot(self, version: str, *, policy_id: str | None = None) -> PolicySnapshot:
         """Snapshot ứng viên cho F05 chạy hồi quy (không cần là active)."""
         with self.store.lock:
             record: PolicyVersion | None = self.store.versions.get(version)
-            if record is None:
+            if record is None or (policy_id is not None and record.policy_id != policy_id):
                 raise not_found("phiên bản policy")
             return record.snapshot.model_copy(deep=True)
 

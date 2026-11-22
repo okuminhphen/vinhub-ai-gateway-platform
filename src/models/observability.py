@@ -21,9 +21,13 @@ NonNegativeInt = Annotated[int, Field(strict=True, ge=0)]
 Usd = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 RequestStatus = Literal["success", "error", "cancelled"]
 AttemptStatus = Literal["success", "timeout", "error", "cancelled"]
-RequestError = Literal["PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR"]
+RequestError = Literal[
+    "PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",
+]
 # SIMULATED_TIMEOUT chỉ xuất hiện khi bật fault injection của demo local.
-AttemptError = Literal["PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "SIMULATED_TIMEOUT", "INTERNAL_ERROR"]
+AttemptError = Literal[
+    "PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "SIMULATED_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",
+]
 
 
 class TraceMetadata(BaseModel):
@@ -90,6 +94,7 @@ class RequestAttempt(TraceMetadata):
     usage: TokenUsage | None = None
     estimated_cost_usd: Usd | None = None
     error_code: AttemptError | None = None
+    model_price_id: Annotated[int, Field(gt=0)] | None = None
 
 
 class RequestTrace(TraceMetadata):
@@ -115,6 +120,7 @@ class RequestTrace(TraceMetadata):
 
 
 class ModelPrice(TraceMetadata):
+    id: Annotated[int, Field(gt=0)] | None = None
     model_id: Identifier
     effective_from: AwareDatetime
     effective_to: AwareDatetime | None = None

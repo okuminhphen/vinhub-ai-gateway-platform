@@ -77,7 +77,7 @@ Caller = Annotated[CallerContext, Depends(gateway_caller)]
 
 @router.get("/v1/models")
 async def models(request: Request, caller: Caller):
-    model_ids = get_gateway(request).models(caller)
+    model_ids = await get_gateway(request).models(caller)
     created = int(datetime.now(UTC).timestamp())
     return {
         "object": "list",

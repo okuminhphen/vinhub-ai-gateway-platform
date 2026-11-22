@@ -1,185 +1,181 @@
-# AI20K Agent Template
+# P-135 AI Agent Gateway
 
-Template chính thức cho học viên VinUni AI20K Build Phase: cấu trúc dự án, code
-mẫu và hướng dẫn kỹ thuật để xây dựng một AI Agent hoàn chỉnh — từ kiến trúc,
-code, test cho đến deploy và nộp bài Demo Day.
+P-135 triển khai AIP-01 cho các ứng dụng nội bộ cần gọi nhiều nhà cung cấp LLM qua một API chung. AI Engineer tích hợp ứng dụng và kiểm tra kết quả trong Playground. Platform Admin cấu hình chính sách định tuyến, theo dõi hoạt động và kiểm tra hồi quy trước khi thay đổi policy production.
 
-Technical Guidebook: <https://phoenix.note.transformerlabs.ai/technical-book>
+[PRD G1](docs/g1/PRD.md) · [Kiến trúc hệ thống](ARCHITECTURE.md) · [Hợp đồng API](docs/Contracts.md)
 
-P-135 triển khai đề AIP-01, AI Agent Gateway định tuyến model đa nhà cung cấp. Team dùng đặc tả nghiệp vụ và hợp đồng kỹ thuật chung khi làm frontend, backend và AI. [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Spec kỹ thuật](docs/team-spec.md)
+## Bài toán
 
-## Template có sẵn những gì
+Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố định, việc thay model, xử lý timeout và theo dõi chi phí phải lặp lại ở từng ứng dụng. Một model cũng khó cân bằng chất lượng, chi phí và độ trễ cho các tác vụ có độ khó khác nhau.
 
-- **Cấu trúc thư mục tách lớp** — `agents/`, `api/`, `services/`, `models/` đã
-  chia sẵn, không phải bàn lại từ đầu.
-- **Code mẫu chạy được** — LangGraph agent (state, node, tool), FastAPI routes,
-  Pydantic settings, schema.
-- **Docker và CI** — Dockerfile multi-stage, `docker-compose.yml`, workflow
-  GitHub Actions chạy `ruff` + `pytest` khi push lên `main`/`develop` và khi mở
-  pull request vào `main`.
-- **Technical Guidebook 10 chương** trong `docs/guide/`, đồng thời đọc được
-  online.
-- **Checklist 10 deliverables** của Demo Day.
-- **AI usage logging** — hook cài sẵn cho 6 công cụ AI, log tự động gửi lên
-  grading server mỗi lần `git push`.
+## Giải pháp
 
-## Yêu cầu
+Ứng dụng gửi request với `model=auto`. Gateway kiểm tra quyền trên ứng dụng, phân loại tác vụ và chọn model theo policy đang hiệu lực. Gateway kiểm tra quyền gửi và che PII trước mỗi lần gọi provider ngoài. Khi đủ điều kiện fallback, Gateway thử phương án dự phòng trong giới hạn của request và ghi lại từng lượt gọi.
 
-- Python 3.11 (phiên bản CI đang dùng)
-- Git
-- Node.js và npm nếu chạy frontend
-- Docker — tuỳ chọn, chỉ cần nếu chạy `docker compose`
-
-## Bắt đầu
-
-### 1. Clone repo của đội
-
-Khi đội được chốt, hệ thống tự sinh repo cho đội từ template này, nằm trong org
-GitHub của khoá bạn đang học và đặt tên theo mã đội. Copy URL ở trang đội trên
-Phoenix rồi clone về:
-
-```bash
-git clone https://github.com/<ORG-CỦA-KHOÁ>/<MÃ-ĐỘI>.git
-cd <MÃ-ĐỘI>
-```
-
-Không cần `rm -rf .git`, `git init` hay `git remote add`: repo sinh từ template
-đã bắt đầu bằng lịch sử riêng của đội và remote trỏ sẵn đúng chỗ. Chưa thấy repo
-của đội thì báo BTC — repo tự tạo nằm ngoài org sẽ không được chấm.
-
-### 2. Cài môi trường
-
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### 3. Cấu hình biến môi trường
-
-```bash
-cp .env.example .env
-```
-
-Mở `.env` và điền `OPENAI_API_KEY`. Riêng `AI_LOG_API_KEY`, mỗi thành viên tự
-tạo key riêng tại [dashboard Phoenix](https://phoenix.note.transformerlabs.ai/api-keys)
-rồi thay vào chỗ `<get-your-api-key-from-dashboard-phoenix>` — giá trị trong
-`.env.example` chỉ là placeholder, để nguyên thì log không vào được hệ thống chấm.
-
-### 4. Cài hook ghi log AI
-
-```bash
-bash scripts/setup_hooks.sh                                      # Linux / macOS / Git Bash
-powershell -ExecutionPolicy Bypass -File scripts\setup_hooks.ps1 # Windows PowerShell
-```
-
-Chạy một lần sau khi clone. Hook ghi lại prompt khi bạn dùng Claude Code, Cursor,
-Codex CLI, Gemini CLI, Antigravity hoặc GitHub Copilot, và cài pre-push hook để
-đẩy log lên server.
-
-### 5. Chạy frontend và backend trên máy local
-
-```bash
-npm --prefix client ci
-make run
-```
-
-Chạy `npm ci` lần đầu và sau khi đổi lockfile. Trên Windows nếu chưa cài Make, chạy `python scripts/run_dev.py` trong môi trường Python đã kích hoạt. Frontend ở <http://localhost:3000>, backend ở <http://localhost:8000/docs>. Nhấn Ctrl+C trong terminal để dừng cả hai. Dùng `make run-backend` hoặc `make run-frontend` khi chỉ cần mở một bên.
-
-Nếu cần PostgreSQL và Redis, chạy `make infra` trước `make run`. Trên Windows chưa có Make, lệnh tương đương là `docker compose -f infrastructure.yml up -d --wait`. Backend local đọc `DATABASE_URL` và `REDIS_URL` từ `.env`, với hostname `127.0.0.1` và cổng đã publish. Nếu `.env` có trước khi thêm infra, lấy mẫu nhóm biến **Local infrastructure** từ `.env.example`, giữ các giá trị ứng dụng đang dùng và điền mật khẩu PostgreSQL. Prototype chat hiện giữ state trong bộ nhớ. Schema nghiệp vụ G1 cần migration khi các module lưu trữ được triển khai.
-
-Xem `Makefile` để chạy `make test`, `make lint` hoặc `make eval`.
-
-### Chạy hạ tầng và backend bằng Docker Compose
-
-Từ thư mục gốc, điền `POSTGRES_PASSWORD` trong `.env`. Dùng mật khẩu chỉ gồm ký tự an toàn cho URL, ví dụ tạo bằng `python -c "import secrets; print(secrets.token_hex(24))"`. Nếu `.env` đã có từ trước, thêm biến này vào file hiện tại.
-
-```bash
-docker compose -f infrastructure.yml up -d --wait
-docker compose up -d --build --wait
-```
-
-`infrastructure.yml` chạy PostgreSQL và Redis, tạo mạng `p135-dev` và lưu dữ liệu trong các volume có tên. PostgreSQL bật extension `vector` khi khởi tạo volume lần đầu. Cổng dữ liệu chỉ mở trên `127.0.0.1`. Đổi `POSTGRES_PORT` hoặc `REDIS_PORT` trong `.env` nếu máy đã dùng các cổng mặc định.
-
-`docker-compose.yml` chạy backend trên mạng đó. Backend trong container dùng `postgres:5432` và `redis:6379`; công cụ chạy trên máy host dùng cổng localhost. Swagger ở <http://localhost:8000/docs>.
-
-Để dừng hoặc build lại riêng backend, dùng `docker compose down` rồi `docker compose up -d --build`. PostgreSQL và Redis vẫn chạy. Khi muốn dừng cả hai nhóm, dừng backend trước rồi chạy `docker compose -f infrastructure.yml down`. Lệnh `down` giữ lại các volume dữ liệu.
-
-## Cấu trúc thư mục
-
-```
-src/
-  agents/            LangGraph agent
-    graph.py         State graph (nodes + edges)
-    state.py         State schema (TypedDict)
-    nodes/           Node functions
-    tools/           Agent tools (@tool)
-  api/routes.py      FastAPI endpoints
-  models/schemas.py  Pydantic schemas
-  services/llm.py    LLM client
-  config.py          Pydantic Settings
-  main.py            App entry point
-tests/               pytest suite
-scripts/             Hook ghi log AI + installer
-docs/
-  guide/             Technical Guidebook (nguồn của bản online)
-  architecture_diagram.md
-eval/                Kết quả evaluation
-presentation/        Slide và video Demo Day
-.claude/ .codex/ .cursor/ .gemini/ .agents/ .github/hooks/
-                     Config hook cho từng công cụ
-.github/workflows/   CI
-Dockerfile           Multi-stage build
-docker-compose.yml   Chạy service backend bằng Docker
-infrastructure.yml   Chạy PostgreSQL + pgvector và Redis
-README_boilerplate.md  Khung README cho dự án của đội
-```
-
-## Technical Guidebook
-
-| Chương | Nội dung | Thời gian |
-|---|---|---|
-| 1 | Lời mở đầu — mục tiêu, cách sử dụng | 15 phút |
-| 2 | Khởi tạo dự án — clone, setup, git workflow | 4 giờ |
-| 3 | Thiết kế kiến trúc — 3-tier, diagram, ADR | 6 giờ |
-| 4 | LangGraph Agent — state, node, edge, tool, RAG | 8 giờ |
-| 5 | FastAPI — routes, validation, error handling, streaming | 6 giờ |
-| 6 | Giao diện — Next.js và Streamlit | 6 giờ |
-| 7 | DevOps — Docker, CI/CD, deploy, logging | 6 giờ |
-| 8 | Kiểm thử — unit test, integration test, RAGAS | 4 giờ |
-| 9 | Demo Day — 10 deliverables, checklist | 2 giờ |
-| 10 | Tài nguyên — khoá học, tài liệu, BMAD method | tham khảo |
-
-Đọc online tại <https://phoenix.note.transformerlabs.ai/technical-book>: đăng
-nhập bằng GitHub (đúng account đã được BTC mời vào org của khoá), chọn tab
-**Technical Book** ở sidebar trái. Bản offline nằm trong `docs/guide/`, mở được
-bằng bất kỳ markdown viewer nào.
-
-## 10 deliverables cho Demo Day
-
-| # | Deliverable | Vị trí | Template lo tới đâu |
-|---|---|---|---|
-| 1 | Source code | `src/` | Khung sẵn |
-| 2 | README | copy `README_boilerplate.md` thành `README.md` | Khung sẵn |
-| 3 | Architecture diagram | `docs/architecture_diagram.md` | Khung sẵn |
-| 4 | AI logs | LangSmith (3 biến môi trường) + auto AI usage logging | Cấu hình sẵn |
-| 5 | Live URL | deploy lên Render/Vercel | CI/CD sẵn |
-| 6 | Video demo | `presentation/` | Đội tự làm |
-| 7 | Pitch deck | `presentation/` | Đội tự làm |
-| 8 | Development journal | `JOURNAL.md` | Khung sẵn |
-| 9 | Worklog | `WORKLOG.md` | Khung sẵn |
-| 10 | Evaluation evidence | `eval/` | Đội tự làm |
+| Mã | Tính năng | Người dùng làm được gì |
+| --- | --- | --- |
+| F01 | Intelligent Auto Routing | Gọi nhiều model qua Gateway và xem lý do định tuyến hoặc fallback. |
+| F02 | Tích hợp ứng dụng và API key | Quản lý app trong phạm vi được cấp, tạo và thu hồi Gateway key, thử prompt trong Playground. |
+| F03 | Model và routing policy | Quản lý catalog, phiên bản policy và cấu hình fallback. Kích hoạt hoặc khôi phục production sau khi hồi quy đạt và Admin xác nhận. |
+| F04 | Observability | Xem lịch sử, trace, latency, chi phí và cảnh báo vượt ngưỡng theo quyền truy cập. |
+| F05 | Evaluation | So sánh Fixed Model và Intelligent Routing trên cùng bộ thử. Kiểm tra hồi quy trên held-out trước khi áp dụng thay đổi. |
 
 ## Tech stack
 
-| Lớp | Công nghệ |
-|---|---|
-| Agent | LangGraph + LangChain 0.3 |
-| Backend | FastAPI 0.115 + Uvicorn |
-| LLM | OpenAI, mặc định `gpt-4o-mini` (đổi trong `src/config.py`) |
-| Giao diện | Next.js hoặc Streamlit (đội tự chọn, hướng dẫn ở chương 6) |
-| Lint / test | ruff + pytest 8 |
-| DevOps | Docker + GitHub Actions |
+| Phần | Công nghệ |
+| --- | --- |
+| Dashboard | Next.js App Router, React, TypeScript, Tailwind CSS |
+| Backend và Gateway | FastAPI, Uvicorn, Pydantic |
+| Định tuyến và gọi model | Classifier LLM nhỏ, routing theo policy, LiteLLM |
+| Dữ liệu Gateway | PostgreSQL |
+| Kiểm thử và CI | Pytest, Ruff, GitHub Actions |
+| Môi trường local | Docker Compose cho hạ tầng hoặc backend |
+
+## Chạy cục bộ
+
+Cần Git, Python 3.11, Node.js và npm. Dùng Docker nếu muốn khởi động PostgreSQL bằng hạ tầng đi kèm repo. Các bước dưới đây dùng nhánh `develop` cho luồng G1.
+
+### Cài đặt
+
+**Windows PowerShell**
+
+```powershell
+git clone --branch develop https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
+Set-Location P-135
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm --prefix client ci
+Copy-Item .env.example .env
+```
+
+**macOS hoặc Linux**
+
+```bash
+git clone --branch develop https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
+cd P-135
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+npm --prefix client ci
+cp .env.example .env
+```
+
+### Biến môi trường chính
+
+| Biến | Đặt ở đâu | Khi nào cần |
+| --- | --- | --- |
+| `DATABASE_URL` | `.env` | Kết nối PostgreSQL để chạy Gateway G1 với dữ liệu bền vững. Dùng nhóm `POSTGRES_*` trong file mẫu nếu chạy PostgreSQL qua Docker Compose. |
+| `POSTGRES_PASSWORD` | `.env` | Đặt trước khi khởi động hạ tầng Docker. |
+| `AUTH_SECRET` | `.env` | Ký access token Dashboard. Production yêu cầu chuỗi riêng dài ít nhất 32 ký tự. |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY` | `.env` phía backend | Dùng khi môi trường được phép gọi provider tương ứng. |
+| `F01_EXTERNAL_EGRESS_APP_IDS` | `.env` | Danh sách app đã được duyệt gửi dữ liệu ra provider trong chế độ active policy. |
+| `LIVE_DEMO_ENABLED` | `.env` | Mặc định `false`. Bật theo quickstart nếu chạy chế độ demo local riêng. |
+| `NEXT_PUBLIC_API_BASE_URL` | `client/.env.local` | Đổi địa chỉ backend của frontend nếu khác mặc định `http://localhost:8000`. |
+| `AI_LOG_API_KEY` | `.env` | Key cá nhân trên Phoenix để gửi log AI phục vụ chấm bài. |
+
+[File biến môi trường mẫu](.env.example) · [Cấu hình Gateway với policy active](specs/002-f01-prompt-routing/quickstart.md#t023--cấu-hình-active-trên-postgresql)
+
+### Khởi động
+
+Nếu dùng PostgreSQL bằng Docker, điền `POSTGRES_PASSWORD` rồi chạy:
+
+```bash
+docker compose -f infrastructure.yml up -d --wait
+```
+
+Chạy dashboard và backend từ thư mục gốc:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/run_dev.py
+```
+
+Trên macOS hoặc Linux, chạy `make run` hoặc `python scripts/run_dev.py` trong venv. Dashboard mở ở `http://localhost:3000`, API docs ở `http://localhost:8000/docs` và health check ở `http://localhost:8000/health`.
+
+Để chạy riêng backend trong container, khởi động hạ tầng trước rồi chạy `docker compose up -d --build --wait`. Backend trong container kết nối PostgreSQL và Redis qua tên service. Công cụ chạy trên máy host dùng địa chỉ localhost.
+
+## Thử Gateway
+
+### Playground
+
+1. Tạo tài khoản local theo quickstart F02, đăng nhập với vai trò AI Engineer, rồi tạo hoặc chọn ứng dụng được cấp quyền.
+2. Chuẩn bị app demo có model và policy đang hoạt động. Dùng đúng app đã được duyệt trước khi bật lượt gọi provider thật.
+3. Mở Playground, chọn app, nhập prompt. Xem **Routing Decision**, sau đó mở **View Trace** để đối chiếu kết quả và từng lượt gọi.
+
+[Quickstart tài khoản và app F02](specs/003-f02-application-integration/quickstart.md#chạy-với-postgresql) · [Quickstart tích hợp Gateway F01](specs/002-f01-prompt-routing/quickstart.md)
+
+### Prompt mẫu
+
+| Ca thử | Prompt | Kiểm tra trong Playground hoặc trace |
+| --- | --- | --- |
+| Tác vụ đơn giản | `Convert 2 hours to minutes. Reply with the number only.` | Kết quả mong đợi là `120`. Xem độ khó và model được chọn theo policy. |
+| So sánh và đề xuất | `Compare PostgreSQL and MongoDB for an internal ticketing system and recommend one in 5 short bullet points.` | Kiểm tra classifier, routing reason và model được thực thi. |
+| Che PII | `Translate to French: hello, please contact me at mai@example.test` | Dùng địa chỉ tổng hợp để kiểm tra việc bảo vệ dữ liệu trong lần gọi ngoài theo kịch bản demo. |
+| Timeout giả lập | `[simulate-timeout] Convert 2 hours to minutes. Reply with the number only.` | Trong chế độ demo local đã bật fault injection, đối chiếu lần timeout và lần gọi dự phòng. |
+
+[Kịch bản và kết quả demo F01](specs/002-f01-prompt-routing/quickstart.md#kịch-bản-trình-bày)
+
+### Gọi API
+
+Tạo Gateway key cho app từ màn **Applications & Keys**. Ví dụ PowerShell đọc key đã đặt trong biến `GATEWAY_API_KEY` của phiên shell.
+
+```powershell
+$body = @{
+  model = "auto"
+  messages = @(
+    @{ role = "user"; content = "Convert 2 hours to minutes. Reply with the number only." }
+  )
+  stream = $false
+} | ConvertTo-Json -Depth 4
+
+Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:8000/v1/chat/completions" `
+  -Headers @{ Authorization = "Bearer $env:GATEWAY_API_KEY" } `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+Khi request thành công, xem model thực thi và `gateway_metadata.request_id` để đối chiếu với trace. Endpoint cần Gateway key hợp lệ và app có cấu hình định tuyến đang hoạt động.
+
+[Gateway API và schema phản hồi](docs/Contracts.md#32-f01--gateway--intelligent-auto-routing)
+
+## Kiểm thử và đánh giá
+
+- Kiểm thử backend bằng `python -m pytest tests/ -v` và lint bằng `python -m ruff check src/ tests/`. Dùng `APP_ENV=test`, `LIVE_DEMO_ENABLED=false` và `OPENAI_API_KEY=test-key`. Với bộ test mặc định như CI, đặt `DATABASE_URL=sqlite:///./data/app.db` nếu `.env` local đang trỏ đến PostgreSQL.
+- Ca tích hợp PostgreSQL cần database test riêng qua `P135_TEST_POSTGRES_URL`.
+- Xem hướng dẫn chạy benchmark routing F05 bằng fixture và xuất báo cáo trong [tài liệu eval](eval/README.md#routing-benchmark-f05).
+
+## Cấu trúc repo
+
+| Đường dẫn | Nội dung |
+| --- | --- |
+| `client/` | Dashboard Next.js |
+| `src/api/`, `src/services/`, `src/models/` | Endpoint, logic nghiệp vụ và kiểu dữ liệu Gateway |
+| `src/agents/` | Agent LangGraph của prototype chat |
+| `migrations/`, `tests/`, `eval/` | Migration, kiểm thử và đánh giá |
+| `docs/g1/`, `specs/` | Tài liệu G1 và đặc tả tính năng |
+
+[Sơ đồ kiến trúc](docs/architecture_diagram.md) · [Thiết kế database](docs/Database_Design.md) · [Checklist Demo Day](docs/guide/deliverables/checklist.md) · [Technical Guidebook](docs/guide/README.md)
+
+## Nhóm P-135
+
+| Thành viên | Phụ trách |
+| --- | --- |
+| Kiên | F01 · Định tuyến tự động |
+| Linh | F02 · Tích hợp ứng dụng và quản lý API key |
+| Hoàng | F03 · Model và routing policy |
+| Phụng | F04 · Giám sát Gateway và F05 · Đánh giá định tuyến |
+
+## Cài hook ghi log AI
+
+Thành viên cần key cá nhân từ [Phoenix](https://phoenix.note.transformerlabs.ai/api-keys) cho `AI_LOG_API_KEY`. Chạy lệnh cài hook tương ứng sau khi clone repo.
+
+```bash
+bash scripts/setup_hooks.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup_hooks.ps1
+```
 
 ## AI usage logging
 
@@ -274,15 +270,8 @@ sequenceDiagram
 
 ## Đóng góp
 
-Repo này là open source. Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi mở PR.
+Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi mở PR. Báo lỗ hổng bảo mật theo [SECURITY.md](SECURITY.md). Hướng dẫn review cho `docs/guide/` nằm trong [CODEOWNERS](.github/CODEOWNERS).
 
-Nội dung trong `docs/guide/` là nguồn của Technical Book và được đồng bộ lên bản
-online, nên mọi thay đổi ở đó cần review của
-[@AI20K-Build-Phase/book-maintainers](https://github.com/orgs/AI20K-Build-Phase/teams/book-maintainers)
-— xem [.github/CODEOWNERS](.github/CODEOWNERS).
+## Giấy phép
 
-Báo lỗ hổng bảo mật theo [SECURITY.md](SECURITY.md), đừng mở public issue.
-
-## License
-
-[MIT](LICENSE) — dùng tự do cho mục đích giáo dục.
+[MIT](LICENSE).

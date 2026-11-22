@@ -1,12 +1,11 @@
 """Catalog provider/model/giá (F03-01..F03-04).
 
-Chỉ Admin ghi. Audit ghi trạng thái trước/sau nhưng KHÔNG ghi `secret_ref`
-đầy đủ giá trị nhạy cảm nào khác ngoài tham chiếu; credential thật không bao
-giờ đi qua service này.
+Chỉ Admin ghi. Audit lưu trạng thái catalog trước và sau, bỏ trường `secret_ref`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 
 from src.models.policy import (
@@ -16,6 +15,7 @@ from src.models.policy import (
     ModelPrice,
     ModelPublic,
     ModelUpdate,
+    PolicySnapshot,
     PriceInput,
     Provider,
     ProviderCreate,
@@ -34,6 +34,23 @@ MODEL_NOT_FOUND = "MODEL_NOT_FOUND"
 MODEL_DISABLED = "MODEL_DISABLED"
 PROVIDER_DISABLED = "PROVIDER_DISABLED"
 MODEL_MISCONFIGURED = "MODEL_MISCONFIGURED"
+MODEL_PRICE_MISSING = "MODEL_PRICE_MISSING"
+MODEL_OUTPUT_TOKEN_LIMIT_INVALID = "MODEL_OUTPUT_TOKEN_LIMIT_INVALID"
+
+
+def catalog_revision(
+    provider: Provider, model: Model, *, prices: Sequence[ModelPrice] | None = None,
+) -> str:
+    """Hash the catalog for F03, or verify live bindings against F01's pinned prices."""
+    price_history = model.prices if prices is None else prices
+    return PolicySnapshot.compute_hash({
+        "provider": provider.model_dump(mode="json", exclude={"created_at", "name"}),
+        "model": model.model_dump(mode="json", exclude={"created_at", "prices"}),
+        "prices": [
+            price.model_dump(mode="json") | {"id": price.id}
+            for price in sorted(price_history, key=lambda price: price.effective_from)
+        ],
+    })
 
 
 class CatalogService:
@@ -54,7 +71,7 @@ class CatalogService:
             self.store.providers[provider.id] = provider
             self.store.record_audit(
                 actor, "provider.create", "provider", provider.id,
-                after=provider.model_dump(mode="json"),
+                after=provider.model_dump(mode="json", exclude={"secret_ref"}),
             )
             return provider.model_copy(deep=True)
 
@@ -72,7 +89,8 @@ class CatalogService:
             self.store.providers[provider_id] = updated
             self.store.record_audit(
                 actor, "provider.update", "provider", provider_id,
-                before=current.model_dump(mode="json"), after=updated.model_dump(mode="json"),
+                before=current.model_dump(mode="json", exclude={"secret_ref"}),
+                after=updated.model_dump(mode="json", exclude={"secret_ref"}),
             )
             return updated.model_copy(deep=True)
 
@@ -116,6 +134,8 @@ class CatalogService:
             before = current.model_dump(mode="json")
             updated = current.model_copy(deep=True)
             changes = data.model_dump(exclude_none=True, exclude={"price"})
+            if "context_limit" in data.model_fields_set:
+                changes["context_limit"] = data.context_limit
             for key, value in changes.items():
                 setattr(updated, key, value)
             if data.price:
@@ -123,6 +143,7 @@ class CatalogService:
                 if any(p.effective_from == row.effective_from for p in updated.prices):
                     raise conflict("DUPLICATE_PRICE", "Đã có giá với cùng thời điểm hiệu lực.")
                 updated.prices.append(row)
+                updated.prices.sort(key=lambda price: price.effective_from)
             self.store.models[model_id] = updated
             self.store.record_audit(
                 actor, "model.update", "model", model_id,
@@ -172,11 +193,18 @@ class CatalogService:
                 return MODEL_NOT_FOUND
             if not model.enabled:
                 return MODEL_DISABLED
+            if "max_output_tokens" in model.capabilities:
+                limit = model.capabilities["max_output_tokens"]
+                if type(limit) is not int or limit <= 0:
+                    return MODEL_OUTPUT_TOKEN_LIMIT_INVALID
             provider = self.store.providers.get(model.provider_id)
             if provider is None or provider.status != "active":
                 return PROVIDER_DISABLED
-            if not provider.secret_ref or self.current_price(model, at) is None:
+            if not provider.secret_ref:
                 return MODEL_MISCONFIGURED
+            price = self.current_price(model, at)
+            if price is None or price.price_in is None or price.price_out is None:
+                return MODEL_PRICE_MISSING
             return None
 
     def routing_candidates(self, at: datetime | None = None) -> list[str]:

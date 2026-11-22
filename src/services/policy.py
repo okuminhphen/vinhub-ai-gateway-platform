@@ -16,10 +16,11 @@ from src.models.policy import (
     PolicySnapshot,
     PolicyUpdate,
     PolicyVersion,
+    SnapshotPrice,
     ValidationIssue,
     ValidationResult,
 )
-from src.services.catalog import CatalogService
+from src.services.catalog import MODEL_OUTPUT_TOKEN_LIMIT_INVALID, MODEL_PRICE_MISSING, CatalogService, catalog_revision
 from src.services.policy_store import PolicyStore, not_found, require_admin
 
 ROUTE_MISSING = "ROUTE_MISSING"
@@ -52,6 +53,7 @@ class PolicyService:
             latest = self.store.versions[meta.versions[-1]].snapshot
             base = PolicyDraft(
                 name=latest.name,
+                application_id=latest.application_id,
                 rules=list(latest.rules),
                 constraints=latest.constraints,
                 uncertain_difficulty=latest.uncertain_difficulty,
@@ -77,6 +79,27 @@ class PolicyService:
         with self.store.lock:
             return self._version(policy_id, version).model_copy(deep=True)
 
+    def list_versions(self, actor: Actor, policy_id: str) -> list[PolicyVersion]:
+        require_admin(actor)
+        with self.store.lock:
+            return [
+                self.store.versions[version].model_copy(deep=True)
+                for version in reversed(self._meta(policy_id).versions)
+            ]
+
+    def matches_catalog(self, snapshot: PolicySnapshot) -> bool:
+        draft = PolicyDraft(
+            name=snapshot.name,
+            application_id=snapshot.application_id,
+            rules=list(snapshot.rules),
+            constraints=snapshot.constraints,
+            uncertain_difficulty=snapshot.uncertain_difficulty,
+            on_exhausted=snapshot.on_exhausted,
+            global_fallback_models=list(snapshot.global_fallback_models),
+        )
+        current = self._build_snapshot(snapshot.version, draft)
+        return current.models == snapshot.models
+
     # ── validate ──
     def validate(self, actor: Actor, policy_id: str, version: str | None = None) -> ValidationResult:
         require_admin(actor)
@@ -86,19 +109,33 @@ class PolicyService:
     def check_snapshot(self, snapshot: PolicySnapshot) -> ValidationResult:
         """Kiểm tra cấu hình với catalog HIỆN TẠI; lỗi chỉ rõ đường dẫn cần sửa."""
         issues: list[ValidationIssue] = []
+        invalid_output_limits: set[str] = set()
         at = self.store.now()
 
         def check_ref(model_id: str, path: str) -> bool:
             reason = self.catalog.model_issue(model_id, at)
-            if reason:
-                issues.append(
-                    ValidationIssue(
+            if reason == MODEL_OUTPUT_TOKEN_LIMIT_INVALID:
+                if model_id not in invalid_output_limits:
+                    invalid_output_limits.add(model_id)
+                    issues.append(ValidationIssue(
                         code=reason,
-                        path=path,
-                        message=f"Model '{model_id}' không dùng được để định tuyến ({reason}).",
-                    )
-                )
+                        path=f"models[{model_id}].capabilities.max_output_tokens",
+                        message=f"Model '{model_id}': capabilities.max_output_tokens phải là số nguyên dương.",
+                    ))
+                return False
+            if reason:
+                if reason == MODEL_PRICE_MISSING:
+                    message = f"Model '{model_id}' chưa có đủ giá input và output đang hiệu lực."
+                else:
+                    message = f"Model '{model_id}' không dùng được để định tuyến ({reason})."
+                issues.append(ValidationIssue(code=reason, path=path, message=message))
             return reason is None
+
+        if snapshot.constraints.quality_floor is not None:
+            issues.append(ValidationIssue(
+                code="QUALITY_SOURCE_UNAVAILABLE", path="constraints.quality_floor",
+                message="Chưa có nguồn chất lượng F05 đáng tin cậy để áp dụng ngưỡng này.",
+            ))
 
         usable_global = [
             m for i, m in enumerate(snapshot.global_fallback_models)
@@ -113,7 +150,12 @@ class PolicyService:
                 )
             )
 
-        by_task: dict[str, set[str]] = {}
+        if len(set(snapshot.global_fallback_models)) != len(snapshot.global_fallback_models):
+            issues.append(ValidationIssue(
+                code="DUPLICATE_FALLBACK", path="global_fallback_models",
+                message="Danh sách dự phòng chung chứa model trùng lặp.",
+            ))
+        by_task: dict[str, set[str]] = {"default": set()}
         for idx, rule in enumerate(snapshot.rules):
             base = f"rules[{idx}]"
             by_task.setdefault(rule.task_type, set()).add(rule.difficulty)
@@ -122,7 +164,11 @@ class PolicyService:
                 m for i, m in enumerate(rule.fallback_models)
                 if check_ref(m, f"{base}.fallback_models[{i}]")
             ]
-            if not usable_fallbacks and not usable_global:
+            has_global_fallback = (
+                snapshot.on_exhausted == "global_fallback"
+                and any(model_id != rule.primary_model for model_id in usable_global)
+            )
+            if not usable_fallbacks and not has_global_fallback:
                 issues.append(
                     ValidationIssue(
                         code=NO_FALLBACK_AVAILABLE,
@@ -144,6 +190,14 @@ class PolicyService:
                             message=f"Task '{task_type}' chưa có tuyến cho mức '{difficulty}'.",
                         )
                     )
+        for pinned in snapshot.models:
+            model = self.store.models.get(pinned.id)
+            provider = self.store.providers.get(model.provider_id) if model else None
+            if pinned.catalog_revision and provider and model and pinned.catalog_revision != catalog_revision(provider, model):
+                issues.append(ValidationIssue(
+                    code="CATALOG_REVISION_CHANGED", path=f"models[{pinned.id}]",
+                    message="Catalog đã thay đổi. Lưu phiên bản policy mới trước khi chạy hồi quy.",
+                ))
         return ValidationResult(valid=not issues, issues=issues)
 
     # ── nội bộ ──
@@ -206,12 +260,18 @@ class PolicyService:
                     price_in=price.price_in if price else None,
                     price_out=price.price_out if price else None,
                     context_limit=model.context_limit,
+                    catalog_revision=catalog_revision(provider, model) if provider else None,
+                    prices=tuple(
+                        SnapshotPrice(**item.model_dump(), id=item.id)
+                        for item in sorted(model.prices, key=lambda item: item.effective_from)
+                    ),
                 )
             )
 
         body = {
             "version": version,
-            "scope": "global",
+            "scope": "application" if draft.application_id else "global",
+            "application_id": draft.application_id,
             "name": draft.name,
             "rules": tuple(draft.rules),
             "constraints": draft.constraints,
