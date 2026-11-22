@@ -104,6 +104,7 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 **Tiêu chí nghiệm thu**
 
 - Admin quản lý provider, trạng thái model, khả năng xử lý và giá có hiệu lực theo thời điểm. Policy quy định model được phép, thứ tự theo tác vụ hoặc độ khó, hạn mức và fallback. Cấu hình lỗi được báo rõ để Admin sửa.
+- Admin xác minh được kết nối provider và gọi thử đúng model trước khi dùng model cùng cấu hình đầy đủ trong policy mới.
 - Trong lúc đánh giá ứng viên, request production tiếp tục theo phiên bản đang chạy. Request đang xử lý dùng cùng phiên bản policy đến khi kết thúc.
 - Kích hoạt và khôi phục policy production đều yêu cầu bằng chứng hồi quy còn hiệu lực, đạt cho đúng cấu hình và có xác nhận của Admin có quyền. Thiếu bằng chứng, không đạt, lệch phiên bản hoặc chưa xác nhận đều chặn áp dụng. Lịch sử ghi phiên bản, người thực hiện và thời điểm.
 

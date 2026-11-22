@@ -86,7 +86,9 @@ Engineer → Playground → Chọn application → Nhập prompt → [Send]
 
 ```text
 Admin → Models & Policy
- → Chọn model enable/disable, difficulty mapping, fallback priority
+ → Models: chọn OpenAI hoặc Gemini → Xác minh kết nối và lưu provider
+ → Models: chọn provider đã xác minh → nhập model ID, giới hạn token và giá → Gọi thử và lưu
+ → Policies: chọn model enable/disable, difficulty mapping, fallback priority
  → [Save Draft] (chưa áp dụng production)
  → [Run Regression] (cùng tập held-out / version rõ ràng)
     ├─ FAIL → Hiện case failed, không cho Activate
@@ -220,6 +222,8 @@ Admin → Evaluation
 ### S5 — Models & Routing Policy (F03) — **Admin only**
 
 Admin có hai mục ở sidebar. **Models** mở danh mục model, lịch sử giá và phần Providers. **Policies** mở trình sửa policy theo tác vụ, phần kiểm tra hồi quy và lịch sử kích hoạt. Sơ đồ dưới đây nhóm các thao tác thuộc S5.
+
+Trong **Models**, form provider hiển thị endpoint chính thức và tên tham chiếu cấu hình chỉ đọc. Form model chọn từ provider đã xác minh. Bảng hiển thị trạng thái xác minh riêng với trạng thái bật/tắt. Kiểm tra thất bại giữ dữ liệu đã nhập và hiển thị lỗi tại provider hoặc model để Admin xử lý rồi thử lại. Với dữ liệu cũ, Admin có thể xác minh từ form sửa.
 
 ```text
 ┌──────────────────┬────────────────────────────────────────────────────────────────────┐
