@@ -1,8 +1,11 @@
 """F03 verification through Admin endpoints backed by PostgreSQL."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from src.api.admin_policy import get_catalog_verifier
@@ -129,6 +132,14 @@ def test_verify_catalog_then_validate_and_require_production_gate(postgres_setti
         assert rejected_model.json()["error"]["details"]["field"] == "model_name"
         assert OPENAI_KEY not in rejected_model.text
         assert client.get(MODELS, headers=admin).json()["items"] == []
+        before_unsupported = list(calls)
+        unsupported = model_request(primary["id"], "gpt-5-nano")
+        unsupported["capabilities"]["chat"] = False
+        rejected_chat = client.post(MODELS, headers=admin, json=unsupported)
+        assert rejected_chat.status_code == 422, rejected_chat.text
+        assert rejected_chat.json()["error"]["details"]["field"] == "capabilities.chat"
+        assert calls == before_unsupported
+        assert client.get(MODELS, headers=admin).json()["items"] == []
         incomplete = model_request(primary["id"], "gpt-5-nano") | {"price": None}
         before_incomplete = list(calls)
         rejected_config = client.post(MODELS, headers=admin, json=incomplete)
@@ -177,3 +188,79 @@ def test_verify_catalog_then_validate_and_require_production_gate(postgres_setti
         for credential in (OPENAI_KEY, GEMINI_KEY, "OPENAI_API_KEY", "GEMINI_API_KEY"):
             assert credential not in audit
         assert OPENAI_KEY not in caplog.text and GEMINI_KEY not in caplog.text
+
+
+@pytest.mark.parametrize("operation", ["create-provider", "verify-provider", "create-model", "verify-model", "failed-model"])
+def test_probe_releases_write_lock_and_rechecks_catalog(postgres_settings, monkeypatch, operation):
+    monkeypatch.setattr(postgres_settings, "openai_api_key", OPENAI_KEY)
+    waiting, release = Event(), Event()
+    armed = False
+
+    def upstream(request):
+        if armed and not waiting.is_set():
+            waiting.set()
+            assert release.wait(timeout=15), "Concurrent writes did not finish before release"
+            if operation == "failed-model":
+                return httpx.Response(403, json={"error": {"status": "PERMISSION_DENIED"}})
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    monkeypatch.setitem(
+        app.dependency_overrides, get_catalog_verifier, lambda: CatalogVerifier(httpx.MockTransport(upstream)),
+    )
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        store = PostgresApplicationStore(postgres_settings.database_url)
+        register_user(store, ADMIN, "platform_admin")
+        admin = login(client, ADMIN)
+        provider = client.post(PROVIDERS, headers=admin, json=OPENAI).json()
+        model = client.post(MODELS, headers=admin, json=model_request(provider["id"], "gpt-5-nano")).json()
+        provider_path, model_path = f"{PROVIDERS}/{provider['id']}", f"{MODELS}/{model['id']}"
+        new_model = model_request(provider["id"], "gpt-5-mini")
+        second_provider = OPENAI | {"name": "Second OpenAI"}
+
+        def probe():
+            if operation == "create-provider":
+                return client.post(PROVIDERS, headers=admin, json=second_provider)
+            if operation == "verify-provider":
+                return client.patch(provider_path, headers=admin, json={"verify": True})
+            if operation == "create-model":
+                return client.post(MODELS, headers=admin, json=new_model)
+            return client.patch(model_path, headers=admin, json={"verify": True})
+
+        def write_in_parallel():
+            if operation == "create-provider":
+                return client.post(PROVIDERS, headers=admin, json=second_provider)
+            if operation in {"verify-provider", "create-model"}:
+                return client.patch(provider_path, headers=admin, json={"status": "disabled"})
+            if operation == "verify-model":
+                return client.patch(model_path, headers=admin, json={"context_limit": 4096})
+            return client.patch(model_path, headers=admin, json={"enabled": False})
+
+        armed = True
+        pending = pool.submit(probe)
+        try:
+            assert waiting.wait(timeout=10), "Probe did not reach upstream"
+            concurrent_write = pool.submit(write_in_parallel).result(timeout=5)
+            assert concurrent_write.is_success, concurrent_write.text
+            audit_count = len(client.get(AUDIT, headers=admin).json()["items"])
+            assert not pending.done()
+        finally:
+            release.set()
+        result = pending.result(timeout=10)
+        assert len(client.get(AUDIT, headers=admin).json()["items"]) == audit_count
+        error = result.json()["error"]
+        if operation == "create-provider":
+            assert result.status_code == 409 and error["details"]["reason"] == "DUPLICATE_PROVIDER"
+            assert len(client.get(PROVIDERS, headers=admin).json()["items"]) == 2
+        elif operation == "failed-model":
+            assert result.status_code == 422 and error["code"] == "PROVIDER_PERMISSION_DENIED"
+        else:
+            assert result.status_code == 409, result.text
+            assert error["details"]["reason"] == "CATALOG_CHANGED_DURING_VERIFICATION"
+        models = client.get(MODELS, headers=admin).json()["items"]
+        assert len(models) == 1
+        expected_verified_at = None if operation == "verify-model" else model["verified_at"]
+        assert models[0]["verified_at"] == expected_verified_at
+        providers = client.get(PROVIDERS, headers=admin).json()["items"]
+        assert next(row for row in providers if row["id"] == provider["id"])["verified_at"] == provider["verified_at"]

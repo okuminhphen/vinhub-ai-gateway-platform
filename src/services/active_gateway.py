@@ -178,7 +178,7 @@ class ActivePolicyGateway(Gateway):
                 vendor = official_vendor(provider.base_url, provider.secret_ref, selected.model_name)
                 if (selected.provider_kind != "external" or selected.provider_id != provider.id
                         or provider.status != "active" or not model.enabled
-                        or model.capabilities.get("chat") is False or vendor is None or not self._credentials[vendor]
+                        or not model.supports_chat or vendor is None or not self._credentials[vendor]
                         or selected.catalog_revision != catalog_revision(provider, model, prices=selected.prices)):
                     continue
                 plan = _token_plan(model, selected, config, input_bound, cost_limit, at, deadline)

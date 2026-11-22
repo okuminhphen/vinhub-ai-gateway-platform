@@ -34,7 +34,7 @@ ENGINEER = Actor(id="eng_1", role="ai_engineer")
 class Env:
     def __init__(self):
         self.store = PolicyStore(clock=lambda: NOW)
-        self.catalog = CatalogService(self.store, SuccessfulCatalogVerifier())
+        self.catalog = CatalogService.for_store(self.store, SuccessfulCatalogVerifier())
         self.policies = PolicyService(self.store, self.catalog)
         self.gate = FixtureGateProvider()
         self.activation = ActivationService(self.store, self.policies, self.gate)

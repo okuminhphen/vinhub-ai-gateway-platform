@@ -49,3 +49,17 @@ Ngày kiểm tra 2026-11-23. Nhánh `codex/f03-provider-verification` bắt đ�
 | `python -m ruff check src tests` | Đạt |
 | `npm run lint` và `npm run build` trong `client/` với `NEXT_PUBLIC_API_BASE_URL` trỏ FastAPI thử nghiệm khi build | Đạt |
 | Edge headless với production build, FastAPI và PostgreSQL 17 | Đạt trên desktop và mobile, đọc lại được dữ liệu sau restart |
+
+## Review PR #17 · Điều kiện chat và giao dịch probe
+
+Ngày kiểm tra 2026-11-23. HEAD của nhánh và PR khớp mốc `ee4960b` trước khi sửa. Bản cũ tái hiện 7 ca lỗi với PostgreSQL test.
+
+- **P1.** API tạo và xác minh lại từ chối `capabilities.chat=false` trước khi gửi probe. Validate báo đúng trường cho model cũ đã có `verified_at`. Sau khi sửa và xác minh lại model chính, Playground qua FastAPI và policy active gửi đúng model ID đến LiteLLM giả lập. Catalog bỏ trống `chat` vẫn gọi được qua Playground.
+- **P2.** Tạm giữ probe ở HTTP fixture trong khi giao dịch ghi thứ hai hoàn tất. Kiểm tra cả tạo provider, xác minh lại provider, tạo model và xác minh lại model. Provider trùng tên chỉ có một bản ghi. Provider bị tắt hoặc model đổi giới hạn token trong lúc chờ trả HTTP 409 và giữ trạng thái do giao dịch song song ghi. Probe thất bại giữ thời điểm xác minh trước đó. Các ca bị chặn không thêm sự kiện audit.
+- Tất cả probe và lượt gọi LiteLLM của vòng review dùng fixture. Hai finding được sửa ở backend. Kết quả gọi provider thật và preview Models của lượt triển khai vẫn được ghi ở mục trước.
+
+Lệnh kiểm tra dùng `APP_ENV=development`, `LIVE_DEMO_ENABLED=false` và `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17 thử nghiệm.
+
+- `python -m pytest tests/postgres/test_f03_verification.py tests/postgres/test_active_policy_gateway.py tests/postgres/test_f03_catalog.py tests/test_api/test_admin_policy.py tests/test_services/test_policy_f03.py tests/test_services/test_catalog_verification.py -q --tb=short` — 64 đạt.
+- `python -m pytest tests/ -v --tb=short` — 566 đạt, 17 cảnh báo thư viện, 288,73 giây.
+- `python -m ruff check src tests` — đạt.

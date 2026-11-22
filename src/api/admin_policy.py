@@ -48,7 +48,7 @@ class PolicyServices:
     verifier: CatalogVerifier = field(default_factory=CatalogVerifier)
 
     def __post_init__(self) -> None:
-        self.catalog = CatalogService(self.store, self.verifier)
+        self.catalog = CatalogService.for_store(self.store, self.verifier)
         self.policies = PolicyService(self.store, self.catalog)
         self.activation = ActivationService(self.store, self.policies, self.gate)
 
@@ -67,6 +67,15 @@ def get_policy_gate() -> GateFactory:
 
 def get_catalog_verifier() -> CatalogVerifier:
     return CatalogVerifier()
+
+
+def get_catalog_writer(
+    verifier: Annotated[CatalogVerifier, Depends(get_catalog_verifier)],
+) -> CatalogService:
+    url = get_settings().database_url
+    if is_postgres(url):
+        return CatalogService(lambda write: policy_transaction(url, write=write), verifier)
+    return CatalogService.for_store(_memory_policy_store(), verifier)
 
 
 def get_policy_services(
@@ -95,6 +104,7 @@ def admin_actor(actor: ActorDep) -> Actor:
 
 AdminDep = Annotated[Actor, Depends(admin_actor)]
 ServicesDep = Annotated[PolicyServices, Depends(get_policy_services, scope="function")]
+CatalogWriterDep = Annotated[CatalogService, Depends(get_catalog_writer)]
 ReadableAppsDep = Annotated[frozenset[str], Depends(get_readable_app_ids)]
 
 router = APIRouter()
@@ -131,15 +141,15 @@ def list_providers(actor: AdminDep, svc: ServicesDep) -> dict:
 
 
 @router.post("/admin/providers", status_code=201)
-def create_provider(body: ProviderCreate, actor: AdminDep, svc: ServicesDep) -> Provider:
-    return svc.catalog.create_provider(actor, body)
+def create_provider(body: ProviderCreate, actor: AdminDep, catalog: CatalogWriterDep) -> Provider:
+    return catalog.create_provider(actor, body)
 
 
 @router.patch("/admin/providers/{provider_id}")
 def update_provider(
-    provider_id: str, body: ProviderUpdate, actor: AdminDep, svc: ServicesDep
+    provider_id: str, body: ProviderUpdate, actor: AdminDep, catalog: CatalogWriterDep
 ) -> Provider:
-    return svc.catalog.update_provider(actor, provider_id, body)
+    return catalog.update_provider(actor, provider_id, body)
 
 
 # ── models ──
@@ -150,13 +160,13 @@ def list_models(actor: AdminDep, svc: ServicesDep) -> dict:
 
 
 @router.post("/admin/models", status_code=201)
-def create_model(body: ModelCreate, actor: AdminDep, svc: ServicesDep) -> Model:
-    return svc.catalog.create_model(actor, body)
+def create_model(body: ModelCreate, actor: AdminDep, catalog: CatalogWriterDep) -> Model:
+    return catalog.create_model(actor, body)
 
 
 @router.patch("/admin/models/{model_id}")
-def update_model(model_id: str, body: ModelUpdate, actor: AdminDep, svc: ServicesDep) -> Model:
-    return svc.catalog.update_model(actor, model_id, body)
+def update_model(model_id: str, body: ModelUpdate, actor: AdminDep, catalog: CatalogWriterDep) -> Model:
+    return catalog.update_model(actor, model_id, body)
 
 
 @router.get("/models")

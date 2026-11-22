@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import pytest_asyncio
 
-from src.api.admin_policy import PolicyServices, get_policy_services
+from src.api.admin_policy import PolicyServices, get_catalog_writer, get_policy_services
 from src.api.deps import get_store
 from src.main import app
 from src.models.policy import GateReport
@@ -18,6 +18,7 @@ from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 def services(monkeypatch):
     svc = PolicyServices(gate=FixtureGateProvider(), verifier=SuccessfulCatalogVerifier())
     monkeypatch.setitem(app.dependency_overrides, get_policy_services, lambda: svc)
+    monkeypatch.setitem(app.dependency_overrides, get_catalog_writer, lambda: svc.catalog)
     return svc
 
 

@@ -173,6 +173,10 @@ class Model(BaseModel):
     created_at: datetime
     verified_at: datetime | None = None
 
+    @property
+    def supports_chat(self) -> bool:
+        return self.capabilities.get("chat") is not False
+
 
 class ModelPublic(BaseModel):
     """Phần Engineer được xem: không có secret_ref, base_url hay lịch sử giá."""

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from fastapi import FastAPI
 
-from src.api.admin_policy import PolicyServices, get_policy_services
+from src.api.admin_policy import PolicyServices, get_catalog_writer, get_policy_services
 from src.api.deps import get_store
 from src.api.evaluations import EvaluationSources
 from src.api.observability import ObservabilitySources
@@ -164,6 +164,7 @@ def configure_demo(app: FastAPI, *, scenario: str = "pass", capture: bool = Fals
     )
     app.dependency_overrides[get_store] = lambda: apps
     app.dependency_overrides[get_policy_services] = lambda: services
+    app.dependency_overrides[get_catalog_writer] = lambda: services.catalog
     app.state.observability_sources = ObservabilitySources(trace_store, pricing, apps.apps.__contains__, alerts=alerts)
     app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner, auto_work=True)
     return provider

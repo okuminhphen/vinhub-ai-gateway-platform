@@ -22,6 +22,7 @@ _ERRORS = {
     "PROVIDER_RATE_LIMITED": (429, "Provider đang giới hạn tần suất. Hãy thử lại sau."),
     "PROVIDER_TIMEOUT": (504, "Provider phản hồi quá thời gian. Hãy thử lại."),
     "PROVIDER_UNAVAILABLE": (502, "Chưa nhận được phản hồi hợp lệ từ provider. Hãy thử lại."),
+    "MODEL_CHAT_UNSUPPORTED": (422, "Model không hỗ trợ tuyến chat. Sửa capabilities.chat trước khi gọi thử."),
     "MODEL_UNAVAILABLE": (422, "Provider không tìm thấy model ID hoặc key chưa được cấp quyền gọi model này."),
     "MODEL_PROBE_FAILED": (422, "Model chưa trả được văn bản. Kiểm tra model ID và giới hạn token."),
     "MODEL_CONFIG_REQUIRED": (422, "Cần cấu hình giới hạn token và giá trước khi gọi thử model."),
