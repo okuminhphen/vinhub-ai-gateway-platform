@@ -125,3 +125,7 @@ T025 và T031 cần thống nhất nơi ghi thời điểm lưu trace UTC để 
 ## Complexity Tracking
 
 Dùng truy vấn trên schema G1 để triển khai các chỉ số ban đầu. Tính trước số liệu hoặc tách pipeline chỉ được xem xét khi đo cho thấy truy vấn hiện tại vượt mục tiêu đã chốt.
+
+## T034 · Từ KPI đến request gây lỗi
+
+Dùng lại Overview, Request Traces và kho trace. Giữ app/model/thời gian khi mở từ KPI. Lọc request và attempt trong truy vấn có scope trước cursor, với ca hồi quy timeout rồi fallback thành công. Duyệt preview theo hướng dẫn frontend trước khi chốt giao diện.

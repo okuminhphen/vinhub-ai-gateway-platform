@@ -215,6 +215,7 @@ Content-Type: application/json
 |---|---|---|---|
 | GET/POST | `/api/v1/admin/providers` | Admin | Danh sách / kiểm tra kết nối rồi tạo provider |
 | PATCH | `/api/v1/admin/providers/{id}` | Admin | Cập nhật trạng thái/cấu hình hoặc xác minh lại |
+| GET | `/api/v1/admin/providers/{id}/available-models` | Admin | Model ID do hãng liệt kê cho provider đang bật và đã xác minh |
 | GET/POST | `/api/v1/admin/models` | Admin | Danh sách / gọi thử model rồi tạo |
 | PATCH | `/api/v1/admin/models/{id}` | Admin | Cập nhật model hoặc gọi thử lại |
 | GET/POST | `/api/v1/admin/routing-policies` | Admin | Danh sách / tạo policy draft |
@@ -229,6 +230,8 @@ Content-Type: application/json
 | GET | `/api/v1/models` | Engineer/Admin | Thông tin public của model khả dụng |
 
 **Xác minh catalog.** POST provider nhận `name`, `base_url`, `secret_ref`, `kind` và `status` như trước. MVP chỉ nhận `kind=external` và cặp chính xác `https://api.openai.com/v1` / `OPENAI_API_KEY` hoặc `https://generativelanguage.googleapis.com/v1beta` / `GEMINI_API_KEY`. Backend kiểm tra kết nối qua API danh sách model của hãng. POST model yêu cầu provider đã xác minh và đang bật, model ID chính xác, `context_limit`, `capabilities.max_output_tokens` và giá input/output. Backend gửi một prompt tổng hợp ngắn để xác nhận model có thể trả văn bản.
+
+API `available-models` chỉ trả `{items: [{id}]}` từ endpoint chính thức, dùng credential server. Gemini chỉ đưa model có `generateContent` vào danh sách. Danh sách OpenAI cần probe sinh văn bản để xác nhận model tương thích. Giá và giới hạn token vẫn do Admin nhập. Danh sách và lỗi đọc danh sách không tạo bản ghi catalog.
 
 Admin có thể thêm `"verify": true` vào PATCH để xác minh lại cùng lúc lưu. Kiểm tra kết nối lại hoặc đổi endpoint/tham chiếu provider đặt lại trạng thái xác minh của các model liên quan. Đổi giới hạn token bằng PATCH thường đặt lại trạng thái model. Phản hồi catalog bổ sung `verified_at` (UTC hoặc `null`). Trường `secret_ref` vẫn chỉ chứa tên tham chiếu cấu hình. Không lưu giá trị key, prompt trả lời hay payload lỗi hãng. Kiểm tra thất bại không ghi catalog hoặc audit. Envelope lỗi chứa `details.field` và `details.retryable`, với mã `CREDENTIAL_MISSING`, `CREDENTIAL_INVALID`, `PROVIDER_PERMISSION_DENIED`, `PROVIDER_QUOTA_EXCEEDED`, `PROVIDER_RATE_LIMITED`, `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `MODEL_UNAVAILABLE`, `MODEL_CHAT_UNSUPPORTED`, `MODEL_PROBE_FAILED`, `MODEL_CONFIG_REQUIRED`, `PROVIDER_NOT_SUPPORTED` hoặc `PROVIDER_NOT_VERIFIED`. Admin có thể gửi lại cùng thông tin sau lỗi tạm thời.
 
@@ -311,6 +314,8 @@ Response:
   "error_count":50
 }
 ```
+
+Lịch sử hỗ trợ `fallback_used`, `error_code` ở cấp request và `attempt_status`, `attempt_error_code` ở cấp lượt gọi. Khi có `model_id` cùng bộ lọc lượt gọi, cùng một attempt phải thỏa tất cả điều kiện. Áp dụng các bộ lọc trước khi phân trang và trong phạm vi app được quyền đọc.
 
 **GET `/api/v1/requests/{request_id}`**
 
