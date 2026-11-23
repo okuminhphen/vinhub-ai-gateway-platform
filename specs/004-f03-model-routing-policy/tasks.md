@@ -52,7 +52,7 @@
 - [x] T022 Duyệt preview và nối luồng xác minh trong Models, gồm các bản ghi cũ và retry.
 - [x] T023 Kiểm thử qua PostgreSQL, trình duyệt, Ruff, frontend lint/build và ghi nghiệm thu fixture/provider thật.
 
-- [ ] T024 Nối danh sách model của provider đã xác minh vào form Models. Kiểm tra OpenAI/Gemini, lỗi tạm thời và quyền Admin, đồng thời giữ bước gọi thử và lưu.
+- [x] T024 Nối danh sách model của provider đã xác minh vào form Models. Kiểm tra OpenAI/Gemini, lỗi tạm thời và quyền Admin, đồng thời giữ bước gọi thử và lưu.
 
 ## Thứ tự và chia việc
 

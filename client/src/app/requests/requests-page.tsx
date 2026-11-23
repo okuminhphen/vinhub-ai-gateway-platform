@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useEffectEvent, useState } from "react";
 import {
-  getRequestHistory, getRequestTrace, ObservabilityHttpError, requestHistoryHref, requestTraceHref,
+  attemptErrorCodes, attemptStatuses, requestErrorCodes, getRequestHistory, getRequestTrace, ObservabilityHttpError, requestHistoryHref, requestTraceHref,
   type RequestLocation, type RequestStatus,
 } from "@/lib/observability";
 import { getToken } from "@/lib/f02Api";
@@ -44,6 +44,12 @@ function useRequestData<T>(key: string | null, read: (signal: AbortSignal) => Pr
   };
 }
 
+function readOption<T extends string>(options: readonly T[], value: string | null): T | undefined {
+  return options.find((option) => option === value);
+}
+
+const attemptLabels = { ...requestStatus, timeout: "Timeout" };
+
 function readStatus(value: string | null): RequestStatus | undefined {
   return value === "success" || value === "error" || value === "cancelled" ? value : undefined;
 }
@@ -62,13 +68,18 @@ function RequestTraces() {
   const to = search.get("to") || undefined;
   const status = readStatus(search.get("status"));
   const cursor = search.get("cursor") || undefined;
+  const fallback = search.get("fallback_used");
+  const fallback_used = fallback === "true" ? true : fallback === "false" ? false : undefined;
+  const error_code = readOption(requestErrorCodes, search.get("error_code"));
+  const attempt_status = readOption(attemptStatuses, search.get("attempt_status"));
+  const attempt_error_code = readOption(attemptErrorCodes, search.get("attempt_error_code"));
   const requestId = search.get("request_id") || undefined;
-  const location: RequestLocation = {
-    application_id, model_id, from, to, status, cursor,
-  };
+  const filters = { application_id, model_id, from, to, status, cursor, fallback_used, error_code,
+    attempt_status, attempt_error_code };
+  const location: RequestLocation = filters;
   const validWindow = !from || !to || from < to;
   const history = useRequestData(token && validWindow ? JSON.stringify([token, requestHistoryHref(location)]) : null,
-    (signal) => getRequestHistory(token ?? "", { application_id, model_id, from, to, status, cursor, limit: 3 }, signal),
+    (signal) => getRequestHistory(token ?? "", { ...filters, limit: 3 }, signal),
   );
   const detail = useRequestData(token && requestId ? JSON.stringify([token, requestId]) : null,
     (signal) => getRequestTrace(token ?? "", requestId ?? "", signal),
@@ -97,10 +108,41 @@ function RequestTraces() {
           onChange={(field, value) => update({ [field]: value || undefined })}
         >
           <label className={styles.field}>
-            Trạng thái
+            Trạng thái request
             <select value={status ?? ""} onChange={(event) => update({ status: readStatus(event.target.value) })}>
               <option value="">Mọi trạng thái</option>
               {Object.entries(requestStatus).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <label className={styles.field}>
+            Fallback
+            <select value={fallback_used === undefined ? "" : String(fallback_used)}
+              onChange={(event) => update({ fallback_used: event.target.value === "" ? undefined : event.target.value === "true" })}>
+              <option value="">Mọi request</option>
+              <option value="true">Đã fallback</option>
+              <option value="false">Không fallback</option>
+            </select>
+          </label>
+          <label className={styles.field}>
+            Mã lỗi request
+            <select value={error_code ?? ""} onChange={(event) => update({ error_code: readOption(requestErrorCodes, event.target.value) })}>
+              <option value="">Mọi mã lỗi</option>
+              {requestErrorCodes.map((code) => <option key={code}>{code}</option>)}
+            </select>
+          </label>
+          <label className={styles.field}>
+            Trạng thái lượt gọi
+            <select value={attempt_status ?? ""} onChange={(event) => update({ attempt_status: readOption(attemptStatuses, event.target.value) })}>
+              <option value="">Mọi trạng thái</option>
+              {attemptStatuses.map((id) => <option key={id} value={id}>{attemptLabels[id]}</option>)}
+            </select>
+          </label>
+          <label className={styles.field}>
+            Mã lỗi lượt gọi
+            <select value={attempt_error_code ?? ""}
+              onChange={(event) => update({ attempt_error_code: readOption(attemptErrorCodes, event.target.value) })}>
+              <option value="">Mọi mã lỗi</option>
+              {attemptErrorCodes.map((code) => <option key={code}>{code}</option>)}
             </select>
           </label>
         </FilterFields>

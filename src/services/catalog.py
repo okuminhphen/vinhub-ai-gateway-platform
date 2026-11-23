@@ -131,6 +131,13 @@ class CatalogService:
         with self._transaction(False) as store:
             return [p.model_copy(deep=True) for p in store.providers.values()]
 
+    def available_model_ids(self, actor: Actor, provider_id: str) -> list[str]:
+        require_admin(actor)
+        with self._transaction(False) as store:
+            provider = self._provider(store, provider_id).model_copy(deep=True)
+        self._require_verified_provider(provider)
+        return self.verifier.available_model_ids(provider)
+
     def create_model(self, actor: Actor, data: ModelCreate) -> Model:
         require_admin(actor)
         with self._transaction(False) as store:
@@ -312,9 +319,13 @@ class CatalogService:
     def _probe_model(self, provider: Provider, model: Model) -> None:
         if not model.supports_chat:
             raise verification_error(MODEL_CHAT_UNSUPPORTED, "capabilities.chat")
+        self._require_verified_provider(provider)
+        self.verifier.verify_model(provider, model)
+
+    @staticmethod
+    def _require_verified_provider(provider: Provider) -> None:
         if provider.verified_at is None or provider.status != "active":
             raise verification_error(PROVIDER_NOT_VERIFIED, "provider_id")
-        self.verifier.verify_model(provider, model)
 
     @staticmethod
     def _reset_provider_models(store: PolicyStore, actor: Actor, provider_id: str) -> None:

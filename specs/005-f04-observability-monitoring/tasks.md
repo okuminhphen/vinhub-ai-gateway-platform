@@ -91,7 +91,7 @@ Thực hiện T031 sau T023, T025 và T030 của F04, rồi T032 sau T031. Hai p
 - [ ] T032 **Tích hợp.** Áp dụng retention đã duyệt cho trace/attempt và cảnh báo. Thêm ca lưu trữ và dọn dữ liệu hết hạn trong `tests/test_services/test_observability_postgres.py`. **Trước** — T025, T030, T031. **Kiểm tra** — Trên database thử, xóa trace hết hạn cùng attempts, giữ trace còn hạn và kiểm tra hạn lưu cảnh báo theo cấu hình.
 - [ ] T033 **Tích hợp.** Ghi kết quả nghiệm thu vào `specs/005-f04-observability-monitoring/validation.md`. **Trước** — T024, T026, T027, T028, T029, T031, T032. **Kiểm tra** — `python -m pytest tests/ -v` đạt toàn bộ và có tối thiểu ba ca API phù hợp. Chạy `npm run lint` và `npm run build` trong `client/`, kiểm tra Gateway → Playground → Trace, Dashboard và cảnh báo trên trình duyệt bằng hai vai trò. Ghi riêng các phần chưa xác minh được.
 
-- [ ] T034 [US2] Nối KPI lỗi/fallback với Request Traces và thêm bộ lọc lỗi ở cấp request và attempt. Kiểm thử ca OpenAI timeout rồi Gemini thành công, giữ bộ lọc và quyền app khi phân trang.
+- [X] T034 [US2] Nối KPI lỗi/fallback với Request Traces và thêm bộ lọc lỗi ở cấp request và attempt. Kiểm thử ca OpenAI timeout rồi Gemini thành công, giữ bộ lọc và quyền app khi phân trang.
 
 ## Dependencies & Execution Order
 

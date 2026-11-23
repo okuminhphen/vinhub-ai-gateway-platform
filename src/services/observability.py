@@ -3,7 +3,7 @@
 from base64 import b64decode, urlsafe_b64encode
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from threading import Lock
@@ -17,6 +17,8 @@ from src.models.observability import (
     AlertThreshold,
     AlertThresholdConfig,
     AlertThresholdPatch,
+    AttemptError,
+    AttemptStatus,
     DailyRequests,
     MeasurementCoverage,
     MetricsCoverage,
@@ -28,6 +30,7 @@ from src.models.observability import (
     QualityScore,
     RequestAttempt,
     RequestCursor,
+    RequestError,
     RequestHistoryItem,
     RequestHistoryPage,
     RequestStatus,
@@ -50,6 +53,10 @@ class TraceWriteError(RuntimeError):
 
 @dataclass(frozen=True)
 class TraceQuery:
+    fallback_used: bool | None = field(default=None, kw_only=True)
+    error_code: RequestError | None = field(default=None, kw_only=True)
+    attempt_status: AttemptStatus | None = field(default=None, kw_only=True)
+    attempt_error_code: AttemptError | None = field(default=None, kw_only=True)
     start: datetime | None = None
     end: datetime | None = None
     model_id: str | None = None
@@ -70,6 +77,17 @@ class TraceStore(Protocol):
     def find(self, scope: AppScope, request_id: str) -> RequestTrace | None:
         """Find a request only within the authorized app scope."""
         ...
+
+
+def _matches_attempt(trace: RequestTrace, query: TraceQuery) -> bool:
+    if query.model_id is None and query.attempt_status is None and query.attempt_error_code is None:
+        return True
+    return any(
+        (query.model_id is None or attempt.model_id == query.model_id)
+        and (query.attempt_status is None or attempt.status == query.attempt_status)
+        and (query.attempt_error_code is None or attempt.error_code == query.attempt_error_code)
+        for attempt in trace.attempts
+    )
 
 
 class InMemoryTraceStore:
@@ -103,7 +121,9 @@ class InMemoryTraceStore:
                 and (query.start is None or trace.created_at >= query.start)
                 and (query.end is None or trace.created_at < query.end)
                 and (query.status is None or trace.status == query.status)
-                and (query.model_id is None or any(attempt.model_id == query.model_id for attempt in trace.attempts))
+                and (query.fallback_used is None or trace.fallback_used == query.fallback_used)
+                and (query.error_code is None or trace.error_code == query.error_code)
+                and _matches_attempt(trace, query)
                 and (query.before is None or (trace.created_at, trace.id) < query.before)
             ]
         if query.limit is not None:
@@ -332,6 +352,10 @@ def request_history(
     start: datetime | None = None,
     end: datetime | None = None,
     status: RequestStatus | None = None,
+    fallback_used: bool | None = None,
+    error_code: RequestError | None = None,
+    attempt_status: AttemptStatus | None = None,
+    attempt_error_code: AttemptError | None = None,
     cursor: str | None = None,
     limit: int = 25,
 ) -> RequestHistoryPage:
@@ -339,7 +363,11 @@ def request_history(
     position = _decode_cursor(cursor) if cursor is not None else None
     rows = store.snapshot(
         scope,
-        TraceQuery(start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1),
+        TraceQuery(
+            start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1,
+            fallback_used=fallback_used, error_code=error_code,
+            attempt_status=attempt_status, attempt_error_code=attempt_error_code,
+        ),
     )
     page = rows[:limit]
     next_cursor = None

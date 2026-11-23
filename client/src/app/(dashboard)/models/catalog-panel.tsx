@@ -197,7 +197,7 @@ export function ProvidersPanel({ providers, refresh }: { providers: Provider[]; 
   const [selected, select] = useState<Provider | null | undefined>();
   return <div className="space-y-4">
     <Card>
-      <div className={heading}><h2 className="font-semibold">Providers</h2>
+      <div id="catalog-providers" className={heading}><h2 className="font-semibold">Providers</h2>
         <button className={btnPrimary} type="button" onClick={() => select(null)}>Thêm provider</button></div>
       <DataTable rows={providers} rowKey={(row) => row.id} empty="Chưa có provider." columns={[
         { header: "Provider", cell: (row) => <><strong>{row.name}</strong><div className="break-all text-xs text-[var(--muted)]">{row.base_url}</div></> },
@@ -232,13 +232,36 @@ function capabilitiesFrom(form: FormData): CatalogModel["capabilities"] {
   return capabilities;
 }
 
-function ModelForm({ model, providers, ...formProps }: FormProps & {
+function ModelForm({ model, models, providers, ...formProps }: FormProps & {
   model: CatalogModel | null;
+  models: CatalogModel[];
   providers: Provider[];
 }) {
   const state = useCatalogSave(formProps);
   const provider = providers.find((p) => p.id === model?.provider_id);
   const eligible = providers.filter((p) => p.verified_at && p.status === "active");
+  const [providerId, setProviderId] = useState(provider?.id ?? "");
+  const [manualId, setManualId] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [discovery, setDiscovery] = useState<{
+    key: string;
+    result: { items: { id: string }[] } | { error: string };
+  }>();
+  const discoveryKey = !model && providerId ? JSON.stringify([providerId, reload]) : "";
+  useEffect(() => {
+    if (!discoveryKey) return;
+    let current = true;
+    f03Api.availableModels(providerId).then((result) => {
+      if (current) setDiscovery({ key: discoveryKey, result });
+    }).catch((error: unknown) => {
+      if (current) setDiscovery({ key: discoveryKey, result: { error: messageOf(error) } });
+    });
+    return () => { current = false; };
+  }, [providerId, discoveryKey]);
+  const result = discovery?.key === discoveryKey ? discovery.result : undefined;
+  const existingIds = new Set(models.filter((row) => row.provider_id === providerId).map((row) => row.model_name));
+  const options = result && "items" in result ? result.items.filter(({ id }) => !existingIds.has(id)) : [];
+  const canChooseModel = !!model || !!providerId && (manualId || options.length > 0);
   const existingCapabilities = { ...(model?.capabilities ?? { chat: true }) };
   const defaultOutput = existingCapabilities.max_output_tokens;
   delete existingCapabilities.max_output_tokens;
@@ -286,11 +309,33 @@ function ModelForm({ model, providers, ...formProps }: FormProps & {
     <h2 className="mb-4 font-semibold">{model ? "Sửa " + model.model_name : "Thêm model"}</h2>
     <form className="space-y-4" onSubmit={submit}>
       <fieldset disabled={state.busy} className={fields}>
-        <label className={label}>Provider đã xác minh<select className={input} name="provider_id" defaultValue={provider?.id ?? ""} required disabled={!!model}>
+        <label className={label}>Provider đã xác minh<select className={input} name="provider_id" value={providerId} required disabled={!!model}
+          onChange={(event) => { setProviderId(event.target.value); setManualId(false); }}>
           <option value="">Chọn provider</option>
           {(provider ? [provider] : eligible).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select></label>
-        <label className={label}>Model ID của provider<input className={input} name="model_name" defaultValue={model?.model_name} placeholder="gpt-5-nano" required disabled={!!model} /></label>
+        <div className="space-y-2">
+          {model || manualId ? <label className={label}>Model ID của provider
+            <input key={providerId} className={input} name="model_name" defaultValue={model?.model_name}
+              placeholder="gpt-5-nano" required disabled={!!model} />
+          </label> : <label className={label}>Model ID của provider
+            <select key={providerId} className={input} name="model_name" defaultValue="" required disabled={!options.length}>
+              <option value="">{providerId ? "Chọn model" : "Chọn provider trước"}</option>
+              {options.map(({ id }) => <option key={id} value={id}>{id}</option>)}
+            </select>
+          </label>}
+          {!model && providerId && !manualId && <>
+            {!result && <p role="status" className="text-sm text-[var(--muted)]">Đang tải model từ provider…</p>}
+            {result && "error" in result && <>
+              <ErrorNote message={result.error} />
+              <button className={btnGhost} type="button" onClick={() => setReload((count) => count + 1)}>Tải lại danh sách</button>
+            </>}
+            {result && "items" in result && !options.length && <p className="text-sm text-[var(--muted)]">Không có model mới trong danh sách.</p>}
+          </>}
+          {!model && providerId && <button className={btnGhost} type="button" onClick={() => setManualId((value) => !value)}>
+            {manualId ? "Chọn từ danh sách" : "Nhập ID thủ công"}
+          </button>}
+        </div>
         <label className={label}>Giới hạn context<input className={input} name="context_limit" type="number" min="1" step="1" defaultValue={model?.context_limit ?? ""} required={!model} /></label>
         <label className={label}>Giới hạn token đầu ra<input className={input} name="max_output_tokens" type="number" min="1" step="1" defaultValue={typeof defaultOutput === "number" ? defaultOutput : ""} required={!model} /></label>
         <label className={label}>Giá input · USD/triệu token<input className={input} type="number" name="price_in" min="0" step="any" required={!model} /></label>
@@ -307,7 +352,7 @@ function ModelForm({ model, providers, ...formProps }: FormProps & {
           : "Xác minh và bật provider trước khi gọi thử lại model."}
       </p>}
       <EditActions busy={state.busy} cancel={formProps.cancel} isNew={!model}
-        canVerify={!model || (!!provider?.verified_at && provider.status === "active")} verifyLabel="Gọi thử model" />
+        canVerify={model ? !!provider?.verified_at && provider.status === "active" : canChooseModel} verifyLabel="Gọi thử model" />
     </form>
     <Review state={state} />
   </Card>;
@@ -324,7 +369,9 @@ export function ModelsPanel({ models, providers, refresh }: {
     <Card>
       <div className={heading}><h2 className="font-semibold">Models</h2>
         <button className={btnPrimary} type="button" disabled={!canAddModel} onClick={() => select(null)}>Thêm model</button></div>
-      {!canAddModel && <p className="text-sm text-[var(--muted)]">Thêm hoặc xác minh kết nối provider trước khi thêm model.</p>}
+      {!canAddModel && <p className="text-sm text-[var(--muted)]">
+        Mở <a href="#catalog-providers" className="underline">Providers</a>, chọn Sửa rồi xác minh kết nối và bật provider để thêm model.
+      </p>}
       <DataTable rows={models} rowKey={(row) => row.id} empty="Chưa có model." columns={[
         { header: "Model", cell: (row) => <strong className="break-all">{row.model_name}</strong> },
         { header: "Provider", cell: (row) => providerNames.get(row.provider_id) ?? row.provider_id },
@@ -340,6 +387,6 @@ export function ModelsPanel({ models, providers, refresh }: {
         { header: "Thao tác", cell: (row) => <button className={btnGhost} type="button" aria-label={"Sửa model " + row.model_name} onClick={() => select(row)}>Sửa</button> },
       ]} />
     </Card>
-    {selected !== undefined && <ModelForm key={selected?.id ?? "new"} model={selected} providers={providers} refresh={refresh} cancel={() => select(undefined)} />}
+    {selected !== undefined && <ModelForm key={selected?.id ?? "new"} model={selected} models={models} providers={providers} refresh={refresh} cancel={() => select(undefined)} />}
   </div>;
 }

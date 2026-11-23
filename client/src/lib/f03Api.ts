@@ -63,6 +63,8 @@ export const f03Api = {
   addProvider: (provider: ProviderInput) => requestApi<Provider>("POST", providersPath, provider),
   editProvider: (id: string, changes: Partial<Omit<ProviderInput, "kind">> & { verify?: boolean }) =>
     requestApi<Provider>("PATCH", idPath(providersPath, id), changes),
+  availableModels: (providerId: string) =>
+    requestApi<List<{ id: string }>>("GET", idPath(providersPath, providerId) + "/available-models"),
   models: () => requestApi<List<CatalogModel>>("GET", modelsPath),
   addModel: (model: ModelEdit & Pick<CatalogModel, "provider_id" | "model_name">) =>
     requestApi<CatalogModel>("POST", modelsPath, model),

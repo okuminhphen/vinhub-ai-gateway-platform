@@ -98,7 +98,7 @@ export default function OverviewPage() {
       )}
       {validWindow && token && data && (
         <>
-          <MetricsStrip summary={data.summary} />
+          <MetricsStrip summary={data.summary} filters={query} />
           <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
             requestHref={(id) => requestTraceHref(id, query)} />
           <MetricsCharts summary={data.summary} from={from} to={to} />

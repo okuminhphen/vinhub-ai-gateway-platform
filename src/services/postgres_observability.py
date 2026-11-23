@@ -128,12 +128,27 @@ class PostgresTraceStore:
             (query.start, "r.created_at >= %s"),
             (query.end, "r.created_at < %s"),
             (query.status, "r.status = %s"),
-            (query.model_id, "EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND a.model_id = %s)"),
+            (query.fallback_used, "r.fallback_used = %s"),
+            (query.error_code, "r.error_code = %s"),
         )
         for value, predicate in filters:
             if value is not None:
                 predicates.append(sql.SQL(predicate))
                 params.append(value)
+        attempt_filters = (
+            (query.model_id, "a.model_id = %s"),
+            (query.attempt_status, "a.status = %s"),
+            (query.attempt_error_code, "a.error_code = %s"),
+        )
+        attempt_predicates = []
+        for value, predicate in attempt_filters:
+            if value is not None:
+                attempt_predicates.append(sql.SQL(predicate))
+                params.append(value)
+        if attempt_predicates:
+            predicates.append(sql.SQL(
+                "EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND {})"
+            ).format(sql.SQL(" AND ").join(attempt_predicates)))
         if query.before is not None:
             predicates.append(sql.SQL("(r.created_at, r.id) < (%s, %s)"))
             params.extend(query.before)

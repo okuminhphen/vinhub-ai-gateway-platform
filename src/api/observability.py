@@ -27,10 +27,13 @@ from src.models.observability import (
     AlertThreshold,
     AlertThresholdConfig,
     AlertThresholdPatch,
+    AttemptError,
+    AttemptStatus,
     Identifier,
     MetricsSummary,
     ModelMetrics,
     QualityScore,
+    RequestError,
     RequestHistoryPage,
     RequestStatus,
     RequestTrace,
@@ -150,6 +153,10 @@ class MetricsFilters(WindowFilters):
 
 class HistoryFilters(MetricsFilters):
     status: RequestStatus | None = None
+    fallback_used: bool | None = None
+    error_code: RequestError | None = None
+    attempt_status: AttemptStatus | None = None
+    attempt_error_code: AttemptError | None = None
     limit: int = Field(default=25, ge=1, le=100)
     cursor: str | None = Field(default=None, max_length=512)
 

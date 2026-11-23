@@ -264,3 +264,62 @@ def test_probe_releases_write_lock_and_rechecks_catalog(postgres_settings, monke
         assert models[0]["verified_at"] == expected_verified_at
         providers = client.get(PROVIDERS, headers=admin).json()["items"]
         assert next(row for row in providers if row["id"] == provider["id"])["verified_at"] == provider["verified_at"]
+
+
+def test_discover_models_for_verified_provider_and_create_selected_model(postgres_settings, monkeypatch):
+    monkeypatch.setattr(postgres_settings, "openai_api_key", OPENAI_KEY)
+    monkeypatch.setattr(postgres_settings, "gemini_api_key", GEMINI_KEY)
+    requests = []
+
+    def upstream(request):
+        requests.append(request)
+        if request.url.host == "api.openai.com":
+            assert request.headers["authorization"] == f"Bearer {OPENAI_KEY}"
+            if request.method == "GET":
+                return httpx.Response(200, json={"data": [
+                    {"id": "gpt-5-nano", "owned_by": OPENAI_KEY},
+                    {"id": "gpt-5-nano"}, {"id": "invalid/path"},
+                ]})
+            assert json.loads(request.content)["model"] == "gpt-5-nano"
+            return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+        assert request.url.host == "generativelanguage.googleapis.com"
+        assert request.headers["x-goog-api-key"] == GEMINI_KEY
+        if request.url.params.get("pageToken"):
+            assert request.url.params["pageToken"] == "page-two"
+            return httpx.Response(200, json={"models": [
+                {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+            ]})
+        return httpx.Response(200, json={
+            "models": [{"name": "models/embedding-only", "supportedGenerationMethods": ["embedContent"]}],
+            "nextPageToken": "page-two",
+        })
+
+    monkeypatch.setitem(
+        app.dependency_overrides, get_catalog_verifier, lambda: CatalogVerifier(httpx.MockTransport(upstream)),
+    )
+    with TestClient(app) as client:
+        store = PostgresApplicationStore(postgres_settings.database_url)
+        register_user(store, ADMIN, "platform_admin")
+        register_user(store, ENGINEER, "ai_engineer")
+        admin, engineer = login(client, ADMIN), login(client, ENGINEER)
+        for data, expected in ((OPENAI, "gpt-5-nano"), (GEMINI, "gemini-3.5-flash-lite")):
+            saved = client.post(PROVIDERS, headers=admin, json=data)
+            assert saved.status_code == 201, saved.text
+            provider = saved.json()["id"]
+            path = f"{PROVIDERS}/{provider}/available-models"
+            count = len(requests)
+            assert client.get(path, headers=engineer).status_code == 403
+            assert len(requests) == count
+
+            response = client.get(path, headers=admin)
+            assert response.status_code == 200, response.text
+            assert response.json() == {"items": [{"id": expected}]}
+            if data is OPENAI:
+                created = client.post(MODELS, headers=admin, json=model_request(provider, response.json()["items"][0]["id"]))
+                assert created.status_code == 201, created.text
+                assert created.json()["verified_at"]
+
+            assert client.patch(f"{PROVIDERS}/{provider}", headers=admin, json={"status": "disabled"}).is_success
+            count = len(requests)
+            assert client.get(path, headers=admin).json()["error"]["code"] == "PROVIDER_NOT_VERIFIED"
+            assert len(requests) == count

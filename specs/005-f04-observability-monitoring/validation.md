@@ -1,5 +1,15 @@
 # Hồ sơ nghiệm thu F04
 
+## T034 · Điều tra từ Overview đến Request Traces
+
+Ngày 2026-11-23, kiểm tra trên worktree từ `develop` tại `8dcb8b5`. Các bộ lọc fallback, lỗi request và lỗi/trạng thái attempt áp dụng trước khi phân trang. Test PostgreSQL với upstream giả lập xác nhận OpenAI timeout, Gemini thành công và truy vấn chỉ trả đúng trace. Bộ lọc model và lỗi attempt phải khớp cùng lượt gọi. Engineer vẫn nhận 404 khi mở trace ngoài app được cấp.
+
+Preview Edge đã duyệt. Kiểm tra trên desktop và mobile giữ app/model/từ ngày/đến trước ngày khi chuyển từ Overview sang Request Traces. `npm run lint` và `npm run build` đạt. Bộ test tập trung F03/F04 và Playground trên PostgreSQL 17 đạt **31 ca**. Ruff đạt.
+
+Toàn bộ suite với `APP_ENV=development`, `LIVE_DEMO_ENABLED=false` và PostgreSQL 17 thử nghiệm. `python -m pytest tests/ -v --tb=short` đạt **569 ca**, 17 cảnh báo thư viện, 401,02 giây. Sau khi sắp xếp lại bộ lọc để tránh xung đột với nhánh F04 live, chạy lại 13 test API, truy vấn và ca fallback PostgreSQL đều đạt. `python -m ruff check src tests` đạt.
+
+T031–T032, biểu đồ chi phí/p95 và gom theo provider là các mốc riêng. Nhánh `feat/f04-live-observability` có bản làm việc về cảnh báo, retention và nguồn quality F05 cần review tích hợp.
+
 ## T025 — PostgreSQL và luồng Gateway
 
 Ngày 19/11/2026 trên `codex/mvp-integration`. Startup FastAPI dùng `DATABASE_URL` PostgreSQL để áp dụng migration nền F02, các bảng tham chiếu F03 và kho trace F04. Kiểm thử dùng PostgreSQL 16 riêng. ID opaque nối trực tiếp qua FK, `latency_ms` nullable và `recorded_at` riêng với lúc bắt đầu lượt gọi. [Quyết định schema](../../docs/Database_Design.md)
