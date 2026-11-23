@@ -107,7 +107,10 @@ export type ReportProjection = {
   filters: AppliedFilters; results: StrategySummary[]; groups: ReportGroup[]; insights: ReportInsight[];
   quality_delta: number | null; paired_quality: Coverage;
 };
-export type ModelPrice = { model_id: string; effective_from: string; effective_to: string | null; input_usd_per_million: DecimalString; output_usd_per_million: DecimalString };
+export type ModelPrice = {
+  id: number | null; model_id: string; effective_from: string; effective_to: string | null;
+  input_usd_per_million: DecimalString; output_usd_per_million: DecimalString;
+};
 export type EvaluationReport = {
   report_id: string; run_id: string; kind: EvaluationKind; status: "completed";
   dataset_id: string; dataset_version: string; dataset_hash: string; baseline_snapshot_hash: string;
@@ -136,7 +139,7 @@ export type Measurement = { value: DecimalString | null; source: string; unit: "
 export type RequestAttempt = {
   model_id: string; attempt_number: number; dispatched_at: string; status: CaseOutcome;
   latency_ms: number | null; usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } | null;
-  estimated_cost_usd: DecimalString | null; error_code: string | null;
+  estimated_cost_usd: DecimalString | null; error_code: string | null; model_price_id: number | null;
 };
 export type EvaluationCaseView = CaseReference & {
   run_id: string; application_id: string; rubric_version: string; rubric_hash: string; scorer_version: string;
