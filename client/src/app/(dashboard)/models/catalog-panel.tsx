@@ -14,11 +14,13 @@ const vendors = {
   gemini: { label: "Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta", secret_ref: "GEMINI_API_KEY" },
 };
 type Vendor = keyof typeof vendors;
-type FormProps = { cancel: () => void; refresh: () => Promise<void> };
+type FormProps = { cancel: () => void; refresh: () => Promise<void>; onVerified: (message: string) => void };
 type Verification = {
   title: string;
   summary: [string, string][];
   submitLabel: string;
+  pendingLabel: string;
+  successMessage: string;
   submit: () => Promise<unknown>;
 };
 type FormError = { message: string; retryable: boolean };
@@ -46,18 +48,19 @@ function describeError(reason: unknown): FormError {
   };
 }
 
-function useCatalogSave({ refresh, cancel }: FormProps) {
+function useCatalogSave({ refresh, cancel, onVerified }: FormProps) {
   const [review, setReview] = useState<Verification>();
   const [error, setError] = useState<FormError>();
   const [busy, setBusy] = useState(false);
 
-  async function save(submit: () => Promise<unknown>) {
+  async function save(submit: () => Promise<unknown>, successMessage?: string) {
     setError(undefined);
     setBusy(true);
     try {
       await submit();
-      cancel();
       await refresh();
+      cancel();
+      if (successMessage) onVerified(successMessage);
     } catch (reason) {
       setError(describeError(reason));
     } finally {
@@ -90,11 +93,12 @@ function VerificationDialog({ review, error, busy, onBack, onConfirm }: {
         <dt className="text-[var(--muted)]">{name}</dt><dd className="break-words font-medium">{value}</dd>
       </div>)}
     </dl>
-    <ErrorNote message={error?.message ?? ""} />
+    {busy && <p role="status" className="text-sm">{review.pendingLabel}</p>}
+    <ErrorNote message={error?.message ? `${review.title} thất bại. ${error.message}` : ""} />
     <div className="mt-4 flex flex-wrap justify-end gap-2">
       <button className={btnGhost} disabled={busy} type="button" onClick={onBack}>Quay lại chỉnh sửa</button>
       <button className={btnPrimary} disabled={busy || !!(error && !error.retryable)} type="button" onClick={onConfirm}>
-        {busy ? "Đang xác minh…" : error ? "Thử lại và lưu" : review.submitLabel}
+        {busy ? review.pendingLabel : error ? "Thử lại và lưu" : review.submitLabel}
       </button>
     </div>
   </dialog>;
@@ -105,7 +109,7 @@ function Review({ state }: { state: ReturnType<typeof useCatalogSave> }) {
   if (!review) return <ErrorNote message={error?.message ?? ""} />;
   return <VerificationDialog review={review} error={error} busy={busy}
     onBack={() => { setReview(undefined); setError(undefined); }}
-    onConfirm={() => { void save(review.submit); }} />;
+    onConfirm={() => { void save(review.submit, review.successMessage); }} />;
 }
 
 function EditActions({ cancel, busy, isNew, verifyLabel, canVerify }: {
@@ -155,6 +159,8 @@ function ProviderForm({ provider, ...formProps }: FormProps & { provider: Provid
         ...(provider ? [["Các model liên quan", "Cần gọi thử lại để dùng trong policy mới."] as [string, string]] : []),
       ],
       submitLabel: "Xác minh và lưu",
+      pendingLabel: "Đang xác minh kết nối…",
+      successMessage: `Đã xác minh kết nối và lưu provider ${name}.`,
       submit: () => provider
         ? f03Api.editProvider(provider.id, { ...binding, verify: true })
         : f03Api.addProvider({ ...binding, kind: "external" }),
@@ -195,10 +201,12 @@ function VerificationBadge({ verifiedAt }: { verifiedAt: string | null }) {
 
 export function ProvidersPanel({ providers, refresh }: { providers: Provider[]; refresh: () => Promise<void> }) {
   const [selected, select] = useState<Provider | null | undefined>();
+  const [notice, setNotice] = useState("");
   return <div className="space-y-4">
     <Card>
       <div className={heading}><h2 className="font-semibold">Providers</h2>
         <button className={btnPrimary} type="button" onClick={() => select(null)}>Thêm provider</button></div>
+      {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
       <DataTable rows={providers} rowKey={(row) => row.id} empty="Chưa có provider." columns={[
         { header: "Provider", cell: (row) => <><strong>{row.name}</strong><div className="break-all text-xs text-[var(--muted)]">{row.base_url}</div></> },
         { header: "Tham chiếu cấu hình", className: "whitespace-nowrap", cell: (row) => <code className="break-all">{row.secret_ref}</code> },
@@ -207,7 +215,7 @@ export function ProvidersPanel({ providers, refresh }: { providers: Provider[]; 
         { header: "Thao tác", cell: (row) => <button className={btnGhost} type="button" aria-label={"Sửa provider " + row.name} onClick={() => select(row)}>Sửa</button> },
       ]} />
     </Card>
-    {selected !== undefined && <ProviderForm key={selected?.id ?? "new"} provider={selected} refresh={refresh} cancel={() => select(undefined)} />}
+    {selected !== undefined && <ProviderForm key={selected?.id ?? "new"} provider={selected} refresh={refresh} cancel={() => select(undefined)} onVerified={setNotice} />}
   </div>;
 }
 
@@ -273,6 +281,8 @@ function ModelForm({ model, providers, ...formProps }: FormProps & {
           ["Giá input / output", price ? [price.price_in, price.price_out].join(" / ") + " USD/triệu token" : "Chưa cấu hình"],
         ],
         submitLabel: "Gọi thử và lưu",
+        pendingLabel: "Đang gọi thử model…",
+        successMessage: `Đã gọi thử và lưu model ${name}.`,
         submit: () => model
           ? f03Api.editModel(model.id, { ...data, verify: true })
           : f03Api.addModel({ ...data, provider_id: selectedProvider.id, model_name: name }),
@@ -313,11 +323,37 @@ function ModelForm({ model, providers, ...formProps }: FormProps & {
   </Card>;
 }
 
+function policyReadiness(model: CatalogModel, provider: Provider | undefined, now: number) {
+  if (model.capabilities.chat === false) return "Model không hỗ trợ chat";
+  if (!model.enabled) return "Model đã tắt";
+  const output = model.capabilities.max_output_tokens;
+  if ("max_output_tokens" in model.capabilities && (typeof output !== "number" || !Number.isInteger(output) || output <= 0)) {
+    return "Giới hạn token đầu ra không hợp lệ";
+  }
+  if (provider?.status !== "active") return "Provider chưa bật";
+  if (!provider.secret_ref) return "Provider thiếu cấu hình kết nối";
+  const price = model.prices.reduce<CatalogModel["prices"][number] | undefined>((latest, entry) => {
+    const starts = Date.parse(entry.effective_from);
+    return starts <= now && (!latest || starts > Date.parse(latest.effective_from)) ? entry : latest;
+  }, undefined);
+  if (price?.price_in == null || price.price_out == null) return "Chưa có đủ giá đang hiệu lực";
+  if (!provider.verified_at) return "Provider chưa được xác minh";
+  if (!model.verified_at) return "Model chưa được gọi thử";
+  return null;
+}
+
 export function ModelsPanel({ models, providers, refresh }: {
   models: CatalogModel[]; providers: Provider[]; refresh: () => Promise<void>;
 }) {
   const [selected, select] = useState<CatalogModel | null | undefined>();
-  const providerNames = new Map(providers.map((provider) => [provider.id, provider.name]));
+  const [notice, setNotice] = useState("");
+  const providersById = new Map(providers.map((provider) => [provider.id, provider]));
+  const [checkedAt, setCheckedAt] = useState(0);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCheckedAt(Date.now()), 0);
+    const refreshTime = window.setInterval(() => setCheckedAt(Date.now()), 30_000);
+    return () => { window.clearTimeout(timer); window.clearInterval(refreshTime); };
+  }, []);
   const canAddModel = providers.some((provider) => provider.verified_at && provider.status === "active");
 
   return <div className="space-y-4">
@@ -325,12 +361,19 @@ export function ModelsPanel({ models, providers, refresh }: {
       <div className={heading}><h2 className="font-semibold">Models</h2>
         <button className={btnPrimary} type="button" disabled={!canAddModel} onClick={() => select(null)}>Thêm model</button></div>
       {!canAddModel && <p className="text-sm text-[var(--muted)]">Thêm hoặc xác minh kết nối provider trước khi thêm model.</p>}
+      {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
       <DataTable rows={models} rowKey={(row) => row.id} empty="Chưa có model." columns={[
         { header: "Model", cell: (row) => <strong className="break-all">{row.model_name}</strong> },
-        { header: "Provider", cell: (row) => providerNames.get(row.provider_id) ?? row.provider_id },
+        { header: "Provider", cell: (row) => providersById.get(row.provider_id)?.name ?? row.provider_id },
         { header: "Token đầu ra", className: "whitespace-nowrap", cell: (row) => typeof row.capabilities.max_output_tokens === "number" ? row.capabilities.max_output_tokens : "—" },
         { header: "Trạng thái", cell: (row) => <StatusBadge tone={row.enabled ? "green" : "gray"}>{row.enabled ? "Đang bật" : "Đã tắt"}</StatusBadge> },
         { header: "Xác minh", cell: (row) => <VerificationBadge verifiedAt={row.verified_at} /> },
+        { header: "Policy mới", cell: (row) => {
+          if (!checkedAt) return "Đang kiểm tra…";
+          const reason = policyReadiness(row, providersById.get(row.provider_id), checkedAt);
+          return <><StatusBadge tone={reason ? "amber" : "green"}>{reason ? "Chưa sẵn sàng" : "Sẵn sàng"}</StatusBadge>
+            {reason && <div className="mt-1 text-xs text-[var(--muted)]">{reason}</div>}</>;
+        } },
         { header: "Giá input / output", className: "whitespace-nowrap", cell: (row) => row.prices.length ? <details>
           <summary className="cursor-pointer">Lịch sử giá ({row.prices.length})</summary>
           <ul className="space-y-1 py-2 text-xs">{row.prices.slice().reverse().map((p) => <li key={p.effective_from}>
@@ -340,6 +383,6 @@ export function ModelsPanel({ models, providers, refresh }: {
         { header: "Thao tác", cell: (row) => <button className={btnGhost} type="button" aria-label={"Sửa model " + row.model_name} onClick={() => select(row)}>Sửa</button> },
       ]} />
     </Card>
-    {selected !== undefined && <ModelForm key={selected?.id ?? "new"} model={selected} providers={providers} refresh={refresh} cancel={() => select(undefined)} />}
+    {selected !== undefined && <ModelForm key={selected?.id ?? "new"} model={selected} providers={providers} refresh={refresh} cancel={() => select(undefined)} onVerified={setNotice} />}
   </div>;
 }

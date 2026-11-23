@@ -51,11 +51,12 @@ export function RunHistory({ entries, selected, onSelect }: {
   </section>;
 }
 
-export function RunSetup({ datasets, kind, dataset, locked, onKind, onDataset, onSubmit }: {
+export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, onDataset, onSubmit }: {
   datasets: DatasetMetadata[];
   kind: EvaluationKind;
   dataset: DatasetMetadata | undefined;
   locked: boolean;
+  lockKind: boolean;
   onKind: (kind: EvaluationKind) => void;
   onDataset: (key: string) => void;
   onSubmit: () => void;
@@ -65,10 +66,11 @@ export function RunSetup({ datasets, kind, dataset, locked, onKind, onDataset, o
   return <section className={dashboard.panel} aria-labelledby="evaluation-setup">
     <div className={dashboard.panelHeading}><h2 id="evaluation-setup">Cấu hình lượt chạy</h2></div>
     <form className={styles.body} onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
+      <p className={styles.muted}>Nguồn: dữ liệu mẫu (fixture)</p>
       <fieldset disabled={locked}>
         <label className={`${dashboard.field} ${styles.field}`}>
           Loại đánh giá
-          <select value={kind} onChange={(event) => onKind(event.target.value as EvaluationKind)}>
+          <select value={kind} disabled={lockKind} onChange={(event) => onKind(event.target.value as EvaluationKind)}>
             <option value="benchmark">Benchmark</option><option value="regression">Regression held-out</option>
           </select>
         </label>
@@ -82,7 +84,7 @@ export function RunSetup({ datasets, kind, dataset, locked, onKind, onDataset, o
         {dataset && <p className={styles.muted}>{dataset.case_count} case · {split === "held_out" ? "Held-out" : "Development"}</p>}
         <dl className={styles.versions}>
           <div><dt>Baseline</dt><dd>{fixtureVersions.baseline_model_id}</dd></div>
-          <div><dt>Candidate</dt><dd>{fixtureVersions.policy_version}</dd></div>
+          <div><dt>Candidate</dt><dd>{fixtureVersions.policy_id} · {fixtureVersions.policy_version}</dd></div>
           <div><dt>Rubric</dt><dd>{fixtureVersions.rubric_version}</dd></div>
           {kind === "regression" && <div><dt>Tiêu chí</dt><dd>criteria_fixture_v1</dd></div>}
         </dl>
