@@ -450,6 +450,23 @@ def test_langfuse_otlp_http_sink_sends_authenticated_v4_trace():
 
 
 @pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, text="<html>Sign in</html>", headers={"Content-Type": "text/html"}),
+        httpx.Response(200, json=["unexpected"]),
+        httpx.Response(200, json={"partialSuccess": "invalid"}),
+        httpx.Response(204),
+    ],
+    ids=["html-login", "json-array", "malformed-partial-success", "no-content"],
+)
+def test_langfuse_rejects_non_otlp_success_responses(response):
+    settings = LangfuseSettings(host="https://langfuse.staging.invalid")
+    with httpx.Client(transport=httpx.MockTransport(lambda _: response)) as client:
+        with pytest.raises(LangfuseIngestRejectedError):
+            LangfuseOtlpHttpSink(settings, client=client).send(_sample_payload())
+
+
+@pytest.mark.parametrize(
     ("status_code", "response_body", "response_headers"),
     [
         (302, {"message": "Redirect to login"}, {"Location": "https://langfuse.staging.invalid/auth/sign-in"}),

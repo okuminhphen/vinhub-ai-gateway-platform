@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,7 +30,7 @@ from src.services.observability import (
     ingest_trace,
     request_history,
 )
-from src.services.observability_access import CallerContext
+from src.services.observability_access import CallerContext, NotFoundError
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_observability import (
     PostgresAlertMonitor,
@@ -306,6 +309,8 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(post
         now = datetime.now(UTC)
         qstore.save_observation(
             source="f05_run1_intelligent_router_model_balanced",
+            report_id="rep_run_1",
+            grant_id=qstore.grant_report_share("rep_run_1", app_a.id, granted_by="test_admin"),
             application_id=app_a.id,
             model_id="model_balanced",
             score=0.95,
@@ -591,6 +596,7 @@ def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverag
     qstore.save_observation(
         source="f05_rev_v1_model_balanced",
         report_id="rep_rev_1",
+        grant_id=qstore.grant_report_share("rep_rev_1", app_a.id, granted_by="test_admin"),
         application_id=app_a.id,
         model_id="model_balanced",
         score=0.92,
@@ -635,6 +641,7 @@ def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverag
         qstore.save_observation(
             source="f05_rev_v2_model_balanced",
             report_id="rep_rev_2",
+            grant_id=qstore.grant_report_share("rep_rev_2", app_a.id, granted_by="test_admin"),
             application_id=app_a.id,
             model_id="model_balanced",
             score=0.94,
@@ -660,6 +667,7 @@ def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverag
         qstore.save_observation(
             source="f05_low_cov_model_balanced",
             report_id="rep_cov_1",
+            grant_id=qstore.grant_report_share("rep_cov_1", app_a.id, granted_by="test_admin"),
             application_id=app_a.id,
             model_id="model_balanced",
             score=0.99,
@@ -676,6 +684,7 @@ def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverag
         qstore.save_observation(
             source="f05_expired_model_balanced",
             report_id="rep_exp_1",
+            grant_id=qstore.grant_report_share("rep_exp_1", app_a.id, granted_by="test_admin"),
             application_id=app_a.id,
             model_id="model_balanced",
             score=0.99,
@@ -887,7 +896,8 @@ def test_t029_publish_uses_run_snapshot_revision_rejects_stale_and_allows_price_
     assert rev_b != rev_a
 
     # 3. Publish report A now -> must pin revision A from snapshot, NOT live revision B
-    published_a = publish_benchmark_quality(qstore, report_a, rows_a, application_id=app_a.id)
+    grant_a = qstore.grant_report_share(report_a.report_id, app_a.id, granted_by="test_admin")
+    published_a = publish_benchmark_quality(qstore, report_a, rows_a, application_id=app_a.id, grant_id=grant_a)
     assert len(published_a) == 1
     with open_postgres(url) as conn:
         stored = conn.execute(
@@ -903,7 +913,7 @@ def test_t029_publish_uses_run_snapshot_revision_rejects_stale_and_allows_price_
         for row in rows_a
     )
     with pytest.raises(ValueError, match="mismatch"):
-        publish_benchmark_quality(qstore, report_a, tampered, application_id=app_a.id)
+        publish_benchmark_quality(qstore, report_a, tampered, application_id=app_a.id, grant_id=grant_a)
 
     with TestClient(app) as client:
         hdr_a = login(client, "rev-snap-a@example.test")
@@ -914,7 +924,8 @@ def test_t029_publish_uses_run_snapshot_revision_rejects_stale_and_allows_price_
 
         # 5. Run & publish fresh benchmark at revision B -> visible
         report_b, rows_b = _run_pg_benchmark(url, app_a.id, now=now - timedelta(seconds=10))
-        publish_benchmark_quality(qstore, report_b, rows_b, application_id=app_a.id)
+        grant_b = qstore.grant_report_share(report_b.report_id, app_a.id, granted_by="test_admin")
+        publish_benchmark_quality(qstore, report_b, rows_b, application_id=app_a.id, grant_id=grant_b)
         by_model_b = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
         assert by_model_b["model_balanced"]["quality"][0]["score"] == 1.0
 
@@ -971,13 +982,12 @@ def test_t029_revoke_and_reshare_creates_new_grant_and_keeps_old_score_na_until_
     with TestClient(app) as client:
         hdr_a = login(client, "reshare-a@example.test")
 
-        # 1. Publish -> visible under grant_1
-        first_pub = publish_benchmark_quality(qstore, report, rows, application_id=app_a.id)
-        with open_postgres(url) as conn:
-            grant_1 = conn.execute(
-                "SELECT grant_id FROM f04_quality_observations WHERE source = %s",
-                (first_pub[0].source,),
-            ).fetchone()["grant_id"]
+        with pytest.raises(NotFoundError):
+            publish_benchmark_quality(qstore, report, rows, application_id=app_a.id, grant_id="grant_unknown")
+
+        # 1. Share and publish under grant_1.
+        grant_1 = qstore.grant_report_share(report.report_id, app_a.id, granted_by="test_admin")
+        first_pub = publish_benchmark_quality(qstore, report, rows, application_id=app_a.id, grant_id=grant_1)
         assert {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}[
             "model_balanced"
         ]["quality"][0]["score"] == 1.0
@@ -987,6 +997,9 @@ def test_t029_revoke_and_reshare_creates_new_grant_and_keeps_old_score_na_until_
         assert {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}[
             "model_balanced"
         ]["quality"] is None
+
+        with pytest.raises(NotFoundError):
+            publish_benchmark_quality(qstore, report, rows, application_id=app_a.id, grant_id=grant_1)
 
         # 3. Re-share -> MUST create a NEW grant_id and keep old score N/A until freshly published
         grant_2 = qstore.grant_report_share(report.report_id, app_a.id, granted_by="admin_reshare")
@@ -1005,13 +1018,64 @@ def test_t029_revoke_and_reshare_creates_new_grant_and_keeps_old_score_na_until_
             "model_balanced"
         ]["quality"] is None
 
+        with pytest.raises(NotFoundError):
+            publish_benchmark_quality(qstore, report, rows, application_id=app_a.id, grant_id=grant_1)
+
         # 4. Fresh publish under grant_2 -> becomes visible again with a new observation source
-        second_pub = publish_benchmark_quality(qstore, report, rows, application_id=app_a.id)
+        second_pub = publish_benchmark_quality(qstore, report, rows, application_id=app_a.id, grant_id=grant_2)
         assert second_pub[0].source != first_pub[0].source
         visible = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}[
             "model_balanced"
         ]["quality"]
         assert visible is not None and visible[0]["score"] == 1.0 and visible[0]["source"] == second_pub[0].source
+        assert publish_benchmark_quality(
+            qstore, report, rows, application_id=app_a.id, grant_id=grant_2
+        ) == second_pub
+
+        assert qstore.revoke_observation(second_pub[0].source)
+        with pytest.raises(NotFoundError):
+            publish_benchmark_quality(qstore, report, rows, application_id=app_a.id, grant_id=grant_2)
+        assert qstore.list_active(frozenset({app_a.id})) == ()
+
+
+def test_concurrent_report_shares_return_one_active_grant(postgres_url, postgres_catalog, monkeypatch):
+    apps = PostgresApplicationStore(postgres_url)
+    admin = apps.add_user("concurrent-share@example.test", "synthetic-test-pass", "platform_admin")
+    application = apps.create_app(admin, "Concurrent share", None)
+    store = PostgresQualityStore(postgres_url)
+    simultaneous_insert = Barrier(2, timeout=10)
+
+    class ShareConnection:
+        def __init__(self, connection):
+            self.connection = connection
+
+        def execute(self, query, params):
+            if "INSERT INTO f05_report_shares" in query:
+                simultaneous_insert.wait()
+            return self.connection.execute(query, params)
+
+    @contextmanager
+    def share_connection(url):
+        with open_postgres(url) as conn:
+            yield ShareConnection(conn)
+
+    monkeypatch.setattr("src.services.postgres_observability.open_postgres", share_connection)
+
+    def share():
+        return store.grant_report_share("report_1", application.id, granted_by=admin.id)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(share)
+        second = executor.submit(share)
+        first_id, second_id = first.result(), second.result()
+
+    assert first_id == second_id
+    with open_postgres(postgres_url) as conn:
+        grants = conn.execute(
+            "SELECT grant_id FROM f05_report_shares WHERE report_id = %s AND application_id = %s",
+            ("report_1", application.id),
+        ).fetchall()
+    assert grants == [{"grant_id": first_id}]
 
 
 def test_migration_005_upgrades_develop_schema_and_is_idempotent(postgres_url):

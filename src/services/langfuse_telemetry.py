@@ -463,17 +463,20 @@ class LangfuseOtlpHttpSink:
             headers={"x-langfuse-ingestion-version": LANGFUSE_INGESTION_VERSION},
             follow_redirects=False,
         )
-        if response.status_code >= 300:
+        if response.status_code != 200:
             raise LangfuseIngestRejectedError(f"OTLP ingest rejected with HTTP {response.status_code}")
-        if response.content:
-            try:
-                body = response.json()
-            except ValueError:
-                body = None
-            if isinstance(body, dict):
-                rejected = _parse_rejected_spans(body.get("partialSuccess"))
-                if rejected > 0:
-                    raise LangfuseIngestRejectedError(f"OTLP ingest partially rejected {rejected} span(s)")
+        try:
+            body = response.json()
+        except ValueError:
+            raise LangfuseIngestRejectedError("Invalid OTLP JSON response") from None
+        if not isinstance(body, dict):
+            raise LangfuseIngestRejectedError("Invalid OTLP JSON response")
+        partial = body.get("partialSuccess")
+        if partial is not None and not isinstance(partial, dict):
+            raise LangfuseIngestRejectedError("Invalid OTLP partial success response")
+        rejected = _parse_rejected_spans(partial)
+        if rejected > 0:
+            raise LangfuseIngestRejectedError(f"OTLP ingest partially rejected {rejected} span(s)")
 
     def close(self) -> None:
         if self._owns_client:

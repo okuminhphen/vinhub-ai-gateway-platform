@@ -550,29 +550,19 @@ class PostgresQualityStore:
         application_id: str,
         *,
         granted_by: str,
-        grant_id: str | None = None,
     ) -> str:
-        """Return the active grant or issue a brand-new grant ID after revocation (never un-revoking old grants)."""
-        now = _utc_now(self._clock)
+        """Atomically return an active grant or create a new grant generation."""
+        grant_id = f"grant_{uuid4().hex}"
         with open_postgres(self._url) as conn:
-            active = conn.execute(
-                """
-                SELECT grant_id FROM f05_report_shares
-                WHERE report_id = %s AND application_id = %s AND revoked_at IS NULL
-                FOR UPDATE
-                """,
-                (report_id, application_id),
-            ).fetchone()
-            if active is not None:
-                return str(active["grant_id"])
-            gid = grant_id or f"grant_{uuid4().hex}"
             row = conn.execute(
                 """
-                INSERT INTO f05_report_shares (grant_id, report_id, application_id, granted_by, granted_at, revoked_at)
-                VALUES (%s, %s, %s, %s, %s, NULL)
+                INSERT INTO f05_report_shares (grant_id, report_id, application_id, granted_by, granted_at)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (report_id, application_id) WHERE revoked_at IS NULL
+                DO UPDATE SET granted_at = f05_report_shares.granted_at
                 RETURNING grant_id
                 """,
-                (gid, report_id, application_id, granted_by, now),
+                (grant_id, report_id, application_id, granted_by, _utc_now(self._clock)),
             ).fetchone()
         return str(row["grant_id"])
 
@@ -594,26 +584,18 @@ class PostgresQualityStore:
         self,
         observation: QualityObservation,
         policy: QualityPublicationPolicy,
-        *,
-        granted_by: str,
     ) -> QualityScore:
         """Persist a verified F05 QualityService observation + policy rules for F04 resolution."""
         if observation.score is None:
             raise ValueError("Cannot publish a missing quality score")
         if policy.status != "approved" or observation.publication_policy_version != policy.version:
             raise ValueError("Quality observation requires a matching approved publication policy")
-        grant_id = self.grant_report_share(
-            observation.report_id,
-            observation.application_id,
-            granted_by=granted_by,
-            grant_id=observation.grant_id,
-        )
         return self.save_observation(
             source=observation.source,
             observation_id=observation.observation_id,
             report_id=observation.report_id,
             run_id=observation.run_id,
-            grant_id=grant_id,
+            grant_id=observation.grant_id,
             application_id=observation.application_id,
             model_id=observation.model_id,
             model_revision=observation.model_revision,
@@ -649,9 +631,9 @@ class PostgresQualityStore:
         dataset_version: str,
         evaluated_at: datetime,
         valid_until: datetime,
-        report_id: str | None = None,
+        report_id: str,
+        grant_id: str,
         run_id: str | None = None,
-        grant_id: str | None = None,
         observation_id: str | None = None,
         model_revision: str | None = None,
         model_configuration_hash: str | None = None,
@@ -666,24 +648,30 @@ class PostgresQualityStore:
         publication_policy_version: str = "qpol_default_v1",
         publication_policy_hash: str | None = None,
         published_at: datetime | None = None,
-        granted_by: str = "system_admin",
     ) -> QualityScore:
         now = (published_at or _utc_now(self._clock)).astimezone(UTC)
-        rep_id = report_id or f"rep_{source}"
         obs_id = observation_id or source
         r_id = run_id or f"eval_{source}"
         if model_revision is None or model_configuration_hash is None:
             resolved_rev, resolved_hash = self.current_binding(model_id)
             model_revision = model_revision or resolved_rev
             model_configuration_hash = model_configuration_hash or resolved_hash
-        if grant_id is None:
-            grant_id = self.grant_report_share(rep_id, application_id, granted_by=granted_by)
         r_hash = rubric_hash or content_hash({"rubric_version": rubric_version, "scorer_version": scorer_version})
         p_hash = publication_policy_hash or content_hash(
             {"version": publication_policy_version, "strategy": strategy, "min_samples": min_samples}
         )
         with open_postgres(self._url) as conn:
-            conn.execute(
+            grant = conn.execute(
+                """
+                SELECT grant_id FROM f05_report_shares
+                WHERE grant_id = %s AND report_id = %s AND application_id = %s AND revoked_at IS NULL
+                FOR SHARE
+                """,
+                (grant_id, report_id, application_id),
+            ).fetchone()
+            if grant is None:
+                raise NotFoundError("Active report share grant not found")
+            saved = conn.execute(
                 """
                 INSERT INTO f04_quality_observations (
                     source, observation_id, report_id, run_id, grant_id,
@@ -703,7 +691,6 @@ class PostgresQualityStore:
                     %s, %s, %s, NULL
                 )
                 ON CONFLICT (source) DO UPDATE SET
-                    grant_id = EXCLUDED.grant_id,
                     model_revision = EXCLUDED.model_revision,
                     model_configuration_hash = EXCLUDED.model_configuration_hash,
                     score = EXCLUDED.score,
@@ -713,13 +700,15 @@ class PostgresQualityStore:
                     minimum_coverage = EXCLUDED.minimum_coverage,
                     evaluated_at = EXCLUDED.evaluated_at,
                     published_at = EXCLUDED.published_at,
-                    valid_until = EXCLUDED.valid_until,
-                    revoked_at = NULL
+                    valid_until = EXCLUDED.valid_until
+                WHERE f04_quality_observations.grant_id = EXCLUDED.grant_id
+                  AND f04_quality_observations.revoked_at IS NULL
+                RETURNING source
                 """,
                 (
                     source,
                     obs_id,
-                    rep_id,
+                    report_id,
                     r_id,
                     grant_id,
                     application_id,
@@ -744,7 +733,9 @@ class PostgresQualityStore:
                     now,
                     valid_until.astimezone(UTC),
                 ),
-            )
+            ).fetchone()
+            if saved is None:
+                raise NotFoundError("Active quality observation not found")
         return QualityScore(application_id=application_id, model_id=model_id, score=score, source=source)
 
     def revoke_observation(self, source: str, now: datetime | None = None) -> bool:

@@ -350,9 +350,9 @@ def _run_live(args) -> int:
 
     published = []
     if args.publish_quality:
-        quality_store = PostgresQualityStore(settings.database_url)
+        grant_id = quality_store.grant_report_share(completed.report.report_id, app_id, granted_by=run.actor_id)
         published = publish_benchmark_quality(
-            quality_store, completed.report, repo.results(run.run_id), application_id=app_id,
+            quality_store, completed.report, repo.results(run.run_id), application_id=app_id, grant_id=grant_id,
         )
 
     output = args.output_dir / run.run_id

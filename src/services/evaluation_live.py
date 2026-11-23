@@ -251,13 +251,13 @@ def publish_benchmark_quality(
     results: Iterable[CaseResult],
     *,
     application_id: str,
+    grant_id: str,
     strategy: str = "intelligent_router",
     valid_days: int = 7,
     min_samples: int = 1,
     minimum_coverage: Decimal = Decimal("1.0"),
-    granted_by: str = "live_eval_admin",
 ) -> list[QualityScore]:
-    """Persist per-model F05 quality scores with share grant, coverage and F03 revision binding (T029/T041).
+    """Persist per-model F05 quality scores for an existing report share grant (T029/T041).
 
     Only completed, successful responses with non-null quality scores are aggregated
     per actual winning model; failed/timed-out attempts never inherit fallback quality.
@@ -275,7 +275,6 @@ def publish_benchmark_quality(
     evaluated_at = report.completed_at.astimezone(UTC)
     valid_until = evaluated_at + timedelta(days=valid_days)
     snapshot = report.baseline if strategy == "fixed_model" else report.candidate
-    grant_id = quality_store.grant_report_share(report.report_id, application_id, granted_by=granted_by)
     source_type = next((item.source.execution for item in report.results if item.strategy == strategy), report.execution_mode)
     published: list[QualityScore] = []
     for model_id, rows in sorted(selected_by_model.items()):
@@ -324,7 +323,6 @@ def publish_benchmark_quality(
                 minimum_coverage=minimum_coverage,
                 evaluated_at=evaluated_at,
                 valid_until=valid_until,
-                granted_by=granted_by,
             )
         )
     return published
