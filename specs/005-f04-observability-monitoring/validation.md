@@ -201,3 +201,5 @@ Người giao việc duyệt bản biểu đồ đường ngày 23/11/2026 sau k
 - `python -m pytest tests/ -v --tb=short` với `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17.5 riêng. 601 pass, 0 skip, 0 fail, 17 cảnh báo thư viện. Toàn bộ suite dùng fixture cho provider. Luồng browser/Gemini và ingest Langfuse được chạy riêng như trên.
 - `python -m ruff check src tests eval scripts/run_f04_jobs.py`, `npm --prefix client run lint`, `npm --prefix client run build` và `node --test client/scripts/test-observability.mjs` đạt. Node có 3 pass, 0 skip, 0 fail.
 - [Runbook alert, retention và Langfuse](runbook.md).
+
+[PR #20](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/pull/20) mở vào `develop` để lead review.

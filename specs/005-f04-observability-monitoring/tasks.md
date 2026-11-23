@@ -149,4 +149,4 @@ Ngày 17/11/2026, người giao việc chọn tiếp tục tích hợp F04 khi c
 - [X] T035 Sửa cửa sổ mặc định Overview và thêm chuỗi năm chỉ số theo ngày UTC cùng breakdown từng attempt theo provider. Kiểm tra quyền, số 0, số thiếu, fallback và giá lưu trong PostgreSQL. Gửi preview Overview.
 - [X] T036 Nghiệm thu metadata OTLP, lỗi và timeout collector. Ghi request ID xuyên suốt và xác minh Langfuse thật khi có instance và key dự án.
 - [X] T037 Thử lịch chạy evaluate-alerts và purge-expired trên PostgreSQL test. Kiểm tra chống trùng, dữ liệu còn hạn và ghi runbook.
-- [ ] T038 Chạy bộ kiểm thử, đối chiếu request Playground → Trace → Overview, tự review phạm vi và mở PR vào develop. Ghi kết quả và các mục chờ duyệt.
+- [X] T038 Chạy bộ kiểm thử, đối chiếu request Playground → Trace → Overview, tự review phạm vi và mở PR vào develop. Ghi kết quả và các mục chờ duyệt.
