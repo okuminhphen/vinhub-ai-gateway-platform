@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   getMetricsByModel,
@@ -17,7 +18,9 @@ import { useSessionUser } from "@/components/AppShell";
 import { getToken } from "@/lib/f02Api";
 import { FilterFields } from "../_observability/dashboard";
 import { useReadableApps } from "../_observability/use-readable-apps";
-import { MetricsCharts, MetricsStrip, ModelBreakdown, RecentRequests, ScopeMeasurements } from "./panels";
+import { MetricsStrip, ModelBreakdown, RecentRequests, ScopeMeasurements } from "./panels";
+import { MetricsCharts } from "./metrics-charts";
+import { overviewDates, parseUtcDay } from "./utc-days";
 import { AlertsPanel } from "./alerts-panel";
 import styles from "../_observability/dashboard.module.css";
 
@@ -57,16 +60,26 @@ function useOverview(token: string | null, filters: MetricsFilters, valid: boole
   return result?.key === key ? result : undefined;
 }
 
+type OverviewFilters = Record<keyof MetricsFilters, string>;
+
 export default function OverviewPage() {
+  const search = useSearchParams();
+  const initial = {
+    application_id: search.get("application_id") ?? "",
+    model_id: search.get("model_id") ?? "",
+    ...overviewDates(parseUtcDay(search.get("from")), parseUtcDay(search.get("to"))),
+  };
+  return <Overview key={search.toString()} initial={initial} />;
+}
+
+function Overview({ initial }: { initial: OverviewFilters }) {
   const user = useSessionUser();
   const token = getToken();
-  const [filters, setFilters] = useState<Record<keyof MetricsFilters, string>>({
-    application_id: "", model_id: "", from: "", to: "",
-  });
+  const [filters, setFilters] = useState(initial);
   const [retry, setRetry] = useState(0);
   const apps = useReadableApps();
-  const { from, to, model_id } = filters;
-  const query = { application_id: filters.application_id || undefined, model_id: model_id || undefined,
+  const { from, to } = overviewDates(filters.from, filters.to);
+  const query = { application_id: filters.application_id || undefined, model_id: filters.model_id.trim() || undefined,
     from: from || undefined, to: to || undefined };
   const validWindow = !from || !to || from < to;
   const result = useOverview(token, query, validWindow, retry);

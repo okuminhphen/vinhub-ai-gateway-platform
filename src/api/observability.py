@@ -40,6 +40,7 @@ from src.models.observability import (
 )
 from src.services.observability import (
     InvalidCursorError,
+    ProviderLookup,
     TraceStore,
     VersionedPricing,
     get_trace,
@@ -119,6 +120,7 @@ class ObservabilitySources:
     application_exists: Callable[[str], bool]
     quality: tuple[QualityScore, ...] | Callable[[AppScope], Iterable[QualityScore]] = ()
     alerts: AlertMonitorPort | None = None
+    provider_lookup: ProviderLookup = lambda _: {}
 
 
 def get_caller(
@@ -193,7 +195,9 @@ def _check_application(sources: ObservabilitySources, application_id: str | None
 @router.get("/metrics/summary")
 def summary(caller: Caller, sources: Sources, filters: Annotated[MetricsFilters, Query()]) -> MetricsSummary:
     _check_application(sources, filters.application_id)
-    return metrics_summary(sources.store, caller, sources.pricing, **filters.model_dump())
+    return metrics_summary(
+        sources.store, caller, sources.pricing, provider_lookup=sources.provider_lookup, **filters.model_dump(),
+    )
 
 
 @router.get("/metrics/by-model")

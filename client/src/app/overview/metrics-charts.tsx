@@ -1,0 +1,133 @@
+import { useState } from "react";
+import type { DailyMetrics, MetricsSummary, ProviderMetrics } from "@/lib/observability";
+import { formatCost, formatLatency, formatRate, integer } from "../_observability/format";
+import styles from "../_observability/dashboard.module.css";
+import { chartDates } from "./utc-days";
+import { DailyLineChart } from "./daily-line-chart";
+
+type ChartRow = { id: string; label: string; amount: number | null; display: string; coverage?: string };
+
+function Bars({ rows, label }: { rows: ChartRow[]; label: string }) {
+  if (!rows.length) return <p className={styles.empty}>Không có request trong khoảng đã chọn.</p>;
+  const maximum = rows.reduce((max, { amount }) => Math.max(max, amount ?? 0), 0);
+  return (
+    <ul className={styles.bars} aria-label={label}>
+      {rows.map(({ id, label, amount, display, coverage }) => (
+        <li key={id} className={styles.barRow}>
+          <span className={styles.barLabel}>{label}</span>
+          <span className={styles.track} aria-hidden="true">
+            {amount !== null && maximum > 0 && <span style={{ width: `${amount / maximum * 100}%` }} />}
+          </span>
+          <span className={styles.barValue}>
+            <strong>{display}</strong>
+            {coverage && <small>{coverage}</small>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const metrics = [
+  { key: "total_requests", label: "Request", format: (value: number) => integer.format(value), min: 4 },
+  { key: "total_cost_usd", label: "Chi phí ước tính", format: (value: number) => formatCost(String(value)), min: 0.000001 },
+  { key: "total_tokens", label: "Token", format: (value: number) => integer.format(value), min: 4 },
+  { key: "error_rate", label: "Tỷ lệ lỗi", format: formatRate, min: 1 },
+  { key: "p95_latency_ms", label: "P95 latency", format: formatLatency, min: 4 },
+] as const;
+
+type Metric = (typeof metrics)[number]["key"];
+
+function dailyValue(metric: Metric, day?: DailyMetrics): Omit<ChartRow, "id" | "label"> {
+  const coverage = day?.coverage;
+  const measured = (amount: number | null, display: string, samples?: { available: number; total: number }) => ({
+    amount,
+    display,
+    coverage: samples && samples.available < samples.total ? `${samples.available}/${samples.total} có số đo` : undefined,
+  });
+
+  switch (metric) {
+    case "total_requests": {
+      const count = day?.total_requests ?? 0;
+      return measured(count, integer.format(count));
+    }
+    case "total_cost_usd": {
+      const cost = day?.total_cost_usd ?? null;
+      return measured(cost === null ? null : Number(cost), formatCost(cost), coverage?.cost_attempts);
+    }
+    case "total_tokens": {
+      const tokens = day?.total_tokens ?? null;
+      return measured(tokens, tokens === null ? "N/A" : integer.format(tokens), coverage?.tokens);
+    }
+    case "error_rate": {
+      const rate = day?.error_rate ?? null;
+      return measured(rate, formatRate(rate));
+    }
+    case "p95_latency_ms": {
+      const latency = day?.p95_latency_ms ?? null;
+      return measured(latency, formatLatency(latency), coverage?.latency);
+    }
+  }
+}
+
+function ProviderBreakdown({ rows }: { rows: ProviderMetrics[] }) {
+  return (
+    <section className={styles.panel} aria-labelledby="overview-providers">
+      <div className={styles.panelHeading}>
+        <h2 id="overview-providers">Lượt gọi theo provider</h2><span>Gồm cả lỗi và fallback</span>
+      </div>
+      <Bars label="Số lượt gọi theo provider" rows={rows.map((row) => ({
+        id: row.provider_id === null ? "unknown" : "provider:" + row.provider_id,
+        label: row.provider_name ?? "Chưa xác định",
+        amount: row.total_attempts,
+        display: integer.format(row.total_attempts),
+      }))} />
+    </section>
+  );
+}
+
+export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; from: string; to: string }) {
+  const [metric, setMetric] = useState<(typeof metrics)[number]>(metrics[0]);
+  const observed = summary.daily_metrics.map((day) => day.date);
+  const dates = chartDates(from, to, observed);
+  const byDate = new Map(summary.daily_metrics.map((day) => [day.date, day]));
+  return (
+    <div className={styles.charts}>
+      <section className={styles.panel} aria-labelledby="overview-period">
+        <div className={styles.panelHeading}>
+          <div>
+            <h2 id="overview-period">Hoạt động theo ngày</h2>
+            <span>{dates === observed ? "UTC · Ngày có request" : "UTC"}</span>
+          </div>
+          <div className={styles.chartField}>
+            <label htmlFor="trend-metric">Chỉ số</label>
+            <select id="trend-metric" value={metric.key} onChange={(event) => {
+              const selected = metrics.find(({ key }) => key === event.target.value);
+              if (selected) setMetric(selected);
+            }}>
+              {metrics.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </div>
+        </div>
+        <DailyLineChart
+          label={metric.label}
+          formatAxis={metric.format}
+          unitMinimum={metric.min}
+          rows={dates.map((date) => ({ date, ...dailyValue(metric.key, byDate.get(date)) }))}
+        />
+      </section>
+      <div className={styles.chartBreakdowns}>
+        <ProviderBreakdown rows={summary.provider_breakdown} />
+        <section className={styles.panel} aria-labelledby="overview-models">
+          <div className={styles.panelHeading}><h2 id="overview-models">Model trả kết quả</h2></div>
+          <Bars label="Số request theo model trả kết quả" rows={summary.model_distribution.map((row) => ({
+            id: row.model_id === null ? "none" : "model:" + row.model_id,
+            label: row.model_id ?? "Chưa có kết quả",
+            amount: row.request_count,
+            display: integer.format(row.request_count),
+          }))} />
+        </section>
+      </div>
+    </div>
+  );
+}

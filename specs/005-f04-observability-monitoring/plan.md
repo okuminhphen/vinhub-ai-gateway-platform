@@ -89,6 +89,13 @@ Với router thử, summary giữ các trường trong §3.4 và bổ sung `cove
 
 Contract fixture dùng `metric` là `total_cost_usd` hoặc `p95_latency_ms`, `threshold` là chuỗi thập phân dương, `window_hours` là 1 hoặc 24, `enabled` là boolean và `application_id` là null cho hệ thống. Đơn vị do backend xác định. PATCH cập nhật giá trị, cửa sổ hoặc trạng thái của cùng chỉ số và phạm vi. Thay đổi áp dụng từ cửa sổ bắt đầu khi phiên bản mới đã có hiệu lực. Cửa sổ đang mở dùng phiên bản tại lúc bắt đầu. GET alerts lọc theo app và phần giao với khoảng `[from, to)`. Fixture đánh giá cửa sổ UTC vừa đóng khi gọi bộ đánh giá trực tiếp. Lịch chạy và chính sách dữ liệu đến muộn thuộc T030–T031.
 
+### PR 1 — Overview, telemetry và vận hành F04
+
+- Tái sử dụng read scope, lịch sử giá và thuật toán percentile hiện có. Thêm chuỗi ngày UTC vào response summary theo ngày tạo request, sau khi áp dụng bộ lọc app/model. Trả ngày có dữ liệu ở API và suy ra ngày trống khi hiển thị. Giữ `daily_requests` tương thích.
+- Gắn breakdown provider bằng model của attempt đã qua bộ lọc. PostgreSQL chỉ đọc định danh và tên provider từ catalog. Dữ liệu trace và giá đã ghi vẫn là nguồn số đo.
+- Chạy CLI F04 hiện có bằng bộ lập lịch ngoài tiến trình API. Kiểm thử trên kho cô lập và ghi hướng dẫn cho lúc triển khai.
+- Langfuse nhận metadata qua exporter OTLP hiện có. Ghi riêng bằng chứng loopback, thử lỗi/timeout và đối chiếu instance thật khi có cấu hình.
+
 ## Validation
 
 | Nhóm | Cách kiểm tra |
