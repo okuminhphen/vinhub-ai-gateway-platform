@@ -22,6 +22,7 @@ Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu 
 
 - Khi thiếu usage, giá, thước đo chất lượng hợp lệ hoặc latency, hiển thị `N/A` và ghi rõ phạm vi dữ liệu. Nếu thiếu dữ liệu cho bất kỳ tiêu chí bắt buộc nào, gate không thể trả `PASS`.
 - Lưu kết quả theo run và version dataset, tiêu chí cùng cấu hình đã dùng để xem được lịch sử khi dataset, rubric hoặc policy đổi. Tập held-out giữ riêng khỏi dữ liệu phát triển và điều chỉnh classifier/router.
+- Công bố điểm vào F04 yêu cầu grant đang hiệu lực của đúng báo cáo và app. Thu hồi grant ẩn điểm đã công bố. Chia sẻ lại cấp grant mới và cần công bố lại theo grant đó.
 - Mask/cắt dữ liệu nhạy cảm trong dữ liệu đánh giá, ca lỗi và báo cáo theo quy tắc AIP-01; luồng gọi provider qua F01 áp dụng bảo vệ dữ liệu như luồng Gateway.
 
 ## Requirements

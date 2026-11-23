@@ -85,3 +85,76 @@ Quy trình nạp dữ liệu và các URL mẫu nằm trong [hướng dẫn prev
 | Job đánh giá cùng phạm vi, ngưỡng, phiên bản và đầu cửa sổ hai lần | Chỉ có một cảnh báo nếu vượt ngưỡng. |
 | Trace và cảnh báo đạt mốc 30 ngày UTC | Job dọn trace cùng attempts và cảnh báo hết hạn. Các bản ghi mới hơn mốc giữ lại theo chính sách. |
 | Khôi phục snapshot thử | Áp dụng retention trước khi mở API và đối chiếu quyền đọc theo app. Snapshot đến hạn 7 ngày được loại theo chính sách backup. |
+
+## Nghiệm thu F04 dùng dữ liệu thật, Langfuse và F05 (2026-11-23)
+
+**Nhánh** — `feat/f04-live-observability` (từ `develop` `8dcb8b5`). Kiểm tra trên schema cô lập của PostgreSQL 17 thật (`p135-infra-postgres-1`, migration `001`–`005`) và Google Gemini API thật (`gemini-3.1-flash-lite`, `gemini-3-flash-preview` qua `ActivePolicyGateway` + `LiteLLMProvider`).
+
+### 1. Bằng chứng live với provider thật + PostgreSQL thật
+
+| Ca kiểm tra | Request ID (Playground/Gateway = `x-request-id` = Trace) | Trạng thái | Model | Lượt gọi | Token | Cost (USD) | Latency (ms) | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Playground + mẫu chứa PII & key giả (`live_easy_pii`) | `req_6b9e04d4263d49b98193a33af0fb2a20` | `success` | `gemini-3.1-flash-lite` | 1 | 28 (25 in / 3 out) | `0.0000037` | `3250` | `policy_v1`, `pii_masked_count=2`, trả lời `120` |
+| Gateway `/v1/chat/completions` (`live_gateway_strong`) | `req_89df5de6414b44838832032d2b6e3909` | `success` | `gemini-3-flash-preview` | 1 | 52 (11 in / 41 out) | `0.0001058` | `1765` | Khớp usage & bảng giá F03 (`0.30/2.50` per 1M) |
+| Langfuse outage resilience (live Gemini khi `LANGFUSE_HOST` không kết nối được) | `req_8f263f346aed4d2dace1edd3aa0dabee` | `success` | `gemini-3.1-flash-lite` | 1 | đo được | đo được | đo được | Gateway trả HTTP 200, F04 đọc trace HTTP 200, exporter ghi nhận `ConnectError` ngoài luồng chính |
+
+- **Phân quyền F02 trên PostgreSQL thật:** Engineer A thấy đúng 2 request App A (`80 tokens`, `$0.0001095`, `p95=3250 ms`), Engineer B thấy 1 request App B (`16 tokens`, `$0.0000022`), Admin thấy cả 3 (`96 tokens`, `$0.0001117`). Engineer A đọc trace App B trả `404`, lọc metrics App B trả `404`, gọi `/admin/alert-thresholds` trả `403`, caller chưa đăng nhập trả `401`.
+- **F05 Live Benchmark trên Gemini thật (`eval_dc69583e23a2499d8ad6f369bfdf92aa`, 4 ca, `rubric_live_v1` / `RuleScorer`):**
+  - `fixed_model` (`gemini-3-flash-preview` × 4): Quality `1.00`, Cost `$0.0007024`, Avg latency `2894.5 ms`, P95 `6656 ms`, Success `4/4`.
+  - `intelligent_router` (`gemini-3.1-flash-lite` × 3 + `gemini-3-flash-preview` × 1): Quality `1.00`, Cost `$0.0005461` (`-22.3%`), Avg latency `1785.25 ms` (`-38.3%`), P95 `2437 ms` (`-63.4%`), Success `4/4`.
+  - **Cô lập traffic benchmark:** `total_requests` vận hành trước benchmark = `3`, sau benchmark = `3`. Quality đã publish hiện trên `GET /api/v1/metrics/by-model` cho App A (Engineer A/Admin) và `null` (`N/A`) cho App B (Engineer B).
+
+### 2. Ca kiểm tra tự động bằng provider giả lập & PostgreSQL thật
+
+- **Fallback 2 lượt (timeout model đầu → thành công model dự phòng):** Kiểm chứng trong `tests/postgres/test_observability_postgres.py::test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres` (Overview ghi 1 request thành công có fallback, `total_attempts=2`; Trace ghi 2 lượt gọi đúng thứ tự `timeout` → `success`) và `tests/test_services/test_langfuse_telemetry.py::test_langfuse_fallback_timeline_and_pii_secret_exclusion`.
+- **T025/T027/T030–T032 trên PostgreSQL thật:** `tests/postgres/test_observability_postgres.py` kiểm chứng rollback nguyên tử, replay idempotent, conflict 409/error, cursor cùng timestamp, mốc đổi giá F03 (`before`/`at`/`NULL`), hạn dữ liệu muộn 10 phút T030, chống trùng lặp cảnh báo khi chạy lại job và dọn dữ liệu 30 ngày (cascade attempts + giữ phiên bản ngưỡng).
+- **Langfuse metadata-only & PII/key filtering:** Kiểm chứng qua loopback collector trong chạy live (`batches_received=3`, `pii_leaked=false`, `key_leaked=false`, `prompt_leaked=false`, span `classifier` → `routing_decision` → `provider_attempt_1`) và unit/API test `tests/test_services/test_langfuse_telemetry.py`.
+
+### 3. Phần còn chờ trước khi nghiệm thu live đầy đủ
+
+- **Langfuse staging endpoint thật:** Chưa có `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` của môi trường Langfuse staging thật trong `.env`; hiện đã kiểm chứng qua OTLP v4 loopback collector (`/api/public/otel/v1/traces`, header `x-langfuse-ingestion-version: 4`) và unit/integration test.
+- **OpenAI API key thật & Small LLM classifier live:** `OPENAI_API_KEY` hiện trong `.env` trả HTTP 401 khi gọi `https://api.openai.com/v1/models`, nên luồng live chạy bằng `GEMINI_API_KEY` thật (2 model Gemini). Cần thay `OPENAI_API_KEY` hợp lệ để chạy live cross-provider OpenAI + Gemini và `OpenAIPromptClassifier`.
+- **Kiểm tra trình duyệt trực tiếp với server live:** Đã chạy đầy đủ API + PostgreSQL + `npm run lint` + `npm run build`; chưa chạy lại phiên trình duyệt thủ công trên stack live.
+
+## Khắc phục 5 lỗi review F04/F05 sau commit `294c66e` (2026-11-23)
+
+### 1. Tóm tắt kiểm thử hồi quy cho 5 lỗi review
+
+| # | Lỗi review | Thay đổi chính | Ca kiểm thử hồi quy |
+| --- | --- | --- | --- |
+| 1 | Quyền gọi provider ngoài trong F05 | `IsolatedGatewayExecutor` dùng chung `parse_external_egress_apps(F01_EXTERNAL_EGRESS_APP_IDS)` và `allow_external_egress` cho cả `fixed_model` và `intelligent_router` trong `src/services/evaluation_live.py` và `eval/run_routing_eval.py`. | `tests/test_services/test_evaluation_live.py::test_f05_external_egress_denied_blocks_both_strategies_before_classifier_or_provider` (chứng minh 0 lượt classifier & 0 lượt provider khi app ngoài allowlist). |
+| 2 | Langfuse legacy ingest | Thay `/api/public/ingestion` bằng `LangfuseOtlpHttpSink` gửi OTLP/HTTP JSON tới `/api/public/otel/v1/traces` kèm `x-langfuse-ingestion-version: 4`, Basic Auth, giữ `gateway_request_id` và metadata allowlist (không `input`/`output`). | `tests/test_services/test_langfuse_telemetry.py::test_langfuse_otlp_http_sink_sends_authenticated_v4_trace`, `test_langfuse_otlp_ingest_rejection_raises_and_is_isolated_from_gateway_and_f04` (HTTP 400, 401 và `partialSuccess.rejectedSpans=2`), `test_gateway_and_f04_survive_langfuse_outage` (`ConnectError`). |
+| 3 | Cảnh báo chạy trễ | Thêm bảng `alert_evaluation_checkpoints` (`migrations/005_f04_alerts.sql`) và `pending_windows()` (`src/services/observability.py`, `src/services/postgres_observability.py`) để chạy bù mọi cửa sổ đã đóng quá grace 10 phút T030, giữ chống trùng và mốc `recorded_at <= window_end + 10m`. | `tests/postgres/test_observability_postgres.py::test_t031_delayed_alert_job_catches_up_closed_window_and_dedups_on_rerun` (cửa sổ `08:00–09:00` vượt ngưỡng, lần chạy đầu `10:11` tạo đúng 1 cảnh báo loại trace muộn `09:10:01`, chạy lại tạo 0 cảnh báo mới). |
+| 4 | Benchmark và chi phí classifier | `eval/run_routing_eval.py` dùng chung `ActiveRoutingSettings` classifier config/price ở chế độ active policy; `IsolatedGatewayExecutor` ghi lượt classifier vào `ExecutionOutcome.auxiliary_calls` và báo `INCOMPLETE_BILLING` nếu thiếu usage hoặc giá. | `tests/test_services/test_evaluation_live.py::test_f05_classifier_and_model_calls_both_billed_in_report` (1 lượt classifier + 1 lượt model trả lời, đối chiếu cả 2 lượt trong báo cáo) và `test_f05_classifier_missing_usage_or_price_reports_incomplete_billing`. |
+| 5 | Điểm quality trên F04 | Thêm `f05_report_shares` và mở rộng `f04_quality_observations` (`migrations/005_f04_alerts.sql`); `PostgresQualityStore.list_active` kiểm tra đồng thời app, F03 live `model_revision`/`model_configuration_hash`, nguồn, coverage (`min_samples`, `minimum_coverage`), thời hạn (`valid_until`) và quyền chia sẻ đang hoạt động. | `tests/postgres/test_observability_postgres.py::test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverage_and_expiry` (đổi revision giữ nguyên `model_id` và thu hồi share đều trả `None`/`N/A`). |
+
+### 2. Bằng chứng live mới trên PostgreSQL 17 thật + Gemini thật + OTLP v4
+
+| Ca kiểm tra | Request ID (Playground/Gateway = `x-request-id` = Trace = OTLP `gateway_request_id`) | Trạng thái | Model | Lượt gọi | Token | Cost (USD) | Latency (ms) | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Playground + PII & key giả | `req_59c5c0626ed94883b43c3bd019005f89` | `success` | `gemini-3-flash-preview` | 1 | 24 (21 in / 3 out) | `0.0000138` | `1640` | `policy_v1`, `pii_masked_count=2`, OTLP v4 `pii_or_key_leaked=false` |
+| Gateway `/v1/chat/completions` | `req_ddafe868077e4aab919530a7cb7ca212` | `success` | `gemini-3-flash-preview` | 1 | 111 (15 in / 96 out) | `0.0002445` | `1703` | `policy_v1`, OTLP v4 `version_header=4`, `span_names=[gateway.route, classifier, routing_decision, provider_attempt_1]` |
+| F05 Live Benchmark (`eval_dc0e079306354442ae9f97da3bd29090`) | 4 ca (`rubric_live_v1`, `F01_EXTERNAL_EGRESS_APP_IDS` có app A) | `completed` | `fixed_model`: `gemini-3-flash-preview` × 4; `intelligent_router`: `gemini-3.1-flash-lite` × 3 + `gemini-3-flash-preview` × 1 | 4 + 4 | đủ 4/4 | `fixed`: `0.0006024`, `router`: `0.0005416` (`-10.1%`) | `fixed` P95 `6578`, `router` P95 `4421` (`-32.8%`) | Quality cả 2 là `1.00`; `total_requests` vận hành giữ nguyên `2 → 2`; thu hồi share grant trên F04 trả `quality=null` (`N/A`) ngay lập tức |
+
+### 3. Tình trạng các hạng mục còn mở (chưa tự đánh dấu live)
+
+- **API Evaluation live & worker F05 (`src/api/evaluations.py`):** Chưa nối `app.state.evaluation_sources` trong `src/main.py` khi chạy PostgreSQL (hiện mới có `InMemoryEvaluationRepository` cho fixture/CLI; F05 T038–T039 kho PostgreSQL & worker chạy nền là mốc tiếp theo). Benchmark live hiện chạy qua CLI `eval/run_routing_eval.py --mode live`.
+- **Helper bind snapshot dùng chung với Gateway:** `eval/run_routing_eval.py` hiện dùng chung `ActiveRoutingSettings` (egress allowlist `F01_EXTERNAL_EGRESS_APP_IDS`, classifier model/timeout/price) nhưng chưa gom chung helper bind snapshot/token-plan của `ActivePolicyGateway` — dự kiến refactor ở mốc tiếp theo cùng F05 production.
+- **Lịch chạy alerts và retention:** Logic PostgreSQL bền vững (`PostgresAlertMonitor.evaluate()` có checkpoint chạy bù, `purge_expired()`, Admin `POST /api/v1/admin/alerts/evaluate` và CLI `scripts/run_f04_jobs.py`) đã hoàn chỉnh và kiểm thử trên PostgreSQL thật; hạ tầng cron/systemd/container scheduler định kỳ là mốc triển khai tiếp theo.
+- **Benchmark held-out:** Chờ team chốt quyết định nghiệp vụ D01–D07 (F05 T034: bộ dữ liệu held-out production, judge đã hiệu chỉnh, ngưỡng hồi quy chính thức) và cấp `OPENAI_API_KEY` hợp lệ nếu cần nghiệm thu live classifier OpenAI + routing liên nhà cung cấp.
+- **Langfuse staging thật:** Chưa có `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` của staging trong `.env` nên chưa thể xác nhận trace hiển thị trực tiếp trên UI Langfuse staging; giao thức OTLP v4 (bao gồm HTTP `302`, `rejectedSpans` dạng số `2` và chuỗi `"2"`, lan truyền `application_id`/`environment`/`tags` xuống span con) đã được xác minh qua test tự động và loopback collector.
+
+## Khắc phục 4 điểm review sau commit `2280b7c` (2026-11-23)
+
+| # | Điểm review | Thay đổi chính | Kiểm thử xác minh |
+| --- | --- | --- | --- |
+| 1 | Quality theo model revision từ snapshot run | `publish_benchmark_quality()` trong `src/services/evaluation_live.py` lấy `model_revision` + `model_configuration_hash` từ `report.baseline`/`report.candidate` và đối chiếu `actual_model_revision`, `rubric_hash`, `scorer_version`, `quality.source` của từng `CaseResult` (không đọc lại live DB lúc publish). | `tests/postgres/test_observability_postgres.py::test_t029_publish_uses_run_snapshot_revision_rejects_stale_and_allows_price_only_change` (benchmark ở rev A → đổi capability sang rev B trước khi publish → điểm A trả `N/A` cho B; đổi riêng `model_prices` vẫn giữ điểm hợp lệ). |
+| 2 | Thu hồi và chia sẻ lại báo cáo | Thay `UNIQUE (report_id, application_id)` bằng partial unique index `f05_report_shares_active_uidx ... WHERE revoked_at IS NULL` (`migrations/005_f04_alerts.sql`). `PostgresQualityStore.grant_report_share()` luôn phát hành `grant_id` mới khi chia sẻ lại sau thu hồi, giữ nguyên hàng cũ đã thu hồi. | `tests/postgres/test_observability_postgres.py::test_t029_revoke_and_reshare_creates_new_grant_and_keeps_old_score_na_until_republished` (`publish → revoke → share lại` tạo `grant_id` mới, điểm cũ tiếp tục `N/A` cho tới khi publish mới theo grant mới). |
+| 3 | Langfuse OTLP v4 | `LangfuseOtlpHttpSink` tắt `follow_redirects`, coi mọi HTTP `>= 300` (gồm `302`) là lỗi, parse `partialSuccess.rejectedSpans` cả dạng số (`2`) và chuỗi (`"2"`), và truyền allowlisted `application_id`, `environment`, `tags` sang mọi span con (`classifier`, `routing_decision`, `provider_attempt_N`). | `tests/test_services/test_langfuse_telemetry.py::test_langfuse_fallback_timeline_and_pii_secret_exclusion`, `test_langfuse_otlp_http_sink_sends_authenticated_v4_trace`, `test_langfuse_otlp_ingest_rejection_raises_and_is_isolated_from_gateway_and_f04` (HTTP `302`, `400`, `401`, `rejectedSpans=2`, `rejectedSpans="2"`). |
+| 4 | Migration `005_f04_alerts.sql` | Kiểm tra trực tiếp PostgreSQL `p135-infra-postgres-1`: `public.schema_migrations` chỉ ở `001`–`004`, `g1_f03_ui_*` chỉ ở `001`–`003`; các lần chạy `005` trước chỉ nằm trên schema thử tạm đã xóa (`g1_test_*`, `f04_review_verify`). Giữ nguyên `005` gộp trước khi merge. | `tests/postgres/test_observability_postgres.py::test_migration_005_upgrades_develop_schema_and_is_idempotent` (nâng cấp từ `001`–`004` có dữ liệu F02/F03/F04 lên `005`, kiểm tra toàn vẹn dữ liệu, đủ 6 bảng + index mới và idempotent khi chạy lại `migrate()`). |
+
+## Kiểm tra lại luồng cấp quyền F05 và phản hồi Langfuse
+
+- F04 chỉ nhận điểm khi grant của đúng báo cáo và app còn hiệu lực. Retry với grant đã thu hồi bị từ chối ngay cả khi đã cấp grant mới. Hai lần cấp quyền đồng thời cùng nhận một grant đang hiệu lực. Retry công bố cũng giữ nguyên việc thu hồi riêng một điểm.
+- Langfuse chỉ tính thành công khi nhận HTTP 200 với phản hồi OTLP JSON hợp lệ. Kiểm tra qua HTTP loopback xác nhận JSON rỗng hợp lệ được chấp nhận, còn HTML và phản hồi có span bị từ chối được ghi là lỗi export.
+- `python -m pytest tests/ -v --tb=short` đạt 594 ca trên PostgreSQL 16 riêng. `ruff check src/ tests/ eval/ scripts/run_f04_jobs.py`, `npm --prefix client run lint` và `npm --prefix client run build` đều đạt. Cấu hình endpoint và credential Langfuse staging còn thiếu nên chưa xác minh giao diện Langfuse của team.

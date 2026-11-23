@@ -21,6 +21,7 @@ from src.api.routes import router
 from src.config import get_settings
 from src.db import is_postgres, migrate
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.services.langfuse_telemetry import LangfuseTelemetryExporter
 from src.services.live_demo import (
     FaultInjectingProvider,
     GeminiDemoProvider,
@@ -36,10 +37,14 @@ from src.services.local_catalog import (
     load_demo_catalog,
     openai_model_names,
 )
-from src.services.observability import VersionedPricing
 from src.services.policy_store import PolicyError
 from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_observability import PostgresTraceStore
+from src.services.postgres_observability import (
+    PostgresAlertMonitor,
+    PostgresQualityStore,
+    PostgresTraceStore,
+    PostgresVersionedPricing,
+)
 from src.services.prompt_classifier import OpenAIPromptClassifier
 
 
@@ -65,16 +70,24 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("Could not initialize the G1 PostgreSQL schema") from None
         applications = PostgresApplicationStore(settings.database_url)
         app.state.application_store = applications
+        pg_traces = PostgresTraceStore(settings.database_url)
+        pg_pricing = PostgresVersionedPricing(settings.database_url, use_recorded_cost=True)
+        pg_alerts = PostgresAlertMonitor(settings.database_url, pg_traces, pg_pricing)
+        pg_quality = PostgresQualityStore(settings.database_url)
         if getattr(app.state, "observability_sources", None) is None:
             app.state.observability_sources = ObservabilitySources(
-                PostgresTraceStore(settings.database_url),
-                VersionedPricing((), use_recorded_cost=True),
+                pg_traces,
+                pg_pricing,
                 lambda app_id: applications.get_app(app_id) is not None,
+                quality=pg_quality.list_active,
+                alerts=pg_alerts,
             )
             installed_observability = True
     async with AsyncExitStack() as resources:
         if postgres:
             resources.callback(delattr, app.state, "application_store")
+        telemetry = LangfuseTelemetryExporter.from_settings()
+        resources.callback(telemetry.close)
         try:
             if live_config.enabled:
                 gemini_key = settings.gemini_api_key.strip()
@@ -110,16 +123,20 @@ async def lifespan(app: FastAPI):
                         max_output_tokens=512 if reasoning else 64,
                         reasoning_effort="minimal" if reasoning else None,
                     )
-                traces = PostgresTraceStore(settings.database_url)
                 app.state.gateway = LocalDemoGateway(
-                    live_config, {policy.app_id: policy}, providers, traces, pricing,
+                    live_config, {policy.app_id: policy}, providers, pg_traces, pricing,
                     classifier=classifier,
                     confidence_threshold=live_config.confidence_threshold,
                     classifier_timeout_ms=live_config.classifier_timeout_ms,
+                    telemetry=telemetry,
                 )
                 resources.callback(delattr, app.state, "gateway")
                 app.state.observability_sources = ObservabilitySources(
-                    traces, pricing, lambda app_id: applications.get_app(app_id) is not None,
+                    pg_traces,
+                    pg_pricing,
+                    lambda app_id: applications.get_app(app_id) is not None,
+                    quality=pg_quality.list_active,
+                    alerts=pg_alerts,
                 )
                 installed_observability = True
             elif postgres and getattr(app.state, "gateway", None) is None:
@@ -139,7 +156,7 @@ async def lifespan(app: FastAPI):
                         reasoning_effort="minimal" if active_config.classifier_max_output == 512 else None,
                     )
                 active_gateway = ActivePolicyGateway(
-                    settings, active_config, PostgresTraceStore(settings.database_url), classifier=classifier,
+                    settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry,
                 )
                 app.state.gateway = active_gateway
 

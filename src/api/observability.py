@@ -1,9 +1,9 @@
 """F04 management API. Auth and storage are supplied by server dependencies."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
-from typing import Annotated
+from typing import Annotated, Protocol
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -39,7 +39,6 @@ from src.models.observability import (
     RequestTrace,
 )
 from src.services.observability import (
-    AlertMonitor,
     InvalidCursorError,
     TraceStore,
     VersionedPricing,
@@ -49,10 +48,12 @@ from src.services.observability import (
     request_history,
 )
 from src.services.observability_access import (
+    AppScope,
     CallerContext,
     ForbiddenError,
     NotFoundError,
     UnauthorizedError,
+    read_scope,
     require_admin,
 )
 
@@ -92,13 +93,32 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 router = APIRouter(tags=["Observability"], route_class=ObservabilityRoute)
 
 
+class AlertMonitorPort(Protocol):
+    def create(self, config: AlertThresholdConfig) -> AlertThreshold: ...
+
+    def update(self, threshold_id: str, patch: AlertThresholdPatch) -> AlertThreshold: ...
+
+    def list_thresholds(self) -> tuple[AlertThreshold, ...]: ...
+
+    def list_alerts(
+        self,
+        caller: CallerContext | None,
+        application_id: str | None = None,
+        *,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> tuple[Alert, ...]: ...
+
+    def evaluate(self) -> tuple[Alert, ...]: ...
+
+
 @dataclass(frozen=True)
 class ObservabilitySources:
     store: TraceStore
     pricing: VersionedPricing
     application_exists: Callable[[str], bool]
-    quality: tuple[QualityScore, ...] = ()
-    alerts: AlertMonitor | None = None
+    quality: tuple[QualityScore, ...] | Callable[[AppScope], Iterable[QualityScore]] = ()
+    alerts: AlertMonitorPort | None = None
 
 
 def get_caller(
@@ -179,7 +199,12 @@ def summary(caller: Caller, sources: Sources, filters: Annotated[MetricsFilters,
 @router.get("/metrics/by-model")
 def by_model(caller: Caller, sources: Sources, filters: Annotated[MetricsFilters, Query()]) -> list[ModelMetrics]:
     _check_application(sources, filters.application_id)
-    return metrics_by_model(sources.store, caller, sources.pricing, quality=sources.quality, **filters.model_dump())
+    quality = (
+        sources.quality(read_scope(caller, filters.application_id))
+        if callable(sources.quality)
+        else sources.quality
+    )
+    return metrics_by_model(sources.store, caller, sources.pricing, quality=quality, **filters.model_dump())
 
 
 @router.get("/requests")
@@ -197,13 +222,13 @@ def authorize_admin(caller: Caller) -> None:
     require_admin(caller)
 
 
-def get_alert_monitor(sources: Sources) -> AlertMonitor:
+def get_alert_monitor(sources: Sources) -> AlertMonitorPort:
     if sources.alerts is None:
         raise SourcesUnavailableError
     return sources.alerts
 
 
-Alerts = Annotated[AlertMonitor, Depends(get_alert_monitor)]
+Alerts = Annotated[AlertMonitorPort, Depends(get_alert_monitor)]
 
 
 @router.get("/admin/alert-thresholds", dependencies=[Depends(authorize_admin)])
@@ -220,6 +245,11 @@ def create_alert_threshold(config: AlertThresholdConfig, sources: Sources, monit
 @router.patch("/admin/alert-thresholds/{threshold_id}", dependencies=[Depends(authorize_admin)])
 def update_alert_threshold(threshold_id: Identifier, patch: AlertThresholdPatch, monitor: Alerts) -> AlertThreshold:
     return monitor.update(threshold_id, patch)
+
+
+@router.post("/admin/alerts/evaluate", dependencies=[Depends(authorize_admin)])
+def evaluate_alerts(monitor: Alerts) -> tuple[Alert, ...]:
+    return monitor.evaluate()
 
 
 @router.get("/alerts")

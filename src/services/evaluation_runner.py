@@ -40,12 +40,14 @@ class EvaluationRunner:
         prices: tuple[ModelPrice, ...], scope: tuple[str, ...], clock: Callable[[], datetime],
         profile: str = "fixture_v1", max_repetitions: int = 10,
         settings: ExecutionSettings | None = None,
+        execution_mode: str = "fixture",
     ) -> None:
         self.repository, self.executor, self.scorer = repository, executor, scorer
         self.baseline, self.candidate, self.rubric = baseline, candidate, rubric
         self.prices, self.scope, self.clock = prices, scope, clock
         self.profile, self.max_repetitions = profile, max_repetitions
         self.settings = settings or ExecutionSettings()
+        self.execution_mode = execution_mode
 
     def submit(self, request: RunRequest, *, actor_id: str, idempotency_key: str | None = None) -> Run:
         body_hash = content_hash(request)
@@ -74,7 +76,7 @@ class EvaluationRunner:
         if any(case.application_id not in allowed for case in dataset.cases):
             raise EvaluationValidationError("Dataset applications exceed the resolved scope")
         run = Run(
-            run_id=f"eval_{uuid4().hex}", actor_id=actor_id, request=request, execution_mode="fixture",
+            run_id=f"eval_{uuid4().hex}", actor_id=actor_id, request=request, execution_mode=self.execution_mode,
             scope=self.scope, dataset=dataset, baseline=self.baseline, candidate=self.candidate,
             rubric=rubric, criteria=criteria, prices=self.prices, settings=self.settings, created_at=self.clock(),
         )

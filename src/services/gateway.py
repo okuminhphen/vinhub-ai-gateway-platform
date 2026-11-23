@@ -14,6 +14,7 @@ from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import Classification, RequestAttempt, RequestTrace, RoutingMetadata
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
+from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.observability import TraceConflictError, TraceStore, TraceWriteError, VersionedPricing
 from src.services.playground import RoutingError
 from src.services.prompt_classifier import PromptClassifier
@@ -64,6 +65,7 @@ class Gateway:
         classifier: PromptClassifier | None = None,
         confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
         classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
+        telemetry: TelemetryExporter | None = None,
     ) -> None:
         self.classifier = classifier
         self.confidence_threshold = confidence_threshold
@@ -72,6 +74,7 @@ class Gateway:
         self.providers = dict(providers)
         self.traces = traces
         self.pricing = pricing
+        self.telemetry = telemetry
         self.clock = MonotonicClock()
 
     @staticmethod
@@ -171,6 +174,11 @@ class Gateway:
         except (TraceWriteError, TraceConflictError):
             logger.error("f04 request=%s trace_commit_failed", request_id)
             raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id) from None
+        if self.telemetry is not None:
+            try:
+                self.telemetry.emit(saved, trace, started_ms=started_ms)
+            except Exception as exc:  # noqa: BLE001 — telemetry errors never disrupt Gateway or F04
+                logger.warning("f04 request=%s telemetry_emit_failed type=%s", request_id, type(exc).__name__)
         return saved
 
     def _annotate(self, record: RequestTrace) -> RequestTrace:
@@ -251,5 +259,6 @@ def _to_observability(trace: RoutingTrace, created_at: datetime, started_ms: flo
         attempts=attempts,
         latency_ms=elapsed_ms,
         fallback_used=trace.fallback_used,
+        pii_masked_count=trace.pii_masked_count,
         error_code=_ERRORS[trace.final_status][1] if status == "error" else None,
     )
