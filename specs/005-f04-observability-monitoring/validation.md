@@ -102,6 +102,33 @@ Quy trình nạp dữ liệu và các URL mẫu nằm trong [hướng dẫn prev
 
 ### 3. Phần còn chờ trước khi nghiệm thu live đầy đủ
 
-- **Langfuse staging endpoint thật:** Chưa có `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` của môi trường Langfuse staging thật trong `.env`; hiện đã kiểm chứng qua HTTP ingestion collector loopback và unit/integration test.
+- **Langfuse staging endpoint thật:** Chưa có `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` của môi trường Langfuse staging thật trong `.env`; hiện đã kiểm chứng qua OTLP v4 loopback collector (`/api/public/otel/v1/traces`, header `x-langfuse-ingestion-version: 4`) và unit/integration test.
 - **OpenAI API key thật & Small LLM classifier live:** `OPENAI_API_KEY` hiện trong `.env` trả HTTP 401 khi gọi `https://api.openai.com/v1/models`, nên luồng live chạy bằng `GEMINI_API_KEY` thật (2 model Gemini). Cần thay `OPENAI_API_KEY` hợp lệ để chạy live cross-provider OpenAI + Gemini và `OpenAIPromptClassifier`.
 - **Kiểm tra trình duyệt trực tiếp với server live:** Đã chạy đầy đủ API + PostgreSQL + `npm run lint` + `npm run build`; chưa chạy lại phiên trình duyệt thủ công trên stack live.
+
+## Khắc phục 5 lỗi review F04/F05 sau commit `294c66e` (2026-11-23)
+
+### 1. Tóm tắt kiểm thử hồi quy cho 5 lỗi review
+
+| # | Lỗi review | Thay đổi chính | Ca kiểm thử hồi quy |
+| --- | --- | --- | --- |
+| 1 | Quyền gọi provider ngoài trong F05 | `IsolatedGatewayExecutor` dùng chung `parse_external_egress_apps(F01_EXTERNAL_EGRESS_APP_IDS)` và `allow_external_egress` cho cả `fixed_model` và `intelligent_router` trong `src/services/evaluation_live.py` và `eval/run_routing_eval.py`. | `tests/test_services/test_evaluation_live.py::test_f05_external_egress_denied_blocks_both_strategies_before_classifier_or_provider` (chứng minh 0 lượt classifier & 0 lượt provider khi app ngoài allowlist). |
+| 2 | Langfuse legacy ingest | Thay `/api/public/ingestion` bằng `LangfuseOtlpHttpSink` gửi OTLP/HTTP JSON tới `/api/public/otel/v1/traces` kèm `x-langfuse-ingestion-version: 4`, Basic Auth, giữ `gateway_request_id` và metadata allowlist (không `input`/`output`). | `tests/test_services/test_langfuse_telemetry.py::test_langfuse_otlp_http_sink_sends_authenticated_v4_trace`, `test_langfuse_otlp_ingest_rejection_raises_and_is_isolated_from_gateway_and_f04` (HTTP 400, 401 và `partialSuccess.rejectedSpans=2`), `test_gateway_and_f04_survive_langfuse_outage` (`ConnectError`). |
+| 3 | Cảnh báo chạy trễ | Thêm bảng `alert_evaluation_checkpoints` (`migrations/005_f04_alerts.sql`) và `pending_windows()` (`src/services/observability.py`, `src/services/postgres_observability.py`) để chạy bù mọi cửa sổ đã đóng quá grace 10 phút T030, giữ chống trùng và mốc `recorded_at <= window_end + 10m`. | `tests/postgres/test_observability_postgres.py::test_t031_delayed_alert_job_catches_up_closed_window_and_dedups_on_rerun` (cửa sổ `08:00–09:00` vượt ngưỡng, lần chạy đầu `10:11` tạo đúng 1 cảnh báo loại trace muộn `09:10:01`, chạy lại tạo 0 cảnh báo mới). |
+| 4 | Benchmark và chi phí classifier | `eval/run_routing_eval.py` dùng chung `ActiveRoutingSettings` classifier config/price ở chế độ active policy; `IsolatedGatewayExecutor` ghi lượt classifier vào `ExecutionOutcome.auxiliary_calls` và báo `INCOMPLETE_BILLING` nếu thiếu usage hoặc giá. | `tests/test_services/test_evaluation_live.py::test_f05_classifier_and_model_calls_both_billed_in_report` (1 lượt classifier + 1 lượt model trả lời, đối chiếu cả 2 lượt trong báo cáo) và `test_f05_classifier_missing_usage_or_price_reports_incomplete_billing`. |
+| 5 | Điểm quality trên F04 | Thêm `f05_report_shares` và mở rộng `f04_quality_observations` (`migrations/005_f04_alerts.sql`); `PostgresQualityStore.list_active` kiểm tra đồng thời app, F03 live `model_revision`/`model_configuration_hash`, nguồn, coverage (`min_samples`, `minimum_coverage`), thời hạn (`valid_until`) và quyền chia sẻ đang hoạt động. | `tests/postgres/test_observability_postgres.py::test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverage_and_expiry` (đổi revision giữ nguyên `model_id` và thu hồi share đều trả `None`/`N/A`). |
+
+### 2. Bằng chứng live mới trên PostgreSQL 17 thật + Gemini thật + OTLP v4
+
+| Ca kiểm tra | Request ID (Playground/Gateway = `x-request-id` = Trace = OTLP `gateway_request_id`) | Trạng thái | Model | Lượt gọi | Token | Cost (USD) | Latency (ms) | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Playground + PII & key giả | `req_59c5c0626ed94883b43c3bd019005f89` | `success` | `gemini-3-flash-preview` | 1 | 24 (21 in / 3 out) | `0.0000138` | `1640` | `policy_v1`, `pii_masked_count=2`, OTLP v4 `pii_or_key_leaked=false` |
+| Gateway `/v1/chat/completions` | `req_ddafe868077e4aab919530a7cb7ca212` | `success` | `gemini-3-flash-preview` | 1 | 111 (15 in / 96 out) | `0.0002445` | `1703` | `policy_v1`, OTLP v4 `version_header=4`, `span_names=[gateway.route, classifier, routing_decision, provider_attempt_1]` |
+| F05 Live Benchmark (`eval_dc0e079306354442ae9f97da3bd29090`) | 4 ca (`rubric_live_v1`, `F01_EXTERNAL_EGRESS_APP_IDS` có app A) | `completed` | `fixed_model`: `gemini-3-flash-preview` × 4; `intelligent_router`: `gemini-3.1-flash-lite` × 3 + `gemini-3-flash-preview` × 1 | 4 + 4 | đủ 4/4 | `fixed`: `0.0006024`, `router`: `0.0005416` (`-10.1%`) | `fixed` P95 `6578`, `router` P95 `4421` (`-32.8%`) | Quality cả 2 là `1.00`; `total_requests` vận hành giữ nguyên `2 → 2`; thu hồi share grant trên F04 trả `quality=null` (`N/A`) ngay lập tức |
+
+### 3. Tình trạng các hạng mục còn mở (chưa tự đánh dấu live)
+
+- **API Evaluation live (`src/api/evaluations.py`):** Chưa nối `app.state.evaluation_sources` trong `src/main.py` khi chạy PostgreSQL (hiện mới có `InMemoryEvaluationRepository` cho fixture/CLI; F05 T038–T039 kho PostgreSQL & worker chạy nền chưa triển khai). Benchmark live hiện chạy qua CLI `eval/run_routing_eval.py --mode live`.
+- **Lịch chạy alerts và retention:** Logic PostgreSQL bền vững (`PostgresAlertMonitor.evaluate()` có checkpoint chạy bù, `purge_expired()`, Admin `POST /api/v1/admin/alerts/evaluate` và CLI `scripts/run_f04_jobs.py`) đã hoàn chỉnh và kiểm thử trên PostgreSQL thật; hạ tầng cron/systemd/container scheduler định kỳ chưa được cấu hình ở môi trường deploy.
+- **Benchmark held-out:** Chờ team chốt quyết định nghiệp vụ D01–D07 (F05 T034: bộ dữ liệu held-out production, judge đã hiệu chỉnh, ngưỡng hồi quy chính thức) và cấp `OPENAI_API_KEY` hợp lệ nếu cần nghiệm thu live classifier OpenAI + routing liên nhà cung cấp.
+- **Langfuse staging thật:** Chưa có `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` của staging trong `.env` nên chưa thể xác nhận trace hiển thị trực tiếp trên UI Langfuse staging; giao thức OTLP v4 và fault isolation đã được xác minh qua test tự động và loopback collector.

@@ -1,7 +1,8 @@
-"""Metadata-only, non-blocking Langfuse telemetry exporter for F01/F04 Gateway traces."""
+"""Metadata-only, non-blocking Langfuse OTLP/HTTP telemetry exporter for F01/F04 Gateway traces."""
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import queue
@@ -9,8 +10,8 @@ import re
 import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from typing import Any, Literal, Protocol
-from uuid import uuid4
 
 import httpx
 from pydantic import Field
@@ -28,19 +29,57 @@ _SENSITIVE_RE = re.compile(
     r"|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
 )
 
+OTLP_TRACES_PATH = "/api/public/otel/v1/traces"
+LANGFUSE_INGESTION_VERSION = "4"
+
+
+class LangfuseIngestRejectedError(RuntimeError):
+    """Raised when the Langfuse OTLP endpoint rejects spans (4xx/5xx or partialSuccess.rejectedSpans)."""
+
 
 def sanitize_metadata_value(value: Any) -> Any:
     """Defense-in-depth scrubbing so PII or secrets can never enter exported metadata."""
     if value is None or isinstance(value, (bool, int, float)):
         return value
     if isinstance(value, str):
-        cleaned = _EMAIL_RE.sub("[REDACTED]", _SENSITIVE_RE.sub("[REDACTED]", value))
-        return cleaned
+        return _EMAIL_RE.sub("[REDACTED]", _SENSITIVE_RE.sub("[REDACTED]", value))
     if isinstance(value, (list, tuple)):
         return [sanitize_metadata_value(item) for item in value]
     if isinstance(value, dict):
         return {str(k): sanitize_metadata_value(v) for k, v in value.items()}
     return sanitize_metadata_value(str(value))
+
+
+def _unix_nano(ts: datetime) -> str:
+    utc = ts.astimezone(UTC)
+    return str(int(utc.timestamp() * 1_000_000_000))
+
+
+def _otlp_trace_id(request_id: str) -> str:
+    return sha256(request_id.encode("utf-8")).hexdigest()[:32]
+
+
+def _otlp_span_id(seed: str) -> str:
+    return sha256(seed.encode("utf-8")).hexdigest()[:16]
+
+
+def _otlp_value(value: Any) -> dict[str, Any]:
+    clean = sanitize_metadata_value(value)
+    if isinstance(clean, bool):
+        return {"boolValue": clean}
+    if isinstance(clean, int):
+        return {"intValue": str(clean)}
+    if isinstance(clean, float):
+        return {"doubleValue": clean}
+    if isinstance(clean, list):
+        return {"arrayValue": {"values": [_otlp_value(item) for item in clean]}}
+    if isinstance(clean, dict):
+        return {"stringValue": json.dumps(clean, ensure_ascii=False, sort_keys=True)}
+    return {"stringValue": str(clean)}
+
+
+def _otlp_attr(key: str, value: Any) -> dict[str, Any]:
+    return {"key": key, "value": _otlp_value(value)}
 
 
 class LangfuseSettings(BaseSettings):
@@ -58,7 +97,6 @@ class LangfuseSettings(BaseSettings):
     base_url: str = ""
     environment: str = "staging"
     timeout_seconds: float = Field(default=3.0, gt=0, le=30.0)
-    flush_on_export: bool = False
     max_queue_size: int = Field(default=256, ge=1, le=4096)
 
     @property
@@ -85,65 +123,102 @@ class LangfuseObservation:
     cost_details: dict[str, float] | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
-    def to_ingestion_event(self, trace_id: str) -> dict[str, Any]:
-        body: dict[str, Any] = {
-            "id": self.id,
-            "traceId": trace_id,
-            "name": self.name,
-            "startTime": self.start_time.astimezone(UTC).isoformat(),
-            "endTime": self.end_time.astimezone(UTC).isoformat(),
-            "level": self.level,
-            "metadata": sanitize_metadata_value(self.metadata),
-        }
+    def to_otlp_span(self, otlp_trace_id: str, parent_span_id: str) -> dict[str, Any]:
+        attrs: list[dict[str, Any]] = [
+            _otlp_attr("langfuse.observation.type", self.kind),
+            _otlp_attr("langfuse.observation.level", self.level),
+        ]
         if self.status_message is not None:
-            body["statusMessage"] = sanitize_metadata_value(self.status_message)
-        if self.kind == "generation":
-            if self.model is not None:
-                body["model"] = sanitize_metadata_value(self.model)
-            if self.usage is not None:
-                body["usage"] = {
-                    "input": self.usage["prompt_tokens"],
-                    "output": self.usage["completion_tokens"],
-                    "total": self.usage["total_tokens"],
-                    "unit": "TOKENS",
-                }
-            if self.cost_details is not None:
-                body["costDetails"] = dict(self.cost_details)
-        event_type = "generation-create" if self.kind == "generation" else "span-create"
-        return {
-            "id": uuid4().hex,
-            "type": event_type,
-            "timestamp": self.end_time.astimezone(UTC).isoformat(),
-            "body": body,
+            attrs.append(_otlp_attr("langfuse.observation.status_message", self.status_message))
+        if self.model is not None:
+            attrs.append(_otlp_attr("gen_ai.request.model", self.model))
+        if self.usage is not None:
+            attrs.append(_otlp_attr("gen_ai.usage.input_tokens", self.usage["prompt_tokens"]))
+            attrs.append(_otlp_attr("gen_ai.usage.output_tokens", self.usage["completion_tokens"]))
+            attrs.append(
+                _otlp_attr(
+                    "langfuse.observation.usage_details",
+                    {
+                        "input": self.usage["prompt_tokens"],
+                        "output": self.usage["completion_tokens"],
+                        "total": self.usage["total_tokens"],
+                    },
+                )
+            )
+        if self.cost_details is not None:
+            attrs.append(_otlp_attr("langfuse.observation.cost_details", self.cost_details))
+        for key, value in sorted(self.metadata.items()):
+            if value is not None:
+                attrs.append(_otlp_attr(f"langfuse.observation.metadata.{key}", value))
+
+        status_code = 2 if self.level == "ERROR" else 1  # OTLP STATUS_CODE_ERROR=2, OK=1
+        span: dict[str, Any] = {
+            "traceId": otlp_trace_id,
+            "spanId": _otlp_span_id(self.id),
+            "parentSpanId": parent_span_id,
+            "name": self.name,
+            "kind": 3 if self.kind == "generation" else 1,  # CLIENT=3, INTERNAL=1
+            "startTimeUnixNano": _unix_nano(self.start_time),
+            "endTimeUnixNano": _unix_nano(self.end_time),
+            "attributes": attrs,
+            "status": {"code": status_code, **({"message": sanitize_metadata_value(self.status_message)} if self.status_message else {})},
         }
+        return span
 
 
 @dataclass(frozen=True)
 class LangfuseTracePayload:
-    trace_id: str
+    trace_id: str  # Gateway request_id (preserved for direct correlation)
+    otlp_trace_id: str  # Deterministic 32-hex OTel traceId derived from request_id
     name: str
     timestamp: datetime
+    end_time: datetime
     environment: str
     tags: tuple[str, ...]
     metadata: dict[str, Any]
     observations: tuple[LangfuseObservation, ...]
 
-    def to_ingestion_batch(self) -> dict[str, Any]:
-        trace_event = {
-            "id": uuid4().hex,
-            "type": "trace-create",
-            "timestamp": self.timestamp.astimezone(UTC).isoformat(),
-            "body": {
-                "id": self.trace_id,
-                "name": self.name,
-                "timestamp": self.timestamp.astimezone(UTC).isoformat(),
-                "environment": sanitize_metadata_value(self.environment),
-                "tags": sanitize_metadata_value(list(self.tags)),
-                "metadata": sanitize_metadata_value(self.metadata),
-            },
+    def to_otlp_payload(self) -> dict[str, Any]:
+        root_span_id = _otlp_span_id(f"{self.trace_id}:root")
+        root_attrs: list[dict[str, Any]] = [
+            _otlp_attr("langfuse.trace.name", self.name),
+            _otlp_attr("langfuse.environment", self.environment),
+            _otlp_attr("langfuse.trace.tags", list(self.tags)),
+            _otlp_attr("langfuse.observation.type", "span"),
+        ]
+        for key, value in sorted(self.metadata.items()):
+            if value is not None:
+                root_attrs.append(_otlp_attr(f"langfuse.trace.metadata.{key}", value))
+
+        root_status_code = 2 if self.metadata.get("status") == "error" else 1
+        root_span: dict[str, Any] = {
+            "traceId": self.otlp_trace_id,
+            "spanId": root_span_id,
+            "name": self.name,
+            "kind": 2,  # SERVER=2
+            "startTimeUnixNano": _unix_nano(self.timestamp),
+            "endTimeUnixNano": _unix_nano(self.end_time),
+            "attributes": root_attrs,
+            "status": {"code": root_status_code},
         }
+        spans = [root_span, *(obs.to_otlp_span(self.otlp_trace_id, root_span_id) for obs in self.observations)]
         return {
-            "batch": [trace_event, *(obs.to_ingestion_event(self.trace_id) for obs in self.observations)],
+            "resourceSpans": [
+                {
+                    "resource": {
+                        "attributes": [
+                            _otlp_attr("service.name", "p135-ai-gateway"),
+                            _otlp_attr("deployment.environment", self.environment),
+                        ]
+                    },
+                    "scopeSpans": [
+                        {
+                            "scope": {"name": "p135.observability.langfuse", "version": "2.0"},
+                            "spans": spans,
+                        }
+                    ],
+                }
+            ]
         }
 
 
@@ -161,7 +236,7 @@ def build_langfuse_payload(
     started_ms: float,
     environment: str = "staging",
 ) -> LangfuseTracePayload:
-    """Build a strictly allowlisted, metadata-only Langfuse trace with ordered spans."""
+    """Build a strictly allowlisted, metadata-only Langfuse OTLP trace with ordered spans."""
     created_at = trace.created_at.astimezone(UTC)
     observations: list[LangfuseObservation] = []
 
@@ -225,6 +300,7 @@ def build_langfuse_payload(
         )
     )
 
+    last_end = decision_end
     for attempt in trace.attempts:
         attempt_start = attempt.dispatched_at.astimezone(UTC)
         attempt_end = (
@@ -232,6 +308,8 @@ def build_langfuse_payload(
             if attempt.latency_ms is not None
             else attempt_start
         )
+        if attempt_end > last_end:
+            last_end = attempt_end
         attempt_usage = attempt.usage.model_dump() if attempt.usage is not None else None
         cost_details = (
             {"total": float(attempt.estimated_cost_usd)} if attempt.estimated_cost_usd is not None else None
@@ -266,6 +344,11 @@ def build_langfuse_payload(
             )
         )
 
+    trace_end = (
+        max(last_end, created_at + timedelta(milliseconds=trace.latency_ms))
+        if trace.latency_ms is not None
+        else last_end
+    )
     trace_metadata = sanitize_metadata_value({
         "gateway_request_id": trace.id,
         "application_id": trace.application_id,
@@ -290,8 +373,10 @@ def build_langfuse_payload(
     )
     return LangfuseTracePayload(
         trace_id=trace.id,
+        otlp_trace_id=_otlp_trace_id(trace.id),
         name="gateway.route",
         timestamp=created_at,
+        end_time=trace_end,
         environment=environment,
         tags=tags,
         metadata=trace_metadata,
@@ -305,87 +390,43 @@ class LangfuseSink(Protocol):
     def close(self) -> None: ...
 
 
-class LangfuseHttpSink:
-    """Direct Langfuse Batch Ingestion HTTP sink (works with Langfuse Cloud and self-hosted staging)."""
+class LangfuseOtlpHttpSink:
+    """Modern Langfuse OTLP/HTTP JSON sink posting to /api/public/otel/v1/traces."""
 
     def __init__(self, settings: LangfuseSettings, *, client: httpx.Client | None = None) -> None:
-        self._endpoint = f"{settings.resolved_host}/api/public/ingestion"
+        self._endpoint = f"{settings.resolved_host}{OTLP_TRACES_PATH}"
         self._owns_client = client is None
         self._client = client or httpx.Client(
             auth=(settings.public_key.strip(), settings.secret_key.strip()),
             timeout=settings.timeout_seconds,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "x-langfuse-ingestion-version": LANGFUSE_INGESTION_VERSION,
+            },
         )
 
     def send(self, payload: LangfuseTracePayload) -> None:
-        response = self._client.post(self._endpoint, json=payload.to_ingestion_batch())
-        response.raise_for_status()
+        response = self._client.post(
+            self._endpoint,
+            json=payload.to_otlp_payload(),
+            headers={"x-langfuse-ingestion-version": LANGFUSE_INGESTION_VERSION},
+        )
+        if response.status_code >= 400:
+            raise LangfuseIngestRejectedError(f"OTLP ingest rejected with HTTP {response.status_code}")
+        if response.content:
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            if isinstance(body, dict):
+                partial = body.get("partialSuccess") or {}
+                rejected = partial.get("rejectedSpans") or 0
+                if isinstance(rejected, int) and rejected > 0:
+                    raise LangfuseIngestRejectedError(f"OTLP ingest partially rejected {rejected} span(s)")
 
     def close(self) -> None:
         if self._owns_client:
             self._client.close()
-
-
-class LangfuseSdkSink:
-    """Adapter around the optional `langfuse` Python SDK when installed."""
-
-    def __init__(self, settings: LangfuseSettings) -> None:
-        from langfuse import Langfuse
-
-        self._client = Langfuse(
-            public_key=settings.public_key.strip(),
-            secret_key=settings.secret_key.strip(),
-            host=settings.resolved_host,
-            timeout=int(settings.timeout_seconds),
-        )
-        self._flush_on_export = settings.flush_on_export
-
-    def send(self, payload: LangfuseTracePayload) -> None:
-        trace = self._client.trace(
-            id=payload.trace_id,
-            name=payload.name,
-            timestamp=payload.timestamp,
-            tags=list(payload.tags),
-            metadata=sanitize_metadata_value(payload.metadata),
-        )
-        for obs in payload.observations:
-            common: dict[str, Any] = {
-                "id": obs.id,
-                "name": obs.name,
-                "start_time": obs.start_time,
-                "end_time": obs.end_time,
-                "level": obs.level,
-                "metadata": sanitize_metadata_value(obs.metadata),
-            }
-            if obs.status_message is not None:
-                common["status_message"] = sanitize_metadata_value(obs.status_message)
-            if obs.kind == "generation":
-                if obs.model is not None:
-                    common["model"] = sanitize_metadata_value(obs.model)
-                if obs.usage is not None:
-                    common["usage"] = {
-                        "input": obs.usage["prompt_tokens"],
-                        "output": obs.usage["completion_tokens"],
-                        "total": obs.usage["total_tokens"],
-                        "unit": "TOKENS",
-                    }
-                if obs.cost_details is not None:
-                    common["cost_details"] = dict(obs.cost_details)
-                trace.generation(**common)
-            else:
-                trace.span(**common)
-        if self._flush_on_export:
-            self._client.flush()
-
-    def close(self) -> None:
-        self._client.flush()
-
-
-def _default_sink(settings: LangfuseSettings) -> LangfuseSink:
-    try:
-        return LangfuseSdkSink(settings)
-    except ImportError:
-        return LangfuseHttpSink(settings)
 
 
 class TelemetryExporter(Protocol):
@@ -403,7 +444,7 @@ class TelemetryExporter(Protocol):
 
 
 class LangfuseTelemetryExporter:
-    """Out-of-band, fault-isolated exporter from F01/F04 metadata to Langfuse."""
+    """Out-of-band, fault-isolated OTLP exporter from F01/F04 metadata to Langfuse."""
 
     def __init__(
         self,
@@ -427,7 +468,7 @@ class LangfuseTelemetryExporter:
             self._sink = sink
             self._enabled = True
         elif settings.configured:
-            self._sink = _default_sink(settings)
+            self._sink = LangfuseOtlpHttpSink(settings)
             self._enabled = True
         else:
             logger.warning("langfuse_disabled reason=missing_credentials_or_host")

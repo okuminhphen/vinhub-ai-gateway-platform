@@ -463,3 +463,232 @@ def test_t030_t031_t032_postgres_alerts_late_grace_idempotency_and_retention(pos
     assert monitor.list_alerts(admin) == ()
     # Threshold versions still exist after alert purge
     assert len(monitor.list_thresholds()) == 3
+
+
+def test_t031_delayed_alert_job_catches_up_closed_window_and_dedups_on_rerun(postgres_url, postgres_catalog):
+    """Regression test: window 08:00-09:00 breaches threshold; first job run at 10:11 creates 1 alert, rerun creates 0."""
+    now = [_t(7, 0)]
+    apps = PostgresApplicationStore(postgres_url)
+    eng_a = apps.add_user("t031-catchup@example.test", "pass", "ai_engineer")
+    app_a = apps.create_app(eng_a, "Catchup App", None)
+
+    traces = PostgresTraceStore(postgres_url)
+    pricing = PostgresVersionedPricing(postgres_url, use_recorded_cost=True)
+    monitor = PostgresAlertMonitor(postgres_url, traces, pricing, clock=lambda: now[0], late_grace_minutes=10)
+    rule = monitor.create(
+        AlertThresholdConfig(metric="p95_latency_ms", threshold=Decimal("500"), application_id=app_a.id, window_hours=1)
+    )
+
+    # Window 08:00-09:00 has 1 in-grace breaching trace (850 ms) and 1 late trace (9999 ms recorded 09:10:01)
+    ingest_trace(
+        traces,
+        {
+            "id": "req_catchup_in_grace",
+            "application_id": app_a.id,
+            "created_at": _t(8, 30),
+            "status": "success",
+            "latency_ms": 850,
+        },
+    )
+    ingest_trace(
+        traces,
+        {
+            "id": "req_catchup_late",
+            "application_id": app_a.id,
+            "created_at": _t(8, 45),
+            "status": "success",
+            "latency_ms": 9999,
+        },
+    )
+    with open_postgres(postgres_url) as conn:
+        conn.execute("UPDATE requests SET recorded_at = %s WHERE id = 'req_catchup_in_grace'", (_t(9, 5, 0),))
+        conn.execute("UPDATE requests SET recorded_at = %s WHERE id = 'req_catchup_late'", (_t(9, 10, 1),))
+
+    # First run is delayed until 10:11 UTC -> must catch up [08:00, 09:00) and emit exactly 1 alert
+    now[0] = _t(10, 11)
+    first_run = monitor.evaluate()
+    assert len(first_run) == 1
+    alert = first_run[0]
+    assert alert.threshold_id == rule.id
+    assert alert.window_start == _t(8, 0)
+    assert alert.window_end == _t(9, 0)
+    assert alert.measured_value == Decimal("850")
+
+    with open_postgres(postgres_url) as conn:
+        cp = conn.execute(
+            "SELECT last_evaluated_window_end FROM alert_evaluation_checkpoints WHERE window_hours = 1"
+        ).fetchone()
+        assert cp is not None and cp["last_evaluated_window_end"] == _t(10, 0)
+
+    # Re-running at 10:11 and again at 10:15 creates ZERO new alerts
+    assert monitor.evaluate() == ()
+    now[0] = _t(10, 15)
+    assert monitor.evaluate() == ()
+
+
+def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverage_and_expiry(
+    postgres_settings, postgres_catalog
+):
+    """Regression test: changing F03 model revision (same model_id) or revoking F05 share returns N/A."""
+    url = postgres_settings.database_url
+    apps = PostgresApplicationStore(url)
+    apps.add_user("q-admin@example.test", "synthetic-test-pass", "platform_admin")
+    eng_a = apps.add_user("q-eng-a@example.test", "synthetic-test-pass", "ai_engineer")
+    eng_b = apps.add_user("q-eng-b@example.test", "synthetic-test-pass", "ai_engineer")
+    app_a = apps.create_app(eng_a, "Quality App A", None)
+    app_b = apps.create_app(eng_b, "Quality App B", None)
+
+    traces = PostgresTraceStore(url)
+    ingest_trace(
+        traces,
+        {
+            "id": "req_q_model_a",
+            "application_id": app_a.id,
+            "created_at": datetime.now(UTC) - timedelta(minutes=2),
+            "status": "success",
+            "routing": {
+                "selected_model": "model_balanced",
+                "actual_model": "model_balanced",
+                "policy_version": "policy_v1",
+            },
+            "attempts": [{
+                "model_id": "model_balanced",
+                "attempt_number": 1,
+                "dispatched_at": datetime.now(UTC) - timedelta(minutes=2),
+                "status": "success",
+                "latency_ms": 100,
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            }],
+            "latency_ms": 100,
+        },
+    )
+    ingest_trace(
+        traces,
+        {
+            "id": "req_q_model_b",
+            "application_id": app_b.id,
+            "created_at": datetime.now(UTC) - timedelta(minutes=2),
+            "status": "success",
+            "routing": {
+                "selected_model": "model_balanced",
+                "actual_model": "model_balanced",
+                "policy_version": "policy_v1",
+            },
+            "attempts": [{
+                "model_id": "model_balanced",
+                "attempt_number": 1,
+                "dispatched_at": datetime.now(UTC) - timedelta(minutes=2),
+                "status": "success",
+                "latency_ms": 100,
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            }],
+            "latency_ms": 100,
+        },
+    )
+
+    qstore = PostgresQualityStore(url)
+    now = datetime.now(UTC)
+    qstore.save_observation(
+        source="f05_rev_v1_model_balanced",
+        report_id="rep_rev_1",
+        application_id=app_a.id,
+        model_id="model_balanced",
+        score=0.92,
+        strategy="intelligent_router",
+        rubric_version="rubric_v1",
+        dataset_version="ds_v1",
+        coverage_available=4,
+        coverage_expected=4,
+        min_samples=4,
+        minimum_coverage=Decimal("1.0"),
+        evaluated_at=now - timedelta(minutes=5),
+        valid_until=now + timedelta(days=7),
+    )
+
+    with TestClient(app) as client:
+        admin = login(client, "q-admin@example.test")
+        hdr_a = login(client, "q-eng-a@example.test")
+        hdr_b = login(client, "q-eng-b@example.test")
+
+        # Valid published score visible to App A & Admin, hidden (None/N/A) from App B
+        row_a = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
+        assert row_a["model_balanced"]["quality"] == [{
+            "application_id": app_a.id,
+            "model_id": "model_balanced",
+            "score": 0.92,
+            "source": "f05_rev_v1_model_balanced",
+        }]
+        row_admin = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=admin).json()}
+        assert row_admin["model_balanced"]["quality"] == row_a["model_balanced"]["quality"]
+        row_b = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_b).json()}
+        assert row_b["model_balanced"]["quality"] is None
+
+        # 1. Change model revision in F03 while keeping the exact same model_id -> old score must return None (N/A)
+        with open_postgres(url) as conn:
+            conn.execute(
+                "UPDATE models SET capabilities = capabilities || '{\"max_output_tokens\": 8192}'::jsonb WHERE id = 'model_balanced'"
+            )
+        after_rev_change = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
+        assert after_rev_change["model_balanced"]["quality"] is None
+
+        # Re-publish against the new model revision -> visible again
+        qstore.save_observation(
+            source="f05_rev_v2_model_balanced",
+            report_id="rep_rev_2",
+            application_id=app_a.id,
+            model_id="model_balanced",
+            score=0.94,
+            strategy="intelligent_router",
+            rubric_version="rubric_v1",
+            dataset_version="ds_v1",
+            coverage_available=4,
+            coverage_expected=4,
+            min_samples=4,
+            minimum_coverage=Decimal("1.0"),
+            evaluated_at=now - timedelta(minutes=2),
+            valid_until=now + timedelta(days=7),
+        )
+        after_republish = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
+        assert after_republish["model_balanced"]["quality"][0]["score"] == 0.94
+
+        # 2. Revoke F05 report share grant -> immediately returns None (N/A)
+        assert qstore.revoke_report_share("rep_rev_2", app_a.id) is True
+        after_share_revoke = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
+        assert after_share_revoke["model_balanced"]["quality"] is None
+
+        # 3. Insufficient coverage or expired TTL also returns None (N/A)
+        qstore.save_observation(
+            source="f05_low_cov_model_balanced",
+            report_id="rep_cov_1",
+            application_id=app_a.id,
+            model_id="model_balanced",
+            score=0.99,
+            strategy="intelligent_router",
+            rubric_version="rubric_v1",
+            dataset_version="ds_v1",
+            coverage_available=2,
+            coverage_expected=4,
+            min_samples=4,
+            minimum_coverage=Decimal("1.0"),
+            evaluated_at=now - timedelta(minutes=2),
+            valid_until=now + timedelta(days=7),
+        )
+        qstore.save_observation(
+            source="f05_expired_model_balanced",
+            report_id="rep_exp_1",
+            application_id=app_a.id,
+            model_id="model_balanced",
+            score=0.99,
+            strategy="intelligent_router",
+            rubric_version="rubric_v1",
+            dataset_version="ds_v1",
+            coverage_available=4,
+            coverage_expected=4,
+            min_samples=4,
+            minimum_coverage=Decimal("1.0"),
+            evaluated_at=now - timedelta(days=10),
+            published_at=now - timedelta(days=9),
+            valid_until=now - timedelta(minutes=1),
+        )
+        after_invalid = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
+        assert after_invalid["model_balanced"]["quality"] is None

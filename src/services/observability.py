@@ -386,6 +386,39 @@ def get_trace(
 _SYSTEM_CALLER = CallerContext(role="platform_admin")
 
 
+def first_window_start(effective_from: datetime, size_hours: int) -> datetime:
+    """Earliest UTC window start >= effective_from aligned to 1h or 24h boundaries."""
+    ts = effective_from.astimezone(UTC)
+    floored = ts.replace(minute=0, second=0, microsecond=0)
+    if size_hours == 24:
+        floored = floored.replace(hour=0)
+    return floored if floored == ts else floored + timedelta(hours=size_hours)
+
+
+def pending_windows(
+    *,
+    size_hours: int,
+    latest_end: datetime,
+    checkpoint_end: datetime | None,
+    earliest_effective_from: datetime | None,
+    max_lookback_days: int = 30,
+) -> list[tuple[datetime, datetime]]:
+    """Return closed UTC windows [start, end) to evaluate in ascending chronological order."""
+    step = timedelta(hours=size_hours)
+    floor_start = latest_end - timedelta(days=max_lookback_days)
+    if checkpoint_end is not None:
+        cursor = max(checkpoint_end.astimezone(UTC), floor_start)
+    elif earliest_effective_from is not None:
+        cursor = max(first_window_start(earliest_effective_from, size_hours), floor_start)
+    else:
+        return []
+    windows: list[tuple[datetime, datetime]] = []
+    while cursor + step <= latest_end:
+        windows.append((cursor, cursor + step))
+        cursor += step
+    return windows
+
+
 class AlertMonitor:
     """In-memory rule versions and evaluations for the F04 fixture."""
 
@@ -396,13 +429,16 @@ class AlertMonitor:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         *,
         late_grace_minutes: int = 0,
+        catch_up: bool = False,
     ) -> None:
         self._store = store
         self._pricing = pricing
         self._clock = clock
         self._late_grace_minutes = late_grace_minutes
+        self._catch_up = catch_up
         self._thresholds: dict[str, list[AlertThreshold]] = {}
         self._alerts: dict[tuple[str, int, datetime], Alert] = {}
+        self._checkpoints: dict[int, datetime] = {}
         self._lock = Lock()
 
     def _now(self) -> datetime:
@@ -465,7 +501,7 @@ class AlertMonitor:
             return tuple(sorted(alerts, key=lambda item: (item.window_end, item.id), reverse=True))
 
     def evaluate(self) -> tuple[Alert, ...]:
-        """Evaluate the most recently closed UTC window of each configured size."""
+        """Evaluate all closed UTC windows that passed the grace period, catching up from checkpoint."""
         with self._lock:
             now = self._now()
             grace = timedelta(minutes=self._late_grace_minutes)
@@ -475,43 +511,57 @@ class AlertMonitor:
             created: list[Alert] = []
             summaries: dict[tuple[str | None, datetime, datetime], MetricsSummary] = {}
             resolved_pricing = self._pricing.resolve()
-            for versions in self._thresholds.values():
-                for size, end in ((1, hour_end), (24, day_end)):
-                    start = end - timedelta(hours=size)
-                    rule = next((version for version in reversed(versions) if version.effective_from <= start), None)
-                    if rule is None or not rule.enabled or rule.window_hours != size:
-                        continue
-                    key = (rule.id, rule.version, start)
-                    if key in self._alerts:
-                        continue
-                    scope_window = (rule.application_id, start, end)
-                    if scope_window not in summaries:
-                        summaries[scope_window] = metrics_summary(
-                            self._store,
-                            _SYSTEM_CALLER,
-                            resolved_pricing,
-                            application_id=rule.application_id,
-                            start=start,
-                            end=end,
-                            recorded_before=end + grace if self._late_grace_minutes else None,
-                        )
-                    value = _alert_measurement(rule, summaries[scope_window])
-                    if value is None or value <= rule.threshold:
-                        continue
-                    alert = Alert(
-                        id=uuid4().hex,
-                        threshold_id=rule.id,
-                        threshold_version=rule.version,
-                        metric=rule.metric,
-                        application_id=rule.application_id,
-                        threshold=rule.threshold,
-                        measured_value=value,
-                        window_start=start,
-                        window_end=end,
-                        created_at=now,
+            all_versions = [v for versions in self._thresholds.values() for v in versions]
+            for size, latest_end in ((1, hour_end), (24, day_end)):
+                if self._catch_up:
+                    matching = [v.effective_from for v in all_versions if v.window_hours == size]
+                    earliest = min(matching) if matching else None
+                    windows = pending_windows(
+                        size_hours=size,
+                        latest_end=latest_end,
+                        checkpoint_end=self._checkpoints.get(size),
+                        earliest_effective_from=earliest,
                     )
-                    self._alerts[key] = alert
-                    created.append(alert)
+                else:
+                    windows = [(latest_end - timedelta(hours=size), latest_end)]
+                for start, end in windows:
+                    for versions in self._thresholds.values():
+                        rule = next((version for version in reversed(versions) if version.effective_from <= start), None)
+                        if rule is None or not rule.enabled or rule.window_hours != size:
+                            continue
+                        key = (rule.id, rule.version, start)
+                        if key in self._alerts:
+                            continue
+                        scope_window = (rule.application_id, start, end)
+                        if scope_window not in summaries:
+                            summaries[scope_window] = metrics_summary(
+                                self._store,
+                                _SYSTEM_CALLER,
+                                resolved_pricing,
+                                application_id=rule.application_id,
+                                start=start,
+                                end=end,
+                                recorded_before=end + grace if self._late_grace_minutes else None,
+                            )
+                        value = _alert_measurement(rule, summaries[scope_window])
+                        if value is None or value <= rule.threshold:
+                            continue
+                        alert = Alert(
+                            id=uuid4().hex,
+                            threshold_id=rule.id,
+                            threshold_version=rule.version,
+                            metric=rule.metric,
+                            application_id=rule.application_id,
+                            threshold=rule.threshold,
+                            measured_value=value,
+                            window_start=start,
+                            window_end=end,
+                            created_at=now,
+                        )
+                        self._alerts[key] = alert
+                        created.append(alert)
+                if windows:
+                    self._checkpoints[size] = latest_end
             return tuple(created)
 
 

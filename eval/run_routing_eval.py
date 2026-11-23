@@ -32,9 +32,15 @@ def _run_live(args) -> int:
         RubricVersion,
         RunRequest,
     )
+    from src.models.observability import ModelPrice as ObsModelPrice
     from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
     from src.services.active_gateway import ActiveRoutingSettings, _catalog_bindings
-    from src.services.evaluation_live import IsolatedGatewayExecutor, publish_benchmark_quality
+    from src.services.evaluation_live import (
+        IsolatedGatewayExecutor,
+        classifier_model_identifier,
+        parse_external_egress_apps,
+        publish_benchmark_quality,
+    )
     from src.services.evaluation_repository import InMemoryEvaluationRepository
     from src.services.evaluation_runner import EvaluationRunner
     from src.services.evaluation_scoring import RuleScorer
@@ -57,19 +63,33 @@ def _run_live(args) -> int:
         print("Live mode requires a PostgreSQL DATABASE_URL", file=sys.stderr)
         return 2
     migrate(settings.database_url)
-    prices = load_postgres_prices(settings.database_url)
+    prices = list(load_postgres_prices(settings.database_url))
     live_config = LiveDemoSettings()
     credentials = {
         "openai": settings.openai_api_key.strip(),
         "gemini": settings.gemini_api_key.strip(),
     }
+    classifier_model_id: str | None = None
+    allowed_egress_apps: frozenset[str] = frozenset()
 
     if live_config.enabled:
         include_gemini = bool(credentials["gemini"])
         policy, _ = load_demo_catalog(settings.database_url, live_config, include_gemini=include_gemini)
         app_id = args.app_id or policy.app_id
+        allowed_egress_apps = frozenset({live_config.app_id}) if live_config.egress_confirmed else frozenset()
         timeout = live_config.provider_timeout_ms(include_gemini) / 1000
         model_name_map = openai_model_names(policy, live_config)
+        if live_config.classifier_model and credentials["openai"]:
+            classifier_model_id = classifier_model_identifier(live_config.classifier_model)
+            active_defaults = ActiveRoutingSettings()
+            prices.append(
+                ObsModelPrice(
+                    model_id=classifier_model_id,
+                    effective_from=datetime(2020, 1, 1, tzinfo=UTC),
+                    input_usd_per_million=active_defaults.classifier_price_in,
+                    output_usd_per_million=active_defaults.classifier_price_out,
+                )
+            )
 
         @asynccontextmanager
         async def runtime_factory():
@@ -107,6 +127,8 @@ def _run_live(args) -> int:
             print(f"No active F03 policy found for application {app_id}", file=sys.stderr)
             return 2
         active_cfg = ActiveRoutingSettings()
+        allowed_egress_apps = parse_external_egress_apps(active_cfg.external_egress_app_ids)
+        allow_egress = app_id in allowed_egress_apps
         snapshot = record.snapshot
         pinned = {model.id: model for model in snapshot.models}
         request_timeout_ms = min(snapshot.constraints.max_latency_ms or active_cfg.request_timeout_ms, active_cfg.request_timeout_ms)
@@ -130,6 +152,17 @@ def _run_live(args) -> int:
         if not candidates:
             print("No active catalog models with valid server-side credentials", file=sys.stderr)
             return 2
+        use_llm_classifier = bool(allow_egress and active_cfg.classifier_model and credentials["openai"])
+        if use_llm_classifier:
+            classifier_model_id = classifier_model_identifier(active_cfg.classifier_model)
+            prices.append(
+                ObsModelPrice(
+                    model_id=classifier_model_id,
+                    effective_from=datetime(2020, 1, 1, tzinfo=UTC),
+                    input_usd_per_million=active_cfg.classifier_price_in,
+                    output_usd_per_million=active_cfg.classifier_price_out,
+                )
+            )
         global_fallback = snapshot.global_fallback_models if snapshot.on_exhausted == "global_fallback" else ()
         task_routes = {
             (rule.task_type, rule.difficulty): tuple(
@@ -147,15 +180,32 @@ def _run_live(args) -> int:
             uncertain_difficulty=snapshot.uncertain_difficulty,
             max_latency_ms=request_timeout_ms,
             max_cost_units=100.0,
-            allow_external_egress=True,
-            use_rubric_on_classifier_failure=True,
+            allow_external_egress=allow_egress,
+            classifier_cost_units=0.0,
+            use_rubric_on_classifier_failure=not use_llm_classifier,
         )
         adapter = LiteLLMProvider(bindings_map)
         provider_map = {c.provider_id: adapter for c in candidates}
 
         @asynccontextmanager
         async def runtime_factory():
-            yield provider_map, None
+            async with AsyncExitStack() as stack:
+                classifier = None
+                if use_llm_classifier:
+                    classifier_client = AsyncOpenAI(
+                        api_key=credentials["openai"],
+                        base_url=OPENAI_BASE_URL,
+                        max_retries=0,
+                        timeout=active_cfg.classifier_timeout_ms / 1000,
+                    )
+                    stack.push_async_callback(classifier_client.close)
+                    classifier = OpenAIPromptClassifier(
+                        classifier_client,
+                        active_cfg.classifier_model,
+                        max_output_tokens=active_cfg.classifier_max_output,
+                        reasoning_effort="minimal" if active_cfg.classifier_max_output == 512 else None,
+                    )
+                yield provider_map, classifier
 
         confidence_threshold = active_cfg.confidence_threshold
         classifier_timeout_ms = active_cfg.classifier_timeout_ms
@@ -220,7 +270,20 @@ def _run_live(args) -> int:
         scorer_version="rule_fixture_v1",
         dimensions=(RubricDimension(name="accuracy", minimum=0.0, maximum=1.0, weight=Decimal(1), normalization="linear"),),
     )
-    bindings = tuple(ModelBinding(model_id=mid, revision="live_v1") for mid in model_ids)
+    quality_store = PostgresQualityStore(settings.database_url)
+    bindings = tuple(
+        ModelBinding(
+            model_id=mid,
+            revision=quality_store.current_binding(mid)[0],
+            configuration_hash=quality_store.current_binding(mid)[1],
+        )
+        for mid in model_ids
+    )
+    candidate_bindings = (
+        (*bindings, ModelBinding(model_id=classifier_model_id, revision="classifier_v1"))
+        if classifier_model_id
+        else bindings
+    )
     baseline = BaselineSnapshot(
         baseline_model_id=baseline_id,
         scope=(app_id,),
@@ -231,7 +294,7 @@ def _run_live(args) -> int:
         policy_id=args.policy_id,
         policy_version=policy.version,
         scope=(app_id,),
-        model_revisions=bindings,
+        model_revisions=candidate_bindings,
         effective_config={"strategy": "intelligent_router", "policy_version": policy.version},
     )
 
@@ -243,6 +306,8 @@ def _run_live(args) -> int:
 
     executor = IsolatedGatewayExecutor(
         policy,
+        classifier_model_id=classifier_model_id,
+        allowed_external_egress_apps=allowed_egress_apps,
         runtime_factory=runtime_factory,
         confidence_threshold=confidence_threshold,
         classifier_timeout_ms=classifier_timeout_ms,
@@ -255,7 +320,7 @@ def _run_live(args) -> int:
         baseline=baseline,
         candidate=candidate,
         rubric=rubric,
-        prices=prices,
+        prices=tuple(prices),
         scope=(app_id,),
         clock=lambda: datetime.now(UTC),
         profile="live_v1",

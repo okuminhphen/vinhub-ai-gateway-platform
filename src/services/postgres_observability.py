@@ -1,8 +1,9 @@
-"""Durable F04 metadata, pricing, alerts, quality and retention on PostgreSQL."""
+"""Durable F04 metadata, pricing, alerts (catch-up), F05 quality resolution and retention on PostgreSQL."""
 
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 from psycopg import Connection, Error, sql
@@ -10,6 +11,7 @@ from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from src.db import open_postgres
+from src.models.evaluation import QualityObservation, QualityPublicationPolicy, content_hash
 from src.models.observability import (
     Alert,
     AlertThreshold,
@@ -19,6 +21,8 @@ from src.models.observability import (
     QualityScore,
     RequestTrace,
 )
+from src.models.policy import Model, Provider
+from src.services.catalog import catalog_revision
 from src.services.observability import (
     _SYSTEM_CALLER,
     TraceConflictError,
@@ -28,6 +32,7 @@ from src.services.observability import (
     VersionedPricing,
     _alert_measurement,
     metrics_summary,
+    pending_windows,
 )
 from src.services.observability_access import AppScope, CallerContext, NotFoundError, read_scope
 
@@ -257,7 +262,7 @@ def _decode_alert(row: DictRow) -> Alert:
 
 
 class PostgresAlertMonitor:
-    """Durable F04 alert threshold versions, evaluations (T030/T031) and retention (T032)."""
+    """Durable F04 alert threshold versions, catch-up evaluations (T030/T031) and retention (T032)."""
 
     def __init__(
         self,
@@ -267,12 +272,14 @@ class PostgresAlertMonitor:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         *,
         late_grace_minutes: int = DEFAULT_LATE_GRACE_MINUTES,
+        retention_days: int = DEFAULT_RETENTION_DAYS,
     ) -> None:
         self._url = url
         self._store = store
         self._pricing = pricing
         self._clock = clock
         self._late_grace_minutes = late_grace_minutes
+        self._retention_days = retention_days
 
     def create(self, config: AlertThresholdConfig) -> AlertThreshold:
         now = _utc_now(self._clock)
@@ -385,7 +392,7 @@ class PostgresAlertMonitor:
         return tuple(_decode_alert(row) for row in rows)
 
     def evaluate(self) -> tuple[Alert, ...]:
-        """Evaluate closed UTC windows that passed the T030 late-data grace period."""
+        """Catch up and evaluate every closed UTC window that passed the T030 late-data grace period."""
         now = _utc_now(self._clock)
         grace = timedelta(minutes=self._late_grace_minutes)
         eligible = now - grace
@@ -406,62 +413,92 @@ class PostgresAlertMonitor:
             for row in rows:
                 by_threshold[row["id"]].append(_decode_threshold(row))
 
+            checkpoints = {
+                row["window_hours"]: row["last_evaluated_window_end"]
+                for row in conn.execute("SELECT window_hours, last_evaluated_window_end FROM alert_evaluation_checkpoints")
+            }
+
             created: list[Alert] = []
             summaries: dict[tuple[str | None, datetime, datetime], object] = {}
-            for versions in by_threshold.values():
-                for size, end in ((1, hour_end), (24, day_end)):
-                    start = end - timedelta(hours=size)
-                    rule = next((version for version in reversed(versions) if version.effective_from <= start), None)
-                    if rule is None or not rule.enabled or rule.window_hours != size:
-                        continue
-                    exists = conn.execute(
+            all_versions = [v for versions in by_threshold.values() for v in versions]
+
+            for size, latest_end in ((1, hour_end), (24, day_end)):
+                matching = [v.effective_from for v in all_versions if v.window_hours == size]
+                earliest = min(matching) if matching else None
+                windows = pending_windows(
+                    size_hours=size,
+                    latest_end=latest_end,
+                    checkpoint_end=checkpoints.get(size),
+                    earliest_effective_from=earliest,
+                    max_lookback_days=self._retention_days,
+                )
+                for start, end in windows:
+                    for versions in by_threshold.values():
+                        rule = next((version for version in reversed(versions) if version.effective_from <= start), None)
+                        if rule is None or not rule.enabled or rule.window_hours != size:
+                            continue
+                        exists = conn.execute(
+                            """
+                            SELECT 1 FROM alerts
+                            WHERE threshold_id = %s AND threshold_version = %s AND window_start = %s
+                            """,
+                            (rule.id, rule.version, start),
+                        ).fetchone()
+                        if exists is not None:
+                            continue
+                        scope_window = (rule.application_id, start, end)
+                        if scope_window not in summaries:
+                            summaries[scope_window] = metrics_summary(
+                                self._store,
+                                _SYSTEM_CALLER,
+                                resolved_pricing,
+                                application_id=rule.application_id,
+                                start=start,
+                                end=end,
+                                recorded_before=end + grace,
+                            )
+                        value = _alert_measurement(rule, summaries[scope_window])
+                        if value is None or value <= rule.threshold:
+                            continue
+                        alert_id = uuid4().hex
+                        inserted = conn.execute(
+                            """
+                            INSERT INTO alerts (
+                                id, threshold_id, threshold_version, metric, application_id,
+                                threshold, measured_value, window_start, window_end, created_at
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (threshold_id, threshold_version, window_start) DO NOTHING
+                            RETURNING *
+                            """,
+                            (
+                                alert_id,
+                                rule.id,
+                                rule.version,
+                                rule.metric,
+                                rule.application_id,
+                                rule.threshold,
+                                value,
+                                start,
+                                end,
+                                now,
+                            ),
+                        ).fetchone()
+                        if inserted is not None:
+                            created.append(_decode_alert(inserted))
+                if windows:
+                    conn.execute(
                         """
-                        SELECT 1 FROM alerts
-                        WHERE threshold_id = %s AND threshold_version = %s AND window_start = %s
+                        INSERT INTO alert_evaluation_checkpoints (window_hours, last_evaluated_window_end, updated_at)
+                        VALUES (%s, %s, %s)
+                        ON CONFLICT (window_hours) DO UPDATE SET
+                            last_evaluated_window_end = GREATEST(
+                                alert_evaluation_checkpoints.last_evaluated_window_end,
+                                EXCLUDED.last_evaluated_window_end
+                            ),
+                            updated_at = EXCLUDED.updated_at
                         """,
-                        (rule.id, rule.version, start),
-                    ).fetchone()
-                    if exists is not None:
-                        continue
-                    scope_window = (rule.application_id, start, end)
-                    if scope_window not in summaries:
-                        summaries[scope_window] = metrics_summary(
-                            self._store,
-                            _SYSTEM_CALLER,
-                            resolved_pricing,
-                            application_id=rule.application_id,
-                            start=start,
-                            end=end,
-                            recorded_before=end + grace,
-                        )
-                    value = _alert_measurement(rule, summaries[scope_window])
-                    if value is None or value <= rule.threshold:
-                        continue
-                    alert_id = uuid4().hex
-                    inserted = conn.execute(
-                        """
-                        INSERT INTO alerts (
-                            id, threshold_id, threshold_version, metric, application_id,
-                            threshold, measured_value, window_start, window_end, created_at
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT (threshold_id, threshold_version, window_start) DO NOTHING
-                        RETURNING *
-                        """,
-                        (
-                            alert_id,
-                            rule.id,
-                            rule.version,
-                            rule.metric,
-                            rule.application_id,
-                            rule.threshold,
-                            value,
-                            start,
-                            end,
-                            now,
-                        ),
-                    ).fetchone()
-                    if inserted is not None:
-                        created.append(_decode_alert(inserted))
+                        (size, latest_end, now),
+                    )
             return tuple(created)
 
     def purge_expired(
@@ -474,12 +511,125 @@ class PostgresAlertMonitor:
         return int(deleted or 0)
 
 
+def model_catalog_binding(conn: Connection[DictRow], model_id: str) -> tuple[str, str] | None:
+    """Compute current F03 (model_revision, model_configuration_hash) for model_id in PostgreSQL."""
+    row = conn.execute(
+        """
+        SELECT models.*, to_jsonb(providers) AS provider
+        FROM models
+        JOIN providers ON providers.id = models.provider_id
+        WHERE models.id = %s
+        """,
+        (model_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    provider = Provider.model_validate(row["provider"])
+    model = Model.model_validate({**row, "prices": []})
+    cfg_hash = catalog_revision(provider, model, prices=())
+    return f"rev_{cfg_hash[:16]}", cfg_hash
+
+
 class PostgresQualityStore:
-    """Durable F05 -> F04 quality observations scoped by application and model (T029/T041)."""
+    """Durable F05 -> F04 quality observations enforcing app, revision, share, coverage and freshness (T029/T041)."""
 
     def __init__(self, url: str, clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         self._url = url
         self._clock = clock
+
+    def current_binding(self, model_id: str) -> tuple[str, str]:
+        with open_postgres(self._url) as conn:
+            binding = model_catalog_binding(conn, model_id)
+        if binding is None:
+            raise NotFoundError
+        return binding
+
+    def grant_report_share(
+        self,
+        report_id: str,
+        application_id: str,
+        *,
+        granted_by: str,
+        grant_id: str | None = None,
+    ) -> str:
+        """Create or re-activate a durable F05 report share grant for an application."""
+        now = _utc_now(self._clock)
+        gid = grant_id or f"grant_{uuid4().hex}"
+        with open_postgres(self._url) as conn:
+            row = conn.execute(
+                """
+                INSERT INTO f05_report_shares (grant_id, report_id, application_id, granted_by, granted_at, revoked_at)
+                VALUES (%s, %s, %s, %s, %s, NULL)
+                ON CONFLICT (report_id, application_id) DO UPDATE SET
+                    revoked_at = NULL,
+                    granted_by = EXCLUDED.granted_by,
+                    granted_at = EXCLUDED.granted_at
+                RETURNING grant_id
+                """,
+                (gid, report_id, application_id, granted_by, now),
+            ).fetchone()
+        return str(row["grant_id"])
+
+    def revoke_report_share(self, report_id: str, application_id: str, now: datetime | None = None) -> bool:
+        """Revoke an F05 report share grant; F04 immediately stops projecting quality from that report."""
+        revoked_at = now.astimezone(UTC) if now is not None else _utc_now(self._clock)
+        with open_postgres(self._url) as conn:
+            updated = conn.execute(
+                """
+                UPDATE f05_report_shares
+                SET revoked_at = %s
+                WHERE report_id = %s AND application_id = %s AND revoked_at IS NULL
+                """,
+                (revoked_at, report_id, application_id),
+            ).rowcount
+        return bool(updated)
+
+    def publish_f05_observation(
+        self,
+        observation: QualityObservation,
+        policy: QualityPublicationPolicy,
+        *,
+        granted_by: str,
+    ) -> QualityScore:
+        """Persist a verified F05 QualityService observation + policy rules for F04 resolution."""
+        if observation.score is None:
+            raise ValueError("Cannot publish a missing quality score")
+        if policy.status != "approved" or observation.publication_policy_version != policy.version:
+            raise ValueError("Quality observation requires a matching approved publication policy")
+        grant_id = self.grant_report_share(
+            observation.report_id,
+            observation.application_id,
+            granted_by=granted_by,
+            grant_id=observation.grant_id,
+        )
+        return self.save_observation(
+            source=observation.source,
+            observation_id=observation.observation_id,
+            report_id=observation.report_id,
+            run_id=observation.run_id,
+            grant_id=grant_id,
+            application_id=observation.application_id,
+            model_id=observation.model_id,
+            model_revision=observation.model_revision,
+            model_configuration_hash=observation.model_configuration_hash,
+            score=float(observation.score),
+            strategy=observation.strategy,
+            rubric_version=observation.rubric_version,
+            rubric_hash=observation.rubric_hash,
+            scorer_version=observation.scorer_version,
+            dataset_id=observation.dataset_id,
+            dataset_version=observation.dataset_version,
+            source_type=observation.source_type,
+            coverage_available=observation.coverage.available,
+            coverage_expected=observation.coverage.expected,
+            min_samples=policy.min_samples,
+            minimum_coverage=policy.minimum_coverage,
+            publication_policy_version=policy.version,
+            publication_policy_hash=policy.content_hash,
+            evaluated_at=observation.evaluated_at,
+            published_at=observation.published_at,
+            valid_until=observation.valid_until,
+        )
 
     def save_observation(
         self,
@@ -493,20 +643,67 @@ class PostgresQualityStore:
         dataset_version: str,
         evaluated_at: datetime,
         valid_until: datetime,
+        report_id: str | None = None,
+        run_id: str | None = None,
+        grant_id: str | None = None,
+        observation_id: str | None = None,
+        model_revision: str | None = None,
+        model_configuration_hash: str | None = None,
+        rubric_hash: str | None = None,
+        scorer_version: str = "rule_fixture_v1",
+        dataset_id: str = "ds_live",
+        source_type: str = "live",
+        coverage_available: int = 1,
+        coverage_expected: int = 1,
+        min_samples: int = 1,
+        minimum_coverage: Decimal = Decimal("1.0"),
+        publication_policy_version: str = "qpol_default_v1",
+        publication_policy_hash: str | None = None,
+        published_at: datetime | None = None,
+        granted_by: str = "system_admin",
     ) -> QualityScore:
-        now = _utc_now(self._clock)
+        now = (published_at or _utc_now(self._clock)).astimezone(UTC)
+        rep_id = report_id or f"rep_{source}"
+        obs_id = observation_id or source
+        r_id = run_id or f"eval_{source}"
+        if model_revision is None or model_configuration_hash is None:
+            resolved_rev, resolved_hash = self.current_binding(model_id)
+            model_revision = model_revision or resolved_rev
+            model_configuration_hash = model_configuration_hash or resolved_hash
+        if grant_id is None:
+            grant_id = self.grant_report_share(rep_id, application_id, granted_by=granted_by)
+        r_hash = rubric_hash or content_hash({"rubric_version": rubric_version, "scorer_version": scorer_version})
+        p_hash = publication_policy_hash or content_hash(
+            {"version": publication_policy_version, "strategy": strategy, "min_samples": min_samples}
+        )
         with open_postgres(self._url) as conn:
             conn.execute(
                 """
                 INSERT INTO f04_quality_observations (
-                    source, application_id, model_id, score, strategy,
-                    rubric_version, dataset_version, evaluated_at, published_at, valid_until, revoked_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NULL)
+                    source, observation_id, report_id, run_id, grant_id,
+                    application_id, model_id, model_revision, model_configuration_hash,
+                    strategy, rubric_version, rubric_hash, scorer_version,
+                    dataset_id, dataset_version, dataset_split, source_type,
+                    score, coverage_available, coverage_expected, min_samples, minimum_coverage,
+                    publication_policy_version, publication_policy_hash,
+                    evaluated_at, published_at, valid_until, revoked_at
+                ) VALUES (
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s, 'development', %s,
+                    %s, %s, %s, %s, %s,
+                    %s, %s,
+                    %s, %s, %s, NULL
+                )
                 ON CONFLICT (source) DO UPDATE SET
+                    model_revision = EXCLUDED.model_revision,
+                    model_configuration_hash = EXCLUDED.model_configuration_hash,
                     score = EXCLUDED.score,
-                    strategy = EXCLUDED.strategy,
-                    rubric_version = EXCLUDED.rubric_version,
-                    dataset_version = EXCLUDED.dataset_version,
+                    coverage_available = EXCLUDED.coverage_available,
+                    coverage_expected = EXCLUDED.coverage_expected,
+                    min_samples = EXCLUDED.min_samples,
+                    minimum_coverage = EXCLUDED.minimum_coverage,
                     evaluated_at = EXCLUDED.evaluated_at,
                     published_at = EXCLUDED.published_at,
                     valid_until = EXCLUDED.valid_until,
@@ -514,12 +711,28 @@ class PostgresQualityStore:
                 """,
                 (
                     source,
+                    obs_id,
+                    rep_id,
+                    r_id,
+                    grant_id,
                     application_id,
                     model_id,
-                    score,
+                    model_revision,
+                    model_configuration_hash,
                     strategy,
                     rubric_version,
+                    r_hash,
+                    scorer_version,
+                    dataset_id,
                     dataset_version,
+                    source_type,
+                    score,
+                    coverage_available,
+                    coverage_expected,
+                    min_samples,
+                    minimum_coverage,
+                    publication_policy_version,
+                    p_hash,
                     evaluated_at.astimezone(UTC),
                     now,
                     valid_until.astimezone(UTC),
@@ -536,30 +749,77 @@ class PostgresQualityStore:
             ).rowcount
         return bool(updated)
 
-    def list_active(self, scope: AppScope, now: datetime | None = None) -> tuple[QualityScore, ...]:
-        """Return latest valid, non-revoked quality score per (application_id, model_id) in scope."""
+    def list_active(
+        self,
+        scope: AppScope,
+        now: datetime | None = None,
+        *,
+        allowed_source_types: tuple[str, ...] | None = None,
+    ) -> tuple[QualityScore, ...]:
+        """Return latest F05 quality score per (app, model) matching share grant, F03 revision, coverage & TTL."""
         at = now.astimezone(UTC) if now is not None else _utc_now(self._clock)
-        predicates = [sql.SQL("revoked_at IS NULL"), sql.SQL("valid_until > %s")]
-        params: list[object] = [at]
+        predicates = [
+            sql.SQL("o.revoked_at IS NULL"),
+            sql.SQL("s.revoked_at IS NULL"),
+            sql.SQL("o.score IS NOT NULL"),
+            sql.SQL("o.dataset_split = 'development'"),
+            sql.SQL("o.evaluated_at <= o.published_at"),
+            sql.SQL("o.published_at <= %s"),
+            sql.SQL("o.valid_until > %s"),
+            sql.SQL("o.coverage_expected > 0"),
+            sql.SQL("o.coverage_available >= o.min_samples"),
+            sql.SQL("(o.coverage_available::numeric / o.coverage_expected::numeric) >= o.minimum_coverage"),
+        ]
+        params: list[object] = [at, at]
         if scope is not None:
-            predicates.append(sql.SQL("application_id = ANY(%s::text[])"))
+            predicates.append(sql.SQL("o.application_id = ANY(%s::text[])"))
             params.append(sorted(scope))
+        if allowed_source_types is not None:
+            predicates.append(sql.SQL("o.source_type = ANY(%s::text[])"))
+            params.append(list(allowed_source_types))
         where = sql.SQL(" AND ").join(predicates)
         query = sql.SQL("""
-            SELECT DISTINCT ON (application_id, model_id)
-                   application_id, model_id, score, source
-            FROM f04_quality_observations
+            SELECT o.application_id, o.model_id, o.model_revision, o.model_configuration_hash,
+                   o.score, o.source, o.evaluated_at, o.published_at,
+                   m.provider_id, m.model_name, m.enabled, m.context_limit, m.capabilities, m.created_at AS model_created_at,
+                   to_jsonb(p) AS provider
+            FROM f04_quality_observations o
+            JOIN f05_report_shares s
+              ON s.grant_id = o.grant_id
+             AND s.report_id = o.report_id
+             AND s.application_id = o.application_id
+            JOIN models m ON m.id = o.model_id
+            JOIN providers p ON p.id = m.provider_id
             WHERE {where}
-            ORDER BY application_id, model_id, evaluated_at DESC, published_at DESC, source DESC
+            ORDER BY o.application_id, o.model_id, o.evaluated_at DESC, o.published_at DESC, o.source DESC
         """).format(where=where)
         with open_postgres(self._url) as conn:
             rows = conn.execute(query, params).fetchall()
-        return tuple(
-            QualityScore(
+
+        chosen: dict[tuple[str, str], QualityScore] = {}
+        for row in rows:
+            key = (row["application_id"], row["model_id"])
+            if key in chosen:
+                continue
+            provider = Provider.model_validate(row["provider"])
+            model = Model.model_validate({
+                "id": row["model_id"],
+                "provider_id": row["provider_id"],
+                "model_name": row["model_name"],
+                "enabled": row["enabled"],
+                "context_limit": row["context_limit"],
+                "capabilities": row["capabilities"],
+                "created_at": row["model_created_at"],
+                "prices": [],
+            })
+            current_hash = catalog_revision(provider, model, prices=())
+            current_rev = f"rev_{current_hash[:16]}"
+            if row["model_revision"] != current_rev or row["model_configuration_hash"] != current_hash:
+                continue
+            chosen[key] = QualityScore(
                 application_id=row["application_id"],
                 model_id=row["model_id"],
                 score=float(row["score"]),
                 source=row["source"],
             )
-            for row in rows
-        )
+        return tuple(chosen[key] for key in sorted(chosen))

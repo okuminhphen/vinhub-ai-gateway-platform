@@ -1,12 +1,14 @@
-"""F05 isolated execution adapter: runs paired Fixed vs Intelligent Routing outside F04 traffic."""
+"""F05 isolated execution adapter: shares F01 egress rules and classifier billing outside F04 traffic."""
 
 from __future__ import annotations
 
 import asyncio
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from src.models.evaluation import (
     BaselineSnapshot,
@@ -31,11 +33,26 @@ from src.services.prompt_routing import (
 )
 
 
+def parse_external_egress_apps(raw: str) -> frozenset[str]:
+    """Parse F01_EXTERNAL_EGRESS_APP_IDS using the exact same rule as ActivePolicyGateway."""
+    return frozenset(value.strip() for value in raw.split(",") if value.strip())
+
+
+def classifier_model_identifier(model_name: str) -> str:
+    """Convert a classifier model name into a valid F04/F05 Identifier."""
+    sanitized = re.sub(r"[^A-Za-z0-9_-]", "-", model_name.strip())
+    sanitized = sanitized.lstrip("_-") or "classifier"
+    return f"classifier-{sanitized}"[:128]
+
+
 class IsolatedGatewayExecutor:
     """Executes F05 benchmark cases via F01 PromptRouter without writing to F04 operational traces.
 
-    Benchmark traffic uses an ephemeral InMemoryTraceStore inside PromptRouter,
-    ensuring operational Overview / Request Traces metrics are never polluted.
+    - Enforces the exact same external egress allowlist as live Gateway for BOTH
+      Fixed Model and Intelligent Routing (0 classifier & 0 provider calls if denied).
+    - Records invoked classifier calls in `auxiliary_calls` so F05 `price_execution`
+      includes classifier cost and reports INCOMPLETE_BILLING if usage or price is missing.
+    - Uses an ephemeral InMemoryTraceStore so operational Overview/Traces stay clean.
     """
 
     def __init__(
@@ -44,7 +61,11 @@ class IsolatedGatewayExecutor:
         providers: Mapping[str, ModelProvider] | None = None,
         *,
         classifier: PromptClassifier | None = None,
-        runtime_factory: Callable[[], AbstractAsyncContextManager[tuple[Mapping[str, ModelProvider], PromptClassifier | None]]]
+        classifier_model_id: str | None = None,
+        allowed_external_egress_apps: Iterable[str] | None = None,
+        runtime_factory: Callable[
+            [], AbstractAsyncContextManager[tuple[Mapping[str, ModelProvider], PromptClassifier | None]]
+        ]
         | None = None,
         confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
         classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
@@ -55,6 +76,10 @@ class IsolatedGatewayExecutor:
         self._policy = policy
         self._providers = dict(providers) if providers is not None else None
         self._classifier = classifier
+        self._classifier_model_id = classifier_model_id
+        self._allowed_egress_apps = (
+            frozenset(allowed_external_egress_apps) if allowed_external_egress_apps is not None else None
+        )
         self._runtime_factory = runtime_factory
         self._confidence_threshold = confidence_threshold
         self._classifier_timeout_ms = classifier_timeout_ms
@@ -68,26 +93,31 @@ class IsolatedGatewayExecutor:
             return
         yield self._providers or {}, self._classifier
 
+    def _effective_policy(self, request: ExecutionRequest) -> PolicySnapshot:
+        policy = self._policy
+        allow_egress = policy.allow_external_egress and (
+            self._allowed_egress_apps is None or request.application_id in self._allowed_egress_apps
+        )
+        return PolicySnapshot(
+            version=policy.version,
+            app_id=request.application_id,
+            models=policy.models,
+            routes=policy.routes,
+            task_routes=policy.task_routes,
+            uncertain_difficulty=policy.uncertain_difficulty,
+            max_latency_ms=min(policy.max_latency_ms, request.settings.timeout_ms),
+            max_cost_units=policy.max_cost_units,
+            blocked_models=policy.blocked_models,
+            unsafe_models=policy.unsafe_models,
+            allow_external_egress=allow_egress,
+            use_rubric_on_classifier_failure=policy.use_rubric_on_classifier_failure,
+            classifier_cost_units=policy.classifier_cost_units,
+        )
+
     async def _run_case(self, request: ExecutionRequest) -> ExecutionOutcome:
         clock = MonotonicClock()
         ephemeral_traces = InMemoryTraceStore()
-        policy = self._policy
-        if policy.app_id != request.application_id:
-            policy = PolicySnapshot(
-                version=policy.version,
-                app_id=request.application_id,
-                models=policy.models,
-                routes=policy.routes,
-                task_routes=policy.task_routes,
-                uncertain_difficulty=policy.uncertain_difficulty,
-                max_latency_ms=min(policy.max_latency_ms, request.settings.timeout_ms),
-                max_cost_units=policy.max_cost_units,
-                blocked_models=policy.blocked_models,
-                unsafe_models=policy.unsafe_models,
-                allow_external_egress=policy.allow_external_egress,
-                use_rubric_on_classifier_failure=policy.use_rubric_on_classifier_failure,
-                classifier_cost_units=policy.classifier_cost_units,
-            )
+        policy = self._effective_policy(request)
 
         async with self._acquire_runtime() as (providers, classifier):
             router = PromptRouter(
@@ -128,6 +158,7 @@ class IsolatedGatewayExecutor:
         trace = ephemeral_traces.get(request.request_id)
 
         attempts: tuple[RequestAttempt, ...] = ()
+        auxiliary_calls: tuple[RequestAttempt, ...] = ()
         if trace is not None:
             attempts = tuple(
                 RequestAttempt(
@@ -145,8 +176,35 @@ class IsolatedGatewayExecutor:
                 )
                 for attempt in trace.attempts
             )
+            if trace.classifier_status in ("success", "low_confidence", "timeout", "error"):
+                cls_id = self._classifier_model_id or classifier_model_identifier(
+                    trace.classifier_model or "classifier"
+                )
+                cls_start = trace.classifier_started_ms if trace.classifier_started_ms is not None else started_ms
+                cls_end = trace.classifier_ended_ms if trace.classifier_ended_ms is not None else cls_start
+                cls_status = (
+                    "timeout"
+                    if trace.classifier_status == "timeout"
+                    else ("error" if trace.classifier_status == "error" else "success")
+                )
+                cls_error = (
+                    "ATTEMPT_TIMEOUT"
+                    if cls_status == "timeout"
+                    else ("PROVIDER_ERROR" if cls_status == "error" else None)
+                )
+                auxiliary_calls = (
+                    RequestAttempt(
+                        model_id=cls_id,
+                        attempt_number=1,
+                        dispatched_at=created_at + timedelta(milliseconds=max(0.0, cls_start - started_ms)),
+                        status=cls_status,
+                        latency_ms=max(0, int(cls_end - cls_start)),
+                        usage=trace.classifier_usage,
+                        error_code=cls_error,
+                    ),
+                )
 
-        billing_complete = bool(attempts) and all(attempt.usage is not None for attempt in attempts)
+        billing_complete = trace is not None
         if result.status == "success":
             actual_model = attempts[-1].model_id if attempts else baseline_model_id
             return ExecutionOutcome(
@@ -154,6 +212,7 @@ class IsolatedGatewayExecutor:
                 response=result.answer,
                 actual_model=actual_model,
                 attempts=attempts,
+                auxiliary_calls=auxiliary_calls,
                 billing_complete=billing_complete,
                 latency_ms=elapsed_ms,
                 latency_source=self._latency_source,
@@ -165,6 +224,7 @@ class IsolatedGatewayExecutor:
             return ExecutionOutcome(
                 outcome="timeout",
                 attempts=attempts,
+                auxiliary_calls=auxiliary_calls,
                 billing_complete=billing_complete,
                 latency_ms=elapsed_ms,
                 latency_source=self._latency_source,
@@ -173,6 +233,7 @@ class IsolatedGatewayExecutor:
         return ExecutionOutcome(
             outcome="error",
             attempts=attempts,
+            auxiliary_calls=auxiliary_calls,
             billing_complete=billing_complete,
             latency_ms=elapsed_ms,
             latency_source=self._latency_source,
@@ -191,40 +252,62 @@ def publish_benchmark_quality(
     application_id: str,
     strategy: str = "intelligent_router",
     valid_days: int = 7,
+    min_samples: int = 1,
+    minimum_coverage: Decimal = Decimal("1.0"),
+    granted_by: str = "live_eval_admin",
 ) -> list[QualityScore]:
-    """Persist per-model F05 quality scores for F04 Model Breakdown (T029/T041).
+    """Persist per-model F05 quality scores with share grant, coverage and F03 revision binding (T029/T041).
 
     Only completed, successful responses with non-null quality scores are aggregated
     per actual winning model; failed/timed-out attempts never inherit fallback quality.
     """
-    by_model: dict[str, list[float]] = defaultdict(list)
+    selected_by_model: dict[str, list[CaseResult]] = defaultdict(list)
     for row in results:
         if (
             row.application_id == application_id
             and row.strategy == strategy
             and row.outcome == "success"
             and row.actual_model is not None
-            and row.quality.value is not None
         ):
-            by_model[row.actual_model].append(float(row.quality.value))
+            selected_by_model[row.actual_model].append(row)
 
     evaluated_at = report.completed_at.astimezone(UTC)
     valid_until = evaluated_at + timedelta(days=valid_days)
+    grant_id = quality_store.grant_report_share(report.report_id, application_id, granted_by=granted_by)
+    source_type = next((item.source.execution for item in report.results if item.strategy == strategy), "live")
     published: list[QualityScore] = []
-    for model_id, values in sorted(by_model.items()):
-        score = sum(values) / len(values)
+    for model_id, rows in sorted(selected_by_model.items()):
+        scored = [float(row.quality.value) for row in rows if row.quality.value is not None]
+        if not scored:
+            continue
+        score = sum(scored) / len(scored)
         source = f"f05_{report.run_id[:16]}_{strategy}_{model_id}"[:120]
+        model_rev, cfg_hash = quality_store.current_binding(model_id)
         published.append(
             quality_store.save_observation(
                 source=source,
+                report_id=report.report_id,
+                run_id=report.run_id,
+                grant_id=grant_id,
                 application_id=application_id,
                 model_id=model_id,
+                model_revision=model_rev,
+                model_configuration_hash=cfg_hash,
                 score=score,
                 strategy=strategy,
                 rubric_version=report.rubric_version,
+                rubric_hash=rows[0].rubric_hash,
+                scorer_version=rows[0].scorer_version,
+                dataset_id=report.dataset_id,
                 dataset_version=report.dataset_version,
+                source_type=source_type,
+                coverage_available=len(scored),
+                coverage_expected=len(rows),
+                min_samples=min_samples,
+                minimum_coverage=minimum_coverage,
                 evaluated_at=evaluated_at,
                 valid_until=valid_until,
+                granted_by=granted_by,
             )
         )
     return published

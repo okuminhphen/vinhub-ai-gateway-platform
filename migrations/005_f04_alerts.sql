@@ -17,6 +17,12 @@ CREATE TABLE alert_threshold_versions (
 CREATE INDEX alert_threshold_versions_effective_idx
     ON alert_threshold_versions (threshold_id, effective_from DESC, version DESC);
 
+CREATE TABLE alert_evaluation_checkpoints (
+    window_hours integer PRIMARY KEY CHECK (window_hours IN (1, 24)),
+    last_evaluated_window_end timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE alerts (
     id text PRIMARY KEY,
     threshold_id text NOT NULL,
@@ -35,14 +41,42 @@ CREATE TABLE alerts (
 CREATE INDEX alerts_scope_window_idx ON alerts (application_id, window_end DESC, id DESC);
 CREATE INDEX alerts_created_at_idx ON alerts (created_at);
 
+CREATE TABLE f05_report_shares (
+    grant_id text PRIMARY KEY,
+    report_id text NOT NULL,
+    application_id text NOT NULL REFERENCES applications(id) ON DELETE RESTRICT,
+    granted_by text NOT NULL,
+    granted_at timestamptz NOT NULL DEFAULT now(),
+    revoked_at timestamptz,
+    UNIQUE (report_id, application_id)
+);
+CREATE INDEX f05_report_shares_app_idx ON f05_report_shares (application_id, report_id);
+
 CREATE TABLE f04_quality_observations (
     source text PRIMARY KEY,
+    observation_id text NOT NULL UNIQUE,
+    report_id text NOT NULL,
+    run_id text NOT NULL,
+    grant_id text NOT NULL REFERENCES f05_report_shares(grant_id) ON DELETE RESTRICT,
     application_id text NOT NULL REFERENCES applications(id) ON DELETE RESTRICT,
     model_id text NOT NULL REFERENCES models(id) ON DELETE RESTRICT,
-    score double precision NOT NULL CHECK (score >= 0 AND score <= 1),
+    model_revision text NOT NULL,
+    model_configuration_hash text NOT NULL,
     strategy text NOT NULL CHECK (strategy IN ('fixed_model', 'intelligent_router')),
     rubric_version text NOT NULL,
+    rubric_hash text NOT NULL,
+    scorer_version text NOT NULL,
+    dataset_id text NOT NULL,
     dataset_version text NOT NULL,
+    dataset_split text NOT NULL CHECK (dataset_split = 'development'),
+    source_type text NOT NULL CHECK (source_type IN ('fixture', 'live', 'imported_benchmark')),
+    score double precision CHECK (score >= 0 AND score <= 1),
+    coverage_available integer NOT NULL CHECK (coverage_available >= 0),
+    coverage_expected integer NOT NULL CHECK (coverage_expected >= coverage_available),
+    min_samples integer NOT NULL DEFAULT 1 CHECK (min_samples > 0),
+    minimum_coverage numeric NOT NULL DEFAULT 1.0 CHECK (minimum_coverage > 0 AND minimum_coverage <= 1),
+    publication_policy_version text NOT NULL,
+    publication_policy_hash text NOT NULL,
     evaluated_at timestamptz NOT NULL,
     published_at timestamptz NOT NULL DEFAULT now(),
     valid_until timestamptz NOT NULL CHECK (valid_until > evaluated_at),
