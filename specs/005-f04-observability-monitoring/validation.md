@@ -1,5 +1,21 @@
 # Hồ sơ nghiệm thu F04
 
+## Nghiệm thu bản tích hợp G1
+
+Ngày 2026-11-23, gộp PR #18 (`230c34f`), F04 live (`e676492`) và dashboard G1 (`480d927`) từ `develop` tại `8dcb8b5`. Chỗ xung đột ở Models giữ cả danh sách model do provider trả, thông báo xác minh và trạng thái sẵn sàng dùng trong policy.
+
+| Ca | Kết quả |
+| --- | --- |
+| Catalog và quyền gọi provider | Kết nối OpenAI và Gemini thành công. `gpt-5-nano`, `gpt-5-mini`, `gemini-3.5-flash-lite` và `gemini-3.1-flash-lite` đều trả văn bản trong probe. |
+| Playground với policy active trên PostgreSQL thử | `req_14cd21bc146c408fbec4ab9a4fc713fc`, classifier trả easy, `gpt-5-nano` gọi thật và thành công. |
+| Gateway API với app key | `req_afcb16780629448f9564f1ee4de69853`, classifier trả medium, `gpt-5-mini` gọi thật và thành công. |
+| Timeout → fallback → trace | `req_87329793b1604fb0837365ffa8050b69`, mô phỏng timeout OpenAI ở lượt đầu. `gemini-3.5-flash-lite` gọi thật và thành công ở lượt hai. |
+| Cảnh báo PostgreSQL | Dữ liệu tổng hợp trong một cửa sổ UTC đã đóng sinh cảnh báo chi phí và p95. Chạy lần hai giữ nguyên hai cảnh báo. |
+| Dashboard tích hợp | Edge qua Next.js production build và FastAPI fixture xác nhận chọn/lưu model, trạng thái model, tìm trace timeout và mở Policies, Playground. |
+| Kiểm tra tĩnh và client | Ruff, frontend lint/build và 6 ca hợp đồng Evaluation đều đạt. Preview đã được duyệt. `python -m pytest tests/ -v --tb=short` với PostgreSQL 17 thử nghiệm đạt 597 ca, 17 cảnh báo thư viện, trong 482,02 giây. |
+
+Smoke Gateway dùng fixture gate cho policy test trong schema cô lập. Kích hoạt production vẫn đòi hỏi evidence held-out đúng cấu hình và xác nhận Admin. Benchmark live qua CLI đã có trên nhánh F04. Luồng F05 production còn T034 và T038–T044 theo các quyết định nghiệp vụ chưa được xác nhận. Với demo local, có thể chạy `python scripts/run_f04_jobs.py evaluate-alerts` để đánh giá cửa sổ đã đóng. Lịch chạy định kỳ và Langfuse staging được kiểm tra riêng.
+
 ## T034 · Điều tra từ Overview đến Request Traces
 
 Ngày 2026-11-23, kiểm tra trên worktree từ `develop` tại `8dcb8b5`. Các bộ lọc fallback, lỗi request và lỗi/trạng thái attempt áp dụng trước khi phân trang. Test PostgreSQL với upstream giả lập xác nhận OpenAI timeout, Gemini thành công và truy vấn chỉ trả đúng trace. Bộ lọc model và lỗi attempt phải khớp cùng lượt gọi. Engineer vẫn nhận 404 khi mở trace ngoài app được cấp.
