@@ -271,11 +271,12 @@ def _run_live(args) -> int:
         dimensions=(RubricDimension(name="accuracy", minimum=0.0, maximum=1.0, weight=Decimal(1), normalization="linear"),),
     )
     quality_store = PostgresQualityStore(settings.database_url)
+    binding_pairs = {mid: quality_store.current_binding(mid) for mid in model_ids}
     bindings = tuple(
         ModelBinding(
             model_id=mid,
-            revision=quality_store.current_binding(mid)[0],
-            configuration_hash=quality_store.current_binding(mid)[1],
+            revision=binding_pairs[mid][0],
+            configuration_hash=binding_pairs[mid][1],
         )
         for mid in model_ids
     )

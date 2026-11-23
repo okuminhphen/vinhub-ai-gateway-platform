@@ -16,6 +16,7 @@ from src.models.evaluation import (
     ExecutionOutcome,
     ExecutionRequest,
     Report,
+    content_hash,
 )
 from src.models.f02 import ChatMessage
 from src.models.observability import QualityScore, RequestAttempt
@@ -273,16 +274,32 @@ def publish_benchmark_quality(
 
     evaluated_at = report.completed_at.astimezone(UTC)
     valid_until = evaluated_at + timedelta(days=valid_days)
+    snapshot = report.baseline if strategy == "fixed_model" else report.candidate
     grant_id = quality_store.grant_report_share(report.report_id, application_id, granted_by=granted_by)
-    source_type = next((item.source.execution for item in report.results if item.strategy == strategy), "live")
+    source_type = next((item.source.execution for item in report.results if item.strategy == strategy), report.execution_mode)
     published: list[QualityScore] = []
     for model_id, rows in sorted(selected_by_model.items()):
+        binding = next((item for item in snapshot.model_revisions if item.model_id == model_id), None)
+        if binding is None:
+            raise ValueError(f"Model {model_id} is not bound in run snapshot")
+        if any(
+            row.actual_model_revision != binding.revision
+            or row.rubric_hash != report.rubric_hash
+            or row.scorer_version != report.rubric.scorer_version
+            or row.quality.source != report.rubric.scorer_version
+            for row in rows
+        ):
+            raise ValueError(f"Case scoring or model revision mismatch for {model_id}")
+        cfg_hash = binding.configuration_hash
+        if cfg_hash is None:
+            if report.execution_mode != "fixture":
+                raise ValueError(f"Model binding configuration_hash is required for {model_id}")
+            cfg_hash = content_hash({"model_id": binding.model_id, "revision": binding.revision})
         scored = [float(row.quality.value) for row in rows if row.quality.value is not None]
         if not scored:
             continue
         score = sum(scored) / len(scored)
-        source = f"f05_{report.run_id[:16]}_{strategy}_{model_id}"[:120]
-        model_rev, cfg_hash = quality_store.current_binding(model_id)
+        source = f"f05_{report.run_id[:16]}_{grant_id[-8:]}_{strategy}_{model_id}"[:120]
         published.append(
             quality_store.save_observation(
                 source=source,
@@ -291,13 +308,13 @@ def publish_benchmark_quality(
                 grant_id=grant_id,
                 application_id=application_id,
                 model_id=model_id,
-                model_revision=model_rev,
+                model_revision=binding.revision,
                 model_configuration_hash=cfg_hash,
                 score=score,
                 strategy=strategy,
                 rubric_version=report.rubric_version,
-                rubric_hash=rows[0].rubric_hash,
-                scorer_version=rows[0].scorer_version,
+                rubric_hash=report.rubric_hash,
+                scorer_version=report.rubric.scorer_version,
                 dataset_id=report.dataset_id,
                 dataset_version=report.dataset_version,
                 source_type=source_type,

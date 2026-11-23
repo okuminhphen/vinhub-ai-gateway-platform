@@ -123,8 +123,17 @@ class LangfuseObservation:
     cost_details: dict[str, float] | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
-    def to_otlp_span(self, otlp_trace_id: str, parent_span_id: str) -> dict[str, Any]:
+    def to_otlp_span(
+        self,
+        otlp_trace_id: str,
+        parent_span_id: str,
+        *,
+        environment: str,
+        tags: tuple[str, ...],
+    ) -> dict[str, Any]:
         attrs: list[dict[str, Any]] = [
+            _otlp_attr("langfuse.environment", environment),
+            _otlp_attr("langfuse.trace.tags", list(tags)),
             _otlp_attr("langfuse.observation.type", self.kind),
             _otlp_attr("langfuse.observation.level", self.level),
         ]
@@ -201,7 +210,18 @@ class LangfuseTracePayload:
             "attributes": root_attrs,
             "status": {"code": root_status_code},
         }
-        spans = [root_span, *(obs.to_otlp_span(self.otlp_trace_id, root_span_id) for obs in self.observations)]
+        spans = [
+            root_span,
+            *(
+                obs.to_otlp_span(
+                    self.otlp_trace_id,
+                    root_span_id,
+                    environment=self.environment,
+                    tags=self.tags,
+                )
+                for obs in self.observations
+            ),
+        ]
         return {
             "resourceSpans": [
                 {
@@ -240,12 +260,25 @@ def build_langfuse_payload(
     created_at = trace.created_at.astimezone(UTC)
     observations: list[LangfuseObservation] = []
 
+    tags = (
+        f"env:{environment}",
+        f"app:{trace.application_id}",
+        f"status:{trace.status}",
+        *(("fallback",) if trace.fallback_used else ()),
+    )
+    shared_child_meta: dict[str, Any] = {
+        "gateway_request_id": trace.id,
+        "application_id": trace.application_id,
+        "environment": environment,
+        "tags": list(tags),
+    }
+
     cls_start = _offset_time(created_at, started_ms, routing_trace.classifier_started_ms, created_at)
     cls_end = _offset_time(created_at, started_ms, routing_trace.classifier_ended_ms, cls_start)
     if cls_end < cls_start:
         cls_end = cls_start
     cls_meta: dict[str, Any] = {
-        "gateway_request_id": trace.id,
+        **shared_child_meta,
         "difficulty_source": routing_trace.difficulty_source,
         "classifier_status": routing_trace.classifier_status or "skipped",
         "task_type": trace.classification.task_type if trace.classification else None,
@@ -276,7 +309,7 @@ def build_langfuse_payload(
     if decision_end < cls_end:
         decision_end = cls_end
     routing_meta: dict[str, Any] = {
-        "gateway_request_id": trace.id,
+        **shared_child_meta,
         "policy_version": trace.routing.policy_version if trace.routing else routing_trace.policy_version,
         "selected_model": trace.routing.selected_model if trace.routing else None,
         "actual_model": trace.routing.actual_model if trace.routing else None,
@@ -330,7 +363,7 @@ def build_langfuse_payload(
                 usage=attempt_usage,
                 cost_details=cost_details,
                 metadata={
-                    "gateway_request_id": trace.id,
+                    **shared_child_meta,
                     "attempt_number": attempt.attempt_number,
                     "model_id": attempt.model_id,
                     "status": attempt.status,
@@ -365,12 +398,6 @@ def build_langfuse_payload(
         "attempt_count": len(trace.attempts),
         "environment": environment,
     })
-    tags = (
-        f"env:{environment}",
-        f"app:{trace.application_id}",
-        f"status:{trace.status}",
-        *(("fallback",) if trace.fallback_used else ()),
-    )
     return LangfuseTracePayload(
         trace_id=trace.id,
         otlp_trace_id=_otlp_trace_id(trace.id),
@@ -382,6 +409,29 @@ def build_langfuse_payload(
         metadata=trace_metadata,
         observations=tuple(observations),
     )
+
+
+def _parse_rejected_spans(partial: Any) -> int:
+    """Parse OTLP ExportTracePartialSuccess.rejectedSpans across JSON int and proto3 string forms."""
+    if not isinstance(partial, dict):
+        return 0
+    raw = partial.get("rejectedSpans")
+    if raw is None or isinstance(raw, bool):
+        return 0
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str):
+        stripped = raw.strip()
+        if not stripped:
+            return 0
+        try:
+            return int(stripped)
+        except ValueError:
+            return 1
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return 1
 
 
 class LangfuseSink(Protocol):
@@ -399,6 +449,7 @@ class LangfuseOtlpHttpSink:
         self._client = client or httpx.Client(
             auth=(settings.public_key.strip(), settings.secret_key.strip()),
             timeout=settings.timeout_seconds,
+            follow_redirects=False,
             headers={
                 "Content-Type": "application/json",
                 "x-langfuse-ingestion-version": LANGFUSE_INGESTION_VERSION,
@@ -410,8 +461,9 @@ class LangfuseOtlpHttpSink:
             self._endpoint,
             json=payload.to_otlp_payload(),
             headers={"x-langfuse-ingestion-version": LANGFUSE_INGESTION_VERSION},
+            follow_redirects=False,
         )
-        if response.status_code >= 400:
+        if response.status_code >= 300:
             raise LangfuseIngestRejectedError(f"OTLP ingest rejected with HTTP {response.status_code}")
         if response.content:
             try:
@@ -419,9 +471,8 @@ class LangfuseOtlpHttpSink:
             except ValueError:
                 body = None
             if isinstance(body, dict):
-                partial = body.get("partialSuccess") or {}
-                rejected = partial.get("rejectedSpans") or 0
-                if isinstance(rejected, int) and rejected > 0:
+                rejected = _parse_rejected_spans(body.get("partialSuccess"))
+                if rejected > 0:
                     raise LangfuseIngestRejectedError(f"OTLP ingest partially rejected {rejected} span(s)")
 
     def close(self) -> None:

@@ -69,8 +69,8 @@ def _base_policy(app_id: str = "app_001") -> PolicySnapshot:
         version="policy_v1",
         app_id=app_id,
         models=(
-            ModelCandidate("model_fast", "prov_a", True, 5000, 0.5),
-            ModelCandidate("model_strong", "prov_a", True, 5000, 2.0),
+            ModelCandidate("model_fast", "prov_a", True, 2000, 0.5),
+            ModelCandidate("model_strong", "prov_a", True, 2000, 2.0),
         ),
         routes={
             "easy": ("model_fast", "model_strong"),

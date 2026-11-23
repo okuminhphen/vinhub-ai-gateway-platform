@@ -47,9 +47,11 @@ CREATE TABLE f05_report_shares (
     application_id text NOT NULL REFERENCES applications(id) ON DELETE RESTRICT,
     granted_by text NOT NULL,
     granted_at timestamptz NOT NULL DEFAULT now(),
-    revoked_at timestamptz,
-    UNIQUE (report_id, application_id)
+    revoked_at timestamptz
 );
+CREATE UNIQUE INDEX f05_report_shares_active_uidx
+    ON f05_report_shares (report_id, application_id)
+    WHERE revoked_at IS NULL;
 CREATE INDEX f05_report_shares_app_idx ON f05_report_shares (application_id, report_id);
 
 CREATE TABLE f04_quality_observations (

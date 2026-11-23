@@ -283,12 +283,20 @@ async def test_langfuse_fallback_timeline_and_pii_secret_exclusion():
         "provider_attempt_2",
     ]
     root_attrs = _span_attrs(spans[0])
+    expected_tags = ["env:staging", "app:app_001", "status:success", "fallback"]
     assert root_attrs["langfuse.trace.metadata.gateway_request_id"] == "req_lf_fallback_1"
+    assert root_attrs["langfuse.environment"] == "staging"
+    assert root_attrs["langfuse.trace.tags"] == expected_tags
     for span in spans[1:]:
         assert span["traceId"] == spans[0]["traceId"]
         assert span["parentSpanId"] == spans[0]["spanId"]
         attrs = _span_attrs(span)
+        assert attrs["langfuse.environment"] == "staging"
+        assert attrs["langfuse.trace.tags"] == expected_tags
         assert attrs["langfuse.observation.metadata.gateway_request_id"] == "req_lf_fallback_1"
+        assert attrs["langfuse.observation.metadata.application_id"] == "app_001"
+        assert attrs["langfuse.observation.metadata.environment"] == "staging"
+        assert attrs["langfuse.observation.metadata.tags"] == expected_tags
         assert "langfuse.observation.input" not in attrs
         assert "langfuse.observation.output" not in attrs
 
@@ -389,6 +397,11 @@ def test_gateway_and_f04_survive_langfuse_outage(monkeypatch):
 
 def test_langfuse_otlp_http_sink_sends_authenticated_v4_trace():
     captured: list[tuple[str, str | None, str | None, dict]] = []
+    responses = iter([
+        httpx.Response(200, json={"partialSuccess": {}}),
+        httpx.Response(200, json={"partialSuccess": {"rejectedSpans": "0"}}),
+        httpx.Response(200, json={"partialSuccess": {"rejectedSpans": 0}}),
+    ])
 
     def handler(request: httpx.Request) -> httpx.Response:
         captured.append((
@@ -397,7 +410,7 @@ def test_langfuse_otlp_http_sink_sends_authenticated_v4_trace():
             request.headers.get("x-langfuse-ingestion-version"),
             json.loads(request.content),
         ))
-        return httpx.Response(200, json={"partialSuccess": {}})
+        return next(responses)
 
     settings = LangfuseSettings(
         enabled=True,
@@ -413,9 +426,11 @@ def test_langfuse_otlp_http_sink_sends_authenticated_v4_trace():
     sink = LangfuseOtlpHttpSink(settings, client=client)
     payload = _sample_payload()
     sink.send(payload)
+    sink.send(payload)
+    sink.send(payload)
     sink.close()
 
-    assert len(captured) == 1
+    assert len(captured) == 3
     url, auth_header, version_header, body = captured[0]
     assert url == "https://langfuse.staging.invalid/api/public/otel/v1/traces"
     assert auth_header is not None and auth_header.startswith("Basic ")
@@ -424,19 +439,28 @@ def test_langfuse_otlp_http_sink_sends_authenticated_v4_trace():
     assert [span["name"] for span in spans] == ["gateway.route", "classifier", "routing_decision", "provider_attempt_1"]
     assert len(spans[0]["traceId"]) == 32
     assert _span_attrs(spans[0])["langfuse.trace.metadata.gateway_request_id"] == "req_http_1"
+    for child in spans[1:]:
+        child_attrs = _span_attrs(child)
+        assert child_attrs["langfuse.environment"] == "staging"
+        assert child_attrs["langfuse.trace.tags"] == ["env:staging", "app:app_001", "status:success"]
+        assert child_attrs["langfuse.observation.metadata.application_id"] == "app_001"
+        assert child_attrs["langfuse.observation.metadata.environment"] == "staging"
+        assert child_attrs["langfuse.observation.metadata.tags"] == ["env:staging", "app:app_001", "status:success"]
     assert "sk-lf-test-sec" not in json.dumps(body)
 
 
 @pytest.mark.parametrize(
-    ("status_code", "response_body"),
+    ("status_code", "response_body", "response_headers"),
     [
-        (400, {"message": "Invalid OTLP trace payload"}),
-        (401, {"message": "Unauthorized"}),
-        (200, {"partialSuccess": {"rejectedSpans": 2, "errorMessage": "dropped"}}),
+        (302, {"message": "Redirect to login"}, {"Location": "https://langfuse.staging.invalid/auth/sign-in"}),
+        (400, {"message": "Invalid OTLP trace payload"}, {}),
+        (401, {"message": "Unauthorized"}, {}),
+        (200, {"partialSuccess": {"rejectedSpans": 2, "errorMessage": "dropped"}}, {}),
+        (200, {"partialSuccess": {"rejectedSpans": "2", "errorMessage": "dropped"}}, {}),
     ],
 )
 def test_langfuse_otlp_ingest_rejection_raises_and_is_isolated_from_gateway_and_f04(
-    monkeypatch, status_code: int, response_body: dict
+    monkeypatch, status_code: int, response_body: dict, response_headers: dict[str, str]
 ):
     settings = LangfuseSettings(
         enabled=True,
@@ -447,7 +471,7 @@ def test_langfuse_otlp_ingest_rejection_raises_and_is_isolated_from_gateway_and_
     )
 
     def reject_handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(status_code, json=response_body)
+        return httpx.Response(status_code, json=response_body, headers=response_headers)
 
     # 1. Direct sink rejects HTTP 4xx and partialSuccess.rejectedSpans > 0
     direct_client = httpx.Client(

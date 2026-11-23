@@ -552,18 +552,24 @@ class PostgresQualityStore:
         granted_by: str,
         grant_id: str | None = None,
     ) -> str:
-        """Create or re-activate a durable F05 report share grant for an application."""
+        """Return the active grant or issue a brand-new grant ID after revocation (never un-revoking old grants)."""
         now = _utc_now(self._clock)
-        gid = grant_id or f"grant_{uuid4().hex}"
         with open_postgres(self._url) as conn:
+            active = conn.execute(
+                """
+                SELECT grant_id FROM f05_report_shares
+                WHERE report_id = %s AND application_id = %s AND revoked_at IS NULL
+                FOR UPDATE
+                """,
+                (report_id, application_id),
+            ).fetchone()
+            if active is not None:
+                return str(active["grant_id"])
+            gid = grant_id or f"grant_{uuid4().hex}"
             row = conn.execute(
                 """
                 INSERT INTO f05_report_shares (grant_id, report_id, application_id, granted_by, granted_at, revoked_at)
                 VALUES (%s, %s, %s, %s, %s, NULL)
-                ON CONFLICT (report_id, application_id) DO UPDATE SET
-                    revoked_at = NULL,
-                    granted_by = EXCLUDED.granted_by,
-                    granted_at = EXCLUDED.granted_at
                 RETURNING grant_id
                 """,
                 (gid, report_id, application_id, granted_by, now),
@@ -697,6 +703,7 @@ class PostgresQualityStore:
                     %s, %s, %s, NULL
                 )
                 ON CONFLICT (source) DO UPDATE SET
+                    grant_id = EXCLUDED.grant_id,
                     model_revision = EXCLUDED.model_revision,
                     model_configuration_hash = EXCLUDED.model_configuration_hash,
                     score = EXCLUDED.score,

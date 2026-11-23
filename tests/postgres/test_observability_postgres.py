@@ -692,3 +692,397 @@ def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverag
         )
         after_invalid = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
         assert after_invalid["model_balanced"]["quality"] is None
+
+
+def _run_pg_benchmark(
+    url: str,
+    app_id: str,
+    *,
+    now: datetime,
+):
+    from src.models.evaluation import (
+        BaselineSnapshot,
+        CandidateSnapshot,
+        DatasetVersion,
+        EvaluationCase,
+        ExecutionSettings,
+        Message,
+        ModelBinding,
+        Predicate,
+        RubricDimension,
+        RubricVersion,
+        RunRequest,
+    )
+    from src.models.observability import ModelPrice
+    from src.services.evaluation_live import IsolatedGatewayExecutor
+    from src.services.evaluation_repository import InMemoryEvaluationRepository
+    from src.services.evaluation_runner import EvaluationRunner
+    from src.services.evaluation_scoring import RuleScorer
+
+    class _Provider:
+        async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
+            return ProviderCompletion("180", usage=TokenUsage(prompt_tokens=20, completion_tokens=5, total_tokens=25))
+
+    qstore = PostgresQualityStore(url)
+    bal_rev, bal_hash = qstore.current_binding("model_balanced")
+    str_rev, str_hash = qstore.current_binding("model_strong")
+    bindings = (
+        ModelBinding(model_id="model_balanced", revision=bal_rev, configuration_hash=bal_hash),
+        ModelBinding(model_id="model_strong", revision=str_rev, configuration_hash=str_hash),
+    )
+    policy = PolicySnapshot(
+        version="policy_v1",
+        app_id=app_id,
+        models=(
+            ModelCandidate("model_balanced", "p1", True, 2000, 0.5),
+            ModelCandidate("model_strong", "p1", True, 2000, 1.0),
+        ),
+        routes={
+            "easy": ("model_balanced", "model_strong"),
+            "medium": ("model_balanced", "model_strong"),
+            "hard": ("model_strong", "model_balanced"),
+        },
+        uncertain_difficulty="hard",
+        max_latency_ms=10000,
+        max_cost_units=10.0,
+        allow_external_egress=True,
+    )
+    dataset = DatasetVersion(
+        dataset_id="ds_pg_rev",
+        version="v1",
+        kind="development",
+        owner_id="admin_1",
+        source_ref="pg_test",
+        license_ref="internal",
+        cases=(
+            EvaluationCase(
+                case_id="case_1",
+                lineage_group="lin_1",
+                application_id=app_id,
+                messages=(Message(role="user", content="Convert 3 hours to minutes: 3"),),
+                predicates=(Predicate(kind="contains", value="180"),),
+                task_type="conversion",
+                difficulty="easy",
+            ),
+        ),
+        status="draft",
+        created_at=now,
+    )
+    rubric = RubricVersion(
+        version="rubric_v1",
+        status="draft",
+        scorer_type="rule",
+        scorer_version="rule_fixture_v1",
+        dimensions=(RubricDimension(name="accuracy", minimum=0.0, maximum=1.0, weight=Decimal(1), normalization="linear"),),
+    )
+    prices = (
+        ModelPrice(
+            id=1, model_id="model_balanced", effective_from=now - timedelta(days=1),
+            input_usd_per_million=Decimal("0.5"), output_usd_per_million=Decimal("1.5"),
+        ),
+        ModelPrice(
+            id=2, model_id="model_strong", effective_from=now - timedelta(days=1),
+            input_usd_per_million=Decimal("2.0"), output_usd_per_million=Decimal("6.0"),
+        ),
+    )
+    repo = InMemoryEvaluationRepository(clock=lambda: now)
+    repo.put_dataset(dataset)
+    repo.publish_dataset("ds_pg_rev", "v1")
+    repo.put_config("rubric", "rubric_v1", rubric)
+    repo.approve_config("rubric", "rubric_v1")
+    runner = EvaluationRunner(
+        repo,
+        IsolatedGatewayExecutor(policy, {"p1": _Provider()}, allowed_external_egress_apps={app_id}),
+        RuleScorer(),
+        baseline=BaselineSnapshot(
+            baseline_model_id="model_strong",
+            scope=(app_id,),
+            model_revisions=(bindings[1],),
+            effective_config={"model": "model_strong"},
+        ),
+        candidate=CandidateSnapshot(
+            policy_id="policy_001",
+            policy_version="policy_v1",
+            scope=(app_id,),
+            model_revisions=bindings,
+            effective_config={"policy": "policy_v1"},
+        ),
+        rubric=rubric,
+        prices=prices,
+        scope=(app_id,),
+        clock=lambda: now,
+        profile="live_v1",
+        settings=ExecutionSettings(temperature=0, max_output_tokens=128, timeout_ms=5000),
+        execution_mode="live",
+    )
+    run = runner.submit(
+        RunRequest(
+            kind="benchmark",
+            dataset_id="ds_pg_rev",
+            dataset_version="v1",
+            baseline_model_id="model_strong",
+            policy_id="policy_001",
+            policy_version="policy_v1",
+            rubric_version="rubric_v1",
+            execution_profile="live_v1",
+        ),
+        actor_id="admin_1",
+    )
+    assert runner.work(run.run_id) is True
+    completed = repo.run(run.run_id)
+    assert completed.report is not None
+    return completed.report, repo.results(run.run_id)
+
+
+def test_t029_publish_uses_run_snapshot_revision_rejects_stale_and_allows_price_only_change(
+    postgres_settings, postgres_catalog
+):
+    """Benchmark at revision A -> capability changes to revision B BEFORE publish -> score of A is N/A for B;
+    price-only change keeps valid score."""
+    from src.services.evaluation_live import publish_benchmark_quality
+
+    url = postgres_settings.database_url
+    apps = PostgresApplicationStore(url)
+    eng_a = apps.add_user("rev-snap-a@example.test", "synthetic-test-pass", "ai_engineer")
+    app_a = apps.create_app(eng_a, "Revision Snap App", None)
+    now = datetime.now(UTC)
+
+    traces = PostgresTraceStore(url)
+    ingest_trace(
+        traces,
+        {
+            "id": "req_rev_snap_1",
+            "application_id": app_a.id,
+            "created_at": now - timedelta(minutes=1),
+            "status": "success",
+            "routing": {
+                "selected_model": "model_balanced",
+                "actual_model": "model_balanced",
+                "policy_version": "policy_v1",
+            },
+            "attempts": [{
+                "model_id": "model_balanced",
+                "attempt_number": 1,
+                "dispatched_at": now - timedelta(minutes=1),
+                "status": "success",
+                "latency_ms": 80,
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            }],
+            "latency_ms": 80,
+        },
+    )
+
+    qstore = PostgresQualityStore(url)
+    rev_a, hash_a = qstore.current_binding("model_balanced")
+
+    # 1. Run benchmark while catalog is at revision A
+    report_a, rows_a = _run_pg_benchmark(url, app_a.id, now=now - timedelta(seconds=30))
+
+    # 2. Mutate model capabilities to revision B BEFORE publishing revision A's report
+    with open_postgres(url) as conn:
+        conn.execute(
+            "UPDATE models SET capabilities = capabilities || '{\"max_output_tokens\": 4096}'::jsonb WHERE id = 'model_balanced'"
+        )
+    rev_b, _ = qstore.current_binding("model_balanced")
+    assert rev_b != rev_a
+
+    # 3. Publish report A now -> must pin revision A from snapshot, NOT live revision B
+    published_a = publish_benchmark_quality(qstore, report_a, rows_a, application_id=app_a.id)
+    assert len(published_a) == 1
+    with open_postgres(url) as conn:
+        stored = conn.execute(
+            "SELECT model_revision, model_configuration_hash FROM f04_quality_observations WHERE source = %s",
+            (published_a[0].source,),
+        ).fetchone()
+        assert stored["model_revision"] == rev_a
+        assert stored["model_configuration_hash"] == hash_a
+
+    # 4. Tampered CaseResult actual_model_revision must be rejected on publish
+    tampered = tuple(
+        row.model_copy(update={"actual_model_revision": "rev_tampered"}) if row.strategy == "intelligent_router" else row
+        for row in rows_a
+    )
+    with pytest.raises(ValueError, match="mismatch"):
+        publish_benchmark_quality(qstore, report_a, tampered, application_id=app_a.id)
+
+    with TestClient(app) as client:
+        hdr_a = login(client, "rev-snap-a@example.test")
+
+        # Revision A's score MUST show N/A (None) when live model is at revision B
+        by_model_stale = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
+        assert by_model_stale["model_balanced"]["quality"] is None
+
+        # 5. Run & publish fresh benchmark at revision B -> visible
+        report_b, rows_b = _run_pg_benchmark(url, app_a.id, now=now - timedelta(seconds=10))
+        publish_benchmark_quality(qstore, report_b, rows_b, application_id=app_a.id)
+        by_model_b = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
+        assert by_model_b["model_balanced"]["quality"][0]["score"] == 1.0
+
+        # 6. Price-only change in model_prices MUST keep revision B's quality score valid
+        with open_postgres(url) as conn:
+            conn.execute(
+                "INSERT INTO model_prices (model_id, effective_from, price_in, price_out) VALUES (%s, %s, %s, %s)",
+                ("model_balanced", now + timedelta(minutes=5), Decimal("9.99"), Decimal("19.99")),
+            )
+        by_model_price_changed = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
+        assert by_model_price_changed["model_balanced"]["quality"][0]["score"] == 1.0
+
+
+def test_t029_revoke_and_reshare_creates_new_grant_and_keeps_old_score_na_until_republished(
+    postgres_settings, postgres_catalog
+):
+    """Publish -> revoke -> re-share issues a NEW grant_id; old score remains N/A until freshly published under new grant."""
+    from src.services.evaluation_live import publish_benchmark_quality
+
+    url = postgres_settings.database_url
+    apps = PostgresApplicationStore(url)
+    eng_a = apps.add_user("reshare-a@example.test", "synthetic-test-pass", "ai_engineer")
+    app_a = apps.create_app(eng_a, "Reshare App", None)
+    now = datetime.now(UTC)
+
+    traces = PostgresTraceStore(url)
+    ingest_trace(
+        traces,
+        {
+            "id": "req_reshare_1",
+            "application_id": app_a.id,
+            "created_at": now - timedelta(minutes=1),
+            "status": "success",
+            "routing": {
+                "selected_model": "model_balanced",
+                "actual_model": "model_balanced",
+                "policy_version": "policy_v1",
+            },
+            "attempts": [{
+                "model_id": "model_balanced",
+                "attempt_number": 1,
+                "dispatched_at": now - timedelta(minutes=1),
+                "status": "success",
+                "latency_ms": 80,
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            }],
+            "latency_ms": 80,
+        },
+    )
+
+    qstore = PostgresQualityStore(url)
+    report, rows = _run_pg_benchmark(url, app_a.id, now=now - timedelta(seconds=20))
+
+    with TestClient(app) as client:
+        hdr_a = login(client, "reshare-a@example.test")
+
+        # 1. Publish -> visible under grant_1
+        first_pub = publish_benchmark_quality(qstore, report, rows, application_id=app_a.id)
+        with open_postgres(url) as conn:
+            grant_1 = conn.execute(
+                "SELECT grant_id FROM f04_quality_observations WHERE source = %s",
+                (first_pub[0].source,),
+            ).fetchone()["grant_id"]
+        assert {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}[
+            "model_balanced"
+        ]["quality"][0]["score"] == 1.0
+
+        # 2. Revoke share -> returns N/A (None)
+        assert qstore.revoke_report_share(report.report_id, app_a.id) is True
+        assert {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}[
+            "model_balanced"
+        ]["quality"] is None
+
+        # 3. Re-share -> MUST create a NEW grant_id and keep old score N/A until freshly published
+        grant_2 = qstore.grant_report_share(report.report_id, app_a.id, granted_by="admin_reshare")
+        assert grant_2 != grant_1
+        with open_postgres(url) as conn:
+            grants = {
+                row["grant_id"]: row["revoked_at"]
+                for row in conn.execute(
+                    "SELECT grant_id, revoked_at FROM f05_report_shares WHERE report_id = %s AND application_id = %s",
+                    (report.report_id, app_a.id),
+                )
+            }
+            assert grants[grant_1] is not None
+            assert grants[grant_2] is None
+        assert {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}[
+            "model_balanced"
+        ]["quality"] is None
+
+        # 4. Fresh publish under grant_2 -> becomes visible again with a new observation source
+        second_pub = publish_benchmark_quality(qstore, report, rows, application_id=app_a.id)
+        assert second_pub[0].source != first_pub[0].source
+        visible = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}[
+            "model_balanced"
+        ]["quality"]
+        assert visible is not None and visible[0]["score"] == 1.0 and visible[0]["source"] == second_pub[0].source
+
+
+def test_migration_005_upgrades_develop_schema_and_is_idempotent(postgres_url):
+    """Verify clean upgrade from develop (001-004) with existing data to consolidated 005_f04_alerts.sql."""
+    from hashlib import sha256
+
+    from src.db import MIGRATIONS, migrate
+
+    # 1. Simulate a develop database at migrations 001..004 with pre-existing F02/F03/F04 data
+    develop_files = sorted(f for f in MIGRATIONS.glob("*.sql") if f.name < "005_")
+    assert [f.name for f in develop_files] == [
+        "001_f02_f03.sql",
+        "002_f04_traces.sql",
+        "003_f03_active_and_audit.sql",
+        "004_f03_catalog_verification.sql",
+    ]
+    with open_postgres(postgres_url) as conn:
+        conn.execute("""
+            CREATE TABLE schema_migrations (
+                name text PRIMARY KEY,
+                checksum text NOT NULL,
+                applied_at timestamptz NOT NULL DEFAULT now()
+            )
+        """)
+        for file in develop_files:
+            script = file.read_text(encoding="utf-8")
+            conn.execute(script)
+            conn.execute(
+                "INSERT INTO schema_migrations (name, checksum) VALUES (%s, %s)",
+                (file.name, sha256(script.encode("utf-8")).hexdigest()),
+            )
+        conn.execute(
+            "INSERT INTO users (id, email, role, password_hash) VALUES ('usr_mig', 'mig@example.test', 'ai_engineer', 'hash')"
+        )
+        conn.execute(
+            "INSERT INTO applications (id, owner_id, name, status) VALUES ('app_mig', 'usr_mig', 'Pre-005 App', 'active')"
+        )
+        conn.execute(
+            "INSERT INTO providers (id, name, base_url, secret_ref, kind, status) "
+            "VALUES ('prov_mig', 'Prov', 'https://api.openai.com/v1', 'OPENAI_API_KEY', 'external', 'active')"
+        )
+        conn.execute(
+            "INSERT INTO models (id, provider_id, model_name, enabled) VALUES ('model_mig', 'prov_mig', 'gpt-4o-mini', true)"
+        )
+        conn.execute(
+            "INSERT INTO requests (id, application_id, created_at, status, latency_ms) "
+            "VALUES ('req_pre_005', 'app_mig', %s, 'success', 42)",
+            (_t(8, 0),),
+        )
+
+    # 2. Upgrade to 005 and verify repeated migrate() is idempotent
+    migrate(postgres_url)
+    migrate(postgres_url)
+
+    with open_postgres(postgres_url) as conn:
+        applied = [row["name"] for row in conn.execute("SELECT name FROM schema_migrations ORDER BY name")]
+        assert "005_f04_alerts.sql" in applied
+        # Existing pre-005 trace survived intact
+        pre_trace = conn.execute("SELECT id, latency_ms FROM requests WHERE id = 'req_pre_005'").fetchone()
+        assert pre_trace == {"id": "req_pre_005", "latency_ms": 42}
+        # All 6 new 005 tables and the partial unique index exist
+        for table_name in (
+            "alert_thresholds",
+            "alert_threshold_versions",
+            "alert_evaluation_checkpoints",
+            "alerts",
+            "f05_report_shares",
+            "f04_quality_observations",
+        ):
+            assert conn.execute("SELECT to_regclass(%s) AS t", (table_name,)).fetchone()["t"] is not None
+        idx = conn.execute(
+            "SELECT indexname FROM pg_indexes WHERE tablename = 'f05_report_shares' AND indexname = 'f05_report_shares_active_uidx'"
+        ).fetchone()
+        assert idx is not None
