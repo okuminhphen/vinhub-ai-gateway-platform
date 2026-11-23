@@ -1,6 +1,6 @@
 # AIP-01 — Thiết kế database PostgreSQL
 
-Migration [001](../migrations/001_f02_f03.sql) tạo kho F02 và bảng tham chiếu F03. Migration [002](../migrations/002_f04_traces.sql) tạo kho trace/attempt cho F04 T025. Migration [003](../migrations/003_f03_active_and_audit.sql) lưu active, lịch sử và audit F03. Migration [004](../migrations/004_f03_catalog_verification.sql) thêm metadata xác minh catalog. Các bảng trong phần mở rộng vẫn là thiết kế dự kiến. [System Contracts](Contracts.md) · [PRD G1](g1/PRD.md) · [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
+Migration [001](../migrations/001_f02_f03.sql) tạo kho F02 và bảng tham chiếu F03. Migration [002](../migrations/002_f04_traces.sql) tạo kho trace/attempt cho F04 T025. Migration [003](../migrations/003_f03_active_and_audit.sql) lưu active, lịch sử và audit F03. Migration [004](../migrations/004_f03_catalog_verification.sql) thêm metadata xác minh catalog. Migration [005](../migrations/005_f04_alerts.sql) tạo bảng `alert_thresholds`, `alert_threshold_versions`, `alerts` (F04 T030–T032) và `f04_quality_observations` (F04 T029 / F05 T041). Các bảng F05 run/dataset vẫn là thiết kế dự kiến. [System Contracts](Contracts.md) · [PRD G1](g1/PRD.md) · [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
 
 ## 1. Quy ước schema
 

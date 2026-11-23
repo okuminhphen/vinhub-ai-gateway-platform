@@ -1,0 +1,514 @@
+"""Metadata-only, non-blocking Langfuse telemetry exporter for F01/F04 Gateway traces."""
+
+from __future__ import annotations
+
+import logging
+import os
+import queue
+import re
+import threading
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal, Protocol
+from uuid import uuid4
+
+import httpx
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from src.models.observability import RequestTrace
+from src.models.routing import RoutingTrace
+
+logger = logging.getLogger(__name__)
+
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_SENSITIVE_RE = re.compile(
+    r"(?i)(?<![\w-])(?:(?:sk|pk|rk)-lf-[A-Za-z0-9_-]{6,}|(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|gw_[A-Za-z0-9_-]{16,}"
+    r"|AIza[A-Za-z0-9_-]{20,}|AQ\.[A-Za-z0-9_.-]{20,})"
+    r"|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
+)
+
+
+def sanitize_metadata_value(value: Any) -> Any:
+    """Defense-in-depth scrubbing so PII or secrets can never enter exported metadata."""
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        cleaned = _EMAIL_RE.sub("[REDACTED]", _SENSITIVE_RE.sub("[REDACTED]", value))
+        return cleaned
+    if isinstance(value, (list, tuple)):
+        return [sanitize_metadata_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(k): sanitize_metadata_value(v) for k, v in value.items()}
+    return sanitize_metadata_value(str(value))
+
+
+class LangfuseSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="LANGFUSE_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    enabled: bool = False
+    public_key: str = Field(default="", repr=False)
+    secret_key: str = Field(default="", repr=False)
+    host: str = ""
+    base_url: str = ""
+    environment: str = "staging"
+    timeout_seconds: float = Field(default=3.0, gt=0, le=30.0)
+    flush_on_export: bool = False
+    max_queue_size: int = Field(default=256, ge=1, le=4096)
+
+    @property
+    def resolved_host(self) -> str:
+        raw = (self.host or self.base_url or os.getenv("LANGFUSE_BASE_URL", "")).strip()
+        return raw.rstrip("/")
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.enabled and self.public_key.strip() and self.secret_key.strip() and self.resolved_host)
+
+
+@dataclass(frozen=True)
+class LangfuseObservation:
+    id: str
+    kind: Literal["span", "generation"]
+    name: str
+    start_time: datetime
+    end_time: datetime
+    model: str | None = None
+    level: Literal["DEFAULT", "WARNING", "ERROR"] = "DEFAULT"
+    status_message: str | None = None
+    usage: dict[str, int] | None = None
+    cost_details: dict[str, float] | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_ingestion_event(self, trace_id: str) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "id": self.id,
+            "traceId": trace_id,
+            "name": self.name,
+            "startTime": self.start_time.astimezone(UTC).isoformat(),
+            "endTime": self.end_time.astimezone(UTC).isoformat(),
+            "level": self.level,
+            "metadata": sanitize_metadata_value(self.metadata),
+        }
+        if self.status_message is not None:
+            body["statusMessage"] = sanitize_metadata_value(self.status_message)
+        if self.kind == "generation":
+            if self.model is not None:
+                body["model"] = sanitize_metadata_value(self.model)
+            if self.usage is not None:
+                body["usage"] = {
+                    "input": self.usage["prompt_tokens"],
+                    "output": self.usage["completion_tokens"],
+                    "total": self.usage["total_tokens"],
+                    "unit": "TOKENS",
+                }
+            if self.cost_details is not None:
+                body["costDetails"] = dict(self.cost_details)
+        event_type = "generation-create" if self.kind == "generation" else "span-create"
+        return {
+            "id": uuid4().hex,
+            "type": event_type,
+            "timestamp": self.end_time.astimezone(UTC).isoformat(),
+            "body": body,
+        }
+
+
+@dataclass(frozen=True)
+class LangfuseTracePayload:
+    trace_id: str
+    name: str
+    timestamp: datetime
+    environment: str
+    tags: tuple[str, ...]
+    metadata: dict[str, Any]
+    observations: tuple[LangfuseObservation, ...]
+
+    def to_ingestion_batch(self) -> dict[str, Any]:
+        trace_event = {
+            "id": uuid4().hex,
+            "type": "trace-create",
+            "timestamp": self.timestamp.astimezone(UTC).isoformat(),
+            "body": {
+                "id": self.trace_id,
+                "name": self.name,
+                "timestamp": self.timestamp.astimezone(UTC).isoformat(),
+                "environment": sanitize_metadata_value(self.environment),
+                "tags": sanitize_metadata_value(list(self.tags)),
+                "metadata": sanitize_metadata_value(self.metadata),
+            },
+        }
+        return {
+            "batch": [trace_event, *(obs.to_ingestion_event(self.trace_id) for obs in self.observations)],
+        }
+
+
+def _offset_time(base: datetime, started_ms: float, point_ms: float | None, fallback: datetime) -> datetime:
+    if point_ms is None:
+        return fallback
+    delta_ms = max(0.0, point_ms - started_ms)
+    return (base + timedelta(milliseconds=delta_ms)).astimezone(UTC)
+
+
+def build_langfuse_payload(
+    trace: RequestTrace,
+    routing_trace: RoutingTrace,
+    *,
+    started_ms: float,
+    environment: str = "staging",
+) -> LangfuseTracePayload:
+    """Build a strictly allowlisted, metadata-only Langfuse trace with ordered spans."""
+    created_at = trace.created_at.astimezone(UTC)
+    observations: list[LangfuseObservation] = []
+
+    cls_start = _offset_time(created_at, started_ms, routing_trace.classifier_started_ms, created_at)
+    cls_end = _offset_time(created_at, started_ms, routing_trace.classifier_ended_ms, cls_start)
+    if cls_end < cls_start:
+        cls_end = cls_start
+    cls_meta: dict[str, Any] = {
+        "gateway_request_id": trace.id,
+        "difficulty_source": routing_trace.difficulty_source,
+        "classifier_status": routing_trace.classifier_status or "skipped",
+        "task_type": trace.classification.task_type if trace.classification else None,
+        "difficulty": trace.classification.difficulty if trace.classification else routing_trace.difficulty,
+        "confidence": trace.classification.confidence if trace.classification else None,
+        "classifier_model": routing_trace.classifier_model,
+    }
+    cls_usage = routing_trace.classifier_usage.model_dump() if routing_trace.classifier_usage else None
+    cls_level: Literal["DEFAULT", "WARNING", "ERROR"] = (
+        "WARNING" if routing_trace.classifier_status in ("timeout", "error", "low_confidence") else "DEFAULT"
+    )
+    observations.append(
+        LangfuseObservation(
+            id=f"{trace.id}_classifier",
+            kind="generation" if routing_trace.classifier_model else "span",
+            name="classifier",
+            start_time=cls_start,
+            end_time=cls_end,
+            model=routing_trace.classifier_model,
+            level=cls_level,
+            status_message=routing_trace.classifier_status,
+            usage=cls_usage,
+            metadata=cls_meta,
+        )
+    )
+
+    decision_end = _offset_time(created_at, started_ms, routing_trace.decision_at_ms, cls_end)
+    if decision_end < cls_end:
+        decision_end = cls_end
+    routing_meta: dict[str, Any] = {
+        "gateway_request_id": trace.id,
+        "policy_version": trace.routing.policy_version if trace.routing else routing_trace.policy_version,
+        "selected_model": trace.routing.selected_model if trace.routing else None,
+        "actual_model": trace.routing.actual_model if trace.routing else None,
+        "routing_reason": trace.routing.reason if trace.routing else None,
+        "candidate_route": list(routing_trace.selected_route),
+        "fallback_models": list(trace.routing.fallback_models) if trace.routing else [],
+        "fallback_used": trace.fallback_used,
+        "skipped_candidates": [
+            {"model_id": skipped.model_id, "reason": skipped.reason} for skipped in routing_trace.skipped
+        ],
+    }
+    observations.append(
+        LangfuseObservation(
+            id=f"{trace.id}_routing_decision",
+            kind="span",
+            name="routing_decision",
+            start_time=cls_end,
+            end_time=decision_end,
+            level="DEFAULT",
+            metadata=routing_meta,
+        )
+    )
+
+    for attempt in trace.attempts:
+        attempt_start = attempt.dispatched_at.astimezone(UTC)
+        attempt_end = (
+            attempt_start + timedelta(milliseconds=attempt.latency_ms)
+            if attempt.latency_ms is not None
+            else attempt_start
+        )
+        attempt_usage = attempt.usage.model_dump() if attempt.usage is not None else None
+        cost_details = (
+            {"total": float(attempt.estimated_cost_usd)} if attempt.estimated_cost_usd is not None else None
+        )
+        attempt_level: Literal["DEFAULT", "WARNING", "ERROR"] = (
+            "DEFAULT" if attempt.status == "success" else ("WARNING" if attempt.status == "timeout" else "ERROR")
+        )
+        observations.append(
+            LangfuseObservation(
+                id=f"{trace.id}_attempt_{attempt.attempt_number}",
+                kind="generation",
+                name=f"provider_attempt_{attempt.attempt_number}",
+                start_time=attempt_start,
+                end_time=attempt_end,
+                model=attempt.model_id,
+                level=attempt_level,
+                status_message=attempt.error_code or attempt.status,
+                usage=attempt_usage,
+                cost_details=cost_details,
+                metadata={
+                    "gateway_request_id": trace.id,
+                    "attempt_number": attempt.attempt_number,
+                    "model_id": attempt.model_id,
+                    "status": attempt.status,
+                    "latency_ms": attempt.latency_ms,
+                    "error_code": attempt.error_code,
+                    "estimated_cost_usd": (
+                        str(attempt.estimated_cost_usd) if attempt.estimated_cost_usd is not None else None
+                    ),
+                    "is_fallback": attempt.attempt_number > 1,
+                },
+            )
+        )
+
+    trace_metadata = sanitize_metadata_value({
+        "gateway_request_id": trace.id,
+        "application_id": trace.application_id,
+        "policy_version": trace.routing.policy_version if trace.routing else routing_trace.policy_version,
+        "status": trace.status,
+        "selected_model": trace.routing.selected_model if trace.routing else None,
+        "actual_model": trace.routing.actual_model if trace.routing else None,
+        "routing_reason": trace.routing.reason if trace.routing else None,
+        "fallback_used": trace.fallback_used,
+        "error_code": trace.error_code,
+        "pii_masked_count": trace.pii_masked_count,
+        "latency_ms": trace.latency_ms,
+        "estimated_cost_usd": str(trace.estimated_cost_usd) if trace.estimated_cost_usd is not None else None,
+        "attempt_count": len(trace.attempts),
+        "environment": environment,
+    })
+    tags = (
+        f"env:{environment}",
+        f"app:{trace.application_id}",
+        f"status:{trace.status}",
+        *(("fallback",) if trace.fallback_used else ()),
+    )
+    return LangfuseTracePayload(
+        trace_id=trace.id,
+        name="gateway.route",
+        timestamp=created_at,
+        environment=environment,
+        tags=tags,
+        metadata=trace_metadata,
+        observations=tuple(observations),
+    )
+
+
+class LangfuseSink(Protocol):
+    def send(self, payload: LangfuseTracePayload) -> None: ...
+
+    def close(self) -> None: ...
+
+
+class LangfuseHttpSink:
+    """Direct Langfuse Batch Ingestion HTTP sink (works with Langfuse Cloud and self-hosted staging)."""
+
+    def __init__(self, settings: LangfuseSettings, *, client: httpx.Client | None = None) -> None:
+        self._endpoint = f"{settings.resolved_host}/api/public/ingestion"
+        self._owns_client = client is None
+        self._client = client or httpx.Client(
+            auth=(settings.public_key.strip(), settings.secret_key.strip()),
+            timeout=settings.timeout_seconds,
+            headers={"Content-Type": "application/json"},
+        )
+
+    def send(self, payload: LangfuseTracePayload) -> None:
+        response = self._client.post(self._endpoint, json=payload.to_ingestion_batch())
+        response.raise_for_status()
+
+    def close(self) -> None:
+        if self._owns_client:
+            self._client.close()
+
+
+class LangfuseSdkSink:
+    """Adapter around the optional `langfuse` Python SDK when installed."""
+
+    def __init__(self, settings: LangfuseSettings) -> None:
+        from langfuse import Langfuse
+
+        self._client = Langfuse(
+            public_key=settings.public_key.strip(),
+            secret_key=settings.secret_key.strip(),
+            host=settings.resolved_host,
+            timeout=int(settings.timeout_seconds),
+        )
+        self._flush_on_export = settings.flush_on_export
+
+    def send(self, payload: LangfuseTracePayload) -> None:
+        trace = self._client.trace(
+            id=payload.trace_id,
+            name=payload.name,
+            timestamp=payload.timestamp,
+            tags=list(payload.tags),
+            metadata=sanitize_metadata_value(payload.metadata),
+        )
+        for obs in payload.observations:
+            common: dict[str, Any] = {
+                "id": obs.id,
+                "name": obs.name,
+                "start_time": obs.start_time,
+                "end_time": obs.end_time,
+                "level": obs.level,
+                "metadata": sanitize_metadata_value(obs.metadata),
+            }
+            if obs.status_message is not None:
+                common["status_message"] = sanitize_metadata_value(obs.status_message)
+            if obs.kind == "generation":
+                if obs.model is not None:
+                    common["model"] = sanitize_metadata_value(obs.model)
+                if obs.usage is not None:
+                    common["usage"] = {
+                        "input": obs.usage["prompt_tokens"],
+                        "output": obs.usage["completion_tokens"],
+                        "total": obs.usage["total_tokens"],
+                        "unit": "TOKENS",
+                    }
+                if obs.cost_details is not None:
+                    common["cost_details"] = dict(obs.cost_details)
+                trace.generation(**common)
+            else:
+                trace.span(**common)
+        if self._flush_on_export:
+            self._client.flush()
+
+    def close(self) -> None:
+        self._client.flush()
+
+
+def _default_sink(settings: LangfuseSettings) -> LangfuseSink:
+    try:
+        return LangfuseSdkSink(settings)
+    except ImportError:
+        return LangfuseHttpSink(settings)
+
+
+class TelemetryExporter(Protocol):
+    def emit(
+        self,
+        trace: RequestTrace,
+        routing_trace: RoutingTrace,
+        *,
+        started_ms: float,
+    ) -> None: ...
+
+    def flush(self, timeout: float = 2.0) -> None: ...
+
+    def close(self) -> None: ...
+
+
+class LangfuseTelemetryExporter:
+    """Out-of-band, fault-isolated exporter from F01/F04 metadata to Langfuse."""
+
+    def __init__(
+        self,
+        settings: LangfuseSettings,
+        *,
+        sink: LangfuseSink | None = None,
+    ) -> None:
+        self._settings = settings
+        self._enabled = False
+        self._sink: LangfuseSink | None = None
+        self._queue: queue.Queue[LangfuseTracePayload | None] = queue.Queue(maxsize=settings.max_queue_size)
+        self._worker: threading.Thread | None = None
+        self._closed = False
+        self.exported_count = 0
+        self.error_count = 0
+        self.dropped_count = 0
+
+        if not settings.enabled:
+            return
+        if sink is not None:
+            self._sink = sink
+            self._enabled = True
+        elif settings.configured:
+            self._sink = _default_sink(settings)
+            self._enabled = True
+        else:
+            logger.warning("langfuse_disabled reason=missing_credentials_or_host")
+            return
+
+        self._worker = threading.Thread(target=self._run, name="langfuse-telemetry", daemon=True)
+        self._worker.start()
+
+    @classmethod
+    def from_settings(cls, settings: LangfuseSettings | None = None) -> LangfuseTelemetryExporter:
+        return cls(settings or LangfuseSettings())
+
+    @property
+    def enabled(self) -> bool:
+        return self._enabled
+
+    def emit(
+        self,
+        trace: RequestTrace,
+        routing_trace: RoutingTrace,
+        *,
+        started_ms: float,
+    ) -> None:
+        if not self._enabled or self._closed:
+            return
+        try:
+            payload = build_langfuse_payload(
+                trace,
+                routing_trace,
+                started_ms=started_ms,
+                environment=self._settings.environment,
+            )
+            self._queue.put_nowait(payload)
+        except queue.Full:
+            self.dropped_count += 1
+            logger.warning("langfuse_drop request=%s reason=queue_full", trace.id)
+        except Exception as exc:  # noqa: BLE001 — telemetry must never affect Gateway or F04
+            self.error_count += 1
+            logger.warning("langfuse_build_failed request=%s type=%s", trace.id, type(exc).__name__)
+
+    def _run(self) -> None:
+        while True:
+            item = self._queue.get()
+            try:
+                if item is None:
+                    return
+                if self._sink is not None:
+                    self._sink.send(item)
+                    self.exported_count += 1
+            except Exception as exc:  # noqa: BLE001 — isolate export failures completely
+                self.error_count += 1
+                trace_id = item.trace_id if item is not None else "shutdown"
+                logger.warning("langfuse_export_failed request=%s type=%s", trace_id, type(exc).__name__)
+            finally:
+                self._queue.task_done()
+
+    def flush(self, timeout: float = 2.0) -> None:
+        if not self._enabled:
+            return
+        done = threading.Event()
+
+        def _wait() -> None:
+            self._queue.join()
+            done.set()
+
+        waiter = threading.Thread(target=_wait, daemon=True)
+        waiter.start()
+        done.wait(timeout=timeout)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        if self._enabled and self._worker is not None:
+            try:
+                self._queue.put(None, timeout=1.0)
+            except queue.Full:
+                pass
+            self._worker.join(timeout=2.0)
+        if self._sink is not None:
+            try:
+                self._sink.close()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("langfuse_close_failed type=%s", type(exc).__name__)

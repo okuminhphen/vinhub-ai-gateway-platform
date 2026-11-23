@@ -75,3 +75,33 @@ Quy trình nạp dữ liệu và các URL mẫu nằm trong [hướng dẫn prev
 | Job đánh giá cùng phạm vi, ngưỡng, phiên bản và đầu cửa sổ hai lần | Chỉ có một cảnh báo nếu vượt ngưỡng. |
 | Trace và cảnh báo đạt mốc 30 ngày UTC | Job dọn trace cùng attempts và cảnh báo hết hạn. Các bản ghi mới hơn mốc giữ lại theo chính sách. |
 | Khôi phục snapshot thử | Áp dụng retention trước khi mở API và đối chiếu quyền đọc theo app. Snapshot đến hạn 7 ngày được loại theo chính sách backup. |
+
+## Nghiệm thu F04 dùng dữ liệu thật, Langfuse và F05 (2026-11-23)
+
+**Nhánh** — `feat/f04-live-observability` (từ `develop` `8dcb8b5`). Kiểm tra trên schema cô lập của PostgreSQL 17 thật (`p135-infra-postgres-1`, migration `001`–`005`) và Google Gemini API thật (`gemini-3.1-flash-lite`, `gemini-3-flash-preview` qua `ActivePolicyGateway` + `LiteLLMProvider`).
+
+### 1. Bằng chứng live với provider thật + PostgreSQL thật
+
+| Ca kiểm tra | Request ID (Playground/Gateway = `x-request-id` = Trace) | Trạng thái | Model | Lượt gọi | Token | Cost (USD) | Latency (ms) | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Playground + mẫu chứa PII & key giả (`live_easy_pii`) | `req_6b9e04d4263d49b98193a33af0fb2a20` | `success` | `gemini-3.1-flash-lite` | 1 | 28 (25 in / 3 out) | `0.0000037` | `3250` | `policy_v1`, `pii_masked_count=2`, trả lời `120` |
+| Gateway `/v1/chat/completions` (`live_gateway_strong`) | `req_89df5de6414b44838832032d2b6e3909` | `success` | `gemini-3-flash-preview` | 1 | 52 (11 in / 41 out) | `0.0001058` | `1765` | Khớp usage & bảng giá F03 (`0.30/2.50` per 1M) |
+| Langfuse outage resilience (live Gemini khi `LANGFUSE_HOST` không kết nối được) | `req_8f263f346aed4d2dace1edd3aa0dabee` | `success` | `gemini-3.1-flash-lite` | 1 | đo được | đo được | đo được | Gateway trả HTTP 200, F04 đọc trace HTTP 200, exporter ghi nhận `ConnectError` ngoài luồng chính |
+
+- **Phân quyền F02 trên PostgreSQL thật:** Engineer A thấy đúng 2 request App A (`80 tokens`, `$0.0001095`, `p95=3250 ms`), Engineer B thấy 1 request App B (`16 tokens`, `$0.0000022`), Admin thấy cả 3 (`96 tokens`, `$0.0001117`). Engineer A đọc trace App B trả `404`, lọc metrics App B trả `404`, gọi `/admin/alert-thresholds` trả `403`, caller chưa đăng nhập trả `401`.
+- **F05 Live Benchmark trên Gemini thật (`eval_dc69583e23a2499d8ad6f369bfdf92aa`, 4 ca, `rubric_live_v1` / `RuleScorer`):**
+  - `fixed_model` (`gemini-3-flash-preview` × 4): Quality `1.00`, Cost `$0.0007024`, Avg latency `2894.5 ms`, P95 `6656 ms`, Success `4/4`.
+  - `intelligent_router` (`gemini-3.1-flash-lite` × 3 + `gemini-3-flash-preview` × 1): Quality `1.00`, Cost `$0.0005461` (`-22.3%`), Avg latency `1785.25 ms` (`-38.3%`), P95 `2437 ms` (`-63.4%`), Success `4/4`.
+  - **Cô lập traffic benchmark:** `total_requests` vận hành trước benchmark = `3`, sau benchmark = `3`. Quality đã publish hiện trên `GET /api/v1/metrics/by-model` cho App A (Engineer A/Admin) và `null` (`N/A`) cho App B (Engineer B).
+
+### 2. Ca kiểm tra tự động bằng provider giả lập & PostgreSQL thật
+
+- **Fallback 2 lượt (timeout model đầu → thành công model dự phòng):** Kiểm chứng trong `tests/postgres/test_observability_postgres.py::test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres` (Overview ghi 1 request thành công có fallback, `total_attempts=2`; Trace ghi 2 lượt gọi đúng thứ tự `timeout` → `success`) và `tests/test_services/test_langfuse_telemetry.py::test_langfuse_fallback_timeline_and_pii_secret_exclusion`.
+- **T025/T027/T030–T032 trên PostgreSQL thật:** `tests/postgres/test_observability_postgres.py` kiểm chứng rollback nguyên tử, replay idempotent, conflict 409/error, cursor cùng timestamp, mốc đổi giá F03 (`before`/`at`/`NULL`), hạn dữ liệu muộn 10 phút T030, chống trùng lặp cảnh báo khi chạy lại job và dọn dữ liệu 30 ngày (cascade attempts + giữ phiên bản ngưỡng).
+- **Langfuse metadata-only & PII/key filtering:** Kiểm chứng qua loopback collector trong chạy live (`batches_received=3`, `pii_leaked=false`, `key_leaked=false`, `prompt_leaked=false`, span `classifier` → `routing_decision` → `provider_attempt_1`) và unit/API test `tests/test_services/test_langfuse_telemetry.py`.
+
+### 3. Phần còn chờ trước khi nghiệm thu live đầy đủ
+
+- **Langfuse staging endpoint thật:** Chưa có `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` của môi trường Langfuse staging thật trong `.env`; hiện đã kiểm chứng qua HTTP ingestion collector loopback và unit/integration test.
+- **OpenAI API key thật & Small LLM classifier live:** `OPENAI_API_KEY` hiện trong `.env` trả HTTP 401 khi gọi `https://api.openai.com/v1/models`, nên luồng live chạy bằng `GEMINI_API_KEY` thật (2 model Gemini). Cần thay `OPENAI_API_KEY` hợp lệ để chạy live cross-provider OpenAI + Gemini và `OpenAIPromptClassifier`.
+- **Kiểm tra trình duyệt trực tiếp với server live:** Đã chạy đầy đủ API + PostgreSQL + `npm run lint` + `npm run build`; chưa chạy lại phiên trình duyệt thủ công trên stack live.
