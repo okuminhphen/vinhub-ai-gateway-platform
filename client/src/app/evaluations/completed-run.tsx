@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { btnGhost } from "@/components/ui";
 import { useMemo } from "react";
 import type { EvaluationRunView, ReportQuery } from "@/lib/evaluations";
 import { runAccess } from "./report-access";
@@ -16,6 +18,11 @@ export function CompletedRun({ token, view, query, onQuery, loading }: {
   const access = useMemo(() => runAccess(token, runId), [token, runId]);
   return <>
     <ReportVersions report={view.report} />
+    {view.report.kind === "regression" && <div>
+      <Link className={btnGhost} href={{ pathname: "/policies", query: {
+        policy_id: view.report.policy_id, policy_version: view.report.policy_version, run_id: runId,
+      } }}>Về Policies với báo cáo này</Link>
+    </div>}
     {view.evidence && <GatePanel evidence={view.evidence} />}
     {view.report.kind === "benchmark" && <ReportShare token={token} reportId={view.report.report_id} applications={view.report.scope} />}
     <ReportResults access={access} report={view.analysis} query={query} onQuery={onQuery} loading={loading} />

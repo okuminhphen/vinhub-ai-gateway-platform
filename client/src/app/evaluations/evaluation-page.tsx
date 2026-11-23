@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   EvaluationHttpError,
@@ -18,12 +19,22 @@ import dashboard from "../_observability/dashboard.module.css";
 import { CompletedRun } from "./completed-run";
 import { runStatus } from "./evaluation-format";
 import styles from "./evaluation.module.css";
-import { createFixtureInput, datasetKey, RunHistory, RunSetup, type HistoryEntry } from "./run-setup";
+import { createFixtureInput, datasetKey, fixtureVersions, RunHistory, RunSetup, type HistoryEntry } from "./run-setup";
 import { errorMessage, useRun } from "./use-run-history";
 
 const defaultQuery: ReportQuery = { group_by: "task_type" };
 
 export function EvaluationPage() {
+  const params = useSearchParams();
+  const policyId = params.get("policy_id");
+  const policyVersion = params.get("policy_version");
+  const requestedKind = params.get("kind");
+  const hasCandidate = policyId !== null || policyVersion !== null;
+  const candidate = hasCandidate ? { id: policyId ?? "", version: policyVersion ?? "" } : undefined;
+  const regression = requestedKind === "regression";
+  const fixtureMatches = regression && candidate?.id === fixtureVersions.policy_id
+    && candidate.version === fixtureVersions.policy_version;
+  const candidateBlocked = hasCandidate && !fixtureMatches;
   const user = useSessionUser();
   const token = getToken();
   if (!user || !token) return null;
@@ -35,15 +46,22 @@ export function EvaluationPage() {
     <header className={dashboard.header}>
       <div><h1>Routing Evaluation</h1><p>So sánh Fixed Model và Intelligent Routing</p></div>
     </header>
-    {g1DemoEnabled ? <EvaluationWorkspace key={user.id} token={token} />
-      : <p className={dashboard.notice}>Chưa có cấu hình chạy đánh giá được bật cho môi trường này.</p>}
+    {candidate && <p className={dashboard.notice}>Ứng viên hồi quy <strong>{candidate.id || "—"}</strong> · <code>{candidate.version || "—"}</code></p>}
+    {g1DemoEnabled && !candidateBlocked
+      ? <EvaluationWorkspace key={JSON.stringify([user.id, regression, policyId, policyVersion])} token={token}
+          initialKind={regression ? "regression" : "benchmark"} lockKind={hasCandidate} />
+      : <p className={dashboard.notice} role="status">{g1DemoEnabled
+          ? "Nguồn Evaluation mẫu chưa hỗ trợ đúng policy và phiên bản này."
+          : "Nguồn hồi quy live chưa được cấu hình cho môi trường này."}</p>}
   </div>;
 }
 
-function EvaluationWorkspace({ token }: { token: string }) {
+function EvaluationWorkspace({ token, initialKind, lockKind }: {
+  token: string; initialKind: EvaluationKind; lockKind: boolean;
+}) {
   const [datasetRead, setDatasetRead] = useState<{ items?: DatasetMetadata[]; error?: string }>();
   const [datasetRetry, setDatasetRetry] = useState(0);
-  const [kind, setKind] = useState<EvaluationKind>("benchmark");
+  const [kind, setKind] = useState<EvaluationKind>(initialKind);
   const [chosenDataset, setChosenDataset] = useState("");
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -120,7 +138,7 @@ function EvaluationWorkspace({ token }: { token: string }) {
   return <div className={styles.workspace}>
     <div className={styles.stack}>
       <RunHistory entries={entries} selected={selected} onSelect={selectRun} />
-      <RunSetup datasets={datasets} dataset={dataset} kind={kind} locked={submitting}
+      <RunSetup datasets={datasets} dataset={dataset} kind={kind} locked={submitting} lockKind={lockKind}
         onKind={(next) => { clearRetry(); setKind(next); setChosenDataset(""); }}
         onDataset={(key) => { clearRetry(); setChosenDataset(key); }} onSubmit={() => void submit()} />
       {!datasetRead && <p role="status" className={dashboard.notice}>Đang tải dataset…</p>}

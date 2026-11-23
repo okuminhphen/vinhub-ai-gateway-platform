@@ -43,6 +43,10 @@ Tệp dự kiến bổ sung nằm trong `src/services/`, `migrations/`, `client/
 3. Duyệt preview Models theo `client/AGENTS.md`, tái sử dụng form/bảng hiện có, thêm trạng thái xác minh và cho Admin thử lại lỗi tạm thời. Giữ hai màn Models và Policies.
 4. Nghiệm thu qua pytest với PostgreSQL, HTTP fixture cho OpenAI/Gemini, browser preview, Ruff, frontend lint và build. Ghi riêng kết quả fixture và provider thật.
 
+### F03-11 · Chọn model từ provider
+
+Dùng lại adapter List Models của probe để tải lựa chọn sau khi Admin chọn provider đang bật và đã xác minh. Chỉ chiếu ID hợp lệ, giữ khóa và payload lỗi ở backend. Lựa chọn từ danh sách đi qua cùng luồng xác minh, giá và giới hạn token như nhập ID thủ công.
+
 ## Hồ sơ thiết kế
 
 [Nghiên cứu](research.md) · [Mô hình dữ liệu](data-model.md) · [Hợp đồng tích hợp](contracts/integration.md) · [Quickstart](quickstart.md) · [Danh sách task](tasks.md)

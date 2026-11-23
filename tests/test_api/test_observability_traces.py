@@ -50,3 +50,30 @@ async def test_admin_reads_both_apps_and_invalid_cursor_is_422(f04_http_client):
     assert (await f04_http_client.get(f"{HISTORY}/req_004", headers=headers)).json()["latency_ms"] is None
     invalid = await f04_http_client.get(HISTORY, params={"cursor": "bad-cursor"}, headers=headers)
     assert invalid.status_code == 422
+
+
+async def test_trace_filters_require_the_same_attempt_and_preserve_app_scope(f04_http_client):
+    headers = {"Authorization": "Bearer engineer_a"}
+    params = {"status": "success", "fallback_used": True, "attempt_status": "timeout"}
+    result = await f04_http_client.get(HISTORY, params=params, headers=headers)
+    assert [row["id"] for row in result.json()["items"]] == ["req_001"]
+    trace = (await f04_http_client.get(f"{HISTORY}/req_001", headers=headers)).json()
+    timeout, success = trace["attempts"]
+    assert timeout["model_id"] != success["model_id"]
+    assert timeout["error_code"]
+    timeout_only = params | {"model_id": timeout["model_id"], "attempt_error_code": timeout["error_code"]}
+    assert [row["id"] for row in (await f04_http_client.get(HISTORY, params=timeout_only, headers=headers)).json()["items"]] == [
+        "req_001",
+    ]
+    for extra in ({"model_id": success["model_id"]}, {"fallback_used": False}, {"error_code": "PROVIDER_ERROR"}):
+        response = await f04_http_client.get(HISTORY, params=params | extra, headers=headers)
+        assert response.json()["items"] == []
+    assert (await f04_http_client.get(
+        HISTORY, params=params | {"application_id": "app_002"}, headers=headers,
+    )).status_code == 404
+
+
+async def test_trace_filters_validate_typed_codes(f04_http_client):
+    headers = {"Authorization": "Bearer engineer_a"}
+    for params in ({"error_code": "ATTEMPT_TIMEOUT"}, {"attempt_error_code": "NO_ROUTE"}, {"attempt_status": "retry"}):
+        assert (await f04_http_client.get(HISTORY, params=params, headers=headers)).status_code == 422

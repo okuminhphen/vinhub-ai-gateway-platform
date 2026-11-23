@@ -1,7 +1,14 @@
 import { apiBase } from "./api";
 
 export type RequestStatus = "success" | "error" | "cancelled";
-type AttemptStatus = RequestStatus | "timeout";
+export const requestErrorCodes = [
+  "PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",
+] as const;
+export const attemptErrorCodes = [
+  "PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "SIMULATED_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",
+] as const;
+export const attemptStatuses = ["success", "error", "cancelled", "timeout"] as const;
+type AttemptStatus = typeof attemptStatuses[number];
 type Coverage = { available: number; total: number };
 
 type Measurements = {
@@ -105,6 +112,10 @@ export type MetricsFilters = {
 
 export type HistoryFilters = MetricsFilters & {
   status?: RequestStatus;
+  fallback_used?: boolean;
+  error_code?: typeof requestErrorCodes[number];
+  attempt_status?: AttemptStatus;
+  attempt_error_code?: typeof attemptErrorCodes[number];
   cursor?: string;
   limit?: number;
 };
@@ -161,7 +172,7 @@ export type RequestLocation = Omit<HistoryFilters, "limit"> & { role?: string; r
 export function requestHistoryHref(filters: RequestLocation = {}) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
-    if (value) params.set(key, value);
+    if (value !== undefined && value !== "") params.set(key, String(value));
   }
   const query = params.toString();
   return query ? `/requests?${query}` : "/requests";

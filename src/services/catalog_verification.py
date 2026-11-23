@@ -78,10 +78,45 @@ class CatalogVerifier:
         self._transport = transport
 
     def verify_provider(self, provider: Provider) -> None:
+        self._model_page(provider, self._vendor(provider))
+
+    def available_model_ids(self, provider: Provider) -> list[str]:
         vendor = self._vendor(provider)
-        response = self._request(provider, vendor, "GET", "/models", "secret_ref")
-        if not isinstance(response.get("data" if vendor == "openai" else "models"), list):
+        if vendor == "openai":
+            models, _ = self._model_page(provider, vendor)
+            names = [row.get("id") for row in models]
+        else:
+            names, seen_tokens = [], set()
+            token = None
+            for _ in range(8):
+                params = {"pageSize": "100"}
+                if token is not None:
+                    params["pageToken"] = token
+                models, token = self._model_page(provider, vendor, params=params)
+                for row in models:
+                    name, methods = row.get("name"), row.get("supportedGenerationMethods")
+                    if isinstance(name, str) and isinstance(methods, list) and "generateContent" in methods:
+                        names.append(name.removeprefix("models/"))
+                if not token:
+                    break
+                if not isinstance(token, str) or token in seen_tokens:
+                    raise verification_error("PROVIDER_UNAVAILABLE", "secret_ref")
+                seen_tokens.add(token)
+            else:
+                raise verification_error("PROVIDER_UNAVAILABLE", "secret_ref")
+        return sorted({
+            name for name in names
+            if isinstance(name, str) and official_vendor(provider.base_url, provider.secret_ref, name) == vendor
+        })
+
+    def _model_page(
+        self, provider: Provider, vendor: Vendor, *, params: dict[str, str] | None = None,
+    ) -> tuple[list[dict], object]:
+        response = self._request(provider, vendor, "GET", "/models", "secret_ref", params=params)
+        rows = response.get("data" if vendor == "openai" else "models")
+        if not isinstance(rows, list):
             raise verification_error("PROVIDER_UNAVAILABLE", "secret_ref")
+        return _objects(rows), response.get("nextPageToken")
 
     def verify_model(self, provider: Provider, model: Model) -> None:
         field = "model_name"
@@ -134,7 +169,8 @@ class CatalogVerifier:
         return vendor
 
     def _request(
-        self, provider: Provider, vendor: Vendor, method: str, path: str, field: str, *, json: dict | None = None,
+        self, provider: Provider, vendor: Vendor, method: str, path: str, field: str, *,
+        json: dict | None = None, params: dict[str, str] | None = None,
     ) -> dict:
         settings = get_settings()
         if vendor == "openai":
@@ -149,7 +185,7 @@ class CatalogVerifier:
             with httpx.Client(
                 transport=self._transport, timeout=_TIMEOUT, follow_redirects=False, trust_env=False,
             ) as client:
-                response = client.request(method, provider.base_url + path, headers=headers, json=json)
+                response = client.request(method, provider.base_url + path, headers=headers, json=json, params=params)
                 try:
                     payload = _object(response.json())
                 except ValueError:

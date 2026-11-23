@@ -226,6 +226,13 @@ def test_active_switch_during_timeout_keeps_original_fallback_and_trace(pilot, m
     first_trace, second_trace = trace_for(pilot, before), trace_for(pilot, after)
     assert first_trace["routing"]["policy_version"] == first["version"]
     assert [attempt["status"] for attempt in first_trace["attempts"]] == ["timeout", "success"]
+    history = "/api/v1/requests"
+    filters = {"fallback_used": True, "attempt_status": "timeout", "status": "success"}
+    response = pilot.client.get(history, headers=pilot.dashboard, params=filters)
+    assert response.is_success, response.text
+    assert [item["id"] for item in response.json()["items"]] == [first_trace["id"]]
+    filters["model_id"] = pilot.models["gemini-3.5-flash-lite"]
+    assert pilot.client.get(history, headers=pilot.dashboard, params=filters).json()["items"] == []
     assert first_trace["routing"]["selected_model"] == pilot.models["gpt-5-nano"]
     assert first_trace["routing"]["actual_model"] == pilot.models["gemini-3.5-flash-lite"]
     assert second_trace["routing"]["policy_version"] == next_policy["version"]

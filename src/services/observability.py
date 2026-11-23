@@ -3,7 +3,7 @@
 from base64 import b64decode, urlsafe_b64encode
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from threading import Lock
@@ -17,6 +17,8 @@ from src.models.observability import (
     AlertThreshold,
     AlertThresholdConfig,
     AlertThresholdPatch,
+    AttemptError,
+    AttemptStatus,
     DailyRequests,
     MeasurementCoverage,
     MetricsCoverage,
@@ -28,6 +30,7 @@ from src.models.observability import (
     QualityScore,
     RequestAttempt,
     RequestCursor,
+    RequestError,
     RequestHistoryItem,
     RequestHistoryPage,
     RequestStatus,
@@ -50,12 +53,17 @@ class TraceWriteError(RuntimeError):
 
 @dataclass(frozen=True)
 class TraceQuery:
+    fallback_used: bool | None = field(default=None, kw_only=True)
+    error_code: RequestError | None = field(default=None, kw_only=True)
+    attempt_status: AttemptStatus | None = field(default=None, kw_only=True)
+    attempt_error_code: AttemptError | None = field(default=None, kw_only=True)
     start: datetime | None = None
     end: datetime | None = None
     model_id: str | None = None
     status: RequestStatus | None = None
     before: tuple[datetime, str] | None = None
     limit: int | None = None
+    recorded_before: datetime | None = None
 
 
 class TraceStore(Protocol):
@@ -72,11 +80,24 @@ class TraceStore(Protocol):
         ...
 
 
+def _matches_attempt(trace: RequestTrace, query: TraceQuery) -> bool:
+    if query.model_id is None and query.attempt_status is None and query.attempt_error_code is None:
+        return True
+    return any(
+        (query.model_id is None or attempt.model_id == query.model_id)
+        and (query.attempt_status is None or attempt.status == query.attempt_status)
+        and (query.attempt_error_code is None or attempt.error_code == query.attempt_error_code)
+        for attempt in trace.attempts
+    )
+
+
 class InMemoryTraceStore:
     """Fixture store. Publishes the request and all staged attempts together."""
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         self._traces: dict[str, RequestTrace] = {}
+        self._recorded_at: dict[str, datetime] = {}
+        self._clock = clock
         self._lock = Lock()
 
     def save(self, trace: RequestTrace) -> RequestTrace:
@@ -89,6 +110,7 @@ class InMemoryTraceStore:
             attempts = tuple(self._stage_attempts(trace.attempts))
             recorded = trace.model_copy(update={"attempts": attempts})
             self._traces[trace.id] = recorded
+            self._recorded_at[trace.id] = self._clock().astimezone(UTC)
             return recorded
 
     def _stage_attempts(self, attempts: tuple[RequestAttempt, ...]) -> Iterable[RequestAttempt]:
@@ -103,8 +125,14 @@ class InMemoryTraceStore:
                 and (query.start is None or trace.created_at >= query.start)
                 and (query.end is None or trace.created_at < query.end)
                 and (query.status is None or trace.status == query.status)
-                and (query.model_id is None or any(attempt.model_id == query.model_id for attempt in trace.attempts))
+                and (query.fallback_used is None or trace.fallback_used == query.fallback_used)
+                and (query.error_code is None or trace.error_code == query.error_code)
+                and _matches_attempt(trace, query)
                 and (query.before is None or (trace.created_at, trace.id) < query.before)
+                and (
+                    query.recorded_before is None
+                    or self._recorded_at.get(trace.id, trace.created_at) <= query.recorded_before
+                )
             ]
         if query.limit is not None:
             rows.sort(key=lambda trace: (trace.created_at, trace.id), reverse=True)
@@ -152,6 +180,9 @@ class VersionedPricing:
                 return attempt.model_copy(update={"estimated_cost_usd": cost, "model_price_id": price.id})
         return attempt.model_copy(update={"estimated_cost_usd": None})
 
+    def resolve(self) -> "VersionedPricing":
+        return self
+
     def price_trace(self, trace: RequestTrace) -> RequestTrace:
         attempts = tuple(self._price_attempt(attempt) for attempt in trace.attempts)
         actual_model = trace.routing.actual_model if trace.routing is not None else None
@@ -186,8 +217,12 @@ def _filtered_traces(
     model_id: str | None,
     start: datetime | None,
     end: datetime | None,
+    recorded_before: datetime | None = None,
 ) -> tuple[RequestTrace, ...]:
-    return store.snapshot(read_scope(caller, application_id), TraceQuery(start=start, end=end, model_id=model_id))
+    return store.snapshot(
+        read_scope(caller, application_id),
+        TraceQuery(start=start, end=end, model_id=model_id, recorded_before=recorded_before),
+    )
 
 
 def _attempts_for(trace: RequestTrace, model_id: str | None) -> tuple[RequestAttempt, ...]:
@@ -233,10 +268,12 @@ def metrics_summary(
     model_id: str | None = None,
     start: datetime | None = None,
     end: datetime | None = None,
+    recorded_before: datetime | None = None,
 ) -> MetricsSummary:
-    traces = _filtered_traces(store, caller, application_id, model_id, start, end)
+    resolved_pricing = pricing.resolve()
+    traces = _filtered_traces(store, caller, application_id, model_id, start, end, recorded_before=recorded_before)
     measurements = _measurements(
-        [_attempts_for(pricing.price_trace(trace), model_id) for trace in traces],
+        [_attempts_for(resolved_pricing.price_trace(trace), model_id) for trace in traces],
         [trace.latency_ms for trace in traces],
     )
     counts = Counter(trace.status for trace in traces)
@@ -271,12 +308,13 @@ def metrics_by_model(
     end: datetime | None = None,
     quality: Iterable[QualityScore] = (),
 ) -> list[ModelMetrics]:
+    resolved_pricing = pricing.resolve()
     traces = _filtered_traces(store, caller, application_id, model_id, start, end)
     groups: dict[str, list[tuple[RequestAttempt, ...]]] = defaultdict(list)
     apps: dict[str, set[str]] = defaultdict(set)
     for trace in traces:
         by_model: dict[str, list[RequestAttempt]] = defaultdict(list)
-        for attempt in _attempts_for(pricing.price_trace(trace), model_id):
+        for attempt in _attempts_for(resolved_pricing.price_trace(trace), model_id):
             by_model[attempt.model_id].append(attempt)
         for model, attempts in by_model.items():
             groups[model].append(tuple(attempts))
@@ -332,6 +370,10 @@ def request_history(
     start: datetime | None = None,
     end: datetime | None = None,
     status: RequestStatus | None = None,
+    fallback_used: bool | None = None,
+    error_code: RequestError | None = None,
+    attempt_status: AttemptStatus | None = None,
+    attempt_error_code: AttemptError | None = None,
     cursor: str | None = None,
     limit: int = 25,
 ) -> RequestHistoryPage:
@@ -339,15 +381,20 @@ def request_history(
     position = _decode_cursor(cursor) if cursor is not None else None
     rows = store.snapshot(
         scope,
-        TraceQuery(start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1),
+        TraceQuery(
+            start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1,
+            fallback_used=fallback_used, error_code=error_code,
+            attempt_status=attempt_status, attempt_error_code=attempt_error_code,
+        ),
     )
     page = rows[:limit]
     next_cursor = None
     if len(rows) > len(page) and page:
         last = RequestCursor(created_at=page[-1].created_at, id=page[-1].id)
         next_cursor = urlsafe_b64encode(last.model_dump_json().encode()).decode()
+    resolved_pricing = pricing.resolve()
     return RequestHistoryPage(
-        items=[RequestHistoryItem.model_validate(pricing.price_trace(trace), from_attributes=True) for trace in page],
+        items=[RequestHistoryItem.model_validate(resolved_pricing.price_trace(trace), from_attributes=True) for trace in page],
         next_cursor=next_cursor,
     )
 
@@ -361,10 +408,43 @@ def get_trace(
     trace = store.find(read_scope(caller), request_id)
     if trace is None:
         raise NotFoundError
-    return pricing.price_trace(trace)
+    return pricing.resolve().price_trace(trace)
 
 
 _SYSTEM_CALLER = CallerContext(role="platform_admin")
+
+
+def first_window_start(effective_from: datetime, size_hours: int) -> datetime:
+    """Earliest UTC window start >= effective_from aligned to 1h or 24h boundaries."""
+    ts = effective_from.astimezone(UTC)
+    floored = ts.replace(minute=0, second=0, microsecond=0)
+    if size_hours == 24:
+        floored = floored.replace(hour=0)
+    return floored if floored == ts else floored + timedelta(hours=size_hours)
+
+
+def pending_windows(
+    *,
+    size_hours: int,
+    latest_end: datetime,
+    checkpoint_end: datetime | None,
+    earliest_effective_from: datetime | None,
+    max_lookback_days: int = 30,
+) -> list[tuple[datetime, datetime]]:
+    """Return closed UTC windows [start, end) to evaluate in ascending chronological order."""
+    step = timedelta(hours=size_hours)
+    floor_start = latest_end - timedelta(days=max_lookback_days)
+    if checkpoint_end is not None:
+        cursor = max(checkpoint_end.astimezone(UTC), floor_start)
+    elif earliest_effective_from is not None:
+        cursor = max(first_window_start(earliest_effective_from, size_hours), floor_start)
+    else:
+        return []
+    windows: list[tuple[datetime, datetime]] = []
+    while cursor + step <= latest_end:
+        windows.append((cursor, cursor + step))
+        cursor += step
+    return windows
 
 
 class AlertMonitor:
@@ -375,12 +455,18 @@ class AlertMonitor:
         store: TraceStore,
         pricing: VersionedPricing,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        *,
+        late_grace_minutes: int = 0,
+        catch_up: bool = False,
     ) -> None:
         self._store = store
         self._pricing = pricing
         self._clock = clock
+        self._late_grace_minutes = late_grace_minutes
+        self._catch_up = catch_up
         self._thresholds: dict[str, list[AlertThreshold]] = {}
         self._alerts: dict[tuple[str, int, datetime], Alert] = {}
+        self._checkpoints: dict[int, datetime] = {}
         self._lock = Lock()
 
     def _now(self) -> datetime:
@@ -443,49 +529,67 @@ class AlertMonitor:
             return tuple(sorted(alerts, key=lambda item: (item.window_end, item.id), reverse=True))
 
     def evaluate(self) -> tuple[Alert, ...]:
-        """Evaluate the most recently closed UTC window of each configured size."""
+        """Evaluate all closed UTC windows that passed the grace period, catching up from checkpoint."""
         with self._lock:
             now = self._now()
-            hour_end = now.replace(minute=0, second=0, microsecond=0)
+            grace = timedelta(minutes=self._late_grace_minutes)
+            eligible = now - grace
+            hour_end = eligible.replace(minute=0, second=0, microsecond=0)
             day_end = hour_end.replace(hour=0)
             created: list[Alert] = []
             summaries: dict[tuple[str | None, datetime, datetime], MetricsSummary] = {}
-            for versions in self._thresholds.values():
-                for size, end in ((1, hour_end), (24, day_end)):
-                    start = end - timedelta(hours=size)
-                    rule = next((version for version in reversed(versions) if version.effective_from <= start), None)
-                    if rule is None or not rule.enabled or rule.window_hours != size:
-                        continue
-                    key = (rule.id, rule.version, start)
-                    if key in self._alerts:
-                        continue
-                    scope_window = (rule.application_id, start, end)
-                    if scope_window not in summaries:
-                        summaries[scope_window] = metrics_summary(
-                            self._store,
-                            _SYSTEM_CALLER,
-                            self._pricing,
-                            application_id=rule.application_id,
-                            start=start,
-                            end=end,
-                        )
-                    value = _alert_measurement(rule, summaries[scope_window])
-                    if value is None or value <= rule.threshold:
-                        continue
-                    alert = Alert(
-                        id=uuid4().hex,
-                        threshold_id=rule.id,
-                        threshold_version=rule.version,
-                        metric=rule.metric,
-                        application_id=rule.application_id,
-                        threshold=rule.threshold,
-                        measured_value=value,
-                        window_start=start,
-                        window_end=end,
-                        created_at=now,
+            resolved_pricing = self._pricing.resolve()
+            all_versions = [v for versions in self._thresholds.values() for v in versions]
+            for size, latest_end in ((1, hour_end), (24, day_end)):
+                if self._catch_up:
+                    matching = [v.effective_from for v in all_versions if v.window_hours == size]
+                    earliest = min(matching) if matching else None
+                    windows = pending_windows(
+                        size_hours=size,
+                        latest_end=latest_end,
+                        checkpoint_end=self._checkpoints.get(size),
+                        earliest_effective_from=earliest,
                     )
-                    self._alerts[key] = alert
-                    created.append(alert)
+                else:
+                    windows = [(latest_end - timedelta(hours=size), latest_end)]
+                for start, end in windows:
+                    for versions in self._thresholds.values():
+                        rule = next((version for version in reversed(versions) if version.effective_from <= start), None)
+                        if rule is None or not rule.enabled or rule.window_hours != size:
+                            continue
+                        key = (rule.id, rule.version, start)
+                        if key in self._alerts:
+                            continue
+                        scope_window = (rule.application_id, start, end)
+                        if scope_window not in summaries:
+                            summaries[scope_window] = metrics_summary(
+                                self._store,
+                                _SYSTEM_CALLER,
+                                resolved_pricing,
+                                application_id=rule.application_id,
+                                start=start,
+                                end=end,
+                                recorded_before=end + grace if self._late_grace_minutes else None,
+                            )
+                        value = _alert_measurement(rule, summaries[scope_window])
+                        if value is None or value <= rule.threshold:
+                            continue
+                        alert = Alert(
+                            id=uuid4().hex,
+                            threshold_id=rule.id,
+                            threshold_version=rule.version,
+                            metric=rule.metric,
+                            application_id=rule.application_id,
+                            threshold=rule.threshold,
+                            measured_value=value,
+                            window_start=start,
+                            window_end=end,
+                            created_at=now,
+                        )
+                        self._alerts[key] = alert
+                        created.append(alert)
+                if windows:
+                    self._checkpoints[size] = latest_end
             return tuple(created)
 
 

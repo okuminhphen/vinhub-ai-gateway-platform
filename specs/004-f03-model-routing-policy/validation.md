@@ -63,3 +63,11 @@ Lệnh kiểm tra dùng `APP_ENV=development`, `LIVE_DEMO_ENABLED=false` và `P1
 - `python -m pytest tests/postgres/test_f03_verification.py tests/postgres/test_active_policy_gateway.py tests/postgres/test_f03_catalog.py tests/test_api/test_admin_policy.py tests/test_services/test_policy_f03.py tests/test_services/test_catalog_verification.py -q --tb=short` — 64 đạt.
 - `python -m pytest tests/ -v --tb=short` — 566 đạt, 17 cảnh báo thư viện, 288,73 giây.
 - `python -m ruff check src tests` — đạt.
+
+## T024 · Chọn model từ danh sách hãng
+
+Ngày 2026-11-23, kiểm tra trên worktree từ `develop` tại `8dcb8b5`. Hai provider trong DB local có trạng thái bật và chưa có `verified_at`. Sau khi xác minh provider trong Edge preview, form tải danh sách, cho chọn ID hoặc nhập tay, rồi gọi thử model và lưu catalog PostgreSQL. AI Engineer nhận 403 khi đọc danh sách quản trị. Provider tắt hoặc chưa xác minh không gọi upstream.
+
+- HTTP fixture xác nhận ID chính xác, phân trang Gemini, bỏ model chỉ dùng embedding, bỏ ID trùng/không hợp lệ và không trả metadata upstream hoặc key. Ca lưu model dùng phản hồi sinh văn bản fixture.
+- Endpoint thật trả 99 ID từ OpenAI và 49 ID Gemini có `generateContent`. Kiểm tra đọc danh sách không ghi vào DB local. Quyền gọi từng model và quota được kiểm tra ở bước gọi thử sau khi Admin chọn. [OpenAI Models](https://developers.openai.com/api/reference/resources/models/methods/list) · [Gemini Models](https://aistudio.google.com/api-reference/models/list-models)
+- Admin duyệt preview Models trong Edge. `npm run lint` và `npm run build` đều đạt.

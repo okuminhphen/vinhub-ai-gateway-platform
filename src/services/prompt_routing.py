@@ -27,6 +27,7 @@ from src.models.routing import (
     PUBLIC_ERROR_MESSAGES,
     AttemptOutcome,
     CallerContext,
+    ClassifierStatus,
     Difficulty,
     FinalStatus,
     ModelCandidate,
@@ -200,9 +201,16 @@ _SECRET_RE = re.compile(
 PayloadGuard = Callable[[str, ModelCandidate, PolicySnapshot, int], OutboundPayload]
 
 
+def count_pii_redactions(text: str) -> tuple[str, int]:
+    """Che PII tổng hợp và bí mật nhận diện được, trả về bản đã che cùng số mục đã che."""
+    secret_redacted, secret_count = _SECRET_RE.subn("[SECRET]", text)
+    email_redacted, email_count = _EMAIL_RE.subn("[EMAIL]", secret_redacted)
+    return email_redacted, secret_count + email_count
+
+
 def redact_pii(text: str) -> str:
     """Che PII tổng hợp và bí mật nhận diện được trước khi gửi ra ngoài."""
-    return _EMAIL_RE.sub("[EMAIL]", _SECRET_RE.sub("[SECRET]", text))
+    return count_pii_redactions(text)[0]
 
 
 def default_payload_guard(
@@ -278,6 +286,15 @@ class _TraceBuilder:
         source,
         task_type: str | None = None,
         confidence: float | None = None,
+        *,
+        classifier_started_ms: float | None = None,
+        classifier_ended_ms: float | None = None,
+        classifier_status: ClassifierStatus | None = None,
+        classifier_model: str | None = None,
+        classifier_usage: TokenUsage | None = None,
+        decision_at_ms: float | None = None,
+        selected_route: tuple[str, ...] = (),
+        pii_masked_count: int | None = None,
     ) -> None:
         self.request = request
         self.policy = policy
@@ -285,6 +302,14 @@ class _TraceBuilder:
         self.source = source
         self.task_type = task_type
         self.confidence = confidence
+        self.classifier_started_ms = classifier_started_ms
+        self.classifier_ended_ms = classifier_ended_ms
+        self.classifier_status = classifier_status
+        self.classifier_model = classifier_model
+        self.classifier_usage = classifier_usage
+        self.decision_at_ms = decision_at_ms
+        self.selected_route = selected_route
+        self.pii_masked_count = pii_masked_count
         self.attempts: list[PendingAttempt] = []
         self.skipped: list[SkippedCandidate] = []
 
@@ -314,6 +339,14 @@ class _TraceBuilder:
             final_status=final_status,
             task_type=self.task_type,
             confidence=self.confidence,
+            classifier_started_ms=self.classifier_started_ms,
+            classifier_ended_ms=self.classifier_ended_ms,
+            classifier_status=self.classifier_status,
+            classifier_model=self.classifier_model,
+            classifier_usage=self.classifier_usage,
+            decision_at_ms=self.decision_at_ms,
+            selected_route=self.selected_route,
+            pii_masked_count=self.pii_masked_count,
         )
 
 
@@ -325,6 +358,11 @@ class _Decision:
     source: str
     task_type: str | None = None
     confidence: float | None = None
+    classifier_started_ms: float | None = None
+    classifier_ended_ms: float | None = None
+    classifier_status: ClassifierStatus | None = None
+    classifier_model: str | None = None
+    classifier_usage: TokenUsage | None = None
 
 
 class PromptRouter:
@@ -399,10 +437,26 @@ class PromptRouter:
             decision = await self._decide(prompt, policy, budget)
             route = policy.route_for(decision.difficulty, decision.task_type if decision.source == "llm" else None)
         else:
-            decision, route = _Decision(policy.uncertain_difficulty, "explicit"), (model_id,)
+            decision, route = _Decision(policy.uncertain_difficulty, "explicit", classifier_status="skipped"), (model_id,)
+        decision_at_ms = self._clock.now_ms()
+        pii_texts = [message.content for message in messages] if messages else [prompt]
+        pii_count = sum(count_pii_redactions(text)[1] for text in pii_texts)
         difficulty = decision.difficulty
         trace = _TraceBuilder(
-            request, policy, difficulty, decision.source, decision.task_type, decision.confidence
+            request,
+            policy,
+            difficulty,
+            decision.source,
+            decision.task_type,
+            decision.confidence,
+            classifier_started_ms=decision.classifier_started_ms,
+            classifier_ended_ms=decision.classifier_ended_ms,
+            classifier_status=decision.classifier_status,
+            classifier_model=decision.classifier_model,
+            classifier_usage=decision.classifier_usage,
+            decision_at_ms=decision_at_ms,
+            selected_route=route,
+            pii_masked_count=pii_count,
         )
 
         try:
@@ -425,30 +479,67 @@ class PromptRouter:
         Classifier là một lượt gửi ra ngoài (F01-10): chỉ chạy khi policy cho
         phép egress và chỉ nhận prompt đã che PII xác minh được.
         """
-        llm = await self._run_classifier(prompt, policy, budget)
+        started_ms = self._clock.now_ms()
+        model_name = getattr(self._classifier, "model", None)
+        llm, status = await self._run_classifier(prompt, policy, budget)
+        ended_ms = self._clock.now_ms()
         if llm is not None:
             if llm.confidence >= self._confidence_threshold:
-                return _Decision(llm.difficulty, "llm", llm.task_type, llm.confidence)
-            return _Decision(policy.uncertain_difficulty, "llm_low_confidence", llm.task_type, llm.confidence)
+                return _Decision(
+                    llm.difficulty,
+                    "llm",
+                    llm.task_type,
+                    llm.confidence,
+                    classifier_started_ms=started_ms,
+                    classifier_ended_ms=ended_ms,
+                    classifier_status="success",
+                    classifier_model=model_name,
+                    classifier_usage=llm.usage,
+                )
+            return _Decision(
+                policy.uncertain_difficulty,
+                "llm_low_confidence",
+                llm.task_type,
+                llm.confidence,
+                classifier_started_ms=started_ms,
+                classifier_ended_ms=ended_ms,
+                classifier_status="low_confidence",
+                classifier_model=model_name,
+                classifier_usage=llm.usage,
+            )
         if not policy.use_rubric_on_classifier_failure:
-            return _Decision(policy.uncertain_difficulty, "policy_uncertain")
+            return _Decision(
+                policy.uncertain_difficulty,
+                "policy_uncertain",
+                classifier_started_ms=started_ms,
+                classifier_ended_ms=ended_ms,
+                classifier_status=status,
+                classifier_model=model_name,
+            )
         rubric = classify_prompt(prompt)
         source = "rubric" if rubric.difficulty else "policy_uncertain"
-        return _Decision(resolve_difficulty(rubric, policy), source)
+        return _Decision(
+            resolve_difficulty(rubric, policy),
+            source,
+            classifier_started_ms=started_ms,
+            classifier_ended_ms=ended_ms,
+            classifier_status=status,
+            classifier_model=model_name,
+        )
 
     async def _run_classifier(
         self, prompt: str, policy: PolicySnapshot, budget: RequestBudget
-    ) -> LLMClassification | None:
+    ) -> tuple[LLMClassification | None, ClassifierStatus]:
         if (self._classifier is None or not policy.allow_external_egress or not policy.models
                 or policy.classifier_cost_units > budget.remaining_cost):
-            return None
+            return None, "skipped"
         redacted = redact_pii(prompt)
         if _EMAIL_RE.search(redacted) or _SECRET_RE.search(redacted):
-            return None
+            return None, "skipped"
         now = self._clock.now_ms()
         wait_ms = min(self._classifier_timeout_ms, budget.remaining_ms(now))
         if wait_ms <= 0:
-            return None
+            return None, "skipped"
         budget.cost_spent += policy.classifier_cost_units
         task = asyncio.ensure_future(self._classifier.classify(redacted))
         try:
@@ -459,24 +550,24 @@ class PromptRouter:
         if not done:
             task.cancel()
             logger.info("f01 classifier_timeout wait_ms=%d", wait_ms)
-            return None
+            return None, "timeout"
         if task.cancelled():
-            return None
+            return None, "error"
         error = task.exception()
         if error is not None:
             # Không ghi nội dung lỗi: có thể chứa dữ liệu của provider.
             logger.warning("f01 classifier_failed type=%s", type(error).__name__)
-            return None
+            return None, "error"
         result = task.result()
         if not isinstance(result, LLMClassification):
             logger.warning("f01 classifier_invalid_result")
-            return None
+            return None, "error"
         usage = result.usage
         logger.info(
             "f01 classifier task_type=%s difficulty=%s confidence=%.2f tokens=%s",
             result.task_type, result.difficulty, result.confidence, usage.total_tokens if usage else None,
         )  # fmt: skip
-        return result
+        return result, "success"
 
     def read_trace(self, caller: CallerContext, app_id: str, request_id: str) -> RoutingTrace:
         """Đọc trace metadata theo quyền của ứng dụng (FR-001, FR-007).

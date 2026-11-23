@@ -201,6 +201,8 @@ Admin → Evaluation
 
 ### S4 — Request Traces & Detail (F04)
 
+Từ **Overview**, KPI Lỗi mở **Request Traces** ở trạng thái lỗi và KPI Fallback mở danh sách request đã fallback. Giữ bộ lọc app/model/thời gian. Request Traces cho lọc thêm mã lỗi request và trạng thái/mã lỗi từng attempt.
+
 ```text
 ┌──────────────────┬────────────────────────────────────────────────────────────────────┐
 │ Sidebar          │ Request Traces                  [App ▾] [Model ▾] [Status ▾]        │
@@ -223,7 +225,7 @@ Admin → Evaluation
 
 Admin có hai mục ở sidebar. **Models** mở danh mục model, lịch sử giá và phần Providers. **Policies** mở trình sửa policy theo tác vụ, phần kiểm tra hồi quy và lịch sử kích hoạt. Sơ đồ dưới đây nhóm các thao tác thuộc S5.
 
-Trong **Models**, form provider hiển thị endpoint chính thức và tên tham chiếu cấu hình chỉ đọc. Form model chọn từ provider đã xác minh. Bảng hiển thị trạng thái xác minh riêng với trạng thái bật/tắt. Kiểm tra thất bại giữ dữ liệu đã nhập và hiển thị lỗi tại provider hoặc model để Admin xử lý rồi thử lại. Với dữ liệu cũ, Admin có thể xác minh từ form sửa.
+Trong **Models**, form provider hiển thị endpoint chính thức và tên tham chiếu cấu hình chỉ đọc. Form model chọn từ provider đã xác minh, rồi chọn model ID hãng cung cấp. Giữ mục nhập ID thủ công và bước xem lại trước khi gọi thử. Bảng hiển thị trạng thái xác minh riêng với trạng thái bật/tắt. Kiểm tra thất bại giữ dữ liệu đã nhập và hiển thị lỗi tại provider hoặc model để Admin xử lý rồi thử lại. Với dữ liệu cũ, Admin có thể xác minh từ form sửa.
 
 ```text
 ┌──────────────────┬────────────────────────────────────────────────────────────────────┐

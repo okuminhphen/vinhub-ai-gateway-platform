@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Card, ConfirmDialog, DataTable, ErrorNote, Modal, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
@@ -208,9 +209,14 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
           <h2 className="text-lg font-semibold">{app.name}</h2>
           <p className="text-sm text-[var(--muted)]">{app.description || "No description"}</p>
         </div>
-        <button className={btnGhost} onClick={toggleStatus} disabled={busy}>
-          {app.status === "active" ? "Disable app" : "Enable app"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Link className={btnPrimary} href={{ pathname: "/playground", query: { application_id: app.id } }}>
+            Try in Playground
+          </Link>
+          <button className={btnGhost} onClick={toggleStatus} disabled={busy}>
+            {app.status === "active" ? "Disable app" : "Enable app"}
+          </button>
+        </div>
       </div>
       <ErrorNote message={error} />
 

@@ -13,7 +13,7 @@ export function ReportVersions({ report }: { report: EvaluationReport }) {
       <div><dt>Candidate</dt><dd>{report.policy_version}</dd></div>
       <div><dt>Rubric</dt><dd>{report.rubric_version}</dd></div>
       {report.criteria_version && <div><dt>Tiêu chí</dt><dd>{report.criteria_version}</dd></div>}
-      <div><dt>Nguồn</dt><dd>{report.execution_mode}</dd></div>
+      <div><dt>Nguồn</dt><dd>{report.execution_mode === "fixture" ? "Dữ liệu mẫu (fixture)" : report.execution_mode}</dd></div>
     </dl>
   </section>;
 }

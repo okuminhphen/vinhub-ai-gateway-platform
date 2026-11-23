@@ -152,6 +152,13 @@ def update_provider(
     return catalog.update_provider(actor, provider_id, body)
 
 
+@router.get("/admin/providers/{provider_id}/available-models")
+def list_available_models(
+    provider_id: str, actor: AdminDep, catalog: CatalogWriterDep,
+) -> dict[str, list[dict[str, str]]]:
+    return {"items": [{"id": name} for name in catalog.available_model_ids(actor, provider_id)]}
+
+
 # ── models ──
 @router.get("/admin/models")
 def list_models(actor: AdminDep, svc: ServicesDep) -> dict:
