@@ -1,4 +1,4 @@
-.PHONY: run run-backend run-frontend infra test lint format typecheck eval check clean
+.PHONY: run run-backend run-frontend infra test lint format typecheck eval check check-local smoke clean
 
 PYTHON ?= python
 
@@ -36,6 +36,13 @@ typecheck:
 	mypy src/
 
 check: lint format test
+
+# Same checks as CI (see CONTRIBUTING.md)
+check-local:
+	$(PYTHON) scripts/check_local.py
+
+smoke:
+	$(PYTHON) scripts/smoke_test.py
 
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} +

@@ -1,14 +1,38 @@
 name: CI
 
+# Every job calls scripts/check_local.py, the same command developers run
+# before opening a PR, so a green local run predicts a green CI run.
+
 on:
   push:
     branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint-and-test:
+  backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17
+        env:
+          POSTGRES_USER: p135
+          POSTGRES_PASSWORD: p135-ci-only
+          POSTGRES_DB: p135_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U p135 -d p135_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # Throwaway CI database; not a secret.
+      P135_TEST_POSTGRES_URL: postgresql://p135:p135-ci-only@127.0.0.1:5432/p135_test
 
     steps:
       - uses: actions/checkout@v4
@@ -22,11 +46,33 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Lint with ruff
-        run: ruff check src/ tests/
+      - name: Secrets, lint, docs, tests (incl. PostgreSQL) and F05 regression gate
+        run: python scripts/check_local.py --skip frontend
 
-      - name: Run tests
-        run: pytest tests/ -v --tb=short
-        env:
-          APP_ENV: test
-          OPENAI_API_KEY: test-key
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      # test:evaluations exports the F05 fixture responses with Python.
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install dependencies
+        run: npm --prefix client ci
+
+      - name: Lint, build and test
+        run: python scripts/check_local.py --only frontend
