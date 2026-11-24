@@ -143,3 +143,10 @@ Ngày 17/11/2026, người giao việc chọn tiếp tục tích hợp F04 khi c
 
 - **T026** — API và UI đã dùng phiên và quyền app F02. Đã kiểm thử 401/403/404, phạm vi hai Engineer và Admin qua API cùng Chromium. Người giao việc đã duyệt AppShell F04.
 - **T028** — Gateway và Playground dùng cùng router, ghi trace PostgreSQL qua kho T025. Đã kiểm chứng success, timeout → fallback, provider error và cancel với provider tổng hợp. Giữ task mở đến khi nối giá T027 và nghiệm thu Gateway live T022. [Kết quả](validation.md#t025--postgresql-và-luồng-gateway)
+
+## PR 1 · Nghiệm thu F04 trên develop
+
+- [X] T035 Sửa cửa sổ mặc định Overview và thêm chuỗi năm chỉ số theo ngày UTC cùng breakdown từng attempt theo provider. Kiểm tra quyền, số 0, số thiếu, fallback và giá lưu trong PostgreSQL. Gửi preview Overview.
+- [X] T036 Nghiệm thu metadata OTLP, lỗi và timeout collector. Ghi request ID xuyên suốt và xác minh Langfuse thật khi có instance và key dự án.
+- [X] T037 Thử lịch chạy evaluate-alerts và purge-expired trên PostgreSQL test. Kiểm tra chống trùng, dữ liệu còn hạn và ghi runbook.
+- [X] T038 Chạy bộ kiểm thử, đối chiếu request Playground → Trace → Overview, tự review phạm vi và mở PR vào develop. Ghi kết quả và các mục chờ duyệt.

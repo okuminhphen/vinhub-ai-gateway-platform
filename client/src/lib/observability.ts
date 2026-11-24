@@ -30,6 +30,16 @@ type Measurements = {
   };
 };
 
+export type DailyMetrics = Pick<Measurements,
+  "total_requests" | "total_cost_usd" | "total_tokens" | "p95_latency_ms" | "coverage"
+> & { date: string; error_rate: number };
+
+export type ProviderMetrics = Pick<Measurements, "total_attempts" | "total_tokens" | "total_cost_usd"> & {
+  provider_id: string | null;
+  provider_name: string | null;
+  coverage: Pick<Measurements["coverage"], "tokens" | "cost_attempts">;
+};
+
 export type MetricsSummary = Measurements & {
   successful_requests: number;
   error_count: number;
@@ -40,6 +50,8 @@ export type MetricsSummary = Measurements & {
   fallback_rate: number | null;
   model_distribution: { model_id: string | null; request_count: number }[];
   daily_requests: { date: string; total_requests: number }[];
+  daily_metrics: DailyMetrics[];
+  provider_breakdown: ProviderMetrics[];
 };
 
 export type ModelMetrics = Measurements & {

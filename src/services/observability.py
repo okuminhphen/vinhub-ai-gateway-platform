@@ -4,7 +4,7 @@ from base64 import b64decode, urlsafe_b64encode
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from threading import Lock
 from typing import Protocol
@@ -17,8 +17,10 @@ from src.models.observability import (
     AlertThreshold,
     AlertThresholdConfig,
     AlertThresholdPatch,
+    AttemptCoverage,
     AttemptError,
     AttemptStatus,
+    DailyMetrics,
     DailyRequests,
     MeasurementCoverage,
     MetricsCoverage,
@@ -27,6 +29,7 @@ from src.models.observability import (
     ModelDistributionEntry,
     ModelMetrics,
     ModelPrice,
+    ProviderMetrics,
     QualityScore,
     RequestAttempt,
     RequestCursor,
@@ -259,6 +262,53 @@ def _measurements(
     )
 
 
+ProviderLookup = Callable[[set[str]], dict[str, tuple[str, str]]]
+
+
+def _daily_metrics(
+    traces: tuple[RequestTrace, ...], groups: list[tuple[RequestAttempt, ...]],
+) -> list[DailyMetrics]:
+    days: dict[date, list[tuple[RequestTrace, tuple[RequestAttempt, ...]]]] = defaultdict(list)
+    for trace, attempts in zip(traces, groups, strict=True):
+        days[trace.created_at.date()].append((trace, attempts))
+    result = []
+    for day, rows in sorted(days.items()):
+        data = _measurements([attempts for _, attempts in rows], [trace.latency_ms for trace, _ in rows])
+        result.append(DailyMetrics(
+            date=day,
+            total_requests=data.total_requests,
+            total_cost_usd=data.total_cost_usd,
+            total_tokens=data.total_tokens,
+            error_rate=sum(trace.status == "error" for trace, _ in rows) / data.total_requests,
+            p95_latency_ms=data.p95_latency_ms,
+            coverage=data.coverage,
+        ))
+    return result
+
+
+def _provider_metrics(
+    groups: list[tuple[RequestAttempt, ...]], lookup: ProviderLookup,
+) -> list[ProviderMetrics]:
+    models = {attempt.model_id for group in groups for attempt in group}
+    providers = lookup(models) if models else {}
+    by_provider: dict[tuple[str | None, str | None], list[RequestAttempt]] = defaultdict(list)
+    for group in groups:
+        for attempt in group:
+            by_provider[providers.get(attempt.model_id, (None, None))].append(attempt)
+    result = []
+    for (provider_id, provider_name), attempts in by_provider.items():
+        measured = _measurements([tuple(attempts)], [])
+        result.append(ProviderMetrics(
+            provider_id=provider_id,
+            provider_name=provider_name,
+            total_attempts=measured.total_attempts,
+            total_tokens=measured.total_tokens,
+            total_cost_usd=measured.total_cost_usd,
+            coverage=AttemptCoverage(tokens=measured.coverage.tokens, cost_attempts=measured.coverage.cost_attempts),
+        ))
+    return sorted(result, key=lambda item: (-item.total_attempts, item.provider_id or ""))
+
+
 def metrics_summary(
     store: TraceStore,
     caller: CallerContext | None,
@@ -269,18 +319,17 @@ def metrics_summary(
     start: datetime | None = None,
     end: datetime | None = None,
     recorded_before: datetime | None = None,
+    provider_lookup: ProviderLookup | None = None,
 ) -> MetricsSummary:
     resolved_pricing = pricing.resolve()
     traces = _filtered_traces(store, caller, application_id, model_id, start, end, recorded_before=recorded_before)
-    measurements = _measurements(
-        [_attempts_for(resolved_pricing.price_trace(trace), model_id) for trace in traces],
-        [trace.latency_ms for trace in traces],
-    )
+    groups = [_attempts_for(resolved_pricing.price_trace(trace), model_id) for trace in traces]
+    measurements = _measurements(groups, [trace.latency_ms for trace in traces])
     counts = Counter(trace.status for trace in traces)
     fallback_count = sum(trace.fallback_used for trace in traces)
     count = len(traces)
     distribution = Counter(trace.routing.actual_model if trace.routing else None for trace in traces)
-    daily = Counter(trace.created_at.date() for trace in traces)
+    daily = _daily_metrics(traces, groups)
     return MetricsSummary(
         **measurements.model_dump(),
         successful_requests=counts["success"],
@@ -293,7 +342,9 @@ def metrics_summary(
         model_distribution=[
             ModelDistributionEntry(model_id=model, request_count=count) for model, count in distribution.items()
         ],
-        daily_requests=[DailyRequests(date=day, total_requests=daily[day]) for day in sorted(daily)],
+        daily_requests=[DailyRequests(date=day.date, total_requests=day.total_requests) for day in daily],
+        daily_metrics=daily,
+        provider_breakdown=_provider_metrics(groups, provider_lookup) if provider_lookup is not None else [],
     )
 
 

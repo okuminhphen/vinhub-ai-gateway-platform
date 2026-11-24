@@ -153,6 +153,18 @@ class PostgresTraceStore:
             rows = self._read(conn, scope, TraceQuery(limit=1), request_id=request_id)
         return rows[0] if rows else None
 
+    def providers_for_models(self, model_ids: set[str]) -> dict[str, tuple[str, str]]:
+        with open_postgres(self._url) as conn:
+            rows = conn.execute(
+                """
+                SELECT m.id AS model_id, p.id AS provider_id, p.name AS provider_name
+                FROM models m JOIN providers p ON p.id = m.provider_id
+                WHERE m.id = ANY(%s::text[])
+                """,
+                (sorted(model_ids),),
+            )
+            return {row["model_id"]: (row["provider_id"], row["provider_name"]) for row in rows}
+
     def purge_expired(
         self, now: datetime | None = None, *, retention_days: int = DEFAULT_RETENTION_DAYS
     ) -> int:

@@ -146,9 +146,12 @@ class MeasurementCoverage(BaseModel):
     total: int
 
 
-class MetricsCoverage(BaseModel):
+class AttemptCoverage(BaseModel):
     tokens: MeasurementCoverage
     cost_attempts: MeasurementCoverage
+
+
+class MetricsCoverage(AttemptCoverage):
     cost_requests: MeasurementCoverage
     latency: MeasurementCoverage
 
@@ -172,6 +175,23 @@ class DailyRequests(BaseModel):
     total_requests: int
 
 
+class DailyMetrics(DailyRequests):
+    total_cost_usd: Decimal | None
+    total_tokens: int | None
+    error_rate: float
+    p95_latency_ms: int | None
+    coverage: MetricsCoverage
+
+
+class ProviderMetrics(BaseModel):
+    provider_id: str | None
+    provider_name: str | None
+    total_attempts: int
+    total_tokens: int | None
+    total_cost_usd: Decimal | None
+    coverage: AttemptCoverage
+
+
 class ModelDistributionEntry(BaseModel):
     model_id: str | None
     request_count: int
@@ -187,6 +207,8 @@ class MetricsSummary(MetricsMeasurements):
     fallback_rate: float | None
     model_distribution: list[ModelDistributionEntry]
     daily_requests: list[DailyRequests]
+    daily_metrics: list[DailyMetrics]
+    provider_breakdown: list[ProviderMetrics]
 
 
 class ModelMetrics(MetricsMeasurements):
