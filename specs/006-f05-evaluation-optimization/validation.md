@@ -1,5 +1,173 @@
 # F05 — Validation
 
+## So sánh Flash-Lite và GPT-OSS 20B trên 24 câu development
+
+Hai generator nhận đúng 24 câu của lượt paired routing trước, mỗi app 12 câu. Runner xác nhận hash của tập gốc và gửi cùng chỉ dẫn trả lời ngắn gọn qua F01, giới hạn 768 token, timeout mỗi lượt 8 giây. Thứ tự model đảo giữa các cặp. Có 12 câu JSON, sáu câu đáp án ngắn và sáu câu rubric. Trợ lý chấm 10 phản hồi rubric nhận được. Hai ca lỗi được tính trong mẫu số chất lượng.
+
+| Generator | Đúng / tổng | Đúng nhóm hard | Có phản hồi | p95 | Chi phí có usage | Chi phí / câu đúng |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gemini Flash-Lite | 16/24 | 6/8 | 24/24 | 2.922 ms | 0,0076618 USD | 0,00047886 USD |
+| GPT-OSS 20B | 15/24 | 5/8 | 22/24 | 1.312 ms | 0,002791125 USD | 0,00018608 USD |
+
+Cả hai model có đủ usage cho 24 lượt. GPT-OSS dùng hết output budget ở hai ca `hard` mà không có nội dung trả về và bị cắt ở một phản hồi khác. Flash-Lite có finish reason `stop` trên cả 24 lượt. Cùng đạt 9/12 câu JSON và 3/6 câu đáp án ngắn. Điểm rubric là 4/6 cho Flash-Lite và 3/6 cho GPT-OSS. Trong 24 cặp, 13 cặp cả hai cùng đúng, Flash-Lite đúng riêng ba câu, GPT-OSS đúng riêng hai câu và sáu cặp cả hai cùng chưa đạt.
+
+GPT-OSS là ứng viên tuyến rẻ, với chi phí trên mỗi câu đúng thấp hơn khoảng 61% trong mẫu này. Flash-Lite là ứng viên đáng giữ cho câu dài hoặc khó theo kết quả dev, cần kiểm chứng trên held-out. Báo cáo chi tiết và rubric lưu ở `eval/results/f05-pilot/generator_concise768_1e05311c42b041dfa5b01e433680c38d/`.
+
+## So sánh GPT-5 nano với Qwen v1
+
+Chạy `gpt-5-nano-2025-08-07` qua OpenAI trên đúng 131 câu development đã đo với Qwen v1. Hai lượt giữ nguyên hash prompt và dataset, ngưỡng confidence 0,6 cùng timeout 4 giây. Nano dùng reasoning `minimal` và giới hạn 256 token để chứa reasoning, còn Qwen dùng `none` và 64 token. Nano trả nhãn hợp lệ 131/131 ở lượt đầu. Số đo p95 là độ trễ classifier ở lượt đầu trong hai thời điểm khác nhau.
+
+| Chỉ số | Qwen v1 | GPT-5 nano v1 |
+| --- | ---: | ---: |
+| Ca `hard` dự kiến đi tuyến rẻ | 6/34 | 4/34 |
+| Ca `easy` hoặc `medium` dự kiến đi tuyến mạnh | 15/97 | 36/97 |
+| Đúng cả hai nhãn | 80/131 | 59/131 |
+| p95 classifier | 484 ms | 1.469 ms |
+| Chi phí niêm yết trên 1.000 lượt classifier | 0,3766 USD | 0,0329 USD |
+
+Nano giảm chi phí riêng bước phân loại khoảng 91%, đồng thời dự kiến tăng số lượt sử dụng model mạnh từ 43 lên 66. Kết quả classifier chưa đo chi phí hoặc chất lượng đầu-cuối. Giữ Qwen v1 làm ứng viên cho lượt benchmark trả lời kế tiếp. OpenAI dự kiến ngừng GPT-5 nano ngày 11/12/2026. [Lịch ngừng hỗ trợ](https://developers.openai.com/api/docs/deprecations)
+
+Báo cáo đối chiếu lưu ở `eval/results/f05-pilot/qwen_v1_vs_gpt5_nano_v1.json`. `python -m pytest tests/ -v --tb=short` với PostgreSQL test riêng đạt 631 ca. Ruff và `git diff --check` đạt.
+
+### Chẩn đoán tuyến sinh câu trả lời với 768 token
+
+Thử Flash-Lite và GPT-OSS 20B qua F01 trên sáu câu dev đã dùng trong benchmark, gồm hai câu JSON và bốn câu rubric. Lượt đầu giữ câu hỏi gốc. Lượt sau thêm chỉ dẫn trả lời thẳng, dùng bảng hoặc gạch đầu dòng ngắn và bám dữ liệu cung cấp. Giữ giới hạn 768 token và timeout 8 giây mỗi lượt ở cả hai lần thử. Điểm rubric do trợ lý chấm.
+
+| Generator | Đạt với prompt gốc | Đạt với chỉ dẫn ngắn gọn | Phản hồi ở lượt sau | Chi phí đo được ở lượt sau |
+| --- | ---: | ---: | ---: | ---: |
+| Gemini Flash-Lite | 3/6 | 3/6 | 6/6 | 0,0024482 USD |
+| GPT-OSS 20B | 1/6 | 3/6 | 5/6 | 0,000982125 USD |
+
+Ở lượt sau, Flash-Lite hoàn tất cả sáu phản hồi với finish reason `stop`. GPT-OSS có một lượt lỗi và một phản hồi trả về với finish reason `length`. Hai generator vẫn thiếu tiêu chí ở một số câu mở. Đây là mẫu chẩn đoán development, cần đo trên mẫu lớn hơn trước khi thay model hoặc prompt mặc định. Báo cáo nằm trong `eval/results/f05-pilot/generator_cap768_6833461ae278419b95d23b84b63b5250/` và `eval/results/f05-pilot/generator_concise768_ac5da0e471434c828f420334f4be558f/`.
+
+## Chạy lại rules-only và Qwen v1 sau khi quota Gemini làm mới
+
+Lượt chạy dùng đúng 24 câu, draft F03, model, giá, rubric, ngưỡng classifier và giới hạn 256 token như lượt trước. Runner xác nhận hash đầu vào và cấu hình khớp, chạy xen kẽ với khoảng cách tối thiểu 13 giây giữa lúc bắt đầu hai request. Khoảng chờ nằm ngoài latency đầu-cuối. Lượt chạy hoàn tất 48 lượt và không phát sinh HTTP 429. Trợ lý chấm 11 phản hồi rubric rồi đối chiếu đủ 24 cặp.
+
+| Cấu hình | Phản hồi thành công | Đúng trên tổng số câu | p50 / p95 đầu-cuối | Chi phí có usage | Ca đủ dữ liệu chi phí |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rules-only | 22/24 | 14/24 | 8.906 / 10.157 ms | 0,00552565 USD | 10/24 |
+| Qwen v1 | 24/24 | 14/24 | 1.578 / 10.328 ms | 0,0160361 USD | 18/24 |
+
+Gemini 3.6 Flash timeout 19 lần trên 21 lượt gọi, trả 503 một lần và có một phản hồi thành công. Flash-Lite khôi phục 18/19 request có fallback ở hai nhánh. Trên 24 cặp, 13 cặp cả hai cùng đúng, mỗi nhánh đúng riêng một cặp, chín cặp cả hai cùng không đạt. Chín phản hồi rubric thiếu tiêu chí vì bị cắt ở giới hạn đầu ra. Với 10 cặp đủ dữ liệu chi phí ở cả hai nhánh, Rules-only ghi nhận 0,00188775 USD và Qwen v1 ghi nhận 0,00570960 USD.
+
+Qwen v1 đưa ít request hơn vào tuyến Gemini 3.6 Flash và cải thiện p50. Hai nhánh có cùng tỷ lệ đúng và p95 gần nhau. Chi phí thiếu usage trên nhiều lượt timeout, nên chưa thể kết luận về tổng chi phí trên đủ 24 ca. Báo cáo kết quả và đối chiếu theo từng cặp nằm trong `eval/results/f05-pilot/paired_router_3de9ddaedbbb48a7b45f443f4297b5ea/`. Bước thử tiếp theo nên ổn định model sinh ở tuyến mạnh và kiểm tra giới hạn đầu ra của các ca rubric.
+
+## So sánh rules-only và Qwen v1 đầu-cuối
+
+Chạy live qua F01 trên 24 câu text development từ `combined_v1`, 12 câu mỗi app IT Helpdesk và CSKH. Mỗi app có bốn ca cho mỗi độ khó, gồm sáu ca JSON, ba ca đáp án ngắn và ba ca rubric. Hai nhánh dùng cùng prompt đầu vào, cùng draft F03 (`policy_v6` và `policy_v7`), cùng 256 token đầu ra và cùng timeout. Lượt chạy xen kẽ, đảo thứ tự nhánh theo cặp. Qwen v1 phân loại thành công 24/24 ca, gồm ba ca dưới ngưỡng confidence. Năm phản hồi cần rubric đã được trợ lý chấm thủ công.
+
+| Cấu hình | Phản hồi thành công | Đúng trên tổng số câu | p50 / p95 đầu-cuối | Chi phí có usage | Ca đủ dữ liệu chi phí |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rules-only | 9/24 | 6/24 | 313 / 1.579 ms | 0,0016315 USD | 9/24 |
+| Qwen v1 | 20/24 | 12/24 | 1.250 / 2.562 ms | 0,0146663 USD | 20/24 |
+
+Qwen đổi model đầu tiên ở 11 cặp từ Gemini 3.6 Flash sang Flash-Lite. Sáu ca chỉ Qwen trả lời đúng đều thuộc nhóm này. Gemini 3.6 Flash lỗi ở cả 19 lượt gọi trong benchmark, gồm 17 lỗi 429 và hai lỗi 503. Probe sau benchmark xác nhận quota miễn phí theo ngày của project là 20 request cho model. Không có fallback ở các lỗi này. Số đo latency gồm cả lỗi trả sớm và tổng chi phí chưa đủ dữ liệu. Chi phí riêng cho các lượt classifier Qwen là 0,0095280 USD.
+
+Báo cáo và ghi chú chấm nằm trong `eval/results/f05-pilot/paired_router_17358854b58e4e6791a118350b7b5a83/`. Dùng lượt này để đánh giá hành vi khi provider lỗi. Muốn kết luận về chất lượng routing trong điều kiện thông thường, cần chạy lại khi cả hai model sinh đều trả lời ổn định. Tập held-out và ca tool live chưa nằm trong lượt này.
+
+## Thử Qwen prompt v3
+
+Chạy Qwen 3.8 27B trên cùng 131 câu development, ngưỡng confidence 0,6 và tối đa 64 token đầu ra. V3 rút prompt hệ thống từ 1.272 xuống 908 byte và làm rõ yêu cầu chứng minh, kiểm định, chẩn đoán cùng các tình huống biên.
+
+| Chỉ số | Qwen v1 | Qwen v3 |
+| --- | ---: | ---: |
+| Ca `hard` dự kiến đi tuyến rẻ | 6/34 | 13/34 |
+| Ca `easy` hoặc `medium` dự kiến đi tuyến mạnh | 15/97 | 2/97 |
+| Đúng cả loại tác vụ và độ khó | 80/131 | 66/131 |
+| p95 classifier ở lượt đầu | 484 ms | 531 ms |
+| Chi phí classifier niêm yết trên 1.000 ca dev | 0,3766 USD | 0,3007 USD |
+
+V3 trả nhãn hợp lệ ở 131/131 ca ngay lượt đầu. Prompt ngắn hơn giảm chi phí classifier khoảng 20% nhưng tăng số ca `hard` xuống tuyến rẻ. Giữ Qwen v1 làm mặc định thử nghiệm. Báo cáo đối chiếu từng ca nằm ở `eval/results/f05-pilot/qwen_prompt_v1_v3.json`. Độ trễ hai lượt đo ở thời điểm khác nhau.
+
+### Đối chiếu GPT-OSS 20B
+
+GPT-OSS 20B chạy qua Groq với cùng prompt v1, dataset, ngưỡng 0,6 và timeout 4 giây. Profile dùng reasoning `low` và giới hạn 512 token đầu ra. GPT-OSS đưa 14/34 ca `hard` xuống tuyến rẻ và đúng cả hai nhãn ở 69/131 ca. p95 bước classifier là 859 ms. Bốn lượt có HTTP 400. Lượt kiểm tra lại riêng tái hiện mã `json_validate_failed` trên một ca. Báo cáo gốc giữ cả bốn lỗi.
+
+Chi phí classifier niêm yết là 0,00750405 USD trên 127 lượt có usage, tương đương 0,0591 USD trên 1.000 lượt có usage. Chưa có chi phí cho bốn lượt lỗi. Qwen v1 vẫn là cấu hình ứng viên cho benchmark trả lời. Báo cáo so cặp nằm ở `eval/results/f05-pilot/qwen_v1_vs_gpt_oss_20b_v1.json`. Các số liệu trên dùng dev và chỉ đo classifier.
+
+`python -m pytest tests/ -v --tb=short` với PostgreSQL test riêng đạt 630 ca. Ruff và `git diff --check` đạt.
+
+## So prompt classifier Qwen v1 và v2
+
+Qwen 3.8 27B trên Groq chạy cùng 131 câu development và ngưỡng confidence 0,6. Prompt v2 đưa tiêu chí `hard` lên trước và thêm ví dụ tiếng Việt. Hai draft thử cùng dùng tuyến rẻ cho `easy` và `medium`, tuyến mạnh cho `hard` hoặc thiếu tín hiệu. Giữ nhãn gốc. Review đánh dấu hai ca ở ranh giới `medium` và `hard` gồm bài NPV dùng quy tắc quyết định cố định và bài giải hệ phương trình.
+
+| Chỉ số | Prompt v1 | Prompt v2 |
+| --- | ---: | ---: |
+| Nhãn độ khó đúng | 100/131 | 103/131 |
+| Đúng cả loại tác vụ và độ khó | 80/131 | 73/131 |
+| Ca `hard` dự kiến đi tuyến rẻ | 6/34 | 7/34 |
+| Ca `easy` hoặc `medium` dự kiến đi tuyến mạnh | 15/97 | 16/97 |
+| p95 classifier ở lượt đầu | 484 ms | 782 ms |
+| Chi phí classifier niêm yết trên 1.000 ca dev | 0,3766 USD | 0,5039 USD |
+
+V2 chuyển đúng nhóm tuyến cho ba ca vi phạm cũ và phát sinh bốn ca. V1 có hai lỗi 429 đã thử lại thành công. V2 trả một nhãn không hợp lệ và ca đó đi tuyến mạnh theo policy. Hai lượt đo ở các thời điểm khác nhau. Chất lượng và chi phí trên bảng tính cả lượt thử lại hợp lệ, độ trễ lấy từ lượt đầu. Báo cáo gộp lưu ở `eval/results/f05-pilot/qwen_prompt_v1_v2.json`. V1 giữ mặc định. Bước thử tiếp theo tập trung vào prompt ngắn hơn, giảm sai tuyến `hard` và kiểm tra trên bộ held-out trước khi đánh giá toàn luồng.
+
+`python -m pytest tests/ -v --tb=short` với PostgreSQL test riêng đạt 626 ca. Ruff và `git diff --check` đạt.
+
+## Qwen 3.8 27B trên Groq
+
+Catalog F03 trên PostgreSQL local xác minh và lưu Groq cùng `qwen/qwen3.8-27b`. Adapter LiteLLM gọi thử thành công với usage. Lượt eval dùng các app thử và mỗi lần gọi ra ngoài đi qua kiểm tra egress và PII của F01.
+
+- Classifier chạy 131 prompt của `routing_supplement/classifier.jsonl`. Lượt đầu trả 129 nhãn hợp lệ và hai lỗi HTTP 429. Cả hai lượt thử lại thành công. Kết quả là 101/131 nhãn tác vụ đúng, 100/131 nhãn độ khó đúng và 80/131 đúng cả hai. Lượt đầu có p50 281 ms và p95 484 ms. Chi phí classifier theo giá niêm yết là 0,0493392 USD, gồm lượt thử lại.
+- Qwen kết hợp Gemini phân loại 6/6 ca smoke. Gemini trả được 1/6 câu. Qwen fixed độc lập trả được 6/6 và đạt 4/6 theo đáp án và rubric, với p50 328 ms, p95 7.016 ms và chi phí ước tính 0,0025856 USD. Hai ca rubric chạm giới hạn 256 token. Khi chạy lại riêng ở 1.024 token, cả hai vẫn thiếu ít nhất một tiêu chí. Phản hồi rubric được trợ lý đánh giá thủ công.
+- Báo cáo gồm lượt đầu, lượt thử lại, nhầm lẫn theo độ khó, giá ước tính và kết quả smoke nằm tại `eval/results/f05-pilot/qwen_eval_summary.json`. Các số liệu sinh câu trả lời dùng sáu ca development. Tập held-out và tool-call live nằm ngoài smoke này.
+- `python -m pytest tests/ -v` đạt 571 ca. Sau đó chạy 50 ca PostgreSQL còn lại trong database test riêng, tất cả đều đạt. Ruff và `git diff --check` đạt.
+
+## Smoke live đủ bốn cấu hình
+
+Gemini 3.6 Flash qua xác minh F03 ở lần thử kế tiếp. Hai draft local `policy_v6` cho IT Helpdesk và `policy_v7` cho CSKH đã được validate. Smoke dùng egress trong tiến trình cho đúng hai app, 3 ca mỗi app qua 4 cấu hình và giới hạn đầu ra 256 token. Kết quả chấm rubric là đánh giá thủ công của trợ lý trên phản hồi thực tế.
+
+| Cấu hình | Thành công | Đạt / đã chấm | p50 / p95 | Cost đo được (số request có đủ cost) |
+| --- | ---: | ---: | ---: | ---: |
+| `fixed-cheap` | 5/6 | 3/5 | 2.344 / 8.016 ms | 0,0016601 USD (5/6) |
+| `fixed-strong` | 2/6 | 2/2 | 1.156 / 8.000 ms | 0,00022875 USD (2/6) |
+| `rules-only` | 6/6 | 4/6 | 1.125 / 10.125 ms | 0,00155735 USD (5/6) |
+| `llm-router` | 3/6 | 3/3 | 2.234 / 17.078 ms | 0,00024825 USD (0/6) |
+
+Sáu lượt classifier OpenAI đều gặp `RateLimitError`. Phần cost đo được của `llm-router` gồm các lượt sinh có usage. Ba request thành công dùng tuyến xử lý khi classifier lỗi. Bốn phản hồi có rubric đều bị cắt trước khi kết thúc và chưa đạt đầy đủ tiêu chí. Báo cáo và dữ liệu chấm nằm trong `eval/results/f05-pilot/four_arm_live_f862886c68c04145b7f892fad71c95e1/`.
+
+Sửa lỗi ghép report đọc `effective_config` dạng JSON string chuẩn của snapshot. Test hồi quy tái hiện lỗi trên dữ liệu serialize và đối chiếu lại với các report live đã lưu. Toàn bộ pytest đạt 561 ca, skip 50 ca cần PostgreSQL test riêng. Ruff và `git diff --check` đạt.
+
+## Smoke live một phần với Gemini Flash-Lite
+
+F03 xác minh provider Gemini và `gemini-3.5-flash-lite` trên catalog dev. Model Flash-Lite thiếu output cap nên được bổ sung `256` trước khi xác minh. `gemini-3.6-flash` trả HTTP 200 khi đọc metadata. Lượt sinh trả HTTP 503 hoặc timeout, nên chưa có hai draft được validate cho benchmark bốn cấu hình.
+
+Lượt smoke đầu phát hiện LiteLLM từ chối `temperature` trên Flash-Lite khi chạy adapter thật. Test SDK giả lập tái hiện `UnsupportedParamsError`. Adapter giờ chỉ gửi tham số này cho model Gemini mà SDK báo hỗ trợ. Smoke chạy lại dùng sampling mặc định của provider, allowlist chỉ áp dụng trong tiến trình eval và model fixed đã xác minh qua F03.
+
+| App | Phản hồi thành công | Đạt / chấm tự động | Chờ rubric | p50 / p95 | Cost có usage |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| IT Helpdesk | 1/3 | 0/0 | 1 | 2.578 / 8.000 ms | 0,0011919 USD trên 1/3 lượt |
+| CSKH | 3/3 | 2/2 | 1 | 1.062 / 2.516 ms | 0,0010487 USD trên 3/3 lượt |
+
+Theo `eval/results/f05-pilot/fixed_cheap_live_6725cd9377cd406f9bad87452418aeb7/report.json`, tổng phần chi phí đo được là 0,0022406 USD trên 4/6 lượt. Độ trễ tính cả timeout và lỗi. Tập 3 câu mỗi app phục vụ smoke. Chưa có số liệu so sánh với `fixed-strong`, `rules-only` và `llm-router`.
+
+Sau khi sửa adapter, pytest đạt 561 ca và skip 50 ca cần database test riêng. Ruff và `git diff --check` đạt.
+
+## Eval hợp nhất `combined_v1`
+
+`python -m eval.run_combined_routing` chạy 550 câu trả lời qua bốn cấu hình fixture. 1.924 lượt đạt kiểm tra JSON, text hoặc tool và 276 lượt dùng rubric giữ `pending_review`. 50 câu Sales nằm ở app fixture riêng. Bộ classifier có 131 prompt. Rule F01 khớp nhãn độ khó 25 ca và trả độ khó chưa xác định 88 ca.
+
+24 ca edge chỉ chạy một lần. Runner cô lập xác minh 3 chuỗi timeout → fallback, 5 ca che marker tổng hợp và ghi trace 11 ca. 5 ca injection hoặc nội dung có hại cần đánh giá hành vi riêng. Báo cáo offline giữ metric provider và nhãn cheapest chưa đo.
+
+`python -m pytest tests/ -v` đạt 561 ca, 50 ca PostgreSQL test riêng được skip. Ruff và `git diff --check` đều đạt. Bộ test chạy với LiteLLM local cost map và `PYTHON_DOTENV_DISABLED=1`.
+
+Kiểm tra live ban đầu qua CLI cho IT Helpdesk và CSKH trả exit 2 vì app chưa có quyền egress. Kết quả sau khi người dùng xác nhận được ghi ở mục smoke live một phần. [Lệnh chạy và dữ liệu](../../eval/README.md#eval-hợp-nhất-với-ba-file-bổ-sung)
+
+## Pilot IT Helpdesk và CSKH
+
+Hai app `IT Helpdesk (Eval)` và `CSKH (Eval)` đã được tạo bằng F02 trong PostgreSQL dev cục bộ. Cả hai có trạng thái `active`. ID local nằm trong `eval/results/f05-pilot/apps.local.json`. Mỗi app có 160 câu development, 40 câu held-out theo nhóm tình huống, trong đó có 80 câu tool. [Dữ liệu và lệnh chạy](../../eval/README.md#pilot-it-helpdesk-và-cskh)
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `python -m eval.run_pilot` | 40/40 lượt đạt, gồm 4 lượt fallback do timeout giả lập. |
+| `python -m eval.run_pilot --text-cases 96 --tool-cases 64` | 1.280/1.280 lượt development đạt qua bốn cấu hình. |
+| `python -m eval.run_pilot --split test --text-cases 24 --tool-cases 16` | 320/320 lượt held-out đạt qua bốn cấu hình. |
+| `python -m pytest tests/test_services/test_routing_pilot.py tests/test_services/test_evaluation_live.py tests/test_eval_scripts.py -q` | 20 passed. |
+| `python -m pytest tests/ -v` | 556 passed, 50 skipped vì chưa cấu hình DB test riêng. Chạy với LiteLLM đã ghim, local cost map và `PYTHON_DOTENV_DISABLED=1` để LiteLLM không nạp `.env` vào môi trường của unit test. |
+
+Các lượt pilot trên dùng provider và classifier giả lập. Tool đọc JSON cục bộ và kiểm tra tên tool, đối số cùng câu trả lời. Hai app local chưa có active policy F03. Pilot chưa có số đo quality, cost và p95 từ provider thật.
+
 ## Regression và policy trong luồng Gateway local
 
 Test HTTP chạy regression fixture F05 cho ứng viên có cùng policy ID, phiên bản và hash F03. Thiếu báo cáo hoặc thiếu xác nhận Admin trả 409 và Gateway vẫn dùng policy cũ. Xác nhận Admin cùng PASS hợp lệ làm request tiếp theo chọn model và ghi đúng phiên bản policy mới. Evidence fixture có `eligible_for_production=false`. T036 và T040 vẫn chờ fingerprint, nguồn giá và evidence bền vững đã duyệt. [Ca kiểm thử](../../tests/test_api/test_gateway.py)

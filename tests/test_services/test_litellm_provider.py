@@ -26,6 +26,9 @@ from src.services.prompt_routing import ProviderOutputError
     (OPENAI_ENDPOINT, "AUTH_SECRET", "gpt-5-mini", None),
     ("https://api.openai.com.example.test/v1", "OPENAI_API_KEY", "gpt-5-mini", None),
     (GEMINI_ENDPOINT, "GEMINI_API_KEY", "openai/override", None),
+    ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "qwen/qwen3.8-27b", "groq"),
+    ("https://api.groq.com/openai/v1", "OPENAI_API_KEY", "qwen/qwen3.8-27b", None),
+    ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "qwen/../../escape", None),
 ])
 def test_official_binding(endpoint, secret_ref, model, vendor):
     assert official_vendor(endpoint, secret_ref, model) == vendor
@@ -35,6 +38,7 @@ def test_official_binding(endpoint, secret_ref, model, vendor):
 @pytest.mark.parametrize(("vendor", "model", "token_parameter", "endpoint"), [
     ("openai", "gpt-5-mini", "max_completion_tokens", OPENAI_ENDPOINT),
     ("gemini", "gemini-3.5-flash-lite", "max_tokens", GEMINI_ENDPOINT),
+    ("groq", "qwen/qwen3.8-27b", "max_completion_tokens", "https://api.groq.com/openai/v1"),
 ])
 async def test_litellm_call_uses_bound_model_caps_and_no_hidden_retries(monkeypatch, vendor, model, token_parameter, endpoint):
     calls = []
@@ -100,7 +104,9 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
             calls.append(request.url.path)
             assert request.url.host == "generativelanguage.googleapis.com"
             assert request.url.path == "/v1beta/models/gemini-3.5-flash-lite:generateContent"
-            assert json.loads(request.content)["generationConfig"]["max_output_tokens"] == 256
+            generation = json.loads(request.content)["generationConfig"]
+            assert generation["max_output_tokens"] == 256
+            assert "temperature" not in generation
             return response_type(200, request=request, json={
                 "candidates": [{
                     "content": {"role": "model", "parts": [{"text": "Fixture reply"}]}, "finishReason": "STOP",
@@ -115,7 +121,7 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
 
     binding = ModelBinding("gemini", "gemini-3.5-flash-lite", "synthetic-secret", 256, 8, 2048)
     adapter = LiteLLMProvider({"gemini_model": binding})
-    payload = json.dumps({"messages": [{"role": "user", "content": "Question"}]})
+    payload = json.dumps({"messages": [{"role": "user", "content": "Question"}], "temperature": 0})
     response = await adapter.invoke("gemini_model", payload)
     assert response.content == "Fixture reply"
     assert response.usage.total_tokens == 20

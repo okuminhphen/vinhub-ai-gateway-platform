@@ -1,0 +1,3316 @@
+{
+  "dev24": {
+    "source": "live_classifiers_against_same_fixed_litellm_answer_matrix",
+    "dataset_hash": "2ec6f65ad8db9f8056c71d99bc95a48cc494038183d5d5e12104e0b6725baf8f",
+    "cases": 24,
+    "matrix_run": "route_matrix_dev_cfb0802bdbc34fe8af6b0a594eec818e",
+    "classifier_runs": [
+      "compare_classifier_families_dev_be1fad613de5413e925f199157879473",
+      "compare_classifier_hydrogen_dev_004a5458240d44f69aeec7f7bd438aa6"
+    ],
+    "reference_unavailable_on_cases": 0,
+    "arms": {
+      "route_nano54_v1": {
+        "cases": 24,
+        "oracle_answerable": 23,
+        "oracle_cheapest_known": 23,
+        "selected_model_passes": 20,
+        "selected_model_is_cheapest_pass": 3,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 23,
+        "selected_model_is_cheapest_eligible_pass": 16,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 14,
+        "classifier_errors": 0,
+        "classifier_low_confidence": 3,
+        "selected_models_with_measured_cost": 24,
+        "classifier_usage_calls": 24,
+        "models_selected": {
+          "oss120": 19,
+          "mini54_quality": 5
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.02205315",
+        "measured_classifier_cost_usd": "0.00284080",
+        "model": "gpt-5.4-nano-2026-03-17",
+        "planned_cases": 24,
+        "valid_labels": 24,
+        "classifier_calls_with_cost": 24,
+        "first_choices_with_passing_reference_and_valid_label": 20,
+        "provider_errors": {},
+        "classifier_p50_ms": 1172,
+        "classifier_p95_ms": 1484,
+        "successful_classifier_p95_ms": 1484,
+        "classifier_cost_usd_per_million_priced_calls": "118.3666666666666666666666667",
+        "cost_complete": true,
+        "valid_predictions_selection": {
+          "cases": 24,
+          "oracle_answerable": 23,
+          "oracle_cheapest_known": 23,
+          "selected_model_passes": 20,
+          "selected_model_is_cheapest_pass": 3,
+          "selected_model_reference_unknown": 0,
+          "oracle_cheapest_eligible_known": 23,
+          "selected_model_is_cheapest_eligible_pass": 16,
+          "any_reference_unknown": 0,
+          "classifier_difficulty_match": 14,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 3,
+          "selected_models_with_measured_cost": 24,
+          "classifier_usage_calls": 24,
+          "models_selected": {
+            "oss120": 19,
+            "mini54_quality": 5
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.02205315",
+          "measured_classifier_cost_usd": "0.00284080"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 12,
+            "oracle_answerable": 12,
+            "oracle_cheapest_known": 12,
+            "selected_model_passes": 10,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 12,
+            "selected_model_is_cheapest_eligible_pass": 8,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 8,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 3,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 12,
+            "models_selected": {
+              "mini54_quality": 3,
+              "oss120": 9
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00457740",
+            "measured_classifier_cost_usd": "0.00147740"
+          },
+          "reference": {
+            "cases": 6,
+            "oracle_answerable": 6,
+            "oracle_cheapest_known": 6,
+            "selected_model_passes": 5,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 6,
+            "selected_model_is_cheapest_eligible_pass": 5,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 3,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 6,
+            "classifier_usage_calls": 6,
+            "models_selected": {
+              "oss120": 6
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00076365",
+            "measured_classifier_cost_usd": "0.00068805"
+          },
+          "rubric": {
+            "cases": 6,
+            "oracle_answerable": 5,
+            "oracle_cheapest_known": 5,
+            "selected_model_passes": 5,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 3,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 6,
+            "classifier_usage_calls": 6,
+            "oracle_cheapest_eligible_known": 5,
+            "selected_model_is_cheapest_eligible_pass": 3,
+            "models_selected": {
+              "oss120": 4,
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01671210",
+            "measured_classifier_cost_usd": "0.00067535"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 8,
+            "oracle_answerable": 8,
+            "oracle_cheapest_known": 8,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 8,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 5,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "oss120": 8
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00127530",
+            "measured_classifier_cost_usd": "0.00095440"
+          },
+          "medium": {
+            "cases": 8,
+            "oracle_answerable": 8,
+            "oracle_cheapest_known": 8,
+            "selected_model_passes": 6,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 8,
+            "selected_model_is_cheapest_eligible_pass": 6,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 5,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "oss120": 7,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00340440",
+            "measured_classifier_cost_usd": "0.00093270"
+          },
+          "hard": {
+            "cases": 8,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 3,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 4,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 2,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "mini54_quality": 4,
+              "oss120": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01737345",
+            "measured_classifier_cost_usd": "0.00095370"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 12,
+            "oracle_answerable": 12,
+            "oracle_cheapest_known": 12,
+            "selected_model_passes": 11,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 12,
+            "selected_model_is_cheapest_eligible_pass": 8,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 7,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 12,
+            "models_selected": {
+              "oss120": 9,
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01732005",
+            "measured_classifier_cost_usd": "0.00143235"
+          },
+          "cskh": {
+            "cases": 12,
+            "oracle_answerable": 11,
+            "oracle_cheapest_known": 11,
+            "selected_model_passes": 9,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 11,
+            "selected_model_is_cheapest_eligible_pass": 8,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 7,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 2,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 12,
+            "models_selected": {
+              "mini54_quality": 2,
+              "oss120": 10
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00473310",
+            "measured_classifier_cost_usd": "0.00140845"
+          }
+        }
+      },
+      "route_qwen_v1": {
+        "cases": 24,
+        "oracle_answerable": 23,
+        "oracle_cheapest_known": 23,
+        "selected_model_passes": 21,
+        "selected_model_is_cheapest_pass": 3,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 23,
+        "selected_model_is_cheapest_eligible_pass": 17,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 11,
+        "classifier_errors": 0,
+        "classifier_low_confidence": 1,
+        "selected_models_with_measured_cost": 24,
+        "classifier_usage_calls": 24,
+        "models_selected": {
+          "oss120": 20,
+          "mini54_quality": 4
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.02044515",
+        "measured_classifier_cost_usd": "0.0095160",
+        "model": "qwen/qwen3.8-27b",
+        "planned_cases": 24,
+        "valid_labels": 24,
+        "classifier_calls_with_cost": 24,
+        "first_choices_with_passing_reference_and_valid_label": 21,
+        "provider_errors": {},
+        "classifier_p50_ms": 359,
+        "classifier_p95_ms": 844,
+        "successful_classifier_p95_ms": 844,
+        "classifier_cost_usd_per_million_priced_calls": "396.5000000",
+        "cost_complete": true,
+        "valid_predictions_selection": {
+          "cases": 24,
+          "oracle_answerable": 23,
+          "oracle_cheapest_known": 23,
+          "selected_model_passes": 21,
+          "selected_model_is_cheapest_pass": 3,
+          "selected_model_reference_unknown": 0,
+          "oracle_cheapest_eligible_known": 23,
+          "selected_model_is_cheapest_eligible_pass": 17,
+          "any_reference_unknown": 0,
+          "classifier_difficulty_match": 11,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 1,
+          "selected_models_with_measured_cost": 24,
+          "classifier_usage_calls": 24,
+          "models_selected": {
+            "oss120": 20,
+            "mini54_quality": 4
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.02044515",
+          "measured_classifier_cost_usd": "0.0095160"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 12,
+            "oracle_answerable": 12,
+            "oracle_cheapest_known": 12,
+            "selected_model_passes": 11,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 12,
+            "selected_model_is_cheapest_eligible_pass": 9,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 5,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 12,
+            "models_selected": {
+              "oss120": 10,
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00296940",
+            "measured_classifier_cost_usd": "0.0049648"
+          },
+          "reference": {
+            "cases": 6,
+            "oracle_answerable": 6,
+            "oracle_cheapest_known": 6,
+            "selected_model_passes": 5,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 6,
+            "selected_model_is_cheapest_eligible_pass": 5,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 4,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 6,
+            "classifier_usage_calls": 6,
+            "models_selected": {
+              "oss120": 6
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00076365",
+            "measured_classifier_cost_usd": "0.0022808"
+          },
+          "rubric": {
+            "cases": 6,
+            "oracle_answerable": 5,
+            "oracle_cheapest_known": 5,
+            "selected_model_passes": 5,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 2,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 6,
+            "classifier_usage_calls": 6,
+            "oracle_cheapest_eligible_known": 5,
+            "selected_model_is_cheapest_eligible_pass": 3,
+            "models_selected": {
+              "oss120": 4,
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01671210",
+            "measured_classifier_cost_usd": "0.0022704"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 8,
+            "oracle_answerable": 8,
+            "oracle_cheapest_known": 8,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 8,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 8,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "oss120": 8
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00127530",
+            "measured_classifier_cost_usd": "0.0031744"
+          },
+          "medium": {
+            "cases": 8,
+            "oracle_answerable": 8,
+            "oracle_cheapest_known": 8,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 8,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "oss120": 8
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00184170",
+            "measured_classifier_cost_usd": "0.0031192"
+          },
+          "hard": {
+            "cases": 8,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 3,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 3,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "oss120": 4,
+              "mini54_quality": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01732815",
+            "measured_classifier_cost_usd": "0.0032224"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 12,
+            "oracle_answerable": 12,
+            "oracle_cheapest_known": 12,
+            "selected_model_passes": 11,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 12,
+            "selected_model_is_cheapest_eligible_pass": 8,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 6,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 12,
+            "models_selected": {
+              "oss120": 9,
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01720605",
+            "measured_classifier_cost_usd": "0.0048064"
+          },
+          "cskh": {
+            "cases": 12,
+            "oracle_answerable": 11,
+            "oracle_cheapest_known": 11,
+            "selected_model_passes": 10,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 11,
+            "selected_model_is_cheapest_eligible_pass": 9,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 5,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 12,
+            "models_selected": {
+              "oss120": 11,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00323910",
+            "measured_classifier_cost_usd": "0.0047096"
+          }
+        }
+      },
+      "route_gemini25_lite": {
+        "cases": 1,
+        "oracle_answerable": 1,
+        "oracle_cheapest_known": 1,
+        "selected_model_passes": 1,
+        "selected_model_is_cheapest_pass": 0,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 1,
+        "selected_model_is_cheapest_eligible_pass": 0,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 0,
+        "classifier_errors": 1,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 1,
+        "models_selected": {
+          "mini54_quality": 1
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.00033375",
+        "measured_classifier_cost_usd": "0",
+        "model": "gemini-2.5-flash-lite",
+        "planned_cases": 24,
+        "valid_labels": 0,
+        "classifier_calls_with_cost": 0,
+        "first_choices_with_passing_reference_and_valid_label": 0,
+        "provider_errors": {
+          "404": 1
+        },
+        "classifier_p50_ms": 563,
+        "classifier_p95_ms": 563,
+        "successful_classifier_p95_ms": null,
+        "classifier_cost_usd_per_million_priced_calls": null,
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 0,
+          "models_selected": {},
+          "selected_generator_cost_usd_from_fixed_runs": "0",
+          "measured_classifier_cost_usd": "0"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 0,
+            "models_selected": {},
+            "selected_generator_cost_usd_from_fixed_runs": "0",
+            "measured_classifier_cost_usd": "0"
+          },
+          "reference": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00033375",
+            "measured_classifier_cost_usd": "0"
+          },
+          "rubric": {
+            "cases": 0,
+            "models_selected": {},
+            "selected_generator_cost_usd_from_fixed_runs": "0",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 0,
+            "models_selected": {},
+            "selected_generator_cost_usd_from_fixed_runs": "0",
+            "measured_classifier_cost_usd": "0"
+          },
+          "medium": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00033375",
+            "measured_classifier_cost_usd": "0"
+          },
+          "hard": {
+            "cases": 0,
+            "models_selected": {},
+            "selected_generator_cost_usd_from_fixed_runs": "0",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00033375",
+            "measured_classifier_cost_usd": "0"
+          },
+          "cskh": {
+            "cases": 0,
+            "models_selected": {},
+            "selected_generator_cost_usd_from_fixed_runs": "0",
+            "measured_classifier_cost_usd": "0"
+          }
+        }
+      },
+      "route_gemini31_lite": {
+        "cases": 24,
+        "oracle_answerable": 23,
+        "oracle_cheapest_known": 23,
+        "selected_model_passes": 20,
+        "selected_model_is_cheapest_pass": 0,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 23,
+        "selected_model_is_cheapest_eligible_pass": 2,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 0,
+        "classifier_errors": 24,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 24,
+        "models_selected": {
+          "mini54_quality": 24
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.03676725",
+        "measured_classifier_cost_usd": "0",
+        "model": "gemini-3.1-flash-lite",
+        "planned_cases": 24,
+        "valid_labels": 0,
+        "classifier_calls_with_cost": 0,
+        "first_choices_with_passing_reference_and_valid_label": 0,
+        "provider_errors": {
+          "503": 23,
+          "429": 1
+        },
+        "classifier_p50_ms": 719,
+        "classifier_p95_ms": 1422,
+        "successful_classifier_p95_ms": null,
+        "classifier_cost_usd_per_million_priced_calls": null,
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 0,
+          "models_selected": {},
+          "selected_generator_cost_usd_from_fixed_runs": "0",
+          "measured_classifier_cost_usd": "0"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 12,
+            "oracle_answerable": 12,
+            "oracle_cheapest_known": 12,
+            "selected_model_passes": 10,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 12,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 12,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 12,
+            "models_selected": {
+              "mini54_quality": 12
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00814800",
+            "measured_classifier_cost_usd": "0"
+          },
+          "reference": {
+            "cases": 6,
+            "oracle_answerable": 6,
+            "oracle_cheapest_known": 6,
+            "selected_model_passes": 5,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 6,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 6,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 6,
+            "models_selected": {
+              "mini54_quality": 6
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00201675",
+            "measured_classifier_cost_usd": "0"
+          },
+          "rubric": {
+            "cases": 6,
+            "oracle_answerable": 5,
+            "oracle_cheapest_known": 5,
+            "selected_model_passes": 5,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 6,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 6,
+            "oracle_cheapest_eligible_known": 5,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "models_selected": {
+              "mini54_quality": 6
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02660250",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 8,
+            "oracle_answerable": 8,
+            "oracle_cheapest_known": 8,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 8,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 8,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "models_selected": {
+              "mini54_quality": 8
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00334650",
+            "measured_classifier_cost_usd": "0"
+          },
+          "medium": {
+            "cases": 8,
+            "oracle_answerable": 8,
+            "oracle_cheapest_known": 8,
+            "selected_model_passes": 6,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 8,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 8,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "models_selected": {
+              "mini54_quality": 8
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00897150",
+            "measured_classifier_cost_usd": "0"
+          },
+          "hard": {
+            "cases": 8,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 8,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "models_selected": {
+              "mini54_quality": 8
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02444925",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 12,
+            "oracle_answerable": 12,
+            "oracle_cheapest_known": 12,
+            "selected_model_passes": 11,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 12,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 12,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 12,
+            "models_selected": {
+              "mini54_quality": 12
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02340075",
+            "measured_classifier_cost_usd": "0"
+          },
+          "cskh": {
+            "cases": 12,
+            "oracle_answerable": 11,
+            "oracle_cheapest_known": 11,
+            "selected_model_passes": 9,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 11,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 12,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 12,
+            "models_selected": {
+              "mini54_quality": 12
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01336650",
+            "measured_classifier_cost_usd": "0"
+          }
+        }
+      },
+      "route_gemini35_lite": {
+        "cases": 24,
+        "oracle_answerable": 23,
+        "oracle_cheapest_known": 23,
+        "selected_model_passes": 22,
+        "selected_model_is_cheapest_pass": 2,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 23,
+        "selected_model_is_cheapest_eligible_pass": 14,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 10,
+        "classifier_errors": 7,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 24,
+        "classifier_usage_calls": 17,
+        "models_selected": {
+          "oss120": 14,
+          "mini54_quality": 10
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.02924175",
+        "measured_classifier_cost_usd": "0.0031317",
+        "model": "gemini-3.5-flash-lite",
+        "planned_cases": 24,
+        "valid_labels": 17,
+        "classifier_calls_with_cost": 17,
+        "first_choices_with_passing_reference_and_valid_label": 16,
+        "provider_errors": {
+          "timeout": 7
+        },
+        "classifier_p50_ms": 1156,
+        "classifier_p95_ms": 4000,
+        "successful_classifier_p95_ms": 1578,
+        "classifier_cost_usd_per_million_priced_calls": "184.2176470588235294117647059",
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 17,
+          "oracle_answerable": 17,
+          "oracle_cheapest_known": 17,
+          "selected_model_passes": 16,
+          "selected_model_is_cheapest_pass": 2,
+          "selected_model_reference_unknown": 0,
+          "oracle_cheapest_eligible_known": 17,
+          "selected_model_is_cheapest_eligible_pass": 13,
+          "any_reference_unknown": 0,
+          "classifier_difficulty_match": 10,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 0,
+          "selected_models_with_measured_cost": 17,
+          "classifier_usage_calls": 17,
+          "models_selected": {
+            "oss120": 14,
+            "mini54_quality": 3
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.01005300",
+          "measured_classifier_cost_usd": "0.0031317"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 12,
+            "oracle_answerable": 12,
+            "oracle_cheapest_known": 12,
+            "selected_model_passes": 11,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 12,
+            "selected_model_is_cheapest_eligible_pass": 8,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 7,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 11,
+            "models_selected": {
+              "mini54_quality": 3,
+              "oss120": 9
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00331950",
+            "measured_classifier_cost_usd": "0.0020825"
+          },
+          "reference": {
+            "cases": 6,
+            "oracle_answerable": 6,
+            "oracle_cheapest_known": 6,
+            "selected_model_passes": 6,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 6,
+            "selected_model_is_cheapest_eligible_pass": 5,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 2,
+            "classifier_errors": 2,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 6,
+            "classifier_usage_calls": 4,
+            "models_selected": {
+              "oss120": 4,
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00123585",
+            "measured_classifier_cost_usd": "0.0006898"
+          },
+          "rubric": {
+            "cases": 6,
+            "oracle_answerable": 5,
+            "oracle_cheapest_known": 5,
+            "selected_model_passes": 5,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 1,
+            "classifier_errors": 4,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 6,
+            "oracle_cheapest_eligible_known": 5,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "classifier_usage_calls": 2,
+            "models_selected": {
+              "mini54_quality": 5,
+              "oss120": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02468640",
+            "measured_classifier_cost_usd": "0.0003594"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 8,
+            "oracle_answerable": 8,
+            "oracle_cheapest_known": 8,
+            "selected_model_passes": 8,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 8,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 6,
+            "classifier_errors": 2,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 6,
+            "models_selected": {
+              "oss120": 6,
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00174750",
+            "measured_classifier_cost_usd": "0.0011060"
+          },
+          "medium": {
+            "cases": 8,
+            "oracle_answerable": 8,
+            "oracle_cheapest_known": 8,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 8,
+            "selected_model_is_cheapest_eligible_pass": 5,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 1,
+            "classifier_errors": 2,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 6,
+            "models_selected": {
+              "oss120": 6,
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00528030",
+            "measured_classifier_cost_usd": "0.0010852"
+          },
+          "hard": {
+            "cases": 8,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 2,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 3,
+            "classifier_errors": 3,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 5,
+            "models_selected": {
+              "mini54_quality": 6,
+              "oss120": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02221395",
+            "measured_classifier_cost_usd": "0.0009405"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 12,
+            "oracle_answerable": 12,
+            "oracle_cheapest_known": 12,
+            "selected_model_passes": 11,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 12,
+            "selected_model_is_cheapest_eligible_pass": 6,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 6,
+            "classifier_errors": 3,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 9,
+            "models_selected": {
+              "oss120": 7,
+              "mini54_quality": 5
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02087385",
+            "measured_classifier_cost_usd": "0.0016235"
+          },
+          "cskh": {
+            "cases": 12,
+            "oracle_answerable": 11,
+            "oracle_cheapest_known": 11,
+            "selected_model_passes": 11,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 11,
+            "selected_model_is_cheapest_eligible_pass": 8,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 4,
+            "classifier_errors": 4,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "mini54_quality": 5,
+              "oss120": 7
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00836790",
+            "measured_classifier_cost_usd": "0.0015082"
+          }
+        }
+      },
+      "route_gemini36_flash": {
+        "cases": 4,
+        "oracle_answerable": 4,
+        "oracle_cheapest_known": 4,
+        "selected_model_passes": 4,
+        "selected_model_is_cheapest_pass": 0,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 4,
+        "selected_model_is_cheapest_eligible_pass": 0,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 0,
+        "classifier_errors": 4,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 4,
+        "models_selected": {
+          "mini54_quality": 4
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.00136050",
+        "measured_classifier_cost_usd": "0",
+        "model": "gemini-3.6-flash",
+        "planned_cases": 24,
+        "valid_labels": 0,
+        "classifier_calls_with_cost": 0,
+        "first_choices_with_passing_reference_and_valid_label": 0,
+        "provider_errors": {
+          "429": 2,
+          "timeout": 2
+        },
+        "classifier_p50_ms": 313,
+        "classifier_p95_ms": 4016,
+        "successful_classifier_p95_ms": null,
+        "classifier_cost_usd_per_million_priced_calls": null,
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 0,
+          "models_selected": {},
+          "selected_generator_cost_usd_from_fixed_runs": "0",
+          "measured_classifier_cost_usd": "0"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00043275",
+            "measured_classifier_cost_usd": "0"
+          },
+          "reference": {
+            "cases": 3,
+            "oracle_answerable": 3,
+            "oracle_cheapest_known": 3,
+            "selected_model_passes": 3,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 3,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 3,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 3,
+            "models_selected": {
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00092775",
+            "measured_classifier_cost_usd": "0"
+          },
+          "rubric": {
+            "cases": 0,
+            "models_selected": {},
+            "selected_generator_cost_usd_from_fixed_runs": "0",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 2,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 2,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 2,
+            "models_selected": {
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00059400",
+            "measured_classifier_cost_usd": "0"
+          },
+          "medium": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00033375",
+            "measured_classifier_cost_usd": "0"
+          },
+          "hard": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00043275",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 2,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 2,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 2,
+            "models_selected": {
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00062850",
+            "measured_classifier_cost_usd": "0"
+          },
+          "cskh": {
+            "cases": 2,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 2,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 2,
+            "models_selected": {
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00073200",
+            "measured_classifier_cost_usd": "0"
+          }
+        }
+      },
+      "route_gemini38_flash": {
+        "cases": 11,
+        "oracle_answerable": 10,
+        "oracle_cheapest_known": 10,
+        "selected_model_passes": 8,
+        "selected_model_is_cheapest_pass": 0,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 10,
+        "selected_model_is_cheapest_eligible_pass": 0,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 0,
+        "classifier_errors": 11,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 11,
+        "models_selected": {
+          "mini54_quality": 11
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.01123800",
+        "measured_classifier_cost_usd": "0",
+        "model": "gemini-3.8-flash",
+        "planned_cases": 24,
+        "valid_labels": 0,
+        "classifier_calls_with_cost": 0,
+        "first_choices_with_passing_reference_and_valid_label": 0,
+        "provider_errors": {
+          "503": 9,
+          "429": 2
+        },
+        "classifier_p50_ms": 406,
+        "classifier_p95_ms": 953,
+        "successful_classifier_p95_ms": null,
+        "classifier_cost_usd_per_million_priced_calls": null,
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 0,
+          "models_selected": {},
+          "selected_generator_cost_usd_from_fixed_runs": "0",
+          "measured_classifier_cost_usd": "0"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 5,
+            "oracle_answerable": 5,
+            "oracle_cheapest_known": 5,
+            "selected_model_passes": 4,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 5,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 5,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 5,
+            "models_selected": {
+              "mini54_quality": 5
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00431325",
+            "measured_classifier_cost_usd": "0"
+          },
+          "reference": {
+            "cases": 5,
+            "oracle_answerable": 5,
+            "oracle_cheapest_known": 5,
+            "selected_model_passes": 4,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 5,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 5,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 5,
+            "models_selected": {
+              "mini54_quality": 5
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00155250",
+            "measured_classifier_cost_usd": "0"
+          },
+          "rubric": {
+            "cases": 1,
+            "oracle_answerable": 0,
+            "oracle_cheapest_known": 0,
+            "selected_model_passes": 0,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00537225",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 4,
+            "oracle_answerable": 4,
+            "oracle_cheapest_known": 4,
+            "selected_model_passes": 4,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 4,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 4,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 4,
+            "models_selected": {
+              "mini54_quality": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00148725",
+            "measured_classifier_cost_usd": "0"
+          },
+          "medium": {
+            "cases": 4,
+            "oracle_answerable": 4,
+            "oracle_cheapest_known": 4,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 4,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 4,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 4,
+            "models_selected": {
+              "mini54_quality": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00336300",
+            "measured_classifier_cost_usd": "0"
+          },
+          "hard": {
+            "cases": 3,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 3,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 3,
+            "models_selected": {
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00638775",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 6,
+            "oracle_answerable": 6,
+            "oracle_cheapest_known": 6,
+            "selected_model_passes": 6,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 6,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 6,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 6,
+            "models_selected": {
+              "mini54_quality": 6
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00303525",
+            "measured_classifier_cost_usd": "0"
+          },
+          "cskh": {
+            "cases": 5,
+            "oracle_answerable": 4,
+            "oracle_cheapest_known": 4,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 4,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 5,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 5,
+            "models_selected": {
+              "mini54_quality": 5
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00820275",
+            "measured_classifier_cost_usd": "0"
+          }
+        }
+      },
+      "route_gemini4_neon": {
+        "cases": 2,
+        "oracle_answerable": 2,
+        "oracle_cheapest_known": 2,
+        "selected_model_passes": 2,
+        "selected_model_is_cheapest_pass": 0,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 2,
+        "selected_model_is_cheapest_eligible_pass": 0,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 0,
+        "classifier_errors": 2,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 2,
+        "models_selected": {
+          "mini54_quality": 2
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.00076650",
+        "measured_classifier_cost_usd": "0",
+        "model": "gemini-4-neon",
+        "planned_cases": 24,
+        "valid_labels": 0,
+        "classifier_calls_with_cost": 0,
+        "first_choices_with_passing_reference_and_valid_label": 0,
+        "provider_errors": {
+          "429": 2
+        },
+        "classifier_p50_ms": 235,
+        "classifier_p95_ms": 563,
+        "successful_classifier_p95_ms": null,
+        "classifier_cost_usd_per_million_priced_calls": null,
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 0,
+          "models_selected": {},
+          "selected_generator_cost_usd_from_fixed_runs": "0",
+          "measured_classifier_cost_usd": "0"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00043275",
+            "measured_classifier_cost_usd": "0"
+          },
+          "reference": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00033375",
+            "measured_classifier_cost_usd": "0"
+          },
+          "rubric": {
+            "cases": 0,
+            "models_selected": {},
+            "selected_generator_cost_usd_from_fixed_runs": "0",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 0,
+            "models_selected": {},
+            "selected_generator_cost_usd_from_fixed_runs": "0",
+            "measured_classifier_cost_usd": "0"
+          },
+          "medium": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00033375",
+            "measured_classifier_cost_usd": "0"
+          },
+          "hard": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00043275",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00033375",
+            "measured_classifier_cost_usd": "0"
+          },
+          "cskh": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00043275",
+            "measured_classifier_cost_usd": "0"
+          }
+        }
+      },
+      "route_gemini4_hydrogen": {
+        "cases": 9,
+        "oracle_answerable": 8,
+        "oracle_cheapest_known": 8,
+        "selected_model_passes": 7,
+        "selected_model_is_cheapest_pass": 0,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 8,
+        "selected_model_is_cheapest_eligible_pass": 0,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 0,
+        "classifier_errors": 9,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 9,
+        "models_selected": {
+          "mini54_quality": 9
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.00887100",
+        "measured_classifier_cost_usd": "0",
+        "model": "gemini-4-hydrogen",
+        "planned_cases": 24,
+        "valid_labels": 0,
+        "classifier_calls_with_cost": 0,
+        "first_choices_with_passing_reference_and_valid_label": 0,
+        "provider_errors": {
+          "503": 7,
+          "429": 2
+        },
+        "classifier_p50_ms": 531,
+        "classifier_p95_ms": 1828,
+        "successful_classifier_p95_ms": null,
+        "classifier_cost_usd_per_million_priced_calls": null,
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 0,
+          "models_selected": {},
+          "selected_generator_cost_usd_from_fixed_runs": "0",
+          "measured_classifier_cost_usd": "0"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 3,
+            "oracle_answerable": 3,
+            "oracle_cheapest_known": 3,
+            "selected_model_passes": 3,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 3,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 3,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 3,
+            "models_selected": {
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00194625",
+            "measured_classifier_cost_usd": "0"
+          },
+          "reference": {
+            "cases": 5,
+            "oracle_answerable": 5,
+            "oracle_cheapest_known": 5,
+            "selected_model_passes": 4,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 5,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 5,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 5,
+            "models_selected": {
+              "mini54_quality": 5
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00155250",
+            "measured_classifier_cost_usd": "0"
+          },
+          "rubric": {
+            "cases": 1,
+            "oracle_answerable": 0,
+            "oracle_cheapest_known": 0,
+            "selected_model_passes": 0,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00537225",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 3,
+            "oracle_answerable": 3,
+            "oracle_cheapest_known": 3,
+            "selected_model_passes": 3,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 3,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 3,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 3,
+            "models_selected": {
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00091500",
+            "measured_classifier_cost_usd": "0"
+          },
+          "medium": {
+            "cases": 3,
+            "oracle_answerable": 3,
+            "oracle_cheapest_known": 3,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 3,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 3,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 3,
+            "models_selected": {
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00156825",
+            "measured_classifier_cost_usd": "0"
+          },
+          "hard": {
+            "cases": 3,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 3,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 3,
+            "models_selected": {
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00638775",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 5,
+            "oracle_answerable": 5,
+            "oracle_cheapest_known": 5,
+            "selected_model_passes": 5,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 5,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 5,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 5,
+            "models_selected": {
+              "mini54_quality": 5
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00246300",
+            "measured_classifier_cost_usd": "0"
+          },
+          "cskh": {
+            "cases": 4,
+            "oracle_answerable": 3,
+            "oracle_cheapest_known": 3,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 3,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 4,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 4,
+            "models_selected": {
+              "mini54_quality": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00640800",
+            "measured_classifier_cost_usd": "0"
+          }
+        }
+      }
+    },
+    "paired_against_nano_valid_labels": {
+      "route_qwen_v1": {
+        "valid_pairs": 24,
+        "both": 20,
+        "neither": 3,
+        "candidate_only": 1
+      },
+      "route_gemini25_lite": {},
+      "route_gemini31_lite": {},
+      "route_gemini35_lite": {
+        "valid_pairs": 17,
+        "both": 15,
+        "candidate_only": 1,
+        "neither": 1
+      },
+      "route_gemini36_flash": {},
+      "route_gemini38_flash": {},
+      "route_gemini4_neon": {},
+      "route_gemini4_hydrogen": {}
+    }
+  },
+  "confirm48_latest": {
+    "source": "live_classifiers_against_same_fixed_litellm_answer_matrix",
+    "dataset_hash": "bb2b26a1d73e1c1c4911ae74791a317187f089308c005b9ae9ce8bced413841f",
+    "cases": 48,
+    "matrix_run": "route_matrix_confirm_fecf79af525d472f8e7f248626192342",
+    "classifier_runs": [
+      "compare_classifier_families_confirm_275d48fce0d447b5baf120b6f9d3ffe5"
+    ],
+    "reference_unavailable_on_cases": 1,
+    "arms": {
+      "route_nano54_v1": {
+        "cases": 48,
+        "oracle_answerable": 43,
+        "oracle_cheapest_known": 42,
+        "selected_model_passes": 41,
+        "selected_model_is_cheapest_pass": 7,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 42,
+        "selected_model_is_cheapest_eligible_pass": 36,
+        "any_reference_unknown": 1,
+        "classifier_difficulty_match": 25,
+        "classifier_errors": 1,
+        "classifier_low_confidence": 5,
+        "selected_models_with_measured_cost": 48,
+        "classifier_usage_calls": 47,
+        "models_selected": {
+          "oss120": 38,
+          "mini54_quality": 10
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.03757245",
+        "measured_classifier_cost_usd": "0.00566855",
+        "model": "gpt-5.4-nano-2026-03-17",
+        "planned_cases": 48,
+        "valid_labels": 47,
+        "classifier_calls_with_cost": 47,
+        "first_choices_with_passing_reference_and_valid_label": 41,
+        "provider_errors": {
+          "timeout": 1
+        },
+        "classifier_p50_ms": 1484,
+        "classifier_p95_ms": 3391,
+        "successful_classifier_p95_ms": 2578,
+        "classifier_cost_usd_per_million_priced_calls": "120.6074468085106382978723404",
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 47,
+          "oracle_answerable": 43,
+          "oracle_cheapest_known": 42,
+          "selected_model_passes": 41,
+          "selected_model_is_cheapest_pass": 7,
+          "selected_model_reference_unknown": 0,
+          "oracle_cheapest_eligible_known": 42,
+          "selected_model_is_cheapest_eligible_pass": 36,
+          "any_reference_unknown": 1,
+          "classifier_difficulty_match": 25,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 5,
+          "selected_models_with_measured_cost": 47,
+          "classifier_usage_calls": 47,
+          "models_selected": {
+            "oss120": 38,
+            "mini54_quality": 9
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.03728820",
+          "measured_classifier_cost_usd": "0.00566855"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 30,
+            "oracle_answerable": 29,
+            "oracle_cheapest_known": 28,
+            "selected_model_passes": 28,
+            "selected_model_is_cheapest_pass": 3,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 28,
+            "selected_model_is_cheapest_eligible_pass": 23,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 14,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 5,
+            "selected_models_with_measured_cost": 30,
+            "classifier_usage_calls": 30,
+            "models_selected": {
+              "oss120": 24,
+              "mini54_quality": 6
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00967515",
+            "measured_classifier_cost_usd": "0.00370160"
+          },
+          "reference": {
+            "cases": 10,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 5,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 10,
+            "classifier_usage_calls": 9,
+            "models_selected": {
+              "oss120": 9,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00150015",
+            "measured_classifier_cost_usd": "0.00104750"
+          },
+          "rubric": {
+            "cases": 8,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 6,
+            "selected_model_is_cheapest_pass": 3,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 6,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 6,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "oss120": 5,
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02639715",
+            "measured_classifier_cost_usd": "0.00091945"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 20,
+            "oracle_answerable": 19,
+            "oracle_cheapest_known": 19,
+            "selected_model_passes": 19,
+            "selected_model_is_cheapest_pass": 3,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 19,
+            "selected_model_is_cheapest_eligible_pass": 19,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 11,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 20,
+            "classifier_usage_calls": 20,
+            "models_selected": {
+              "oss120": 20
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00317550",
+            "measured_classifier_cost_usd": "0.00241215"
+          },
+          "medium": {
+            "cases": 12,
+            "oracle_answerable": 9,
+            "oracle_cheapest_known": 9,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 9,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 6,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 11,
+            "models_selected": {
+              "oss120": 10,
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00627375",
+            "measured_classifier_cost_usd": "0.00128640"
+          },
+          "hard": {
+            "cases": 16,
+            "oracle_answerable": 15,
+            "oracle_cheapest_known": 14,
+            "selected_model_passes": 15,
+            "selected_model_is_cheapest_pass": 3,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 14,
+            "selected_model_is_cheapest_eligible_pass": 10,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 8,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 4,
+            "selected_models_with_measured_cost": 16,
+            "classifier_usage_calls": 16,
+            "models_selected": {
+              "oss120": 8,
+              "mini54_quality": 8
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02812320",
+            "measured_classifier_cost_usd": "0.00197000"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 24,
+            "oracle_answerable": 21,
+            "oracle_cheapest_known": 20,
+            "selected_model_passes": 21,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 20,
+            "selected_model_is_cheapest_eligible_pass": 17,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 15,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 3,
+            "selected_models_with_measured_cost": 24,
+            "classifier_usage_calls": 24,
+            "models_selected": {
+              "oss120": 18,
+              "mini54_quality": 6
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02462655",
+            "measured_classifier_cost_usd": "0.00287415"
+          },
+          "cskh": {
+            "cases": 24,
+            "oracle_answerable": 22,
+            "oracle_cheapest_known": 22,
+            "selected_model_passes": 20,
+            "selected_model_is_cheapest_pass": 6,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 22,
+            "selected_model_is_cheapest_eligible_pass": 19,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 10,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 2,
+            "selected_models_with_measured_cost": 24,
+            "classifier_usage_calls": 23,
+            "models_selected": {
+              "oss120": 20,
+              "mini54_quality": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01294590",
+            "measured_classifier_cost_usd": "0.00279440"
+          }
+        }
+      },
+      "route_qwen_v1": {
+        "cases": 5,
+        "oracle_answerable": 5,
+        "oracle_cheapest_known": 5,
+        "selected_model_passes": 5,
+        "selected_model_is_cheapest_pass": 0,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 5,
+        "selected_model_is_cheapest_eligible_pass": 3,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 0,
+        "classifier_errors": 2,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 5,
+        "classifier_usage_calls": 3,
+        "models_selected": {
+          "oss120": 3,
+          "mini54_quality": 2
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.00175380",
+        "measured_classifier_cost_usd": "0.0011896",
+        "model": "qwen/qwen3.8-27b",
+        "planned_cases": 48,
+        "valid_labels": 3,
+        "classifier_calls_with_cost": 3,
+        "first_choices_with_passing_reference_and_valid_label": 3,
+        "provider_errors": {
+          "429": 2
+        },
+        "classifier_p50_ms": 719,
+        "classifier_p95_ms": 3453,
+        "successful_classifier_p95_ms": 2688,
+        "classifier_cost_usd_per_million_priced_calls": "396.5333333333333333333333333",
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 3,
+          "oracle_answerable": 3,
+          "oracle_cheapest_known": 3,
+          "selected_model_passes": 3,
+          "selected_model_is_cheapest_pass": 0,
+          "selected_model_reference_unknown": 0,
+          "oracle_cheapest_eligible_known": 3,
+          "selected_model_is_cheapest_eligible_pass": 3,
+          "any_reference_unknown": 0,
+          "classifier_difficulty_match": 0,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 0,
+          "selected_models_with_measured_cost": 3,
+          "classifier_usage_calls": 3,
+          "models_selected": {
+            "oss120": 3
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.00075030",
+          "measured_classifier_cost_usd": "0.0011896"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 3,
+            "oracle_answerable": 3,
+            "oracle_cheapest_known": 3,
+            "selected_model_passes": 3,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 3,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 2,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 3,
+            "classifier_usage_calls": 1,
+            "models_selected": {
+              "oss120": 1,
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.0011622",
+            "measured_classifier_cost_usd": "0.000432"
+          },
+          "reference": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "classifier_usage_calls": 1,
+            "models_selected": {
+              "oss120": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00012435",
+            "measured_classifier_cost_usd": "0.0003872"
+          },
+          "rubric": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "classifier_usage_calls": 1,
+            "models_selected": {
+              "oss120": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00046725",
+            "measured_classifier_cost_usd": "0.0003704"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 2,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 2,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 2,
+            "models_selected": {
+              "mini54_quality": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.0010035",
+            "measured_classifier_cost_usd": "0"
+          },
+          "medium": {
+            "cases": 2,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 2,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 2,
+            "classifier_usage_calls": 2,
+            "models_selected": {
+              "oss120": 2
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00059160",
+            "measured_classifier_cost_usd": "0.0007576"
+          },
+          "hard": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "classifier_usage_calls": 1,
+            "models_selected": {
+              "oss120": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.0001587",
+            "measured_classifier_cost_usd": "0.000432"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 3,
+            "oracle_answerable": 3,
+            "oracle_cheapest_known": 3,
+            "selected_model_passes": 3,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 3,
+            "selected_model_is_cheapest_eligible_pass": 2,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 3,
+            "classifier_usage_calls": 2,
+            "models_selected": {
+              "oss120": 2,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00112110",
+            "measured_classifier_cost_usd": "0.0007576"
+          },
+          "cskh": {
+            "cases": 2,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 2,
+            "classifier_usage_calls": 1,
+            "models_selected": {
+              "oss120": 1,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.0006327",
+            "measured_classifier_cost_usd": "0.000432"
+          }
+        }
+      },
+      "route_gemini35_lite": {
+        "cases": 48,
+        "oracle_answerable": 43,
+        "oracle_cheapest_known": 42,
+        "selected_model_passes": 41,
+        "selected_model_is_cheapest_pass": 5,
+        "selected_model_reference_unknown": 1,
+        "oracle_cheapest_eligible_known": 42,
+        "selected_model_is_cheapest_eligible_pass": 19,
+        "any_reference_unknown": 1,
+        "classifier_difficulty_match": 13,
+        "classifier_errors": 25,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 47,
+        "classifier_usage_calls": 23,
+        "models_selected": {
+          "mini54_quality": 30,
+          "oss120": 18
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.04265805",
+        "measured_classifier_cost_usd": "0.0043113",
+        "model": "gemini-3.5-flash-lite",
+        "planned_cases": 48,
+        "valid_labels": 23,
+        "classifier_calls_with_cost": 23,
+        "first_choices_with_passing_reference_and_valid_label": 19,
+        "provider_errors": {
+          "503": 11,
+          "429": 1,
+          "timeout": 13
+        },
+        "classifier_p50_ms": 1828,
+        "classifier_p95_ms": 4016,
+        "successful_classifier_p95_ms": 2516,
+        "classifier_cost_usd_per_million_priced_calls": "187.4478260869565217391304348",
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 23,
+          "oracle_answerable": 20,
+          "oracle_cheapest_known": 19,
+          "selected_model_passes": 19,
+          "selected_model_is_cheapest_pass": 2,
+          "selected_model_reference_unknown": 1,
+          "oracle_cheapest_eligible_known": 19,
+          "selected_model_is_cheapest_eligible_pass": 15,
+          "any_reference_unknown": 1,
+          "classifier_difficulty_match": 13,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 0,
+          "selected_models_with_measured_cost": 22,
+          "classifier_usage_calls": 23,
+          "models_selected": {
+            "oss120": 18,
+            "mini54_quality": 5
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.01517655",
+          "measured_classifier_cost_usd": "0.0043113"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 30,
+            "oracle_answerable": 29,
+            "oracle_cheapest_known": 28,
+            "selected_model_passes": 28,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 1,
+            "oracle_cheapest_eligible_known": 28,
+            "selected_model_is_cheapest_eligible_pass": 12,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 9,
+            "classifier_errors": 14,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 29,
+            "classifier_usage_calls": 16,
+            "models_selected": {
+              "mini54_quality": 18,
+              "oss120": 12
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01256265",
+            "measured_classifier_cost_usd": "0.0030504"
+          },
+          "reference": {
+            "cases": 10,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 6,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 2,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 2,
+            "classifier_errors": 6,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 10,
+            "classifier_usage_calls": 4,
+            "models_selected": {
+              "mini54_quality": 6,
+              "oss120": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00275295",
+            "measured_classifier_cost_usd": "0.0007090"
+          },
+          "rubric": {
+            "cases": 8,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 4,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 5,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 2,
+            "classifier_errors": 5,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 3,
+            "models_selected": {
+              "oss120": 2,
+              "mini54_quality": 6
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02734245",
+            "measured_classifier_cost_usd": "0.0005519"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 20,
+            "oracle_answerable": 19,
+            "oracle_cheapest_known": 19,
+            "selected_model_passes": 18,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 19,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 7,
+            "classifier_errors": 12,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 20,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "oss120": 8,
+              "mini54_quality": 12
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00652590",
+            "measured_classifier_cost_usd": "0.0014998"
+          },
+          "medium": {
+            "cases": 12,
+            "oracle_answerable": 9,
+            "oracle_cheapest_known": 9,
+            "selected_model_passes": 9,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 9,
+            "selected_model_is_cheapest_eligible_pass": 6,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 1,
+            "classifier_errors": 7,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 5,
+            "models_selected": {
+              "mini54_quality": 7,
+              "oss120": 5
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00782505",
+            "measured_classifier_cost_usd": "0.0008980"
+          },
+          "hard": {
+            "cases": 16,
+            "oracle_answerable": 15,
+            "oracle_cheapest_known": 14,
+            "selected_model_passes": 14,
+            "selected_model_is_cheapest_pass": 3,
+            "selected_model_reference_unknown": 1,
+            "oracle_cheapest_eligible_known": 14,
+            "selected_model_is_cheapest_eligible_pass": 6,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 5,
+            "classifier_errors": 6,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 15,
+            "classifier_usage_calls": 10,
+            "models_selected": {
+              "mini54_quality": 11,
+              "oss120": 5
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02830710",
+            "measured_classifier_cost_usd": "0.0019135"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 24,
+            "oracle_answerable": 21,
+            "oracle_cheapest_known": 20,
+            "selected_model_passes": 20,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 1,
+            "oracle_cheapest_eligible_known": 20,
+            "selected_model_is_cheapest_eligible_pass": 10,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 8,
+            "classifier_errors": 11,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 23,
+            "classifier_usage_calls": 13,
+            "models_selected": {
+              "mini54_quality": 13,
+              "oss120": 11
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02650545",
+            "measured_classifier_cost_usd": "0.0024309"
+          },
+          "cskh": {
+            "cases": 24,
+            "oracle_answerable": 22,
+            "oracle_cheapest_known": 22,
+            "selected_model_passes": 21,
+            "selected_model_is_cheapest_pass": 4,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 22,
+            "selected_model_is_cheapest_eligible_pass": 9,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 5,
+            "classifier_errors": 14,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 24,
+            "classifier_usage_calls": 10,
+            "models_selected": {
+              "mini54_quality": 17,
+              "oss120": 7
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01615260",
+            "measured_classifier_cost_usd": "0.0018804"
+          }
+        }
+      }
+    },
+    "paired_against_nano_valid_labels": {
+      "route_qwen_v1": {
+        "valid_pairs": 3,
+        "both": 3
+      },
+      "route_gemini35_lite": {
+        "valid_pairs": 22,
+        "both": 19,
+        "neither": 2,
+        "nano_only": 1
+      }
+    }
+  },
+  "confirm48_prior_pair": {
+    "source": "live_classifiers_against_same_fixed_litellm_answer_matrix",
+    "dataset_hash": "bb2b26a1d73e1c1c4911ae74791a317187f089308c005b9ae9ce8bced413841f",
+    "cases": 48,
+    "matrix_run": "route_matrix_confirm_fecf79af525d472f8e7f248626192342",
+    "classifier_runs": [
+      "route_e2e_confirm_8c7269ee3a014ebfb49e36e269ce71dd"
+    ],
+    "reference_unavailable_on_cases": 1,
+    "arms": {
+      "route_qwen_v1": {
+        "cases": 48,
+        "oracle_answerable": 43,
+        "oracle_cheapest_known": 42,
+        "selected_model_passes": 39,
+        "selected_model_is_cheapest_pass": 6,
+        "selected_model_reference_unknown": 1,
+        "oracle_cheapest_eligible_known": 42,
+        "selected_model_is_cheapest_eligible_pass": 34,
+        "any_reference_unknown": 1,
+        "classifier_difficulty_match": 24,
+        "classifier_errors": 0,
+        "classifier_low_confidence": 6,
+        "selected_models_with_measured_cost": 47,
+        "classifier_usage_calls": 48,
+        "models_selected": {
+          "oss120": 39,
+          "mini54_quality": 9
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.03468945",
+        "measured_classifier_cost_usd": "0.0193864",
+        "model": "qwen/qwen3.8-27b",
+        "planned_cases": 48,
+        "valid_labels": 48,
+        "classifier_calls_with_cost": 48,
+        "first_choices_with_passing_reference_and_valid_label": 39,
+        "provider_errors": {},
+        "classifier_p50_ms": 375,
+        "classifier_p95_ms": 625,
+        "successful_classifier_p95_ms": 625,
+        "classifier_cost_usd_per_million_priced_calls": "403.8833333333333333333333333",
+        "cost_complete": true,
+        "valid_predictions_selection": {
+          "cases": 48,
+          "oracle_answerable": 43,
+          "oracle_cheapest_known": 42,
+          "selected_model_passes": 39,
+          "selected_model_is_cheapest_pass": 6,
+          "selected_model_reference_unknown": 1,
+          "oracle_cheapest_eligible_known": 42,
+          "selected_model_is_cheapest_eligible_pass": 34,
+          "any_reference_unknown": 1,
+          "classifier_difficulty_match": 24,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 6,
+          "selected_models_with_measured_cost": 47,
+          "classifier_usage_calls": 48,
+          "models_selected": {
+            "oss120": 39,
+            "mini54_quality": 9
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.03468945",
+          "measured_classifier_cost_usd": "0.0193864"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 30,
+            "oracle_answerable": 29,
+            "oracle_cheapest_known": 28,
+            "selected_model_passes": 27,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 1,
+            "oracle_cheapest_eligible_known": 28,
+            "selected_model_is_cheapest_eligible_pass": 22,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 13,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 5,
+            "selected_models_with_measured_cost": 29,
+            "classifier_usage_calls": 30,
+            "models_selected": {
+              "oss120": 25,
+              "mini54_quality": 5
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00673185",
+            "measured_classifier_cost_usd": "0.0124552"
+          },
+          "reference": {
+            "cases": 10,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 6,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 6,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 6,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 10,
+            "classifier_usage_calls": 10,
+            "models_selected": {
+              "oss120": 9,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00156045",
+            "measured_classifier_cost_usd": "0.0038624"
+          },
+          "rubric": {
+            "cases": 8,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 6,
+            "selected_model_is_cheapest_pass": 3,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 6,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 5,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "oss120": 5,
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02639715",
+            "measured_classifier_cost_usd": "0.0030688"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 20,
+            "oracle_answerable": 19,
+            "oracle_cheapest_known": 19,
+            "selected_model_passes": 18,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 19,
+            "selected_model_is_cheapest_eligible_pass": 14,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 17,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 5,
+            "selected_models_with_measured_cost": 20,
+            "classifier_usage_calls": 20,
+            "models_selected": {
+              "mini54_quality": 5,
+              "oss120": 15
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00477150",
+            "measured_classifier_cost_usd": "0.0080696"
+          },
+          "medium": {
+            "cases": 12,
+            "oracle_answerable": 9,
+            "oracle_cheapest_known": 9,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 9,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 3,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 12,
+            "models_selected": {
+              "oss120": 12
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00333465",
+            "measured_classifier_cost_usd": "0.0047008"
+          },
+          "hard": {
+            "cases": 16,
+            "oracle_answerable": 15,
+            "oracle_cheapest_known": 14,
+            "selected_model_passes": 14,
+            "selected_model_is_cheapest_pass": 3,
+            "selected_model_reference_unknown": 1,
+            "oracle_cheapest_eligible_known": 14,
+            "selected_model_is_cheapest_eligible_pass": 13,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 4,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 15,
+            "classifier_usage_calls": 16,
+            "models_selected": {
+              "oss120": 12,
+              "mini54_quality": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02658330",
+            "measured_classifier_cost_usd": "0.0066160"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 24,
+            "oracle_answerable": 21,
+            "oracle_cheapest_known": 20,
+            "selected_model_passes": 20,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 1,
+            "oracle_cheapest_eligible_known": 20,
+            "selected_model_is_cheapest_eligible_pass": 19,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 12,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 23,
+            "classifier_usage_calls": 24,
+            "models_selected": {
+              "oss120": 21,
+              "mini54_quality": 3
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02354475",
+            "measured_classifier_cost_usd": "0.0096240"
+          },
+          "cskh": {
+            "cases": 24,
+            "oracle_answerable": 22,
+            "oracle_cheapest_known": 22,
+            "selected_model_passes": 19,
+            "selected_model_is_cheapest_pass": 5,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 22,
+            "selected_model_is_cheapest_eligible_pass": 15,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 12,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 5,
+            "selected_models_with_measured_cost": 24,
+            "classifier_usage_calls": 24,
+            "models_selected": {
+              "oss120": 18,
+              "mini54_quality": 6
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01114470",
+            "measured_classifier_cost_usd": "0.0097624"
+          }
+        }
+      },
+      "route_nano54_v1": {
+        "cases": 48,
+        "oracle_answerable": 43,
+        "oracle_cheapest_known": 42,
+        "selected_model_passes": 40,
+        "selected_model_is_cheapest_pass": 5,
+        "selected_model_reference_unknown": 1,
+        "oracle_cheapest_eligible_known": 42,
+        "selected_model_is_cheapest_eligible_pass": 34,
+        "any_reference_unknown": 1,
+        "classifier_difficulty_match": 27,
+        "classifier_errors": 0,
+        "classifier_low_confidence": 6,
+        "selected_models_with_measured_cost": 47,
+        "classifier_usage_calls": 48,
+        "models_selected": {
+          "oss120": 38,
+          "mini54_quality": 10
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.03876465",
+        "measured_classifier_cost_usd": "0.00578675",
+        "model": "gpt-5.4-nano-2026-03-17",
+        "planned_cases": 48,
+        "valid_labels": 48,
+        "classifier_calls_with_cost": 48,
+        "first_choices_with_passing_reference_and_valid_label": 40,
+        "provider_errors": {},
+        "classifier_p50_ms": 1187,
+        "classifier_p95_ms": 1375,
+        "successful_classifier_p95_ms": 1375,
+        "classifier_cost_usd_per_million_priced_calls": "120.5572916666666666666666667",
+        "cost_complete": true,
+        "valid_predictions_selection": {
+          "cases": 48,
+          "oracle_answerable": 43,
+          "oracle_cheapest_known": 42,
+          "selected_model_passes": 40,
+          "selected_model_is_cheapest_pass": 5,
+          "selected_model_reference_unknown": 1,
+          "oracle_cheapest_eligible_known": 42,
+          "selected_model_is_cheapest_eligible_pass": 34,
+          "any_reference_unknown": 1,
+          "classifier_difficulty_match": 27,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 6,
+          "selected_models_with_measured_cost": 47,
+          "classifier_usage_calls": 48,
+          "models_selected": {
+            "oss120": 38,
+            "mini54_quality": 10
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.03876465",
+          "measured_classifier_cost_usd": "0.00578675"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 30,
+            "oracle_answerable": 29,
+            "oracle_cheapest_known": 28,
+            "selected_model_passes": 27,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 1,
+            "oracle_cheapest_eligible_known": 28,
+            "selected_model_is_cheapest_eligible_pass": 22,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 15,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 6,
+            "selected_models_with_measured_cost": 29,
+            "classifier_usage_calls": 30,
+            "models_selected": {
+              "mini54_quality": 6,
+              "oss120": 24
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00931605",
+            "measured_classifier_cost_usd": "0.00370285"
+          },
+          "reference": {
+            "cases": 10,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 5,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 10,
+            "classifier_usage_calls": 10,
+            "models_selected": {
+              "oss120": 10
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00135165",
+            "measured_classifier_cost_usd": "0.00116445"
+          },
+          "rubric": {
+            "cases": 8,
+            "oracle_answerable": 7,
+            "oracle_cheapest_known": 7,
+            "selected_model_passes": 6,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 7,
+            "selected_model_is_cheapest_eligible_pass": 5,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 7,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 8,
+            "classifier_usage_calls": 8,
+            "models_selected": {
+              "oss120": 4,
+              "mini54_quality": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02809695",
+            "measured_classifier_cost_usd": "0.00091945"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 20,
+            "oracle_answerable": 19,
+            "oracle_cheapest_known": 19,
+            "selected_model_passes": 19,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 19,
+            "selected_model_is_cheapest_eligible_pass": 18,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 12,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 20,
+            "classifier_usage_calls": 20,
+            "models_selected": {
+              "oss120": 19,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00351960",
+            "measured_classifier_cost_usd": "0.00241465"
+          },
+          "medium": {
+            "cases": 12,
+            "oracle_answerable": 9,
+            "oracle_cheapest_known": 9,
+            "selected_model_passes": 7,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 9,
+            "selected_model_is_cheapest_eligible_pass": 7,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 7,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 1,
+            "selected_models_with_measured_cost": 12,
+            "classifier_usage_calls": 12,
+            "models_selected": {
+              "oss120": 11,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00612525",
+            "measured_classifier_cost_usd": "0.00140210"
+          },
+          "hard": {
+            "cases": 16,
+            "oracle_answerable": 15,
+            "oracle_cheapest_known": 14,
+            "selected_model_passes": 14,
+            "selected_model_is_cheapest_pass": 2,
+            "selected_model_reference_unknown": 1,
+            "oracle_cheapest_eligible_known": 14,
+            "selected_model_is_cheapest_eligible_pass": 9,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 8,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 4,
+            "selected_models_with_measured_cost": 15,
+            "classifier_usage_calls": 16,
+            "models_selected": {
+              "mini54_quality": 8,
+              "oss120": 8
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02911980",
+            "measured_classifier_cost_usd": "0.00197000"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 24,
+            "oracle_answerable": 21,
+            "oracle_cheapest_known": 20,
+            "selected_model_passes": 20,
+            "selected_model_is_cheapest_pass": 1,
+            "selected_model_reference_unknown": 1,
+            "oracle_cheapest_eligible_known": 20,
+            "selected_model_is_cheapest_eligible_pass": 18,
+            "any_reference_unknown": 1,
+            "classifier_difficulty_match": 13,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 2,
+            "selected_models_with_measured_cost": 23,
+            "classifier_usage_calls": 24,
+            "models_selected": {
+              "oss120": 20,
+              "mini54_quality": 4
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.02378715",
+            "measured_classifier_cost_usd": "0.00287915"
+          },
+          "cskh": {
+            "cases": 24,
+            "oracle_answerable": 22,
+            "oracle_cheapest_known": 22,
+            "selected_model_passes": 20,
+            "selected_model_is_cheapest_pass": 4,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 22,
+            "selected_model_is_cheapest_eligible_pass": 16,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 14,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 4,
+            "selected_models_with_measured_cost": 24,
+            "classifier_usage_calls": 24,
+            "models_selected": {
+              "mini54_quality": 6,
+              "oss120": 18
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.01497750",
+            "measured_classifier_cost_usd": "0.00290760"
+          }
+        }
+      }
+    },
+    "paired_against_nano_valid_labels": {
+      "route_qwen_v1": {
+        "valid_pairs": 48,
+        "both": 39,
+        "neither": 8,
+        "nano_only": 1
+      }
+    }
+  },
+  "confirm48_qwen_retry": {
+    "source": "live_classifiers_against_same_fixed_litellm_answer_matrix",
+    "dataset_hash": "bb2b26a1d73e1c1c4911ae74791a317187f089308c005b9ae9ce8bced413841f",
+    "cases": 48,
+    "matrix_run": "route_matrix_confirm_fecf79af525d472f8e7f248626192342",
+    "classifier_runs": [
+      "compare_classifier_qwen_recheck_confirm_d97e63d65a804d408a6143534789d997"
+    ],
+    "reference_unavailable_on_cases": 1,
+    "arms": {
+      "route_qwen_v1": {
+        "cases": 3,
+        "oracle_answerable": 3,
+        "oracle_cheapest_known": 3,
+        "selected_model_passes": 3,
+        "selected_model_is_cheapest_pass": 0,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 3,
+        "selected_model_is_cheapest_eligible_pass": 1,
+        "any_reference_unknown": 0,
+        "classifier_difficulty_match": 0,
+        "classifier_errors": 2,
+        "classifier_low_confidence": 0,
+        "selected_models_with_measured_cost": 3,
+        "classifier_usage_calls": 1,
+        "models_selected": {
+          "oss120": 1,
+          "mini54_quality": 2
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.00230910",
+        "measured_classifier_cost_usd": "0.0003872",
+        "model": "qwen/qwen3.8-27b",
+        "planned_cases": 48,
+        "valid_labels": 1,
+        "classifier_calls_with_cost": 1,
+        "first_choices_with_passing_reference_and_valid_label": 1,
+        "provider_errors": {
+          "429": 2
+        },
+        "classifier_p50_ms": 407,
+        "classifier_p95_ms": 781,
+        "successful_classifier_p95_ms": 781,
+        "classifier_cost_usd_per_million_priced_calls": "387.2000000",
+        "cost_complete": false,
+        "valid_predictions_selection": {
+          "cases": 1,
+          "oracle_answerable": 1,
+          "oracle_cheapest_known": 1,
+          "selected_model_passes": 1,
+          "selected_model_is_cheapest_pass": 0,
+          "selected_model_reference_unknown": 0,
+          "oracle_cheapest_eligible_known": 1,
+          "selected_model_is_cheapest_eligible_pass": 1,
+          "any_reference_unknown": 0,
+          "classifier_difficulty_match": 0,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 0,
+          "selected_models_with_measured_cost": 1,
+          "classifier_usage_calls": 1,
+          "models_selected": {
+            "oss120": 1
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.00012435",
+          "measured_classifier_cost_usd": "0.0003872"
+        },
+        "by_grading": {
+          "json": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.0003645",
+            "measured_classifier_cost_usd": "0"
+          },
+          "reference": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 0,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "classifier_usage_calls": 1,
+            "models_selected": {
+              "oss120": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00012435",
+            "measured_classifier_cost_usd": "0.0003872"
+          },
+          "rubric": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00182025",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_difficulty": {
+          "easy": {
+            "cases": 0,
+            "models_selected": {},
+            "selected_generator_cost_usd_from_fixed_runs": "0",
+            "measured_classifier_cost_usd": "0"
+          },
+          "medium": {
+            "cases": 2,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 2,
+            "classifier_usage_calls": 1,
+            "models_selected": {
+              "oss120": 1,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00194460",
+            "measured_classifier_cost_usd": "0.0003872"
+          },
+          "hard": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.0003645",
+            "measured_classifier_cost_usd": "0"
+          }
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "cases": 2,
+            "oracle_answerable": 2,
+            "oracle_cheapest_known": 2,
+            "selected_model_passes": 2,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 2,
+            "selected_model_is_cheapest_eligible_pass": 1,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 2,
+            "classifier_usage_calls": 1,
+            "models_selected": {
+              "oss120": 1,
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.00194460",
+            "measured_classifier_cost_usd": "0.0003872"
+          },
+          "cskh": {
+            "cases": 1,
+            "oracle_answerable": 1,
+            "oracle_cheapest_known": 1,
+            "selected_model_passes": 1,
+            "selected_model_is_cheapest_pass": 0,
+            "selected_model_reference_unknown": 0,
+            "oracle_cheapest_eligible_known": 1,
+            "selected_model_is_cheapest_eligible_pass": 0,
+            "any_reference_unknown": 0,
+            "classifier_difficulty_match": 0,
+            "classifier_errors": 1,
+            "classifier_low_confidence": 0,
+            "selected_models_with_measured_cost": 1,
+            "models_selected": {
+              "mini54_quality": 1
+            },
+            "selected_generator_cost_usd_from_fixed_runs": "0.0003645",
+            "measured_classifier_cost_usd": "0"
+          }
+        }
+      }
+    },
+    "paired_against_nano_valid_labels": {
+      "route_qwen_v1": {}
+    }
+  }
+}

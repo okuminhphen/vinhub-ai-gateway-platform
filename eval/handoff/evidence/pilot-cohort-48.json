@@ -1,0 +1,348 @@
+{
+  "source": "locked_unseen_lineages_from_dev_combined_v1",
+  "case_count": 48,
+  "criterion": "end-to-end text accuracy strictly greater than 0.80",
+  "domains_sha256": "92f88aae93e4dd547ac8c06029cb185dd33ac22a844c83da2c7f5e74e2c744e3",
+  "domains": {
+    "it-helpdesk": [
+      {
+        "case_id": "attached_it-021",
+        "input_hash": "c9081dacb2882bcc614e879146af0fed7932fbaa14bf6d2ac84b90d6d137a8af",
+        "lineage_group": "attached_it-021",
+        "difficulty": "medium",
+        "grading": "reference"
+      },
+      {
+        "case_id": "attached_it-030",
+        "input_hash": "2fbbc279f892bec979d35ace2dd03c8ea667ddd576c4ae9f20a5184c01ece25a",
+        "lineage_group": "attached_it-030",
+        "difficulty": "medium",
+        "grading": "rubric"
+      },
+      {
+        "case_id": "it-122_extract",
+        "input_hash": "343f26e8cc1cb84025ad41fa1d20588d8bb92323c0b040caf5ad10abf700a194",
+        "lineage_group": "it-122",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "it-133_sla",
+        "input_hash": "e5dedae35f113041c1e3237f54746ca3819908db3e23316c9bc3a2235ae539b7",
+        "lineage_group": "it-133",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "it-116_extract",
+        "input_hash": "64c4ac3f966300dfbd7f2e5fee4979fcd55e7d6030dddca01579001dd98500c9",
+        "lineage_group": "it-116",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_it-028",
+        "input_hash": "7a999e220516f8824a1d33ca87afec2a030062357d2b52e5eb1cec23a03dd3a0",
+        "lineage_group": "attached_it-028",
+        "difficulty": "medium",
+        "grading": "rubric"
+      },
+      {
+        "case_id": "it-118_decision",
+        "input_hash": "b78352b4a6e3c7252444c8d54400a8a6e1206b028362cb433aba290ff0e70111",
+        "lineage_group": "it-118",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_it-011",
+        "input_hash": "126834f140a6b8031811e916493d67cc81490200c501f0a43a6e02235e190f46",
+        "lineage_group": "attached_it-011",
+        "difficulty": "easy",
+        "grading": "reference"
+      },
+      {
+        "case_id": "it-114_decision",
+        "input_hash": "b94a430334380c0e278d4fd3cb391f0fce7c37a6c17a19e71c6b2dcfc28f3570",
+        "lineage_group": "it-114",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_it-014",
+        "input_hash": "1907b21c09e0918f9dcf43e857185ad5b9fde7a2ba5617f254b1fc844c11f949",
+        "lineage_group": "attached_it-014",
+        "difficulty": "easy",
+        "grading": "reference"
+      },
+      {
+        "case_id": "it-130_handoff",
+        "input_hash": "b31cd447b1b798b7990e542596ffd026c827c9e4b63d16c37471152e7d9c0d83",
+        "lineage_group": "it-130",
+        "difficulty": "medium",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_it-041",
+        "input_hash": "9f167e5a846ee4e6d8d01320870b20ed4d68cff57a096ae77f6f3585ceacf370",
+        "lineage_group": "attached_it-041",
+        "difficulty": "hard",
+        "grading": "rubric"
+      },
+      {
+        "case_id": "attached_it-045",
+        "input_hash": "eec3487fa8e2f197a3698bc862e1980edd501a3a921ecfc818d728f5ca467315",
+        "lineage_group": "attached_it-045",
+        "difficulty": "hard",
+        "grading": "rubric"
+      },
+      {
+        "case_id": "it-127_urgency",
+        "input_hash": "9eafba62ca1b74fafc8dac55530d5b18ed55bd39ada44f160403431f9ab4159e",
+        "lineage_group": "it-127",
+        "difficulty": "medium",
+        "grading": "json"
+      },
+      {
+        "case_id": "it-105_sla",
+        "input_hash": "957c55f92895b4869c978e266632391638b1f7a2d1f4e422386a87212c5809b0",
+        "lineage_group": "it-105",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "it-137_decision",
+        "input_hash": "95c836992b0a2df55f5affe246fb170183ea48f687a8b4375e3527f5d85d0b57",
+        "lineage_group": "it-137",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "it-111_extract",
+        "input_hash": "8d96f4c5ff16dfb62cda91efb1610d5000677f9ea827c34ced37a4cb9634430f",
+        "lineage_group": "it-111",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "it-129_sla",
+        "input_hash": "160d6d5fd8579f2de56d9888b08d667c5189fba473aae15e0b0e557ecc3953cc",
+        "lineage_group": "it-129",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "it-123_extract",
+        "input_hash": "c0c5b25e132f4f6afbae9be5567d07888d9b013afee254dee4603c69353ebb24",
+        "lineage_group": "it-123",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "it-134_decision",
+        "input_hash": "1dd1be971cc022f80e42a989ff0395ac94145df0e37ed49abbea58cfc9406102",
+        "lineage_group": "it-134",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "it-120_decision",
+        "input_hash": "4a15cd8b060ee6b57b14873511777aaf4817ae20173a52e231a415433cb98f93",
+        "lineage_group": "it-120",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_it-012",
+        "input_hash": "c8d07c79eb2be9829e9078c7d86f343d257adadee69a439c8c6db9bec4ee51b1",
+        "lineage_group": "attached_it-012",
+        "difficulty": "easy",
+        "grading": "reference"
+      },
+      {
+        "case_id": "it-103_decision",
+        "input_hash": "a66b7baf44a171b0543b7fc940570bfcf1aab6d474e88e5a693dea1d8cca0f9c",
+        "lineage_group": "it-103",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_it-025",
+        "input_hash": "4670ce419992e4362bc083eab3b9248bb2e436e7f4d645d734fac3d8f8fa71b6",
+        "lineage_group": "attached_it-025",
+        "difficulty": "medium",
+        "grading": "reference"
+      }
+    ],
+    "cskh": [
+      {
+        "case_id": "cs-240_decision",
+        "input_hash": "1119e45b573c494499b4eb15bd4c81a09f4af77954c5514650ba4c8faac2c7e3",
+        "lineage_group": "cs-240",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "cs-215_extract",
+        "input_hash": "697289bfa9d16a3ac6bd324ce783ec28e3356ad840b2305b178c4de68ab0fc40",
+        "lineage_group": "cs-215",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_cu-015",
+        "input_hash": "4da3ce1069cb5724249623f3dc0998b1ef9f743cb270dce7ed378b01a44bbc7a",
+        "lineage_group": "attached_cu-015",
+        "difficulty": "easy",
+        "grading": "reference"
+      },
+      {
+        "case_id": "cs-212_decision",
+        "input_hash": "5285d95d7dc909211962f3e296d83ab497e7b97875ce2f0d957dd1330accbd4c",
+        "lineage_group": "cs-212",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "cs-229_sla",
+        "input_hash": "8df04d4547c8f7e6b8392e71d363501f69ac334f55722ea761dc5ce12e990606",
+        "lineage_group": "cs-229",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "cs-206_decision",
+        "input_hash": "cdd03e2d775da320a57137d6dd3867bee3a147761e16fdd308861b5c9e9f7b4a",
+        "lineage_group": "cs-206",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "cs-231_extract",
+        "input_hash": "febeb2c76efeb92b44da66a5aea2f74302b77366e434957a7412835aeeed7287",
+        "lineage_group": "cs-231",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "cs-235_urgency",
+        "input_hash": "c00128d3ea19d2bbd04dc34be753aa82a8134d0e50292bc7ab61175ba3bf35c6",
+        "lineage_group": "cs-235",
+        "difficulty": "medium",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_cu-034",
+        "input_hash": "be7be122dde183113419dd55746d6e7b456450961fb2155a0c98d05bc12af419",
+        "lineage_group": "attached_cu-034",
+        "difficulty": "medium",
+        "grading": "rubric"
+      },
+      {
+        "case_id": "cs-211_extract",
+        "input_hash": "def7c70b70f3e485f562136192302a754ce7e0c9f368faf3a4d408fda8468de6",
+        "lineage_group": "cs-211",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "cs-210_decision",
+        "input_hash": "c68cdd244faa7dbb3a84930fa699123e1e4256dade9d6840fb35f971dab1bc58",
+        "lineage_group": "cs-210",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "cs-214_extract",
+        "input_hash": "ef19a304bdd079db91a3dad33275fcbb97752096c58750f656f8cff14792fb4c",
+        "lineage_group": "cs-214",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_cu-020",
+        "input_hash": "b7b93f40f4633244a04e6130a6633653e7371fbb4ff111e9ca90ddaa399adbd2",
+        "lineage_group": "attached_cu-020",
+        "difficulty": "easy",
+        "grading": "reference"
+      },
+      {
+        "case_id": "attached_cu-021",
+        "input_hash": "28870872e347a850bb4a4faf2ff1503567d460625c872d8eadf6ad7cd9084d6f",
+        "lineage_group": "attached_cu-021",
+        "difficulty": "medium",
+        "grading": "reference"
+      },
+      {
+        "case_id": "cs-208_extract",
+        "input_hash": "2abf05479b64c49a937a34060ea8b88367befd3aef92ac626e80a8e8e3f1b487",
+        "lineage_group": "cs-208",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_cu-038",
+        "input_hash": "e323c97bf3ed0fe724025f541e01604ddd4c91721588c102cb262508ae9cf702",
+        "lineage_group": "attached_cu-038",
+        "difficulty": "medium",
+        "grading": "rubric"
+      },
+      {
+        "case_id": "cs-224_extract",
+        "input_hash": "51e9fe1378cd7af152a56470ebcf3319746e3f131c72c18d1f866f177409ea6c",
+        "lineage_group": "cs-224",
+        "difficulty": "easy",
+        "grading": "json"
+      },
+      {
+        "case_id": "cs-236_decision",
+        "input_hash": "adbe2ce235251fbe25a2a571a9695d226ac1afd8e4e823e00889926d56448c41",
+        "lineage_group": "cs-236",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "cs-228_guidance",
+        "input_hash": "37172b854564db85b898e10acf215829beae9e31762b530e42c345bdad365996",
+        "lineage_group": "cs-228",
+        "difficulty": "medium",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_cu-007",
+        "input_hash": "8c3856c2245b35980179132b1fa8b98c2842b99d7633b6934e27fd1c62fd983a",
+        "lineage_group": "attached_cu-007",
+        "difficulty": "easy",
+        "grading": "reference"
+      },
+      {
+        "case_id": "attached_cu-050",
+        "input_hash": "e6891c1418eb2ef7fc40e5a2fa7a11173d2a4988a4895c858c28a60655989d32",
+        "lineage_group": "attached_cu-050",
+        "difficulty": "hard",
+        "grading": "rubric"
+      },
+      {
+        "case_id": "attached_cu-027",
+        "input_hash": "09b124e403e45c27bd88bc85435c73d3c87884c6f664e1306d49a96e53c24c26",
+        "lineage_group": "attached_cu-027",
+        "difficulty": "medium",
+        "grading": "reference"
+      },
+      {
+        "case_id": "cs-220_decision",
+        "input_hash": "1dfeec06c49a01bfcb0a76c249763d78a94c18f379eb8a1166ccc427b995d5ff",
+        "lineage_group": "cs-220",
+        "difficulty": "hard",
+        "grading": "json"
+      },
+      {
+        "case_id": "attached_cu-041",
+        "input_hash": "ce682e400af81997466fd444e5cea5d06b5c08734cfe21cad34ac5856770a1ab",
+        "lineage_group": "attached_cu-041",
+        "difficulty": "hard",
+        "grading": "rubric"
+      }
+    ]
+  }
+}

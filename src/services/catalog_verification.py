@@ -1,4 +1,4 @@
-"""F03 uses bounded probes against the official OpenAI and Gemini APIs."""
+"""F03 uses bounded probes against official provider APIs."""
 
 from typing import Any
 
@@ -14,7 +14,7 @@ _PROBE_OUTPUT_LIMIT = 1536
 _TIMEOUT = httpx.Timeout(8.0, connect=3.0)
 _RETRYABLE = frozenset({"PROVIDER_RATE_LIMITED", "PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE"})
 _ERRORS = {
-    "PROVIDER_NOT_SUPPORTED": (422, "Chọn kết nối OpenAI hoặc Gemini với tham chiếu cấu hình tương ứng."),
+    "PROVIDER_NOT_SUPPORTED": (422, "Chọn OpenAI, Gemini hoặc Groq với tham chiếu cấu hình tương ứng."),
     "CREDENTIAL_MISSING": (422, "Backend chưa cấu hình key của provider này."),
     "CREDENTIAL_INVALID": (422, "Provider từ chối key đã cấu hình."),
     "PROVIDER_PERMISSION_DENIED": (422, "Key chưa được cấp quyền cho thao tác này tại provider."),
@@ -82,7 +82,7 @@ class CatalogVerifier:
 
     def available_model_ids(self, provider: Provider) -> list[str]:
         vendor = self._vendor(provider)
-        if vendor == "openai":
+        if vendor != "gemini":
             models, _ = self._model_page(provider, vendor)
             names = [row.get("id") for row in models]
         else:
@@ -113,7 +113,7 @@ class CatalogVerifier:
         self, provider: Provider, vendor: Vendor, *, params: dict[str, str] | None = None,
     ) -> tuple[list[dict], object]:
         response = self._request(provider, vendor, "GET", "/models", "secret_ref", params=params)
-        rows = response.get("data" if vendor == "openai" else "models")
+        rows = response.get("models" if vendor == "gemini" else "data")
         if not isinstance(rows, list):
             raise verification_error("PROVIDER_UNAVAILABLE", "secret_ref")
         return _objects(rows), response.get("nextPageToken")
@@ -132,14 +132,15 @@ class CatalogVerifier:
         if not any(price.price_in is not None and price.price_out is not None for price in model.prices):
             raise verification_error("MODEL_CONFIG_REQUIRED", "price")
         limit = min(output, model.context_limit - input_bound, _PROBE_OUTPUT_LIMIT)
-        if vendor == "openai":
-            reasoning = model.model_name.startswith(("gpt-5", "o"))
+        if vendor != "gemini":
+            reasoning = vendor == "openai" and model.model_name.startswith(("gpt-5", "o"))
+            token_parameter = "max_completion_tokens" if reasoning or vendor == "groq" else "max_tokens"
             body: dict[str, Any] = {
                 "model": model.model_name, "messages": _PROBE_MESSAGES,
-                "max_completion_tokens" if reasoning else "max_tokens": limit,
+                token_parameter: limit,
             }
             family = model.model_name.split("-20", 1)[0]
-            if family in {"gpt-5", "gpt-5-nano", "gpt-5-mini"}:
+            if reasoning and family in {"gpt-5", "gpt-5-nano", "gpt-5-mini"}:
                 body["reasoning_effort"] = "minimal"
             payload = self._request(provider, vendor, "POST", "/chat/completions", field, json=body)
             texts = [_object(choice.get("message")).get("content") for choice in _objects(payload.get("choices"))]
@@ -173,12 +174,12 @@ class CatalogVerifier:
         json: dict | None = None, params: dict[str, str] | None = None,
     ) -> dict:
         settings = get_settings()
-        if vendor == "openai":
-            key = settings.openai_api_key.strip()
-            headers = {"Authorization": f"Bearer {key}"}
-        else:
+        if vendor == "gemini":
             key = settings.gemini_api_key.strip()
             headers = {"x-goog-api-key": key}
+        else:
+            key = (settings.groq_api_key if vendor == "groq" else settings.openai_api_key).strip()
+            headers = {"Authorization": f"Bearer {key}"}
         if not key:
             raise verification_error("CREDENTIAL_MISSING", field)
         try:

@@ -1,0 +1,69 @@
+{
+  "source": "router_selection_against_independent_live_litellm_model_matrix",
+  "matrix_run": "route_matrix_dev_cfb0802bdbc34fe8af6b0a594eec818e",
+  "router_run": "nano_prompt_compare_dev_4b8dee11ae1d41938f3f359ba03f8e7a",
+  "dataset_hash": "2ec6f65ad8db9f8056c71d99bc95a48cc494038183d5d5e12104e0b6725baf8f",
+  "cases": 24,
+  "arms": {
+    "route_nano54_v1": {
+      "cases": 24,
+      "oracle_answerable": 23,
+      "oracle_cheapest_known": 23,
+      "selected_model_passes": 20,
+      "selected_model_is_cheapest_pass": 2,
+      "selected_model_reference_unknown": 0,
+      "oracle_cheapest_eligible_known": 23,
+      "selected_model_is_cheapest_eligible_pass": 15,
+      "any_reference_unknown": 0,
+      "classifier_difficulty_match": 14,
+      "classifier_errors": 0,
+      "classifier_low_confidence": 3,
+      "selected_models_with_measured_cost": 24,
+      "classifier_usage_calls": 24,
+      "models_selected": {
+        "oss120": 18,
+        "mini54_quality": 6
+      },
+      "selected_generator_cost_usd_from_fixed_runs": "0.02118975",
+      "measured_classifier_cost_usd": "0.00283830",
+      "classifier_p50_ms": 1141,
+      "classifier_p95_ms": 1453,
+      "classifier_cost_usd_per_million": "118.2625000000"
+    },
+    "route_nano54_v2": {
+      "cases": 24,
+      "oracle_answerable": 23,
+      "oracle_cheapest_known": 23,
+      "selected_model_passes": 19,
+      "selected_model_is_cheapest_pass": 2,
+      "selected_model_reference_unknown": 0,
+      "oracle_cheapest_eligible_known": 23,
+      "selected_model_is_cheapest_eligible_pass": 13,
+      "any_reference_unknown": 0,
+      "classifier_difficulty_match": 13,
+      "classifier_errors": 0,
+      "classifier_low_confidence": 6,
+      "selected_models_with_measured_cost": 24,
+      "classifier_usage_calls": 24,
+      "models_selected": {
+        "oss120": 16,
+        "mini54_quality": 8
+      },
+      "selected_generator_cost_usd_from_fixed_runs": "0.02336805",
+      "measured_classifier_cost_usd": "0.00364345",
+      "classifier_p50_ms": 1203,
+      "classifier_p95_ms": 1875,
+      "classifier_cost_usd_per_million": "151.8104166666666666666666667"
+    }
+  },
+  "paired_selection": {
+    "both_pass": 19,
+    "neither_pass": 4,
+    "v1_only": 1
+  },
+  "changed_model_count": 4,
+  "classifier_prompt_hashes": {
+    "route_nano54_v1": "65fd66ce06f2486a649f13dcc168aa244a314fa0ec3dac46c0b97a2189d8996d",
+    "route_nano54_v2": "c8cc4099f71709113dcce972bfd38cca9e7c225337006167462f1b9c4f4e70ca"
+  }
+}

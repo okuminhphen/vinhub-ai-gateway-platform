@@ -1,5 +1,6 @@
 """Official endpoints, quota mapping and output checks for F03 probes."""
 
+import json
 from datetime import UTC, datetime
 
 import httpx
@@ -85,3 +86,35 @@ def test_rejects_model_path_segments_and_does_not_verify_gemini_thoughts_only(pr
         verifier.verify_model(provider, model.model_copy(update={"model_name": "gemini-3-flash-preview"}))
     assert empty.value.code == "MODEL_PROBE_FAILED"
     assert calls == ["/v1beta/models/gemini-3-flash-preview:generateContent"]
+
+
+def test_groq_model_listing_and_probe_use_official_endpoint_and_bearer_key(provider, monkeypatch):
+    settings = Settings(_env_file=None, openai_api_key="other-key", groq_api_key="synthetic-groq-key")
+    monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
+    groq = provider.model_copy(update={
+        "base_url": "https://api.groq.com/openai/v1", "secret_ref": "GROQ_API_KEY",
+    })
+    model = Model(
+        id="model_qwen", provider_id=groq.id, model_name="qwen/qwen3.8-27b", enabled=True,
+        context_limit=131072, capabilities={"max_output_tokens": 256},
+        prices=[ModelPrice(price_in="0.80", price_out="4", effective_from=NOW)], created_at=NOW,
+    )
+    calls = []
+
+    def upstream(request):
+        assert request.url.host == "api.groq.com"
+        assert request.headers["authorization"] == "Bearer synthetic-groq-key"
+        calls.append(request.url.path)
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": model.model_name}, {"id": "../../outside"}]})
+        body = json.loads(request.content)
+        assert body["model"] == model.model_name
+        assert body["max_completion_tokens"] == 256
+        assert body["messages"] == [{"role": "user", "content": "Reply with OK only."}]
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    verifier = CatalogVerifier(httpx.MockTransport(upstream))
+    verifier.verify_provider(groq)
+    assert verifier.available_model_ids(groq) == [model.model_name]
+    verifier.verify_model(groq, model)
+    assert calls == ["/openai/v1/models", "/openai/v1/models", "/openai/v1/chat/completions"]

@@ -141,6 +141,7 @@ class ActivePolicyGateway(Gateway):
         self._credentials = {
             "openai": settings.openai_api_key.strip(),
             "gemini": settings.gemini_api_key.strip(),
+            "groq": settings.groq_api_key.strip(),
         }
         self._egress_apps = {value.strip() for value in config.external_egress_app_ids.split(",") if value.strip()}
         self._classifier_cost = config.classifier_reservation if classifier else 0

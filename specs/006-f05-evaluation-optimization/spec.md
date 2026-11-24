@@ -46,3 +46,17 @@ Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu 
 ## Assumptions
 
 - Team chốt benchmark, rubric, hiệu chuẩn judge, ngưỡng và hiệu lực kết quả trước khi dùng cho gate production. Trang chạy benchmark theo [Wireframe G1](../../docs/g1/Wireframe_UI_Flow.md); báo cáo được chia sẻ chỉ phục vụ xem theo quyền. G1 dùng số liệu để Admin ra quyết định tối ưu.
+
+## Pilot development cho hai ứng dụng
+
+- F05-01 có bộ synthetic IT Helpdesk và CSKH, mỗi app 200 case. Giữ 160 development và 40 held-out theo nhóm tình huống. Mỗi app có dữ liệu JSON riêng và 80 case kiểm tra đọc bằng tool, gồm hồ sơ không tồn tại và ca cần hai lượt đọc.
+- F05-02 đến F05-06 dùng bốn cấu hình trên cùng câu và câu trả lời mong đợi. Baseline rẻ dùng Gemini Flash-Lite, baseline tham chiếu dùng Gemini Flash. So router dùng rule và router dùng Small LLM với cùng danh mục model và fallback. Runner pilot kiểm tra cấu trúc JSON và quan sát tool call trong môi trường thử cô lập. F05 live nhận tập development text từ pilot và giữ số đo provider theo nguồn hiện có.
+- Kết quả smoke nguồn offline phục vụ kiểm tra cơ chế. Việc đo chất lượng, chi phí và độ trễ thực tế dùng provider live. Evidence production tiếp tục theo F05-09. [Dữ liệu và lệnh chạy](../../eval/README.md#pilot-it-helpdesk-và-cskh)
+
+### Benchmark hợp nhất
+
+- Pilot và dataset bổ sung giữ nguồn, mã câu và split. Chấm JSON theo cấu trúc, đáp án text theo chuẩn hóa giá trị và rubric theo đánh giá gắn với hash phản hồi. Ca thiếu đánh giá giữ quality chưa đo.
+- Chẩn đoán classifier và ca biên dùng các tập riêng để điểm trả lời giữ cùng mẫu số. Ca biên trùng theo prompt chỉ chạy một lần.
+- Benchmark live hợp nhất đọc draft F03 đúng app, version và fingerprint, validate catalog và kiểm tra quyền gọi provider của app. So sánh hai lượt live trên cùng dataset, giá, policy và execution settings. Chỉ gán nhãn model rẻ nhất khi có đủ evidence trên từng ca. [Lệnh chạy](../../eval/README.md#eval-hợp-nhất-với-ba-file-bổ-sung)
+- Nhánh Small LLM của benchmark live hợp nhất cho phép chọn Qwen qua Groq bằng CLI. F01 tiếp tục kiểm tra egress và che PII trước bước phân loại. Báo cáo ghi định danh classifier và tính chi phí theo usage cùng giá niêm yết. Model sinh câu trả lời vẫn lấy từ draft F03.
+- F05 có thể thử các phiên bản prompt Qwen trên cùng tập classifier development. Báo cáo ghim hash prompt và tập dữ liệu, ghi nhãn dự đoán, chi phí classifier và số ca đi mỗi nhóm tuyến theo policy pilot. Benchmark live hợp nhất ghim phiên bản và hash prompt vào snapshot ứng viên.

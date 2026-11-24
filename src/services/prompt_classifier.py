@@ -16,7 +16,7 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from openai import AsyncOpenAI
 
@@ -35,7 +35,9 @@ TASK_TYPES = (
     "creative_writing",
     "general",
 )
-_PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "prompt_classifier.md"
+ClassifierPromptVersion = Literal["v1", "v2", "v3"]
+_PROMPT_DIR = Path(__file__).resolve().parents[2] / "prompts"
+_PROMPT_FILES = {"v1": "prompt_classifier.md", "v2": "prompt_classifier_v2.md", "v3": "prompt_classifier_v3.md"}
 _SCHEMA = {
     "type": "object",
     "properties": {
@@ -66,8 +68,8 @@ class PromptClassifier(Protocol):
     async def classify(self, prompt: str) -> LLMClassification: ...
 
 
-def load_classifier_prompt() -> str:
-    template = _PROMPT_PATH.read_text(encoding="utf-8")
+def load_classifier_prompt(version: ClassifierPromptVersion = "v1") -> str:
+    template = (_PROMPT_DIR / _PROMPT_FILES[version]).read_text(encoding="utf-8")
     return template.replace("{{task_types}}", ", ".join(f"`{name}`" for name in TASK_TYPES))
 
 
@@ -103,12 +105,13 @@ class OpenAIPromptClassifier:
         *,
         max_output_tokens: int = 64,
         reasoning_effort: str | None = None,
+        prompt_version: ClassifierPromptVersion = "v1",
     ) -> None:
         self.client = client
         self.model = model
         self.max_output_tokens = max_output_tokens
         self.reasoning_effort = reasoning_effort
-        self.system_prompt = load_classifier_prompt()
+        self.system_prompt = load_classifier_prompt(prompt_version)
 
     async def classify(self, prompt: str) -> LLMClassification:
         options: dict = {}

@@ -1,0 +1,18 @@
+{
+  "version": "v1",
+  "fixed_cheap": "gemini-3.5-flash-lite",
+  "fixed_strong": "gemini-3.5-flash",
+  "classifier": "gpt-4o-mini",
+  "apps": {
+    "it-helpdesk": {
+      "id": "pilot_it_helpdesk",
+      "name": "IT Helpdesk (Eval)",
+      "description": "Pilot tổng hợp cho hỗ trợ CNTT nội bộ, phiếu sự cố và hướng dẫn xử lý."
+    },
+    "cskh": {
+      "id": "pilot_cskh",
+      "name": "CSKH (Eval)",
+      "description": "Pilot tổng hợp cho chăm sóc khách hàng, đơn hàng và khiếu nại."
+    }
+  }
+}
