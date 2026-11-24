@@ -22,9 +22,9 @@ export default function LoginPage() {
       await f02Api.login(email, password);
       const next = new URLSearchParams(window.location.search).get("next") ?? "";
       const reportPath = /^\/applications\/[A-Za-z0-9_-]+\/evaluation-reports\/[A-Za-z0-9_-]+$/;
-      const requestsPath = /^\/requests(?:\?[^#]*)?$/;
-      const knownPage = ["/overview", "/evaluations", "/playground", "/models", "/policies"].includes(next);
-      router.replace(knownPage || requestsPath.test(next) || reportPath.test(next) ? next : "/applications");
+      const dashboardQueryPath = /^\/(?:playground|requests|evaluations|policies)(?:\?[^#]*)?$/;
+      const knownPage = ["/overview", "/models"].includes(next);
+      router.replace(knownPage || dashboardQueryPath.test(next) || reportPath.test(next) ? next : "/applications");
     } catch (err) {
       setError(
         err instanceof ApiClientError && err.status === 401

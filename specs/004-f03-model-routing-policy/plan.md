@@ -36,6 +36,17 @@ Các nguyên tắc tiếp tục áp dụng sau thiết kế chi tiết. Quyết 
 
 Tệp dự kiến bổ sung nằm trong `src/services/`, `migrations/`, `client/src/` và `tests/`. Phối hợp với F01/F02 trước khi sửa startup và AppShell.
 
+## F03-11 — Xác minh provider và model
+
+1. Giữ các endpoint ghi catalog của F03. Thêm adapter probe với danh sách endpoint/tham chiếu cố định, TLS, thời gian chờ và không theo chuyển hướng. Dùng probe danh sách model cho provider và gọi sinh văn bản giới hạn token với prompt tổng hợp cho model. Chuyển lỗi upstream thành mã nội bộ và lỗi theo trường.
+2. Migration bổ sung `verified_at` nullable cho provider/model. Catalog ghi lần xác minh thành công cùng thao tác lưu và audit. Lấy endpoint/tham chiếu từ provider đã lưu khi gọi model. Thay đổi binding đặt lại trạng thái model. Metadata xác minh không tham gia fingerprint snapshot hoặc kiểm tra catalog runtime. Validate thêm điều kiện cho các bản chưa từng áp dụng. Khi khôi phục bản lịch sử vẫn chạy đủ regression gate và Admin confirmation.
+3. Duyệt preview Models theo `client/AGENTS.md`, tái sử dụng form/bảng hiện có, thêm trạng thái xác minh và cho Admin thử lại lỗi tạm thời. Giữ hai màn Models và Policies.
+4. Nghiệm thu qua pytest với PostgreSQL, HTTP fixture cho OpenAI/Gemini, browser preview, Ruff, frontend lint và build. Ghi riêng kết quả fixture và provider thật.
+
+### F03-11 · Chọn model từ provider
+
+Dùng lại adapter List Models của probe để tải lựa chọn sau khi Admin chọn provider đang bật và đã xác minh. Chỉ chiếu ID hợp lệ, giữ khóa và payload lỗi ở backend. Lựa chọn từ danh sách đi qua cùng luồng xác minh, giá và giới hạn token như nhập ID thủ công.
+
 ## Hồ sơ thiết kế
 
 [Nghiên cứu](research.md) · [Mô hình dữ liệu](data-model.md) · [Hợp đồng tích hợp](contracts/integration.md) · [Quickstart](quickstart.md) · [Danh sách task](tasks.md)

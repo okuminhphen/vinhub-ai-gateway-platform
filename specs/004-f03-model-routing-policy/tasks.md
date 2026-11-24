@@ -44,6 +44,16 @@
 - [ ] T017 Hoàn tất nghiệm thu live với F05 T043–T044 và consumer F01 T023.
 - [x] T018 Nghiệm thu độc lập F03 bằng UI, migration mới/nâng cấp, snapshot consumer và toàn bộ suite. Ghi lệnh, kết quả và phụ thuộc production trong `validation.md` và `contracts/integration.md`.
 
+## Phase bổ sung — F03-11 Xác minh catalog
+
+- [x] T019 Cập nhật tiêu chí nghiệm thu F03, spec, plan, API contract và luồng Models trước khi sửa code.
+- [x] T020 Thêm probe chính thức OpenAI/Gemini, phân loại lỗi an toàn, xác minh provider trước khi lưu và kiểm tra quyền Admin.
+- [x] T021 Gọi thử model, lưu metadata PostgreSQL, kiểm tra cấu hình/verification trong draft và giữ nguyên tuyến active, fingerprint và cổng F05.
+- [x] T022 Duyệt preview và nối luồng xác minh trong Models, gồm các bản ghi cũ và retry.
+- [x] T023 Kiểm thử qua PostgreSQL, trình duyệt, Ruff, frontend lint/build và ghi nghiệm thu fixture/provider thật.
+
+- [x] T024 Nối danh sách model của provider đã xác minh vào form Models. Kiểm tra OpenAI/Gemini, lỗi tạm thời và quyền Admin, đồng thời giữ bước gọi thử và lưu.
+
 ## Thứ tự và chia việc
 
 T001–T003 mở đường cho US1, rồi US2 dùng catalog. Bàn giao T010 để F01 thử một model local; US3 dùng hợp đồng T011 và evidence F05. Sau khi chốt scope và contract, T013 có thể đi cùng T014 vì migration và test ở các file riêng. F04 có thể chuẩn bị consumer giá ở T006 và F05 chuẩn bị adapter snapshot ở T011. Các task cùng sửa API, AppShell hoặc migration cần thống nhất trước khi merge.

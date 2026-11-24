@@ -7,7 +7,9 @@ const client = path.resolve(import.meta.dirname, "..");
 const repo = path.dirname(client);
 const output = path.join(client, ".next", "f05-client-contract");
 fs.mkdirSync(output, { recursive: true });
-const python = process.platform === "win32" ? path.join(repo, ".venv", "Scripts", "python.exe") : path.join(repo, ".venv", "bin", "python");
+// P135_PYTHON wins (set by scripts/check_local.py), then the repo .venv, then python on PATH (CI has no .venv).
+const venvPython = process.platform === "win32" ? path.join(repo, ".venv", "Scripts", "python.exe") : path.join(repo, ".venv", "bin", "python");
+const python = process.env.P135_PYTHON || (fs.existsSync(venvPython) ? venvPython : (process.platform === "win32" ? "python" : "python3"));
 const exported = spawnSync(python, ["-X", "utf8", "-m", "tests.fixtures.f05.client_contract"], { cwd: repo, encoding: "utf8", windowsHide: true });
 if (exported.status !== 0) { process.stderr.write(exported.stderr || "Fixture export failed"); process.exit(1); }
 const fixtures = JSON.parse(exported.stdout);

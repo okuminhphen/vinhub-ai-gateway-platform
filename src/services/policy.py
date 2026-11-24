@@ -20,12 +20,25 @@ from src.models.policy import (
     ValidationIssue,
     ValidationResult,
 )
-from src.services.catalog import MODEL_OUTPUT_TOKEN_LIMIT_INVALID, MODEL_PRICE_MISSING, CatalogService, catalog_revision
+from src.services.catalog import (
+    MODEL_CHAT_UNSUPPORTED,
+    MODEL_NOT_VERIFIED,
+    MODEL_OUTPUT_TOKEN_LIMIT_INVALID,
+    MODEL_PRICE_MISSING,
+    PROVIDER_NOT_VERIFIED,
+    CatalogService,
+    catalog_revision,
+)
 from src.services.policy_store import PolicyStore, not_found, require_admin
 
 ROUTE_MISSING = "ROUTE_MISSING"
 NO_FALLBACK_AVAILABLE = "NO_FALLBACK_AVAILABLE"
 GLOBAL_FALLBACK_UNAVAILABLE = "GLOBAL_FALLBACK_UNAVAILABLE"
+
+_CAPABILITY_ISSUES = {
+    MODEL_OUTPUT_TOKEN_LIMIT_INVALID: ("max_output_tokens", "capabilities.max_output_tokens phải là số nguyên dương."),
+    MODEL_CHAT_UNSUPPORTED: ("chat", "model không đủ điều kiện cho tuyến chat. Kiểm tra capabilities.chat."),
+}
 
 
 class PolicyService:
@@ -109,23 +122,32 @@ class PolicyService:
     def check_snapshot(self, snapshot: PolicySnapshot) -> ValidationResult:
         """Kiểm tra cấu hình với catalog HIỆN TẠI; lỗi chỉ rõ đường dẫn cần sửa."""
         issues: list[ValidationIssue] = []
-        invalid_output_limits: set[str] = set()
+        reported_capabilities: set[tuple[str, str]] = set()
         at = self.store.now()
+        previously_applied = (
+            snapshot.version == self.store.active_for(snapshot.application_id)
+            or any(snapshot.version == record.version for record in self.store.activations)
+        )
 
         def check_ref(model_id: str, path: str) -> bool:
-            reason = self.catalog.model_issue(model_id, at)
-            if reason == MODEL_OUTPUT_TOKEN_LIMIT_INVALID:
-                if model_id not in invalid_output_limits:
-                    invalid_output_limits.add(model_id)
+            reason = self.catalog.model_issue(model_id, at, require_verification=not previously_applied)
+            if reason in _CAPABILITY_ISSUES:
+                field, message = _CAPABILITY_ISSUES[reason]
+                if (model_id, field) not in reported_capabilities:
+                    reported_capabilities.add((model_id, field))
                     issues.append(ValidationIssue(
                         code=reason,
-                        path=f"models[{model_id}].capabilities.max_output_tokens",
-                        message=f"Model '{model_id}': capabilities.max_output_tokens phải là số nguyên dương.",
+                        path=f"models[{model_id}].capabilities.{field}",
+                        message=f"Model '{model_id}': {message}",
                     ))
                 return False
             if reason:
                 if reason == MODEL_PRICE_MISSING:
                     message = f"Model '{model_id}' chưa có đủ giá input và output đang hiệu lực."
+                elif reason == PROVIDER_NOT_VERIFIED:
+                    message = f"Xác minh kết nối provider của model '{model_id}' trong Models."
+                elif reason == MODEL_NOT_VERIFIED:
+                    message = f"Gọi thử và xác minh model '{model_id}' trong Models."
                 else:
                     message = f"Model '{model_id}' không dùng được để định tuyến ({reason})."
                 issues.append(ValidationIssue(code=reason, path=path, message=message))

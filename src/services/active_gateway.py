@@ -18,6 +18,7 @@ from src.models.policy import Model, ModelSnapshot, Provider
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
 from src.services.catalog import catalog_revision
 from src.services.gateway import Gateway, RequestRouting
+from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound, official_vendor
 from src.services.observability import TraceStore, VersionedPricing
 from src.services.playground import RoutingError
@@ -128,17 +129,19 @@ def _token_plan(
 class ActivePolicyGateway(Gateway):
     def __init__(
         self, settings: Settings, config: ActiveRoutingSettings, traces: TraceStore,
-        *, classifier: PromptClassifier | None = None,
+        *, classifier: PromptClassifier | None = None, telemetry: TelemetryExporter | None = None,
     ):
         super().__init__(
             {}, {}, traces, VersionedPricing((), use_recorded_cost=True), classifier=classifier,
             confidence_threshold=config.confidence_threshold, classifier_timeout_ms=config.classifier_timeout_ms,
+            telemetry=telemetry,
         )
         self._database_url = settings.database_url
         self._config = config
         self._credentials = {
             "openai": settings.openai_api_key.strip(),
             "gemini": settings.gemini_api_key.strip(),
+            "groq": settings.groq_api_key.strip(),
         }
         self._egress_apps = {value.strip() for value in config.external_egress_app_ids.split(",") if value.strip()}
         self._classifier_cost = config.classifier_reservation if classifier else 0
@@ -178,7 +181,7 @@ class ActivePolicyGateway(Gateway):
                 vendor = official_vendor(provider.base_url, provider.secret_ref, selected.model_name)
                 if (selected.provider_kind != "external" or selected.provider_id != provider.id
                         or provider.status != "active" or not model.enabled
-                        or model.capabilities.get("chat") is False or vendor is None or not self._credentials[vendor]
+                        or not model.supports_chat or vendor is None or not self._credentials[vendor]
                         or selected.catalog_revision != catalog_revision(provider, model, prices=selected.prices)):
                     continue
                 plan = _token_plan(model, selected, config, input_bound, cost_limit, at, deadline)

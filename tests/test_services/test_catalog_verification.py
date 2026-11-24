@@ -1,0 +1,120 @@
+"""Official endpoints, quota mapping and output checks for F03 probes."""
+
+import json
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+
+from src.config import Settings
+from src.models.policy import Model, ModelPrice, Provider
+from src.services.catalog_verification import CatalogVerifier
+from src.services.policy_store import PolicyError
+
+NOW = datetime(2026, 11, 23, tzinfo=UTC)
+
+
+@pytest.fixture
+def provider(monkeypatch):
+    settings = Settings(_env_file=None, gemini_api_key="synthetic-gemini-verification")
+    monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
+    return Provider(
+        id="gemini", name="Gemini", kind="external", status="active",
+        base_url="https://generativelanguage.googleapis.com/v1beta",
+        secret_ref="GEMINI_API_KEY", created_at=NOW,
+    )
+
+
+@pytest.mark.parametrize(("status", "payload", "code", "retryable"), [
+    (400, {"error": {"details": [{"reason": "API_KEY_INVALID"}]}}, "CREDENTIAL_INVALID", False),
+    (403, {"error": {"status": "PERMISSION_DENIED"}}, "PROVIDER_PERMISSION_DENIED", False),
+    (429, {"error": {"status": "RESOURCE_EXHAUSTED"}}, "PROVIDER_QUOTA_EXCEEDED", False),
+    (429, {"error": {"details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo"}]}},
+     "PROVIDER_RATE_LIMITED", True),
+    (503, {"error": {"status": "UNAVAILABLE"}}, "PROVIDER_UNAVAILABLE", True),
+])
+def test_maps_gemini_errors_without_upstream_payload(provider, status, payload, code, retryable):
+    verifier = CatalogVerifier(httpx.MockTransport(lambda _: httpx.Response(status, json=payload)))
+    with pytest.raises(PolicyError) as failure:
+        verifier.verify_provider(provider)
+    assert failure.value.code == code
+    assert failure.value.details == {"field": "secret_ref", "retryable": retryable}
+
+
+def test_official_endpoint_check_rejects_mismatch_and_does_not_follow_redirects(provider):
+    calls = []
+
+    def upstream(request):
+        calls.append(request.url.host)
+        return httpx.Response(302, headers={"Location": "https://untrusted.invalid/elsewhere"})
+
+    verifier = CatalogVerifier(httpx.MockTransport(upstream))
+    for changed in (
+        {"base_url": "https://generativelanguage.googleapis.com.invalid/v1beta"},
+        {"secret_ref": "OPENAI_API_KEY"},
+        {"kind": "internal"},
+    ):
+        with pytest.raises(PolicyError, match="OpenAI"):
+            verifier.verify_provider(provider.model_copy(update=changed))
+    assert not calls
+    with pytest.raises(PolicyError) as redirected:
+        verifier.verify_provider(provider)
+    assert redirected.value.code == "PROVIDER_UNAVAILABLE"
+    assert calls == ["generativelanguage.googleapis.com"]
+
+
+def test_rejects_model_path_segments_and_does_not_verify_gemini_thoughts_only(provider):
+    calls = []
+
+    def upstream(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json={
+            "candidates": [{"content": {"parts": [{"text": "private thought", "thought": True}]}}],
+        })
+
+    verifier = CatalogVerifier(httpx.MockTransport(upstream))
+    model = Model(
+        id="model_gemini", provider_id=provider.id, model_name="../outside", enabled=True,
+        context_limit=8192, capabilities={"max_output_tokens": 1536},
+        prices=[ModelPrice(price_in="1", price_out="2", effective_from=NOW)], created_at=NOW,
+    )
+    with pytest.raises(PolicyError) as invalid:
+        verifier.verify_model(provider, model)
+    assert invalid.value.code == "MODEL_UNAVAILABLE"
+    assert not calls
+    with pytest.raises(PolicyError) as empty:
+        verifier.verify_model(provider, model.model_copy(update={"model_name": "gemini-3-flash-preview"}))
+    assert empty.value.code == "MODEL_PROBE_FAILED"
+    assert calls == ["/v1beta/models/gemini-3-flash-preview:generateContent"]
+
+
+def test_groq_model_listing_and_probe_use_official_endpoint_and_bearer_key(provider, monkeypatch):
+    settings = Settings(_env_file=None, openai_api_key="other-key", groq_api_key="synthetic-groq-key")
+    monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
+    groq = provider.model_copy(update={
+        "base_url": "https://api.groq.com/openai/v1", "secret_ref": "GROQ_API_KEY",
+    })
+    model = Model(
+        id="model_qwen", provider_id=groq.id, model_name="qwen/qwen3.8-27b", enabled=True,
+        context_limit=131072, capabilities={"max_output_tokens": 256},
+        prices=[ModelPrice(price_in="0.80", price_out="4", effective_from=NOW)], created_at=NOW,
+    )
+    calls = []
+
+    def upstream(request):
+        assert request.url.host == "api.groq.com"
+        assert request.headers["authorization"] == "Bearer synthetic-groq-key"
+        calls.append(request.url.path)
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": model.model_name}, {"id": "../../outside"}]})
+        body = json.loads(request.content)
+        assert body["model"] == model.model_name
+        assert body["max_completion_tokens"] == 256
+        assert body["messages"] == [{"role": "user", "content": "Reply with OK only."}]
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    verifier = CatalogVerifier(httpx.MockTransport(upstream))
+    verifier.verify_provider(groq)
+    assert verifier.available_model_ids(groq) == [model.model_name]
+    verifier.verify_model(groq, model)
+    assert calls == ["/openai/v1/models", "/openai/v1/models", "/openai/v1/chat/completions"]

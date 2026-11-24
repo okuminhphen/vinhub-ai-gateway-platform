@@ -1,4 +1,4 @@
-"""LiteLLM dispatch for explicitly bound OpenAI and Gemini catalog models."""
+"""LiteLLM dispatch for explicitly bound catalog models."""
 
 from __future__ import annotations
 
@@ -21,14 +21,20 @@ os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 OPENAI_ENDPOINT = "https://api.openai.com/v1"
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta"
+GROQ_ENDPOINT = "https://api.groq.com/openai/v1"
 
-Vendor = Literal["openai", "gemini"]
-_SAFE_MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}")
+Vendor = Literal["openai", "gemini", "groq"]
+_MODEL_SEGMENT = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
+_VENDOR_ENDPOINTS: dict[Vendor, str] = {"openai": OPENAI_ENDPOINT, "gemini": GEMINI_ENDPOINT, "groq": GROQ_ENDPOINT}
 
 
 def official_vendor(endpoint: str, secret_ref: str, model_name: str) -> Vendor | None:
     """Bind a credential only to its own official provider endpoint."""
-    if not _SAFE_MODEL_NAME.fullmatch(model_name):
+    if len(model_name) > 200:
+        return None
+    if endpoint == GROQ_ENDPOINT and secret_ref == "GROQ_API_KEY":
+        return "groq" if re.fullmatch(rf"{_MODEL_SEGMENT}(?:/{_MODEL_SEGMENT})?", model_name) else None
+    if not re.fullmatch(_MODEL_SEGMENT, model_name):
         return None
     if endpoint == OPENAI_ENDPOINT and secret_ref == "OPENAI_API_KEY":
         return "openai"
@@ -67,14 +73,19 @@ class LiteLLMProvider:
 
         openai_reasoning = binding.vendor == "openai" and binding.model_name.startswith(("gpt-5", "o"))
         gemini_reasoning = binding.vendor == "gemini" and binding.model_name.startswith("gemini-3")
-        options = {"max_completion_tokens" if openai_reasoning else "max_tokens": binding.max_output_tokens}
+        token_parameter = "max_completion_tokens" if openai_reasoning or binding.vendor == "groq" else "max_tokens"
+        options = {token_parameter: binding.max_output_tokens}
         if openai_reasoning or gemini_reasoning:
             options["reasoning_effort"] = "minimal"
-        if not openai_reasoning and body.get("temperature") is not None:
-            options["temperature"] = body["temperature"]
+        temperature = body.get("temperature")
+        if temperature is not None and not openai_reasoning:
+            if binding.vendor != "gemini" or "temperature" in (
+                litellm.get_supported_openai_params(model=f"gemini/{binding.model_name}") or ()
+            ):
+                options["temperature"] = temperature
 
         # Keep the API version in the explicit Gemini base URL sent to LiteLLM.
-        base_url = OPENAI_ENDPOINT if binding.vendor == "openai" else GEMINI_ENDPOINT
+        base_url = _VENDOR_ENDPOINTS[binding.vendor]
         try:
             result = await litellm.acompletion(
                 model=f"{binding.vendor}/{binding.model_name}", messages=messages, api_base=base_url,

@@ -326,6 +326,9 @@ class SkippedCandidate:
     at_ms: float
 
 
+ClassifierStatus = Literal["success", "low_confidence", "timeout", "error", "skipped"]
+
+
 @dataclass(frozen=True)
 class RoutingTrace:
     """Metadata định tuyến của một request (FR-007).
@@ -347,6 +350,14 @@ class RoutingTrace:
     # Nhãn của classifier khi có: loại tác vụ đã chuẩn hoá và độ tin cậy 0–1.
     task_type: str | None = None
     confidence: float | None = None
+    classifier_started_ms: float | None = None
+    classifier_ended_ms: float | None = None
+    classifier_status: ClassifierStatus | None = None
+    classifier_model: str | None = None
+    classifier_usage: TokenUsage | None = None
+    decision_at_ms: float | None = None
+    selected_route: tuple[str, ...] = ()
+    pii_masked_count: int | None = None
 
     @property
     def fallback_reasons(self) -> tuple[str, ...]:

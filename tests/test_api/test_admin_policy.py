@@ -2,21 +2,26 @@
 
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 import pytest_asyncio
 
-from src.api.admin_policy import PolicyServices, get_policy_services
+from src.api.admin_policy import PolicyServices, get_catalog_writer, get_policy_services
 from src.api.deps import get_store
+from src.config import Settings
 from src.main import app
 from src.models.policy import GateReport
 from src.services.activation import FixtureGateProvider
 from src.services.applications import seed_store
+from src.services.catalog_verification import CatalogVerifier
+from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 
 
 @pytest.fixture
 def services(monkeypatch):
-    svc = PolicyServices(gate=FixtureGateProvider())
+    svc = PolicyServices(gate=FixtureGateProvider(), verifier=SuccessfulCatalogVerifier())
     monkeypatch.setitem(app.dependency_overrides, get_policy_services, lambda: svc)
+    monkeypatch.setitem(app.dependency_overrides, get_catalog_writer, lambda: svc.catalog)
     return svc
 
 
@@ -89,6 +94,39 @@ async def test_gemini_key_is_rejected_without_echo_or_audit(client, services, au
     assert synthetic_key not in response.text
     assert not services.store.providers
     assert not services.store.audit
+
+
+async def test_admin_registers_verified_groq_provider_and_qwen_model(client, services, auth_headers, monkeypatch):
+    admin, engineer, _ = auth_headers
+    key = "synthetic-groq-key"
+    model_name = "qwen/qwen3.8-27b"
+    settings = Settings(_env_file=None, groq_api_key=key)
+    monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
+
+    def respond(request):
+        assert request.url.host == "api.groq.com"
+        assert request.headers["authorization"] == f"Bearer {key}"
+        if request.url.path == "/openai/v1/models":
+            return httpx.Response(200, json={"data": [{"id": model_name}]})
+        assert request.url.path == "/openai/v1/chat/completions"
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    services.catalog.verifier = CatalogVerifier(httpx.MockTransport(respond))
+    provider_body = {"name": "Groq", "base_url": "https://api.groq.com/openai/v1", "secret_ref": "GROQ_API_KEY"}
+    denied = await client.post("/api/v1/admin/providers", json=provider_body, headers=engineer)
+    assert denied.status_code == 403
+    provider = await client.post("/api/v1/admin/providers", json=provider_body, headers=admin)
+    assert provider.status_code == 201
+    assert key not in provider.text and provider.json()["verified_at"]
+    provider_id = provider.json()["id"]
+    models = await client.get(f"/api/v1/admin/providers/{provider_id}/available-models", headers=admin)
+    assert models.status_code == 200 and models.json() == {"items": [{"id": model_name}]}
+    model = await client.post("/api/v1/admin/models", headers=admin, json={
+        "provider_id": provider_id, "model_name": model_name, "context_limit": 131072,
+        "capabilities": {"max_output_tokens": 1024}, "price": {"price_in": "0.80", "price_out": "4.00"},
+    })
+    assert model.status_code == 201
+    assert model.json()["verified_at"]
 
 
 async def test_public_catalog_omits_provider_configuration(client, services, auth_headers):

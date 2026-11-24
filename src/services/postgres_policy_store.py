@@ -129,20 +129,20 @@ def _write_catalog(conn, store, original_providers, original_models) -> None:
         if original_providers.get(key) == provider:
             continue
         conn.execute("""
-            INSERT INTO providers (id, name, base_url, secret_ref, kind, status, created_at)
-            VALUES (%(id)s, %(name)s, %(base_url)s, %(secret_ref)s, %(kind)s, %(status)s, %(created_at)s)
+            INSERT INTO providers (id, name, base_url, secret_ref, kind, status, created_at, verified_at)
+            VALUES (%(id)s, %(name)s, %(base_url)s, %(secret_ref)s, %(kind)s, %(status)s, %(created_at)s, %(verified_at)s)
             ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, base_url = EXCLUDED.base_url,
-                secret_ref = EXCLUDED.secret_ref, status = EXCLUDED.status
+                secret_ref = EXCLUDED.secret_ref, status = EXCLUDED.status, verified_at = EXCLUDED.verified_at
         """, provider.model_dump())
     for key, model in store.models.items():
         if original_models.get(key) == model:
             continue
         conn.execute("""
-            INSERT INTO models (id, provider_id, model_name, enabled, context_limit, capabilities, created_at)
+            INSERT INTO models (id, provider_id, model_name, enabled, context_limit, capabilities, created_at, verified_at)
             VALUES (%(id)s, %(provider_id)s, %(model_name)s, %(enabled)s, %(context_limit)s,
-                %(capabilities)s, %(created_at)s)
+                %(capabilities)s, %(created_at)s, %(verified_at)s)
             ON CONFLICT (id) DO UPDATE SET enabled = EXCLUDED.enabled,
-                context_limit = EXCLUDED.context_limit, capabilities = EXCLUDED.capabilities
+                context_limit = EXCLUDED.context_limit, capabilities = EXCLUDED.capabilities, verified_at = EXCLUDED.verified_at
         """, {**model.model_dump(), "capabilities": Jsonb(model.capabilities)})
         for price in model.prices:
             if price.id is None:

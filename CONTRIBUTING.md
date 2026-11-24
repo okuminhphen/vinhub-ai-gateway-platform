@@ -25,12 +25,40 @@ Khi sửa nội dung sách, mô tả rõ trong PR: **chương nào**, **sửa g�
 1. Fork repo, tạo nhánh từ `main`: `git checkout -b docs/sua-chuong-04`
 2. Commit theo [Conventional Commits](https://www.conventionalcommits.org/):
    `feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`
-3. Chạy kiểm tra trước khi push:
+3. Chạy kiểm tra trước khi push — cùng lệnh CI dùng (xem mục dưới):
    ```bash
-   ruff check .
-   pytest
+   python scripts/check_local.py
    ```
-4. Mở PR vào `main`. CI (`.github/workflows/ci.yml`) phải xanh.
+4. Mở PR vào `develop` (code P-135) hoặc `main` (Technical Book). CI (`.github/workflows/ci.yml`) phải xanh.
+
+## Kiểm tra trên máy local trước khi push
+
+`scripts/check_local.py` chạy đúng các bước của CI: quét secret, `ruff`, kiểm tra docs,
+`pytest` (kể cả `tests/postgres`), cổng regression F05 trên fixture và lint/build/test frontend.
+Backend test chạy trong bản sao tạm của các file git sẽ checkout, nên `.env` của bạn (key thật,
+database dev) không bị đọc. Chỉ `P135_TEST_POSTGRES_URL` được lấy từ `.env`.
+
+Cài đặt một lần:
+
+1. `pip install -r requirements.txt` và `npm --prefix client ci`.
+2. Docker: dùng Docker native, hoặc Docker Engine trong WSL2 trên Windows — script tự gọi
+   `wsl docker` khi Windows không có lệnh `docker`, và giữ WSL không tự tắt trong lúc chạy.
+3. Trong `.env`, đặt `P135_TEST_POSTGRES_URL` tới một database **riêng cho test** (xem `.env.example`).
+
+```bash
+python scripts/check_local.py --infra          # lần đầu: bật Postgres/Redis, tạo database test
+python scripts/check_local.py                  # mọi bước
+python scripts/check_local.py --only lint,tests
+python scripts/check_local.py --skip frontend
+```
+
+Sau khi chạy stack (local hoặc server), kiểm tra nhanh bằng smoke test:
+
+```bash
+python scripts/smoke_test.py --base-url http://127.0.0.1:8000
+# Kiểm tra cả đăng nhập — truyền mật khẩu qua biến môi trường, không qua tham số:
+SMOKE_ADMIN_EMAIL=admin@example.com SMOKE_ADMIN_PASSWORD=... python scripts/smoke_test.py
+```
 
 ## Không commit thông tin bí mật
 

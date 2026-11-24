@@ -24,32 +24,33 @@ export function RoutingDecisionPanel({ meta }: { meta: GatewayMetadata | null })
   }
   return (
     <Card>
-      <h2 className="mb-2 font-semibold">Routing Decision</h2>
+      <h2 className="mb-3 font-semibold">Routing Decision</h2>
+      <div className="mb-3 space-y-2 rounded-md bg-[var(--canvas)] p-3">
+        <div>
+          <h3 className="text-xs font-medium text-[var(--muted)]">Model thực thi</h3>
+          <p className="break-all font-semibold">{show(meta.actual_model)}</p>
+        </div>
+        <div>
+          <h3 className="text-xs font-medium text-[var(--muted)]">Lý do chọn</h3>
+          <p className="break-words text-sm">{show(meta.routing_reason)}</p>
+        </div>
+        {meta.fallback_used && (
+          <div className="space-y-1">
+            <StatusBadge tone="amber">Fallback</StatusBadge>
+            <p className="break-words text-sm">{show(meta.selected_model)} → {show(meta.actual_model)}</p>
+          </div>
+        )}
+      </div>
       <dl>
+        <Row label="Policy" value={show(meta.policy_version)} />
         <Row label="Task" value={show(meta.task_type)} />
         <Row label="Difficulty" value={show(meta.difficulty)} />
         <Row
           label="Confidence"
           value={meta.classification_confidence === null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`}
         />
-        <Row label="Selected model" value={show(meta.selected_model)} />
-        <Row label="Actual model" value={show(meta.actual_model)} />
-        <Row label="Why" value={show(meta.routing_reason)} />
-        <Row
-          label="Fallback"
-          value={
-            meta.fallback_used ? (
-              <span>
-                <StatusBadge tone="amber">triggered</StatusBadge> {show(meta.selected_model)} → {show(meta.actual_model)}
-              </span>
-            ) : (
-              <StatusBadge tone="gray">not triggered</StatusBadge>
-            )
-          }
-        />
-        <Row label="Policy" value={show(meta.policy_version)} />
-        <Row label="Estimated cost" value={meta.estimated_cost_usd === null ? "—" : `$${meta.estimated_cost_usd}`} />
-        <Row label="Latency" value={meta.latency_ms === null ? "—" : `${meta.latency_ms} ms`} />
+        <Row label="Estimated cost" value={meta.estimated_cost_usd == null ? "Chưa có dữ liệu" : `$${meta.estimated_cost_usd}`} />
+        <Row label="Latency" value={meta.latency_ms == null ? "Chưa có dữ liệu" : `${meta.latency_ms} ms`} />
         <Row label="Request ID" value={<code className="break-all text-xs">{meta.request_id}</code>} />
       </dl>
     </Card>

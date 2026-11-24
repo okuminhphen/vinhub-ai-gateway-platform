@@ -20,8 +20,10 @@ from httpx import ASGITransport, AsyncClient
 from langgraph.checkpoint.memory import MemorySaver
 
 from src.agents.graph import build_graph
+from src.api.admin_policy import get_catalog_verifier
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
 from src.models.schemas import AgentDecision, FinalAnswer
+from tests.fixtures.f03_catalog import successful_verifier
 
 
 @pytest.fixture
@@ -146,6 +148,11 @@ async def fake_generate(state, partial: bool = False) -> FinalAnswer:
         confidence=0.9,
         used_tools=[t["tool"] for t in trace],
     )
+
+
+@pytest.fixture
+def mock_catalog_verification(monkeypatch):
+    monkeypatch.setitem(app.dependency_overrides, get_catalog_verifier, successful_verifier)
 
 
 @pytest_asyncio.fixture

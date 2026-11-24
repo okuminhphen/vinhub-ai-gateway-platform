@@ -86,6 +86,7 @@ class ProviderUpdate(BaseModel):
     base_url: str | None = Field(default=None, min_length=1, max_length=500)
     secret_ref: str | None = None
     status: ProviderStatus | None = None
+    verify: bool = False
 
     @field_validator("secret_ref")
     @classmethod
@@ -106,6 +107,7 @@ class Provider(BaseModel):
     kind: ProviderKind
     status: ProviderStatus
     created_at: datetime
+    verified_at: datetime | None = None
 
 
 class PriceInput(BaseModel):
@@ -153,6 +155,7 @@ class ModelCreate(BaseModel):
 
 
 class ModelUpdate(BaseModel):
+    verify: bool = False
     enabled: bool | None = None
     context_limit: int | None = Field(default=None, gt=0)
     capabilities: ModelCapabilities | None = None
@@ -168,6 +171,11 @@ class Model(BaseModel):
     capabilities: dict
     prices: list[ModelPrice]
     created_at: datetime
+    verified_at: datetime | None = None
+
+    @property
+    def supports_chat(self) -> bool:
+        return self.capabilities.get("chat") is not False
 
 
 class ModelPublic(BaseModel):

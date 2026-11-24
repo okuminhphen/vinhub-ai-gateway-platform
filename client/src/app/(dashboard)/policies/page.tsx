@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSessionUser } from "@/components/AppShell";
 import { ErrorNote, btnGhost } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
-import { f03Api, messageOf } from "@/lib/f03Api";
+import { f03Api, messageOf, type PolicyVersion } from "@/lib/f03Api";
 import { PoliciesPanel } from "./policies-panel";
 
 async function loadPolicies() {
@@ -15,6 +16,27 @@ async function loadPolicies() {
 }
 
 function AdminPolicies() {
+  const params = useSearchParams();
+  const link = [params.get("policy_id"), params.get("policy_version"), params.get("run_id")] as const;
+  return <PoliciesWorkspace key={JSON.stringify(link)} policyId={link[0]} version={link[1]} runId={link[2]} />;
+}
+
+function PoliciesWorkspace({ policyId, version, runId }: {
+  policyId: string | null; version: string | null; runId: string | null;
+}) {
+  const [linked, setLinked] = useState<{ policy?: PolicyVersion; error?: string }>();
+  const hasLink = policyId !== null || version !== null || runId !== null;
+
+  useEffect(() => {
+    if (!policyId || !version) return;
+    let mounted = true;
+    void f03Api.versions(policyId).then(({ items }) => {
+      const policy = items.find((item) => item.id === policyId && item.version === version);
+      if (!policy) throw new Error("Không tìm thấy đúng phiên bản policy từ liên kết.");
+      if (mounted) setLinked({ policy });
+    }).catch((reason: unknown) => { if (mounted) setLinked({ error: messageOf(reason) }); });
+    return () => { mounted = false; };
+  }, [policyId, version]);
   const [data, setData] = useState<Awaited<ReturnType<typeof loadPolicies>>>();
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
@@ -36,12 +58,17 @@ function AdminPolicies() {
     <ErrorNote message={error} />
     {error && <button className={btnGhost} type="button" onClick={() => { setError(""); retry((n) => n + 1); }}>Thử tải lại</button>}
     {!data && !error && <p role="status">Đang tải policy…</p>}
-    {data && <PoliciesPanel {...data} refresh={refresh} />}
+    {hasLink && (!policyId || !version
+      ? <ErrorNote message="Liên kết thiếu policy hoặc phiên bản." />
+      : linked?.error ? <ErrorNote message={linked.error} />
+      : !linked && <p role="status">Đang mở phiên bản policy từ báo cáo…</p>)}
+    {data && (!hasLink || !policyId || !version || linked) && <PoliciesPanel {...data} refresh={refresh}
+      linked={linked?.policy ? { policy: linked.policy, runId: runId ?? "" } : undefined} />}
   </div>;
 }
 
 export default function PoliciesPage() {
   return useSessionUser()?.role === "platform_admin"
-    ? <AdminPolicies />
+    ? <Suspense fallback={<p role="status">Đang mở Policies…</p>}><AdminPolicies /></Suspense>
     : <p role="alert">Trang Policies dành cho Platform Admin.</p>;
 }

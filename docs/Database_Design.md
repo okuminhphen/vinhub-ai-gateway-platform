@@ -1,6 +1,6 @@
 # AIP-01 — Thiết kế database PostgreSQL
 
-Migration [001](../migrations/001_f02_f03.sql) tạo kho F02 và bảng tham chiếu F03. Migration [002](../migrations/002_f04_traces.sql) tạo kho trace/attempt cho F04 T025. Migration [003](../migrations/003_f03_active_and_audit.sql) lưu active, lịch sử và audit F03. Các bảng trong phần mở rộng vẫn là thiết kế dự kiến. [System Contracts](Contracts.md) · [PRD G1](g1/PRD.md) · [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
+Migration [001](../migrations/001_f02_f03.sql) tạo kho F02 và bảng tham chiếu F03. Migration [002](../migrations/002_f04_traces.sql) tạo kho trace/attempt cho F04 T025. Migration [003](../migrations/003_f03_active_and_audit.sql) lưu active, lịch sử và audit F03. Migration [004](../migrations/004_f03_catalog_verification.sql) thêm metadata xác minh catalog. Migration [005](../migrations/005_f04_alerts.sql) tạo bảng `alert_thresholds`, `alert_threshold_versions`, `alerts`, `alert_evaluation_checkpoints` (F04 T030–T032, chạy bù cửa sổ trễ), `f05_report_shares` và `f04_quality_observations` (F04 T029 / F05 T041, ràng buộc share grant, F03 model revision, coverage và thời hạn). Các bảng F05 run/dataset vẫn là thiết kế dự kiến. [System Contracts](Contracts.md) · [PRD G1](g1/PRD.md) · [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
 
 ## 1. Quy ước schema
 
@@ -27,8 +27,8 @@ Migration [001](../migrations/001_f02_f03.sql) tạo kho F02 và bảng tham chi
 
 | Bảng | Cột | Ràng buộc và index |
 | --- | --- | --- |
-| `providers` | `id text PK`, `name text`, `base_url text`, `secret_ref text`, `kind text`, `status text`, `created_at timestamptz` | `UNIQUE(name)`. Trạng thái `active`, `disabled`. `secret_ref` trỏ tới cấu hình hoặc kho bí mật của server. |
-| `models` | `id text PK`, `provider_id text FK → providers.id`, `model_name text`, `enabled boolean`, `context_limit integer NULL`, `capabilities jsonb DEFAULT '{}'`, `created_at timestamptz` | `UNIQUE(provider_id, model_name)`, `CHECK(context_limit > 0)` khi có giá trị. |
+| `providers` | `id text PK`, `name text`, `base_url text`, `secret_ref text`, `kind text`, `status text`, `created_at timestamptz`, `verified_at timestamptz NULL` | `UNIQUE(name)`. Trạng thái `active`, `disabled`. `secret_ref` trỏ tới cấu hình hoặc kho bí mật của server. |
+| `models` | `id text PK`, `provider_id text FK → providers.id`, `model_name text`, `enabled boolean`, `context_limit integer NULL`, `capabilities jsonb DEFAULT '{}'`, `created_at timestamptz`, `verified_at timestamptz NULL` | `UNIQUE(provider_id, model_name)`, `CHECK(context_limit > 0)` khi có giá trị. |
 | `model_prices` | `id bigint identity PK`, `model_id text FK → models.id`, `effective_from timestamptz`, `price_in numeric NULL`, `price_out numeric NULL` | `UNIQUE(model_id, effective_from)`. `UNIQUE(model_id, id)` cho FK kép của attempt. Đơn vị USD trên một triệu token. |
 | `routing_policies` | `id text PK`, `name text`, `created_by text FK → users.id`, `created_at timestamptz` | `INDEX(created_by)`. `id` định danh policy qua các lần sửa. |
 | `routing_policy_versions` | `version text PK`, `policy_id text FK → routing_policies.id`, `seq integer`, `created_by text FK → users.id`, `created_at timestamptz`, `rules jsonb`, `constraints jsonb`, `snapshot_config jsonb` | `UNIQUE(seq)`, `INDEX(policy_id, created_at DESC)`. Mỗi lần sửa sinh một dòng snapshot. |

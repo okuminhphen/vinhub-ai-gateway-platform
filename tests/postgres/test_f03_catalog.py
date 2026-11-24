@@ -19,6 +19,7 @@ from src.services.live_demo import LiveDemoSettings
 from src.services.local_catalog import demo_binding, load_demo_catalog, seed_demo_catalog
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_policy_store import read_active_snapshot, read_candidate_snapshot
+from tests.fixtures.f03_catalog import SUCCESS_FIXTURE_APP
 from tests.postgres.test_f02_persistence import login, running_backend
 
 ADMIN = "f03-admin@example.test"
@@ -29,6 +30,7 @@ POLICIES = "/api/v1/admin/routing-policies"
 AUDIT = "/api/v1/admin/f03/audit"
 ACTIVE = "/api/v1/routing-policy/active"
 F03_MIGRATION = "003_f03_active_and_audit.sql"
+VERIFICATION_MIGRATION = "004_f03_catalog_verification.sql"
 
 
 def seed_catalog(client, admin):
@@ -81,13 +83,14 @@ def test_catalog_draft_and_price_history_survive_process_restart(postgres_url):
         assert conn.execute("SELECT to_regclass('schema_migrations') AS table_name").fetchone()["table_name"] is None
     auth_secret = secrets.token_urlsafe(32)
     later = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
-    with running_backend(postgres_url, auth_secret) as client:
+    with running_backend(postgres_url, auth_secret, app_factory=SUCCESS_FIXTURE_APP) as client:
         applied = migration_state(postgres_url)
-        assert F03_MIGRATION in applied
+        assert F03_MIGRATION in applied and VERIFICATION_MIGRATION in applied
         users = PostgresApplicationStore(postgres_url)
         users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
         admin = login(client, ADMIN)
         provider, models = seed_catalog(client, admin)
+        assert provider["verified_at"] and all(model["verified_at"] for model in models)
         model_path = f"{MODELS}/{models[0]['id']}"
         price = {"price_in": "2.5", "price_out": "5", "effective_from": later.isoformat()}
         result = client.patch(model_path, headers=admin, json={"price": price, "context_limit": None})
@@ -139,7 +142,7 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
     demo_version = seed_demo_catalog(postgres_url, config, ADMIN)
     develop_demo, _ = load_demo_catalog(postgres_url, config)
 
-    with running_backend(postgres_url, secrets.token_urlsafe(32)) as client:
+    with running_backend(postgres_url, secrets.token_urlsafe(32), app_factory=SUCCESS_FIXTURE_APP) as client:
         after = migration_state(postgres_url)
         assert F03_MIGRATION in after
         assert {name: after[name] for name in before} == before
@@ -160,7 +163,7 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
 
 
 @pytest.fixture
-def f03_client(postgres_settings):
+def f03_client(postgres_settings, mock_catalog_verification):
     with TestClient(app) as client:
         users = PostgresApplicationStore(postgres_settings.database_url)
         users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")

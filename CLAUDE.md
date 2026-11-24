@@ -13,6 +13,7 @@
 - **Chạy server**: `uvicorn src.main:app --reload` → http://localhost:8000/docs
 - **Chạy test**: `pytest tests/ -v`
 - **Chạy eval**: `python eval/run_eval.py`
+- **Tiếp quản eval định tuyến AIP-01** — [Hiện trạng và bằng chứng](eval/handoff/README.md) · [Prompt giao việc](eval/handoff/CLAUDE_PROMPT.md)
 
 ## Current Invariants (để không drift)
 

@@ -35,6 +35,7 @@ from src.models.policy import (
 )
 from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider
 from src.services.catalog import CatalogService
+from src.services.catalog_verification import CatalogVerifier
 from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
 from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
@@ -44,16 +45,17 @@ from src.services.postgres_policy_store import PostgresPolicyStore, policy_trans
 class PolicyServices:
     store: PolicyStore = field(default_factory=PolicyStore)
     gate: GateEvidenceProvider = field(default_factory=UnconfiguredGateProvider)
+    verifier: CatalogVerifier = field(default_factory=CatalogVerifier)
 
     def __post_init__(self) -> None:
-        self.catalog = CatalogService(self.store)
+        self.catalog = CatalogService.for_store(self.store, self.verifier)
         self.policies = PolicyService(self.store, self.catalog)
         self.activation = ActivationService(self.store, self.policies, self.gate)
 
 
 @lru_cache
-def _memory_policy_services() -> PolicyServices:
-    return PolicyServices()
+def _memory_policy_store() -> PolicyStore:
+    return PolicyStore()
 
 
 GateFactory = Callable[[PostgresPolicyStore], GateEvidenceProvider]
@@ -63,16 +65,30 @@ def get_policy_gate() -> GateFactory:
     return lambda _store: UnconfiguredGateProvider()
 
 
+def get_catalog_verifier() -> CatalogVerifier:
+    return CatalogVerifier()
+
+
+def get_catalog_writer(
+    verifier: Annotated[CatalogVerifier, Depends(get_catalog_verifier)],
+) -> CatalogService:
+    url = get_settings().database_url
+    if is_postgres(url):
+        return CatalogService(lambda write: policy_transaction(url, write=write), verifier)
+    return CatalogService.for_store(_memory_policy_store(), verifier)
+
+
 def get_policy_services(
     request: Request, gate_factory: Annotated[GateFactory, Depends(get_policy_gate)],
+    verifier: Annotated[CatalogVerifier, Depends(get_catalog_verifier)],
 ) -> Iterator[PolicyServices]:
     url = get_settings().database_url
     if not is_postgres(url):
-        yield _memory_policy_services()
+        yield PolicyServices(store=_memory_policy_store(), verifier=verifier)
         return
     write = request.method in {"POST", "PATCH"} and request.scope["route"].name != "validate_policy"
     with policy_transaction(url, write=write) as store:
-        yield PolicyServices(store=store, gate=gate_factory(store))
+        yield PolicyServices(store=store, gate=gate_factory(store), verifier=verifier)
 
 
 def current_actor(user: Annotated[User, Depends(get_current_user)]) -> Actor:
@@ -88,6 +104,7 @@ def admin_actor(actor: ActorDep) -> Actor:
 
 AdminDep = Annotated[Actor, Depends(admin_actor)]
 ServicesDep = Annotated[PolicyServices, Depends(get_policy_services, scope="function")]
+CatalogWriterDep = Annotated[CatalogService, Depends(get_catalog_writer)]
 ReadableAppsDep = Annotated[frozenset[str], Depends(get_readable_app_ids)]
 
 router = APIRouter()
@@ -124,15 +141,22 @@ def list_providers(actor: AdminDep, svc: ServicesDep) -> dict:
 
 
 @router.post("/admin/providers", status_code=201)
-def create_provider(body: ProviderCreate, actor: AdminDep, svc: ServicesDep) -> Provider:
-    return svc.catalog.create_provider(actor, body)
+def create_provider(body: ProviderCreate, actor: AdminDep, catalog: CatalogWriterDep) -> Provider:
+    return catalog.create_provider(actor, body)
 
 
 @router.patch("/admin/providers/{provider_id}")
 def update_provider(
-    provider_id: str, body: ProviderUpdate, actor: AdminDep, svc: ServicesDep
+    provider_id: str, body: ProviderUpdate, actor: AdminDep, catalog: CatalogWriterDep
 ) -> Provider:
-    return svc.catalog.update_provider(actor, provider_id, body)
+    return catalog.update_provider(actor, provider_id, body)
+
+
+@router.get("/admin/providers/{provider_id}/available-models")
+def list_available_models(
+    provider_id: str, actor: AdminDep, catalog: CatalogWriterDep,
+) -> dict[str, list[dict[str, str]]]:
+    return {"items": [{"id": name} for name in catalog.available_model_ids(actor, provider_id)]}
 
 
 # ── models ──
@@ -143,13 +167,13 @@ def list_models(actor: AdminDep, svc: ServicesDep) -> dict:
 
 
 @router.post("/admin/models", status_code=201)
-def create_model(body: ModelCreate, actor: AdminDep, svc: ServicesDep) -> Model:
-    return svc.catalog.create_model(actor, body)
+def create_model(body: ModelCreate, actor: AdminDep, catalog: CatalogWriterDep) -> Model:
+    return catalog.create_model(actor, body)
 
 
 @router.patch("/admin/models/{model_id}")
-def update_model(model_id: str, body: ModelUpdate, actor: AdminDep, svc: ServicesDep) -> Model:
-    return svc.catalog.update_model(actor, model_id, body)
+def update_model(model_id: str, body: ModelUpdate, actor: AdminDep, catalog: CatalogWriterDep) -> Model:
+    return catalog.update_model(actor, model_id, body)
 
 
 @router.get("/models")

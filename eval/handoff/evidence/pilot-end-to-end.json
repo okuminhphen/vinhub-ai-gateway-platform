@@ -1,0 +1,626 @@
+{
+  "prior_pair": {
+    "case_count": 48,
+    "dataset_hash": "bb2b26a1d73e1c1c4911ae74791a317187f089308c005b9ae9ce8bced413841f",
+    "matrix_run": "route_matrix_confirm_fecf79af525d472f8e7f248626192342",
+    "retry_run": "route_retry_confirm_d5367effc6004e0fb6258f111eeea5a0",
+    "candidate_policy": {
+      "easy_and_medium": "openai/gpt-oss-120b",
+      "hard_and_uncertain": "gpt-5.4-mini",
+      "confidence_threshold": 0.6
+    },
+    "baseline_generators": {
+      "oss20_fixed": {
+        "cases": 48,
+        "response_success": 47,
+        "correct_on_total": 36,
+        "wrong_answer": 11,
+        "pending_rubric": 0,
+        "p50_latency_ms": 765,
+        "p95_latency_ms": 1297,
+        "p95_success_latency_ms": 1265,
+        "measured_cost_usd": "0.005217825",
+        "fully_priced_cost_usd": "0.005217825",
+        "estimated_usd_per_correct": "0.0001449395833333333333333333333",
+        "measured_cost_floor_per_correct": "0.0001449395833333333333333333333",
+        "cost_complete_cases": 48,
+        "priced_calls": 48,
+        "provider_calls": 48,
+        "usage_calls": 48,
+        "fallback_requests": 0,
+        "fallback_success": 0,
+        "generator_events": {
+          "openai/gpt-oss-20b:stop": 43,
+          "openai/gpt-oss-20b:length": 5
+        },
+        "initial_models": {
+          "openai/gpt-oss-20b": 48
+        },
+        "classifier_success": 0,
+        "classifier_errors": {},
+        "classifier_low_confidence": 0,
+        "accuracy": 0.75,
+        "above_80_percent": false
+      },
+      "oss120_fixed": {
+        "cases": 48,
+        "response_success": 47,
+        "correct_on_total": 38,
+        "wrong_answer": 9,
+        "pending_rubric": 0,
+        "p50_latency_ms": 859,
+        "p95_latency_ms": 3531,
+        "p95_success_latency_ms": 3531,
+        "measured_cost_usd": "0.01149855",
+        "fully_priced_cost_usd": null,
+        "estimated_usd_per_correct": null,
+        "measured_cost_floor_per_correct": "0.0003025934210526315789473684211",
+        "cost_complete_cases": 47,
+        "priced_calls": 47,
+        "provider_calls": 48,
+        "usage_calls": 47,
+        "fallback_requests": 0,
+        "fallback_success": 0,
+        "generator_events": {
+          "openai/gpt-oss-120b:stop": 44,
+          "openai/gpt-oss-120b:length": 3,
+          "openai/gpt-oss-120b:429": 1
+        },
+        "initial_models": {
+          "openai/gpt-oss-120b": 48
+        },
+        "classifier_success": 0,
+        "classifier_errors": {},
+        "classifier_low_confidence": 0,
+        "accuracy": 0.7916666666666666,
+        "above_80_percent": false
+      },
+      "mini54_quality_fixed": {
+        "cases": 48,
+        "response_success": 48,
+        "correct_on_total": 42,
+        "wrong_answer": 6,
+        "pending_rubric": 0,
+        "p50_latency_ms": 1297,
+        "p95_latency_ms": 7437,
+        "p95_success_latency_ms": 7437,
+        "measured_cost_usd": "0.05041875",
+        "fully_priced_cost_usd": "0.05041875",
+        "estimated_usd_per_correct": "0.001200446428571428571428571429",
+        "measured_cost_floor_per_correct": "0.001200446428571428571428571429",
+        "cost_complete_cases": 48,
+        "priced_calls": 48,
+        "provider_calls": 48,
+        "usage_calls": 48,
+        "fallback_requests": 0,
+        "fallback_success": 0,
+        "generator_events": {
+          "gpt-5.4-mini:stop": 48
+        },
+        "initial_models": {
+          "gpt-5.4-mini": 48
+        },
+        "classifier_success": 0,
+        "classifier_errors": {},
+        "classifier_low_confidence": 0,
+        "accuracy": 0.875,
+        "above_80_percent": true
+      }
+    },
+    "routing": {
+      "route_qwen_v1": {
+        "first_pass": {
+          "cases": 48,
+          "response_success": 46,
+          "correct_on_total": 38,
+          "wrong_answer": 8,
+          "pending_rubric": 0,
+          "p50_latency_ms": 1406,
+          "p95_latency_ms": 14453,
+          "p95_success_latency_ms": 14453,
+          "measured_cost_usd": "0.05879455",
+          "fully_priced_cost_usd": null,
+          "estimated_usd_per_correct": null,
+          "measured_cost_floor_per_correct": "0.001547225",
+          "cost_complete_cases": 46,
+          "priced_calls": 94,
+          "provider_calls": 96,
+          "usage_calls": 94,
+          "fallback_requests": 0,
+          "fallback_success": 0,
+          "generator_events": {
+            "openai/gpt-oss-120b:stop": 37,
+            "gpt-5.4-mini:stop": 9,
+            "openai/gpt-oss-120b:429": 2
+          },
+          "initial_models": {
+            "openai/gpt-oss-120b": 39,
+            "gpt-5.4-mini": 9
+          },
+          "classifier_success": 48,
+          "classifier_errors": {},
+          "classifier_low_confidence": 6,
+          "accuracy": 0.7916666666666666,
+          "above_80_percent": false
+        },
+        "fixed_matrix_selection": {
+          "cases": 48,
+          "oracle_answerable": 43,
+          "oracle_cheapest_known": 42,
+          "selected_model_passes": 39,
+          "selected_model_is_cheapest_pass": 6,
+          "selected_model_reference_unknown": 1,
+          "oracle_cheapest_eligible_known": 42,
+          "selected_model_is_cheapest_eligible_pass": 34,
+          "any_reference_unknown": 1,
+          "classifier_difficulty_match": 24,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 6,
+          "answer_correct": 38,
+          "selected_model_passes_and_answer_correct": 37,
+          "answer_correct_with_different_primary_and_final_model": 0,
+          "selected_models_with_measured_cost": 47,
+          "classifier_usage_calls": 48,
+          "models_selected": {
+            "oss120": 39,
+            "mini54_quality": 9
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.03468945",
+          "measured_classifier_cost_usd": "0.0193864"
+        },
+        "matched_cost": {
+          "cases": 44,
+          "response_success": 44,
+          "correct_on_total": 36,
+          "wrong_answer": 8,
+          "pending_rubric": 0,
+          "p50_latency_ms": 1406,
+          "p95_latency_ms": 14453,
+          "p95_success_latency_ms": 14453,
+          "measured_cost_usd": "0.05677860",
+          "fully_priced_cost_usd": "0.05677860",
+          "estimated_usd_per_correct": "0.001577183333333333333333333333",
+          "measured_cost_floor_per_correct": "0.001577183333333333333333333333",
+          "cost_complete_cases": 44,
+          "priced_calls": 88,
+          "provider_calls": 88,
+          "usage_calls": 88,
+          "fallback_requests": 0,
+          "fallback_success": 0,
+          "generator_events": {
+            "openai/gpt-oss-120b:stop": 35,
+            "gpt-5.4-mini:stop": 9
+          },
+          "initial_models": {
+            "openai/gpt-oss-120b": 35,
+            "gpt-5.4-mini": 9
+          },
+          "classifier_success": 44,
+          "classifier_errors": {},
+          "classifier_low_confidence": 6
+        },
+        "provider_429": 2,
+        "retry_recovers": 2,
+        "correct_if_replacing_only_429_with_retry": 40
+      },
+      "route_nano54_v1": {
+        "first_pass": {
+          "cases": 48,
+          "response_success": 46,
+          "correct_on_total": 37,
+          "wrong_answer": 9,
+          "pending_rubric": 0,
+          "p50_latency_ms": 2140,
+          "p95_latency_ms": 12500,
+          "p95_success_latency_ms": 12500,
+          "measured_cost_usd": "0.04540355",
+          "fully_priced_cost_usd": null,
+          "estimated_usd_per_correct": null,
+          "measured_cost_floor_per_correct": "0.001227122972972972972972972973",
+          "cost_complete_cases": 46,
+          "priced_calls": 94,
+          "provider_calls": 96,
+          "usage_calls": 94,
+          "fallback_requests": 0,
+          "fallback_success": 0,
+          "generator_events": {
+            "openai/gpt-oss-120b:stop": 36,
+            "gpt-5.4-mini:stop": 10,
+            "openai/gpt-oss-120b:429": 2
+          },
+          "initial_models": {
+            "openai/gpt-oss-120b": 38,
+            "gpt-5.4-mini": 10
+          },
+          "classifier_success": 48,
+          "classifier_errors": {},
+          "classifier_low_confidence": 6,
+          "accuracy": 0.7708333333333334,
+          "above_80_percent": false
+        },
+        "fixed_matrix_selection": {
+          "cases": 48,
+          "oracle_answerable": 43,
+          "oracle_cheapest_known": 42,
+          "selected_model_passes": 40,
+          "selected_model_is_cheapest_pass": 5,
+          "selected_model_reference_unknown": 1,
+          "oracle_cheapest_eligible_known": 42,
+          "selected_model_is_cheapest_eligible_pass": 34,
+          "any_reference_unknown": 1,
+          "classifier_difficulty_match": 27,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 6,
+          "answer_correct": 37,
+          "selected_model_passes_and_answer_correct": 36,
+          "answer_correct_with_different_primary_and_final_model": 0,
+          "selected_models_with_measured_cost": 47,
+          "classifier_usage_calls": 48,
+          "models_selected": {
+            "oss120": 38,
+            "mini54_quality": 10
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.03876465",
+          "measured_classifier_cost_usd": "0.00578675"
+        },
+        "matched_cost": {
+          "cases": 44,
+          "response_success": 44,
+          "correct_on_total": 35,
+          "wrong_answer": 9,
+          "pending_rubric": 0,
+          "p50_latency_ms": 2156,
+          "p95_latency_ms": 12500,
+          "p95_success_latency_ms": 12500,
+          "measured_cost_usd": "0.04444600",
+          "fully_priced_cost_usd": "0.04444600",
+          "estimated_usd_per_correct": "0.001269885714285714285714285714",
+          "measured_cost_floor_per_correct": "0.001269885714285714285714285714",
+          "cost_complete_cases": 44,
+          "priced_calls": 88,
+          "provider_calls": 88,
+          "usage_calls": 88,
+          "fallback_requests": 0,
+          "fallback_success": 0,
+          "generator_events": {
+            "openai/gpt-oss-120b:stop": 35,
+            "gpt-5.4-mini:stop": 9
+          },
+          "initial_models": {
+            "openai/gpt-oss-120b": 35,
+            "gpt-5.4-mini": 9
+          },
+          "classifier_success": 44,
+          "classifier_errors": {},
+          "classifier_low_confidence": 5
+        },
+        "provider_429": 2,
+        "retry_recovers": 2,
+        "correct_if_replacing_only_429_with_retry": 39
+      }
+    },
+    "by_domain": {
+      "it-helpdesk": {
+        "route_qwen_v1": {
+          "cases": 24,
+          "response_success": 23,
+          "correct_on_total": 20,
+          "wrong_answer": 3,
+          "pending_rubric": 0,
+          "p50_latency_ms": 1328,
+          "p95_latency_ms": 17547,
+          "p95_success_latency_ms": 17547,
+          "measured_cost_usd": "0.03464925",
+          "fully_priced_cost_usd": null,
+          "estimated_usd_per_correct": null,
+          "measured_cost_floor_per_correct": "0.0017324625",
+          "cost_complete_cases": 23,
+          "priced_calls": 47,
+          "provider_calls": 48,
+          "usage_calls": 47,
+          "fallback_requests": 0,
+          "fallback_success": 0,
+          "generator_events": {
+            "openai/gpt-oss-120b:stop": 20,
+            "openai/gpt-oss-120b:429": 1,
+            "gpt-5.4-mini:stop": 3
+          },
+          "initial_models": {
+            "openai/gpt-oss-120b": 21,
+            "gpt-5.4-mini": 3
+          },
+          "classifier_success": 24,
+          "classifier_errors": {},
+          "classifier_low_confidence": 1,
+          "accuracy": 0.8333333333333334,
+          "above_80_percent": true
+        },
+        "route_nano54_v1": {
+          "cases": 24,
+          "response_success": 23,
+          "correct_on_total": 19,
+          "wrong_answer": 4,
+          "pending_rubric": 0,
+          "p50_latency_ms": 2063,
+          "p95_latency_ms": 15890,
+          "p95_success_latency_ms": 15890,
+          "measured_cost_usd": "0.02735510",
+          "fully_priced_cost_usd": null,
+          "estimated_usd_per_correct": null,
+          "measured_cost_floor_per_correct": "0.001439742105263157894736842105",
+          "cost_complete_cases": 23,
+          "priced_calls": 47,
+          "provider_calls": 48,
+          "usage_calls": 47,
+          "fallback_requests": 0,
+          "fallback_success": 0,
+          "generator_events": {
+            "openai/gpt-oss-120b:stop": 19,
+            "openai/gpt-oss-120b:429": 1,
+            "gpt-5.4-mini:stop": 4
+          },
+          "initial_models": {
+            "openai/gpt-oss-120b": 20,
+            "gpt-5.4-mini": 4
+          },
+          "classifier_success": 24,
+          "classifier_errors": {},
+          "classifier_low_confidence": 2,
+          "accuracy": 0.7916666666666666,
+          "above_80_percent": false
+        }
+      },
+      "cskh": {
+        "route_qwen_v1": {
+          "cases": 24,
+          "response_success": 23,
+          "correct_on_total": 18,
+          "wrong_answer": 5,
+          "pending_rubric": 0,
+          "p50_latency_ms": 1406,
+          "p95_latency_ms": 2953,
+          "p95_success_latency_ms": 2953,
+          "measured_cost_usd": "0.02414530",
+          "fully_priced_cost_usd": null,
+          "estimated_usd_per_correct": null,
+          "measured_cost_floor_per_correct": "0.001341405555555555555555555556",
+          "cost_complete_cases": 23,
+          "priced_calls": 47,
+          "provider_calls": 48,
+          "usage_calls": 47,
+          "fallback_requests": 0,
+          "fallback_success": 0,
+          "generator_events": {
+            "openai/gpt-oss-120b:stop": 17,
+            "gpt-5.4-mini:stop": 6,
+            "openai/gpt-oss-120b:429": 1
+          },
+          "initial_models": {
+            "openai/gpt-oss-120b": 18,
+            "gpt-5.4-mini": 6
+          },
+          "classifier_success": 24,
+          "classifier_errors": {},
+          "classifier_low_confidence": 5,
+          "accuracy": 0.75,
+          "above_80_percent": false
+        },
+        "route_nano54_v1": {
+          "cases": 24,
+          "response_success": 23,
+          "correct_on_total": 18,
+          "wrong_answer": 5,
+          "pending_rubric": 0,
+          "p50_latency_ms": 2281,
+          "p95_latency_ms": 5907,
+          "p95_success_latency_ms": 5907,
+          "measured_cost_usd": "0.01804845",
+          "fully_priced_cost_usd": null,
+          "estimated_usd_per_correct": null,
+          "measured_cost_floor_per_correct": "0.001002691666666666666666666667",
+          "cost_complete_cases": 23,
+          "priced_calls": 47,
+          "provider_calls": 48,
+          "usage_calls": 47,
+          "fallback_requests": 0,
+          "fallback_success": 0,
+          "generator_events": {
+            "gpt-5.4-mini:stop": 6,
+            "openai/gpt-oss-120b:stop": 17,
+            "openai/gpt-oss-120b:429": 1
+          },
+          "initial_models": {
+            "gpt-5.4-mini": 6,
+            "openai/gpt-oss-120b": 18
+          },
+          "classifier_success": 24,
+          "classifier_errors": {},
+          "classifier_low_confidence": 4,
+          "accuracy": 0.75,
+          "above_80_percent": false
+        }
+      }
+    },
+    "paired_end_to_end": {
+      "both_correct": 34,
+      "route_qwen_v1": 4,
+      "route_nano54_v1": 3,
+      "neither_correct": 7
+    },
+    "isolated_confirmation": {
+      "nano": {
+        "run_id": "route_verify_confirm_a3923e8aa4e54a6b9eb0d0edbdc84eb6",
+        "accuracy": {
+          "cases": 48,
+          "response_success": 48,
+          "correct_on_total": 41,
+          "wrong_answer": 7,
+          "pending_rubric": 0,
+          "p50_latency_ms": 2094,
+          "p95_latency_ms": 12812,
+          "p95_success_latency_ms": 12812,
+          "measured_cost_usd": "0.04641975",
+          "fully_priced_cost_usd": "0.04641975",
+          "estimated_usd_per_correct": "0.001132189024390243902439024390",
+          "measured_cost_floor_per_correct": "0.001132189024390243902439024390",
+          "cost_complete_cases": 48,
+          "priced_calls": 96,
+          "provider_calls": 96,
+          "usage_calls": 96,
+          "fallback_requests": 0,
+          "fallback_success": 0,
+          "generator_events": {
+            "openai/gpt-oss-120b:stop": 40,
+            "gpt-5.4-mini:stop": 8
+          },
+          "initial_models": {
+            "openai/gpt-oss-120b": 40,
+            "gpt-5.4-mini": 8
+          },
+          "classifier_success": 48,
+          "classifier_errors": {},
+          "classifier_low_confidence": 5,
+          "accuracy": 0.8541666666666666,
+          "above_80_percent": true
+        },
+        "routing_quality": {
+          "cases": 48,
+          "oracle_answerable": 43,
+          "oracle_cheapest_known": 42,
+          "selected_model_passes": 41,
+          "selected_model_is_cheapest_pass": 6,
+          "selected_model_reference_unknown": 0,
+          "oracle_cheapest_eligible_known": 42,
+          "selected_model_is_cheapest_eligible_pass": 37,
+          "any_reference_unknown": 1,
+          "classifier_difficulty_match": 23,
+          "classifier_errors": 0,
+          "classifier_low_confidence": 5,
+          "answer_correct": 41,
+          "selected_model_passes_and_answer_correct": 40,
+          "answer_correct_with_different_primary_and_final_model": 0,
+          "selected_models_with_measured_cost": 48,
+          "classifier_usage_calls": 48,
+          "models_selected": {
+            "oss120": 40,
+            "mini54_quality": 8
+          },
+          "selected_generator_cost_usd_from_fixed_runs": "0.03699435",
+          "measured_classifier_cost_usd": "0.00578550"
+        },
+        "by_domain": {
+          "it-helpdesk": {
+            "route_nano54_v1": {
+              "cases": 24,
+              "response_success": 24,
+              "correct_on_total": 20,
+              "wrong_answer": 4,
+              "pending_rubric": 0,
+              "p50_latency_ms": 2094,
+              "p95_latency_ms": 16406,
+              "p95_success_latency_ms": 16406,
+              "measured_cost_usd": "0.02904440",
+              "fully_priced_cost_usd": "0.02904440",
+              "estimated_usd_per_correct": "0.00145222",
+              "measured_cost_floor_per_correct": "0.00145222",
+              "cost_complete_cases": 24,
+              "priced_calls": 48,
+              "provider_calls": 48,
+              "usage_calls": 48,
+              "fallback_requests": 0,
+              "fallback_success": 0,
+              "generator_events": {
+                "openai/gpt-oss-120b:stop": 19,
+                "gpt-5.4-mini:stop": 5
+              },
+              "initial_models": {
+                "openai/gpt-oss-120b": 19,
+                "gpt-5.4-mini": 5
+              },
+              "classifier_success": 24,
+              "classifier_errors": {},
+              "classifier_low_confidence": 3,
+              "accuracy": 0.8333333333333334,
+              "above_80_percent": true
+            }
+          },
+          "cskh": {
+            "route_nano54_v1": {
+              "cases": 24,
+              "response_success": 24,
+              "correct_on_total": 21,
+              "wrong_answer": 3,
+              "pending_rubric": 0,
+              "p50_latency_ms": 2015,
+              "p95_latency_ms": 5094,
+              "p95_success_latency_ms": 5094,
+              "measured_cost_usd": "0.01737535",
+              "fully_priced_cost_usd": "0.01737535",
+              "estimated_usd_per_correct": "0.0008273976190476190476190476190",
+              "measured_cost_floor_per_correct": "0.0008273976190476190476190476190",
+              "cost_complete_cases": 24,
+              "priced_calls": 48,
+              "provider_calls": 48,
+              "usage_calls": 48,
+              "fallback_requests": 0,
+              "fallback_success": 0,
+              "generator_events": {
+                "openai/gpt-oss-120b:stop": 21,
+                "gpt-5.4-mini:stop": 3
+              },
+              "initial_models": {
+                "openai/gpt-oss-120b": 21,
+                "gpt-5.4-mini": 3
+              },
+              "classifier_success": 24,
+              "classifier_errors": {},
+              "classifier_low_confidence": 2,
+              "accuracy": 0.875,
+              "above_80_percent": true
+            }
+          }
+        }
+      },
+      "qwen": {
+        "run_id": "route_verify_confirm_6ac32c1d23374ba3b850e376e12e2d85",
+        "cases_recorded": 20,
+        "status": "paused_for_quota",
+        "rate_limit_dimension": "tokens_per_day"
+      }
+    }
+  },
+  "isolated_nano": {
+    "source": "router_selection_against_independent_live_litellm_model_matrix",
+    "matrix_run": "route_matrix_confirm_fecf79af525d472f8e7f248626192342",
+    "router_run": "route_verify_confirm_a3923e8aa4e54a6b9eb0d0edbdc84eb6",
+    "dataset_hash": "bb2b26a1d73e1c1c4911ae74791a317187f089308c005b9ae9ce8bced413841f",
+    "cases": 48,
+    "arms": {
+      "route_nano54_v1": {
+        "cases": 48,
+        "oracle_answerable": 43,
+        "oracle_cheapest_known": 42,
+        "selected_model_passes": 41,
+        "selected_model_is_cheapest_pass": 6,
+        "selected_model_reference_unknown": 0,
+        "oracle_cheapest_eligible_known": 42,
+        "selected_model_is_cheapest_eligible_pass": 37,
+        "any_reference_unknown": 1,
+        "classifier_difficulty_match": 23,
+        "classifier_errors": 0,
+        "classifier_low_confidence": 5,
+        "answer_correct": 41,
+        "selected_model_passes_and_answer_correct": 40,
+        "answer_correct_with_different_primary_and_final_model": 0,
+        "selected_models_with_measured_cost": 48,
+        "classifier_usage_calls": 48,
+        "models_selected": {
+          "oss120": 40,
+          "mini54_quality": 8
+        },
+        "selected_generator_cost_usd_from_fixed_runs": "0.03699435",
+        "measured_classifier_cost_usd": "0.00578550"
+      }
+    }
+  }
+}

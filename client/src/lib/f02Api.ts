@@ -48,6 +48,7 @@ export class ApiClientError extends Error {
     public code: string,
     message: string,
     public requestId?: string,
+    public details?: unknown,
   ) {
     super(message);
   }
@@ -98,6 +99,7 @@ export async function requestApi<T>(method: string, path: string, body?: unknown
       err?.code ?? "INTERNAL_ERROR",
       err?.message ?? "Yêu cầu không thành công.",
       data?.request_id ?? res.headers.get("x-request-id") ?? undefined,
+      err?.details,
     );
   }
   return data as T;

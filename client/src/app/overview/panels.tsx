@@ -1,10 +1,10 @@
 import Link from "next/link";
-import type { MetricsSummary, ModelMetrics, RequestHistoryItem } from "@/lib/observability";
+import { requestHistoryHref, type MetricsFilters, type MetricsSummary, type ModelMetrics, type RequestHistoryItem } from "@/lib/observability";
 import { decimals, formatCost, formatLatency, formatRate, integer } from "../_observability/format";
 import { RequestTable } from "../_observability/request-table";
 import styles from "../_observability/dashboard.module.css";
 
-export function MetricsStrip({ summary }: { summary: MetricsSummary }) {
+export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; filters: MetricsFilters }) {
   const { coverage } = summary;
   const metrics = [
     { name: "Requests", value: integer.format(summary.total_requests), detail: `${formatRate(summary.success_rate)} thành công` },
@@ -18,17 +18,20 @@ export function MetricsStrip({ summary }: { summary: MetricsSummary }) {
       value: formatLatency(summary.p95_latency_ms),
       detail: `${coverage.latency.available}/${coverage.latency.total} request có số đo`,
     },
-    { name: "Tỷ lệ lỗi", value: formatRate(summary.error_rate), detail: `${summary.error_count} request lỗi` },
-    { name: "Fallback", value: formatRate(summary.fallback_rate), detail: `${summary.fallback_count} request fallback` },
+    { name: "Tỷ lệ lỗi", value: formatRate(summary.error_rate), detail: `${summary.error_count} request lỗi`,
+      href: requestHistoryHref({ ...filters, status: "error" }), action: "Xem request lỗi" },
+    { name: "Fallback", value: formatRate(summary.fallback_rate), detail: `${summary.fallback_count} request fallback`,
+      href: requestHistoryHref({ ...filters, fallback_used: true }), action: "Xem request fallback" },
   ];
 
   return (
     <dl className={styles.metrics} aria-label="Chỉ số tổng quan">
-      {metrics.map(({ name, value, detail }) => (
+      {metrics.map(({ name, value, detail, href, action }) => (
         <div key={name} className={styles.metric}>
           <dt>{name}</dt>
           <dd>{value}</dd>
           <dd className={styles.metricDetail}>{detail}</dd>
+          {href && <dd className={styles.metricDetail}><Link className={styles.requestLink} href={href}>{action}</Link></dd>}
         </div>
       ))}
     </dl>

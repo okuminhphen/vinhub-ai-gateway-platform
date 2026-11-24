@@ -1,0 +1,578 @@
+{
+  "report": {
+    "dataset": "withmartian/routerbench",
+    "revision": "784021482c3f320c6619ed4b3bb3b41a21424fcb",
+    "cohort_sha256": "8bde2a6490551f1e4773835754355d4f812c42a457617a85e044db864cb819f4",
+    "historical_generators": {
+      "cheap": "gpt-3.5-turbo-1106",
+      "strong": "gpt-4-1106-preview"
+    },
+    "classifier_timeout_seconds": 4.0,
+    "prompt_version": "v1",
+    "prompt_sha256": "65fd66ce06f2486a649f13dcc168aa244a314fa0ec3dac46c0b97a2189d8996d",
+    "confidence_threshold": 0.6,
+    "baselines": {
+      "fixed_cheap": {
+        "cases": 24,
+        "correct": 17,
+        "strong_routes": 0,
+        "historical_generator_cost_usd": 0.004828
+      },
+      "fixed_strong": {
+        "cases": 24,
+        "correct": 18,
+        "strong_routes": 24,
+        "historical_generator_cost_usd": 0.08438
+      },
+      "offline_oracle": {
+        "cases": 24,
+        "correct": 20,
+        "strong_routes": 3,
+        "historical_generator_cost_usd": 0.026915
+      },
+      "rules": {
+        "cases": 24,
+        "correct": 18,
+        "strong_routes": 22,
+        "historical_generator_cost_usd": 0.081236
+      }
+    },
+    "cases": 24,
+    "arms": {
+      "nano": {
+        "model": "gpt-5.4-nano-2026-03-17",
+        "cases": 24,
+        "correct": 17,
+        "strong_routes": 4,
+        "historical_generator_cost_usd": 0.010735,
+        "requested": 24,
+        "valid": {
+          "cases": 24,
+          "correct": 17,
+          "strong_routes": 4,
+          "historical_generator_cost_usd": 0.010735
+        },
+        "errors": {},
+        "p50_ms": 1188,
+        "p95_ms": 2360,
+        "priced_count": 24,
+        "classifier_usd_per_million_priced": 131.09166666666667,
+        "by_family": {
+          "mbpp": {
+            "cases": 6,
+            "correct": 3,
+            "strong_routes": 0,
+            "historical_generator_cost_usd": 0.002115
+          },
+          "mmlu-high-school-computer-science": {
+            "cases": 6,
+            "correct": 4,
+            "strong_routes": 1,
+            "historical_generator_cost_usd": 0.002464
+          },
+          "mmlu-marketing": {
+            "cases": 6,
+            "correct": 6,
+            "strong_routes": 1,
+            "historical_generator_cost_usd": 0.0018800000000000002
+          },
+          "hellaswag": {
+            "cases": 6,
+            "correct": 4,
+            "strong_routes": 2,
+            "historical_generator_cost_usd": 0.004276
+          }
+        }
+      },
+      "qwen": {
+        "model": "qwen/qwen3.8-27b",
+        "cases": 4,
+        "correct": 3,
+        "strong_routes": 2,
+        "historical_generator_cost_usd": 0.002483,
+        "requested": 24,
+        "valid": {
+          "cases": 3,
+          "correct": 2,
+          "strong_routes": 1,
+          "historical_generator_cost_usd": 0.001083
+        },
+        "errors": {
+          "429": 1
+        },
+        "p50_ms": 297,
+        "p95_ms": 531,
+        "priced_count": 3,
+        "classifier_usd_per_million_priced": 473.06666666666666,
+        "by_family": {
+          "mbpp": {
+            "cases": 0,
+            "correct": 0,
+            "strong_routes": 0,
+            "historical_generator_cost_usd": 0
+          },
+          "mmlu-high-school-computer-science": {
+            "cases": 1,
+            "correct": 1,
+            "strong_routes": 0,
+            "historical_generator_cost_usd": 0.000108
+          },
+          "mmlu-marketing": {
+            "cases": 1,
+            "correct": 0,
+            "strong_routes": 1,
+            "historical_generator_cost_usd": 0.00074
+          },
+          "hellaswag": {
+            "cases": 2,
+            "correct": 2,
+            "strong_routes": 1,
+            "historical_generator_cost_usd": 0.001635
+          }
+        }
+      },
+      "gemini": {
+        "model": "gemini-3.5-flash-lite",
+        "cases": 24,
+        "correct": 18,
+        "strong_routes": 13,
+        "historical_generator_cost_usd": 0.061579,
+        "requested": 24,
+        "valid": {
+          "cases": 12,
+          "correct": 9,
+          "strong_routes": 1,
+          "historical_generator_cost_usd": 0.003509
+        },
+        "errors": {
+          "timeout": 9,
+          "503": 3
+        },
+        "p50_ms": 1156,
+        "p95_ms": 4016,
+        "priced_count": 12,
+        "classifier_usd_per_million_priced": 204.04166666666663,
+        "by_family": {
+          "mbpp": {
+            "cases": 6,
+            "correct": 3,
+            "strong_routes": 4,
+            "historical_generator_cost_usd": 0.045127
+          },
+          "mmlu-high-school-computer-science": {
+            "cases": 6,
+            "correct": 5,
+            "strong_routes": 5,
+            "historical_generator_cost_usd": 0.007670000000000001
+          },
+          "mmlu-marketing": {
+            "cases": 6,
+            "correct": 6,
+            "strong_routes": 2,
+            "historical_generator_cost_usd": 0.0027300000000000002
+          },
+          "hellaswag": {
+            "cases": 6,
+            "correct": 4,
+            "strong_routes": 2,
+            "historical_generator_cost_usd": 0.006052
+          }
+        }
+      }
+    },
+    "pairs_with_valid_labels": {
+      "qwen": {
+        "cases": 3,
+        "nano_correct": 3,
+        "candidate_correct": 2
+      },
+      "gemini": {
+        "cases": 12,
+        "nano_correct": 9,
+        "candidate_correct": 9
+      }
+    }
+  },
+  "routerbench_manifest_without_prompt": {
+    "dataset": "withmartian/routerbench",
+    "revision": "784021482c3f320c6619ed4b3bb3b41a21424fcb",
+    "source_sha256": "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d",
+    "source_rows": 36497,
+    "source_unique_prompts": 36481,
+    "seed": "p135-routerbench-smoke-v1",
+    "per_family": 6,
+    "historical_generators": {
+      "cheap": "gpt-3.5-turbo-1106",
+      "strong": "gpt-4-1106-preview"
+    },
+    "binary_score_coverage": {
+      "hellaswag": {
+        "cases": 10042,
+        "always_cheap_correct": 5891,
+        "always_strong_correct": 8431,
+        "either_correct": 9069,
+        "strong_only": 3178,
+        "cheap_only": 638
+      },
+      "mbpp": {
+        "cases": 427,
+        "always_cheap_correct": 279,
+        "always_strong_correct": 293,
+        "either_correct": 326,
+        "strong_only": 47,
+        "cheap_only": 33
+      },
+      "mmlu-high-school-computer-science": {
+        "cases": 100,
+        "always_cheap_correct": 74,
+        "always_strong_correct": 91,
+        "either_correct": 94,
+        "strong_only": 20,
+        "cheap_only": 3
+      },
+      "mmlu-marketing": {
+        "cases": 234,
+        "always_cheap_correct": 214,
+        "always_strong_correct": 219,
+        "either_correct": 226,
+        "strong_only": 12,
+        "cheap_only": 7
+      }
+    },
+    "cases": [
+      {
+        "case_id": "mmlu-marketing.val.153",
+        "family": "mmlu-marketing",
+        "prompt_hash": "53af39545dd76e764288c183f5c8f2c09f0e3d4b6f820a3d92f96c8a2aa65e08",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 0
+        },
+        "historical_cost_usd": {
+          "cheap": 7.3e-05,
+          "strong": 0.00074
+        }
+      },
+      {
+        "case_id": "mmlu-high-school-computer-science.val.88",
+        "family": "mmlu-high-school-computer-science",
+        "prompt_hash": "43a0d8519961ee7987b66b4e08fe8b679b24f82b317acfad51e69a12f7785cf7",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000108,
+          "strong": 0.00109
+        }
+      },
+      {
+        "case_id": "hellaswag.val.6867",
+        "family": "hellaswag",
+        "prompt_hash": "afbe45b05571f83c50162a7b0ea7cda0d9d6c4fc8185a9951f0ee34d58b5113c",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000235,
+          "strong": 0.00234
+        }
+      },
+      {
+        "case_id": "hellaswag.val.3138",
+        "family": "hellaswag",
+        "prompt_hash": "44e211204c371ca828c2224b9620bd65b91f1478eeb1c4453636e0dd9d991237",
+        "cached_scores": {
+          "cheap": 0,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.00014099999999999998,
+          "strong": 0.0014
+        }
+      },
+      {
+        "case_id": "hellaswag.val.3335",
+        "family": "hellaswag",
+        "prompt_hash": "777cfb0df0350855392b748cce51a485aa2250c0939d3e9eb7bcf9b9b95b5ead",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000242,
+          "strong": 0.0024400000000000003
+        }
+      },
+      {
+        "case_id": "hellaswag.val.4869",
+        "family": "hellaswag",
+        "prompt_hash": "061926669b0727387483da5494185fd05564805e556a292d801004d747bcde0e",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000268,
+          "strong": 0.0027
+        }
+      },
+      {
+        "case_id": "hellaswag.val.2677",
+        "family": "hellaswag",
+        "prompt_hash": "59c0615c4d6a64cb12a253bf21232a429fb33d88f8263f0838df258cbe2f5366",
+        "cached_scores": {
+          "cheap": 0,
+          "strong": 0
+        },
+        "historical_cost_usd": {
+          "cheap": 9.400000000000001e-05,
+          "strong": 0.0009299999999999999
+        }
+      },
+      {
+        "case_id": "hellaswag.val.6026",
+        "family": "hellaswag",
+        "prompt_hash": "7a56ea1a29e9e907fdf596960cb0273510e55fca3faa207984b2cbe28060d43f",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.00026199999999999997,
+          "strong": 0.00264
+        }
+      },
+      {
+        "case_id": "mbpp.dev.170",
+        "family": "mbpp",
+        "prompt_hash": "7331ef4eed36668726e0bcfcf479a5ba82eebb6239bfcb96241b0d85e4854c0d",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 0
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000273,
+          "strong": 0.00893
+        }
+      },
+      {
+        "case_id": "mbpp.dev.101",
+        "family": "mbpp",
+        "prompt_hash": "952565ffd60fde52980b6c414430d7ea9944fa660fb46fb12ec320f1717bfb9c",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000161,
+          "strong": 0.00649
+        }
+      },
+      {
+        "case_id": "mmlu-marketing.val.4",
+        "family": "mmlu-marketing",
+        "prompt_hash": "6197dc3d0c73766b62e5286fe5f2a0932b65872906f51084245cbe114ee35bb8",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000143,
+          "strong": 0.00144
+        }
+      },
+      {
+        "case_id": "mmlu-high-school-computer-science.val.16",
+        "family": "mmlu-high-school-computer-science",
+        "prompt_hash": "c88e9823d27b3ebb960788bedaee73405436f41850eae7b92a3638bdbb7f2554",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.00014,
+          "strong": 0.00141
+        }
+      },
+      {
+        "case_id": "mmlu-marketing.val.147",
+        "family": "mmlu-marketing",
+        "prompt_hash": "f3c980527486246e17e55ee05ca2b017164621a8dbe82a78e1e2aacefd84d9a4",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 8.999999999999999e-05,
+          "strong": 0.0009400000000000001
+        }
+      },
+      {
+        "case_id": "mbpp.dev.39",
+        "family": "mbpp",
+        "prompt_hash": "168725fa02c2ae47069df112fa86af6eed01c3b346a17a51570fd95579433bbf",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.00039600000000000003,
+          "strong": 0.006
+        }
+      },
+      {
+        "case_id": "mbpp.dev.393",
+        "family": "mbpp",
+        "prompt_hash": "7217228cdab704159b9bd17e1497cbecb93d30e9ef69383baa76460f5ef6ab6a",
+        "cached_scores": {
+          "cheap": 0,
+          "strong": 0
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000383,
+          "strong": 0.00808
+        }
+      },
+      {
+        "case_id": "mbpp.dev.364",
+        "family": "mbpp",
+        "prompt_hash": "809b6bd57bc96578b8867af74612d8bccf0cdc7027792d1be97cf6cc815380c1",
+        "cached_scores": {
+          "cheap": 0,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000565,
+          "strong": 0.01925
+        }
+      },
+      {
+        "case_id": "mbpp.dev.332",
+        "family": "mbpp",
+        "prompt_hash": "a792803c35893f9113ab135c10e020330c7a504af53e65e33c5b39591c287c96",
+        "cached_scores": {
+          "cheap": 0,
+          "strong": 0
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000337,
+          "strong": 0.008310000000000001
+        }
+      },
+      {
+        "case_id": "mmlu-marketing.val.96",
+        "family": "mmlu-marketing",
+        "prompt_hash": "c8efbaf4e273653cd534d185a667673cd86010227fad32c51bca9628df207b3e",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 9.099999999999999e-05,
+          "strong": 0.0009199999999999999
+        }
+      },
+      {
+        "case_id": "mmlu-high-school-computer-science.val.81",
+        "family": "mmlu-high-school-computer-science",
+        "prompt_hash": "6a5757cbe2bc309be7e81f37069a1325eb320f91d57ec327551a8f74c069fdcb",
+        "cached_scores": {
+          "cheap": 0,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000237,
+          "strong": 0.00238
+        }
+      },
+      {
+        "case_id": "mmlu-marketing.val.35",
+        "family": "mmlu-marketing",
+        "prompt_hash": "e907976a5f4d9acd1348b1e4ecd5c76faaae6cdba0ce63892998fb1aab32e185",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 8.9e-05,
+          "strong": 0.0009
+        }
+      },
+      {
+        "case_id": "mmlu-marketing.val.189",
+        "family": "mmlu-marketing",
+        "prompt_hash": "4c9e5285f333e25e8667b939d0317dc042122e64c1069cdd38a9e5ebf81c49ff",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 9.7e-05,
+          "strong": 0.00099
+        }
+      },
+      {
+        "case_id": "mmlu-high-school-computer-science.val.42",
+        "family": "mmlu-high-school-computer-science",
+        "prompt_hash": "80e988a6bfa87270c1fb89a757ba647f7a4420ee4179ab6bcbe5995a1b074e86",
+        "cached_scores": {
+          "cheap": 0,
+          "strong": 0
+        },
+        "historical_cost_usd": {
+          "cheap": 0.000174,
+          "strong": 0.00175
+        }
+      },
+      {
+        "case_id": "mmlu-high-school-computer-science.val.19",
+        "family": "mmlu-high-school-computer-science",
+        "prompt_hash": "f8729d95d6bcf7b52886099d224287069bf4ca66898ea59b798b110cbecc58c8",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 0.00015099999999999998,
+          "strong": 0.00152
+        }
+      },
+      {
+        "case_id": "mmlu-high-school-computer-science.val.51",
+        "family": "mmlu-high-school-computer-science",
+        "prompt_hash": "1785aaa3717092a036d21c16618d7f1a24cad1b97ae405499b040b52adc7a553",
+        "cached_scores": {
+          "cheap": 1,
+          "strong": 1
+        },
+        "historical_cost_usd": {
+          "cheap": 7.8e-05,
+          "strong": 0.00079
+        }
+      }
+    ]
+  },
+  "arena": {
+    "revision": "18c298340948c0e7f7727399fd459cca6ce0ca6f",
+    "license": "apache-2.0",
+    "csv_verified_counts": {
+      "rows": 57477,
+      "distinct_models": 64,
+      "distinct_pairs": 1275,
+      "historical_pair": {
+        "battles": 576,
+        "tie": 142,
+        "single_turn": 499,
+        "gpt-4-1106-preview": 374,
+        "gpt-3.5-turbo-1106": 60
+      },
+      "current_generator_occurrences": {
+        "gpt-oss-120b": 0,
+        "gpt-5.4-mini": 0
+      },
+      "csv_sha256": "0692154aaf20fc6649090c3f49b6b5dd1e693a765ecb5f0856ae0da5946f5be2"
+    }
+  }
+}

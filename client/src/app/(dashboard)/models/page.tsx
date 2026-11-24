@@ -24,8 +24,12 @@ function CatalogPage() {
   }, [attempt]);
 
   const refresh = useCallback(async () => {
-    setData(await loadCatalog());
-    setError("");
+    try {
+      setData(await loadCatalog());
+      setError("");
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
   }, []);
 
   return <div className="mx-auto w-full max-w-6xl space-y-5">

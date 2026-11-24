@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from fastapi import FastAPI
 
-from src.api.admin_policy import PolicyServices, get_policy_services
+from src.api.admin_policy import PolicyServices, get_catalog_writer, get_policy_services
 from src.api.deps import get_store
 from src.api.evaluations import EvaluationSources
 from src.api.observability import ObservabilitySources
@@ -28,6 +28,7 @@ from src.services.gateway import Gateway
 from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing
 from src.services.policy_store import PolicyStore
 from src.services.prompt_routing import ProviderTimeoutError
+from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 from tests.fixtures.f05.f03_gate import FixtureF03Gate
 from tests.fixtures.f05.runtime import FixtureClock, build_runtime
 
@@ -89,6 +90,7 @@ def build_demo_policy(
     services = PolicyServices(
         store=PolicyStore(clock=FixtureClock()),
         gate=gate if gate is not None else UnconfiguredGateProvider(),
+        verifier=SuccessfulCatalogVerifier(),
     )
     providers = [
         services.catalog.create_provider(
@@ -162,6 +164,7 @@ def configure_demo(app: FastAPI, *, scenario: str = "pass", capture: bool = Fals
     )
     app.dependency_overrides[get_store] = lambda: apps
     app.dependency_overrides[get_policy_services] = lambda: services
+    app.dependency_overrides[get_catalog_writer] = lambda: services.catalog
     app.state.observability_sources = ObservabilitySources(trace_store, pricing, apps.apps.__contains__, alerts=alerts)
     app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner, auto_work=True)
     return provider
