@@ -17,6 +17,7 @@ env/
 .env.local
 .env.production
 /eval/results/f05-pilot/
+/eval/results/router-comparison/
 
 # IDE
 .vscode/
