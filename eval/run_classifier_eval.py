@@ -21,7 +21,7 @@ from eval.run_routing_eval import GROQ_CLASSIFIER_MODEL
 from src.config import get_settings
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
 from src.services.evaluation_live import parse_external_egress_apps
-from src.services.litellm_provider import GROQ_ENDPOINT, OPENAI_ENDPOINT
+from src.services.litellm_provider import GEMINI_ENDPOINT, GROQ_ENDPOINT, OPENAI_ENDPOINT
 from src.services.prompt_classifier import (
     ClassifierOutputError,
     ClassifierPromptVersion,
@@ -51,6 +51,15 @@ MODELS = {
     "openai/gpt-oss-20b": ClassifierProfile("gpt_oss", "low", 512, Decimal("0.075"), Decimal("0.30")),
     "gpt-5-nano-2025-08-07": ClassifierProfile(
         "gpt5_nano", "minimal", 256, Decimal("0.05"), Decimal("0.40"), "openai", OPENAI_ENDPOINT,
+    ),
+    # Baseline "nano v1" của handoff. Giá 0,20/1,25 là ước tính từ chi phí đo trong evidence, cần đối chiếu bảng giá OpenAI.
+    "gpt-5.4-nano-2026-03-17": ClassifierProfile(
+        "gpt54_nano", "none", 256, Decimal("0.20"), Decimal("1.25"), "openai", OPENAI_ENDPOINT,
+    ),
+    # Gemini qua endpoint tương thích OpenAI. Giá niêm yết Standard, token suy luận tính như output.
+    "gemini-3.5-flash-lite": ClassifierProfile(
+        "gemini_flash_lite", "minimal", 256, Decimal("0.30"), Decimal("2.50"), "gemini",
+        f"{GEMINI_ENDPOINT}/openai/",
     ),
 }
 
@@ -110,7 +119,7 @@ async def run(
         raise SystemExit("The classifier fixture is outside the process egress allowlist")
     profile = MODELS[model]
     settings = get_settings()
-    key = (settings.openai_api_key if profile.provider == "openai" else settings.groq_api_key).strip()
+    key = getattr(settings, f"{profile.provider}_api_key").strip()
     if not key:
         raise SystemExit(f"Set {profile.provider.upper()}_API_KEY to run this model")
     dataset_sha = hashlib.sha256((ROOT / "classifier.jsonl").read_bytes()).hexdigest()

@@ -1,0 +1,8 @@
+{"case_id": "attached_it-021", "task": null, "difficulty": null, "confidence": null, "status": "error", "error": 429, "latency_ms": 394, "cost_usd": "0"}
+{"case_id": "attached_it-030", "task": null, "difficulty": null, "confidence": null, "status": "error", "error": 429, "latency_ms": 250, "cost_usd": "0"}
+{"case_id": "it-122_extract", "task": null, "difficulty": null, "confidence": null, "status": "error", "error": 429, "latency_ms": 459, "cost_usd": "0"}
+{"case_id": "it-133_sla", "task": null, "difficulty": null, "confidence": null, "status": "error", "error": 429, "latency_ms": 214, "cost_usd": "0"}
+{"case_id": "it-116_extract", "task": null, "difficulty": null, "confidence": null, "status": "error", "error": 429, "latency_ms": 217, "cost_usd": "0"}
+{"case_id": "attached_it-028", "task": null, "difficulty": null, "confidence": null, "status": "error", "error": 429, "latency_ms": 209, "cost_usd": "0"}
+{"case_id": "it-118_decision", "task": null, "difficulty": null, "confidence": null, "status": "error", "error": 429, "latency_ms": 221, "cost_usd": "0"}
+{"case_id": "attached_it-011", "task": null, "difficulty": null, "confidence": null, "status": "error", "error": 429, "latency_ms": 240, "cost_usd": "0"}
