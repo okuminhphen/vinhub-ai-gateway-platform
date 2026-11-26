@@ -149,8 +149,14 @@ class ActivePolicyGateway(Gateway):
     async def _resolve(self, caller: CallerContext, messages: list[ChatMessage], at: datetime) -> RequestRouting:
         return await asyncio.to_thread(self._bind_request, caller.application_id, messages, at)
 
+    def _read_snapshot(self, app_id: str):
+        return read_active_snapshot(self._database_url, app_id)
+
+    def _read_catalog(self, model_ids: list[str]) -> list[tuple[Provider, Model]]:
+        return _catalog_bindings(self._database_url, model_ids)
+
     def _bind_request(self, app_id: str, messages: list[ChatMessage], at: datetime) -> RequestRouting:
-        record = read_active_snapshot(self._database_url, app_id)
+        record = self._read_snapshot(app_id)
         if record is None:
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
 
@@ -176,7 +182,7 @@ class ActivePolicyGateway(Gateway):
         models, bindings, prices = [], {}, []
         if allow_egress and constraints.quality_floor is None and pinned:
             deadline = at + timedelta(milliseconds=request_ms)
-            for provider, model in _catalog_bindings(self._database_url, list(pinned)):
+            for provider, model in self._read_catalog(list(pinned)):
                 selected = pinned[model.id]
                 vendor = official_vendor(provider.base_url, provider.secret_ref, selected.model_name)
                 if (selected.provider_kind != "external" or selected.provider_id != provider.id

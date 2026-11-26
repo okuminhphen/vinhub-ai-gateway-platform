@@ -202,4 +202,4 @@ Người giao việc duyệt bản biểu đồ đường ngày 23/11/2026 sau k
 - `python -m ruff check src tests eval scripts/run_f04_jobs.py`, `npm --prefix client run lint`, `npm --prefix client run build` và `node --test client/scripts/test-observability.mjs` đạt. Node có 3 pass, 0 skip, 0 fail.
 - [Runbook alert, retention và Langfuse](runbook.md).
 
-[PR #20](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/pull/20) mở vào `develop` để lead review.
+[PR #20](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/pull/20) đã merge vào `develop` tại `2621e5c`.

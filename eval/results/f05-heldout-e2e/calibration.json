@@ -1,0 +1,23 @@
+{
+  "oss20": {
+    "cases": 10,
+    "pass_agreement_with_matrix": 7,
+    "my_cost_usd": "0.000310575",
+    "matrix_cost_usd": "0.000687825",
+    "cost_ratio_mine_over_matrix": 0.452
+  },
+  "oss120": {
+    "cases": 10,
+    "pass_agreement_with_matrix": 6,
+    "my_cost_usd": "0.00080715",
+    "matrix_cost_usd": "0.00135165",
+    "cost_ratio_mine_over_matrix": 0.597
+  },
+  "mini54": {
+    "cases": 10,
+    "pass_agreement_with_matrix": 7,
+    "my_cost_usd": "0.00392625",
+    "matrix_cost_usd": "0.00351975",
+    "cost_ratio_mine_over_matrix": 1.115
+  }
+}

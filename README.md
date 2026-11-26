@@ -67,7 +67,7 @@ cp .env.example .env
 | `DATABASE_URL` | `.env` | Kết nối PostgreSQL để chạy Gateway G1 với dữ liệu bền vững. Dùng nhóm `POSTGRES_*` trong file mẫu nếu chạy PostgreSQL qua Docker Compose. |
 | `POSTGRES_PASSWORD` | `.env` | Đặt trước khi khởi động hạ tầng Docker. |
 | `AUTH_SECRET` | `.env` | Ký access token Dashboard. Production yêu cầu chuỗi riêng dài ít nhất 32 ký tự. |
-| `OPENAI_API_KEY`, `GEMINI_API_KEY` | `.env` phía backend | Dùng khi môi trường được phép gọi provider tương ứng. |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | `.env` phía backend | Dùng khi môi trường được phép gọi provider tương ứng. |
 | `F01_EXTERNAL_EGRESS_APP_IDS` | `.env` | Danh sách app đã được duyệt gửi dữ liệu ra provider trong chế độ active policy. |
 | `LIVE_DEMO_ENABLED` | `.env` | Mặc định `false`. Bật theo quickstart nếu chạy chế độ demo local riêng. |
 | `NEXT_PUBLIC_API_BASE_URL` | `client/.env.local` | Đổi địa chỉ backend của frontend nếu khác mặc định `http://localhost:8000`. |
@@ -140,9 +140,9 @@ Khi request thành công, xem model thực thi và `gateway_metadata.request_id`
 
 ## Kiểm thử và đánh giá
 
-- Kiểm thử backend bằng `python -m pytest tests/ -v` và lint bằng `python -m ruff check src/ tests/`. Dùng `APP_ENV=test`, `LIVE_DEMO_ENABLED=false` và `OPENAI_API_KEY=test-key`. Với bộ test mặc định như CI, đặt `DATABASE_URL=sqlite:///./data/app.db` nếu `.env` local đang trỏ đến PostgreSQL.
-- Ca tích hợp PostgreSQL cần database test riêng qua `P135_TEST_POSTGRES_URL`.
-- Xem hướng dẫn chạy benchmark routing F05 bằng fixture và xuất báo cáo trong [tài liệu eval](eval/README.md#routing-benchmark-f05).
+- Chạy `python scripts/check_local.py` từ thư mục gốc để dùng cùng bộ kiểm tra với CI. Xem các tùy chọn chạy từng bước trong [hướng dẫn đóng góp](CONTRIBUTING.md).
+- Job backend CI có PostgreSQL test riêng. Khi chạy local, đặt `P135_TEST_POSTGRES_URL` hoặc dùng `python scripts/check_local.py --infra` để chuẩn bị hạ tầng. Các ca PostgreSQL được bỏ qua nếu thiếu URL test.
+- Xem [hướng dẫn eval fixture và live](eval/README.md) cùng [hồ sơ benchmark đã lưu](eval/handoff/README.md#kết-quả-đã-có).
 
 ## Cấu trúc repo
 

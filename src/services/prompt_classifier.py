@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
@@ -89,6 +90,11 @@ def parse_classification(raw: str | None, usage: TokenUsage | None = None) -> LL
     if not 0 <= confidence <= 1:
         raise ClassifierOutputError("classifier confidence is outside 0..1")
     return LLMClassification(task_type, difficulty, float(confidence), usage)
+
+
+def classifier_reasoning_effort(model_name: str) -> str:
+    """Mức suy luận thấp nhất model nhận: gpt-5.1 trở đi dùng "none", gpt-5 dùng "minimal"."""
+    return "none" if re.match(r"gpt-5\.\d", model_name) else "minimal"
 
 
 class OpenAIPromptClassifier:

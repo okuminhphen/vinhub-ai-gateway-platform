@@ -39,7 +39,7 @@ Team cần chốt provider/model thật, phân loại và ngưỡng tin cậy, c
 
 ## Tích hợp luồng thật
 
-Team bắt đầu từ `develop`. Tạo `.env` riêng từ `.env.example` rồi chạy PostgreSQL, Redis và backend theo [README](../../README.md#chạy-hạ-tầng-và-backend-bằng-docker-compose). Backend tự áp dụng migration G1. Kho app, key và trace đã nối PostgreSQL. Catalog/policy F03 và evaluation F05 còn việc tích hợp. Khi thêm schema, thống nhất tên migration với lead và thêm file mới theo [Database Design](../../docs/Database_Design.md#4-thứ-tự-migration-và-điểm-cần-chốt).
+Team bắt đầu từ `develop`. Tạo `.env` riêng từ `.env.example` rồi chạy PostgreSQL, Redis và backend theo [README](../../README.md#khởi-động). Backend tự áp dụng migration G1. Kho app, key, trace và catalog/policy F03 đã nối PostgreSQL. F05 có benchmark live qua CLI. Kho run bền vững, worker và nguồn evidence cho Evaluation production vẫn thuộc phần tích hợp F05. Khi thêm schema, thống nhất tên migration với lead và thêm file mới theo [Database Design](../../docs/Database_Design.md#4-thứ-tự-migration-và-điểm-cần-chốt).
 
 | Phụ trách | Việc bắt đầu | Bàn giao cho nhóm khác |
 | --- | --- | --- |

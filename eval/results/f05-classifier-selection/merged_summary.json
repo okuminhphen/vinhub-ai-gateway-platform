@@ -1,0 +1,49 @@
+{
+  "gpt-5-nano": {
+    "n": 131,
+    "valid": 130,
+    "task_ok": 71,
+    "diff_ok": 84,
+    "both": 52,
+    "p50": 1063,
+    "p95": 1627,
+    "cost_usd": 0.00427,
+    "cost_per_valid_1k": 0.0329,
+    "errors": {},
+    "diff_acc_valid": 0.646,
+    "diff_acc_all": 0.641
+  },
+  "qwen3.8-27b": {
+    "n": 131,
+    "valid": 69,
+    "task_ok": 48,
+    "diff_ok": 55,
+    "both": 38,
+    "p50": 582,
+    "p95": 1346,
+    "cost_usd": 0.02597,
+    "cost_per_valid_1k": 0.3764,
+    "errors": {
+      "429": 62
+    },
+    "diff_acc_valid": 0.797,
+    "diff_acc_all": 0.42
+  },
+  "gemini-3.5-flash-lite": {
+    "n": 131,
+    "valid": 22,
+    "task_ok": 16,
+    "diff_ok": 19,
+    "both": 13,
+    "p50": 1320,
+    "p95": 3470,
+    "cost_usd": 0.0038,
+    "cost_per_valid_1k": 0.1728,
+    "errors": {
+      "429": 106,
+      "503": 2
+    },
+    "diff_acc_valid": 0.864,
+    "diff_acc_all": 0.145
+  }
+}

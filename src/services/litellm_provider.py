@@ -56,6 +56,13 @@ class ModelBinding:
     max_output_tokens: int
     timeout_seconds: float
     max_input_tokens: int
+    # None giữ mặc định theo dòng model.
+    reasoning_effort: str | None = None
+
+
+def default_reasoning_effort(model_name: str) -> str:
+    # gpt-5.1 trở đi từ chối "minimal".
+    return "low" if re.match(r"gpt-5\.\d", model_name) else "minimal"
 
 
 class LiteLLMProvider:
@@ -75,8 +82,10 @@ class LiteLLMProvider:
         gemini_reasoning = binding.vendor == "gemini" and binding.model_name.startswith("gemini-3")
         token_parameter = "max_completion_tokens" if openai_reasoning or binding.vendor == "groq" else "max_tokens"
         options = {token_parameter: binding.max_output_tokens}
-        if openai_reasoning or gemini_reasoning:
-            options["reasoning_effort"] = "minimal"
+        if binding.reasoning_effort is not None:
+            options["reasoning_effort"] = binding.reasoning_effort
+        elif openai_reasoning or gemini_reasoning:
+            options["reasoning_effort"] = default_reasoning_effort(binding.model_name)
         temperature = body.get("temperature")
         if temperature is not None and not openai_reasoning:
             if binding.vendor != "gemini" or "temperature" in (
