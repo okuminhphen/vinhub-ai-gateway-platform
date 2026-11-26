@@ -1,0 +1,934 @@
+{
+  "source": "recomputed_from_stored_answer_matrices; không phải lượt chạy qua Gateway; fallback không được mô phỏng",
+  "classifier_model": "gpt-5.4-nano-2026-03-17",
+  "caveat": "Hai tập này đã được xem trước khi viết draft, nên không còn là bằng chứng held-out cho draft.",
+  "drafts": {
+    "application_id": "app_f05_medium_draft_test",
+    "activated": false,
+    "policies": {
+      "old_policy": {
+        "policy_id": "policy_001",
+        "version": "policy_v1",
+        "uncertain_difficulty": "hard",
+        "rules": {
+          "easy": [
+            "openai/gpt-oss-120b",
+            "gpt-5.4-mini"
+          ],
+          "medium": [
+            "openai/gpt-oss-120b",
+            "gpt-5.4-mini"
+          ],
+          "hard": [
+            "gpt-5.4-mini",
+            "openai/gpt-oss-120b"
+          ]
+        }
+      },
+      "draft_medium_strong": {
+        "policy_id": "policy_002",
+        "version": "policy_v2",
+        "uncertain_difficulty": "hard",
+        "rules": {
+          "easy": [
+            "openai/gpt-oss-120b",
+            "gpt-5.4-mini"
+          ],
+          "medium": [
+            "gpt-5.4-mini",
+            "openai/gpt-oss-120b"
+          ],
+          "hard": [
+            "gpt-5.4-mini",
+            "openai/gpt-oss-120b"
+          ]
+        }
+      },
+      "fixed_strong": {
+        "policy_id": "policy_003",
+        "version": "policy_v3",
+        "uncertain_difficulty": "hard",
+        "rules": {
+          "easy": [
+            "gpt-5.4-mini"
+          ],
+          "medium": [
+            "gpt-5.4-mini"
+          ],
+          "hard": [
+            "gpt-5.4-mini"
+          ]
+        }
+      }
+    }
+  },
+  "heldout64": {
+    "cases": 64,
+    "strong_only": {
+      "cases": 15,
+      "determinable_cases": 64,
+      "case_ids": [
+        "attached_cu-009",
+        "cs-201_extract",
+        "cs-213_decision",
+        "cs-219_extract",
+        "cs-225_extract",
+        "cs-226_decision",
+        "cs-226_extract",
+        "cs-232_guidance",
+        "it-101_extract",
+        "it-107_extract",
+        "it-113_extract",
+        "it-126_extract",
+        "it-132_extract",
+        "it-132_guidance",
+        "it-138_extract"
+      ]
+    },
+    "strategies": {
+      "fixed_strong": {
+        "cases": 64,
+        "correct": 55,
+        "wrong": 9,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 64,
+        "completed_cases": 64,
+        "accuracy_on_scored": 0.8594,
+        "pass_on_completed": 0.8594,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {
+          "mini54": 64
+        },
+        "generator_cost_usd": "0.02889900",
+        "generator_cost_cases": 64,
+        "classifier_cost_usd": null,
+        "classifier_cost_cases": 0,
+        "total_cost_usd": "0.02889900",
+        "total_cost_cases": 64,
+        "p50_ms": 1037,
+        "p95_ms": 1458,
+        "latency_cases": 64,
+        "strong_only": {
+          "routed_cases": 15,
+          "correct": 15,
+          "missed": 0,
+          "provider_error": 0
+        }
+      },
+      "old_policy": {
+        "cases": 64,
+        "correct": 42,
+        "wrong": 22,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 64,
+        "completed_cases": 64,
+        "accuracy_on_scored": 0.6562,
+        "pass_on_completed": 0.6562,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {
+          "openai/gpt-oss-120b": 57,
+          "gpt-5.4-mini": 7
+        },
+        "generator_cost_usd": "0.00859455",
+        "generator_cost_cases": 64,
+        "classifier_cost_usd": "0.00777130",
+        "classifier_cost_cases": 64,
+        "total_cost_usd": "0.01636585",
+        "total_cost_cases": 64,
+        "p50_ms": 1546,
+        "p95_ms": 21677,
+        "latency_cases": 64,
+        "strong_only": {
+          "routed_cases": 15,
+          "correct": 1,
+          "missed": 14,
+          "provider_error": 0
+        }
+      },
+      "draft_medium_strong": {
+        "cases": 64,
+        "correct": 52,
+        "wrong": 12,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 64,
+        "completed_cases": 64,
+        "accuracy_on_scored": 0.8125,
+        "pass_on_completed": 0.8125,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {
+          "openai/gpt-oss-120b": 26,
+          "gpt-5.4-mini": 38
+        },
+        "generator_cost_usd": "0.02332500",
+        "generator_cost_cases": 64,
+        "classifier_cost_usd": "0.00777130",
+        "classifier_cost_cases": 64,
+        "total_cost_usd": "0.03109630",
+        "total_cost_cases": 64,
+        "p50_ms": 1890,
+        "p95_ms": 3317,
+        "latency_cases": 64,
+        "strong_only": {
+          "routed_cases": 15,
+          "correct": 12,
+          "missed": 3,
+          "provider_error": 0
+        }
+      }
+    },
+    "groups": {
+      "expected_medium": {
+        "fixed_strong": {
+          "cases": 13,
+          "correct": 10,
+          "wrong": 3,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 13,
+          "completed_cases": 13,
+          "accuracy_on_scored": 0.7692,
+          "pass_on_completed": 0.7692,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "mini54": 13
+          },
+          "generator_cost_usd": "0.00934350",
+          "generator_cost_cases": 13,
+          "classifier_cost_usd": null,
+          "classifier_cost_cases": 0,
+          "total_cost_usd": "0.00934350",
+          "total_cost_cases": 13,
+          "p50_ms": 1211,
+          "p95_ms": 2556,
+          "latency_cases": 13
+        },
+        "old_policy": {
+          "cases": 13,
+          "correct": 10,
+          "wrong": 3,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 13,
+          "completed_cases": 13,
+          "accuracy_on_scored": 0.7692,
+          "pass_on_completed": 0.7692,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "openai/gpt-oss-120b": 12,
+            "gpt-5.4-mini": 1
+          },
+          "generator_cost_usd": "0.00280620",
+          "generator_cost_cases": 13,
+          "classifier_cost_usd": "0.00155990",
+          "classifier_cost_cases": 13,
+          "total_cost_usd": "0.00436610",
+          "total_cost_cases": 13,
+          "p50_ms": 1515,
+          "p95_ms": 21941,
+          "latency_cases": 13
+        },
+        "draft_medium_strong": {
+          "cases": 13,
+          "correct": 10,
+          "wrong": 3,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 13,
+          "completed_cases": 13,
+          "accuracy_on_scored": 0.7692,
+          "pass_on_completed": 0.7692,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "gpt-5.4-mini": 8,
+            "openai/gpt-oss-120b": 5
+          },
+          "generator_cost_usd": "0.00719415",
+          "generator_cost_cases": 13,
+          "classifier_cost_usd": "0.00155990",
+          "classifier_cost_cases": 13,
+          "total_cost_usd": "0.00875405",
+          "total_cost_cases": 13,
+          "p50_ms": 2030,
+          "p95_ms": 21941,
+          "latency_cases": 13
+        }
+      },
+      "classifier_medium": {
+        "fixed_strong": {
+          "cases": 31,
+          "correct": 27,
+          "wrong": 4,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 31,
+          "completed_cases": 31,
+          "accuracy_on_scored": 0.871,
+          "pass_on_completed": 0.871,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "mini54": 31
+          },
+          "generator_cost_usd": "0.01758075",
+          "generator_cost_cases": 31,
+          "classifier_cost_usd": null,
+          "classifier_cost_cases": 0,
+          "total_cost_usd": "0.01758075",
+          "total_cost_cases": 31,
+          "p50_ms": 1117,
+          "p95_ms": 1841,
+          "latency_cases": 31
+        },
+        "old_policy": {
+          "cases": 31,
+          "correct": 17,
+          "wrong": 14,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 31,
+          "completed_cases": 31,
+          "accuracy_on_scored": 0.5484,
+          "pass_on_completed": 0.5484,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "openai/gpt-oss-120b": 31
+          },
+          "generator_cost_usd": "0.00285030",
+          "generator_cost_cases": 31,
+          "classifier_cost_usd": "0.00382560",
+          "classifier_cost_cases": 31,
+          "total_cost_usd": "0.00667590",
+          "total_cost_cases": 31,
+          "p50_ms": 1491,
+          "p95_ms": 21677,
+          "latency_cases": 31
+        },
+        "draft_medium_strong": {
+          "cases": 31,
+          "correct": 27,
+          "wrong": 4,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 31,
+          "completed_cases": 31,
+          "accuracy_on_scored": 0.871,
+          "pass_on_completed": 0.871,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "gpt-5.4-mini": 31
+          },
+          "generator_cost_usd": "0.01758075",
+          "generator_cost_cases": 31,
+          "classifier_cost_usd": "0.00382560",
+          "classifier_cost_cases": 31,
+          "total_cost_usd": "0.02140635",
+          "total_cost_cases": 31,
+          "p50_ms": 1998,
+          "p95_ms": 2570,
+          "latency_cases": 31
+        }
+      },
+      "strong_only": {
+        "fixed_strong": {
+          "cases": 15,
+          "correct": 15,
+          "wrong": 0,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 15,
+          "completed_cases": 15,
+          "accuracy_on_scored": 1.0,
+          "pass_on_completed": 1.0,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "mini54": 15
+          },
+          "generator_cost_usd": "0.00917325",
+          "generator_cost_cases": 15,
+          "classifier_cost_usd": null,
+          "classifier_cost_cases": 0,
+          "total_cost_usd": "0.00917325",
+          "total_cost_cases": 15,
+          "p50_ms": 1198,
+          "p95_ms": 2556,
+          "latency_cases": 15
+        },
+        "old_policy": {
+          "cases": 15,
+          "correct": 1,
+          "wrong": 14,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 15,
+          "completed_cases": 15,
+          "accuracy_on_scored": 0.0667,
+          "pass_on_completed": 0.0667,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "openai/gpt-oss-120b": 14,
+            "gpt-5.4-mini": 1
+          },
+          "generator_cost_usd": "0.00298725",
+          "generator_cost_cases": 15,
+          "classifier_cost_usd": "0.00185355",
+          "classifier_cost_cases": 15,
+          "total_cost_usd": "0.00484080",
+          "total_cost_cases": 15,
+          "p50_ms": 1536,
+          "p95_ms": 22100,
+          "latency_cases": 15
+        },
+        "draft_medium_strong": {
+          "cases": 15,
+          "correct": 12,
+          "wrong": 3,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 15,
+          "completed_cases": 15,
+          "accuracy_on_scored": 0.8,
+          "pass_on_completed": 0.8,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "openai/gpt-oss-120b": 3,
+            "gpt-5.4-mini": 12
+          },
+          "generator_cost_usd": "0.00834690",
+          "generator_cost_cases": 15,
+          "classifier_cost_usd": "0.00185355",
+          "classifier_cost_cases": 15,
+          "total_cost_usd": "0.01020045",
+          "total_cost_cases": 15,
+          "p50_ms": 2057,
+          "p95_ms": 21885,
+          "latency_cases": 15
+        }
+      }
+    },
+    "paired": {
+      "fixed_strong vs old_policy": {
+        "cases": 64,
+        "scored_pairs": 64,
+        "completed_pairs": 64,
+        "left_only": 14,
+        "right_only": 1,
+        "both": 41,
+        "neither": 8,
+        "diff_left_minus_right": 0.2031,
+        "bootstrap95": [
+          0.0938,
+          0.3125
+        ]
+      },
+      "draft_medium_strong vs old_policy": {
+        "cases": 64,
+        "scored_pairs": 64,
+        "completed_pairs": 64,
+        "left_only": 11,
+        "right_only": 1,
+        "both": 41,
+        "neither": 11,
+        "diff_left_minus_right": 0.1562,
+        "bootstrap95": [
+          0.0625,
+          0.2656
+        ]
+      },
+      "old_policy vs fixed_strong": {
+        "cases": 64,
+        "scored_pairs": 64,
+        "completed_pairs": 64,
+        "left_only": 1,
+        "right_only": 14,
+        "both": 41,
+        "neither": 8,
+        "diff_left_minus_right": -0.2031,
+        "bootstrap95": [
+          -0.3125,
+          -0.0938
+        ]
+      },
+      "draft_medium_strong vs fixed_strong": {
+        "cases": 64,
+        "scored_pairs": 64,
+        "completed_pairs": 64,
+        "left_only": 0,
+        "right_only": 3,
+        "both": 52,
+        "neither": 9,
+        "diff_left_minus_right": -0.0469,
+        "bootstrap95": [
+          -0.1094,
+          0.0
+        ]
+      }
+    }
+  },
+  "confirm48": {
+    "cases": 48,
+    "strong_only": {
+      "cases": 4,
+      "determinable_cases": 47,
+      "case_ids": [
+        "attached_it-045",
+        "cs-235_urgency",
+        "attached_cu-038",
+        "attached_cu-041"
+      ]
+    },
+    "strategies": {
+      "fixed_strong": {
+        "cases": 48,
+        "correct": 42,
+        "wrong": 6,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 48,
+        "completed_cases": 48,
+        "accuracy_on_scored": 0.875,
+        "pass_on_completed": 0.875,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {
+          "mini54_quality_fixed": 48
+        },
+        "generator_cost_usd": "0.05041875",
+        "generator_cost_cases": 48,
+        "classifier_cost_usd": null,
+        "classifier_cost_cases": 0,
+        "total_cost_usd": "0.05041875",
+        "total_cost_cases": 48,
+        "p50_ms": 1297,
+        "p95_ms": 7437,
+        "latency_cases": 48,
+        "strong_only": {
+          "routed_cases": 4,
+          "correct": 4,
+          "missed": 0,
+          "provider_error": 0
+        }
+      },
+      "old_policy": {
+        "cases": 48,
+        "correct": 41,
+        "wrong": 7,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 48,
+        "completed_cases": 48,
+        "accuracy_on_scored": 0.8542,
+        "pass_on_completed": 0.8542,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {
+          "openai/gpt-oss-120b": 41,
+          "gpt-5.4-mini": 7
+        },
+        "generator_cost_usd": "0.03692985",
+        "generator_cost_cases": 48,
+        "classifier_cost_usd": "0.00578425",
+        "classifier_cost_cases": 48,
+        "total_cost_usd": "0.04271410",
+        "total_cost_cases": 48,
+        "p50_ms": 1781,
+        "p95_ms": 8510,
+        "latency_cases": 48,
+        "strong_only": {
+          "routed_cases": 4,
+          "correct": 2,
+          "missed": 2,
+          "provider_error": 0
+        }
+      },
+      "draft_medium_strong": {
+        "cases": 48,
+        "correct": 41,
+        "wrong": 7,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 48,
+        "completed_cases": 48,
+        "accuracy_on_scored": 0.8542,
+        "pass_on_completed": 0.8542,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {
+          "openai/gpt-oss-120b": 20,
+          "gpt-5.4-mini": 28
+        },
+        "generator_cost_usd": "0.04489335",
+        "generator_cost_cases": 48,
+        "classifier_cost_usd": "0.00578425",
+        "classifier_cost_cases": 48,
+        "total_cost_usd": "0.05067760",
+        "total_cost_cases": 48,
+        "p50_ms": 2000,
+        "p95_ms": 8510,
+        "latency_cases": 48,
+        "strong_only": {
+          "routed_cases": 4,
+          "correct": 3,
+          "missed": 1,
+          "provider_error": 0
+        }
+      }
+    },
+    "groups": {
+      "expected_medium": {
+        "fixed_strong": {
+          "cases": 12,
+          "correct": 9,
+          "wrong": 3,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 12,
+          "completed_cases": 12,
+          "accuracy_on_scored": 0.75,
+          "pass_on_completed": 0.75,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "mini54_quality_fixed": 12
+          },
+          "generator_cost_usd": "0.01051575",
+          "generator_cost_cases": 12,
+          "classifier_cost_usd": null,
+          "classifier_cost_cases": 0,
+          "total_cost_usd": "0.01051575",
+          "total_cost_cases": 12,
+          "p50_ms": 1453,
+          "p95_ms": 5047,
+          "latency_cases": 12
+        },
+        "old_policy": {
+          "cases": 12,
+          "correct": 7,
+          "wrong": 5,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 12,
+          "completed_cases": 12,
+          "accuracy_on_scored": 0.5833,
+          "pass_on_completed": 0.5833,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "openai/gpt-oss-120b": 11,
+            "gpt-5.4-mini": 1
+          },
+          "generator_cost_usd": "0.00612525",
+          "generator_cost_cases": 12,
+          "classifier_cost_usd": "0.00139960",
+          "classifier_cost_cases": 12,
+          "total_cost_usd": "0.00752485",
+          "total_cost_cases": 12,
+          "p50_ms": 2020,
+          "p95_ms": 5942,
+          "latency_cases": 12
+        },
+        "draft_medium_strong": {
+          "cases": 12,
+          "correct": 8,
+          "wrong": 4,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 12,
+          "completed_cases": 12,
+          "accuracy_on_scored": 0.6667,
+          "pass_on_completed": 0.6667,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "openai/gpt-oss-120b": 7,
+            "gpt-5.4-mini": 5
+          },
+          "generator_cost_usd": "0.00816015",
+          "generator_cost_cases": 12,
+          "classifier_cost_usd": "0.00139960",
+          "classifier_cost_cases": 12,
+          "total_cost_usd": "0.00955975",
+          "total_cost_cases": 12,
+          "p50_ms": 2179,
+          "p95_ms": 5942,
+          "latency_cases": 12
+        }
+      },
+      "classifier_medium": {
+        "fixed_strong": {
+          "cases": 21,
+          "correct": 20,
+          "wrong": 1,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 21,
+          "completed_cases": 21,
+          "accuracy_on_scored": 0.9524,
+          "pass_on_completed": 0.9524,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "mini54_quality_fixed": 21
+          },
+          "generator_cost_usd": "0.01242975",
+          "generator_cost_cases": 21,
+          "classifier_cost_usd": null,
+          "classifier_cost_cases": 0,
+          "total_cost_usd": "0.01242975",
+          "total_cost_cases": 21,
+          "p50_ms": 1172,
+          "p95_ms": 3453,
+          "latency_cases": 21
+        },
+        "old_policy": {
+          "cases": 21,
+          "correct": 20,
+          "wrong": 1,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 21,
+          "completed_cases": 21,
+          "accuracy_on_scored": 0.9524,
+          "pass_on_completed": 0.9524,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "openai/gpt-oss-120b": 21
+          },
+          "generator_cost_usd": "0.00446625",
+          "generator_cost_cases": 21,
+          "classifier_cost_usd": "0.00255790",
+          "classifier_cost_cases": 21,
+          "total_cost_usd": "0.00702415",
+          "total_cost_cases": 21,
+          "p50_ms": 1705,
+          "p95_ms": 2931,
+          "latency_cases": 21
+        },
+        "draft_medium_strong": {
+          "cases": 21,
+          "correct": 20,
+          "wrong": 1,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 21,
+          "completed_cases": 21,
+          "accuracy_on_scored": 0.9524,
+          "pass_on_completed": 0.9524,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "gpt-5.4-mini": 21
+          },
+          "generator_cost_usd": "0.01242975",
+          "generator_cost_cases": 21,
+          "classifier_cost_usd": "0.00255790",
+          "classifier_cost_cases": 21,
+          "total_cost_usd": "0.01498765",
+          "total_cost_cases": 21,
+          "p50_ms": 2114,
+          "p95_ms": 4399,
+          "latency_cases": 21
+        }
+      },
+      "strong_only": {
+        "fixed_strong": {
+          "cases": 4,
+          "correct": 4,
+          "wrong": 0,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 4,
+          "completed_cases": 4,
+          "accuracy_on_scored": 1.0,
+          "pass_on_completed": 1.0,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "mini54_quality_fixed": 4
+          },
+          "generator_cost_usd": "0.01505700",
+          "generator_cost_cases": 4,
+          "classifier_cost_usd": null,
+          "classifier_cost_cases": 0,
+          "total_cost_usd": "0.01505700",
+          "total_cost_cases": 4,
+          "p50_ms": 1657,
+          "p95_ms": 15250,
+          "latency_cases": 4
+        },
+        "old_policy": {
+          "cases": 4,
+          "correct": 2,
+          "wrong": 2,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 4,
+          "completed_cases": 4,
+          "accuracy_on_scored": 0.5,
+          "pass_on_completed": 0.5,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "gpt-5.4-mini": 2,
+            "openai/gpt-oss-120b": 2
+          },
+          "generator_cost_usd": "0.01476120",
+          "generator_cost_cases": 4,
+          "classifier_cost_usd": "0.00046295",
+          "classifier_cost_cases": 4,
+          "total_cost_usd": "0.01522415",
+          "total_cost_cases": 4,
+          "p50_ms": 2756,
+          "p95_ms": 16125,
+          "latency_cases": 4
+        },
+        "draft_medium_strong": {
+          "cases": 4,
+          "correct": 3,
+          "wrong": 1,
+          "provider_error": 0,
+          "unscored": 0,
+          "egress_denied": 0,
+          "not_run": 0,
+          "scored_cases": 4,
+          "completed_cases": 4,
+          "accuracy_on_scored": 0.75,
+          "pass_on_completed": 0.75,
+          "complete": true,
+          "classifier_fallback_cases": 0,
+          "to_model": {
+            "gpt-5.4-mini": 3,
+            "openai/gpt-oss-120b": 1
+          },
+          "generator_cost_usd": "0.01478520",
+          "generator_cost_cases": 4,
+          "classifier_cost_usd": "0.00046295",
+          "classifier_cost_cases": 4,
+          "total_cost_usd": "0.01524815",
+          "total_cost_cases": 4,
+          "p50_ms": 2567,
+          "p95_ms": 16125,
+          "latency_cases": 4
+        }
+      }
+    },
+    "paired": {
+      "fixed_strong vs old_policy": {
+        "cases": 48,
+        "scored_pairs": 48,
+        "completed_pairs": 48,
+        "left_only": 2,
+        "right_only": 1,
+        "both": 40,
+        "neither": 5,
+        "diff_left_minus_right": 0.0208,
+        "bootstrap95": [
+          -0.0417,
+          0.1042
+        ]
+      },
+      "draft_medium_strong vs old_policy": {
+        "cases": 48,
+        "scored_pairs": 48,
+        "completed_pairs": 48,
+        "left_only": 1,
+        "right_only": 1,
+        "both": 40,
+        "neither": 6,
+        "diff_left_minus_right": 0.0,
+        "bootstrap95": [
+          -0.0625,
+          0.0625
+        ]
+      },
+      "old_policy vs fixed_strong": {
+        "cases": 48,
+        "scored_pairs": 48,
+        "completed_pairs": 48,
+        "left_only": 1,
+        "right_only": 2,
+        "both": 40,
+        "neither": 5,
+        "diff_left_minus_right": -0.0208,
+        "bootstrap95": [
+          -0.1042,
+          0.0417
+        ]
+      },
+      "draft_medium_strong vs fixed_strong": {
+        "cases": 48,
+        "scored_pairs": 48,
+        "completed_pairs": 48,
+        "left_only": 0,
+        "right_only": 1,
+        "both": 41,
+        "neither": 6,
+        "diff_left_minus_right": -0.0208,
+        "bootstrap95": [
+          -0.0625,
+          0.0
+        ]
+      }
+    }
+  }
+}

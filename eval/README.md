@@ -81,6 +81,16 @@ Lặp lại với app ID CSKH, `--pilot-domain cskh` và `--dataset-id pilot_csk
 - [Báo cáo chọn tuyến và held-out](results/f05-route-quality/REPORT.md) ghi hai phép đo của vòng 25/11. Phép thứ nhất chấm quyết định routing trên ma trận 48 ca đã có. Phép thứ hai so fixed, rules-only và LLM classifier trên 64 ca text held-out bằng cùng ma trận câu trả lời live. [Tóm tắt nghiệm thu F05](../specs/006-f05-evaluation-optimization/validation.md#kết-quả-hiện-tại).
 - Tập tin tạm dưới `eval/results/f05-pilot/` thuộc worktree từng chạy. Các liên kết ở trên dẫn tới bằng chứng đã commit.
 
+## Runner chọn tuyến, held-out và draft policy
+
+Các lượt gọi provider của ba runner này đi qua F01. App nhận dữ liệu phải có trong `F01_EXTERNAL_EGRESS_APP_IDS` (`pilot_it_helpdesk`, `pilot_cskh`, hoặc `app_f05_medium_draft_test` cho draft). `--budget-usd` là bắt buộc để gọi provider và áp dụng cho mọi lượt dùng chung `--output-dir`; `budget_ledger.jsonl` giữ chi phí đã quyết toán và khoản chờ đối soát để resume. Thư mục đã có kết quả mà không có sổ thì runner dừng, hãy dùng thư mục mới. `--retry-errors` chạy lại ca lỗi. `compute`, `offline` và `report` không gọi API và chạy được khi dữ liệu thiếu.
+
+```powershell
+python -m eval.run_route_quality label --model nano54 --budget-usd 0.50 --output-dir eval/results/f05-route-quality-next
+python -m eval.run_heldout_e2e answers --arm mini54 --budget-usd 0.50 --output-dir eval/results/f05-heldout-next
+python -m eval.run_medium_policy offline
+```
+
 ## Eval hợp nhất với ba file bổ sung
 
 Phiên bản `combined_v1` kết hợp 400 câu pilot với 150 câu có đáp án hoặc rubric do người dùng cung cấp. IT Helpdesk và CSKH mỗi app có 195 dev và 55 held-out, gồm 131 text dev, 39 text held-out và 80 ca tool. 50 câu Sales được báo cáo theo app fixture Sales. Bộ classifier thêm 131 câu có nhãn độ khó. Tập edge có 24 ca và đã bỏ 24 bản trùng giữa hai nguồn. Hồ sơ nguồn và bản dữ liệu che mẫu PII nhận diện được nằm trong [routing_supplement](datasets/routing_supplement).

@@ -1,0 +1,60 @@
+{
+  "application_id": "app_f05_medium_draft_test",
+  "activated": false,
+  "policies": {
+    "old_policy": {
+      "policy_id": "policy_001",
+      "version": "policy_v1",
+      "uncertain_difficulty": "hard",
+      "rules": {
+        "easy": [
+          "openai/gpt-oss-120b",
+          "gpt-5.4-mini"
+        ],
+        "medium": [
+          "openai/gpt-oss-120b",
+          "gpt-5.4-mini"
+        ],
+        "hard": [
+          "gpt-5.4-mini",
+          "openai/gpt-oss-120b"
+        ]
+      }
+    },
+    "draft_medium_strong": {
+      "policy_id": "policy_002",
+      "version": "policy_v2",
+      "uncertain_difficulty": "hard",
+      "rules": {
+        "easy": [
+          "openai/gpt-oss-120b",
+          "gpt-5.4-mini"
+        ],
+        "medium": [
+          "gpt-5.4-mini",
+          "openai/gpt-oss-120b"
+        ],
+        "hard": [
+          "gpt-5.4-mini",
+          "openai/gpt-oss-120b"
+        ]
+      }
+    },
+    "fixed_strong": {
+      "policy_id": "policy_003",
+      "version": "policy_v3",
+      "uncertain_difficulty": "hard",
+      "rules": {
+        "easy": [
+          "gpt-5.4-mini"
+        ],
+        "medium": [
+          "gpt-5.4-mini"
+        ],
+        "hard": [
+          "gpt-5.4-mini"
+        ]
+      }
+    }
+  }
+}

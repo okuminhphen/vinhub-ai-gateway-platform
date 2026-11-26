@@ -1,5 +1,42 @@
 # F05 — Validation
 
+## Sửa lỗi review runner eval và draft medium (26/11/2026)
+
+| Mục review | Trạng thái | Bằng chứng |
+| --- | --- | --- |
+| Egress theo app và che PII | Đã sửa, kiểm bằng provider giả lập | Runner chọn tuyến, held-out và draft gọi qua `PromptRouter`, `LiteLLMProvider` và classifier F01. App ngoài `F01_EXTERNAL_EGRESS_APP_IDS` tạo 0 lượt gọi và 0 khoản giữ chỗ. Payload của lượt đầu, retry và fallback đã che email và key. |
+| Trần ngân sách | Đã sửa, kiểm bằng provider giả lập | Mỗi dispatch giữ trước chi phí tối đa, quyết toán theo usage, lượt thiếu usage giữ khoản dự phòng. Có ca đúng sát trần, thiếu 1e-9 USD, retry, fallback, resume, sổ hỏng và thư mục cũ thiếu sổ. |
+| Report khi thiếu dữ liệu do quota | Đã sửa | Trạng thái riêng cho câu sai, lỗi provider, chưa chấm, bị chặn egress và chưa chạy. Mỗi chỉ số có số ca đủ dữ liệu, mỗi so sánh có số cặp. Có test thiếu dòng classifier và generator. |
+| Gateway gọi model `gpt-5.x` (phát hiện khi rà) | Đã sửa, kiểm offline | Provider gửi `reasoning_effort="minimal"` mà LiteLLM từ chối với `gpt-5.4-mini`; classifier gửi cùng giá trị mà API OpenAI từ chối với `gpt-5.4-nano`. Mặc định nay là `low` cho câu trả lời và `none` cho classifier ở gpt-5.x. |
+
+Phạm vi: `eval/run_classifier_eval.py` (131 ca development) không thuộc mục review và chưa có sổ ngân sách.
+
+### Draft `medium → ưu tiên model mạnh`
+
+Tính lại từ ma trận đã lưu, không phải lượt Gateway: trên 64 ca, policy cũ 42/64, draft 52/64, Fixed-strong 55/64; trên 48 ca lần lượt 41, 41 và 42. Draft tốn hơn Fixed-strong ở cả hai tập. Hai tập đã được xem trước khi viết draft. [Báo cáo](../../eval/results/f05-route-quality/REPORT.md) · [Số liệu](../../eval/results/f05-medium-draft/offline_report.json)
+
+**Nghiệm thu live đang chờ.** Chưa có request ID hay trace live. Thiếu quyền egress cho app test, key provider trong môi trường chạy và ngân sách được duyệt. Đường chạy đã kiểm bằng LiteLLM và classifier giả lập qua `ActivePolicyGateway` với trace trong bộ nhớ; chưa kiểm qua HTTP API, PostgreSQL hay provider thật. Lệnh khi đủ điều kiện:
+
+```powershell
+$env:F01_EXTERNAL_EGRESS_APP_IDS = 'app_f05_medium_draft_test'
+python -m eval.run_medium_policy live --budget-usd <trần được duyệt>
+```
+
+### Kiểm tra hồi quy
+
+Chạy ngày 26/11/2026 trên Windows với Python 3.13.17 và Node 26.13.1 (CI dùng Python 3.11). `python scripts/check_local.py`:
+
+| Bước | Kết quả |
+| --- | --- |
+| secrets | PASS, 516 file, máy không cài gitleaks |
+| lint | PASS |
+| docs | PASS |
+| tests | PASS, 633 passed, 54 skipped. `tests/postgres` bị bỏ qua vì chưa đặt `P135_TEST_POSTGRES_URL` và Docker không chạy |
+| eval-gate | PASS, F05 fixture regression `--strict` |
+| frontend | PASS, lint, build, test:evaluations |
+
+`ruff check src tests eval` cũng pass.
+
 ## Kết quả hiện tại
 
 ### Chất lượng chọn tuyến
