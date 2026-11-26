@@ -1,0 +1,46 @@
+{
+  "source": "provider_live",
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "prompt_version": "v1",
+  "started_at": "2026-11-24T16:56:04.737975+00:00",
+  "finished_at": "2026-11-24T17:03:58.766128+00:00",
+  "dataset_count": 131,
+  "selected": 113,
+  "evaluated": 113,
+  "dataset_sha256": "6f31a03fbdb98e3b8891e5b6fb8e4b2683e7bbf2b567f52bb02a420f085bd1b3",
+  "system_prompt_sha256": "65fd66ce06f2486a649f13dcc168aa244a314fa0ec3dac46c0b97a2189d8996d",
+  "max_completion_tokens": 256,
+  "timeout_ms": 4000,
+  "reasoning_effort": "minimal",
+  "confidence_threshold": 0.6,
+  "routing": {
+    "expected_hard": 34,
+    "hard_to_cheap": 0,
+    "nonhard_to_strong": 75,
+    "strong": 109,
+    "accepted_classifier_label": 4
+  },
+  "valid": 4,
+  "confident": 4,
+  "task_correct": 1,
+  "difficulty_correct": 4,
+  "both_correct": 1,
+  "rules_difficulty_correct": 19,
+  "rules_abstained": 76,
+  "errors": {
+    "503": 2,
+    "429": 106
+  },
+  "statuses": {
+    "timeout": 1,
+    "error": 108,
+    "success": 4
+  },
+  "p50_ms": 247,
+  "p95_ms": 1177,
+  "usage_coverage": 4,
+  "input_tokens": 1341,
+  "output_tokens": 128,
+  "estimated_list_price_usd": "0.0007223"
+}

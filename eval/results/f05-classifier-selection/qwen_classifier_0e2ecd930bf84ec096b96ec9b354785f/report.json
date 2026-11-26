@@ -1,0 +1,46 @@
+{
+  "source": "provider_live",
+  "provider": "groq",
+  "model": "qwen/qwen3.8-27b",
+  "prompt_version": "v1",
+  "started_at": "2026-11-24T14:56:58.379795+00:00",
+  "finished_at": "2026-11-24T16:55:49.982946+00:00",
+  "dataset_count": 131,
+  "selected": 131,
+  "evaluated": 131,
+  "dataset_sha256": "6f31a03fbdb98e3b8891e5b6fb8e4b2683e7bbf2b567f52bb02a420f085bd1b3",
+  "system_prompt_sha256": "65fd66ce06f2486a649f13dcc168aa244a314fa0ec3dac46c0b97a2189d8996d",
+  "max_completion_tokens": 64,
+  "timeout_ms": 4000,
+  "reasoning_effort": "none",
+  "confidence_threshold": 0.6,
+  "routing": {
+    "expected_hard": 34,
+    "hard_to_cheap": 3,
+    "nonhard_to_strong": 53,
+    "strong": 84,
+    "accepted_classifier_label": 60
+  },
+  "valid": 66,
+  "confident": 60,
+  "task_correct": 46,
+  "difficulty_correct": 52,
+  "both_correct": 36,
+  "rules_difficulty_correct": 25,
+  "rules_abstained": 88,
+  "errors": {
+    "429": 64
+  },
+  "statuses": {
+    "timeout": 1,
+    "low_confidence": 6,
+    "success": 60,
+    "error": 64
+  },
+  "p50_ms": 397,
+  "p95_ms": 1068,
+  "usage_coverage": 66,
+  "input_tokens": 22891,
+  "output_tokens": 1640,
+  "estimated_list_price_usd": "0.0248728"
+}

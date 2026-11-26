@@ -1,0 +1,20 @@
+{
+  "cases": 64,
+  "case_ids_sha256": "10548ee347c09f2e854b0628cc5d0e38d8b11447c894fc27853a29fdb6ee5699",
+  "sources": {
+    "pilot_test_text": 48,
+    "supplement_heldout_reference": 16
+  },
+  "generators": {
+    "oss20": "openai/gpt-oss-20b",
+    "oss120": "openai/gpt-oss-120b",
+    "mini54": "gpt-5.4-mini"
+  },
+  "max_output_tokens": 1024,
+  "classifiers": {
+    "nano54": "gpt-5.4-nano-2026-03-17",
+    "qwen": "qwen/qwen3.8-27b"
+  },
+  "classifier_prompt": "v1",
+  "excluded": "ca rubric (chưa có người duyệt) và ca tool"
+}

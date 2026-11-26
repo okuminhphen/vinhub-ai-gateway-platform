@@ -1,0 +1,386 @@
+{
+  "cases": 1,
+  "strong_only": {
+    "cases": 0,
+    "determinable_cases": 1,
+    "case_ids": [],
+    "source": "stored_heldout_matrix"
+  },
+  "strategies": {
+    "old_policy": {
+      "cases": 1,
+      "correct": 0,
+      "wrong": 1,
+      "provider_error": 0,
+      "unscored": 0,
+      "egress_denied": 0,
+      "not_run": 0,
+      "scored_cases": 1,
+      "completed_cases": 1,
+      "accuracy_on_scored": 0.0,
+      "pass_on_completed": 0.0,
+      "complete": true,
+      "classifier_fallback_cases": 0,
+      "to_model": {
+        "openai/gpt-oss-120b": 1
+      },
+      "generator_cost_usd": "0.0001305",
+      "generator_cost_cases": 1,
+      "classifier_cost_usd": "0.00011565",
+      "classifier_cost_cases": 1,
+      "total_cost_usd": "0.00024615",
+      "total_cost_cases": 1,
+      "p50_ms": 12778,
+      "p95_ms": 12778,
+      "latency_cases": 1,
+      "strong_only": {
+        "routed_cases": 0,
+        "correct": 0,
+        "missed": 0,
+        "provider_error": 0
+      }
+    },
+    "draft_medium_strong": {
+      "cases": 1,
+      "correct": 0,
+      "wrong": 1,
+      "provider_error": 0,
+      "unscored": 0,
+      "egress_denied": 0,
+      "not_run": 0,
+      "scored_cases": 1,
+      "completed_cases": 1,
+      "accuracy_on_scored": 0.0,
+      "pass_on_completed": 0.0,
+      "complete": true,
+      "classifier_fallback_cases": 0,
+      "to_model": {
+        "gpt-5.4-mini": 1
+      },
+      "generator_cost_usd": "0.00028575",
+      "generator_cost_cases": 1,
+      "classifier_cost_usd": "0.00011565",
+      "classifier_cost_cases": 1,
+      "total_cost_usd": "0.00040140",
+      "total_cost_cases": 1,
+      "p50_ms": 3126,
+      "p95_ms": 3126,
+      "latency_cases": 1,
+      "strong_only": {
+        "routed_cases": 0,
+        "correct": 0,
+        "missed": 0,
+        "provider_error": 0
+      }
+    },
+    "fixed_strong": {
+      "cases": 1,
+      "correct": 0,
+      "wrong": 1,
+      "provider_error": 0,
+      "unscored": 0,
+      "egress_denied": 0,
+      "not_run": 0,
+      "scored_cases": 1,
+      "completed_cases": 1,
+      "accuracy_on_scored": 0.0,
+      "pass_on_completed": 0.0,
+      "complete": true,
+      "classifier_fallback_cases": 0,
+      "to_model": {
+        "gpt-5.4-mini": 1
+      },
+      "generator_cost_usd": "0.00037575",
+      "generator_cost_cases": 1,
+      "classifier_cost_usd": null,
+      "classifier_cost_cases": 0,
+      "total_cost_usd": "0.00037575",
+      "total_cost_cases": 1,
+      "p50_ms": 922,
+      "p95_ms": 922,
+      "latency_cases": 1,
+      "strong_only": {
+        "routed_cases": 0,
+        "correct": 0,
+        "missed": 0,
+        "provider_error": 0
+      }
+    }
+  },
+  "groups": {
+    "expected_medium": {
+      "old_policy": {
+        "cases": 1,
+        "correct": 0,
+        "wrong": 1,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 1,
+        "completed_cases": 1,
+        "accuracy_on_scored": 0.0,
+        "pass_on_completed": 0.0,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {
+          "openai/gpt-oss-120b": 1
+        },
+        "generator_cost_usd": "0.0001305",
+        "generator_cost_cases": 1,
+        "classifier_cost_usd": "0.00011565",
+        "classifier_cost_cases": 1,
+        "total_cost_usd": "0.00024615",
+        "total_cost_cases": 1,
+        "p50_ms": 12778,
+        "p95_ms": 12778,
+        "latency_cases": 1
+      },
+      "draft_medium_strong": {
+        "cases": 1,
+        "correct": 0,
+        "wrong": 1,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 1,
+        "completed_cases": 1,
+        "accuracy_on_scored": 0.0,
+        "pass_on_completed": 0.0,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {
+          "gpt-5.4-mini": 1
+        },
+        "generator_cost_usd": "0.00028575",
+        "generator_cost_cases": 1,
+        "classifier_cost_usd": "0.00011565",
+        "classifier_cost_cases": 1,
+        "total_cost_usd": "0.00040140",
+        "total_cost_cases": 1,
+        "p50_ms": 3126,
+        "p95_ms": 3126,
+        "latency_cases": 1
+      },
+      "fixed_strong": {
+        "cases": 1,
+        "correct": 0,
+        "wrong": 1,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 1,
+        "completed_cases": 1,
+        "accuracy_on_scored": 0.0,
+        "pass_on_completed": 0.0,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {
+          "gpt-5.4-mini": 1
+        },
+        "generator_cost_usd": "0.00037575",
+        "generator_cost_cases": 1,
+        "classifier_cost_usd": null,
+        "classifier_cost_cases": 0,
+        "total_cost_usd": "0.00037575",
+        "total_cost_cases": 1,
+        "p50_ms": 922,
+        "p95_ms": 922,
+        "latency_cases": 1
+      }
+    },
+    "strong_only": {
+      "old_policy": {
+        "cases": 0,
+        "correct": 0,
+        "wrong": 0,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 0,
+        "completed_cases": 0,
+        "accuracy_on_scored": null,
+        "pass_on_completed": null,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {},
+        "generator_cost_usd": null,
+        "generator_cost_cases": 0,
+        "classifier_cost_usd": null,
+        "classifier_cost_cases": 0,
+        "total_cost_usd": null,
+        "total_cost_cases": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "latency_cases": 0
+      },
+      "draft_medium_strong": {
+        "cases": 0,
+        "correct": 0,
+        "wrong": 0,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 0,
+        "completed_cases": 0,
+        "accuracy_on_scored": null,
+        "pass_on_completed": null,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {},
+        "generator_cost_usd": null,
+        "generator_cost_cases": 0,
+        "classifier_cost_usd": null,
+        "classifier_cost_cases": 0,
+        "total_cost_usd": null,
+        "total_cost_cases": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "latency_cases": 0
+      },
+      "fixed_strong": {
+        "cases": 0,
+        "correct": 0,
+        "wrong": 0,
+        "provider_error": 0,
+        "unscored": 0,
+        "egress_denied": 0,
+        "not_run": 0,
+        "scored_cases": 0,
+        "completed_cases": 0,
+        "accuracy_on_scored": null,
+        "pass_on_completed": null,
+        "complete": true,
+        "classifier_fallback_cases": 0,
+        "to_model": {},
+        "generator_cost_usd": null,
+        "generator_cost_cases": 0,
+        "classifier_cost_usd": null,
+        "classifier_cost_cases": 0,
+        "total_cost_usd": null,
+        "total_cost_cases": 0,
+        "p50_ms": null,
+        "p95_ms": null,
+        "latency_cases": 0
+      }
+    }
+  },
+  "paired": {
+    "draft_medium_strong vs old_policy": {
+      "cases": 1,
+      "scored_pairs": 1,
+      "completed_pairs": 1,
+      "left_only": 0,
+      "right_only": 0,
+      "both": 0,
+      "neither": 1,
+      "diff_left_minus_right": 0.0,
+      "bootstrap95": [
+        0.0,
+        0.0
+      ]
+    },
+    "fixed_strong vs old_policy": {
+      "cases": 1,
+      "scored_pairs": 1,
+      "completed_pairs": 1,
+      "left_only": 0,
+      "right_only": 0,
+      "both": 0,
+      "neither": 1,
+      "diff_left_minus_right": 0.0,
+      "bootstrap95": [
+        0.0,
+        0.0
+      ]
+    },
+    "old_policy vs fixed_strong": {
+      "cases": 1,
+      "scored_pairs": 1,
+      "completed_pairs": 1,
+      "left_only": 0,
+      "right_only": 0,
+      "both": 0,
+      "neither": 1,
+      "diff_left_minus_right": 0.0,
+      "bootstrap95": [
+        0.0,
+        0.0
+      ]
+    },
+    "draft_medium_strong vs fixed_strong": {
+      "cases": 1,
+      "scored_pairs": 1,
+      "completed_pairs": 1,
+      "left_only": 0,
+      "right_only": 0,
+      "both": 0,
+      "neither": 1,
+      "diff_left_minus_right": 0.0,
+      "bootstrap95": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "source": "live_gateway_litellm_in_process, không qua HTTP API",
+  "trace_storage": [
+    "postgresql"
+  ],
+  "verified_medium_requests": [
+    {
+      "case_id": "attached_cu-023",
+      "strategy": "old_policy",
+      "request_id": "req_11cefc2cd35848fb8e0b855fbe6b938d",
+      "difficulty": "medium",
+      "confidence": 0.74,
+      "policy_version": "policy_v1",
+      "expected_policy_version": "policy_v1",
+      "config_hash": "1c7772144d86f1d3a7ee1c04cdb7b2a40a4861ac7fbb08c1d30a7e57b567e439",
+      "selected_model": "openai/gpt-oss-120b",
+      "actual_model": "openai/gpt-oss-120b",
+      "outcome": "success",
+      "fallback_used": false,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "status": "success"
+        }
+      ],
+      "trace_storage": "postgresql",
+      "trace_read_back": true,
+      "latency_ms": 12778,
+      "generator_cost_usd": "0.0001305",
+      "classifier_cost_usd": "0.00011565"
+    },
+    {
+      "case_id": "attached_cu-023",
+      "strategy": "draft_medium_strong",
+      "request_id": "req_8fd783b52f1d41bfb063d0cf3a14b77e",
+      "difficulty": "medium",
+      "confidence": 0.73,
+      "policy_version": "policy_v2",
+      "expected_policy_version": "policy_v2",
+      "config_hash": "bbd01b820213428294fc89de0b05d01c4eae9c8ec638ec18fff3cf2c160a3ec4",
+      "selected_model": "gpt-5.4-mini",
+      "actual_model": "gpt-5.4-mini",
+      "outcome": "success",
+      "fallback_used": false,
+      "attempts": [
+        {
+          "model": "gpt-5.4-mini",
+          "status": "success"
+        }
+      ],
+      "trace_storage": "postgresql",
+      "trace_read_back": true,
+      "latency_ms": 3126,
+      "generator_cost_usd": "0.00028575",
+      "classifier_cost_usd": "0.00011565"
+    }
+  ]
+}

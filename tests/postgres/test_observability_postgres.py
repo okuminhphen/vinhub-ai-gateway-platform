@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from threading import Barrier
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -23,6 +29,7 @@ from src.models.observability import (
 )
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion
 from src.services.gateway import Gateway
+from src.services.langfuse_telemetry import LangfuseOtlpHttpSink, LangfuseSettings, LangfuseTelemetryExporter
 from src.services.observability import (
     TraceConflictError,
     TraceWriteError,
@@ -192,7 +199,11 @@ def test_t027_postgres_versioned_f03_pricing_boundaries_and_missing_price(postgr
     assert unpriced.estimated_cost_usd is None
 
 
-def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(postgres_settings, postgres_catalog):
+@pytest.mark.parametrize("collector_error", [None, httpx.ConnectError, httpx.ReadTimeout],
+                         ids=["collector-ok", "collector-error", "collector-timeout"])
+def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
+    postgres_settings, postgres_catalog, collector_error,
+):
     url = postgres_settings.database_url
     apps = PostgresApplicationStore(url)
     apps.add_user("pg-admin@example.test", "synthetic-test-pass", "platform_admin")
@@ -242,12 +253,23 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(post
     traces = PostgresTraceStore(url)
     pricing = PostgresVersionedPricing(url, use_recorded_cost=True)
 
-    with TestClient(app) as client:
+    exported = []
+
+    def collect(request):
+        exported.append(request.content)
+        if collector_error:
+            raise collector_error("synthetic collector failure")
+        return httpx.Response(200, json={})
+
+    settings = LangfuseSettings(enabled=True, host="http://collector.invalid")
+    with httpx.Client(transport=httpx.MockTransport(collect)) as transport, TestClient(app) as client:
+        telemetry = LangfuseTelemetryExporter(settings, sink=LangfuseOtlpHttpSink(settings, client=transport))
         app.state.gateway = Gateway(
             {app_a.id: policy_for(app_a.id), app_b.id: policy_for(app_b.id)},
             {"p1": provider, "p2": provider},
             traces,
             pricing,
+            telemetry=telemetry,
         )
         admin = login(client, "pg-admin@example.test")
         hdr_a = login(client, "pg-eng-a@example.test")
@@ -296,13 +318,42 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(post
         assert summary_a["successful_requests"] == 1
         assert summary_a["fallback_count"] == 1
         assert summary_a["total_attempts"] == 2
+        (day_a,) = summary_a["daily_metrics"]
+        assert day_a["date"] == body_a["created_at"][:10]
+        assert day_a["total_requests"] == 1
+        assert day_a["total_tokens"] == 300
+        assert Decimal(day_a["total_cost_usd"]) == Decimal("0.0007")
+        assert day_a["p95_latency_ms"] == body_a["latency_ms"]
+        assert day_a["coverage"]["cost_attempts"] == {"available": 1, "total": 2}
+        providers_a = {item["provider_name"]: item for item in summary_a["provider_breakdown"]}
+        assert providers_a["demo-alpha"]["total_attempts"] == 1
+        assert providers_a["demo-alpha"]["total_cost_usd"] is None
+        assert providers_a["demo-beta"]["total_attempts"] == 1
+        assert providers_a["demo-beta"]["total_tokens"] == 300
+        assert Decimal(providers_a["demo-beta"]["total_cost_usd"]) == Decimal("0.0007")
+        filtered = client.get("/api/v1/metrics/summary", params={"model_id": "model_strong"}, headers=hdr_a).json()
+        assert filtered["daily_metrics"][0]["total_requests"] == 1
+        assert filtered["daily_metrics"][0]["total_tokens"] is None
+        assert [item["provider_name"] for item in filtered["provider_breakdown"]] == ["demo-alpha"]
 
         # Scoping: Engineer A cannot access App B trace or metrics (404); Admin sees both
         assert client.get(f"/api/v1/requests/{req_id_b}", headers=hdr_a).status_code == 404
         assert client.get("/api/v1/metrics/summary", params={"application_id": app_b.id}, headers=hdr_a).status_code == 404
         assert client.get("/api/v1/admin/alert-thresholds", headers=hdr_a).status_code == 403
         assert client.get("/api/v1/metrics/summary").status_code == 401
-        assert client.get("/api/v1/metrics/summary", headers=admin).json()["total_requests"] == 2
+        summary_b = client.get("/api/v1/metrics/summary", headers=hdr_b).json()
+        assert [item["provider_name"] for item in summary_b["provider_breakdown"]] == ["demo-alpha"]
+        summary_admin = client.get("/api/v1/metrics/summary", headers=admin).json()
+        assert summary_admin["total_requests"] == sum(day["total_requests"] for day in summary_admin["daily_metrics"]) == 2
+        assert sum(item["total_attempts"] for item in summary_admin["provider_breakdown"]) == 3
+        telemetry.flush()
+        telemetry.close()
+        assert telemetry.error_count == (2 if collector_error else 0)
+        assert len(exported) == 2
+        assert req_id_a.encode() in exported[0]
+        assert b"user@example.test" not in exported[0]
+        assert b"Compare A and B" not in exported[0]
+        assert b"Synthetic PG reply" not in exported[0]
 
         # T029: Publish F05 quality for App A + model_balanced; verify scoping and revoke
         qstore = PostgresQualityStore(url)
@@ -1150,3 +1201,107 @@ def test_migration_005_upgrades_develop_schema_and_is_idempotent(postgres_url):
             "SELECT indexname FROM pg_indexes WHERE tablename = 'f05_report_shares' AND indexname = 'f05_report_shares_active_uidx'"
         ).fetchone()
         assert idx is not None
+
+
+def test_summary_daily_utc_bounds_zero_missing_and_percentile(postgres_settings, postgres_catalog):
+    url = postgres_settings.database_url
+    apps = PostgresApplicationStore(url)
+    user = apps.add_user("f04-trends@example.test", "synthetic-test-pass", "ai_engineer")
+    app_id = apps.create_app(user, "UTC trends", None).id
+    traces = PostgresTraceStore(url)
+    before = _t(23, 59, 59, day=15)
+    start = _t(0)
+    middle = _t(12)
+    next_day = _t(0, day=17)
+    end = _t(0, day=18)
+    for index, (created, latency, measured) in enumerate([
+        (before, 9999, False), (start, 0, True), (middle, 89, False),
+        (next_day, None, False), (end, 9999, False),
+    ]):
+        traces.save(RequestTrace(
+            id=f"req_utc_trends_{index}",
+            application_id=app_id,
+            created_at=created,
+            status="success" if measured else "error",
+            latency_ms=latency,
+            attempts=(RequestAttempt(
+                attempt_number=1,
+                model_id="model_balanced",
+                dispatched_at=created,
+                status="success" if measured else "error",
+                usage=TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0) if measured else None,
+                estimated_cost_usd=Decimal(0) if measured else None,
+            ),),
+        ))
+
+    with TestClient(app) as client:
+        headers = login(client, "f04-trends@example.test")
+        response = client.get("/api/v1/metrics/summary", headers=headers, params={
+            "from": "2026-11-16T07:00:00+07:00", "to": "2026-11-18",
+        })
+        assert response.status_code == 200
+        summary = response.json()
+        assert summary["daily_requests"] == [
+            {"date": "2026-11-16", "total_requests": 2}, {"date": "2026-11-17", "total_requests": 1},
+        ]
+        first, second = summary["daily_metrics"]
+        assert first["p95_latency_ms"] == 89 and first["error_rate"] == 0.5
+        assert first["total_tokens"] == 0 and Decimal(first["total_cost_usd"]) == 0
+        assert first["coverage"]["tokens"] == {"available": 1, "total": 2}
+        assert second["p95_latency_ms"] is second["total_cost_usd"] is second["total_tokens"] is None
+        assert second["error_rate"] == 1.0
+        assert client.get("/api/v1/metrics/summary", headers=headers).json()["total_requests"] == 5
+        empty = client.get("/api/v1/metrics/summary", params={"from": "2026-11-19"}, headers=headers).json()
+        assert empty["total_requests"] == 0
+        assert empty["daily_metrics"] == empty["provider_breakdown"] == []
+        assert empty["error_rate"] is empty["total_tokens"] is None
+
+
+def test_f04_schedule_cli_runs_both_jobs_twice(postgres_url, postgres_catalog):
+    apps = PostgresApplicationStore(postgres_url)
+    owner = apps.add_user("f04-schedule@example.test", "synthetic-test-pass", "ai_engineer")
+    scoped_app = apps.create_app(owner, "Scheduler test", None)
+    traces = PostgresTraceStore(postgres_url)
+    pricing = PostgresVersionedPricing(postgres_url)
+    now = datetime.now(UTC)
+    end = (now - timedelta(minutes=10)).replace(minute=0, second=0, microsecond=0)
+    start = end - timedelta(hours=1)
+    monitor = PostgresAlertMonitor(postgres_url, traces, pricing, clock=lambda: start)
+    rule = monitor.create(AlertThresholdConfig(
+        application_id=scoped_app.id, metric="p95_latency_ms", threshold=Decimal(50), window_hours=1,
+    ))
+    for identifier, created in [("req_schedule_keep", start + timedelta(minutes=5)),
+                                ("req_schedule_expire", now - timedelta(days=31))]:
+        traces.save(RequestTrace(
+            id=identifier, application_id=scoped_app.id, created_at=created, status="success", latency_ms=80,
+            attempts=(RequestAttempt(
+                model_id="model_balanced", attempt_number=1, dispatched_at=created, status="success",
+            ),),
+        ))
+    with open_postgres(postgres_url) as conn:
+        conn.execute("UPDATE requests SET recorded_at = %s WHERE id = 'req_schedule_keep'", (end,))
+
+    script = Path(__file__).resolve().parents[2] / "scripts" / "run_f04_jobs.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "schedule", "--alert-every-seconds", "1",
+         "--purge-every-seconds", "2", "--runs", "2", "--late-grace-minutes", "10", "--retention-days", "30"],
+        capture_output=True, text=True, cwd=script.parents[1], timeout=45,
+        env=os.environ | {"DATABASE_URL": postgres_url, "APP_ENV": "test"},
+    )
+    assert result.returncode == 0, result.stderr
+    records = [json.loads(line) for line in result.stdout.splitlines()]
+    evaluations = [item for item in records if item["command"] == "evaluate-alerts"]
+    purges = [item for item in records if item["command"] == "purge-expired"]
+    assert [item["created_count"] for item in evaluations] == [1, 0]
+    assert [item["deleted_traces"] for item in purges] == [1, 0]
+    for entries, seconds in [(evaluations, 1), (purges, 2)]:
+        elapsed = datetime.fromisoformat(entries[1]["run_at"]) - datetime.fromisoformat(entries[0]["run_at"])
+        assert elapsed.total_seconds() >= seconds
+    (alert,) = monitor.list_alerts(CallerContext(role="platform_admin"), scoped_app.id)
+    assert alert.threshold_id == rule.id and alert.measured_value == Decimal(80)
+    assert traces.find(None, "req_schedule_expire") is None
+    assert len(traces.find(None, "req_schedule_keep").attempts) == 1
+    with open_postgres(postgres_url) as conn:
+        assert not conn.execute(
+            "SELECT 1 FROM request_attempts WHERE request_id = 'req_schedule_expire'"
+        ).fetchone()

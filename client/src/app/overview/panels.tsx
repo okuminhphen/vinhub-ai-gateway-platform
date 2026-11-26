@@ -76,59 +76,6 @@ export function RecentRequests({
   );
 }
 
-type ChartRow = { label: string; count: number };
-
-function Bars({ rows }: { rows: ChartRow[] }) {
-  if (!rows.length) return <p className={styles.empty}>Chưa có dữ liệu.</p>;
-  const maximum = Math.max(...rows.map((row) => row.count), 1);
-  return (
-    <ul className={styles.bars}>
-      {rows.map(({ label, count }) => (
-        <li key={label} className={styles.barRow}>
-          <span>{label}</span>
-          <span className={styles.track} aria-hidden="true">
-            <span style={{ width: `${count / maximum * 100}%` }} />
-          </span>
-          <strong>{integer.format(count)}</strong>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function dailyRows(summary: MetricsSummary, from: string, to: string) {
-  const start = Date.parse(from);
-  const end = Date.parse(to);
-  const dayMs = 86_400_000;
-  const days = (end - start) / dayMs;
-  if (days > 14) {
-    return summary.daily_requests.map(({ date, total_requests }) => ({ label: date, count: total_requests }));
-  }
-  const counts = new Map(summary.daily_requests.map(({ date, total_requests }) => [date, total_requests]));
-  return Array.from({ length: days }, (_, index) => {
-    const date = new Date(start + index * dayMs).toISOString().slice(0, 10);
-    return { label: date, count: counts.get(date) ?? 0 };
-  });
-}
-
-export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; from: string; to: string }) {
-  return (
-    <div className={styles.charts}>
-      <section className={styles.panel} aria-labelledby="overview-period">
-        <div className={styles.panelHeading}><h2 id="overview-period">Request theo ngày</h2><span>UTC</span></div>
-        <Bars rows={dailyRows(summary, from, to)} />
-      </section>
-      <section className={styles.panel} aria-labelledby="overview-models">
-        <div className={styles.panelHeading}><h2 id="overview-models">Model trả kết quả</h2></div>
-        <Bars rows={summary.model_distribution.map((row) => ({
-          label: row.model_id ?? "Chưa có kết quả",
-          count: row.request_count,
-        }))} />
-      </section>
-    </div>
-  );
-}
-
 export function ModelBreakdown({ models }: { models: ModelMetrics[] }) {
   return (
     <section className={styles.panel} aria-labelledby="overview-breakdown">

@@ -1,5 +1,80 @@
 # F05 — Validation
 
+## Sửa lỗi review runner eval và draft medium (26/11/2026)
+
+Test nằm ở [test_eval_guards.py](../../tests/test_services/test_eval_guards.py), [test_classifier_eval.py](../../tests/test_services/test_classifier_eval.py) và [test PostgreSQL](../../tests/postgres/test_f05_medium_draft.py). Provider trong test là giả lập.
+
+| Mục review | Trạng thái | Test đối chiếu |
+| --- | --- | --- |
+| 1. Egress theo app | Đã sửa | `test_generation_outside_egress_scope_makes_no_call_and_reserves_nothing`, `test_classifier_outside_egress_scope_makes_no_call`, `test_draft_gateway_denies_app_outside_egress_scope` |
+| 2. Che PII | Đã sửa trong phạm vi bộ che F01 (email và key) | `test_generation_payload_is_masked_on_first_attempt_and_retry`, `test_classifier_payload_is_masked_on_retry`, `test_gateway_fallback_is_masked_and_reserved_separately` |
+| 3. Trần ngân sách khi retry và resume | Đã sửa | `test_call_that_could_pass_the_ceiling_is_not_dispatched`, `test_retry_needs_its_own_reservation`, `test_resume_restores_settled_and_pending_costs`, `test_resume_cannot_raise_the_ceiling`, `test_actual_cost_above_the_reservation_stops_further_calls`, `test_worst_case_plan_bounds_a_run_where_every_attempt_falls_back`, `test_live_refuses_to_start_when_the_worst_case_exceeds_the_ceiling`, `test_classifier_suite_stops_at_the_ceiling_and_resume_shares_it` |
+| 4. Report khi thiếu ca do quota | Đã sửa | `test_heldout_report_exports_with_no_result_files`, `test_heldout_report_separates_wrong_provider_error_and_not_run`, `test_cohort_report_does_not_route_unrun_labels_to_the_strong_model`, `test_torn_result_line_counts_as_not_run_and_does_not_corrupt_the_next_one`, `test_classifier_retry_refused_by_budget_keeps_the_provider_error`, `test_budget_stop_inside_a_live_case_is_reported_as_not_run` |
+
+Phát hiện thêm khi rà: `LiteLLMProvider` và wiring classifier gửi `reasoning_effort="minimal"` mà `gpt-5.4-mini` (LiteLLM) và `gpt-5.4-nano` (API OpenAI) không nhận. Mặc định nay là `low` cho câu trả lời và `none` cho classifier ở gpt-5.x.
+
+Giới hạn còn lại:
+- Bộ che F01 nhận email và key. Số điện thoại, giấy tờ tùy thân và số thẻ chưa được che, nên eval chỉ dùng prompt tổng hợp.
+- `eval/run_routing_eval.py` (runner F05 của sản phẩm) giữ cơ chế egress sẵn có và không dùng sổ ngân sách này.
+- Giá GPT-OSS 120B 0,15/0,60 USD mỗi triệu token lấy từ nguồn tổng hợp; thông báo lúc ra mắt của Groq ghi output 0,75.
+
+### Draft `medium → ưu tiên model mạnh`: lượt live 26/11/2026
+
+Một prompt tổng hợp (`attached_cu-023`, nhãn chuẩn medium) qua `ActivePolicyGateway` và LiteLLM thật, trong tiến trình, không qua HTTP API. Draft, catalog và trace lưu ở database test PostgreSQL `p135_f05_smoke`, đọc lại được bằng request ID. Không policy nào được kích hoạt (`f03_activations` và `f03_active_policy` có 0 dòng). Mã chạy ở commit `e1c4b7e`.
+
+| Chiến lược | Request ID | Policy version | Nhãn (confidence) | Model chọn = thực thi | Latency | Chi phí classifier + trả lời (USD) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Draft | `req_8fd783b52f1d41bfb063d0cf3a14b77e` | `policy_v2` | medium (0,73) | `gpt-5.4-mini` | 3.126 ms | 0,00040140 |
+| Policy cũ | `req_11cefc2cd35848fb8e0b855fbe6b938d` | `policy_v1` | medium (0,74) | `openai/gpt-oss-120b` | 12.778 ms | 0,00024615 |
+| Fixed-strong | `req_2518320e9bf34cd69620bbf7f245d018` | `policy_v3` | không gọi classifier | `gpt-5.4-mini` | 922 ms | 0,00037575 |
+
+- 5 lượt provider, không fallback, không lỗi provider, không khoản chờ đối soát. **Chi phí ghi nhận 0,0010233 USD**, trần 0,10 USD, mức dự phòng tối đa tính trước 0,01786455 USD.
+- Cả ba câu trả lời đều **không đạt** theo chấm khớp đáp án tham chiếu. Ca này cũng không đạt trong ma trận đã lưu. Lượt smoke xác nhận đường định tuyến và trace, không phải bằng chứng chất lượng. Nội dung câu trả lời không được lưu nên chưa phân biệt được sai nội dung hay sai định dạng.
+- `policy_version` là mã trong database smoke; `config_hash` của từng draft nằm trong [drafts_live.jsonl](../../eval/results/f05-medium-draft/drafts_live.jsonl).
+
+[Báo cáo live](../../eval/results/f05-medium-draft/live_report.json) · [Trace](../../eval/results/f05-medium-draft/traces.jsonl) · [Sổ ngân sách](../../eval/results/f05-medium-draft/budget_ledger.jsonl) · [Dự toán trước chạy](../../eval/results/f05-medium-draft/preflight.json)
+
+Phần tính lại từ ma trận đã lưu (không phải lượt Gateway): trên 64 ca, policy cũ 42/64, draft 52/64, Fixed-strong 55/64; trên 48 ca lần lượt 41, 41 và 42. Draft tốn hơn Fixed-strong ở cả hai tập. Hai tập đã được xem trước khi viết draft. [Báo cáo](../../eval/results/f05-route-quality/REPORT.md) · [Số liệu](../../eval/results/f05-medium-draft/offline_report.json)
+
+### Kiểm tra hồi quy
+
+Chạy ngày 26/11/2026 trên Windows với Python 3.13.17 và Node 26.13.1 (CI dùng Python 3.11), PostgreSQL 17 (`pgvector/pgvector:0.8.7-pg17`) trong Docker. `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ `p135_test`:
+
+| Bước | Kết quả |
+| --- | --- |
+| secrets | PASS, 525 file, máy không cài gitleaks |
+| lint | PASS |
+| docs | PASS |
+| tests | PASS, 697 passed, không ca nào bị skip, gồm `tests/postgres` |
+| eval-gate | PASS, F05 fixture regression `--strict` |
+| frontend | PASS, lint, build, test:evaluations |
+
+`ruff check src tests eval` cũng pass.
+
+## Kết quả hiện tại
+
+### Chất lượng chọn tuyến
+
+Trên 48 ca xác nhận đã dùng trong pilot, GPT‑5.4 nano v1 chọn model có câu trả lời đạt ở 41/48, Qwen v1 ở 40/48 và GPT‑5.4 mini fixed ở 42/48. Điểm này tra theo ma trận câu trả lời đã chấm. GPT‑5.4 nano và Qwen đều có 48 nhãn hợp lệ. Gemini Flash-Lite chỉ có 27 nhãn hợp lệ và dùng fallback cho 21 ca còn lại, nên phạm vi so sánh trực tiếp giữa classifier bị giới hạn. Lượt GPT‑5 nano đời 2025 được ghi riêng để tránh nhầm với baseline GPT‑5.4 nano. [Báo cáo chọn tuyến](../../eval/results/f05-route-quality/REPORT.md) · [Ma trận fixed 48 ca](../../eval/handoff/evidence/pilot-fixed-matrix-48.json).
+
+### Chất lượng câu trả lời trên held-out
+
+Vòng 25/11 dùng 64 ca text, gồm 48 ca pilot và 16 ca bổ sung có đáp án tham chiếu, chia đều cho IT Helpdesk và CSKH. Mỗi model sinh một lần qua provider thật cho mỗi ca. Các chiến lược dùng lại cùng ma trận và cách chấm tự động. Phạm vi gồm ca JSON và ca có tham chiếu. Ca tool và ca cần chấm rubric nằm ngoài mẫu này. [Manifest](../../eval/results/f05-heldout-e2e/manifest.json) · [Báo cáo JSON](../../eval/results/f05-heldout-e2e/report.json).
+
+| Chiến lược | Đạt /64 | Chi phí ước tính (USD) |
+| --- | ---: | ---: |
+| Fixed-strong · GPT‑5.4 mini | 55 | 0,02889900 |
+| Rules-only | 44 | 0,01805595 |
+| Auto · GPT‑5.4 nano v1 | 42 | 0,01636585 |
+| Auto · Qwen v1 | 42 | 0,03379155 |
+| Fixed-cheap · GPT‑OSS 20B | 39 | 0,00211830 |
+
+Hai cấu hình dùng LLM classifier bỏ lỡ 14/15 ca chỉ model mạnh giải được. p95 của fixed-strong là 1.458 ms. p95 khoảng 21 giây của các cấu hình Nano/Qwen chứa thời gian chờ retry sau 429 ở lượt gọi OSS, nên cần tách phần chờ đó trước khi dùng p95 để xếp hạng độ trễ. Chi phí cộng phần classifier và generator của cấu hình tương ứng theo đơn giá ghi trong báo cáo. [Nhận định và giới hạn phép đo](../../eval/results/f05-route-quality/REPORT.md#điểm-cần-lưu-ý).
+
+Hai lượt text 78 ca trong artifact local dùng cấu hình khác. Lượt Gemini Flash‑Lite và GPT‑OSS 20B cho rules-only 55/78 và Auto Qwen v1 60/78, với coverage chi phí lần lượt 76/78 và 77/78. Lượt GPT‑5.4 mini fixed riêng đạt 70/78 với coverage 78/78. Đọc các số này theo từng lượt vì cấu hình thực thi và cách chấm có khác biệt. Tham chiếu lần lượt là `heldout_qwen_rules_7489e03b047a493c93440f32aa5c45f0/report_all_78.json` và `accuracy_heldout_485ac901ede546caa9969ea3880b7941/report.json` dưới `eval/results/f05-pilot/`.
+
+GPT‑5.4 nano v1 tiếp tục là baseline **eval** của vòng này. Các kết quả là bằng chứng pilot để chỉnh routing. Kích hoạt production cần dataset, rubric, ngưỡng và binding đã duyệt theo D01–D07 cùng evidence hợp lệ cho đúng policy. [Điều kiện production](plan.md#quyết-định-cần-xem-trước-triển-khai).
+
 ## So sánh Flash-Lite và GPT-OSS 20B trên 24 câu development
 
 Hai generator nhận đúng 24 câu của lượt paired routing trước, mỗi app 12 câu. Runner xác nhận hash của tập gốc và gửi cùng chỉ dẫn trả lời ngắn gọn qua F01, giới hạn 768 token, timeout mỗi lượt 8 giây. Thứ tự model đảo giữa các cặp. Có 12 câu JSON, sáu câu đáp án ngắn và sáu câu rubric. Trợ lý chấm 10 phản hồi rubric nhận được. Hai ca lỗi được tính trong mẫu số chất lượng.

@@ -315,6 +315,12 @@ Response:
 }
 ```
 
+Các bộ lọc `from` và `to` là mốc UTC nửa mở `[from, to)`. Để trống một mốc giữ đầu cửa sổ tương ứng mở. Overview chủ động gửi bảy ngày UTC gồm hôm nay làm mặc định cho các truy vấn liên quan.
+
+Summary giữ `daily_requests` và bổ sung `daily_metrics`. Mỗi phần tử mang `date` (UTC), `total_requests`, `total_cost_usd`, `total_tokens`, `error_rate`, `p95_latency_ms` và `coverage` cùng cấu trúc KPI. Danh sách chỉ chứa ngày có request trong phạm vi đã lọc. Ngày vắng có 0 request và các số đo khác là `null`. Chi phí và token cộng theo attempt có số đo. P95 dùng mẫu latency cấp request trong ngày, áp dụng cùng cách tính KPI.
+
+`provider_breakdown` gồm `provider_id`, `provider_name`, `total_attempts`, `total_tokens`, `total_cost_usd` và `coverage`. Một attempt đóng góp cho provider của model đã gọi, kể cả khi lỗi hoặc fallback. Provider coverage gồm `tokens` và `cost_attempts`. Hai trường provider có thể là `null` nếu thiếu mapping. Breakdown model trả kết quả giữ ý nghĩa hiện tại.
+
 Lịch sử hỗ trợ `fallback_used`, `error_code` ở cấp request và `attempt_status`, `attempt_error_code` ở cấp lượt gọi. Khi có `model_id` cùng bộ lọc lượt gọi, cùng một attempt phải thỏa tất cả điều kiện. Áp dụng các bộ lọc trước khi phân trang và trong phạm vi app được quyền đọc.
 
 **GET `/api/v1/requests/{request_id}`**

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from decimal import Decimal
 from types import SimpleNamespace
 
 import httpx
@@ -29,7 +30,7 @@ def test_difficulty_projection_counts_provider_error_and_low_confidence_as_stron
 async def test_live_classifier_suite_requires_explicit_fixture_egress(monkeypatch, tmp_path):
     monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", "app_other")
     with pytest.raises(SystemExit, match="outside the process egress allowlist"):
-        await classifier_eval.run("v2", None, tmp_path)
+        await classifier_eval.run("v2", None, tmp_path, budget_usd=Decimal(1))
     assert not list(tmp_path.iterdir())
 
 
@@ -55,7 +56,8 @@ async def test_experimental_classifier_records_prompt_and_only_sends_selected_ca
         **(kwargs | {"http_client": httpx.AsyncClient(transport=httpx.MockTransport(respond))}),
     ))
     assert await classifier_eval.run("v1", None, tmp_path, prompt_override=prompt,
-                                     selected_case_ids=frozenset({"selected"}), min_interval_seconds=5.5) == 0
+                                     selected_case_ids=frozenset({"selected"}), min_interval_seconds=5.5,
+                                     budget_usd=Decimal(1)) == 0
     assert sent == [[{"role": "system", "content": prompt}, {"role": "user", "content": "<prompt>\nselected\n</prompt>"}]]
     artifact, = tmp_path.glob("*/report.json")
     report = json.loads(artifact.read_text(encoding="utf-8"))
@@ -107,7 +109,7 @@ async def test_classifier_suite_uses_selected_prompt_and_masks_fixture_input(
     monkeypatch.setattr(classifier_eval, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **(kwargs | {"http_client": httpx.AsyncClient(transport=httpx.MockTransport(respond))}),
     ))
-    assert await classifier_eval.run("v2", None, tmp_path, model=model) == 0
+    assert await classifier_eval.run("v2", None, tmp_path, model=model, budget_usd=Decimal(1)) == 0
     artifact, = tmp_path.glob("*/report.json")
     report = json.loads(artifact.read_text(encoding="utf-8"))
     assert report["prompt_version"] == "v2"
@@ -120,8 +122,46 @@ async def test_classifier_suite_uses_selected_prompt_and_masks_fixture_input(
     artifact.unlink()
     case_file.write_text(recorded[0], encoding="utf-8")
     with pytest.raises(SystemExit, match="different prompt"):
-        await classifier_eval.run("v1", None, tmp_path, resume=artifact.parent, model=model)
-    assert await classifier_eval.run("v2", None, tmp_path, resume=artifact.parent, model=model) == 0
+        await classifier_eval.run("v1", None, tmp_path, resume=artifact.parent, model=model, budget_usd=Decimal(1))
+    assert await classifier_eval.run("v2", None, tmp_path, resume=artifact.parent, model=model,
+                                     budget_usd=Decimal(1)) == 0
     assert len(sent) == 3 and sent[2] == sent[1]
     assert len(case_file.read_text(encoding="utf-8").splitlines()) == 2
     assert json.loads(artifact.read_text(encoding="utf-8"))["both_correct"] == 2
+
+
+async def test_classifier_suite_stops_at_the_ceiling_and_resume_shares_it(monkeypatch, tmp_path):
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", classifier_eval.APP_ID)
+    monkeypatch.setattr(classifier_eval, "get_settings", lambda: SimpleNamespace(groq_api_key="fixture-key"))
+    corpus = [{"id": name, "task_type": "reasoning", "expected_difficulty": "hard", "prompt": name}
+              for name in ("first", "second")]
+    monkeypatch.setattr(classifier_eval, "RoutingSuite", lambda: SimpleNamespace(classifier=corpus))
+    sent = []
+
+    def respond(request):
+        sent.append(request.content)
+        return httpx.Response(429, json={"error": {"message": "synthetic"}})
+
+    monkeypatch.setattr(classifier_eval, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
+        **(kwargs | {"http_client": httpx.AsyncClient(transport=httpx.MockTransport(respond))}),
+    ))
+
+    async def no_wait(_duration):
+        pass
+
+    monkeypatch.setattr(classifier_eval, "asyncio", SimpleNamespace(sleep=no_wait))
+    probe = tmp_path / "probe"
+    await classifier_eval.run("v1", None, probe, budget_usd=Decimal(1), selected_case_ids=frozenset({"first"}))
+    ledger = [json.loads(line) for line in (probe / "budget_ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+    one_call, = [Decimal(event["amount"]) for event in ledger if event["event"] == "reserve"]
+    ceiling = one_call * Decimal("1.5")  # đủ đúng một lượt: lượt 429 giữ nguyên khoản dự phòng
+    sent.clear()
+    tmp_path = tmp_path / "run"
+    assert await classifier_eval.run("v1", None, tmp_path, budget_usd=ceiling) == 1
+    assert len(sent) == 1
+    report_path, = tmp_path.glob("*/report.json")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["stopped_by_budget"] and report["evaluated"] == 1
+    # Chạy lại lỗi tạm thời dùng chung sổ: không còn chỗ nên không gửi thêm lượt nào.
+    assert await classifier_eval.run("v1", report_path.parent, tmp_path, budget_usd=ceiling) == 1
+    assert len(sent) == 1

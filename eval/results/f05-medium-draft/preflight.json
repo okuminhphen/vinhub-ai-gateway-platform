@@ -1,0 +1,31 @@
+{
+  "max_cost_usd": "0.01786455",
+  "calls": [
+    {
+      "case_id": "attached_cu-023",
+      "strategy": "old_policy",
+      "classifier_usd": "0.0010578",
+      "generation_and_fallback_usd": "0.00546810",
+      "total_usd": "0.00652590"
+    },
+    {
+      "case_id": "attached_cu-023",
+      "strategy": "draft_medium_strong",
+      "classifier_usd": "0.0010578",
+      "generation_and_fallback_usd": "0.00546810",
+      "total_usd": "0.00652590"
+    },
+    {
+      "case_id": "attached_cu-023",
+      "strategy": "fixed_strong",
+      "classifier_usd": "0",
+      "generation_and_fallback_usd": "0.00481275",
+      "total_usd": "0.00481275"
+    }
+  ],
+  "budget_usd": "0.10",
+  "committed_usd": "0",
+  "remaining_usd": "0.10",
+  "max_cost_of_pending_calls_usd": "0.01786455",
+  "within_budget": true
+}

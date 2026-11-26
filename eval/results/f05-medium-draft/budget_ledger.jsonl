@@ -1,0 +1,11 @@
+{"event": "limit", "amount": "0.10"}
+{"event": "reserve", "call_id": "48c97e50efda408eb0ac234e6133c059", "amount": "0.0010578", "kind": "classifier", "model": "gpt-5.4-nano-2026-03-17", "case_id": "attached_cu-023", "app_id": "app_f05_medium_draft_test"}
+{"event": "settle", "call_id": "48c97e50efda408eb0ac234e6133c059", "actual": "0.00011565"}
+{"event": "reserve", "call_id": "98a86630c8094745816c6e809a36d3b8", "amount": "0.00065535", "kind": "generation", "model": "model_9c42296f24404e40b2b67f9ea231e461", "app_id": "app_f05_medium_draft_test"}
+{"event": "settle", "call_id": "98a86630c8094745816c6e809a36d3b8", "actual": "0.0001305"}
+{"event": "reserve", "call_id": "52652de42aba4db8a023e9ea40a9e412", "amount": "0.0010578", "kind": "classifier", "model": "gpt-5.4-nano-2026-03-17", "case_id": "attached_cu-023", "app_id": "app_f05_medium_draft_test"}
+{"event": "settle", "call_id": "52652de42aba4db8a023e9ea40a9e412", "actual": "0.00011565"}
+{"event": "reserve", "call_id": "b4e2c3a0d7b04492bf5eaa889ee07656", "amount": "0.00481275", "kind": "generation", "model": "model_87795bafc23e4bd78520b64bfb55385b", "app_id": "app_f05_medium_draft_test"}
+{"event": "settle", "call_id": "b4e2c3a0d7b04492bf5eaa889ee07656", "actual": "0.00028575"}
+{"event": "reserve", "call_id": "83cef04071ef47a6bc51143ddb1eb5df", "amount": "0.00481275", "kind": "generation", "model": "model_87795bafc23e4bd78520b64bfb55385b", "app_id": "app_f05_medium_draft_test"}
+{"event": "settle", "call_id": "83cef04071ef47a6bc51143ddb1eb5df", "actual": "0.00037575"}

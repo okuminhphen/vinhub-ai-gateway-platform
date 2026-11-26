@@ -156,7 +156,7 @@ Admin → Evaluation
 └──────────────────┴────────────────────────────────────────────────────────────────────┘
 ```
 
-**UI behavior:** Engineer chỉ xem app được phép; Admin xem tổng platform. `Quality` không hiển thị KPI production nếu chưa có nguồn chấm đáng tin cậy; quality nằm rõ trong trang Evaluation. Số giả lập chỉ dùng wireframe.
+**UI behavior:** Engineer chỉ xem app được phép; Admin xem tổng platform. `Quality` không hiển thị KPI production nếu chưa có nguồn chấm đáng tin cậy; quality nằm rõ trong trang Evaluation. Overview mặc định bảy ngày UTC. Biểu đồ đường chuyển được giữa request, chi phí, token, tỷ lệ lỗi và p95. Breakdown provider đếm từng lượt gọi, gồm lượt lỗi và fallback. Số giả lập chỉ dùng wireframe.
 
 ### S2 — Applications & Keys (F02)
 

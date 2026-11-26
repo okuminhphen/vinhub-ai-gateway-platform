@@ -1,6 +1,6 @@
 # F03 — Quickstart kiểm chứng
 
-Chạy backend và hạ tầng theo [README](../../README.md#chạy-hạ-tầng-và-backend-bằng-docker-compose). Các ca PostgreSQL dùng DB thử với `P135_TEST_POSTGRES_URL`, theo [F02 quickstart](../003-f02-application-integration/quickstart.md#chạy-với-postgresql). Test browser cần hai vai trò từ F02 T023. Chạy catalog và validate bằng dữ liệu thử, với PostgreSQL và hai tài khoản đã được tạo bằng `python -m src.manage_user`.
+Chạy backend và hạ tầng theo [README](../../README.md#khởi-động). Các ca PostgreSQL dùng DB thử với `P135_TEST_POSTGRES_URL`, theo [F02 quickstart](../003-f02-application-integration/quickstart.md#chạy-với-postgresql). Test browser cần hai vai trò từ F02 T023. Chạy catalog và validate bằng dữ liệu thử, với PostgreSQL và hai tài khoản đã được tạo bằng `python -m src.manage_user`.
 
 1. **US1.** Đăng nhập Admin, tạo provider/model và hai bản giá có mốc UTC. Khởi động lại backend rồi đọc lại catalog. Kiểm tra giá trước/đúng mốc đổi, kiểm tra Engineer không thấy secret hoặc model ngoài phạm vi.
 2. **US2.** Tạo draft có ba mức độ khó. Validate policy hợp lệ và policy có model tắt, thiếu giá, thiếu tuyến `default` hoặc có `quality_floor` khi nguồn chất lượng chưa được nối. Đọc candidate và active trước/sau khi sửa. Active giữ nguyên, version cũ còn đọc được, app ngoài phạm vi bị chặn. Chạy [mốc local](../001-aip-01-gateway/feature-map.md#tích-hợp-luồng-thật) khi F01 T022 sẵn sàng.

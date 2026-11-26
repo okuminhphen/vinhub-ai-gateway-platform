@@ -174,3 +174,32 @@ Quy trình nạp dữ liệu và các URL mẫu nằm trong [hướng dẫn prev
 - F04 chỉ nhận điểm khi grant của đúng báo cáo và app còn hiệu lực. Retry với grant đã thu hồi bị từ chối ngay cả khi đã cấp grant mới. Hai lần cấp quyền đồng thời cùng nhận một grant đang hiệu lực. Retry công bố cũng giữ nguyên việc thu hồi riêng một điểm.
 - Langfuse chỉ tính thành công khi nhận HTTP 200 với phản hồi OTLP JSON hợp lệ. Kiểm tra qua HTTP loopback xác nhận JSON rỗng hợp lệ được chấp nhận, còn HTML và phản hồi có span bị từ chối được ghi là lỗi export.
 - `python -m pytest tests/ -v --tb=short` đạt 594 ca trên PostgreSQL 16 riêng. `ruff check src/ tests/ eval/ scripts/run_f04_jobs.py`, `npm --prefix client run lint` và `npm --prefix client run build` đều đạt. Cấu hình endpoint và credential Langfuse staging còn thiếu nên chưa xác minh giao diện Langfuse của team.
+
+## PR 1 · Nghiệm thu F04 trên develop ngày 23/11/2026
+
+Nền `origin/develop` đã fetch là `70aeb92`. Overview và Request Traces dùng PostgreSQL 17.5 trong database preview riêng. PR giữ nguyên routing, fallback, quyền app và cổng kích hoạt policy. Không có migration mới.
+
+| Ca | Kết quả |
+| --- | --- |
+| Overview qua Edge, Admin | Mở trang chưa có ngày, API dùng `[2026-11-17, 2026-11-24)` UTC cho KPI, biểu đồ và lịch sử. Tổng 3 request, 4 lượt gọi. Một trace từ Gemini thật, hai trace thử cho số 0 và số thiếu. Một trace thử cũ nằm ngoài cửa sổ. |
+| Lọc và quyền | Admin lọc app/model. Engineer B chỉ thấy 2 request thuộc app được cấp, không thấy request Gemini của app A. Bảng theo ngày phân biệt 0 request, 0 ms và `N/A`. Kiểm tra Edge desktop và viewport 390 px. |
+| Alert định kỳ trên PostgreSQL test | Chạy CLI `schedule --alert-every-seconds 1 --purge-every-seconds 2 --runs 2 --late-grace-minutes 10 --retention-days 30`. Với ngưỡng p95 50 ms và trace 80 ms, hai lượt phát 1 rồi 0 cảnh báo. |
+| Retention định kỳ trên PostgreSQL test | Hai lượt xóa 1 rồi 0 trace. Bản ghi 31 ngày và attempt bị xóa, trace còn hạn và attempt giữ nguyên. Ca retention riêng xác minh alert hết hạn bị xóa và phiên bản ngưỡng được giữ. |
+
+Người giao việc duyệt bản biểu đồ đường ngày 23/11/2026 sau khi xem lại preview dùng PostgreSQL.
+
+### Request thật và OTLP
+
+- Request `req_0c886b97a147441d98a89a833d276dc9` trả HTTP 200 từ Playground. View Trace mở cùng ID và policy `local_v_3ac637af5bac0f3a076b8870`. Request xuất hiện trong cửa sổ mặc định của Overview.
+- Lượt 1 là `gpt-5-nano`, 109 ms, timeout có mã `SIMULATED_TIMEOUT`, 0 token và 0 USD. Provider OpenAI bị khóa egress trong harness. Lượt 2 gọi một lần thật tới `gemini-3.5-flash-lite`, thành công sau 906 ms. Tổng request đo được 1.015 ms, 24 token và 0,0000226 USD. API, biểu đồ và truy vấn PostgreSQL khớp. Demo lưu chi phí tại lúc gọi và trace demo này không có `model_price_id`.
+- Collector HTTP loopback nhận payload JSON với header v4 và Basic Auth. OTel trace ID là `00933d8ee51a541793d6db9dfed2fef7`. Có root, classifier, routing decision và hai provider attempt. Classifier trong ca thật dùng rubric local. Nội dung prompt, response, địa chỉ email tổng hợp và secret đều vắng khỏi payload.
+- Đã gửi lại chính payload đó tới Langfuse self-hosted v4.84.0 sau khi instance khởi động. Endpoint OTLP v4 trả HTTP 200 JSON, không từ chối span. Đã đăng nhập giao diện Langfuse local, thấy đúng trace và đủ năm span, đối chiếu `gateway_request_id` trong tab Metadata. Input và output hiển thị trống.
+- Các ca `collector-ok`, `collector-error` và `collector-timeout` dùng HTTP transport fixture với kho trace PostgreSQL. Gateway trả kết quả và trace PostgreSQL vẫn truy vấn được khi collector báo lỗi hoặc timeout.
+
+### Lệnh kiểm thử
+
+- `python -m pytest tests/ -v --tb=short` với `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17.5 riêng. 601 pass, 0 skip, 0 fail, 17 cảnh báo thư viện. Toàn bộ suite dùng fixture cho provider. Luồng browser/Gemini và ingest Langfuse được chạy riêng như trên.
+- `python -m ruff check src tests eval scripts/run_f04_jobs.py`, `npm --prefix client run lint`, `npm --prefix client run build` và `node --test client/scripts/test-observability.mjs` đạt. Node có 3 pass, 0 skip, 0 fail.
+- [Runbook alert, retention và Langfuse](runbook.md).
+
+[PR #20](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/pull/20) đã merge vào `develop` tại `2621e5c`.

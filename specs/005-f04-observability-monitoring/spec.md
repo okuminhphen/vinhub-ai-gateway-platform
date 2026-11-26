@@ -43,6 +43,14 @@ Admin đặt ngưỡng chi phí và độ trễ theo phạm vi và cửa sổ đ
 - Ca kiểm thử hai app chứng minh Engineer không xem được metrics, cảnh báo, history hoặc trace của app ngoài quyền; Admin xem được tổng hợp và chi tiết.
 - Với cùng cửa sổ đo, vượt ngưỡng chi phí hoặc độ trễ tạo cảnh báo trong đúng phạm vi. Dữ liệu chưa có nguồn không xuất hiện dưới dạng chi phí hoặc điểm chất lượng bằng 0.
 
+### Tiêu chí nghiệm thu PR 1
+
+- Overview mở với bảy ngày UTC gồm hôm nay. KPI, biểu đồ, cảnh báo, request gần đây và drill-down dùng cùng bộ lọc. Truy vấn API cũ bỏ trống ngày vẫn giữ cửa sổ mở.
+- Biểu đồ ngày có request, chi phí ước tính, token, tỷ lệ lỗi và p95. Ngày không có request có số request bằng 0 và số đo khác là `N/A`. Ngày có số đo bằng 0 giữ giá trị 0. Khi thiếu một phần, hiển thị độ bao phủ, giữ cùng quy tắc tổng hợp của KPI.
+- Breakdown provider tính theo provider của từng lượt gọi, gồm cả lượt lỗi và fallback, dựa trên catalog PostgreSQL. Request logic tính một lần trong tổng chung. Kiểm thử Admin và Engineer đối chiếu hình, API và PostgreSQL.
+- Nghiệm thu job trên PostgreSQL test theo T030. Chạy lại cửa sổ đã đánh giá không tạo cảnh báo trùng. Retention dọn trace cùng attempts và alert hết hạn, giữ dữ liệu còn hạn.
+- Đối chiếu ID Playground, Trace, Overview và Langfuse cho ca tổng hợp dùng provider thật khi có quyền. Chỉ xác nhận Langfuse thật sau khi thấy trace trên instance thật. Ghi riêng kết quả collector loopback và sự cố collector.
+
 ## Assumptions
 
 - Team chốt cửa sổ, cách tính percentile/phân bố model và retention khi lập plan. Dashboard, lịch sử và chi tiết theo [Wireframe G1](../../docs/g1/Wireframe_UI_Flow.md). Cảnh báo G1 hiển thị trên Dashboard.

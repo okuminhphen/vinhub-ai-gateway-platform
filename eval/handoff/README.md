@@ -1,6 +1,6 @@
 # Bàn giao eval định tuyến AIP-01
 
-Cập nhật 24/11/2026. Mục tiêu là chọn classifier cho F01 bằng bằng chứng F05, theo thứ tự **chất lượng > chi phí > độ trễ**. GPT‑5.4 nano v1 là baseline hiện tại của eval. Cấu hình mặc định trong repo vẫn là `F01_CLASSIFIER_MODEL=gpt-4o-mini`. Đọc [prompt giao việc cho Claude Opus](CLAUDE_PROMPT.md) để tiếp tục.
+Cập nhật 26/11/2026. Mục tiêu là chọn classifier cho F01 bằng bằng chứng F05, theo thứ tự **chất lượng > chi phí > độ trễ**. GPT‑5.4 nano v1 là baseline hiện tại của eval. Cấu hình mặc định trong repo vẫn là `F01_CLASSIFIER_MODEL=gpt-4o-mini`. Đọc [prompt giao việc cho Claude Opus](CLAUDE_PROMPT.md) để tiếp tục.
 
 ## Hiểu đúng hai phép đo
 
@@ -31,6 +31,9 @@ python -m eval.run_classifier_eval --help
 
 ## Kết quả đã có
 
+Vòng 25/11 đã đối chiếu lại đúng GPT‑5.4 nano v1 trên 48 ca xác nhận và so các chiến lược trên 64 ca text held-out. Trên held-out, GPT‑5.4 mini fixed đạt 55/64, rules-only đạt 44/64 và cả Nano lẫn Qwen đạt 42/64. Kết quả này cập nhật đánh giá khả năng áp dụng routing của pilot. [Báo cáo vòng mới](../results/f05-route-quality/REPORT.md) · [Dữ liệu tổng hợp](../results/f05-heldout-e2e/report.json).
+
+
 | Lượt đo | Kết quả và quyết định |
 | --- | --- |
 | Nano v1/v2, 24 dev | v1 chọn tuyến đạt 20/24 so với 19/24 của v2. p95 1,453 s so với 1,875 s. Phí classifier khoảng 118 so với 152 USD/triệu lượt. Giữ v1. [Evidence](evidence/pilot-nano-prompt-comparison.json) |
@@ -48,4 +51,4 @@ Trong pilot, easy/medium đi GPT‑OSS 120B. Hard, confidence thấp hơn 0,6 ho
 3. So Nano v1, Qwen và Gemini 3.5 Flash‑Lite trên cùng case IDs. Dùng fixed-cheap, fixed-strong, rules-only và oracle làm đối chứng. Báo độ khớp nhãn khi có nhãn chuẩn, chất lượng tuyến cả có và thiếu fallback, tỷ lệ chọn đúng trên ca strong-only, p50/p95, tỷ lệ lỗi và phí classifier, generator và tổng. Kèm khoảng tin cậy cho so sánh theo cặp và phạm vi ngoại suy.
 4. Sau khi khóa ứng viên trên dev, chạy lại hai ứng viên dẫn đầu end-to-end trên tập xác nhận mới, có cả ca tool. Ưu tiên ngưỡng chất lượng đã thống nhất theo nhóm, sau đó xét chi phí và latency. Khi quota chặn, lưu lượt chưa hoàn tất và thời điểm thử lại nếu có, rồi hoàn tất phần còn chạy được. Đề xuất ứng viên và bằng chứng hồi quy để Admin xem xét theo HITL của F03/F05.
 
-Evidence Git chỉ chứa số đo, trạng thái, ID và hash cần đối chiếu. API key, file cấu hình local, download gốc và raw logs nằm ngoài bằng chứng bàn giao. Giữ egress và PII masking trong luồng thật, kể cả với model dự phòng.
+Các bản tóm tắt trong `evidence/` chỉ chứa số đo, trạng thái, ID và hash cần đối chiếu. API key, file cấu hình local, download gốc và raw logs nằm ngoài bằng chứng bàn giao. Giữ egress và PII masking trong luồng thật, kể cả với model dự phòng.
