@@ -1,5 +1,6 @@
+from eval.outcomes import bootstrap_diff, percentile
 from eval.run_heldout_e2e import heldout_cases, pool, score
-from eval.run_route_quality import bootstrap_diff, load_cases, percentile
+from eval.run_route_quality import load_cases
 
 
 def test_cohort_prompts_match_the_matrix_input_hashes():

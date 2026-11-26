@@ -1,10 +1,11 @@
-"""End-to-end trên held-out chưa dùng để chỉnh: classifier -> model được chọn -> câu trả lời đã chấm.
+"""End-to-end trên held-out: classifier -> model được chọn -> câu trả lời đã chấm.
 
 Các bước (mỗi bước tách riêng để kiểm soát chi phí):
   calibrate  gọi 3 model trả lời trên 10 ca cohort đã có trong ma trận, so điểm và chi phí để kiểm tra cài đặt gọi.
   answers    sinh câu trả lời một lần cho mỗi cặp case/model trên held-out, chấm bằng chương trình.
   label      gán nhãn classifier cho held-out (dùng lại run_route_quality.label).
-  compute    ghép nhãn với ma trận, đối chứng, khoảng tin cậy theo cặp. Không gọi API.
+  compute    ghép nhãn với ma trận, đối chứng, khoảng tin cậy theo cặp. Không gọi API, chạy được khi thiếu dòng.
+Mọi lượt gọi đi qua `PromptRouter` và `LiteLLMProvider`: egress theo app, che PII ở mỗi lượt, trần ngân sách.
 Held-out gồm ca text của routing_pilot/*/test.jsonl và ca có đáp án tham chiếu trong split heldout của bộ người dùng gửi.
 Ca rubric và ca tool không thuộc vòng này. Không lưu nội dung câu trả lời, chỉ hash, điểm, usage và latency.
 """
@@ -12,30 +13,42 @@ import argparse
 import asyncio
 import hashlib
 import json
-import time
+import uuid
 from decimal import Decimal
 from pathlib import Path
 
-import httpx
-from openai import AsyncOpenAI, omit
-
+from eval.guarded import BudgetedProvider, BudgetLedger, egress_apps, open_ledger
+from eval.outcomes import Outcome, build_report, read_rows
 from eval.pilot_data import score_answer
 from eval.routing_suite import ROOT as SUPP
 from eval.routing_suite import read_jsonl, score_reference
-from eval.run_route_quality import EVIDENCE, LABEL_MODELS, PILOT, bootstrap_diff, label, percentile
+from eval.run_route_quality import (
+    BASELINE,
+    DOMAIN_APPS,
+    EVIDENCE,
+    LABEL_MODELS,
+    PILOT,
+    classifier_strategy,
+    label,
+    label_summary,
+)
 from src.config import get_settings
-from src.services.litellm_provider import GROQ_ENDPOINT, OPENAI_ENDPOINT
-from src.services.prompt_routing import classify_prompt
+from src.models.f02 import ChatMessage
+from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
+from src.services.litellm_provider import LiteLLMProvider, ModelBinding
+from src.services.prompt_routing import PromptRouter, classify_prompt
 
 OUT = Path("eval/results/f05-heldout-e2e")
 CHEAP, STRONG, FIXED_CHEAP = "oss120", "mini54", "oss20"
 GENERATORS = {
-    "oss20": ("openai/gpt-oss-20b", "groq", GROQ_ENDPOINT, "low"),
-    "oss120": ("openai/gpt-oss-120b", "groq", GROQ_ENDPOINT, "low"),
-    "mini54": ("gpt-5.4-mini", "openai", OPENAI_ENDPOINT, "low"),
+    "oss20": ("openai/gpt-oss-20b", "groq", "low"),
+    "oss120": ("openai/gpt-oss-120b", "groq", "low"),
+    "mini54": ("gpt-5.4-mini", "openai", "low"),
 }
 MATRIX_ARM = {"oss20": "oss20_fixed", "oss120": "oss120_fixed", "mini54": "mini54_quality_fixed"}
 MAX_OUTPUT = 1024
+MAX_INPUT = 8192
+TIMEOUT_MS = 60_000
 CLASSIFIERS = ("nano54", "qwen")
 # Giá niêm yết USD/triệu token. oss: bảng giá Groq. mini54 là ước tính, được kiểm bằng calibrate.
 PRICES = {"oss20": (Decimal("0.075"), Decimal("0.30")), "oss120": (Decimal("0.15"), Decimal("0.60")),
@@ -57,6 +70,8 @@ def pool() -> dict[str, dict]:
                 "case_id": f"attached_{row['id']}", "prompt": row["prompt"], "difficulty": row["difficulty_guess"],
                 "domain": "it-helpdesk" if row["app"] == "it_helpdesk" else "cskh",
                 "split": "heldout" if row["split"] == "heldout" else "dev", "scorer": ("reference", row["reference_answer"])}
+    for case in cases.values():
+        case["app_id"] = DOMAIN_APPS[case["domain"]]
     return cases
 
 
@@ -77,174 +92,209 @@ def score(case: dict, response: str | None) -> bool:
     return score_answer(response, answer) if kind == "json" else score_reference(response, answer)
 
 
-def client_for(arm: str) -> tuple[AsyncOpenAI, str, str]:
-    model, provider, endpoint, effort = GENERATORS[arm]
-    settings = get_settings()
-    key = (settings.groq_api_key if provider == "groq" else settings.openai_api_key).strip()
+def live_provider(arm: str) -> LiteLLMProvider:
+    model, vendor, effort = GENERATORS[arm]
+    key = getattr(get_settings(), f"{vendor}_api_key").strip()
     if not key:
-        raise SystemExit(f"Thiếu {provider.upper()}_API_KEY")
-    http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
-    return (AsyncOpenAI(api_key=key, base_url=endpoint, timeout=60, max_retries=0, http_client=http,
-                        default_headers={"OpenAI-Organization": omit, "OpenAI-Project": omit}), model, effort)
+        raise SystemExit(f"Thiếu {vendor.upper()}_API_KEY")
+    return LiteLLMProvider({arm: ModelBinding(vendor, model, key, MAX_OUTPUT, TIMEOUT_MS / 1000, MAX_INPUT,
+                                              reasoning_effort=effort)})
 
 
-async def generate(arm: str, cases: list[dict], path: Path, budget: Decimal, pause: float) -> None:
-    done = {json.loads(line)["case_id"] for line in path.read_text(encoding="utf-8").splitlines()} if path.exists() else set()
-    client, model, effort = client_for(arm)
+async def generate(
+    arm: str, cases: list[dict], path: Path, ledger: BudgetLedger, pause: float, *,
+    provider=None, retry_errors: bool = False, retry_wait: float = 20,
+) -> str:
+    """Sinh và chấm các ca còn thiếu. Trả `completed`, `budget_stopped` hoặc `provider_stopped`."""
+    done = {case_id for case_id, row in read_rows(path).items()
+            if row["outcome"] == "success" or (row["outcome"] != "egress_denied" and not retry_errors)}
+    provider = provider or live_provider(arm)
+    allowed = egress_apps()
     path.parent.mkdir(parents=True, exist_ok=True)
-    spent = Decimal(0)
     consecutive = 0
-    async with client:
-        for case in cases:
-            if case["case_id"] in done:
+    for case in cases:
+        if case["case_id"] in done:
+            continue
+        app_id = case["app_id"]
+        budgeted = BudgetedProvider(provider, ledger, lambda _model: (PRICES[arm], MAX_OUTPUT),
+                                    case_id=case["case_id"], app_id=app_id)
+        candidate = ModelCandidate(arm, "eval", True, TIMEOUT_MS, 0)
+        # Deadline của request rộng hơn timeout một lượt, nếu không router bỏ qua model vì thiếu thời gian.
+        policy = PolicySnapshot(f"eval_fixed_{arm}", app_id, (candidate,),
+                                {level: (arm,) for level in ("easy", "medium", "hard")}, "hard", TIMEOUT_MS + 5000, 0,
+                                allow_external_egress=app_id in allowed)
+        router = PromptRouter(providers={"eval": budgeted}, policies={app_id: policy})
+        caller = CallerContext("synthetic_eval", "ai_engineer", frozenset({app_id}))
+        waited = 0.0
+        attempts = 0
+        for attempt in range(2):  # một lần thử lại sau 429; mỗi lượt giữ tiền và che PII riêng
+            result = await router.route_prompt(
+                caller, app_id, case["prompt"], messages=(ChatMessage(role="user", content=case["prompt"]),),
+                model_id=arm, request_id=f"eval_{uuid.uuid4().hex}",
+            )
+            trace = router.traces.get(result.request_id)
+            attempts += len(trace.attempts)
+            if ledger.exhausted or budgeted.last_error != 429 or attempt:
+                break
+            waited += retry_wait
+            await asyncio.sleep(retry_wait)
+        if ledger.exhausted:
+            print(f"{arm}: dừng ở trần chi phí trước ca {case['case_id']}", flush=True)
+            return "budget_stopped"
+        sent = trace.attempts[-1] if trace.attempts else None
+        usage = sent.usage if sent else None
+        if app_id not in allowed or any(item.reason == "egress_denied" for item in trace.skipped):
+            outcome, error = "egress_denied", None
+        elif result.status == "success":
+            outcome, error = "success", None
+        else:
+            outcome, error = "provider_error", budgeted.last_error or result.error_code
+        row = {"case_id": case["case_id"], "app_id": app_id, "arm": arm, "request_id": result.request_id,
+               "outcome": outcome, "error": error,
+               "response_sha256": hashlib.sha256(result.answer.encode()).hexdigest() if outcome == "success" else None,
+               "answer_pass": score(case, result.answer) if outcome == "success" else None,
+               # latency của lượt cuối, không gồm thời gian chờ retry.
+               "latency_ms": round(sent.ended_ms - sent.started_ms) if sent else None,
+               "retry_wait_ms": round(waited * 1000), "calls": attempts,
+               "prompt_tokens": usage.prompt_tokens if usage else None,
+               "completion_tokens": usage.completion_tokens if usage else None}
+        with path.open("a", encoding="utf-8") as saved:
+            saved.write(json.dumps(row) + "\n")
+        consecutive = consecutive + 1 if error == 429 else 0
+        if error in (401, 403, 404) or consecutive >= 8:
+            print(f"{arm}: dừng sớm vì lỗi {error}, các ca còn lại chưa chạy", flush=True)
+            return "provider_stopped"
+        if attempts:
+            await asyncio.sleep(pause)
+    print(f"{arm}: xong", flush=True)
+    return "completed"
+
+
+def answer_cost(arm: str, row: dict) -> Decimal | None:
+    tokens = row.get("prompt_tokens"), row.get("completion_tokens")
+    # Dữ liệu cũ ghi 0 token cho lượt lỗi: đó là thiếu usage.
+    if None in tokens or (row["outcome"] != "success" and not any(tokens)):
+        return None
+    return (tokens[0] * PRICES[arm][0] + tokens[1] * PRICES[arm][1]) / 1_000_000
+
+
+def answer_arms(out: Path, ids: list[str]) -> dict[str, dict[str, Outcome]]:
+    arms: dict[str, dict[str, Outcome]] = {}
+    for arm in GENERATORS:
+        rows = read_rows(out / f"answers_{arm}.jsonl")
+        arms[arm] = {}
+        for case_id in ids:
+            row = rows.get(case_id)
+            if row is None:
+                arms[arm][case_id] = Outcome("not_run")
                 continue
-            if spent >= budget:
-                print(f"{arm}: chạm trần {budget} USD", flush=True)
-                return
-            started = time.monotonic()
-            row = {"case_id": case["case_id"], "arm": arm, "response_sha256": None, "answer_pass": False,
-                   "outcome": "error", "error": None, "latency_ms": None, "prompt_tokens": 0, "completion_tokens": 0}
-            for attempt in range(2):
-                try:
-                    result = await client.chat.completions.create(
-                        model=model, messages=[{"role": "user", "content": case["prompt"]}],
-                        max_completion_tokens=MAX_OUTPUT, reasoning_effort=effort)
-                    text = result.choices[0].message.content
-                    row |= {"outcome": "success", "latency_ms": round((time.monotonic() - started) * 1000),
-                            "response_sha256": hashlib.sha256((text or "").encode()).hexdigest(),
-                            "answer_pass": score(case, text), "prompt_tokens": result.usage.prompt_tokens,
-                            "completion_tokens": result.usage.completion_tokens}
-                    break
-                except Exception as error:  # lưu mã lỗi, thử lại một lần sau 429
-                    row["error"] = getattr(error, "status_code", None) or type(error).__name__
-                    row["latency_ms"] = round((time.monotonic() - started) * 1000)
-                    if row["error"] != 429 or attempt:
-                        break
-                    await asyncio.sleep(20)
-            price = PRICES[arm]
-            spent += (row["prompt_tokens"] * price[0] + row["completion_tokens"] * price[1]) / 1_000_000
-            with path.open("a", encoding="utf-8") as saved:
-                saved.write(json.dumps(row) + "\n")
-            consecutive = consecutive + 1 if row["error"] == 429 else 0
-            if row["error"] in (401, 403, 404) or consecutive >= 8:
-                print(f"{arm}: dừng sớm, lỗi {row['error']}", flush=True)
-                return
-            await asyncio.sleep(max(0, pause - (time.monotonic() - started)))
-    print(f"{arm}: xong, chi phí ước tính {spent:.5f} USD", flush=True)
+            if row["outcome"] == "egress_denied":
+                status = "egress_denied"
+            elif row["outcome"] != "success":
+                status = "provider_error"
+            else:
+                status = "correct" if row["answer_pass"] else "wrong"
+            arms[arm][case_id] = Outcome(status, arm, answer_cost(arm, row), latency_ms=row.get("latency_ms"))
+    return arms
 
 
-async def calibrate() -> None:
+async def calibrate(out: Path, ledger: BudgetLedger) -> None:
     matrix = json.loads((EVIDENCE / "pilot-fixed-matrix-48.json").read_text(encoding="utf-8"))
     cell = {(r["case_id"], r["arm"]): r for r in matrix["results"]}
     allcases = pool()
     ids = [i for i in sorted(allcases) if (i, MATRIX_ARM[CHEAP]) in cell][:10]
     report = {}
     for arm in GENERATORS:
-        path = OUT / f"calibration_{arm}.jsonl"
-        await generate(arm, [allcases[i] for i in ids], path, Decimal("0.5"), 1.0)
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-        mine = sum((r["prompt_tokens"] * PRICES[arm][0] + r["completion_tokens"] * PRICES[arm][1]) / 1_000_000 for r in rows)
-        theirs = sum(Decimal(cell[(r["case_id"], MATRIX_ARM[arm])]["usd"] or "0") for r in rows)
-        agree = sum(bool(r["answer_pass"]) == bool(cell[(r["case_id"], MATRIX_ARM[arm])]["answer_pass"]) for r in rows)
-        report[arm] = {"cases": len(rows), "pass_agreement_with_matrix": agree, "my_cost_usd": str(mine),
-                       "matrix_cost_usd": str(theirs), "cost_ratio_mine_over_matrix": round(float(mine / theirs), 3) if theirs else None}
-    (OUT / "calibration.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        path = out / f"calibration_{arm}.jsonl"
+        await generate(arm, [allcases[i] for i in ids], path, ledger, 1.0)
+        rows = read_rows(path)
+        measured = [(i, answer_cost(arm, row), row) for i, row in rows.items()]
+        priced = [(i, cost) for i, cost, _ in measured if cost is not None and cell[(i, MATRIX_ARM[arm])]["usd"]]
+        mine = sum((cost for _, cost in priced), Decimal(0))
+        theirs = sum((Decimal(cell[(i, MATRIX_ARM[arm])]["usd"]) for i, _ in priced), Decimal(0))
+        answered = [(i, row) for i, _, row in measured if row["outcome"] == "success"]
+        report[arm] = {
+            "cases": len(ids), "answered_cases": len(answered), "priced_cases": len(priced),
+            "pass_agreement_with_matrix": sum(
+                bool(row["answer_pass"]) == bool(cell[(i, MATRIX_ARM[arm])]["answer_pass"]) for i, row in answered),
+            "my_cost_usd": str(mine), "matrix_cost_usd": str(theirs),
+            "cost_ratio_mine_over_matrix": round(float(mine / theirs), 3) if theirs else None}
+    (out / "calibration.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
 
 
-def compute() -> dict:
+def compute(out: Path = OUT) -> dict:
     cases = heldout_cases()
     ids = [c["case_id"] for c in cases]
     by_id = {c["case_id"]: c for c in cases}
-    answers = {}
-    for arm in GENERATORS:
-        path = OUT / f"answers_{arm}.jsonl"
-        answers[arm] = {json.loads(line)["case_id"]: json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()}
-    labels = {name: {json.loads(line)["case_id"]: json.loads(line) for line in (OUT / f"labels_{name}.jsonl").read_text(encoding="utf-8").splitlines()}
-              for name in CLASSIFIERS if (OUT / f"labels_{name}.jsonl").exists()}
-
-    def cost(arm, row):
-        return (Decimal(row["prompt_tokens"]) * PRICES[arm][0] + Decimal(row["completion_tokens"]) * PRICES[arm][1]) / 1_000_000
-
-    def pick(name, i):
-        if name == "rules_only":
-            return CHEAP if classify_prompt(by_id[i]["prompt"]).difficulty in ("easy", "medium") else STRONG
-        row = labels[name].get(i)
-        return CHEAP if row and row["status"] == "success" and row["difficulty"] in ("easy", "medium") else STRONG
-
-    fixed = {"fixed_cheap(oss20)": FIXED_CHEAP, "policy_cheap(oss120)": CHEAP, "fixed_strong(mini54)": STRONG}
-    strategies = {k: (lambda arm: lambda i: arm)(v) for k, v in fixed.items()}
-    strategies["rules_only"] = lambda i: pick("rules_only", i)
-    for name in labels:
-        strategies[f"classifier_{name}"] = (lambda n: lambda i: pick(n, i))(name)
-    strong_only = [i for i in ids if answers[STRONG][i]["answer_pass"] and not answers[CHEAP][i]["answer_pass"]]
-    unavailable = [i for i in ids if any(answers[a].get(i, {}).get("outcome") != "success" for a in GENERATORS)]
-    report = {"cases": len(ids), "domains": {d: sum(by_id[i]["domain"] == d for i in ids) for d in ("it-helpdesk", "cskh")},
-              "strong_only_cases": len(strong_only), "generator_failures": {a: sum(answers[a].get(i, {}).get("outcome") != "success" for i in ids) for a in GENERATORS},
-              "strategies": {}, "paired": {}, "by_domain": {}}
-    oks = {}
-    for strategy, fn in strategies.items():
-        picked = {i: fn(i) for i in ids}
-        ok = {i: int(answers[picked[i]][i]["answer_pass"]) for i in ids}
-        oks[strategy] = ok
-        name = strategy.removeprefix("classifier_")
-        classifier_rows = [labels[name][i] for i in ids if i in labels.get(name, {})] if name in labels else []
-        gen_cost = sum(cost(picked[i], answers[picked[i]][i]) for i in ids)
-        clf_cost = sum(Decimal(r["cost_usd"]) for r in classifier_rows)
-        e2e_latency = [(answers[picked[i]][i]["latency_ms"] or 0) + ((labels[name][i]["latency_ms"] or 0) if name in labels else 0) for i in ids]
-        report["strategies"][strategy] = {
-            "pass": sum(ok.values()), "rate": round(sum(ok.values()) / len(ids), 4),
-            "strong_only_missed": sum(picked[i] == CHEAP for i in strong_only),
-            "to_cheap": sum(v == CHEAP for v in picked.values()),
-            "generator_cost_usd": str(gen_cost), "classifier_cost_usd": str(clf_cost), "total_cost_usd": str(gen_cost + clf_cost),
-            "e2e_p50_ms": percentile(e2e_latency, .5), "e2e_p95_ms": percentile(e2e_latency, .95),
-            **({"valid_labels": sum(r["task"] is not None for r in classifier_rows),
-                "confident": sum(r["status"] == "success" for r in classifier_rows)} if classifier_rows else {})}
-        report["by_domain"][strategy] = {d: f"{sum(ok[i] for i in ids if by_id[i]['domain'] == d)}/{sum(by_id[i]['domain'] == d for i in ids)}"
-                                         for d in ("it-helpdesk", "cskh")}
-    for base in ("fixed_strong(mini54)", "classifier_nano54"):
-        for strategy, ok in oks.items():
-            if strategy == base:
-                continue
-            a, b = [ok[i] for i in ids], [oks[base][i] for i in ids]
-            lo, hi = bootstrap_diff(a, b)
-            report["paired"][f"{strategy} vs {base}"] = {
-                "only_left": sum(x > y for x, y in zip(a, b)), "only_right": sum(y > x for x, y in zip(a, b)),
-                "diff": round((sum(a) - sum(b)) / len(ids), 4), "bootstrap95": [lo, hi]}
-    report["unavailable_generator_cases"] = unavailable
-    (OUT / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    arms = answer_arms(out, ids)
+    strategies = {"fixed_cheap(oss20)": arms[FIXED_CHEAP], "policy_cheap(oss120)": arms[CHEAP],
+                  "fixed_strong(mini54)": arms[STRONG]}
+    rules = {i: CHEAP if classify_prompt(by_id[i]["prompt"]).difficulty in ("easy", "medium") else STRONG for i in ids}
+    strategies["rules_only"] = {i: arms[rules[i]][i] for i in ids}
+    labels = {name: read_rows(out / f"labels_{name}.jsonl") for name in CLASSIFIERS
+              if (out / f"labels_{name}.jsonl").exists()}
+    for name, rows in labels.items():
+        strategies[f"classifier_{name}"] = classifier_strategy(rows, arms, ids, CHEAP, STRONG)
+    expected = {i: by_id[i]["difficulty"] for i in ids}
+    report = build_report(
+        strategies, ids, bases=("fixed_strong(mini54)", f"classifier_{BASELINE}"),
+        groups={"expected_medium": [i for i in ids if expected[i] == "medium"],
+                **{domain: [i for i in ids if by_id[i]["domain"] == domain] for domain in DOMAIN_APPS}},
+        cheap=arms[CHEAP], strong=arms[STRONG],
+    )
+    report["source"] = {"kind": "recomputed_from_stored_rows", "directory": out.as_posix()}
+    report["labels"] = {name: label_summary(rows, ids, expected) for name, rows in labels.items()}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return report
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("calibrate")
-    ans = sub.add_parser("answers")
-    ans.add_argument("--arm", choices=tuple(GENERATORS), required=True)
-    ans.add_argument("--budget-usd", type=Decimal, default=Decimal("1.00"))
-    lab = sub.add_parser("label")
-    lab.add_argument("--model", choices=CLASSIFIERS, required=True)
-    sub.add_parser("compute")
-    args = parser.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
-    cases = heldout_cases()
+def write_manifest(out: Path, cases: list[dict], ledger: BudgetLedger) -> None:
     manifest = {"cases": len(cases), "case_ids_sha256": hashlib.sha256("\n".join(c["case_id"] for c in cases).encode()).hexdigest(),
                 "sources": {"pilot_test_text": sum(c["split"] == "test" for c in cases),
                             "supplement_heldout_reference": sum(c["split"] == "heldout" for c in cases)},
                 "generators": {k: v[0] for k, v in GENERATORS.items()}, "max_output_tokens": MAX_OUTPUT,
                 "classifiers": {k: LABEL_MODELS[k] for k in CLASSIFIERS}, "classifier_prompt": "v1",
-                "excluded": "ca rubric (chưa có người duyệt) và ca tool"}
-    (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                "budget_usd": str(ledger.limit), "egress_apps": sorted(egress_apps()),
+                "execution": "PromptRouter + LiteLLMProvider", "excluded": "ca rubric (chưa có người duyệt) và ca tool"}
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    cal = sub.add_parser("calibrate")
+    ans = sub.add_parser("answers")
+    ans.add_argument("--arm", choices=tuple(GENERATORS), required=True)
+    lab = sub.add_parser("label")
+    lab.add_argument("--model", choices=CLASSIFIERS, required=True)
+    for command in (cal, ans, lab):
+        command.add_argument("--budget-usd", type=Decimal, required=True, help="Trần cho mọi lượt gọi dùng chung output-dir")
+    for command in (ans, lab):
+        command.add_argument("--retry-errors", action="store_true")
+    for command in (cal, ans, lab, sub.add_parser("compute")):
+        command.add_argument("--output-dir", type=Path, default=OUT)
+    args = parser.parse_args(argv)
+    out = args.output_dir
+    if args.cmd == "compute":
+        print(json.dumps(compute(out), indent=2, ensure_ascii=False))
+        return 0
+    ledger = open_ledger(out, args.budget_usd)
+    cases = heldout_cases()
+    out.mkdir(parents=True, exist_ok=True)
+    status = "completed"
     if args.cmd == "calibrate":
-        asyncio.run(calibrate())
-    elif args.cmd == "answers":
-        asyncio.run(generate(args.model if False else args.arm, cases, OUT / f"answers_{args.arm}.jsonl", args.budget_usd, 1.0))
-    elif args.cmd == "label":
-        asyncio.run(label(args.model, OUT, Decimal("1.00"), 2.2, cases=[{"case_id": c["case_id"], "prompt": c["prompt"]} for c in cases]))
+        asyncio.run(calibrate(out, ledger))
     else:
-        print(json.dumps(compute(), indent=2, ensure_ascii=False))
-    return 0
+        write_manifest(out, cases, ledger)
+        if args.cmd == "answers":
+            status = asyncio.run(generate(args.arm, cases, out / f"answers_{args.arm}.jsonl", ledger, 1.0,
+                                          retry_errors=args.retry_errors))
+        else:
+            status = asyncio.run(label(args.model, out, ledger, 2.2, cases, retry_errors=args.retry_errors))
+    print(json.dumps({key: str(value) for key, value in ledger.totals().items()}))
+    return 0 if status == "completed" and not ledger.exhausted else 1
 
 
 if __name__ == "__main__":
