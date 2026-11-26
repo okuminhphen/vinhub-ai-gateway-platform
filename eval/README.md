@@ -83,13 +83,16 @@ Lặp lại với app ID CSKH, `--pilot-domain cskh` và `--dataset-id pilot_csk
 
 ## Runner chọn tuyến, held-out và draft policy
 
-Các lượt gọi provider của ba runner này đi qua F01. App nhận dữ liệu phải có trong `F01_EXTERNAL_EGRESS_APP_IDS` (`pilot_it_helpdesk`, `pilot_cskh`, hoặc `app_f05_medium_draft_test` cho draft). `--budget-usd` là bắt buộc để gọi provider và áp dụng cho mọi lượt dùng chung `--output-dir`; `budget_ledger.jsonl` giữ chi phí đã quyết toán và khoản chờ đối soát để resume. Thư mục đã có kết quả mà không có sổ thì runner dừng, hãy dùng thư mục mới. `--retry-errors` chạy lại ca lỗi. `compute`, `offline` và `report` không gọi API và chạy được khi dữ liệu thiếu.
+Các lượt gọi provider của ba runner này và của `run_classifier_eval` đi qua F01. App nhận dữ liệu phải có trong `F01_EXTERNAL_EGRESS_APP_IDS` (`pilot_it_helpdesk`, `pilot_cskh`, hoặc `app_f05_medium_draft_test` cho draft). `--budget-usd` là bắt buộc để gọi provider và áp dụng cho mọi lượt dùng chung `--output-dir`; `budget_ledger.jsonl` giữ chi phí đã quyết toán và khoản chờ đối soát để resume. Thư mục đã có kết quả mà không có sổ thì runner dừng, hãy dùng thư mục mới. `--retry-errors` chạy lại ca lỗi. `compute`, `offline` và `report` không gọi API và chạy được khi dữ liệu thiếu.
 
 ```powershell
 python -m eval.run_route_quality label --model nano54 --budget-usd 0.50 --output-dir eval/results/f05-route-quality-next
 python -m eval.run_heldout_e2e answers --arm mini54 --budget-usd 0.50 --output-dir eval/results/f05-heldout-next
 python -m eval.run_medium_policy offline
+python -m eval.run_medium_policy live --plan-only --budget-usd 0.10 --case-id attached_cu-023
 ```
+
+Resume không được nâng trần đã ghi trong sổ. `run_medium_policy live` tính chi phí tối đa trước (`preflight.json`) và không gọi provider khi vượt trần. Đặt `P135_F05_EVAL_POSTGRES_URL` tới database có tên kết thúc `_test` hoặc `_smoke` để lưu draft và trace ở PostgreSQL; mỗi lượt tạo draft mới và không kích hoạt.
 
 ## Eval hợp nhất với ba file bổ sung
 
@@ -129,12 +132,12 @@ Tập `routing_supplement/classifier.jsonl` có 131 ca development dùng để �
 
 ```powershell
 $env:F01_EXTERNAL_EGRESS_APP_IDS = 'app_qwen_classifier_fixture'
-python -m eval.run_classifier_eval --prompt-version v1
-python -m eval.run_classifier_eval --prompt-version v2
-python -m eval.run_classifier_eval --prompt-version v3
-python -m eval.run_classifier_eval --prompt-version v3 --retry-from '<v3 run directory>'
-python -m eval.run_classifier_eval --model openai/gpt-oss-20b --prompt-version v1
-python -m eval.run_classifier_eval --model gpt-5-nano-2025-08-07 --prompt-version v1
+python -m eval.run_classifier_eval --budget-usd 0.50 --prompt-version v1
+python -m eval.run_classifier_eval --budget-usd 0.50 --prompt-version v2
+python -m eval.run_classifier_eval --budget-usd 0.50 --prompt-version v3
+python -m eval.run_classifier_eval --budget-usd 0.50 --prompt-version v3 --retry-from '<v3 run directory>'
+python -m eval.run_classifier_eval --budget-usd 0.50 --model openai/gpt-oss-20b --prompt-version v1
+python -m eval.run_classifier_eval --budget-usd 0.50 --model gpt-5-nano-2025-08-07 --prompt-version v1
 ```
 
 Mỗi lượt có thư mục riêng với `report.json` và `cases.jsonl`. Nếu bị gián đoạn, truyền `--resume '<run directory>'` với cùng phiên bản prompt để tiếp tục từ ca cuối đã lưu. `--retry-from` dành cho những ca gặp lỗi provider tạm thời hoặc timeout trong lượt đã kết thúc. Hai trường `hard_to_cheap` và `nonhard_to_strong` mô phỏng tuyến chính của hai draft hiện tại với ngưỡng 0,6 và tuyến mạnh khi classifier thiếu tín hiệu. Để dùng prompt v3 trong benchmark trả lời hợp nhất, thêm `--classifier-prompt-version v3` vào lệnh dùng Groq ở trên.

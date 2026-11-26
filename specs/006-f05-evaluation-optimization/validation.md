@@ -2,36 +2,50 @@
 
 ## Sửa lỗi review runner eval và draft medium (26/11/2026)
 
-| Mục review | Trạng thái | Bằng chứng |
+Test nằm ở [test_eval_guards.py](../../tests/test_services/test_eval_guards.py), [test_classifier_eval.py](../../tests/test_services/test_classifier_eval.py) và [test PostgreSQL](../../tests/postgres/test_f05_medium_draft.py). Provider trong test là giả lập.
+
+| Mục review | Trạng thái | Test đối chiếu |
 | --- | --- | --- |
-| Egress theo app và che PII | Đã sửa, kiểm bằng provider giả lập | Runner chọn tuyến, held-out và draft gọi qua `PromptRouter`, `LiteLLMProvider` và classifier F01. App ngoài `F01_EXTERNAL_EGRESS_APP_IDS` tạo 0 lượt gọi và 0 khoản giữ chỗ. Payload của lượt đầu, retry và fallback đã che email và key. |
-| Trần ngân sách | Đã sửa, kiểm bằng provider giả lập | Mỗi dispatch giữ trước chi phí tối đa, quyết toán theo usage, lượt thiếu usage giữ khoản dự phòng. Có ca đúng sát trần, thiếu 1e-9 USD, retry, fallback, resume, sổ hỏng và thư mục cũ thiếu sổ. |
-| Report khi thiếu dữ liệu do quota | Đã sửa | Trạng thái riêng cho câu sai, lỗi provider, chưa chấm, bị chặn egress và chưa chạy. Mỗi chỉ số có số ca đủ dữ liệu, mỗi so sánh có số cặp. Có test thiếu dòng classifier và generator. |
-| Gateway gọi model `gpt-5.x` (phát hiện khi rà) | Đã sửa, kiểm offline | Provider gửi `reasoning_effort="minimal"` mà LiteLLM từ chối với `gpt-5.4-mini`; classifier gửi cùng giá trị mà API OpenAI từ chối với `gpt-5.4-nano`. Mặc định nay là `low` cho câu trả lời và `none` cho classifier ở gpt-5.x. |
+| 1. Egress theo app | Đã sửa | `test_generation_outside_egress_scope_makes_no_call_and_reserves_nothing`, `test_classifier_outside_egress_scope_makes_no_call`, `test_draft_gateway_denies_app_outside_egress_scope` |
+| 2. Che PII | Đã sửa trong phạm vi bộ che F01 (email và key) | `test_generation_payload_is_masked_on_first_attempt_and_retry`, `test_classifier_payload_is_masked_on_retry`, `test_gateway_fallback_is_masked_and_reserved_separately` |
+| 3. Trần ngân sách khi retry và resume | Đã sửa | `test_call_that_could_pass_the_ceiling_is_not_dispatched`, `test_retry_needs_its_own_reservation`, `test_resume_restores_settled_and_pending_costs`, `test_resume_cannot_raise_the_ceiling`, `test_actual_cost_above_the_reservation_stops_further_calls`, `test_worst_case_plan_bounds_a_run_where_every_attempt_falls_back`, `test_live_refuses_to_start_when_the_worst_case_exceeds_the_ceiling`, `test_classifier_suite_stops_at_the_ceiling_and_resume_shares_it` |
+| 4. Report khi thiếu ca do quota | Đã sửa | `test_heldout_report_exports_with_no_result_files`, `test_heldout_report_separates_wrong_provider_error_and_not_run`, `test_cohort_report_does_not_route_unrun_labels_to_the_strong_model`, `test_torn_result_line_counts_as_not_run_and_does_not_corrupt_the_next_one`, `test_classifier_retry_refused_by_budget_keeps_the_provider_error`, `test_budget_stop_inside_a_live_case_is_reported_as_not_run` |
 
-Phạm vi: `eval/run_classifier_eval.py` (131 ca development) không thuộc mục review và chưa có sổ ngân sách.
+Phát hiện thêm khi rà: `LiteLLMProvider` và wiring classifier gửi `reasoning_effort="minimal"` mà `gpt-5.4-mini` (LiteLLM) và `gpt-5.4-nano` (API OpenAI) không nhận. Mặc định nay là `low` cho câu trả lời và `none` cho classifier ở gpt-5.x.
 
-### Draft `medium → ưu tiên model mạnh`
+Giới hạn còn lại:
+- Bộ che F01 nhận email và key. Số điện thoại, giấy tờ tùy thân và số thẻ chưa được che, nên eval chỉ dùng prompt tổng hợp.
+- `eval/run_routing_eval.py` (runner F05 của sản phẩm) giữ cơ chế egress sẵn có và không dùng sổ ngân sách này.
+- Giá GPT-OSS 120B 0,15/0,60 USD mỗi triệu token lấy từ nguồn tổng hợp; thông báo lúc ra mắt của Groq ghi output 0,75.
 
-Tính lại từ ma trận đã lưu, không phải lượt Gateway: trên 64 ca, policy cũ 42/64, draft 52/64, Fixed-strong 55/64; trên 48 ca lần lượt 41, 41 và 42. Draft tốn hơn Fixed-strong ở cả hai tập. Hai tập đã được xem trước khi viết draft. [Báo cáo](../../eval/results/f05-route-quality/REPORT.md) · [Số liệu](../../eval/results/f05-medium-draft/offline_report.json)
+### Draft `medium → ưu tiên model mạnh`: lượt live 26/11/2026
 
-**Nghiệm thu live đang chờ.** Chưa có request ID hay trace live. Thiếu quyền egress cho app test, key provider trong môi trường chạy và ngân sách được duyệt. Đường chạy đã kiểm bằng LiteLLM và classifier giả lập qua `ActivePolicyGateway` với trace trong bộ nhớ; chưa kiểm qua HTTP API, PostgreSQL hay provider thật. Lệnh khi đủ điều kiện:
+Một prompt tổng hợp (`attached_cu-023`, nhãn chuẩn medium) qua `ActivePolicyGateway` và LiteLLM thật, trong tiến trình, không qua HTTP API. Draft, catalog và trace lưu ở database test PostgreSQL `p135_f05_smoke`, đọc lại được bằng request ID. Không policy nào được kích hoạt (`f03_activations` và `f03_active_policy` có 0 dòng). Mã chạy ở commit `e1c4b7e`.
 
-```powershell
-$env:F01_EXTERNAL_EGRESS_APP_IDS = 'app_f05_medium_draft_test'
-python -m eval.run_medium_policy live --budget-usd <trần được duyệt>
-```
+| Chiến lược | Request ID | Policy version | Nhãn (confidence) | Model chọn = thực thi | Latency | Chi phí classifier + trả lời (USD) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Draft | `req_8fd783b52f1d41bfb063d0cf3a14b77e` | `policy_v2` | medium (0,73) | `gpt-5.4-mini` | 3.126 ms | 0,00040140 |
+| Policy cũ | `req_11cefc2cd35848fb8e0b855fbe6b938d` | `policy_v1` | medium (0,74) | `openai/gpt-oss-120b` | 12.778 ms | 0,00024615 |
+| Fixed-strong | `req_2518320e9bf34cd69620bbf7f245d018` | `policy_v3` | không gọi classifier | `gpt-5.4-mini` | 922 ms | 0,00037575 |
+
+- 5 lượt provider, không fallback, không lỗi provider, không khoản chờ đối soát. **Chi phí ghi nhận 0,0010233 USD**, trần 0,10 USD, mức dự phòng tối đa tính trước 0,01786455 USD.
+- Cả ba câu trả lời đều **không đạt** theo chấm khớp đáp án tham chiếu. Ca này cũng không đạt trong ma trận đã lưu. Lượt smoke xác nhận đường định tuyến và trace, không phải bằng chứng chất lượng. Nội dung câu trả lời không được lưu nên chưa phân biệt được sai nội dung hay sai định dạng.
+- `policy_version` là mã trong database smoke; `config_hash` của từng draft nằm trong [drafts_live.jsonl](../../eval/results/f05-medium-draft/drafts_live.jsonl).
+
+[Báo cáo live](../../eval/results/f05-medium-draft/live_report.json) · [Trace](../../eval/results/f05-medium-draft/traces.jsonl) · [Sổ ngân sách](../../eval/results/f05-medium-draft/budget_ledger.jsonl) · [Dự toán trước chạy](../../eval/results/f05-medium-draft/preflight.json)
+
+Phần tính lại từ ma trận đã lưu (không phải lượt Gateway): trên 64 ca, policy cũ 42/64, draft 52/64, Fixed-strong 55/64; trên 48 ca lần lượt 41, 41 và 42. Draft tốn hơn Fixed-strong ở cả hai tập. Hai tập đã được xem trước khi viết draft. [Báo cáo](../../eval/results/f05-route-quality/REPORT.md) · [Số liệu](../../eval/results/f05-medium-draft/offline_report.json)
 
 ### Kiểm tra hồi quy
 
-Chạy ngày 26/11/2026 trên Windows với Python 3.13.17 và Node 26.13.1 (CI dùng Python 3.11). `python scripts/check_local.py`:
+Chạy ngày 26/11/2026 trên Windows với Python 3.13.17 và Node 26.13.1 (CI dùng Python 3.11), PostgreSQL 17 (`pgvector/pgvector:0.8.7-pg17`) trong Docker. `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ `p135_test`:
 
 | Bước | Kết quả |
 | --- | --- |
-| secrets | PASS, 516 file, máy không cài gitleaks |
+| secrets | PASS, 525 file, máy không cài gitleaks |
 | lint | PASS |
 | docs | PASS |
-| tests | PASS, 633 passed, 54 skipped. `tests/postgres` bị bỏ qua vì chưa đặt `P135_TEST_POSTGRES_URL` và Docker không chạy |
+| tests | PASS, 697 passed, không ca nào bị skip, gồm `tests/postgres` |
 | eval-gate | PASS, F05 fixture regression `--strict` |
 | frontend | PASS, lint, build, test:evaluations |
 

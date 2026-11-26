@@ -1,10 +1,6 @@
 {
-  "status": "pending_live_acceptance",
-  "missing": [
-    "quyền egress: F01_EXTERNAL_EGRESS_APP_IDS chưa gồm app_f05_medium_draft_test",
-    "key provider: thiếu OPENAI_API_KEY",
-    "key provider: thiếu GROQ_API_KEY",
-    "ngân sách: chưa truyền --budget-usd đã được duyệt"
-  ],
-  "provider_calls": 0
+  "status": "completed",
+  "cases": [
+    "attached_cu-023"
+  ]
 }

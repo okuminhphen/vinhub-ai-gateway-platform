@@ -100,13 +100,13 @@ Draft F03 trên app test `app_f05_medium_draft_test`, không validate và không
 - **Draft đắt hơn Fixed-strong ở cả hai tập** vì cộng thêm phí classifier trong khi phần lớn ca vẫn đi model mạnh. Theo số đã lưu, Fixed-strong hơn draft về cả chất lượng lẫn chi phí.
 - p95 của policy cũ và draft ở tập 64 ca vẫn mang 20 giây chờ 429 của ma trận OSS, không dùng để xếp hạng.
 
-**Nghiệm thu live: đang chờ.** Chưa có request ID nào được xác minh qua Gateway với provider thật. Điều kiện còn thiếu: quyền egress cho `app_f05_medium_draft_test`, `OPENAI_API_KEY` và `GROQ_API_KEY` trong môi trường chạy, ngân sách được duyệt cho vòng này. [Trạng thái](../f05-medium-draft/live_status.json)
+**Lượt live một ca (26/11/2026), chạy trực tiếp qua Gateway–LiteLLM.** Prompt `attached_cu-023`, trace lưu ở PostgreSQL test. Draft đi GPT-5.4 mini (`req_8fd783b52f1d41bfb063d0cf3a14b77e`), policy cũ đi GPT-OSS 120B (`req_11cefc2cd35848fb8e0b855fbe6b938d`), Fixed-strong đi GPT-5.4 mini (`req_2518320e9bf34cd69620bbf7f245d018`). Không fallback, không lỗi provider, tổng 0,0010233 USD. Cả ba câu không đạt theo chấm tham chiếu, nên lượt này chỉ xác nhận định tuyến và trace. [Chi tiết](../../../specs/006-f05-evaluation-optimization/validation.md) · [Báo cáo live](../f05-medium-draft/live_report.json)
 
 ## Đề xuất cho Admin
 
 1. **Không đổi classifier production.** Không ứng viên nào vượt GPT-5.4 nano v1 về chất lượng, và Qwen đắt gấp đôi.
 2. **Không đưa chiến lược định tuyến hiện tại vào production dựa trên bằng chứng này.** Trên held-out nó thua Fixed-strong 13 ca (66% so với 86%), dưới mục tiêu 80%. Cần chỉnh ngưỡng hoặc prompt classifier rồi chạy lại trên một tập held-out mới (tập này đã được xem).
-3. **Chưa đề xuất kích hoạt draft medium.** Số tính lại cho thấy Fixed-strong vẫn hơn về chất lượng và chi phí. Cần lượt live qua Gateway trên tập mới trước khi kết luận.
+3. **Chưa đề xuất kích hoạt draft medium.** Số tính lại cho thấy Fixed-strong vẫn hơn về chất lượng và chi phí. Lượt live mới có một ca; cần đo trên tập mới đủ lớn trước khi kết luận.
 4. **Bằng chứng còn thiếu:** Gemini cần quota không bị chặn để đo đủ nhãn; ca rubric và ca tool; manifest public 300–500 ca (RouterBench, Arena) để sang vòng sau; đối chiếu giá model trả lời với bảng giá chính thức.
 
 Chi phí API cả vòng khoảng 0,16 USD trên trần 5 USD.
