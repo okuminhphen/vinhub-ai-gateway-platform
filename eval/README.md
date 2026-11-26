@@ -75,6 +75,12 @@ python eval/run_routing_eval.py @pilotArgs --baseline-model-id gemini-3.5-flash 
 
 Lặp lại với app ID CSKH, `--pilot-domain cskh` và `--dataset-id pilot_cskh`. Trong cặp báo cáo, `fixed_model` là baseline được chỉ định. `intelligent_router` dùng rule hoặc LLM theo `router_mode` của snapshot. Lượt báo lỗi nếu model baseline không khớp catalog. Trước khi mở rộng, kiểm tra `auxiliary_calls`, cost coverage và provider success ở arm LLM.
 
+## Báo cáo eval đã lưu
+
+- [Bàn giao eval](handoff/README.md#kết-quả-đã-có) dẫn tới ma trận fixed và lượt xác minh end-to-end trên 48 ca.
+- [Báo cáo chọn tuyến và held-out](results/f05-route-quality/REPORT.md) ghi hai phép đo của vòng 25/11. Phép thứ nhất chấm quyết định routing trên ma trận 48 ca đã có. Phép thứ hai so fixed, rules-only và LLM classifier trên 64 ca text held-out bằng cùng ma trận câu trả lời live. [Tóm tắt nghiệm thu F05](../specs/006-f05-evaluation-optimization/validation.md#kết-quả-hiện-tại).
+- Tập tin tạm dưới `eval/results/f05-pilot/` thuộc worktree từng chạy. Các liên kết ở trên dẫn tới bằng chứng đã commit.
+
 ## Eval hợp nhất với ba file bổ sung
 
 Phiên bản `combined_v1` kết hợp 400 câu pilot với 150 câu có đáp án hoặc rubric do người dùng cung cấp. IT Helpdesk và CSKH mỗi app có 195 dev và 55 held-out, gồm 131 text dev, 39 text held-out và 80 ca tool. 50 câu Sales được báo cáo theo app fixture Sales. Bộ classifier thêm 131 câu có nhãn độ khó. Tập edge có 24 ca và đã bỏ 24 bản trùng giữa hai nguồn. Hồ sơ nguồn và bản dữ liệu che mẫu PII nhận diện được nằm trong [routing_supplement](datasets/routing_supplement).

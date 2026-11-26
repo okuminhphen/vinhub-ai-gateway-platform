@@ -1,5 +1,29 @@
 # F05 — Validation
 
+## Kết quả hiện tại
+
+### Chất lượng chọn tuyến
+
+Trên 48 ca xác nhận đã dùng trong pilot, GPT‑5.4 nano v1 chọn model có câu trả lời đạt ở 41/48, Qwen v1 ở 40/48 và GPT‑5.4 mini fixed ở 42/48. Điểm này tra theo ma trận câu trả lời đã chấm. GPT‑5.4 nano và Qwen đều có 48 nhãn hợp lệ. Gemini Flash-Lite chỉ có 27 nhãn hợp lệ và dùng fallback cho 21 ca còn lại, nên phạm vi so sánh trực tiếp giữa classifier bị giới hạn. Lượt GPT‑5 nano đời 2025 được ghi riêng để tránh nhầm với baseline GPT‑5.4 nano. [Báo cáo chọn tuyến](../../eval/results/f05-route-quality/REPORT.md) · [Ma trận fixed 48 ca](../../eval/handoff/evidence/pilot-fixed-matrix-48.json).
+
+### Chất lượng câu trả lời trên held-out
+
+Vòng 25/11 dùng 64 ca text, gồm 48 ca pilot và 16 ca bổ sung có đáp án tham chiếu, chia đều cho IT Helpdesk và CSKH. Mỗi model sinh một lần qua provider thật cho mỗi ca. Các chiến lược dùng lại cùng ma trận và cách chấm tự động. Phạm vi gồm ca JSON và ca có tham chiếu. Ca tool và ca cần chấm rubric nằm ngoài mẫu này. [Manifest](../../eval/results/f05-heldout-e2e/manifest.json) · [Báo cáo JSON](../../eval/results/f05-heldout-e2e/report.json).
+
+| Chiến lược | Đạt /64 | Chi phí ước tính (USD) |
+| --- | ---: | ---: |
+| Fixed-strong · GPT‑5.4 mini | 55 | 0,02889900 |
+| Rules-only | 44 | 0,01805595 |
+| Auto · GPT‑5.4 nano v1 | 42 | 0,01636585 |
+| Auto · Qwen v1 | 42 | 0,03379155 |
+| Fixed-cheap · GPT‑OSS 20B | 39 | 0,00211830 |
+
+Hai cấu hình dùng LLM classifier bỏ lỡ 14/15 ca chỉ model mạnh giải được. p95 của fixed-strong là 1.458 ms. p95 khoảng 21 giây của các cấu hình Nano/Qwen chứa thời gian chờ retry sau 429 ở lượt gọi OSS, nên cần tách phần chờ đó trước khi dùng p95 để xếp hạng độ trễ. Chi phí cộng phần classifier và generator của cấu hình tương ứng theo đơn giá ghi trong báo cáo. [Nhận định và giới hạn phép đo](../../eval/results/f05-route-quality/REPORT.md#điểm-cần-lưu-ý).
+
+Hai lượt text 78 ca trong artifact local dùng cấu hình khác. Lượt Gemini Flash‑Lite và GPT‑OSS 20B cho rules-only 55/78 và Auto Qwen v1 60/78, với coverage chi phí lần lượt 76/78 và 77/78. Lượt GPT‑5.4 mini fixed riêng đạt 70/78 với coverage 78/78. Đọc các số này theo từng lượt vì cấu hình thực thi và cách chấm có khác biệt. Tham chiếu lần lượt là `heldout_qwen_rules_7489e03b047a493c93440f32aa5c45f0/report_all_78.json` và `accuracy_heldout_485ac901ede546caa9969ea3880b7941/report.json` dưới `eval/results/f05-pilot/`.
+
+GPT‑5.4 nano v1 tiếp tục là baseline **eval** của vòng này. Các kết quả là bằng chứng pilot để chỉnh routing. Kích hoạt production cần dataset, rubric, ngưỡng và binding đã duyệt theo D01–D07 cùng evidence hợp lệ cho đúng policy. [Điều kiện production](plan.md#quyết-định-cần-xem-trước-triển-khai).
+
 ## So sánh Flash-Lite và GPT-OSS 20B trên 24 câu development
 
 Hai generator nhận đúng 24 câu của lượt paired routing trước, mỗi app 12 câu. Runner xác nhận hash của tập gốc và gửi cùng chỉ dẫn trả lời ngắn gọn qua F01, giới hạn 768 token, timeout mỗi lượt 8 giây. Thứ tự model đảo giữa các cặp. Có 12 câu JSON, sáu câu đáp án ngắn và sáu câu rubric. Trợ lý chấm 10 phản hồi rubric nhận được. Hai ca lỗi được tính trong mẫu số chất lượng.
