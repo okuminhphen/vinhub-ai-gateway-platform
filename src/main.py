@@ -45,7 +45,7 @@ from src.services.postgres_observability import (
     PostgresTraceStore,
     PostgresVersionedPricing,
 )
-from src.services.prompt_classifier import OpenAIPromptClassifier
+from src.services.prompt_classifier import OpenAIPromptClassifier, classifier_reasoning_effort
 
 
 @asynccontextmanager
@@ -122,7 +122,9 @@ async def lifespan(app: FastAPI):
                     classifier = OpenAIPromptClassifier(
                         classifier_client, live_config.classifier_model,
                         max_output_tokens=512 if reasoning else 64,
-                        reasoning_effort="minimal" if reasoning else None,
+                        reasoning_effort=(
+                            classifier_reasoning_effort(live_config.classifier_model) if reasoning else None
+                        ),
                     )
                 app.state.gateway = LocalDemoGateway(
                     live_config, {policy.app_id: policy}, providers, pg_traces, pricing,
@@ -155,7 +157,10 @@ async def lifespan(app: FastAPI):
                     classifier = OpenAIPromptClassifier(
                         classifier_client, active_config.classifier_model,
                         max_output_tokens=active_config.classifier_max_output,
-                        reasoning_effort="minimal" if active_config.classifier_max_output == 512 else None,
+                        reasoning_effort=(
+                            classifier_reasoning_effort(active_config.classifier_model)
+                            if active_config.classifier_max_output == 512 else None
+                        ),
                     )
                 active_gateway = ActivePolicyGateway(
                     settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry,

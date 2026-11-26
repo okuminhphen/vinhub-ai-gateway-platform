@@ -16,6 +16,7 @@ from src.services.litellm_provider import (
     ModelBinding,
     official_vendor,
 )
+from src.services.prompt_classifier import classifier_reasoning_effort
 from src.services.prompt_routing import ProviderOutputError
 
 
@@ -126,3 +127,38 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
     assert response.content == "Fixture reply"
     assert response.usage.total_tokens == 20
     assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("vendor", "model", "override", "expected"), [
+    ("openai", "gpt-5-mini", None, "minimal"),
+    ("openai", "gpt-5.4-mini", None, "low"),
+    ("openai", "gpt-5.4-mini", "none", "none"),
+    ("groq", "openai/gpt-oss-120b", "low", "low"),
+    ("groq", "openai/gpt-oss-120b", None, None),
+])
+async def test_reasoning_effort_is_one_the_model_accepts(monkeypatch, vendor, model, override, expected):
+    calls = []
+
+    async def complete(**options):
+        calls.append(options)
+        return SimpleNamespace(choices=[
+            SimpleNamespace(message=SimpleNamespace(content="Visible answer"), finish_reason="stop"),
+        ], usage=None)
+
+    monkeypatch.setattr("litellm.acompletion", complete)
+    binding = ModelBinding(vendor, model, "synthetic-secret", 256, 8, 2048, reasoning_effort=override)
+    await LiteLLMProvider({"model_id": binding}).invoke(
+        "model_id", json.dumps({"messages": [{"role": "user", "content": "Question"}]}))
+    assert calls[0].get("reasoning_effort") == expected
+    # LiteLLM tự từ chối tham số model không hỗ trợ trước khi gửi: kiểm bằng bảng mapping đi kèm, không dùng mạng.
+    if expected is not None:
+        get_params = import_module("litellm.utils").get_optional_params
+        get_params(model=model, custom_llm_provider=vendor, reasoning_effort=expected)
+
+
+@pytest.mark.parametrize(("model", "effort"), [
+    ("gpt-5-nano-2025-08-07", "minimal"), ("gpt-5.4-nano-2026-03-17", "none"),
+])
+def test_classifier_reasoning_effort_matches_the_model_family(model, effort):
+    assert classifier_reasoning_effort(model) == effort

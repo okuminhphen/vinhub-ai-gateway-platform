@@ -73,7 +73,11 @@ def _run_live(args) -> int:
     from src.services.postgres_applications import PostgresApplicationStore
     from src.services.postgres_observability import PostgresQualityStore, load_postgres_prices
     from src.services.postgres_policy_store import policy_transaction, read_active_snapshot, read_candidate_snapshot
-    from src.services.prompt_classifier import OpenAIPromptClassifier, load_classifier_prompt
+    from src.services.prompt_classifier import (
+        OpenAIPromptClassifier,
+        classifier_reasoning_effort,
+        load_classifier_prompt,
+    )
 
     settings = get_settings()
     groq_classifier = args.classifier_provider == "groq"
@@ -138,7 +142,9 @@ def _run_live(args) -> int:
                         openai_client,
                         live_config.classifier_model,
                         max_output_tokens=512 if reasoning else 64,
-                        reasoning_effort="minimal" if reasoning else None,
+                        reasoning_effort=(
+                            classifier_reasoning_effort(live_config.classifier_model) if reasoning else None
+                        ),
                     )
                 yield providers, classifier
 
@@ -212,7 +218,7 @@ def _run_live(args) -> int:
         classifier_key = credentials["openai"]
         classifier_base_url = OPENAI_BASE_URL
         classifier_max_output = active_cfg.classifier_max_output
-        classifier_reasoning = "minimal" if classifier_max_output == 512 else None
+        classifier_reasoning = classifier_reasoning_effort(classifier_model) if classifier_max_output == 512 else None
         price_in, price_out = active_cfg.classifier_price_in, active_cfg.classifier_price_out
         if groq_classifier:
             classifier_model = GROQ_CLASSIFIER_MODEL
