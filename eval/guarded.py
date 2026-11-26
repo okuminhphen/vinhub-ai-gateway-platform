@@ -62,9 +62,17 @@ class BudgetLedger:
         if limit <= 0:
             raise ValueError("Trần ngân sách phải dương")
         self.path = path
-        self.limit = limit
         self.exhausted = False
         path.parent.mkdir(parents=True, exist_ok=True)
+        with self._locked():
+            approved = self._approved_limit()
+            if approved is None:
+                self._append({"event": "limit", "amount": str(limit)})
+                approved = limit
+        if limit > approved:
+            raise BudgetStateError(
+                f"{path} được mở với trần {approved} USD; resume không được nâng lên {limit} USD")
+        self.limit = limit
 
     @contextmanager
     def _locked(self) -> Iterator[None]:
@@ -84,18 +92,38 @@ class BudgetLedger:
             os.close(handle)
             lock.unlink(missing_ok=True)
 
-    def _entries(self) -> dict[str, dict]:
-        entries: dict[str, dict] = {}
+    def _events(self) -> Iterator[tuple[int, dict]]:
         if not self.path.exists():
-            return entries
+            return
         for number, line in enumerate(self.path.read_text(encoding="utf-8").splitlines(), 1):
             try:
                 event = json.loads(line)
+                event["event"]
+            except (ValueError, KeyError, TypeError):
+                raise BudgetStateError(f"Sổ ngân sách hỏng ở dòng {number}: không thể bảo đảm trần") from None
+            yield number, event
+
+    def _approved_limit(self) -> Decimal | None:
+        """Trần thấp nhất đã ghi trong sổ. Sổ có lượt gọi mà không có trần là sổ hỏng."""
+        limits, calls = [], 0
+        for _, event in self._events():
+            if event["event"] == "limit":
+                limits.append(Decimal(event["amount"]))
+            else:
+                calls += 1
+        if calls and not limits:
+            raise BudgetStateError("Sổ ngân sách thiếu trần đã duyệt: không thể bảo đảm trần")
+        return min(limits) if limits else None
+
+    def _entries(self) -> dict[str, dict]:
+        entries: dict[str, dict] = {}
+        for number, event in self._events():
+            try:
                 if event["event"] == "reserve":
                     entries[event["call_id"]] = {**event, "actual": None}
-                else:
+                elif event["event"] == "settle":
                     entries[event["call_id"]]["actual"] = event["actual"]
-            except (ValueError, KeyError):
+            except KeyError:
                 raise BudgetStateError(f"Sổ ngân sách hỏng ở dòng {number}: không thể bảo đảm trần") from None
         return entries
 
@@ -125,14 +153,19 @@ class BudgetLedger:
 
     def settle(self, call_id: str, actual: Decimal) -> None:
         with self._locked():
+            reserved = Decimal(self._entries()[call_id]["amount"])
             self._append({"event": "settle", "call_id": call_id, "actual": str(actual)})
+            if actual > reserved:
+                # Cận trên đã sai nên không còn bảo đảm được trần cho lượt kế tiếp.
+                self.exhausted = True
 
 
 def open_ledger(directory: Path, limit: Decimal) -> BudgetLedger:
     """Mở sổ của một thư mục kết quả. Có dòng đã gọi mà không có sổ thì dừng."""
     path = directory / "budget_ledger.jsonl"
     if not path.exists():
-        legacy = [p.name for pattern in ("answers_*.jsonl", "labels_*.jsonl", "calibration_*.jsonl", "gateway_*.jsonl")
+        patterns = ("answers_*.jsonl", "labels_*.jsonl", "calibration_*.jsonl", "gateway_*.jsonl", "*/cases.jsonl")
+        legacy = [p.relative_to(directory).as_posix() for pattern in patterns
                   for p in directory.glob(pattern) if p.stat().st_size]
         if legacy:
             raise BudgetStateError(
@@ -153,12 +186,14 @@ class BudgetedProvider:
         self.terms = terms  # model_id -> (giá input/output, trần token đầu ra)
         self.detail = detail
         self.last_error: int | str | None = None
+        self.dispatched = 0
 
     async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
         price, output_cap = self.terms(model_id)
         bound = input_token_bound(json.loads(payload)["messages"])
         call_id = self.ledger.reserve(max_cost(bound, output_cap, price), kind="generation", model=model_id, **self.detail)
         self.last_error = None
+        self.dispatched += 1
         try:
             completion = await self.inner.invoke(model_id, payload)
         except ProviderOutputError as error:
@@ -194,8 +229,9 @@ class BudgetedClassifier:
         return max_cost(bound, self.inner.max_output_tokens, self.price)
 
     async def classify(self, prompt: str) -> LLMClassification:
-        self.result = self.error = None
+        # Bị từ chối ngân sách thì giữ nguyên kết quả của lượt đã gửi trước đó.
         call_id = self.ledger.reserve(self.reservation(prompt), kind="classifier", model=self.model, **self.detail)
+        self.result = self.error = None
         self.calls += 1
         try:
             result = await self.inner.classify(prompt)

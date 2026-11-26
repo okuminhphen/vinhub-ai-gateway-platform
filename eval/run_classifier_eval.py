@@ -16,6 +16,7 @@ from uuid import uuid4
 import httpx
 from openai import AsyncOpenAI, omit
 
+from eval.guarded import BudgetedClassifier, open_ledger
 from eval.routing_suite import ROOT, TASK_MAP, RoutingSuite
 from eval.run_routing_eval import GROQ_CLASSIFIER_MODEL
 from src.config import get_settings
@@ -113,7 +114,7 @@ async def run(
     prompt_version: ClassifierPromptVersion, retry_from: Path | None, output_root: Path, *,
     resume: Path | None = None, model: str = GROQ_CLASSIFIER_MODEL,
     prompt_override: str | None = None, selected_case_ids: frozenset[str] | None = None,
-    min_interval_seconds: float = 2.2,
+    min_interval_seconds: float = 2.2, budget_usd: Decimal,
 ) -> int:
     if APP_ID not in parse_external_egress_apps(os.environ.get("F01_EXTERNAL_EGRESS_APP_IDS", "")):
         raise SystemExit("The classifier fixture is outside the process egress allowlist")
@@ -142,6 +143,9 @@ async def run(
         if not corpus:
             print("No transient errors to retry")
             return 0
+    # Sổ nằm ở thư mục cha của các lượt, nên retry và resume dùng chung một trần.
+    previous_run = retry_from or resume
+    ledger = open_ledger(previous_run.parent if previous_run else output_root, budget_usd)
     run_config = {
         "dataset_sha256": dataset_sha, "system_prompt_sha256": prompt_sha,
         "model": model, "confidence_threshold": CONFIDENCE_THRESHOLD, "timeout_ms": CLASSIFIER_TIMEOUT_MS,
@@ -191,8 +195,9 @@ async def run(
         routes = {difficulty: ("local",) for difficulty in ("easy", "medium", "hard")}
         policy = PolicySnapshot("classifier_fixture_v1", APP_ID, models, routes, "hard", 5000, 0,
                                 use_rubric_on_classifier_failure=False)
+        budgeted = BudgetedClassifier(classifier, ledger, (profile.input_price, profile.output_price), app_id=APP_ID)
         router = PromptRouter(providers={"local": LocalCompletion()}, policies={APP_ID: policy},
-                              classifier=classifier, confidence_threshold=CONFIDENCE_THRESHOLD,
+                              classifier=budgeted, confidence_threshold=CONFIDENCE_THRESHOLD,
                               classifier_timeout_ms=CLASSIFIER_TIMEOUT_MS)
         caller = CallerContext("synthetic_eval", "ai_engineer", frozenset({APP_ID}))
         for index, case in enumerate(corpus[len(rows):], len(rows) + 1):
@@ -201,6 +206,9 @@ async def run(
             classifier.result = classifier.error = None
             upstream.clear()
             attempt = await router.route_prompt(caller, APP_ID, case["prompt"])
+            if ledger.exhausted and classifier.result is None and classifier.error is None:
+                print(f"Stopped at the budget ceiling before case {case['id']}", flush=True)
+                break
             trace = router.traces.get(attempt.request_id)
             prediction = classifier.result
             usage = prediction.usage if prediction else None
@@ -238,6 +246,9 @@ async def run(
             retry_after = upstream.get("retry-after", "0")
             if classifier.error == 429:
                 pause_until = max(pause_until, time.monotonic() + (int(retry_after) if retry_after.isdigit() else 30) + 1)
+            if ledger.exhausted:
+                print("Stopped at the budget ceiling", flush=True)
+                break
             if classifier.error in (401, 403, 404):
                 print(f"Stopped after provider HTTP {classifier.error}", flush=True)
                 break
@@ -266,6 +277,8 @@ async def run(
         "errors": Counter(str(row["error"]) for row in rows if row["error"] is not None),
         "statuses": Counter(row["classifier_status"] for row in rows),
         "p50_ms": percentile(durations, .5), "p95_ms": percentile(durations, .95),
+        "budget": {key: str(value) for key, value in ledger.totals().items()} | {"limit_usd": str(ledger.limit)},
+        "stopped_by_budget": ledger.exhausted,
         "usage_coverage": len(used), "input_tokens": prompt_tokens, "output_tokens": completion_tokens,
         "estimated_list_price_usd": str(
             (prompt_tokens * profile.input_price + completion_tokens * profile.output_price) / 1_000_000
@@ -284,8 +297,10 @@ def main(argv=None) -> int:
     continuation.add_argument("--retry-from", type=Path)
     continuation.add_argument("--resume", type=Path)
     parser.add_argument("--output-dir", type=Path, default=Path("eval/results/f05-pilot"))
+    parser.add_argument("--budget-usd", type=Decimal, required=True, help="Ceiling shared by runs in one output directory")
     args = parser.parse_args(argv)
-    return asyncio.run(run(args.prompt_version, args.retry_from, args.output_dir, resume=args.resume, model=args.model))
+    return asyncio.run(run(args.prompt_version, args.retry_from, args.output_dir, resume=args.resume, model=args.model,
+                           budget_usd=args.budget_usd))
 
 
 if __name__ == "__main__":

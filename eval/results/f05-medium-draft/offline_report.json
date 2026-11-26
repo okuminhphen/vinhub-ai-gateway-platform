@@ -5,10 +5,12 @@
   "drafts": {
     "application_id": "app_f05_medium_draft_test",
     "activated": false,
+    "storage": "memory",
     "policies": {
       "old_policy": {
         "policy_id": "policy_001",
         "version": "policy_v1",
+        "config_hash": "f6993044b6e5c42649b7abfcc12c6b25312fdcf984994e33174455f4721beaef",
         "uncertain_difficulty": "hard",
         "rules": {
           "easy": [
@@ -28,6 +30,7 @@
       "draft_medium_strong": {
         "policy_id": "policy_002",
         "version": "policy_v2",
+        "config_hash": "d4cd9ca0193b574050eb6ef1cb7aacb5fcaf28d89a5c5390dae59453432737a9",
         "uncertain_difficulty": "hard",
         "rules": {
           "easy": [
@@ -47,6 +50,7 @@
       "fixed_strong": {
         "policy_id": "policy_003",
         "version": "policy_v3",
+        "config_hash": "84057a8cff559e0fec9c760c582b23b9f1dc0085294a72ba56857370c35900a2",
         "uncertain_difficulty": "hard",
         "rules": {
           "easy": [

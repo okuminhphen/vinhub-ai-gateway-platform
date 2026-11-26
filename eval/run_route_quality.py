@@ -16,7 +16,7 @@ import httpx
 from openai import AsyncOpenAI, omit
 
 from eval.guarded import EGRESS_ENV, BudgetedClassifier, BudgetLedger, egress_apps, open_ledger, usage_cost
-from eval.outcomes import Outcome, build_report, label_state, percentile, read_rows
+from eval.outcomes import Outcome, append_row, build_report, label_state, percentile, read_rows
 from eval.routing_suite import ROOT, read_jsonl
 from eval.run_classifier_eval import CLASSIFIER_TIMEOUT_MS, CONFIDENCE_THRESHOLD, MODELS, LocalCompletion
 from src.config import get_settings
@@ -100,15 +100,19 @@ async def label(
                                   classifier=classifier, confidence_threshold=CONFIDENCE_THRESHOLD,
                                   classifier_timeout_ms=CLASSIFIER_TIMEOUT_MS)
             caller = CallerContext("synthetic_eval", "ai_engineer", frozenset({app_id}))
+            trace = None
             for attempt in range(2):  # một lần thử lại có giới hạn sau 429, giữ tiền riêng
+                sent_before = classifier.calls
                 result = await router.route_prompt(caller, app_id, case["prompt"])
+                if ledger.exhausted and classifier.calls == sent_before:
+                    break  # lượt này bị chặn trước khi gửi; giữ kết quả lượt trước nếu có
+                trace = router.traces.get(result.request_id)
                 if ledger.exhausted or classifier.error != 429 or attempt:
                     break
                 await asyncio.sleep(retry_wait)
-            if ledger.exhausted:
+            if trace is None:
                 print(f"{name}: dừng ở trần chi phí trước ca {case['case_id']}", flush=True)
                 return "budget_stopped"
-            trace = router.traces.get(result.request_id)
             prediction = classifier.result
             usage = prediction.usage if prediction else None
             status = trace.classifier_status if app_id in allowed else "egress_denied"
@@ -121,8 +125,10 @@ async def label(
                    if classifier.calls and trace.classifier_ended_ms is not None else None,
                    "cost_usd": str(usage_cost(usage, price)) if usage else None,
                    "calls": classifier.calls}
-            with path.open("a", encoding="utf-8") as saved:
-                saved.write(json.dumps(row, ensure_ascii=False) + "\n")
+            append_row(path, row)
+            if ledger.exhausted:
+                print(f"{name}: dừng ở trần chi phí sau ca {case['case_id']}", flush=True)
+                return "budget_stopped"
             consecutive_429 = consecutive_429 + 1 if classifier.error == 429 else 0
             if classifier.error in (401, 403, 404) or consecutive_429 >= 8:
                 print(f"{name}: dừng sớm vì lỗi {classifier.error}, các ca còn lại chưa chạy", flush=True)
@@ -220,8 +226,9 @@ def compute(out: Path) -> dict:
     rules = {case["case_id"]: CHEAP if classify_prompt(case["prompt"]).difficulty in ("easy", "medium") else STRONG
              for case in cases}
     strategies["rules_only"] = {case_id: arms[rules[case_id]][case_id] for case_id in ids}
+    # Baseline luôn có mặt: thiếu cả file thì mọi ca là not_run thay vì biến mất khỏi report.
     labels = {name: read_rows(out / f"labels_{name}.jsonl") for name in LABEL_MODELS
-              if (out / f"labels_{name}.jsonl").exists()}
+              if name == BASELINE or (out / f"labels_{name}.jsonl").exists()}
     for name, rows in labels.items():
         strategies[f"classifier_{name}"] = classifier_strategy(rows, arms, ids, CHEAP, STRONG)
     report = build_report(

@@ -18,7 +18,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from eval.guarded import BudgetedProvider, BudgetLedger, egress_apps, open_ledger
-from eval.outcomes import Outcome, build_report, read_rows
+from eval.outcomes import Outcome, append_row, build_report, read_rows
 from eval.pilot_data import score_answer
 from eval.routing_suite import ROOT as SUPP
 from eval.routing_suite import read_jsonl, score_reference
@@ -126,21 +126,24 @@ async def generate(
         router = PromptRouter(providers={"eval": budgeted}, policies={app_id: policy})
         caller = CallerContext("synthetic_eval", "ai_engineer", frozenset({app_id}))
         waited = 0.0
-        attempts = 0
+        result = trace = error_code = None
         for attempt in range(2):  # một lần thử lại sau 429; mỗi lượt giữ tiền và che PII riêng
-            result = await router.route_prompt(
+            sent_before = budgeted.dispatched
+            latest = await router.route_prompt(
                 caller, app_id, case["prompt"], messages=(ChatMessage(role="user", content=case["prompt"]),),
                 model_id=arm, request_id=f"eval_{uuid.uuid4().hex}",
             )
-            trace = router.traces.get(result.request_id)
-            attempts += len(trace.attempts)
-            if ledger.exhausted or budgeted.last_error != 429 or attempt:
+            if ledger.exhausted and budgeted.dispatched == sent_before:
+                break  # lượt này bị chặn trước khi gửi; giữ kết quả lượt trước nếu có
+            result, trace, error_code = latest, router.traces.get(latest.request_id), budgeted.last_error
+            if ledger.exhausted or error_code != 429 or attempt:
                 break
             waited += retry_wait
             await asyncio.sleep(retry_wait)
-        if ledger.exhausted:
+        if result is None:
             print(f"{arm}: dừng ở trần chi phí trước ca {case['case_id']}", flush=True)
             return "budget_stopped"
+        attempts = budgeted.dispatched
         sent = trace.attempts[-1] if trace.attempts else None
         usage = sent.usage if sent else None
         if app_id not in allowed or any(item.reason == "egress_denied" for item in trace.skipped):
@@ -148,7 +151,7 @@ async def generate(
         elif result.status == "success":
             outcome, error = "success", None
         else:
-            outcome, error = "provider_error", budgeted.last_error or result.error_code
+            outcome, error = "provider_error", error_code or result.error_code
         row = {"case_id": case["case_id"], "app_id": app_id, "arm": arm, "request_id": result.request_id,
                "outcome": outcome, "error": error,
                "response_sha256": hashlib.sha256(result.answer.encode()).hexdigest() if outcome == "success" else None,
@@ -158,8 +161,10 @@ async def generate(
                "retry_wait_ms": round(waited * 1000), "calls": attempts,
                "prompt_tokens": usage.prompt_tokens if usage else None,
                "completion_tokens": usage.completion_tokens if usage else None}
-        with path.open("a", encoding="utf-8") as saved:
-            saved.write(json.dumps(row) + "\n")
+        append_row(path, row)
+        if ledger.exhausted:
+            print(f"{arm}: dừng ở trần chi phí sau ca {case['case_id']}", flush=True)
+            return "budget_stopped"
         consecutive = consecutive + 1 if error == 429 else 0
         if error in (401, 403, 404) or consecutive >= 8:
             print(f"{arm}: dừng sớm vì lỗi {error}, các ca còn lại chưa chạy", flush=True)
@@ -232,8 +237,7 @@ def compute(out: Path = OUT) -> dict:
                   "fixed_strong(mini54)": arms[STRONG]}
     rules = {i: CHEAP if classify_prompt(by_id[i]["prompt"]).difficulty in ("easy", "medium") else STRONG for i in ids}
     strategies["rules_only"] = {i: arms[rules[i]][i] for i in ids}
-    labels = {name: read_rows(out / f"labels_{name}.jsonl") for name in CLASSIFIERS
-              if (out / f"labels_{name}.jsonl").exists()}
+    labels = {name: read_rows(out / f"labels_{name}.jsonl") for name in CLASSIFIERS}
     for name, rows in labels.items():
         strategies[f"classifier_{name}"] = classifier_strategy(rows, arms, ids, CHEAP, STRONG)
     expected = {i: by_id[i]["difficulty"] for i in ids}

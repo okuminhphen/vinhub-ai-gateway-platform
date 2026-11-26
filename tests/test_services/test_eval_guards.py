@@ -19,7 +19,7 @@ from eval.guarded import (
     BudgetStateError,
     open_ledger,
 )
-from eval.outcomes import read_rows
+from eval.outcomes import append_row, read_rows
 from src.config import Settings
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
@@ -151,8 +151,43 @@ def test_call_that_could_pass_the_ceiling_is_not_dispatched(tmp_path):
 def test_retry_needs_its_own_reservation(tmp_path):
     ledger = BudgetLedger(tmp_path / "retry.jsonl", one_call_cost(tmp_path) * Decimal("1.5"))
     provider = FakeProvider(RateLimitedError(), "ok")
-    assert generate(tmp_path, provider, [make_case("one")], ledger) == "budget_stopped"
+    assert generate(tmp_path, provider, [make_case("one"), make_case("two")], ledger) == "budget_stopped"
     assert len(provider.payloads) == 1 and ledger.totals()["pending_calls"] == 1
+    # Ca đã gửi một lượt là lỗi provider, ca chưa gửi là chưa chạy.
+    rows = read_rows(tmp_path / "answers_mini54.jsonl")
+    assert set(rows) == {"one"} and rows["one"]["outcome"] == "provider_error" and rows["one"]["error"] == 429
+
+
+def test_classifier_retry_refused_by_budget_keeps_the_provider_error(tmp_path):
+    requests = []
+    probe = ledger_at(tmp_path / "probe")
+    label(tmp_path / "probe", classifier_client([], statuses=[429, 429]), [make_case("probe")], probe)
+    one = probe.totals()["pending_usd"] / 2
+    ledger = ledger_at(tmp_path / "run", str(one * Decimal("1.5")))
+    status = label(tmp_path / "run", classifier_client(requests, statuses=[429]), [make_case("one")], ledger)
+    assert status == "budget_stopped" and len(requests) == 1
+    assert read_rows(tmp_path / "run" / "labels_nano54.jsonl")["one"]["error"] == 429
+
+
+def test_resume_cannot_raise_the_ceiling(tmp_path):
+    open_ledger(tmp_path, Decimal("0.10"))
+    with pytest.raises(BudgetStateError, match="không được nâng"):
+        open_ledger(tmp_path, Decimal("0.20"))
+    assert open_ledger(tmp_path, Decimal("0.05")).limit == Decimal("0.05")
+    assert open_ledger(tmp_path, Decimal("0.10")).limit == Decimal("0.10")
+
+
+def test_actual_cost_above_the_reservation_stops_further_calls(tmp_path):
+    class Overrun(FakeProvider):
+        async def invoke(self, model_id, payload):
+            self.payloads.append(payload)
+            usage = TokenUsage(prompt_tokens=100_000, completion_tokens=5, total_tokens=100_005)
+            return ProviderCompletion("ok", usage)
+
+    provider, ledger = Overrun(), ledger_at(tmp_path)
+    status = generate(tmp_path, provider, [make_case("one"), make_case("two")], ledger)
+    assert status == "budget_stopped" and len(provider.payloads) == 1
+    assert read_rows(tmp_path / "answers_mini54.jsonl")["one"]["outcome"] == "success"
 
 
 def test_resume_restores_settled_and_pending_costs(tmp_path):
@@ -244,6 +279,18 @@ def test_heldout_report_separates_wrong_provider_error_and_not_run(tmp_path):
     assert report["labels"]["nano54"]["not_run"] == 61
 
 
+def test_torn_result_line_counts_as_not_run_and_does_not_corrupt_the_next_one(tmp_path):
+    first, second = [case["case_id"] for case in e2e.heldout_cases()][:2]
+    path = tmp_path / "answers_mini54.jsonl"
+    good = {"case_id": first, "outcome": "success", "answer_pass": True, "latency_ms": 1,
+            "prompt_tokens": 1, "completion_tokens": 1}
+    path.write_text(json.dumps(good) + "\n" + '{"case_id": "' + second + '", "outco', encoding="utf-8")
+    fixed = e2e.compute(tmp_path)["strategies"]["fixed_strong(mini54)"]
+    assert (fixed["correct"], fixed["not_run"]) == (1, 63)
+    append_row(path, good | {"case_id": second})
+    assert set(read_rows(path)) == {first, second}
+
+
 def test_cohort_report_does_not_route_unrun_labels_to_the_strong_model(tmp_path):
     first = quality.load_cases()[0]["case_id"]
     row = {"case_id": first, "status": "success", "difficulty": "easy", "task": "x", "cost_usd": "0.1", "latency_ms": 5}
@@ -251,8 +298,9 @@ def test_cohort_report_does_not_route_unrun_labels_to_the_strong_model(tmp_path)
     report = quality.compute(tmp_path)
     routed = report["strategies"]["classifier_qwen"]
     assert routed["not_run"] == 47 and sum(routed["to_model"].values()) == 1
-    assert report["paired"] == {
-        name: pair for name, pair in report["paired"].items() if "classifier_nano54" not in name}
+    # Baseline thiếu cả file vẫn có mặt, toàn bộ là chưa chạy và không có cặp nào để so.
+    assert report["strategies"]["classifier_nano54"]["not_run"] == 48
+    assert report["paired"]["classifier_qwen vs classifier_nano54"]["scored_pairs"] == 0
 
 
 # ── draft medium -> model mạnh ──
@@ -276,7 +324,8 @@ def test_offline_recompute_reproduces_the_old_policy_from_stored_rows(tmp_path):
         assert medium_group["draft_medium_strong"]["to_model"] in ({}, {medium.STRONG_MODEL: medium_group["old_policy"]["cases"]})
 
 
-def live_run(tmp_path, monkeypatch, *, ledger_limit="1", timeout_models=()):
+def live_run(tmp_path, monkeypatch, *, ledger_limit="1", timeout_models=(), database_url=None,
+             classifier_statuses=None):
     sent, classifier_requests = [], []
 
     async def complete(**options):
@@ -291,7 +340,9 @@ def live_run(tmp_path, monkeypatch, *, ledger_limit="1", timeout_models=()):
     settings = Settings(openai_api_key="synthetic-openai", groq_api_key="synthetic-groq", _env_file=None)
     ledger = open_ledger(tmp_path, Decimal(ledger_limit))
     status = asyncio.run(medium.run_live(
-        [make_case("case-medium")], tmp_path, ledger, settings, classifier_client(classifier_requests), pause=0))
+        [make_case("case-medium")], tmp_path, ledger, settings,
+        classifier_client(classifier_requests, statuses=classifier_statuses), pause=0,
+        database_url=database_url))
     return status, sent, classifier_requests
 
 
@@ -338,6 +389,48 @@ def test_draft_gateway_stops_at_the_ceiling_and_still_reports(tmp_path, monkeypa
     assert status == "budget_stopped" and sent == [] and classifier_requests == []
     report = medium.live_report(tmp_path, [make_case("case-medium")], heldout_dir=tmp_path)
     assert report["strategies"]["draft_medium_strong"]["not_run"] == 1
+
+
+def test_worst_case_plan_bounds_a_run_where_every_attempt_falls_back(tmp_path, monkeypatch):
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", medium.APP_ID)
+    plan = medium.worst_case_cost([make_case("case-medium")])
+    both = tuple(f"{vendor}/{name}" for name, (vendor, _, _) in medium.MODEL_TERMS.items())
+    live_run(tmp_path, monkeypatch, timeout_models=both)
+    committed = open_ledger(tmp_path, Decimal(1)).totals()["committed_usd"]
+    assert Decimal(0) < committed <= Decimal(plan["max_cost_usd"])
+    assert len(plan["calls"]) == 3 and Decimal(plan["max_cost_usd"]) < Decimal("0.10")
+
+
+def test_live_refuses_to_start_when_the_worst_case_exceeds_the_ceiling(tmp_path, monkeypatch):
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", medium.APP_ID)
+    monkeypatch.setattr(medium, "get_settings",
+                        lambda: Settings(openai_api_key="k", groq_api_key="k", _env_file=None))
+    monkeypatch.setattr(medium, "run_live", lambda *a, **k: pytest.fail("no provider call is allowed"))
+    case_id = medium.live_cases(1)[0]["case_id"]
+    args = ["live", "--output-dir", str(tmp_path), "--case-id", case_id, "--budget-usd", "0.001"]
+    assert medium.main(args) == 2
+    status = json.loads((tmp_path / "live_status.json").read_text(encoding="utf-8"))
+    assert status["provider_calls"] == 0 and "vượt phần trần" in status["missing"][0]
+    assert json.loads((tmp_path / "preflight.json").read_text(encoding="utf-8"))["within_budget"] is False
+    assert not (tmp_path / "budget_ledger.jsonl").exists()
+
+
+def test_budget_stop_inside_a_live_case_is_reported_as_not_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", medium.APP_ID)
+    classifier_only = medium.worst_case_cost([make_case("case-medium")])["calls"][0]["classifier_usd"]
+    # Classifier lỗi 429 nên khoản dự phòng của nó còn treo, không còn chỗ cho lượt sinh câu trả lời.
+    status, sent, classifier_requests = live_run(
+        tmp_path, monkeypatch, ledger_limit=classifier_only, classifier_statuses=[429])
+    assert status == "budget_stopped" and sent == [] and len(classifier_requests) == 1
+    assert read_rows(tmp_path / "gateway_old_policy.jsonl")["case-medium"]["outcome"] == "budget_stopped"
+    report = medium.live_report(tmp_path, [make_case("case-medium")], heldout_dir=tmp_path)
+    assert report["strategies"]["old_policy"]["not_run"] == 1
+    assert report["strategies"]["old_policy"]["provider_error"] == 0
+
+
+def test_postgres_draft_database_must_be_a_test_database():
+    with pytest.raises(SystemExit, match="database test"):
+        medium.require_test_database("postgresql://user@127.0.0.1:5432/p135")
 
 
 def test_live_preflight_records_missing_conditions_without_calls(tmp_path, monkeypatch):

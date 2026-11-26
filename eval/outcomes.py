@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import sys
 from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
@@ -31,11 +32,36 @@ class Outcome:
 
 
 def read_rows(path: Path) -> dict[str, dict]:
-    """Dòng cuối của mỗi case thắng. File chưa tồn tại nghĩa là mọi ca chưa chạy."""
+    """Dòng cuối của mỗi case thắng. File chưa tồn tại nghĩa là mọi ca chưa chạy.
+
+    Dòng ghi dở (tiến trình bị tắt giữa chừng) được bỏ qua và báo ra stderr: ca đó là chưa chạy,
+    còn chi phí của lượt đã gửi vẫn nằm trong sổ ngân sách.
+    """
     if not path.exists():
         return {}
-    rows = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
-    return {row["case_id"]: row for row in rows}
+    rows, damaged = {}, 0
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+            rows[row["case_id"]] = row
+        except (ValueError, KeyError, TypeError):
+            damaged += 1
+    if damaged:
+        print(f"{path.name}: bỏ qua {damaged} dòng hỏng, tính là chưa chạy", file=sys.stderr)
+    return rows
+
+
+def append_row(path: Path, row: dict) -> None:
+    """Ghi một dòng JSONL, không nối vào đuôi của dòng ghi dở trước đó."""
+    torn = False
+    if path.exists() and path.stat().st_size:
+        with path.open("rb") as saved:
+            saved.seek(-1, 2)
+            torn = saved.read(1) != b"\n"
+    with path.open("a", encoding="utf-8") as saved:
+        saved.write(("\n" if torn else "") + json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def percentile(values, ratio):
