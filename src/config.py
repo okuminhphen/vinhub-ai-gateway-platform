@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default="", repr=False)
     gemini_api_key: str = Field(default="", repr=False)
     groq_api_key: str = Field(default="", repr=False)
+    provider_credential_encryption_key: str = Field(default="", repr=False)
     model_name: str = "gpt-4o"  # legacy alias cho model_generate
     model_classify: str = "gpt-4o-mini"  # cheap: classify / route / quyết định tool
     model_generate: str = "gpt-4o"  # strong: sinh câu trả lời cuối
@@ -43,6 +44,11 @@ class Settings(BaseSettings):
     # F02 auth - access token cho Dashboard (dat AUTH_SECRET that trong .env)
     auth_secret: str = Field(default="dev-insecure-secret-change-me", repr=False)
     auth_token_ttl_minutes: int = Field(default=60, ge=1, le=1440)
+    # Tai khoan test nhanh qua .env (dung song song voi user trong store/DB o ca local va production)
+    auth_admin_email: str | None = None
+    auth_admin_password: str | None = Field(default=None, repr=False)
+    auth_engineer_email: str | None = None
+    auth_engineer_password: str | None = Field(default=None, repr=False)
 
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"

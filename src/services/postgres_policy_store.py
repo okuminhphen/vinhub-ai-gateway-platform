@@ -60,6 +60,9 @@ def policy_transaction(url: str, *, write: bool = False) -> Iterator[PostgresPol
         activation_count = len(store.activations)
         yield store
         _write_catalog(conn, store, original_providers, original_models)
+        for ref, (provider_id, ciphertext) in store.new_provider_credentials.items():
+            conn.execute("INSERT INTO provider_credentials (ref, provider_id, ciphertext) VALUES (%s, %s, %s)",
+                         (ref, provider_id, ciphertext))
         _write_policies(conn, store, original_policies, original_versions)
         _write_history(conn, store, activation_count)
 
@@ -124,15 +127,30 @@ def read_active_snapshot(url: str, application_id: str) -> PolicyVersion | None:
     return _version_from_row(row) if row else None
 
 
+def read_playground_preview(url: str, application_id: str, version: str) -> PolicyVersion | None:
+    """Read an exact app-scoped candidate for local Playground requests."""
+    with open_postgres(url) as conn:
+        row = conn.execute("""
+            SELECT versions.*
+            FROM routing_policy_versions AS versions
+            JOIN applications AS apps ON apps.id = versions.snapshot_config->>'application_id'
+            WHERE versions.version = %s AND apps.id = %s AND apps.status = 'active'
+                AND NOT (versions.snapshot_config ? 'local_demo')
+        """, (version, application_id)).fetchone()
+    return _version_from_row(row) if row else None
+
+
 def _write_catalog(conn, store, original_providers, original_models) -> None:
     for key, provider in store.providers.items():
         if original_providers.get(key) == provider:
             continue
         conn.execute("""
-            INSERT INTO providers (id, name, base_url, secret_ref, kind, status, created_at, verified_at)
-            VALUES (%(id)s, %(name)s, %(base_url)s, %(secret_ref)s, %(kind)s, %(status)s, %(created_at)s, %(verified_at)s)
+            INSERT INTO providers (id, name, base_url, secret_ref, kind, status, created_at, verified_at, credential_last4)
+            VALUES (%(id)s, %(name)s, %(base_url)s, %(secret_ref)s, %(kind)s, %(status)s, %(created_at)s,
+                    %(verified_at)s, %(credential_last4)s)
             ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, base_url = EXCLUDED.base_url,
-                secret_ref = EXCLUDED.secret_ref, status = EXCLUDED.status, verified_at = EXCLUDED.verified_at
+                secret_ref = EXCLUDED.secret_ref, status = EXCLUDED.status, verified_at = EXCLUDED.verified_at,
+                credential_last4 = EXCLUDED.credential_last4
         """, provider.model_dump())
     for key, model in store.models.items():
         if original_models.get(key) == model:

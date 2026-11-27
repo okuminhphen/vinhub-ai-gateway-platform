@@ -29,6 +29,18 @@ class PostgresApplicationStore:
             """, user.model_dump())
         return user
 
+    def upsert_user(self, email: str, password: str, role: Role) -> User:
+        user = new_user(email, password, role)
+        with open_postgres(self._url) as conn:
+            row = conn.execute("""
+                INSERT INTO users (id, email, role, password_hash, created_at)
+                VALUES (%(id)s, %(email)s, %(role)s, %(password_hash)s, %(created_at)s)
+                ON CONFLICT (email) DO UPDATE
+                SET role = EXCLUDED.role, password_hash = EXCLUDED.password_hash
+                RETURNING *
+            """, user.model_dump()).fetchone()
+        return User.model_validate(row)
+
     def get_user(self, user_id: str) -> User | None:
         with open_postgres(self._url) as conn:
             row = conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()

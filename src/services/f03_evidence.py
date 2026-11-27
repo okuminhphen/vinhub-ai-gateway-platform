@@ -3,9 +3,8 @@
 from collections.abc import Callable
 from datetime import datetime
 
-from src.models.evaluation import GateBinding
 from src.models.policy import GateReport, PolicyVersion
-from src.services.evaluation_gate import GateRejectedError, GateResolver
+from src.services.evaluation_gate import GateRejectedError, GateResolver, RegressionApproval
 from src.services.policy_store import conflict
 
 
@@ -13,23 +12,25 @@ class F05GateProvider:
     def __init__(
         self,
         resolver: GateResolver,
-        expected_binding: Callable[[PolicyVersion], GateBinding | None],
+        approval_for: Callable[[PolicyVersion], RegressionApproval | None],
     ):
         self.resolver = resolver
-        self.expected_binding = expected_binding
+        self.approval_for = approval_for
 
     def get_report(self, evaluation_run_id: str, *, candidate: PolicyVersion, now: datetime) -> GateReport | None:
         # Rebuild from the saved candidate and the approved F05 execution profile.
-        binding = self.expected_binding(candidate)
-        if binding is None:
+        approval = self.approval_for(candidate)
+        if approval is None:
             return None
+        binding = approval.binding
         snapshot = candidate.snapshot
         if (binding.policy_id != candidate.policy_id or binding.policy_version != candidate.version
+                or approval.f03_config_hash != snapshot.config_hash
                 or (snapshot.application_id is not None and binding.scope != (snapshot.application_id,))):
             raise conflict("EVIDENCE_VERSION_MISMATCH", "Cấu hình hồi quy không khớp với phiên bản policy.")
 
         try:
-            evidence = self.resolver.resolve_gate(evaluation_run_id, binding, now)
+            evidence = self.resolver.resolve_gate(evaluation_run_id, binding, now, approval=approval)
         except GateRejectedError as error:
             raise conflict(error.reason_code, "Bằng chứng hồi quy F05 không đủ điều kiện.") from None
         if not evidence.eligible_for_production or evidence.execution_mode != "live":

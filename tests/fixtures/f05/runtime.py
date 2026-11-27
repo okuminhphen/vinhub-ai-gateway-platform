@@ -82,7 +82,8 @@ def build_runtime(*, scenario="pass", app_ids=("app_001", "app_002"), policy_bin
     clock = FixtureClock()
     repository = InMemoryEvaluationRepository(clock)
     datasets = DatasetService(repository)
-    app_map = dict(zip(("app_001", "app_002"), app_ids, strict=True))
+    fixture_apps = app_ids * 2 if len(app_ids) == 1 else app_ids
+    app_map = dict(zip(("app_001", "app_002"), fixture_apps, strict=True))
     for body in read("datasets"):
         body["cases"] = [
             {**case, "application_id": app_map[case["application_id"]]} for case in body["cases"]

@@ -12,6 +12,7 @@ const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeSt
 const vendors = {
   openai: { label: "OpenAI", base_url: "https://api.openai.com/v1", secret_ref: "OPENAI_API_KEY" },
   gemini: { label: "Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta", secret_ref: "GEMINI_API_KEY" },
+  groq: { label: "Groq", base_url: "https://api.groq.com/openai/v1", secret_ref: "GROQ_API_KEY" },
 };
 type Vendor = keyof typeof vendors;
 type FormProps = { cancel: () => void; refresh: () => Promise<void>; onVerified: (message: string) => void };
@@ -28,6 +29,7 @@ type FormError = { message: string; retryable: boolean };
 const fieldNames: Record<string, string> = {
   base_url: "Nhà cung cấp",
   secret_ref: "Kết nối provider",
+  api_key: "API key",
   provider_id: "Provider",
   model_name: "Model ID",
   context_limit: "Giới hạn context",
@@ -131,11 +133,12 @@ function EditActions({ cancel, busy, isNew, verifyLabel, canVerify }: {
 function ProviderForm({ provider, ...formProps }: FormProps & { provider: Provider | null }) {
   const state = useCatalogSave(formProps);
   const existingVendor = (Object.keys(vendors) as Vendor[]).find((key) =>
-    vendors[key].base_url === provider?.base_url && vendors[key].secret_ref === provider?.secret_ref,
+    vendors[key].base_url === provider?.base_url,
   );
   const [vendor, setVendor] = useState<Vendor | "">(existingVendor ?? "");
   const connection = vendor ? vendors[vendor] : undefined;
   const canVerify = !!connection && provider?.kind !== "internal";
+  const keyRequired = !provider || vendor !== (existingVendor ?? "");
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -143,19 +146,22 @@ function ProviderForm({ provider, ...formProps }: FormProps & { provider: Provid
     const form = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
     const name = String(form.get("name")).trim();
     const status = form.get("status") as Provider["status"];
-    const values = connection ? { name, status, base_url: connection.base_url, secret_ref: connection.secret_ref } : { name, status };
-    const verify = !provider || vendor !== (existingVendor ?? "") || form.get("intent") === "verify";
+    const apiKey = String(form.get("api_key") ?? "").trim();
+    const values = { name, status };
+    const verify = keyRequired || !!apiKey || form.get("intent") === "verify";
     if (provider && !verify) {
       void state.save(() => f03Api.editProvider(provider.id, values));
       return;
     }
     if (!connection || !canVerify) return;
-    const binding = { name, status, base_url: connection.base_url, secret_ref: connection.secret_ref };
+    const binding = { ...values, base_url: connection.base_url, api_key: apiKey || undefined };
     state.setReview({
       title: "Xác minh kết nối provider",
       summary: [
         ["Nhà cung cấp", connection.label], ["Tên hiển thị", name],
-        ["Endpoint chính thức", connection.base_url], ["Tham chiếu cấu hình", connection.secret_ref],
+        ["Endpoint chính thức", connection.base_url],
+        ["API key", apiKey ? `•••• ${apiKey.slice(-4)}`
+          : provider?.credential_last4 ? `•••• ${provider.credential_last4}` : "Dùng cấu hình server"],
         ...(provider ? [["Các model liên quan", "Cần gọi thử lại để dùng trong policy mới."] as [string, string]] : []),
       ],
       submitLabel: "Xác minh và lưu",
@@ -163,7 +169,7 @@ function ProviderForm({ provider, ...formProps }: FormProps & { provider: Provid
       successMessage: `Đã xác minh kết nối và lưu provider ${name}.`,
       submit: () => provider
         ? f03Api.editProvider(provider.id, { ...binding, verify: true })
-        : f03Api.addProvider({ ...binding, kind: "external" }),
+        : f03Api.addProvider({ ...binding, secret_ref: connection.secret_ref, kind: "external" }),
     });
   }
 
@@ -174,14 +180,19 @@ function ProviderForm({ provider, ...formProps }: FormProps & { provider: Provid
         <label className={label}>Nhà cung cấp
           <select className={input} value={vendor} disabled={provider?.kind === "internal"} required={!provider}
             onChange={(event) => setVendor(event.target.value as Vendor | "")}>
-            <option value="" disabled>{provider ? "Cấu hình hiện có" : "Chọn OpenAI hoặc Gemini"}</option>
-            <option value="openai">OpenAI</option><option value="gemini">Gemini</option>
+            <option value="" disabled>{provider ? "Cấu hình hiện có" : "Chọn nhà cung cấp"}</option>
+            {Object.entries(vendors).map(([id, option]) => <option key={id} value={id}>{option.label}</option>)}
           </select>
         </label>
         <label className={label}>Tên hiển thị<input className={input} name="name" defaultValue={provider?.name} maxLength={100} required /></label>
         {connection && <div className="grid gap-1 sm:col-span-2">
           <p className="break-all text-sm">Endpoint chính thức <code>{connection.base_url}</code></p>
-          <p className="text-sm">Tham chiếu cấu hình <code>{connection.secret_ref}</code></p>
+          <label className={label}>{provider ? "Thay API key" : "API key"}
+            <input className={input} type="password" name="api_key" autoComplete="new-password"
+              minLength={12} maxLength={512} required={keyRequired}
+              placeholder={provider?.credential_last4 ? `•••• ${provider.credential_last4}` : undefined} />
+          </label>
+          {provider && <p className="text-sm text-[var(--muted)]">Để trống để dùng key hiện tại.</p>}
         </div>}
         <label className={label}>Trạng thái<select className={input} name="status" defaultValue={provider?.status ?? "active"}>
           <option value="active">Đang bật</option><option value="disabled">Đã tắt</option>
@@ -209,7 +220,8 @@ export function ProvidersPanel({ providers, refresh }: { providers: Provider[]; 
       {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
       <DataTable rows={providers} rowKey={(row) => row.id} empty="Chưa có provider." columns={[
         { header: "Provider", cell: (row) => <><strong>{row.name}</strong><div className="break-all text-xs text-[var(--muted)]">{row.base_url}</div></> },
-        { header: "Tham chiếu cấu hình", className: "whitespace-nowrap", cell: (row) => <code className="break-all">{row.secret_ref}</code> },
+        { header: "API key", className: "whitespace-nowrap", cell: (row) =>
+          row.credential_last4 ? <code>•••• {row.credential_last4}</code> : "Cấu hình server" },
         { header: "Trạng thái", cell: (row) => <StatusBadge tone={row.status === "active" ? "green" : "gray"}>{row.status === "active" ? "Đang bật" : "Đã tắt"}</StatusBadge> },
         { header: "Xác minh", cell: (row) => <VerificationBadge verifiedAt={row.verified_at} /> },
         { header: "Thao tác", cell: (row) => <button className={btnGhost} type="button" aria-label={"Sửa provider " + row.name} onClick={() => select(row)}>Sửa</button> },

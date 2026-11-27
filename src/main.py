@@ -11,6 +11,7 @@ from psycopg import Error, OperationalError
 from src.api.admin_policy import policy_error_handler
 from src.api.admin_policy import router as policy_router
 from src.api.errors import error_response, install_error_handlers
+from src.api.evaluations import EvaluationSources
 from src.api.evaluations import app_router as evaluation_app_router
 from src.api.evaluations import router as evaluations_router
 from src.api.f02_routes import router as f02_router
@@ -20,7 +21,16 @@ from src.api.observability import router as observability_router
 from src.api.routes import router
 from src.config import get_settings
 from src.db import is_postgres, migrate
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.services.active_gateway import (
+    ActivePolicyGateway,
+    ActiveRoutingSettings,
+    classifier_reasoning_effort,
+    resolve_classifier_api_key,
+)
+from src.services.applications import bootstrap_env_users
+from src.services.evaluation_datasets import DatasetService
+from src.services.evaluation_runner import EvaluationRunner
+from src.services.evaluation_scoring import RuleScorer
 from src.services.langfuse_telemetry import LangfuseTelemetryExporter
 from src.services.live_demo import (
     FaultInjectingProvider,
@@ -29,6 +39,7 @@ from src.services.live_demo import (
     OpenAIDemoProvider,
     validate_demo,
 )
+from src.services.live_evaluation import LiveEvaluationResolver
 from src.services.live_gateway import LocalDemoGateway
 from src.services.local_catalog import (
     GEMINI_PROVIDER_ID,
@@ -39,13 +50,14 @@ from src.services.local_catalog import (
 )
 from src.services.policy_store import PolicyError
 from src.services.postgres_applications import PostgresApplicationStore
+from src.services.postgres_evaluation_repository import PostgresEvaluationRepository
 from src.services.postgres_observability import (
     PostgresAlertMonitor,
     PostgresQualityStore,
     PostgresTraceStore,
     PostgresVersionedPricing,
 )
-from src.services.prompt_classifier import OpenAIPromptClassifier, classifier_reasoning_effort
+from src.services.prompt_classifier import OpenAIPromptClassifier
 
 
 @asynccontextmanager
@@ -69,6 +81,7 @@ async def lifespan(app: FastAPI):
         except Error:
             raise RuntimeError("Could not initialize the G1 PostgreSQL schema") from None
         applications = PostgresApplicationStore(settings.database_url)
+        await run_in_threadpool(bootstrap_env_users, applications, settings)
         app.state.application_store = applications
         pg_traces = PostgresTraceStore(settings.database_url)
         pg_pricing = PostgresVersionedPricing(settings.database_url, use_recorded_cost=True)
@@ -118,13 +131,11 @@ async def lifespan(app: FastAPI):
                         max_retries=0, timeout=live_config.classifier_timeout_ms / 1000,
                     )
                     resources.push_async_callback(classifier_client.close)
-                    reasoning = live_config.classifier_model.startswith(("gpt-5", "o"))
+                    effort = classifier_reasoning_effort(live_config.classifier_model)
                     classifier = OpenAIPromptClassifier(
                         classifier_client, live_config.classifier_model,
-                        max_output_tokens=512 if reasoning else 64,
-                        reasoning_effort=(
-                            classifier_reasoning_effort(live_config.classifier_model) if reasoning else None
-                        ),
+                        max_output_tokens=64 if live_config.classifier_model.startswith("gpt-5.4") else (512 if effort else 64),
+                        reasoning_effort=effort,
                     )
                 app.state.gateway = LocalDemoGateway(
                     live_config, {policy.app_id: policy}, providers, pg_traces, pricing,
@@ -148,19 +159,22 @@ async def lifespan(app: FastAPI):
                 if active_config.external_egress_app_ids.strip():
                     await run_in_threadpool(import_module, "litellm")
                 classifier = None
-                if active_config.external_egress_app_ids.strip() and active_config.classifier_model and settings.openai_api_key.strip():
+                classifier_key = (
+                    await run_in_threadpool(resolve_classifier_api_key, settings, active_config)
+                    if active_config.external_egress_app_ids.strip() and active_config.classifier_model
+                    else ""
+                )
+                if classifier_key:
                     classifier_client = AsyncOpenAI(
-                        api_key=settings.openai_api_key, base_url=OPENAI_BASE_URL, max_retries=0,
+                        api_key=classifier_key, base_url=OPENAI_BASE_URL, max_retries=0,
                         timeout=active_config.classifier_timeout_ms / 1000,
                     )
                     resources.push_async_callback(classifier_client.close)
                     classifier = OpenAIPromptClassifier(
                         classifier_client, active_config.classifier_model,
                         max_output_tokens=active_config.classifier_max_output,
-                        reasoning_effort=(
-                            classifier_reasoning_effort(active_config.classifier_model)
-                            if active_config.classifier_max_output == 512 else None
-                        ),
+                        reasoning_effort=classifier_reasoning_effort(active_config.classifier_model),
+                        prompt_version=active_config.classifier_prompt_version,
                     )
                 active_gateway = ActivePolicyGateway(
                     settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry,
@@ -172,6 +186,24 @@ async def lifespan(app: FastAPI):
                         del app.state.gateway
 
                 resources.callback(remove_active_gateway)
+                if getattr(app.state, "evaluation_sources", None) is None:
+                    eval_repo = PostgresEvaluationRepository(settings.database_url)
+                    live_resolver = LiveEvaluationResolver(
+                        settings, active_config, classifier_available=classifier is not None,
+                    )
+                    eval_runner = EvaluationRunner.for_live(eval_repo, live_resolver, RuleScorer())
+                    eval_sources = EvaluationSources(
+                        datasets=DatasetService(eval_repo),
+                        runner=eval_runner,
+                        auto_work=True,
+                    )
+                    app.state.evaluation_sources = eval_sources
+
+                    def remove_evaluation_sources() -> None:
+                        if getattr(app.state, "evaluation_sources", None) is eval_sources:
+                            del app.state.evaluation_sources
+
+                    resources.callback(remove_evaluation_sources)
             print(f"Starting {settings.app_name} in {settings.app_env} mode")
             yield
         finally:

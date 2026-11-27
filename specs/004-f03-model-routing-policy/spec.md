@@ -43,7 +43,12 @@ Admin xem bằng chứng hồi quy của ứng viên, xác nhận rồi mới k�
 - Admin chọn provider đã xác minh, chọn model từ danh sách hãng cung cấp hoặc nhập đúng model ID, giới hạn context/đầu ra và giá. Backend gọi đúng model bằng prompt tổng hợp cố định và chỉ ghi nhận xác minh sau khi có nội dung văn bản. Lỗi quyền gọi model được gắn với trường model.
 - Probe, Validate Policy và runtime F01 dùng cùng điều kiện chat. `capabilities.chat=false` chặn gọi thử và làm model không hợp lệ cho tuyến chat. Model cũ bỏ trống trường này tiếp tục đủ điều kiện chat nếu đạt các kiểm tra khác.
 - Probe provider/model hoàn tất trước giao dịch ghi. Kiểm tra lại dữ liệu được dùng để probe và ràng buộc duy nhất trong giao dịch. Nếu cấu hình thay đổi, trả xung đột để Admin thử lại.
+- Khi Gemini trả HTTP 503 vì nhu cầu cao trong lúc gọi thử model, hệ thống tự thử lại một lần. Nếu vẫn quá tải, trả mã lỗi rõ để Admin biết khi nào nên thử lại.
 - Validate mọi tham chiếu của policy chưa từng áp dụng dựa trên trạng thái xác minh và cấu hình sử dụng được. Migration giữ snapshot, lịch sử và tuyến của policy đang chạy. Xác minh catalog không mở cổng production. Điều kiện F05 PASS và Admin xác nhận tiếp tục áp dụng.
+
+### Key riêng theo kết nối provider
+
+Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endpoint chính thức, mã hóa key và lưu phiên bản theo provider. Màn hình chỉ hiện dấu nhận biết đã che. Xác minh catalog, F01 và lượt chạy F05 dùng cùng tham chiếu đã ghim. Nếu provider đang được policy active sử dụng, Admin tạo kết nối ứng viên riêng để đổi key qua policy mới và cổng F05. Việc xác minh thất bại giữ cấu hình trước đó.
 
 ## Success Criteria
 

@@ -128,5 +128,6 @@ Kỹ sư AI chỉ được định tuyến request của ứng dụng đã đư�
 ### Điều kiện hoàn thành F01
 
 - Gateway API, Playground và Trace đi qua cùng luồng routing. Bài kiểm tra xuyên suốt xác nhận cả luồng thành công và fallback được phép.
+- Trong môi trường development, Playground có thể thử một phiên bản bản nháp theo phạm vi ứng dụng qua loopback khi backend được cấu hình phiên bản và thời điểm hết hạn. Quyền ứng dụng, egress, PII và giới hạn lượt gọi vẫn được kiểm tra. Trace ghi phiên bản đã dùng. Gateway API và trạng thái kích hoạt F03 tiếp tục dùng chính sách đã áp dụng.
 - Bài demo định tuyến thực tới ít nhất ba model đã cấu hình. Các nhánh lỗi, quyền và bảo vệ PII phải kiểm thử được bằng provider giả lập có thể quan sát payload.
 - Schema extension của response tương thích OpenAI, tập model thật, taxonomy và ngưỡng confidence, phạm vi PII và danh sách lỗi có thể retry chốt trong plan tích hợp. Dùng [PRD G1](../../docs/g1/PRD.md#f01-intelligent-auto-routing) và [hợp đồng tích hợp](../001-aip-01-gateway/feature-map.md) khi chốt với F02–F05.

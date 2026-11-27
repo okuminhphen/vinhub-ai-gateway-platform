@@ -28,6 +28,8 @@ Worker lưu một result trên khóa run/case/strategy/repetition. Re-delivery d
 
 `expected_binding` do F03 dựng từ phiên bản cần áp dụng và các phiên bản được chấp nhận trong scope hiện tại.
 
+Khi cấu hình nguồn production, backend truyền `RegressionApproval` vào runner F05 và tra cấu hình đã duyệt tương ứng trong factory `EvaluationSources.production_gate`. Runner chỉ gắn quyền cấp evidence production cho lượt regression live khớp toàn bộ thông số đã duyệt, gồm số lần lặp, hash cấu hình F03 và binding. F03 kiểm lại cùng cấu hình duyệt khi áp dụng. Việc đăng ký nguồn production yêu cầu kho F05 bền vững và cấu hình D01–D07 đã duyệt.
+
 | Nhóm | Fields bắt buộc để dùng production |
 | --- | --- |
 | Định danh | schema_version, evidence_id, evaluation_run_id, report_id, kind regression, run_status completed |

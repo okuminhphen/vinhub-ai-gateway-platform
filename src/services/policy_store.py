@@ -56,6 +56,7 @@ class PolicyStore:
         self.lock = threading.RLock()
         self.clock: Callable[[], datetime] = clock or (lambda: datetime.now(UTC))
         self.providers: dict[str, Provider] = {}
+        self.new_provider_credentials: dict[str, tuple[str, bytes]] = {}
         self.models: dict[str, Model] = {}
         self.policies: dict[str, PolicyMeta] = {}
         self.versions: dict[str, PolicyVersion] = {}

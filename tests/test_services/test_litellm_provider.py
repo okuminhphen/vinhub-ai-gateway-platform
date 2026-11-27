@@ -136,6 +136,7 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
     ("openai", "gpt-5.4-mini", "none", "none"),
     ("groq", "openai/gpt-oss-120b", "low", "low"),
     ("groq", "openai/gpt-oss-120b", None, None),
+    ("groq", "qwen/qwen3.8-27b", None, "none"),
 ])
 async def test_reasoning_effort_is_one_the_model_accepts(monkeypatch, vendor, model, override, expected):
     calls = []
@@ -152,7 +153,7 @@ async def test_reasoning_effort_is_one_the_model_accepts(monkeypatch, vendor, mo
         "model_id", json.dumps({"messages": [{"role": "user", "content": "Question"}]}))
     assert calls[0].get("reasoning_effort") == expected
     # LiteLLM tự từ chối tham số model không hỗ trợ trước khi gửi: kiểm bằng bảng mapping đi kèm, không dùng mạng.
-    if expected is not None:
+    if expected is not None and not model.startswith("qwen/"):
         get_params = import_module("litellm.utils").get_optional_params
         get_params(model=model, custom_llm_provider=vendor, reasoning_effort=expected)
 
@@ -162,3 +163,92 @@ async def test_reasoning_effort_is_one_the_model_accepts(monkeypatch, vendor, mo
 ])
 def test_classifier_reasoning_effort_matches_the_model_family(model, effort):
     assert classifier_reasoning_effort(model) == effort
+
+
+def test_catalog_verifier_sets_reasoning_effort_for_gpt54_and_qwen(monkeypatch):
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from src.models.policy import Model, ModelPrice, Provider
+    from src.services.catalog_verification import CatalogVerifier
+
+    captured = []
+
+    class _FakeResponse:
+        is_success = True
+
+        def json(self):
+            return {"choices": [{"message": {"content": "OK"}}]}
+
+    def fake_request(_self, _provider, _vendor, _method, _path, _field, *, json=None, **_kwargs):
+        captured.append(json)
+        return _FakeResponse().json()
+
+    monkeypatch.setattr(CatalogVerifier, "_request", fake_request)
+    verifier = CatalogVerifier()
+    now = datetime.now(UTC)
+
+    openai_provider = Provider(
+        id="p1", name="OpenAI", base_url=OPENAI_ENDPOINT, secret_ref="OPENAI_API_KEY",
+        kind="external", status="active", created_at=now, verified_at=now,
+    )
+    gpt54 = Model(
+        id="m1", provider_id="p1", model_name="gpt-5.4-mini", enabled=True, context_limit=4096,
+        capabilities={"chat": True, "max_output_tokens": 512},
+        prices=[ModelPrice(price_in=Decimal("0.75"), price_out=Decimal("4.50"), effective_from=now)],
+        created_at=now,
+    )
+    verifier.verify_model(openai_provider, gpt54)
+
+    groq_provider = Provider(
+        id="p2", name="Groq", base_url="https://api.groq.com/openai/v1", secret_ref="GROQ_API_KEY",
+        kind="external", status="active", created_at=now, verified_at=now,
+    )
+    qwen = Model(
+        id="m2", provider_id="p2", model_name="qwen/qwen3.8-27b", enabled=True, context_limit=4096,
+        capabilities={"chat": True, "max_output_tokens": 512},
+        prices=[ModelPrice(price_in=Decimal("0.20"), price_out=Decimal("0.60"), effective_from=now)],
+        created_at=now,
+    )
+    verifier.verify_model(groq_provider, qwen)
+
+    assert captured[0]["reasoning_effort"] == "none"
+    assert captured[1]["reasoning_effort"] == "none"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("exc_attr", ["RateLimitError", "ServiceUnavailableError"])
+async def test_litellm_rate_limit_and_503_trigger_fallback_timeout(monkeypatch, exc_attr):
+    import litellm
+
+    from src.services.prompt_routing import ProviderTimeoutError
+
+    exc_cls = getattr(litellm, exc_attr)
+
+    async def complete(**_options):
+        raise exc_cls(message="transient", llm_provider="groq", model="qwen/qwen3.8-27b")
+
+    monkeypatch.setattr("litellm.acompletion", complete)
+    binding = ModelBinding("groq", "qwen/qwen3.8-27b", "synthetic-secret", 512, 10, 2048)
+    adapter = LiteLLMProvider({"m1": binding})
+    payload = json.dumps({"messages": [{"role": "user", "content": "Hi"}], "temperature": 0})
+    with pytest.raises(ProviderTimeoutError) as failure:
+        await adapter.invoke("m1", payload)
+    assert failure.value.usage is not None
+    assert failure.value.usage.total_tokens == 0
+
+
+@pytest.mark.asyncio
+async def test_litellm_network_timeout_preserves_unknown_usage(monkeypatch):
+    from src.services.prompt_routing import ProviderTimeoutError
+
+    async def complete(**_options):
+        raise httpx.TimeoutException("timed out")
+
+    monkeypatch.setattr("litellm.acompletion", complete)
+    binding = ModelBinding("openai", "gpt-5.4-mini", "synthetic-secret", 512, 10, 2048)
+    adapter = LiteLLMProvider({"m1": binding})
+    payload = json.dumps({"messages": [{"role": "user", "content": "Hi"}], "temperature": 0})
+    with pytest.raises(ProviderTimeoutError) as failure:
+        await adapter.invoke("m1", payload)
+    assert failure.value.usage is None

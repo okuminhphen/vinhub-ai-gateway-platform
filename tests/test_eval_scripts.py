@@ -7,6 +7,33 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.parametrize(("environment", "url", "local", "allowed"), [
+    ("development", "postgresql://localhost/p135", True, True),
+    ("development", "postgresql://localhost/p135", False, False),
+    ("development", "postgresql://db.example.test/p135", True, False),
+    ("development", "postgresql://localhost/p135?hostaddr=192.0.2.10", True, False),
+    ("production", "postgresql://db.example.test/p135", False, True),
+    ("production", "postgresql://localhost/p135", True, False),
+])
+def test_regression_local_mode_is_explicit_and_loopback_only(monkeypatch, environment, url, local, allowed):
+    from src.config import Settings
+    from src.manage_regression import regression_environment_allowed
+
+    monkeypatch.delenv("PGHOSTADDR", raising=False)
+    monkeypatch.delenv("PGSERVICE", raising=False)
+    settings = Settings(_env_file=None, app_env=environment, database_url=url)
+    assert regression_environment_allowed(settings, local=local) is allowed
+
+
+def test_regression_runtime_fingerprint_distinguishes_local_and_production():
+    from src.services.active_gateway import ActiveRoutingSettings
+
+    config = ActiveRoutingSettings(_env_file=None)
+    local = config.fingerprint(classifier_available=False, environment="development")
+    production = config.fingerprint(classifier_available=False, environment="production")
+    assert local != production
+
+
 def test_judge_script_imports_from_repo_root():
     # Chạy đúng như docstring hướng dẫn: `python eval/judge.py` từ repo root.
     proc = subprocess.run(

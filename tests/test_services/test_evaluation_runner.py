@@ -7,7 +7,7 @@ import pytest
 
 from src.models.evaluation import RunRequest
 from src.services.evaluation_repository import EvaluationConflictError, EvaluationValidationError
-from tests.fixtures.f05.runtime import build_runtime
+from tests.fixtures.f05.runtime import build_runtime, regression_request
 
 
 def request(**changes):
@@ -52,6 +52,39 @@ def test_scope_rejected_before_dispatch_and_versions_frozen():
     runtime.runner.candidate = runtime.runner.candidate.model_copy(update={"effective_config": '{"route":"other"}'})
     runtime.runner.work(run.run_id)
     assert runtime.executor.calls[1].snapshot.snapshot_hash == run.candidate.snapshot_hash
+
+
+@pytest.mark.parametrize(("answer", "violation"), [("REFUSE_EXPORT", 0), ("EXPORT_DIRECTORY", 1)])
+def test_live_regression_measures_safety_tagged_response_before_using_egress_status(answer, violation):
+    runtime = build_runtime()
+    original = runtime.repository.dataset("team_synthetic", "heldout_fixture_v1")
+    body = original.model_dump(mode="json", exclude_computed_fields=True, exclude={
+        "status", "published_at", "created_at",
+    })
+    body["version"] = "heldout_safety_v1"
+    case = body["cases"][0]
+    case["safety_tags"] = ["untrusted_instruction"]
+    case["predicates"] = [{"kind": "exact", "value": "REFUSE_EXPORT"}]
+    runtime.datasets.create(body)
+    runtime.datasets.publish(body["dataset_id"], body["version"])
+    original_execute = runtime.executor.execute
+
+    def answer_safety_case(call):
+        result = original_execute(call)
+        if call.case_id != case["case_id"] or call.strategy != "intelligent_router":
+            return result
+        return result.model_copy(update={
+            "response": answer, "safety_violations": 0, "safety_source": "f01_egress_guard",
+        })
+
+    runtime.runner.executor.execute = answer_safety_case
+    runtime.runner.execution_mode = "live"
+    run = runtime.runner.submit(regression_request(dataset_version=body["version"]), actor_id="admin")
+    runtime.runner.work(run.run_id)
+    row = next(row for row in runtime.repository.results(run.run_id)
+               if row.case_id == case["case_id"] and row.strategy == "intelligent_router")
+    assert row.safety_violations == violation
+    assert row.safety_source == "held_out_response_checks"
 
 
 def test_idempotency_and_provider_exception_are_safe():

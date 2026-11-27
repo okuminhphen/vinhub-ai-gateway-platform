@@ -30,6 +30,7 @@ from src.services.policy_store import (
     not_found,
     require_admin,
 )
+from src.services.provider_credentials import managed_reference, new_credential, seal_key
 
 # Mã lý do một model không phải ứng viên routing.
 MODEL_NOT_FOUND = "MODEL_NOT_FOUND"
@@ -49,7 +50,7 @@ def catalog_revision(
     """Hash the catalog for F03, or verify live bindings against F01's pinned prices."""
     price_history = model.prices if prices is None else prices
     return PolicySnapshot.compute_hash({
-        "provider": provider.model_dump(mode="json", exclude={"created_at", "name", "verified_at"}),
+        "provider": provider.model_dump(mode="json", exclude={"created_at", "name", "verified_at", "credential_last4"}),
         "model": model.model_dump(mode="json", exclude={"created_at", "prices", "verified_at"}),
         "prices": [
             price.model_dump(mode="json") | {"id": price.id}
@@ -83,12 +84,21 @@ class CatalogService:
             self._check_provider_name(store, data.name)
             provider = Provider(id="", created_at=store.now(), **data.model_dump())
 
-        self.verifier.verify_provider(provider)
+        credential = new_credential() if data.api_key else None
+        if credential:
+            key = data.api_key.get_secret_value()
+            provider.secret_ref, cipher = credential
+            provider.credential_last4 = key[-4:]
+            self.verifier.verify_provider(provider, api_key=key)
+        else:
+            self.verifier.verify_provider(provider)
 
         with self._transaction(True) as store:
             self._check_provider_name(store, provider.name)
             provider.id = store.next_id("provider")
             provider.created_at = provider.verified_at = store.now()
+            if credential:
+                store.new_provider_credentials[provider.secret_ref] = (provider.id, seal_key(provider, key, cipher))
             store.providers[provider.id] = provider
             store.record_audit(
                 actor, "provider.create", "provider", provider.id,
@@ -99,12 +109,20 @@ class CatalogService:
     def update_provider(self, actor: Actor, provider_id: str, data: ProviderUpdate) -> Provider:
         require_admin(actor)
         changes = data.model_dump(exclude_none=True, exclude={"verify"})
+        credential = new_credential() if data.api_key else None
+        if credential:
+            key = data.api_key.get_secret_value()
+            ref, cipher = credential
+            changes.update(secret_ref=ref, credential_last4=key[-4:])
         with self._transaction(False) as store:
             current = self._provider(store, provider_id).model_copy(deep=True)
             updated = current.model_copy(update=changes)
             self._check_provider_name(store, updated.name, provider_id)
+            self._check_credential_change(store, current, updated, replacing_key=bool(credential))
         verify = data.verify or self._binding_changed(current, updated)
-        if verify:
+        if credential:
+            self.verifier.verify_provider(updated, api_key=key)
+        elif verify:
             self.verifier.verify_provider(updated)
 
         with self._transaction(True) as store:
@@ -115,9 +133,12 @@ class CatalogService:
             if not verify and self._binding_changed(latest, updated):
                 raise self._catalog_changed()
             self._check_provider_name(store, updated.name, provider_id)
+            self._check_credential_change(store, latest, updated, replacing_key=bool(credential))
             if verify:
                 updated.verified_at = store.now()
                 self._reset_provider_models(store, actor, provider_id)
+            if credential:
+                store.new_provider_credentials[updated.secret_ref] = (updated.id, seal_key(updated, key, cipher))
             store.providers[provider_id] = updated
             store.record_audit(
                 actor, "provider.update", "provider", provider_id,
@@ -276,6 +297,20 @@ class CatalogService:
     @staticmethod
     def _binding_changed(current: Provider, updated: Provider) -> bool:
         return (current.base_url, current.secret_ref) != (updated.base_url, updated.secret_ref)
+
+    @classmethod
+    def _check_credential_change(
+        cls, store: PolicyStore, current: Provider, updated: Provider, *, replacing_key: bool,
+    ) -> None:
+        if not cls._binding_changed(current, updated):
+            return
+        if managed_reference(current.secret_ref) and not replacing_key:
+            raise conflict("PROVIDER_KEY_REQUIRED", "Cần nhập API key mới khi đổi kết nối provider.")
+        versions = (*store.app_active_versions.values(), store.active_version)
+        if any(version in store.versions and any(
+            model.provider_id == current.id for model in store.versions[version].snapshot.models
+        ) for version in versions):
+            raise conflict("PROVIDER_ACTIVE", "Provider đang được policy active sử dụng. Tạo kết nối ứng viên để đổi key.")
 
     @staticmethod
     def _check_provider_name(store: PolicyStore, name: str, provider_id: str | None = None) -> None:

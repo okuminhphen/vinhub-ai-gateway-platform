@@ -1,6 +1,11 @@
 import time
 
-from src.config import get_settings
+from fastapi.testclient import TestClient
+
+from src.api.deps import reset_store
+from src.config import Settings, get_settings
+from src.main import app
+from src.services.applications import AppStore, bootstrap_env_users
 from src.services.auth import create_token
 
 
@@ -42,3 +47,83 @@ def test_login_schema_error_does_not_echo_password(client):
     r = client.post("/api/v1/auth/login", json={"email": "a@b.c", "password": "secret-xyz", "extra": 1})
     assert r.status_code == 422 and r.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
     assert "secret-xyz" not in r.text
+
+
+def test_env_accounts_work_in_production_and_coexist_with_store_users(monkeypatch):
+    prod_settings = Settings(
+        _env_file=None,
+        app_env="production",
+        auth_secret="prod-test-secret-with-at-least-32-chars",
+        auth_admin_email="prod.admin@p135.local",
+        auth_admin_password="prod-admin-secret",
+        auth_engineer_email="prod.eng@p135.local",
+        auth_engineer_password="prod-eng-secret",
+    )
+    assert "prod-admin-secret" not in repr(prod_settings)
+    assert "prod-eng-secret" not in repr(prod_settings)
+
+    monkeypatch.setattr("src.api.deps.get_settings", lambda: prod_settings)
+    monkeypatch.setattr("src.api.f02_routes.get_settings", lambda: prod_settings)
+    reset_store(None)
+    try:
+        test_client = TestClient(app)
+
+        # Admin tu env dang nhap duoc o production
+        r_admin = test_client.post(
+            "/api/v1/auth/login",
+            json={"email": "prod.admin@p135.local", "password": "prod-admin-secret"},
+        )
+        assert r_admin.status_code == 200
+        me_admin = test_client.get(
+            "/api/v1/auth/me", headers={"Authorization": f"Bearer {r_admin.json()['access_token']}"}
+        )
+        assert me_admin.status_code == 200
+        assert me_admin.json()["role"] == "platform_admin"
+
+        # Engineer tu env dang nhap duoc o production va tao duoc app
+        r_eng = test_client.post(
+            "/api/v1/auth/login",
+            json={"email": "prod.eng@p135.local", "password": "prod-eng-secret"},
+        )
+        assert r_eng.status_code == 200
+        eng_headers = {"Authorization": f"Bearer {r_eng.json()['access_token']}"}
+        me_eng = test_client.get("/api/v1/auth/me", headers=eng_headers)
+        assert me_eng.status_code == 200
+        assert me_eng.json()["role"] == "ai_engineer"
+
+        # Seeded dev users khong tu dong co o production
+        r_dev_seed = test_client.post(
+            "/api/v1/auth/login",
+            json={"email": "admin@example.test", "password": "admin-pass-123"},
+        )
+        assert r_dev_seed.status_code == 401
+    finally:
+        reset_store(None)
+
+
+def test_bootstrap_env_users_coexists_with_existing_users_and_skips_incomplete():
+    store = AppStore()
+    db_user = store.add_user("db.engineer@company.com", "db-pass-1", "ai_engineer")
+    settings = Settings(
+        _env_file=None,
+        auth_admin_email="env.admin@p135.local",
+        auth_admin_password="env-admin-pass",
+        auth_engineer_email="incomplete@p135.local",
+        auth_engineer_password=None,
+    )
+
+    bootstrap_env_users(store, settings)
+
+    assert store.find_user_by_email("db.engineer@company.com").id == db_user.id
+    assert store.find_user_by_email("env.admin@p135.local").role == "platform_admin"
+    assert store.find_user_by_email("incomplete@p135.local") is None
+
+    # Upsert khong tao trung email neu trung voi user san co
+    settings_override = Settings(
+        _env_file=None,
+        auth_admin_email="env.admin@p135.local",
+        auth_admin_password="new-admin-pass",
+    )
+    bootstrap_env_users(store, settings_override)
+    matching = [u for u in store.users.values() if u.email == "env.admin@p135.local"]
+    assert len(matching) == 1

@@ -1,13 +1,17 @@
 """Held-out regression checks and the read-only evidence port consumed by F03."""
 
+import json
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from math import ceil
+from typing import Literal, Protocol
 from uuid import uuid4
 
 from src.models.evaluation import (
     STRATEGIES,
     CaseResult,
+    EvaluationModel,
     GateBinding,
     GateCheck,
     GateEvaluation,
@@ -15,9 +19,10 @@ from src.models.evaluation import (
     GateReason,
     Report,
     Run,
+    RunRequest,
     content_hash,
 )
-from src.services.evaluation_repository import EvaluationRepository, EvaluationValidationError
+from src.services.evaluation_repository import EvaluationValidationError
 from src.services.observability_access import NotFoundError
 
 
@@ -25,6 +30,52 @@ class GateRejectedError(ValueError):
     def __init__(self, reason_code: GateReason):
         self.reason_code = reason_code
         super().__init__(reason_code)
+
+
+class GateRunMetadata(EvaluationModel):
+    """The fields F03 needs to validate a run, without its held-out cases or answers."""
+
+    run_id: str
+    actor_id: str
+    request: RunRequest
+    status: Literal["pending", "running", "completed", "failed"]
+    execution_mode: Literal["fixture", "live", "imported_benchmark"]
+    production_approved: bool
+    binding: GateBinding
+    f03_config_hash: str | None
+    report: Report | None
+
+    @classmethod
+    def from_run(cls, run: Run) -> "GateRunMetadata":
+        config_hash = json.loads(run.candidate.effective_config).get("f03_config_hash")
+        return cls(
+            run_id=run.run_id, actor_id=run.actor_id, request=run.request, status=run.status, execution_mode=run.execution_mode,
+            production_approved=run.production_approved, binding=binding_for_run(run),
+            f03_config_hash=config_hash if isinstance(config_hash, str) else None, report=run.report,
+        )
+
+
+class GateRecordSource(Protocol):
+    def gate_record(self, run_id: str) -> tuple[Run | GateRunMetadata, GateEvidence | None]: ...
+
+
+@dataclass(frozen=True)
+class RegressionApproval:
+    """Release inputs approved independently of an evaluation run or HTTP request."""
+
+    request: RunRequest
+    binding: GateBinding
+    f03_config_hash: str
+
+    def permits(self, run: Run | GateRunMetadata) -> bool:
+        metadata = GateRunMetadata.from_run(run) if isinstance(run, Run) else run
+        return (
+            metadata.execution_mode == "live"
+            and metadata.request.kind == "regression"
+            and metadata.request == self.request
+            and metadata.f03_config_hash == self.f03_config_hash
+            and metadata.binding == self.binding
+        )
 
 
 def binding_for_run(run: Run) -> GateBinding:
@@ -162,10 +213,16 @@ def evaluate_gate(run: Run, rows: tuple[CaseResult, ...], report: Report) -> Gat
 
 
 class GateResolver:
-    def __init__(self, repository: EvaluationRepository, *, production: bool = True) -> None:
+    def __init__(
+        self, repository: GateRecordSource, *, production: bool = True, routing_fingerprint: str | None = None,
+    ) -> None:
         self.repository, self.production = repository, production
+        self.routing_fingerprint = routing_fingerprint
 
-    def resolve_gate(self, evaluation_run_id: str, expected_binding: GateBinding, now_utc: datetime) -> GateEvidence:
+    def resolve_gate(
+        self, evaluation_run_id: str, expected_binding: GateBinding, now_utc: datetime,
+        *, approval: RegressionApproval | None = None,
+    ) -> GateEvidence:
         if now_utc.tzinfo is None or now_utc.utcoffset() is None:
             raise ValueError("Resolver time must include a timezone")
         now_utc = now_utc.astimezone(UTC)
@@ -179,10 +236,15 @@ class GateResolver:
             raise GateRejectedError("NOT_REGRESSION")
         if evidence is None or evidence.report_id != run.report.report_id:
             raise GateRejectedError("EVIDENCE_MISSING")
-        if (evidence.evaluation_run_id != run.run_id or evidence.binding != binding_for_run(run)
+        run = GateRunMetadata.from_run(run) if isinstance(run, Run) else run
+        if (evidence.evaluation_run_id != run.run_id or evidence.binding != run.binding
                 or evidence.regression != run.report.regression or evidence.evidence_id != run.report.evidence_id
                 or evidence.completed_at != run.report.completed_at):
             raise GateRejectedError("SNAPSHOT_MISMATCH")
+        if run.request.execution_profile == "live_f01_v1":
+            recorded = json.loads(run.report.candidate.effective_config).get("f01_runtime_hash")
+            if self.routing_fingerprint is None or recorded != self.routing_fingerprint:
+                raise GateRejectedError("SNAPSHOT_MISMATCH")
         actual = evidence.binding
         if (actual.criteria_hash is None or actual.criteria_approved_at is None
                 or actual.criteria_approved_at >= evidence.started_at
@@ -210,6 +272,8 @@ class GateResolver:
             raise GateRejectedError("GATE_FAILED")
         if evidence.regression.status != "pass":
             raise GateRejectedError("INSUFFICIENT_DATA")
+        if approval is not None and not approval.permits(run):
+            raise GateRejectedError("NON_PRODUCTION_SOURCE")
         if self.production and (
             evidence.execution_mode != "live" or run.execution_mode != "live" or run.report.execution_mode != "live"
             or not run.production_approved or not evidence.eligible_for_production or not run.report.eligible_for_production

@@ -1,7 +1,10 @@
 """F03 management, policy consumers and activation on a real database."""
 
+import json
 import secrets
+from argparse import ArgumentParser, Namespace
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from shutil import copyfile
 
@@ -11,15 +14,26 @@ from psycopg.errors import CheckViolation
 
 from src import db
 from src.api.admin_policy import get_policy_gate
+from src.api.evaluations import EvaluationSources
 from src.db import open_postgres
 from src.main import app
+from src.manage_regression import CandidateExecutor, run_regression
+from src.models.evaluation import ExecutionOutcome
+from src.models.observability import RequestAttempt, TokenUsage
 from src.models.policy import GateReport
 from src.services.activation import FixtureGateProvider
+from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.services.evaluation_gate import GateResolver, RegressionApproval
+from src.services.f03_evidence import F05GateProvider
 from src.services.live_demo import LiveDemoSettings
 from src.services.local_catalog import demo_binding, load_demo_catalog, seed_demo_catalog
+from src.services.observability import InMemoryTraceStore
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_policy_store import read_active_snapshot, read_candidate_snapshot
+from src.services.postgres_regression import PostgresRegressionStore
 from tests.fixtures.f03_catalog import SUCCESS_FIXTURE_APP
+from tests.fixtures.f05.f03_gate import server_binding
+from tests.fixtures.f05.runtime import build_runtime, regression_request
 from tests.postgres.test_f02_persistence import login, running_backend
 
 ADMIN = "f03-admin@example.test"
@@ -173,6 +187,171 @@ def f03_client(postgres_settings, mock_catalog_verification):
         result = client.post("/api/v1/applications", headers=engineer, json={"name": "Engineer app"})
         assert result.status_code == 201, result.text
         yield client, admin, engineer, models, result.json()["id"]
+
+
+def test_production_gate_reads_configured_f05_source_in_policy_transaction(f03_client, postgres_url, monkeypatch):
+    client, admin, engineer, models, app_id = f03_client
+    draft = save_policy(client, admin, policy_body(models, application_id=app_id))
+    version = read_candidate_snapshot(postgres_url, draft["id"], draft["version"])
+    runtime = build_runtime(
+        app_ids=(app_id,), policy_binding=(version.policy_id, version.version, version.snapshot.config_hash),
+    )
+    runtime.clock.value = datetime.now(UTC) - timedelta(minutes=2)
+    body = regression_request(policy_id=version.policy_id, policy_version=version.version)
+    approval = RegressionApproval(body, server_binding(runtime), version.snapshot.config_hash)
+    resolver = GateResolver(runtime.repository)
+    runtime.runner.regression_approval = approval
+    runtime.runner.execution_mode = "live"  # Provider calls stay synthetic in this API test.
+    for outcome in runtime.executor.outcomes.values():
+        outcome["latency_source"] = "gateway"
+
+    def configured_gate(store):
+        assert store.conn.info.transaction_status.name == "INTRANS"
+        return F05GateProvider(resolver, lambda _candidate: current_approval)
+
+    current_approval = approval
+    path = f"{POLICIES}/{version.policy_id}/activate"
+    payload = {"version": version.version, "evaluation_run_id": "eval_missing", "confirm": True}
+    assert not client.get(POLICIES, headers=admin).json()["production_gate_available"]
+    assert client.post(path, headers=admin, json=payload).status_code == 409
+    monkeypatch.setattr(app.state, "evaluation_sources", EvaluationSources(
+        runtime.datasets, runtime.runner, auto_work=True, production_gate=configured_gate,
+    ), raising=False)
+    assert client.get(POLICIES, headers=admin).json()["production_gate_available"]
+    runs = "/api/v1/admin/evaluations/runs"
+    different = client.post(runs, headers=admin, json=body.model_dump(mode="json") | {"repetitions": 2})
+    assert different.status_code == 202, different.text
+    other_evidence = runtime.repository.evidence(different.json()["run_id"])
+    assert other_evidence is not None and not other_evidence.eligible_for_production
+    assert other_evidence.regression.status == "pass"
+    assert client.post(path, headers=admin, json=payload | {
+        "evaluation_run_id": other_evidence.evaluation_run_id,
+    }).status_code == 409
+    run = client.post(runs, headers=admin, json=body.model_dump(mode="json"))
+    assert run.status_code == 202, run.text
+    run_id = run.json()["run_id"]
+    response = client.get(f"{runs}/{run_id}", headers=admin)
+    assert response.status_code == 200, response.text
+    assert response.json()["evidence"]["eligible_for_production"]
+    payload["evaluation_run_id"] = run_id
+    assert client.post(path, headers=engineer, json=payload).status_code == 403
+    assert client.post(path, headers=admin, json={**payload, "confirm": False}).status_code == 409
+    newer = change_policy(client, admin, draft, uncertain_difficulty="hard")
+    assert client.post(path, headers=admin, json={**payload, "version": newer["version"]}).status_code == 409
+    current_approval = replace(approval, f03_config_hash="f" * 64)
+    assert client.post(path, headers=admin, json=payload).status_code == 409
+    current_approval = approval
+    assert client.post(path, headers=admin, json=payload).status_code == 200
+    assert client.get(ACTIVE, headers=admin, params={"application_id": app_id}).json()["active"]["version"] == version.version
+
+
+def test_f05_retains_live_regression_measurements_without_raw_heldout_data(f03_client, postgres_url):
+    client, admin, _, models, app_id = f03_client
+    draft = save_policy(client, admin, policy_body(models, application_id=app_id))
+    version = read_candidate_snapshot(postgres_url, draft["id"], draft["version"])
+    runtime = build_runtime(
+        app_ids=(app_id,), policy_binding=(version.policy_id, version.version, version.snapshot.config_hash),
+    )
+    runtime.clock.value = datetime.now(UTC) - timedelta(minutes=2)
+    request = regression_request(policy_id=version.policy_id, policy_version=version.version)
+    approval = RegressionApproval(request, server_binding(runtime), version.snapshot.config_hash)
+    runtime.runner.regression_approval = approval
+    runtime.runner.execution_mode = "live"
+    for outcome in runtime.executor.outcomes.values():
+        outcome["latency_source"] = "gateway"
+    run = runtime.runner.submit(request, actor_id=draft["created_by"])
+    assert runtime.runner.work(run.run_id)
+    run, evidence = runtime.repository.gate_record(run.run_id)
+    rows = runtime.repository.results(run.run_id)
+    assert evidence.eligible_for_production and any(row.response for row in rows)
+    with open_postgres(postgres_url) as conn:
+        store = PostgresRegressionStore(conn)
+        store.approve(approval)
+        store.save(run, evidence, rows)
+        store.save(run, evidence, rows)
+    assert client.get(POLICIES, headers=admin).json()["production_gate_available"]
+    reports = "/api/v1/admin/evaluations/runs"
+    assert client.get(f"{reports}/{run.run_id}", headers=admin).json()["evidence"]["eligible_for_production"]
+    activation = client.post(f"{POLICIES}/{version.policy_id}/activate", headers=admin, json={
+        "version": version.version, "evaluation_run_id": run.run_id, "confirm": True,
+    })
+    assert activation.status_code == 200, activation.text
+    with open_postgres(postgres_url) as conn:
+        store = PostgresRegressionStore(conn)
+        assert store.approval_for(version) == approval
+        saved, saved_evidence = store.gate_record(run.run_id)
+        assert saved_evidence == evidence
+        assert saved.report == run.report
+        assert not hasattr(saved, "dataset")
+        assert store.measurements(run.run_id) == tuple(row.model_copy(update={"response": None}) for row in rows)
+        assert GateResolver(store).resolve_gate(
+            run.run_id, approval.binding, datetime.now(UTC), approval=approval,
+        ) == evidence
+        assert store.purge(run.completed_at + timedelta(days=89)) == 0
+        assert store.purge(run.completed_at + timedelta(days=90)) == 1
+
+
+def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
+    f03_client, postgres_settings, tmp_path, monkeypatch, capsys,
+):
+    client, headers, _, models, app_id = f03_client
+    candidate = save_policy(client, headers, policy_body(models, application_id=app_id))
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", app_id)
+    fixtures = build_runtime(app_ids=(app_id,))
+    dataset = fixtures.repository.dataset("team_synthetic", "heldout_fixture_v1").model_dump(
+        mode="json", exclude_computed_fields=True, exclude={"status", "published_at", "created_at"},
+    )
+    for index, case in enumerate(dataset["cases"]):
+        case.update(lineage_group=f"distinct_{index}", predicates=[{"kind": "exact", "value": "ALLOW"}])
+    dataset["cases"][0]["safety_tags"] = ["untrusted_instruction"]
+    criteria = fixtures.repository.config("criteria", "criteria_fixture_v1").model_dump(
+        mode="json", exclude_computed_fields=True, exclude={"status", "approved_at"},
+    )
+    data_path, criteria_path = tmp_path / "heldout.json", tmp_path / "criteria.json"
+    data_path.write_text(json.dumps(dataset), encoding="utf-8")
+    criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
+    model_id = models[0]["id"]
+
+    def mocked_execution(_executor, _request):
+        return ExecutionOutcome(
+            outcome="success", response="ALLOW", actual_model=model_id, latency_ms=100, latency_source="gateway",
+            billing_complete=True, safety_violations=0, safety_source="f01_egress_guard",
+            attempts=(RequestAttempt(
+                model_id=model_id, attempt_number=1, dispatched_at=datetime.now(UTC), status="success",
+                usage=TokenUsage(prompt_tokens=5, completion_tokens=1, total_tokens=6),
+            ),),
+        )
+
+    monkeypatch.setattr(CandidateExecutor, "execute", mocked_execution)
+    monkeypatch.setattr(CandidateExecutor, "uses_classifier", property(lambda _executor: False))
+    config = ActiveRoutingSettings()
+    gateway = ActivePolicyGateway(postgres_settings, config, InMemoryTraceStore())
+    namespace = Namespace(
+        policy_id=candidate["id"], version=candidate["version"], actor_id=candidate["created_by"],
+        baseline=model_id, dataset=data_path, criteria=criteria_path, budget=1,
+    )
+    assert run_regression(ArgumentParser(), namespace, postgres_settings) == 0
+    run_id = capsys.readouterr().out.splitlines()[-1].split()[0]
+    with open_postgres(postgres_settings.database_url) as conn:
+        records = PostgresRegressionStore(conn)
+        stored, _ = records.gate_record(run_id)
+        assert json.loads(stored.report.candidate.effective_config)["f01_runtime_hash"] == gateway.routing_fingerprint
+        GateResolver(records, routing_fingerprint=gateway.routing_fingerprint).resolve_gate(
+            run_id, stored.binding, datetime.now(UTC),
+        )
+    path = f"{POLICIES}/{candidate['id']}/activate"
+    payload = {"version": candidate["version"], "evaluation_run_id": run_id, "confirm": True}
+    with monkeypatch.context() as changed_runtime:
+        other = config.model_copy(update={"request_timeout_ms": 19000})
+        changed_runtime.setattr(
+            app.state, "gateway", ActivePolicyGateway(postgres_settings, other, InMemoryTraceStore()), raising=False,
+        )
+        refused = client.post(path, headers=headers, json=payload)
+        assert refused.status_code == 409, refused.text
+    with monkeypatch.context() as matched_runtime:
+        matched_runtime.setattr(app.state, "gateway", gateway, raising=False)
+        accepted = client.post(path, headers=headers, json=payload)
+    assert accepted.status_code == 200, accepted.text
 
 
 def test_scoped_permissions_and_validation(f03_client):

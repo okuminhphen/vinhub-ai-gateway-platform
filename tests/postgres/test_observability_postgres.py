@@ -202,7 +202,7 @@ def test_t027_postgres_versioned_f03_pricing_boundaries_and_missing_price(postgr
 @pytest.mark.parametrize("collector_error", [None, httpx.ConnectError, httpx.ReadTimeout],
                          ids=["collector-ok", "collector-error", "collector-timeout"])
 def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
-    postgres_settings, postgres_catalog, collector_error,
+    postgres_settings, postgres_catalog, collector_error, monkeypatch,
 ):
     url = postgres_settings.database_url
     apps = PostgresApplicationStore(url)
@@ -262,15 +262,19 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
         return httpx.Response(200, json={})
 
     settings = LangfuseSettings(enabled=True, host="http://collector.invalid")
-    with httpx.Client(transport=httpx.MockTransport(collect)) as transport, TestClient(app) as client:
+    with (
+        httpx.Client(transport=httpx.MockTransport(collect)) as transport,
+        TestClient(app) as client,
+        monkeypatch.context() as patch,
+    ):
         telemetry = LangfuseTelemetryExporter(settings, sink=LangfuseOtlpHttpSink(settings, client=transport))
-        app.state.gateway = Gateway(
+        patch.setattr(app.state, "gateway", Gateway(
             {app_a.id: policy_for(app_a.id), app_b.id: policy_for(app_b.id)},
             {"p1": provider, "p2": provider},
             traces,
             pricing,
             telemetry=telemetry,
-        )
+        ), raising=False)
         admin = login(client, "pg-admin@example.test")
         hdr_a = login(client, "pg-eng-a@example.test")
         hdr_b = login(client, "pg-eng-b@example.test")

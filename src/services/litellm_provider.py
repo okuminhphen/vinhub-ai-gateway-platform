@@ -15,6 +15,7 @@ from openai import APITimeoutError
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
 from src.services.prompt_routing import ProviderOutputError, ProviderTimeoutError
+from src.services.provider_credentials import managed_reference
 
 # F03 owns pricing. LiteLLM can use its bundled parameter metadata without fetching it at import.
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
@@ -32,13 +33,14 @@ def official_vendor(endpoint: str, secret_ref: str, model_name: str) -> Vendor |
     """Bind a credential only to its own official provider endpoint."""
     if len(model_name) > 200:
         return None
-    if endpoint == GROQ_ENDPOINT and secret_ref == "GROQ_API_KEY":
+    managed = managed_reference(secret_ref)
+    if endpoint == GROQ_ENDPOINT and (managed or secret_ref == "GROQ_API_KEY"):
         return "groq" if re.fullmatch(rf"{_MODEL_SEGMENT}(?:/{_MODEL_SEGMENT})?", model_name) else None
     if not re.fullmatch(_MODEL_SEGMENT, model_name):
         return None
-    if endpoint == OPENAI_ENDPOINT and secret_ref == "OPENAI_API_KEY":
+    if endpoint == OPENAI_ENDPOINT and (managed or secret_ref == "OPENAI_API_KEY"):
         return "openai"
-    if endpoint == GEMINI_ENDPOINT and secret_ref == "GEMINI_API_KEY":
+    if endpoint == GEMINI_ENDPOINT and (managed or secret_ref == "GEMINI_API_KEY"):
         return "gemini"
     return None
 
@@ -84,6 +86,8 @@ class LiteLLMProvider:
         options = {token_parameter: binding.max_output_tokens}
         if binding.reasoning_effort is not None:
             options["reasoning_effort"] = binding.reasoning_effort
+        elif binding.vendor == "groq" and binding.model_name.startswith("qwen/"):
+            options["reasoning_effort"] = "none"
         elif openai_reasoning or gemini_reasoning:
             options["reasoning_effort"] = default_reasoning_effort(binding.model_name)
         temperature = body.get("temperature")
@@ -101,7 +105,11 @@ class LiteLLMProvider:
                 api_key=binding.api_key, timeout=binding.timeout_seconds, num_retries=0, max_retries=0,
                 stream=False, **{"no-log": True}, **options,
             )
-        except (APITimeoutError, TimeoutException):
+        except (litellm.RateLimitError, litellm.ServiceUnavailableError):
+            raise ProviderTimeoutError(
+                usage=TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+            ) from None
+        except (APITimeoutError, TimeoutException, litellm.Timeout):
             raise ProviderTimeoutError from None
 
         usage = _usage(result.usage)

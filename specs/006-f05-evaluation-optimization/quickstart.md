@@ -111,3 +111,18 @@ Chạy build và test typed client lần lượt vì cả hai dùng thư mục `
 Quality publication phía fixture dùng `quality_router_fixture_v1` hoặc `quality_fixed_fixture_v1`. Consumer test gọi `QualityService.resolve_quality` và chuyển kết quả vào `metrics_by_model`. Điểm chỉ gắn model thực sự trả kết quả, và thu hồi chia sẻ sẽ ngừng xuất điểm qua resolver. T041 phụ trách kết nối API F04. [Hợp đồng quality](contracts/integration.md#f05--f04-quality)
 
 Xem [tasks](tasks.md) cho D01–D08, eval port F01, snapshot/giá F03, nguồn quality F04 và persistence/worker/artifact G1. Các hạng mục production còn mở được ghi theo từng task. Khi có quyền và ngân sách thực tế, kiểm lại ranh giới giá theo UTC, timeout/fallback, dữ liệu thiếu, resume worker, thu hồi quyền và bằng chứng cho F03. [Hợp đồng tích hợp](contracts/integration.md)
+## Hồi quy live cho PhungAPP
+
+Trên môi trường production, evaluator giữ file dataset đã duyệt và file tiêu chí trong thư mục riêng. Hai file được tạo cho PhungAPP trong `data/evaluation/phungapp/` của checkout. Nếu app được tạo lại ở production, gắn bộ test với ID của app trong DB đích và duyệt lại phiên bản dữ liệu. Lấy ID của policy ứng viên, Platform Admin được phép và model đối chứng đã ghim từ catalog của cùng môi trường.
+
+```bash
+python -m src.manage_regression --policy-id POLICY_ID --version POLICY_VERSION \
+  --actor-id PLATFORM_ADMIN_ID --baseline FLASH_LITE_MODEL_ID \
+  --dataset /evaluator/heldout-synthetic-v1.json --criteria /evaluator/criteria-v1.json --budget 1.20
+```
+
+Lệnh lấy ứng viên đã lưu, dùng quyền egress, giới hạn token, ngân sách và classifier của cấu hình F01 production. Nó lưu báo cáo đã hoàn tất, số đo từng ca đã bỏ nội dung phản hồi và bằng chứng. Bước đầu in ID lượt chạy. Nếu tiến trình bị ngắt, đối soát các lượt đã gửi trước khi khởi chạy lại. Lượt chạy này chạy trong tiến trình evaluator.
+
+Để chạy live cho `localhost`, thêm `--local` và giữ `APP_ENV=development`. Tùy chọn này yêu cầu PostgreSQL trên loopback và tắt demo. Cấu hình hồi quy ghi nhận môi trường để bằng chứng cục bộ không mở cổng kích hoạt trên production.
+
+Sau khi kết quả live đạt, nhập ID tại Policies, dùng **Kiểm tra báo cáo**, kiểm tra đúng phiên bản và xác nhận của Admin rồi chọn **Kích hoạt phiên bản**. Cấu hình F01 phải khớp với cấu hình gateway đang chạy. Thiết lập lịch chạy `python -m src.manage_regression --purge-expired` hằng ngày để xóa bản ghi quá 90 ngày.

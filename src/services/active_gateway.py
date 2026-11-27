@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
+from hashlib import sha256
 from typing import Annotated
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.config import Settings
 from src.db import open_postgres
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import ModelPrice as TracePrice
-from src.models.policy import Model, ModelSnapshot, Provider
+from src.models.policy import Model, ModelSnapshot, PolicyVersion, Provider
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
 from src.services.catalog import catalog_revision
 from src.services.gateway import Gateway, RequestRouting
@@ -22,9 +24,10 @@ from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound, official_vendor
 from src.services.observability import TraceStore, VersionedPricing
 from src.services.playground import RoutingError
-from src.services.postgres_policy_store import read_active_snapshot
-from src.services.prompt_classifier import PromptClassifier, load_classifier_prompt
+from src.services.postgres_policy_store import read_active_snapshot, read_playground_preview
+from src.services.prompt_classifier import ClassifierPromptVersion, PromptClassifier, load_classifier_prompt
 from src.services.prompt_routing import redact_pii
+from src.services.provider_credentials import resolve_provider_key
 
 _PRICE_SCALE = Decimal(1_000_000)
 # Integer nanodollars keep budget comparisons exact, with reservations rounded upward.
@@ -32,10 +35,21 @@ _COST_SCALE = Decimal(1_000_000_000)
 Price = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 
 
+def classifier_reasoning_effort(model: str) -> str | None:
+    """Return provider reasoning_effort matching the classifier model family."""
+    if model.startswith("gpt-5.4"):
+        return "none"
+    if model.startswith(("gpt-5", "o")):
+        return "minimal"
+    return None
+
+
 class ActiveRoutingSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="F01_", env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     external_egress_app_ids: str = ""
+    playground_preview_version: str = ""
+    playground_preview_until: AwareDatetime | None = None
     max_input_tokens: int = Field(default=2048, ge=128, le=8192)
     default_output_tokens: int = Field(default=256, ge=1, le=2048)
     max_output_tokens: int = Field(default=2048, ge=1, le=8192)
@@ -43,6 +57,9 @@ class ActiveRoutingSettings(BaseSettings):
     request_timeout_ms: int = Field(default=20000, ge=1, le=120000)
     max_cost_usd: Decimal = Field(default=Decimal("0.01"), gt=0, le=10, allow_inf_nan=False)
     classifier_model: str = "gpt-4o-mini"
+    classifier_provider_id: str = ""
+    classifier_prompt_version: ClassifierPromptVersion = "v1"
+    generator_reasoning_effort: str | None = None
     classifier_timeout_ms: int = Field(default=4000, gt=0, le=5000)
     confidence_threshold: float = Field(default=0.6, ge=0, le=1)
     classifier_price_in: Price = Decimal("0.15")
@@ -57,14 +74,47 @@ class ActiveRoutingSettings(BaseSettings):
 
     @property
     def classifier_max_output(self) -> int:
+        if self.classifier_model.startswith("gpt-5.4"):
+            return 64
         return 512 if self.classifier_model.startswith(("gpt-5", "o")) else 64
 
     @property
     def classifier_reservation(self) -> int:
         # The extra framing includes the delimiters, response schema and classifier template.
-        max_input = self.max_input_tokens + len(load_classifier_prompt().encode("utf-8")) + 512
+        max_input = self.max_input_tokens + len(load_classifier_prompt(self.classifier_prompt_version).encode("utf-8")) + 512
         maximum = (max_input * self.classifier_price_in + self.classifier_max_output * self.classifier_price_out)
         return _reserve(maximum / _PRICE_SCALE)
+
+    def fingerprint(self, *, classifier_available: bool, environment: str) -> str:
+        exclude = {"playground_preview_version", "playground_preview_until"}
+        if not self.classifier_provider_id:
+            exclude.add("classifier_provider_id")
+        if self.generator_reasoning_effort is None:
+            exclude.add("generator_reasoning_effort")
+        payload = {
+            "f01": self.model_dump(mode="json", exclude=exclude),
+            "environment": environment,
+            "classifier_available": classifier_available,
+            "classifier_prompt": load_classifier_prompt(self.classifier_prompt_version) if classifier_available else None,
+        }
+        return sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def resolve_classifier_api_key(settings: Settings, config: ActiveRoutingSettings) -> str:
+    """Resolve the classifier OpenAI key from settings or the pinned catalog provider."""
+    if not config.classifier_provider_id:
+        return settings.openai_api_key.strip()
+    with open_postgres(settings.database_url) as connection:
+        row = connection.execute(
+            "SELECT * FROM providers WHERE id = %s",
+            (config.classifier_provider_id,),
+        ).fetchone()
+    if row is None:
+        return ""
+    provider = Provider.model_validate(row)
+    if provider.status != "active" or official_vendor(provider.base_url, provider.secret_ref, "gpt-4o-mini") != "openai":
+        return ""
+    return resolve_provider_key(provider, settings)
 
 
 def _reserve(usd: Decimal) -> int:
@@ -138,16 +188,18 @@ class ActivePolicyGateway(Gateway):
         )
         self._database_url = settings.database_url
         self._config = config
-        self._credentials = {
-            "openai": settings.openai_api_key.strip(),
-            "gemini": settings.gemini_api_key.strip(),
-            "groq": settings.groq_api_key.strip(),
-        }
+        self._settings = settings
         self._egress_apps = {value.strip() for value in config.external_egress_app_ids.split(",") if value.strip()}
         self._classifier_cost = config.classifier_reservation if classifier else 0
+        self.routing_fingerprint = config.fingerprint(
+            classifier_available=classifier is not None, environment=settings.app_env,
+        )
 
     async def _resolve(self, caller: CallerContext, messages: list[ChatMessage], at: datetime) -> RequestRouting:
-        return await asyncio.to_thread(self._bind_request, caller.application_id, messages, at)
+        return await asyncio.to_thread(
+            self._bind_request, caller.application_id, messages, at,
+            local_playground=caller.source == "dashboard" and caller.local_playground,
+        )
 
     def _read_snapshot(self, app_id: str):
         return read_active_snapshot(self._database_url, app_id)
@@ -155,11 +207,25 @@ class ActivePolicyGateway(Gateway):
     def _read_catalog(self, model_ids: list[str]) -> list[tuple[Provider, Model]]:
         return _catalog_bindings(self._database_url, model_ids)
 
-    def _bind_request(self, app_id: str, messages: list[ChatMessage], at: datetime) -> RequestRouting:
-        record = self._read_snapshot(app_id)
+    def _bind_request(
+        self, app_id: str, messages: list[ChatMessage], at: datetime, *, local_playground: bool = False,
+    ) -> RequestRouting:
+        config = self._config
+        record = None
+        if (self._settings.app_env == "development" and local_playground and app_id
+                and config.playground_preview_version and config.playground_preview_until
+                and at < config.playground_preview_until):
+            record = read_playground_preview(self._database_url, app_id, config.playground_preview_version)
+        record = record or self._read_snapshot(app_id)
         if record is None:
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
+        return self.bind_snapshot(record, app_id, messages, at)
 
+    def bind_snapshot(
+        self, record: PolicyVersion, app_id: str, messages: list[ChatMessage], at: datetime,
+    ) -> RequestRouting:
+        if record.snapshot.application_id not in (None, app_id):
+            raise RoutingError(503, "NO_ROUTE", "Routing policy does not match the application")
         # Bound the redacted payload too, since replacement markers can grow short messages.
         input_bound = input_token_bound([
             {"content": max((message.content, redact_pii(message.content)), key=lambda text: len(text.encode("utf-8")))}
@@ -187,17 +253,25 @@ class ActivePolicyGateway(Gateway):
                 vendor = official_vendor(provider.base_url, provider.secret_ref, selected.model_name)
                 if (selected.provider_kind != "external" or selected.provider_id != provider.id
                         or provider.status != "active" or not model.enabled
-                        or not model.supports_chat or vendor is None or not self._credentials[vendor]
+                        or not model.supports_chat or vendor is None
                         or selected.catalog_revision != catalog_revision(provider, model, prices=selected.prices)):
                     continue
                 plan = _token_plan(model, selected, config, input_bound, cost_limit, at, deadline)
                 if plan is None:
                     continue
+                key = resolve_provider_key(provider, self._settings)
+                if not key:
+                    continue
                 cap, cost = plan
                 models.append(ModelCandidate(model.id, provider.id, True, attempt_ms, cost))
                 bindings[model.id] = ModelBinding(
-                    vendor=vendor, model_name=selected.model_name, api_key=self._credentials[vendor],
+                    vendor=vendor, model_name=selected.model_name, api_key=key,
                     max_output_tokens=cap, timeout_seconds=attempt_ms / 1000, max_input_tokens=input_bound,
+                    reasoning_effort=(
+                        config.generator_reasoning_effort
+                        if config.generator_reasoning_effort is not None and selected.model_name.startswith(("gpt-5", "o"))
+                        else None
+                    ),
                 )
                 prices.extend(_trace_prices(selected))
 

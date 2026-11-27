@@ -1,6 +1,6 @@
-# Bằng chứng nghiệm thu thủ công AIP-01 G1
+# Bằng chứng nghiệm thu thủ công AIP-01
 
-**Kết quả ghi nhận** 5/5 ca đạt tại môi trường demo local ngày 20–21/11/2026. Bảng tổng hợp các lượt kiểm tra trên Playground và Gateway API đã ghi trong quickstart F01. Các ca thành công gọi model thật. Ca fallback chủ động giả lập timeout ở lượt đầu và gọi model thật ở lượt dự phòng.
+**Kết quả kiểm thử** ghi nhận 5/5 ca đạt trong môi trường demo local ngày 20–21/11/2026. Các ca bao phủ Playground, Gateway API, thu hồi key, che PII và fallback khi timeout. Các lượt thành công gọi model thật. Ca fallback chủ động giả lập timeout ở lượt đầu và gọi model thật ở lượt dự phòng.
 
 | Mã · ngày chạy | Đầu vào và thao tác | Kết quả mong đợi | Output thực tế | Kết luận |
 | --- | --- | --- | --- | --- |

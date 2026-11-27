@@ -63,6 +63,7 @@ class CallerContext(BaseModel):
     application_id: str | None = None
     key_id: str | None = None
     source: Literal["dashboard", "gateway_key"]
+    local_playground: bool = False
 
 
 # ---- HTTP schema ----

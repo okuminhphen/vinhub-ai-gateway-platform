@@ -9,7 +9,7 @@ from fastapi import Depends, Header, Request
 from src.api.errors import ApiError
 from src.config import get_settings
 from src.models.f02 import Application, User
-from src.services.applications import ApplicationStore, AppStore, Permission, seed_store
+from src.services.applications import ApplicationStore, AppStore, Permission, bootstrap_env_users, seed_store
 from src.services.auth import verify_token
 
 _store: AppStore | None = None
@@ -22,7 +22,9 @@ def get_store(request: Request = None) -> ApplicationStore:
             return store
     global _store
     if _store is None:
-        _store = AppStore() if get_settings().app_env == "production" else seed_store()
+        settings = get_settings()
+        store = AppStore() if settings.app_env == "production" else seed_store()
+        _store = bootstrap_env_users(store, settings)
     return _store
 
 

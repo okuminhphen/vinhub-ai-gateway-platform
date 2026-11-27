@@ -30,6 +30,7 @@ class ApplicationNameConflictError(ValueError):
 
 
 class ApplicationStore(Protocol):
+    def upsert_user(self, email: str, password: str, role: Role) -> User: ...
     def get_user(self, user_id: str) -> User | None: ...
     def find_user_by_email(self, email: str) -> User | None: ...
     def get_app(self, app_id: str) -> Application | None: ...
@@ -76,6 +77,15 @@ class AppStore:
         user = new_user(email, password, role)
         self.users[user.id] = user
         return user
+
+    def upsert_user(self, email: str, password: str, role: Role) -> User:
+        normalized = email.strip().lower()
+        existing = self.find_user_by_email(normalized)
+        if existing is not None:
+            updated = existing.model_copy(update={"role": role, "password_hash": hash_password(password)})
+            self.users[existing.id] = updated
+            return updated
+        return self.add_user(normalized, password, role)
 
     def get_user(self, user_id: str) -> User | None:
         return self.users.get(user_id)
@@ -165,4 +175,19 @@ def seed_store() -> AppStore:
     eng_b = store.add_user("engineer.b@example.test", "engineer-b-pass", "ai_engineer")
     store.create_app(eng_a, "IT Helpdesk", "Internal IT support application")
     store.create_app(eng_b, "HR Assistant", "Internal HR assistant")
+    return store
+
+
+def bootstrap_env_users(store: AppStore, settings) -> AppStore:
+    """Nạp tối đa 2 tài khoản (admin + engineer) từ biến môi trường nếu đủ email và password.
+
+    Hoạt động ở cả local lẫn production mà không ghi đè các user khác trong store/DB.
+    """
+    candidates = (
+        (settings.auth_admin_email, settings.auth_admin_password, "platform_admin"),
+        (settings.auth_engineer_email, settings.auth_engineer_password, "ai_engineer"),
+    )
+    for email, password, role in candidates:
+        if email and email.strip() and password:
+            store.upsert_user(email, password, role)
     return store
