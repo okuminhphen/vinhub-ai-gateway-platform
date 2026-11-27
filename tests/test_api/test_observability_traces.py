@@ -12,6 +12,7 @@ async def test_fallback_trace_matches_contract(f04_http_client):
     assert trace["id"] == "req_001"
     assert trace["routing"]["policy_version"] == "policy_v1"
     assert trace["routing"]["actual_model"] == "model_balanced"
+    assert trace["names"] == {"applications": {}, "models": {}}
     assert trace["usage"]["total_tokens"] == 470
     assert trace["estimated_cost_usd"] == "0.0051"
     assert [(a["attempt_number"], a["status"]) for a in trace["attempts"]] == [(1, "timeout"), (2, "success")]

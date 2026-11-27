@@ -115,6 +115,7 @@ async def lifespan(app: FastAPI):
                 alerts=pg_alerts,
                 provider_lookup=pg_traces.providers_for_models,
                 retired_applications=pg_traces.retired_applications,
+                trace_names=pg_traces.names_for,
             )
             installed_observability = True
     async with AsyncExitStack() as resources:
@@ -193,6 +194,7 @@ async def lifespan(app: FastAPI):
                     alerts=pg_alerts,
                     provider_lookup=pg_traces.providers_for_models,
                     retired_applications=pg_traces.retired_applications,
+                    trace_names=pg_traces.names_for,
                 )
                 installed_observability = True
             elif postgres and getattr(app.state, "gateway", None) is None:

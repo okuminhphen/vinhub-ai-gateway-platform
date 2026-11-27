@@ -4,7 +4,21 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from src.models.observability import RequestTrace
+from src.models.observability import RequestTrace, RoutingMetadata
+
+
+@pytest.mark.parametrize(
+    ("actual", "fallback", "expected"),
+    [
+        (None, (), {"primary"}),
+        ("backup", ("backup", "secondary"), {"primary", "backup", "secondary"}),
+    ],
+)
+def test_routing_model_ids_include_each_referenced_model(actual, fallback, expected):
+    routing = RoutingMetadata(
+        selected_model="primary", actual_model=actual, fallback_models=fallback, policy_version="v1",
+    )
+    assert routing.model_ids == expected
 
 
 def test_parses_fixture_and_preserves_missing_and_zero_measurements(f04_samples):

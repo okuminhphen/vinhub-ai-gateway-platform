@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ApplicationName, ModelName } from "@/components/DisplayNames";
-import { requestHistoryHref, type MetricsFilters, type MetricsSummary, type ModelMetrics, type RequestHistoryItem } from "@/lib/observability";
+import { requestHistoryHref, type MetricsFilters, type MetricsSummary, type ModelMetrics, type RequestHistoryPage } from "@/lib/observability";
 import { decimals, formatCost, formatLatency, formatRate, integer } from "../_observability/format";
 import { RequestTable } from "../_observability/request-table";
 import styles from "../_observability/dashboard.module.css";
@@ -102,9 +102,9 @@ export function ScopeMeasurements({ summary }: { summary: MetricsSummary }) {
 }
 
 export function RecentRequests({
-  rows, historyHref, requestHref,
+  history, historyHref, requestHref,
 }: {
-  rows: RequestHistoryItem[];
+  history: RequestHistoryPage;
   historyHref: string;
   requestHref: (id: string) => string;
 }) {
@@ -114,7 +114,7 @@ export function RecentRequests({
         <h2 id="overview-recent">{tr("Request gần đây", "Recent requests")}</h2>
         <Link href={historyHref} className={styles.requestLink}>{tr("Xem tất cả trace", "View all traces")}</Link>
       </div>
-      <RequestTable rows={rows} label={tr("Bảng request gần đây", "Recent requests table")} requestHref={requestHref} />
+      <RequestTable rows={history.items} names={history.names} label={tr("Bảng request gần đây", "Recent requests table")} requestHref={requestHref} />
     </section>
   );
 }

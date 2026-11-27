@@ -216,6 +216,10 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
 
     t0 = datetime(2026, 1, 1, tzinfo=UTC)
     with open_postgres(url) as conn:
+        conn.cursor().executemany(
+            "UPDATE models SET model_name = %s WHERE id = %s",
+            [("Strong Model", "model_strong"), ("Balanced Model", "model_balanced")],
+        )
         conn.execute(
             "INSERT INTO model_prices (model_id, effective_from, price_in, price_out) VALUES (%s, %s, %s, %s)",
             ("model_strong", t0, Decimal("2.0"), Decimal("6.0")),
@@ -310,6 +314,12 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
         body_a = trace_a.json()
         assert body_a["id"] == req_id_a
         assert body_a["application_id"] == app_a.id
+        assert body_a["names"] == {
+            "applications": {app_a.id: "App A PG"},
+            "models": {"model_strong": "Strong Model", "model_balanced": "Balanced Model"},
+        }
+        history_a = client.get("/api/v1/requests", headers=hdr_a).json()
+        assert history_a["names"] == body_a["names"]
         assert body_a["routing"]["policy_version"] == "policy_v1"
         assert body_a["fallback_used"] is True
         assert body_a["pii_masked_count"] == 1

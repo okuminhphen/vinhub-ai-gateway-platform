@@ -1,11 +1,10 @@
-.split {
+.panels {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
-.split section { scroll-margin-block: 1rem; }
+.panels > section { scroll-margin-block: 1rem; }
 
 .pagination {
   display: flex;
@@ -27,7 +26,7 @@
 
 .metadata > div {
   display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, min(42%, 10rem)) minmax(0, 1fr);
   gap: 0.5rem;
   padding-block: 0.1875rem;
 }
@@ -63,7 +62,3 @@
 
 .errorCode { display: block; margin-top: 0.375rem; overflow-wrap: anywhere; }
 .noAttempts { margin-top: 0.375rem; font-size: 0.8125rem; }
-
-@media (max-width: 65.99rem) {
-  .split { grid-template-columns: minmax(0, 1fr); }
-}

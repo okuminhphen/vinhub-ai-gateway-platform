@@ -469,6 +469,8 @@ Lịch sử hỗ trợ `fallback_used`, `error_code` ở cấp request và `atte
 Khi vận hành chuyển lịch sử, lọc theo app nhận trên Overview và Request Traces sẽ tính cả request được chuyển.
 Request ID và quyền đọc tiếp tục dựa trên bản ghi nguồn.
 
+`GET /api/v1/requests` và `GET /api/v1/requests/{request_id}` trả thêm `names.applications` và `names.models`, hai bảng đối chiếu ID với tên ứng dụng trong lịch sử F04 và tên model trong danh mục F03. Chỉ trả tên model được tham chiếu trong kết quả đọc và tên ứng dụng trong phạm vi được cấp quyền. Mục thiếu tên vắng mặt trong bảng. Các ID và bộ lọc dùng ID giữ nguyên.
+
 **GET `/api/v1/requests/{request_id}`**
 
 Response:
@@ -476,6 +478,7 @@ Response:
 {
   "id":"req_001",
   "application_id":"app_001",
+  "names":{"applications":{"app_001":"IT Helpdesk"},"models":{"model_strong":"Strong Model","model_balanced":"Balanced Model"}},
   "created_at":"2026-11-16T08:00:00Z",
   "status":"success",
   "classification":{"task_type":"incident_analysis","difficulty":"hard","confidence":0.92},

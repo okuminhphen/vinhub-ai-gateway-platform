@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { ApplicationName, ModelName } from "@/components/DisplayNames";
-import type { RequestHistoryItem } from "@/lib/observability";
+import type { RequestHistoryItem, TraceNames } from "@/lib/observability";
 import { formatCost, formatLatency, requestStatus, utcTime } from "./format";
 import styles from "./dashboard.module.css";
 import { tr } from "@/lib/i18n";
 import { EmptyState } from "@/components/ui";
 
 export function RequestTable({
-  rows, label, requestHref, selectedId, compact = false,
+  rows, names, label, requestHref, selectedId, compact = false,
 }: {
   rows: RequestHistoryItem[];
+  names?: TraceNames;
   label: string;
   requestHref: (id: string) => string;
   selectedId?: string;
@@ -38,8 +39,8 @@ export function RequestTable({
                   <code>{row.id}</code>
                 </Link>
               </th>
-              <td><ApplicationName id={row.application_id} /></td>
-              <td><ModelName id={row.routing?.actual_model ?? row.routing?.selected_model} /></td>
+              <td><ApplicationName id={row.application_id} traceNames={names?.applications} /></td>
+              <td><ModelName id={row.routing?.actual_model ?? row.routing?.selected_model} traceNames={names?.models} /></td>
               <td>
                 <span className={styles.status} data-status={row.status}>{requestStatus[row.status]}</span>
                 {row.fallback_used && <span className={styles.fallback}>{tr("Dự phòng", "Fallback")}</span>}

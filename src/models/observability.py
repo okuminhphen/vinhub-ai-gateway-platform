@@ -105,6 +105,13 @@ class RoutingMetadata(TraceMetadata):
             object.__setattr__(self, "difficulty_source", "explicit")
         return self
 
+    @property
+    def model_ids(self) -> set[str]:
+        return {
+            model_id for model_id in (self.selected_model, self.actual_model, *self.fallback_models)
+            if model_id is not None
+        }
+
 
 class RequestAttempt(TraceMetadata):
     model_id: Identifier
@@ -179,6 +186,15 @@ class RequestTrace(TraceMetadata):
     def billable_calls(self) -> tuple[RequestAttempt, ...]:
         """Mọi lượt gọi model phát sinh chi phí cho request này."""
         return self.attempts + self.auxiliary_calls
+
+
+class TraceNames(BaseModel):
+    applications: dict[str, str] = Field(default_factory=dict)
+    models: dict[str, str] = Field(default_factory=dict)
+
+
+class RequestTraceDetail(RequestTrace):
+    names: TraceNames
 
 
 class ModelPrice(TraceMetadata):
@@ -340,6 +356,7 @@ class RequestHistoryItem(BaseModel):
 class RequestHistoryPage(BaseModel):
     items: list[RequestHistoryItem]
     next_cursor: str | None
+    names: TraceNames = Field(default_factory=TraceNames)
 
 
 class RequestCursor(TraceMetadata):

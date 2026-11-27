@@ -91,14 +91,21 @@ export function DisplayNamesProvider({ role, children }: { role: Role; children:
   return <DisplayNamesContext.Provider value={value}>{children}</DisplayNamesContext.Provider>;
 }
 
-export function ModelName({ id, fallback = "N/A" }: { id?: string | null; fallback?: string }) {
-  const names = useDisplayNames();
-  return id ? <span title={id}>{names.model(id)}</span> : fallback;
+type NameProps = { id?: string | null; fallback?: string; traceNames?: Record<string, string> };
+
+function displayName(id: string, catalogName: string, traceNames?: Record<string, string>) {
+  if (catalogName !== id || !traceNames) return catalogName;
+  return Object.hasOwn(traceNames, id) ? traceNames[id] : tr("Chưa rõ tên", "Unknown name");
 }
 
-export function ApplicationName({ id, fallback = tr("Toàn hệ thống", "Whole system") }: { id?: string | null; fallback?: string }) {
+export function ModelName({ id, fallback = "N/A", traceNames }: NameProps) {
   const names = useDisplayNames();
-  return id ? <span title={id}>{names.app(id)}</span> : fallback;
+  return id ? <span title={id}>{displayName(id, names.model(id), traceNames)}</span> : fallback;
+}
+
+export function ApplicationName({ id, fallback = tr("Toàn hệ thống", "Whole system"), traceNames }: NameProps) {
+  const names = useDisplayNames();
+  return id ? <span title={id}>{displayName(id, names.app(id), traceNames)}</span> : fallback;
 }
 
 export function PolicyName({ version, name, fallback = "N/A" }: {

@@ -51,6 +51,7 @@ def test_deleted_app_and_policy_trace_can_still_be_read(postgres_url, postgres_c
         detail = client.get("/api/v1/requests/req_retired", headers=owner_token)
         assert detail.status_code == 200
         assert detail.json()["application_id"] == other_live.id
+        assert detail.json()["names"]["applications"] == {}
         assert detail.json()["routing"]["policy_version"] == "policy_v1"
         assert detail.json()["attempts"][0]["latency_ms"] == 23
         assert client.get("/api/v1/requests/req_retired", headers=other_token).status_code == 404
@@ -58,7 +59,10 @@ def test_deleted_app_and_policy_trace_can_still_be_read(postgres_url, postgres_c
         assert filtered.json()["items"] == []
         former_scope = client.get("/api/v1/requests", params={"application_id": app.id}, headers=owner_token)
         assert [row["id"] for row in former_scope.json()["items"]] == [trace.id]
+        assert former_scope.json()["names"]["applications"] == {}
         admin_token = login(client, "admin@example.test")
+        admin_detail = client.get("/api/v1/requests/req_retired", headers=admin_token)
+        assert admin_detail.json()["names"]["applications"] == {other_live.id: other_live.name}
         summary = client.get("/api/v1/metrics/summary", params={"application_id": other_live.id}, headers=admin_token)
         assert summary.status_code == 200
         assert summary.json()["total_requests"] == 1

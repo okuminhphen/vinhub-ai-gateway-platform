@@ -58,6 +58,10 @@ def test_f02_playground_links_to_success_and_fallback_traces(gateway_client):
         assert trace["routing"]["actual_model"] == metadata["actual_model"]
         assert trace["estimated_cost_usd"] == metadata["estimated_cost_usd"]
         assert trace["status"] == "success"
+        assert trace["names"]["applications"] == {app_id: "IT Helpdesk"}
+        assert set(trace["names"]["models"]) == {attempt["model_id"] for attempt in trace["attempts"]}
+        if trace["fallback_used"]:
+            assert trace["names"]["models"] == {"model_strong": "Strong Model", "model_balanced": "Balanced Model"}
         assert [attempt["status"] for attempt in trace["attempts"]] == expected
         assert prompt not in response.text and "[MOCK]" not in response.text
 
@@ -73,6 +77,8 @@ def test_f02_grants_scope_trace_history_metrics_and_alert_admin(gateway_client):
     for actor, own, other, other_app in ((a, id_a, id_b, app_b), (b, id_b, id_a, app_a)):
         history = client.get("/api/v1/requests", headers=actor)
         assert [row["id"] for row in history.json()["items"]] == [own]
+        assert set(history.json()["names"]["applications"]) == {history.json()["items"][0]["application_id"]}
+        assert other_app not in history.json()["names"]["applications"]
         summary = client.get("/api/v1/metrics/summary", headers=actor)
         assert summary.json()["total_requests"] == 1
         for path in ("/requests", "/metrics/summary", "/metrics/by-model", "/alerts"):
@@ -109,5 +115,7 @@ def test_existing_session_loses_trace_access_when_app_read_is_revoked(gateway_cl
     assert store.members.pop((app_id, user_id)).can_read
     assert client.get("/api/v1/auth/me", headers=engineer).status_code == 200
     assert client.get(trace, headers=engineer).status_code == 404
-    assert client.get("/api/v1/requests", headers=engineer).json()["items"] == []
+    history = client.get("/api/v1/requests", headers=engineer).json()
+    assert history["items"] == []
+    assert history["names"] == {"applications": {}, "models": {}}
     assert client.get(trace, headers=admin).status_code == 200

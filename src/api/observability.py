@@ -39,8 +39,9 @@ from src.models.observability import (
     RequestError,
     RequestHistoryPage,
     RequestStatus,
-    RequestTrace,
+    RequestTraceDetail,
     SafetyFlag,
+    TraceNames,
 )
 from src.services.alert_delivery import Channel, configured_destinations
 from src.services.observability import (
@@ -127,6 +128,7 @@ class ObservabilitySources:
     alerts: AlertMonitorPort | None = None
     provider_lookup: ProviderLookup = lambda _: {}
     retired_applications: Callable[[str | None], dict[str, str]] = lambda _: {}
+    trace_names: Callable[[set[str], set[str]], TraceNames] = lambda _app_ids, _model_ids: TraceNames()
 
 
 def get_caller(
@@ -226,18 +228,30 @@ def by_model(caller: Caller, sources: Sources, filters: Annotated[MetricsFilters
     return metrics_by_model(sources.store, caller, sources.pricing, quality=quality, **filters.model_dump())
 
 
+def _readable_trace_applications(caller: Caller, application_ids: set[str]) -> set[str]:
+    scope = read_scope(caller)
+    return application_ids if scope is None else application_ids.intersection(scope)
+
+
 @router.get("/requests")
 def history(caller: Caller, sources: Sources, filters: Annotated[HistoryFilters, Query()]) -> RequestHistoryPage:
     _check_application(sources, filters.application_id)
-    return request_history(sources.store, caller, sources.pricing, **filters.model_dump())
+    page = request_history(sources.store, caller, sources.pricing, **filters.model_dump())
+    application_ids = {row.application_id for row in page.items}
+    model_ids = {model_id for row in page.items if row.routing for model_id in row.routing.model_ids}
+    page.names = sources.trace_names(_readable_trace_applications(caller, application_ids), model_ids)
+    return page
 
 
 @router.get("/requests/{request_id}")
-def trace_detail(request_id: Identifier, caller: Caller, sources: Sources) -> RequestTrace:
+def trace_detail(request_id: Identifier, caller: Caller, sources: Sources) -> RequestTraceDetail:
     trace = get_trace(sources.store, caller, sources.pricing, request_id)
-    if trace.reporting_application_id is not None:
-        return trace.model_copy(update={"application_id": trace.reporting_application_id})
-    return trace
+    application_id = trace.reporting_application_id or trace.application_id
+    model_ids = {call.model_id for call in (*trace.attempts, *trace.auxiliary_calls)}
+    if trace.routing:
+        model_ids.update(trace.routing.model_ids)
+    names = sources.trace_names(_readable_trace_applications(caller, {application_id}), model_ids)
+    return RequestTraceDetail(**(trace.model_dump() | {"application_id": application_id}), names=names)
 
 
 def authorize_admin(caller: Caller) -> None:

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { ApplicationName, ModelName, PolicyName } from "@/components/DisplayNames";
+import { ApplicationName, ModelName, PolicyName, useDisplayNames } from "@/components/DisplayNames";
 import { CallCostValue, RequestCostTotal } from "@/components/RequestCost";
 import { safetyFlagLabels, type ModelCall, type RequestTrace } from "@/lib/observability";
 import { decimals, formatLatency, integer, requestStatus, utcTime } from "../_observability/format";
@@ -8,7 +8,6 @@ import styles from "../_observability/dashboard.module.css";
 import traceStyles from "./requests.module.css";
 import { tr } from "@/lib/i18n";
 import { isIrtDecision, routingReasonText } from "@/lib/routingReason";
-import { useDisplayNames } from "@/components/DisplayNames";
 
 type DetailResult = { data: RequestTrace } | { error: number | "network" };
 
@@ -25,15 +24,14 @@ export function TraceDetail({
   closeHref: string;
 }) {
   const panel = useRef<HTMLElement>(null);
+  const detailReady = result !== undefined;
 
   useEffect(() => {
-    if (selectedId) {
-      panel.current?.focus({ preventScroll: true });
-      if (window.matchMedia("(max-width: 65.99rem)").matches) {
-        panel.current?.scrollIntoView({ block: "start" });
-      }
+    if (selectedId && panel.current) {
+      panel.current.focus({ preventScroll: true });
+      panel.current.scrollIntoView({ block: "start" });
     }
-  }, [selectedId]);
+  }, [selectedId, detailReady]);
 
   return (
     <section ref={panel} tabIndex={-1} className={styles.panel} aria-labelledby="trace-detail-heading">
@@ -41,7 +39,7 @@ export function TraceDetail({
         <h2 id="trace-detail-heading">
           {result && "data" in result ? `Trace ${result.data.id}` : tr("Chi tiết trace", "Trace details")}
         </h2>
-        {selectedId && <Link href={closeHref} scroll={false} className={styles.requestLink}>{tr("Đóng chi tiết", "Close details")}</Link>}
+        {selectedId && <Link href={closeHref + "#trace-list"} className={styles.requestLink}>{tr("Đóng chi tiết", "Close details")}</Link>}
       </div>
       {!selectedId && <p className={styles.empty}>{tr("Chọn một Request ID trong bảng để xem timeline.", "Select a Request ID in the table to see its timeline.")}</p>}
       {selectedId && !result && <p className={styles.empty} role="status">{tr("Đang tải chi tiết trace…", "Loading trace details…")}</p>}
@@ -62,9 +60,10 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   const rd = trace.routing_decision;
   const auxiliaryCalls = trace.auxiliary_calls ?? [];
   const names = useDisplayNames();
+  const modelNames = trace.names?.models;
   const attempts = routing?.fallback_models ?? [];
   const fields: [string, React.ReactNode][] = [
-    [tr("Ứng dụng", "Application"), <ApplicationName key="app" id={trace.application_id} />],
+    [tr("Ứng dụng", "Application"), <ApplicationName key="app" id={trace.application_id} traceNames={trace.names?.applications} />],
     [tr("Thời điểm (UTC)", "Time (UTC)"), utcTime.format(new Date(trace.created_at))],
     [tr("Trạng thái", "Status"), requestStatus[trace.status]],
   ];
@@ -90,10 +89,10 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   }
   fields.push(
     ["Policy", <PolicyName key="policy" version={routing?.policy_version} />],
-    [tr("Model ưu tiên", "Preferred model"), <ModelName key="selected" id={routing?.selected_model} />],
-    [tr("Model trả kết quả", "Responding model"), <ModelName key="actual" id={routing?.actual_model} />],
+    [tr("Model ưu tiên", "Preferred model"), <ModelName key="selected" id={routing?.selected_model} traceNames={modelNames} />],
+    [tr("Model trả kết quả", "Responding model"), <ModelName key="actual" id={routing?.actual_model} traceNames={modelNames} />],
     [tr("Dự phòng", "Fallback"), trace.fallback_used ? (
-      attempts.length ? attempts.map((id, index) => <span key={index}>{index > 0 && " → "}<ModelName id={id} /></span>) : tr("Có", "Yes")
+      attempts.length ? attempts.map((id, index) => <span key={index}>{index > 0 && " → "}<ModelName id={id} traceNames={modelNames} /></span>) : tr("Có", "Yes")
     ) : tr("Không", "No")],
     [tr("Lý do định tuyến", "Routing reason"),
       routingReasonText({ routing_reason: routing?.reason ?? null, routing_decision: rd }, names.model) ?? "N/A"],
@@ -144,11 +143,11 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       {auxiliaryCalls.length > 0 && (
         <>
           <h3>{rd ? tr("Lượt định tuyến", "Routing calls") : tr("Lượt phân loại", "Classification calls")}</h3>
-          <CallList calls={auxiliaryCalls} />
+          <CallList calls={auxiliaryCalls} modelNames={modelNames} />
         </>
       )}
       <h3>{tr("Lượt sinh", "Generation calls")}</h3>
-      {trace.attempts.length ? <CallList calls={trace.attempts} /> : (
+      {trace.attempts.length ? <CallList calls={trace.attempts} modelNames={modelNames} /> : (
         <p className={traceStyles.noAttempts}>
           {trace.cache === "hit" ? tr("Phản hồi từ cache. Chi phí lượt sinh và lượt phân loại bằng 0.", "Served from cache. Generation and classification costs are 0.") : tr("Chưa gửi lượt gọi model.", "No model call sent.")}
         </p>
@@ -157,13 +156,13 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   );
 }
 
-function CallList({ calls }: { calls: ModelCall[] }) {
+function CallList({ calls, modelNames }: { calls: ModelCall[]; modelNames?: Record<string, string> }) {
   return (
     <ol className={traceStyles.attempts}>
       {calls.map((call) => (
         <li key={call.attempt_number} value={call.attempt_number}>
           <div className={traceStyles.attemptHeading}>
-            <strong><ModelName id={call.model_id} /></strong>
+            <strong><ModelName id={call.model_id} traceNames={modelNames} /></strong>
             <span className={styles.status} data-status={call.status}>
               {call.status === "timeout" ? tr("Hết thời gian chờ", "Timed out") : requestStatus[call.status]}
             </span>

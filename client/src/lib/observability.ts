@@ -130,9 +130,15 @@ export type RequestHistoryItem = {
   error_code: string | null;
 };
 
+export type TraceNames = {
+  applications: Record<string, string>;
+  models: Record<string, string>;
+};
+
 export type RequestHistoryPage = {
   items: RequestHistoryItem[];
   next_cursor: string | null;
+  names?: TraceNames;
 };
 
 export type ModelCall = {
@@ -153,6 +159,7 @@ export type RequestTrace = RequestHistoryItem & {
   } | null;
   cache?: "hit" | "miss" | "bypass" | null;
   routing_decision?: SmartRoutingDecision | null;
+  names?: TraceNames;
   classification: {
     task_type: string;
     difficulty: "easy" | "medium" | "hard";

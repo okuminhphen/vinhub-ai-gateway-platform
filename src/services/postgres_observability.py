@@ -21,6 +21,7 @@ from src.models.observability import (
     ModelPrice,
     QualityScore,
     RequestTrace,
+    TraceNames,
 )
 from src.models.policy import Model, Provider
 from src.services.alert_delivery import enqueue_alert
@@ -214,6 +215,19 @@ class PostgresTraceStore:
                 ORDER BY a.name, a.id
                 """, (user_id, user_id))
             return {row["id"]: row["name"] for row in rows}
+
+    def names_for(self, application_ids: set[str], model_ids: set[str]) -> TraceNames:
+        if not application_ids and not model_ids:
+            return TraceNames()
+        with open_postgres(self._url) as conn:
+            apps = conn.execute(
+                "SELECT id, name FROM trace_applications WHERE id = ANY(%s::text[])", (sorted(application_ids),),
+            )
+            application_names = {row["id"]: row["name"] for row in apps}
+            models = conn.execute(
+                "SELECT id, model_name FROM models WHERE id = ANY(%s::text[])", (sorted(model_ids),),
+            )
+            return TraceNames(applications=application_names, models={row["id"]: row["model_name"] for row in models})
 
     def providers_for_models(self, model_ids: set[str]) -> dict[str, tuple[str, str]]:
         with open_postgres(self._url) as conn:

@@ -14,6 +14,8 @@ Engineer chọn khoảng thời gian, app và model để xem số request, tỷ
 
 Từ Request History hoặc mã request ở Playground, người dùng mở chi tiết để thấy classification, policy version, model ưu tiên/thực thi, thứ tự các lượt, lỗi hoặc timeout, lý do fallback và số liệu khi có. Dùng fixture gồm một success, một lỗi và một fallback. Truy cập trực tiếp mã request của app ngoài phạm vi phải bị từ chối.
 
+Lịch sử và chi tiết hiển thị tên ứng dụng, tên model ưu tiên, model trả kết quả và model ở từng lượt fallback. API giữ ID cho bộ lọc và dùng tên hiện tại trong danh mục theo phạm vi được đọc. Khi thiếu tên, giao diện ghi rõ tên chưa có. Lịch sử và chi tiết nằm trên hai hàng riêng ở mọi kích thước màn hình, với lịch sử ở trên.
+
 KPI lỗi và fallback mở lịch sử đã lọc theo phạm vi Overview. Lịch sử phân biệt mã lỗi request với trạng thái và mã lỗi lượt gọi để tìm được request thành công nhờ fallback sau khi provider chính timeout.
 
 ### Story 3 — Cảnh báo vượt ngưỡng (P2)

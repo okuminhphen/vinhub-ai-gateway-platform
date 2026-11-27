@@ -12,7 +12,7 @@ import {
   type MetricsFilters,
   type MetricsSummary,
   type ModelMetrics,
-  type RequestHistoryItem,
+  type RequestHistoryPage,
 } from "@/lib/observability";
 import { useSessionUser } from "@/components/AppShell";
 import { getToken } from "@/lib/f02Api";
@@ -27,7 +27,7 @@ import { GettingStarted } from "./getting-started";
 import styles from "../_observability/dashboard.module.css";
 import { tr } from "@/lib/i18n";
 
-type OverviewData = { summary: MetricsSummary; models: ModelMetrics[]; recent: RequestHistoryItem[] };
+type OverviewData = { summary: MetricsSummary; models: ModelMetrics[]; recent: RequestHistoryPage };
 type OverviewResult = { key: string } & (
   | { data: OverviewData }
   | { error: string }
@@ -49,7 +49,7 @@ function useOverview(token: string | null, filters: MetricsFilters, valid: boole
       getMetricsByModel(token, filters, signal),
       getRequestHistory(token, { ...filters, limit: 5 }, signal),
     ]).then(([summary, models, history]) => {
-      if (!controller.signal.aborted) setResult({ key, data: { summary, models, recent: history.items } });
+      if (!controller.signal.aborted) setResult({ key, data: { summary, models, recent: history } });
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       const message = error instanceof ObservabilityHttpError && error.status === 401
@@ -124,7 +124,7 @@ function Overview({ initial }: { initial: OverviewFilters }) {
           <MetricsCharts summary={data.summary} from={from} to={to}>
             <CacheMetricsPanel summary={data.summary} />
           </MetricsCharts>
-          <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
+          <RecentRequests history={data.recent} historyHref={requestHistoryHref(query)}
             requestHref={(id) => requestTraceHref(id, query)} />
           <ModelBreakdown models={data.models} />
           <AlertsPanel token={token} isAdmin={user?.role === "platform_admin"} filters={query} apps={apps}

@@ -165,7 +165,7 @@ function RequestTraces() {
         </FilterFields>
       </section>
 
-      <div className={requestId ? traceStyles.split : undefined}>
+      <div className={traceStyles.panels}>
         <section id="trace-list" className={styles.panel} aria-labelledby="trace-list-heading">
           <div className={styles.panelHeading}>
             <h2 id="trace-list-heading">{tr("Lịch sử request", "Request history")}</h2>
@@ -180,7 +180,7 @@ function RequestTraces() {
           )}
           {validWindow && page && (
             <>
-              <RequestTable rows={page.items} label={tr("Bảng lịch sử request", "Request history table")} compact={Boolean(requestId)}
+              <RequestTable rows={page.items} names={page.names} label={tr("Bảng lịch sử request", "Request history table")}
                 selectedId={requestId} requestHref={(id) => requestTraceHref(id, location)} />
               {(cursor || page.next_cursor) && (
                 <nav className={traceStyles.pagination} aria-label={tr("Phân trang lịch sử request", "Request history pagination")}>

@@ -10,7 +10,7 @@ from src.api.deps import get_store
 from src.api.evaluations import EvaluationSources
 from src.api.observability import ObservabilitySources
 from src.config import get_settings
-from src.models.observability import TokenUsage
+from src.models.observability import TokenUsage, TraceNames
 from src.models.policy import (
     Actor,
     ModelCreate,
@@ -165,7 +165,22 @@ def configure_demo(app: FastAPI, *, scenario: str = "pass", capture: bool = Fals
     app.dependency_overrides[get_store] = lambda: apps
     app.dependency_overrides[get_policy_services] = lambda: services
     app.dependency_overrides[get_catalog_writer] = lambda: services.catalog
-    app.state.observability_sources = ObservabilitySources(trace_store, pricing, apps.apps.__contains__, alerts=alerts)
+
+    demo_model_names = {
+        "model_economy": "Economy Model",
+        "model_balanced": "Balanced Model",
+        "model_strong": "Strong Model",
+    }
+
+    def trace_names(application_ids: set[str], model_ids: set[str]) -> TraceNames:
+        return TraceNames(
+            applications={app_id: apps.apps[app_id].name for app_id in application_ids if app_id in apps.apps},
+            models={model_id: demo_model_names[model_id] for model_id in model_ids & demo_model_names.keys()},
+        )
+
+    app.state.observability_sources = ObservabilitySources(
+        trace_store, pricing, apps.apps.__contains__, alerts=alerts, trace_names=trace_names,
+    )
     app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner, auto_work=True)
     return provider
 
