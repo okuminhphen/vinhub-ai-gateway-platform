@@ -1,13 +1,13 @@
 # Sơ đồ kiến trúc AIP-01 AI Agent Gateway
 
-P-135 cho phép ứng dụng nội bộ gọi nhiều nhà cung cấp LLM qua một API. Dashboard Next.js hỗ trợ tích hợp, giám sát và quản trị chính sách. Sơ đồ mô tả kiến trúc tích hợp G1. F01–F05 là các module trong cùng backend FastAPI, với PostgreSQL là kho dữ liệu mục tiêu. [Kiến trúc P-135](../ARCHITECTURE.md) · [Phạm vi G1](g1/PRD.md) · [Đặc tả và trạng thái từng feature](../specs/001-aip-01-gateway/feature-map.md)
+P-135 cho phép ứng dụng nội bộ gọi nhiều nhà cung cấp LLM qua một API. Dashboard Next.js hỗ trợ tích hợp, giám sát và quản trị chính sách. Backend FastAPI tổ chức nghiệp vụ theo các module F01–F05. PostgreSQL lưu ứng dụng, danh mục model, phiên bản policy và trace. [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md) · [Các module và hợp đồng tích hợp](../specs/001-aip-01-gateway/feature-map.md)
 
 ## Thành phần hệ thống
 
 ```mermaid
 flowchart TB
-    accTitle: Thành phần của AIP-01 G1
-    accDescr: Ứng dụng và người dùng truy cập P-135 qua hai giao diện. FastAPI chứa các module F01 đến F05. PostgreSQL lưu dữ liệu nội bộ, còn F01 gọi nhà cung cấp ngoài qua adapter.
+    accTitle: Thành phần của hệ thống P-135
+    accDescr: Ứng dụng và người dùng truy cập P-135 qua hai giao diện. FastAPI chứa các module F01 đến F05 và dùng PostgreSQL cho dữ liệu vận hành. F01 quyết định tuyến và dùng LiteLLM để gọi model trả lời.
 
     App["Ứng dụng nội bộ"]
     User["AI Engineer và Platform Admin"]
@@ -22,6 +22,7 @@ flowchart TB
             Policy["F03 · Model và policy có phiên bản"]
             Observe["F04 · Trace, metrics và cảnh báo"]
             Eval["F05 · Benchmark và hồi quy"]
+            LiteLLM["LiteLLM · Adapter gọi model trả lời"]
 
             API -->|"Xác thực và kiểm tra quyền"| Access
             API -->|"Quản trị model và policy"| Policy
@@ -31,19 +32,21 @@ flowchart TB
             Routing -->|"Đọc policy đang hiệu lực"| Policy
             Routing -->|"Ghi request và từng lượt gọi"| Observe
             Policy -->|"Đọc bằng chứng hồi quy"| Eval
+            Routing -->|"Model đã chọn và payload đã xử lý"| LiteLLM
         end
         DB[("PostgreSQL")]
+        Evidence[("Dataset và báo cáo đánh giá")]
 
         Dashboard -->|"HTTPS · access token"| API
         Access -->|"App, quyền và hash key"| DB
         Policy -->|"Model, giá, policy và lịch sử"| DB
         Observe -->|"Request và lượt gọi đã lọc"| DB
-        Eval -->|"Metadata dataset, run và kết quả"| DB
+        Eval -->|"Đọc bộ thử và lưu kết quả"| Evidence
     end
 
     User -->|"HTTPS"| Dashboard
     App -->|"HTTPS · Gateway API key"| API
-    Routing -->|"HTTPS · LiteLLM · payload đã xử lý"| Provider
+    LiteLLM -->|"HTTPS"| Provider
 ```
 
 | Thành phần | Trách nhiệm |
@@ -54,7 +57,7 @@ flowchart TB
 | **F03 · Model và policy** | Quản lý danh mục, giá, phiên bản policy và snapshot. Sở hữu thao tác kích hoạt, khôi phục và lịch sử thay đổi. |
 | **F04 · Observability** | Ghi trace theo request và từng lượt gọi. Tổng hợp metrics và cảnh báo theo phạm vi người xem. |
 | **F05 · Evaluation** | Dùng cùng bộ test và cách chấm cho Fixed Model và Intelligent Routing. Lưu báo cáo và cung cấp bằng chứng hồi quy cho F03. |
-| **PostgreSQL** | Lưu dữ liệu theo module sở hữu. Kho eval trong thiết kế G1 lưu metadata và kết quả có phiên bản. |
+| **PostgreSQL** | Lưu ứng dụng, quyền, metadata key, catalog, phiên bản policy và trace. |
 
 Gateway key xác định ứng dụng. Access token xác định người dùng, còn backend kiểm tra vai trò và quyền trên tài nguyên trước khi xử lý hoặc trả dữ liệu. Key nhà cung cấp được giữ phía server. [Hợp đồng xác thực và phân quyền](Contracts.md#2-xác-thực-và-phân-quyền) · [Thiết kế dữ liệu](Database_Design.md)
 
@@ -95,7 +98,7 @@ sequenceDiagram
 3. Kiểm tra quyền gửi và che PII trước mọi lượt gọi ngoài, kể cả classifier chạy bên ngoài và model dự phòng. Nếu không thể che an toàn, chặn gửi ra ngoài. Router chỉ thử lại hoặc fallback khi policy cho phép và còn trong giới hạn số lượt, thời gian và chi phí. Router dừng khi có kết quả hợp lệ, gặp lỗi kết thúc hoặc hết phương án.
 4. Với request đã vào router và còn kết nối, F04 ghi trace đã lọc trước khi trả kết quả cuối. Trace liên kết `request_id`, app, phiên bản policy và kết quả từng lượt. Backend kiểm tra quyền theo app khi đọc trace.
 
-[Hợp đồng Gateway](Contracts.md#32-f01--gateway--intelligent-auto-routing) · [Luồng triển khai](../ARCHITECTURE.md#luồng-gateway-playground-và-trace)
+[Hợp đồng Gateway](Contracts.md#32-f01--gateway--intelligent-auto-routing)
 
 ## Luồng đánh giá và duyệt policy production
 
@@ -113,4 +116,4 @@ flowchart TD
     Gate -->|"Có"| Activate["F03 cập nhật policy active và ghi lịch sử"]
 ```
 
-Benchmark dùng để so sánh chất lượng, chi phí và độ trễ giữa Fixed Model và Intelligent Routing. Bằng chứng phát hành lấy từ hồi quy trên tập held-out và gắn với đúng cấu hình, phiên bản dataset, bộ tiêu chí và phạm vi áp dụng. Thiếu dữ liệu bắt buộc hoặc bằng chứng hợp lệ sẽ chặn cập nhật. Quy tắc này áp dụng cả khi khôi phục một phiên bản đã lưu. Request đang xử lý tiếp tục dùng snapshot đã chụp. [Hợp đồng eval và hồi quy](Contracts.md#35-f05--evaluation) · [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
+Benchmark so sánh chất lượng, chi phí và độ trễ giữa Fixed Model và Intelligent Routing. Luồng kích hoạt cần nguồn bằng chứng hồi quy được cấu hình cho môi trường. Bằng chứng lấy từ tập held-out và gắn với đúng cấu hình, phiên bản dataset, bộ tiêu chí và phạm vi áp dụng. F03 yêu cầu kết quả đạt và xác nhận của Admin khi kích hoạt hoặc khôi phục policy. Request đang xử lý tiếp tục dùng snapshot đã chụp. [Hợp đồng eval và hồi quy](Contracts.md#35-f05--evaluation)

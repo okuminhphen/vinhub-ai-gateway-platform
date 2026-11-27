@@ -2,6 +2,7 @@
 
 import base64
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -13,6 +14,8 @@ from pydantic import Field
 from src.api.deps import get_current_user, get_readable_app_ids
 from src.api.errors import ApiError
 from src.api.observability import _error
+from src.config import get_settings
+from src.db import is_postgres, open_postgres
 from src.models.evaluation import (
     DatasetVersion,
     EvaluationCase,
@@ -33,6 +36,7 @@ from src.services.evaluation_repository import (
     EvaluationValidationError,
 )
 from src.services.evaluation_runner import EvaluationRunner
+from src.services.f03_evidence import F05GateProvider
 from src.services.observability_access import (
     CallerContext,
     ForbiddenError,
@@ -41,6 +45,8 @@ from src.services.observability_access import (
     read_scope,
     require_admin,
 )
+from src.services.postgres_policy_store import PostgresPolicyStore
+from src.services.postgres_regression import PostgresRegressionStore
 
 
 @dataclass(frozen=True)
@@ -60,6 +66,7 @@ class EvaluationSources:
     datasets: DatasetService
     runner: EvaluationRunner | None = None
     auto_work: bool = False
+    production_gate: Callable[[PostgresPolicyStore], F05GateProvider] | None = None
 
 
 class EvaluationsRoute(APIRoute):
@@ -187,6 +194,42 @@ def _position(dataset: DatasetVersion) -> tuple[str, str, str]:
     return dataset.created_at.isoformat(), dataset.dataset_id, dataset.version
 
 
+@router.get("/options")
+def get_options(sources: Sources) -> dict:
+    runner = _runner(sources)
+    repo = sources.datasets.repository
+    rubrics = [
+        item.model_dump(mode="json")
+        for item in repo.configs("rubric")
+        if isinstance(item, RubricVersion) and item.status == "approved" and item.scorer_type == "rule"
+    ]
+    criteria = [
+        item.model_dump(mode="json")
+        for item in repo.configs("criteria")
+        if isinstance(item, RegressionCriteria) and item.status == "approved"
+    ]
+    runs = [
+        {
+            "run_id": item.run_id,
+            "kind": item.request.kind,
+            "status": item.status,
+            "policy_id": item.candidate.policy_id,
+            "policy_version": item.candidate.policy_version,
+            "dataset_id": item.dataset.dataset_id,
+            "dataset_version": item.dataset.version,
+            "created_at": item.created_at.isoformat(),
+        }
+        for item in repo.runs(25)
+    ]
+    return {
+        "execution_mode": runner.execution_mode,
+        "execution_profile": runner.profile,
+        "rubrics": rubrics,
+        "criteria": criteria,
+        "runs": runs,
+    }
+
+
 @router.get("/datasets")
 def list_datasets(
     sources: Sources, limit: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -236,10 +279,49 @@ def start_run(
     return {"run_id": run.run_id, "status": run.status}
 
 
+def _stored_regression_view(run_id: Identifier) -> dict:
+    url = get_settings().database_url
+    if not is_postgres(url):
+        raise EvaluationUnavailableError
+    with open_postgres(url) as conn:
+        records = PostgresRegressionStore(conn)
+        if not records.configured():
+            raise EvaluationUnavailableError
+        stored, evidence = records.gate_record(run_id)
+    report = stored.report
+    binding = stored.binding
+    return {
+        "run_id": run_id, "status": stored.status, "execution_mode": stored.execution_mode,
+        "bindings": {
+            "dataset_id": binding.dataset_id, "dataset_version": binding.dataset_version,
+            "dataset_hash": binding.dataset_content_hash, "baseline_snapshot_hash": binding.baseline_snapshot_hash,
+            "candidate_snapshot_hash": binding.candidate_snapshot_hash, "rubric_hash": binding.rubric_hash,
+            "execution_settings": report.execution_settings.model_dump(mode="json"), "scope": binding.scope,
+        },
+        "progress": {"completed_pairs": report.results[0].total_cases, "expected_pairs": report.results[0].total_cases},
+        "safe_error_code": None,
+        "report": report.model_dump(mode="json"),
+        "regression": evidence.regression.model_dump(mode="json"),
+        "evidence": evidence.model_dump(mode="json"),
+        "analysis": None,
+    }
+
+
 @router.get("/runs/{run_id}")
-def get_run(run_id: Identifier, sources: Sources, admin: Admin, query: ReportParameters) -> dict:
+def get_run(run_id: Identifier, request: Request, admin: Admin, query: ReportParameters) -> dict:
+    if getattr(request.app.state, "evaluation_sources", None) is None:
+        return _stored_regression_view(run_id)
+    sources = get_sources(request, admin)
     runner = _runner(sources)
-    run, evidence = runner.repository.gate_record(run_id)
+    try:
+        run, evidence = runner.repository.gate_record(run_id)
+    except NotFoundError:
+        if is_postgres(get_settings().database_url):
+            try:
+                return _stored_regression_view(run_id)
+            except EvaluationUnavailableError:
+                pass
+        raise
     rows = runner.repository.results(run_id)
     pairs = {(row.case_id, row.repetition) for row in rows}
     complete = sum(sum((row.case_id, row.repetition) == pair for row in rows) == 2 for pair in pairs)

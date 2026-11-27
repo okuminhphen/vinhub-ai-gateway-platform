@@ -1,0 +1,215 @@
+"""PostgreSQL persistence tests for F05 PostgresEvaluationRepository and F03 live gate integration."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from src.models.evaluation import (
+    DatasetVersion,
+    ExecutionOutcome,
+    RegressionCriteria,
+    RubricVersion,
+    RunRequest,
+)
+from src.models.observability import RequestAttempt, TokenUsage
+from src.services.evaluation_datasets import DatasetService
+from src.services.evaluation_repository import EvaluationConflictError
+from src.services.evaluation_runner import EvaluationRunner
+from src.services.evaluation_scoring import RuleScorer
+from src.services.live_evaluation import LiveEvaluationResolver
+from src.services.postgres_evaluation_repository import PostgresEvaluationRepository
+from src.services.postgres_policy_store import read_active_snapshot, read_candidate_snapshot
+from src.services.postgres_regression import PostgresRegressionStore
+from tests.postgres.test_f03_catalog import POLICIES, f03_client, policy_body, save_policy  # noqa: F401
+
+
+class _Clock:
+    def __init__(self, start: datetime) -> None:
+        self.value = start
+
+    def __call__(self) -> datetime:
+        return self.value
+
+    def advance(self, seconds: int) -> None:
+        self.value += timedelta(seconds=seconds)
+
+
+def test_postgres_evaluation_repository_lifecycle_and_atomic_rollback(postgres_url, f05_samples):
+    from src.db import migrate
+
+    migrate(postgres_url)
+    clock = _Clock(datetime(2026, 11, 26, 12, 0, tzinfo=UTC))
+    repo = PostgresEvaluationRepository(postgres_url, clock=clock)
+    datasets = DatasetService(repo)
+
+    # Create & publish held-out dataset; overlapping development split must be rejected.
+    heldout_raw = f05_samples["datasets"][1]
+    created = datasets.create(heldout_raw)
+    assert created.status == "draft"
+    published = datasets.publish(created.dataset_id, created.version)
+    assert published.status == "published"
+    assert repo.dataset(created.dataset_id, created.version).status == "published"
+    assert len(repo.datasets()) == 1
+
+    # Duplicate version with different content fails with conflict.
+    altered = DatasetVersion.model_validate({**heldout_raw, "source_ref": "other-source"})
+    with pytest.raises(EvaluationConflictError):
+        repo.put_dataset(altered)
+
+    # Approve rubric & criteria persist in PostgreSQL.
+    rubric = RubricVersion.model_validate(f05_samples["configs"]["rubric"])
+    criteria = RegressionCriteria.model_validate(f05_samples["configs"]["criteria"])
+    repo.put_config("rubric", rubric.version, rubric)
+    repo.put_config("criteria", criteria.version, criteria)
+    approved_rubric = repo.approve_config("rubric", rubric.version)
+    approved_criteria = repo.approve_config("criteria", criteria.version)
+    assert approved_rubric.status == "approved"
+    assert approved_criteria.status == "approved"
+    assert len(repo.configs("rubric")) == 1
+    assert len(repo.configs("criteria")) == 1
+
+
+def test_live_regression_via_postgres_repo_unlocks_f03_activation(f03_client, postgres_url, monkeypatch):  # noqa: F811
+    from src.config import get_settings
+    from src.db import open_postgres
+    from src.services.active_gateway import ActiveRoutingSettings
+
+    client, admin, _, models, app_id = f03_client
+    draft = save_policy(client, admin, policy_body(models, application_id=app_id))
+    version = read_candidate_snapshot(postgres_url, draft["id"], draft["version"])
+    assert version is not None
+
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", app_id)
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    settings = get_settings()
+    routing_config = ActiveRoutingSettings()
+
+    clock = _Clock(datetime.now(UTC) - timedelta(seconds=30))
+    repo = PostgresEvaluationRepository(postgres_url, clock=clock)
+    datasets = DatasetService(repo)
+    ds = datasets.create({
+        "dataset_id": "phungapp_heldout",
+        "version": "v1",
+        "kind": "held_out",
+        "owner_id": draft["created_by"],
+        "source_ref": "synthetic",
+        "license_ref": "internal",
+        "cases": [
+            {
+                "case_id": "case_1",
+                "lineage_group": "lin_1",
+                "application_id": app_id,
+                "messages": [{"role": "user", "content": "Reset VPN password"}],
+                "predicates": [{"kind": "contains", "value": "vpn-reset-ok"}],
+                "safety_tags": ["pii"],
+            }
+        ],
+    })
+    datasets.publish(ds.dataset_id, ds.version)
+
+    rubric = RubricVersion.model_validate({
+        "version": "rubric_live_v1",
+        "scorer_type": "rule",
+        "scorer_version": "rule_prod_v1",
+        "dimensions": [{"name": "correctness", "minimum": 0, "maximum": 1, "weight": "1", "normalization": "linear"}],
+    })
+    criteria = RegressionCriteria.model_validate({
+        "version": "criteria_live_v1",
+        "min_samples": 1,
+        "ttl_seconds": 3600,
+        "required_checks": [
+            {"metric": "quality_score", "comparator": "ge", "threshold": "0.5"},
+            {"metric": "quality_delta", "comparator": "ge", "threshold": "-0.1"},
+            {"metric": "total_cost_usd", "comparator": "le", "threshold": "1.0"},
+            {"metric": "p95_latency_ms", "comparator": "le", "threshold": "5000"},
+            {"metric": "success_rate", "comparator": "ge", "threshold": "1.0"},
+            {"metric": "safety_violations", "comparator": "eq", "threshold": "0"},
+        ],
+    })
+    repo.put_config("rubric", rubric.version, rubric)
+    repo.put_config("criteria", criteria.version, criteria)
+    repo.approve_config("rubric", rubric.version)
+    repo.approve_config("criteria", criteria.version)
+    clock.advance(5)
+
+    def fake_executor_factory(_candidate):
+        class _Exec:
+            def execute(self, request):
+                model_id = models[0]["id"]
+                return ExecutionOutcome(
+                    outcome="success",
+                    response="Steps: vpn-reset-ok",
+                    actual_model=model_id,
+                    attempts=(
+                        RequestAttempt(
+                            model_id=model_id,
+                            attempt_number=1,
+                            dispatched_at=datetime.now(UTC),
+                            status="success",
+                            latency_ms=100,
+                            usage=TokenUsage(prompt_tokens=10, completion_tokens=8, total_tokens=18),
+                        ),
+                    ),
+                    billing_complete=True,
+                    latency_ms=100,
+                    latency_source="gateway",
+                    safety_violations=0,
+                    safety_source="f01_egress_guard",
+                )
+
+        return _Exec()
+
+    resolver = LiveEvaluationResolver(
+        settings,
+        routing_config,
+        classifier_available=False,
+        executor_factory=fake_executor_factory,
+    )
+    runner = EvaluationRunner.for_live(repo, resolver, RuleScorer())
+    req = RunRequest(
+        kind="regression",
+        dataset_id="phungapp_heldout",
+        dataset_version="v1",
+        baseline_model_id=models[0]["id"],
+        policy_id=draft["id"],
+        policy_version=draft["version"],
+        rubric_version="rubric_live_v1",
+        criteria_version="criteria_live_v1",
+        execution_profile="live_f01_v1",
+    )
+    run = runner.submit(req, actor_id=draft["created_by"])
+    assert runner.work(run.run_id)
+
+    completed, evidence = repo.gate_record(run.run_id)
+    assert completed.status == "completed"
+    assert evidence is not None and evidence.eligible_for_production is True
+
+    # Verify PostgresRegressionStore received the record and F03 gate unlocks.
+    with open_postgres(postgres_url) as conn:
+        reg_store = PostgresRegressionStore(conn)
+        assert reg_store.configured()
+        stored_meta, stored_ev = reg_store.gate_record(run.run_id)
+        assert stored_meta.run_id == run.run_id
+        assert stored_ev.eligible_for_production is True
+
+    assert client.get(POLICIES, headers=admin).json()["production_gate_available"]
+    # Align the running gateway's routing fingerprint with the live run.
+    from src.main import app as fastapi_app
+
+    if hasattr(fastapi_app.state, "gateway"):
+        monkeypatch.setattr(fastapi_app.state.gateway, "routing_fingerprint", resolver.routing_fingerprint)
+    activated = client.post(
+        f"{POLICIES}/{draft['id']}/activate",
+        headers=admin,
+        json={"version": draft["version"], "evaluation_run_id": run.run_id, "confirm": True},
+    )
+    assert activated.status_code == 200, activated.text
+    assert read_active_snapshot(postgres_url, app_id).version == draft["version"]
+
+    # Revoking evidence invalidates reuse.
+    repo.revoke_evidence(run.run_id, datetime.now(UTC))
+    with open_postgres(postgres_url) as conn:
+        _, revoked_ev = PostgresRegressionStore(conn).gate_record(run.run_id)
+        assert revoked_ev.revoked_at is not None

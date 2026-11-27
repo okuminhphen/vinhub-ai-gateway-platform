@@ -1,28 +1,53 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   EvaluationHttpError,
   EvaluationSubmission,
   getEvaluationDatasets,
+  getEvaluationOptions,
   startEvaluation,
   type DatasetMetadata,
   type EvaluationKind,
+  type EvaluationOptions,
+  type EvaluationRunInput,
   type EvaluationRunView,
   type ReportQuery,
 } from "@/lib/evaluations";
 import { useSessionUser } from "@/components/AppShell";
 import { getToken } from "@/lib/f02Api";
+import { f03Api, type CatalogModel, type PolicyVersion } from "@/lib/f03Api";
 import { g1DemoEnabled } from "@/lib/g1-demo";
 import dashboard from "../_observability/dashboard.module.css";
 import { CompletedRun } from "./completed-run";
 import { runStatus } from "./evaluation-format";
 import styles from "./evaluation.module.css";
-import { createFixtureInput, datasetKey, fixtureVersions, RunHistory, RunSetup, type HistoryEntry } from "./run-setup";
+import {
+  createFixtureInput,
+  datasetKey,
+  fixtureVersions,
+  policyKey,
+  RunHistory,
+  RunSetup,
+  type HistoryEntry,
+  type LiveSetupState,
+} from "./run-setup";
 import { errorMessage, useRun } from "./use-run-history";
 
 const defaultQuery: ReportQuery = { group_by: "task_type" };
+
+function policyModels(policy: PolicyVersion | undefined, catalog: CatalogModel[]) {
+  if (!policy) return [];
+  const names = new Map(catalog.map((item) => [item.id, item.model_name]));
+  const ids = new Set<string>();
+  for (const rule of policy.rules) {
+    if (rule.primary_model) ids.add(rule.primary_model);
+    for (const fb of rule.fallback_models) ids.add(fb);
+  }
+  for (const fb of policy.global_fallback_models) ids.add(fb);
+  return [...ids].map((id) => ({ id, label: names.get(id) ?? id }));
+}
 
 export function EvaluationPage() {
   const params = useSearchParams();
@@ -32,38 +57,105 @@ export function EvaluationPage() {
   const hasCandidate = policyId !== null || policyVersion !== null;
   const candidate = hasCandidate ? { id: policyId ?? "", version: policyVersion ?? "" } : undefined;
   const regression = requestedKind === "regression";
-  const fixtureMatches = regression && candidate?.id === fixtureVersions.policy_id
-    && candidate.version === fixtureVersions.policy_version;
-  const candidateBlocked = hasCandidate && !fixtureMatches;
   const user = useSessionUser();
   const token = getToken();
+  const [liveCheck, setLiveCheck] = useState<{
+    done: boolean;
+    options?: EvaluationOptions;
+    policies?: PolicyVersion[];
+    models?: CatalogModel[];
+  }>({ done: false });
+
+  useEffect(() => {
+    if (!token || user?.role !== "platform_admin") return;
+    const controller = new AbortController();
+    async function probe() {
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+        const options = await getEvaluationOptions(token!, signal);
+        if (options.execution_mode === "live") {
+          const [policyList, modelList] = await Promise.all([f03Api.policies(), f03Api.models()]);
+          let policies = policyList.items;
+          if (candidate?.id && candidate.version && !policies.some((p) => p.id === candidate.id && p.version === candidate.version)) {
+            try {
+              const allVersions = (await f03Api.versions(candidate.id)).items;
+              const match = allVersions.find((v) => v.version === candidate.version);
+              if (match) policies = [match, ...policies];
+            } catch { /* Handled if policy does not exist. */ }
+          }
+          if (!controller.signal.aborted) {
+            setLiveCheck({ done: true, options, policies, models: modelList.items });
+          }
+          return;
+        }
+        if (!controller.signal.aborted) setLiveCheck({ done: true, options });
+      } catch {
+        if (!controller.signal.aborted) setLiveCheck({ done: true });
+      }
+    }
+    void probe();
+    return () => controller.abort();
+  }, [token, user?.role, candidate?.id, candidate?.version]);
+
   if (!user || !token) return null;
   if (user.role !== "platform_admin") {
     return <div className={dashboard.notice} role="alert">Chỉ Platform Admin được mở Evaluation.</div>;
   }
+
+  const isLive = liveCheck.options?.execution_mode === "live";
+  const fixtureMatches = regression && candidate?.id === fixtureVersions.policy_id
+    && candidate.version === fixtureVersions.policy_version;
+  const candidateBlocked = !isLive && hasCandidate && !fixtureMatches;
+  const canOpen = isLive || (g1DemoEnabled && !candidateBlocked);
 
   return <div className={styles.stack}>
     <header className={dashboard.header}>
       <div><h1>Routing Evaluation</h1><p>So sánh Fixed Model và Intelligent Routing</p></div>
     </header>
     {candidate && <p className={dashboard.notice}>Ứng viên hồi quy <strong>{candidate.id || "—"}</strong> · <code>{candidate.version || "—"}</code></p>}
-    {g1DemoEnabled && !candidateBlocked
-      ? <EvaluationWorkspace key={JSON.stringify([user.id, regression, policyId, policyVersion])} token={token}
-          initialKind={regression ? "regression" : "benchmark"} lockKind={hasCandidate} />
-      : <p className={dashboard.notice} role="status">{g1DemoEnabled
-          ? "Nguồn Evaluation mẫu chưa hỗ trợ đúng policy và phiên bản này."
-          : "Nguồn hồi quy live chưa được cấu hình cho môi trường này."}</p>}
+    {!liveCheck.done
+      ? <p className={dashboard.notice} role="status">Đang kiểm tra nguồn Evaluation…</p>
+      : canOpen
+        ? <EvaluationWorkspace
+            key={JSON.stringify([user.id, isLive, regression, policyId, policyVersion])}
+            token={token}
+            initialKind={regression ? "regression" : "benchmark"}
+            lockKind={hasCandidate}
+            liveOptions={isLive ? liveCheck.options : undefined}
+            livePolicies={isLive ? liveCheck.policies : undefined}
+            liveModels={isLive ? liveCheck.models : undefined}
+            requestedCandidate={candidate}
+          />
+        : <p className={dashboard.notice} role="status">{g1DemoEnabled
+            ? "Nguồn Evaluation mẫu chưa hỗ trợ đúng policy và phiên bản này."
+            : "Nguồn hồi quy live chưa được cấu hình cho môi trường này."}</p>}
   </div>;
 }
 
-function EvaluationWorkspace({ token, initialKind, lockKind }: {
-  token: string; initialKind: EvaluationKind; lockKind: boolean;
+function EvaluationWorkspace({
+  token,
+  initialKind,
+  lockKind,
+  liveOptions,
+  livePolicies,
+  liveModels,
+  requestedCandidate,
+}: {
+  token: string;
+  initialKind: EvaluationKind;
+  lockKind: boolean;
+  liveOptions?: EvaluationOptions;
+  livePolicies?: PolicyVersion[];
+  liveModels?: CatalogModel[];
+  requestedCandidate?: { id: string; version: string };
 }) {
   const [datasetRead, setDatasetRead] = useState<{ items?: DatasetMetadata[]; error?: string }>();
   const [datasetRetry, setDatasetRetry] = useState(0);
   const [kind, setKind] = useState<EvaluationKind>(initialKind);
   const [chosenDataset, setChosenDataset] = useState("");
-  const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [entries, setEntries] = useState<HistoryEntry[]>(() =>
+    (liveOptions?.runs ?? []).map((item) => ({ runId: item.run_id, kind: item.kind, status: item.status })),
+  );
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState(defaultQuery);
   const [refresh, setRefresh] = useState(0);
@@ -71,6 +163,36 @@ function EvaluationWorkspace({ token, initialKind, lockKind }: {
   const [submitError, setSubmitError] = useState<string>();
   const operation = useRef<{ submission: EvaluationSubmission; kind: EvaluationKind } | null>(null);
   const submissionInFlight = useRef(false);
+
+  const policies = useMemo(() => livePolicies ?? [], [livePolicies]);
+  const [selectedPolicyKey, setSelectedPolicyKey] = useState(() => {
+    if (!liveOptions) return "";
+    if (requestedCandidate?.id && requestedCandidate.version) {
+      const exact = (livePolicies ?? []).find(
+        (p) => p.id === requestedCandidate.id && p.version === requestedCandidate.version,
+      );
+      if (exact) return policyKey(exact);
+    }
+    return livePolicies?.[0] ? policyKey(livePolicies[0]) : "";
+  });
+  const selectedPolicy = policies.find((item) => policyKey(item) === selectedPolicyKey) ?? policies[0];
+  const baselineModels = useMemo(() => policyModels(selectedPolicy, liveModels ?? []), [selectedPolicy, liveModels]);
+  const [chosenBaseline, setChosenBaseline] = useState("");
+  const baselineModelId = baselineModels.some((item) => item.id === chosenBaseline)
+    ? chosenBaseline
+    : (baselineModels[0]?.id ?? "");
+
+  const rubrics = liveOptions?.rubrics ?? [];
+  const [chosenRubric, setChosenRubric] = useState("");
+  const rubricVersion = rubrics.some((item) => item.version === chosenRubric)
+    ? chosenRubric
+    : (rubrics[0]?.version ?? "");
+
+  const criteriaList = liveOptions?.criteria ?? [];
+  const [chosenCriteria, setChosenCriteria] = useState("");
+  const criteriaVersion = criteriaList.some((item) => item.version === chosenCriteria)
+    ? chosenCriteria
+    : (criteriaList[0]?.version ?? "");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,13 +236,28 @@ function EvaluationWorkspace({ token, initialKind, lockKind }: {
     setSubmitError(undefined);
   }
 
+  function buildInput(targetDataset: DatasetMetadata): EvaluationRunInput {
+    if (!liveOptions || !selectedPolicy) return createFixtureInput(targetDataset, kind);
+    return {
+      kind,
+      dataset_id: targetDataset.dataset_id,
+      dataset_version: targetDataset.version,
+      baseline_model_id: baselineModelId,
+      policy_id: selectedPolicy.id,
+      policy_version: selectedPolicy.version,
+      rubric_version: rubricVersion,
+      criteria_version: kind === "regression" ? criteriaVersion : null,
+      execution_profile: liveOptions.execution_profile,
+    };
+  }
+
   async function submit() {
     if (!dataset || submissionInFlight.current) return;
     submissionInFlight.current = true;
     setSubmitting(true);
     setSubmitError(undefined);
     try {
-      const next = operation.current ?? { kind, submission: new EvaluationSubmission(createFixtureInput(dataset, kind)) };
+      const next = operation.current ?? { kind, submission: new EvaluationSubmission(buildInput(dataset)) };
       operation.current = next;
       const accepted = await startEvaluation(token, next.submission, AbortSignal.timeout(15_000));
       operation.current = null;
@@ -135,10 +272,27 @@ function EvaluationWorkspace({ token, initialKind, lockKind }: {
     }
   }
 
+  const liveSetup: LiveSetupState | undefined = liveOptions ? {
+    executionProfile: liveOptions.execution_profile,
+    policies,
+    selectedPolicyKey: selectedPolicy ? policyKey(selectedPolicy) : "",
+    lockCandidate: Boolean(requestedCandidate?.id && requestedCandidate.version),
+    baselineModels,
+    baselineModelId,
+    rubrics,
+    rubricVersion,
+    criteria: criteriaList,
+    criteriaVersion,
+    onPolicy: (next) => { clearRetry(); setSelectedPolicyKey(next); setChosenBaseline(""); },
+    onBaseline: (next) => { clearRetry(); setChosenBaseline(next); },
+    onRubric: (next) => { clearRetry(); setChosenRubric(next); },
+    onCriteria: (next) => { clearRetry(); setChosenCriteria(next); },
+  } : undefined;
+
   return <div className={styles.workspace}>
     <div className={styles.stack}>
       <RunHistory entries={entries} selected={selected} onSelect={selectRun} />
-      <RunSetup datasets={datasets} dataset={dataset} kind={kind} locked={submitting} lockKind={lockKind}
+      <RunSetup datasets={datasets} dataset={dataset} kind={kind} locked={submitting} lockKind={lockKind} live={liveSetup}
         onKind={(next) => { clearRetry(); setKind(next); setChosenDataset(""); }}
         onDataset={(key) => { clearRetry(); setChosenDataset(key); }} onSubmit={() => void submit()} />
       {!datasetRead && <p role="status" className={dashboard.notice}>Đang tải dataset…</p>}

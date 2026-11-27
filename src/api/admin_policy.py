@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 
 from src.api.deps import get_current_user, get_readable_app_ids
 from src.api.errors import error_response
+from src.api.evaluations import EvaluationSources
 from src.config import get_settings
 from src.db import is_postgres
 from src.models.f02 import User
@@ -34,11 +35,15 @@ from src.models.policy import (
     ValidationResult,
 )
 from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider
+from src.services.active_gateway import ActivePolicyGateway
 from src.services.catalog import CatalogService
 from src.services.catalog_verification import CatalogVerifier
+from src.services.evaluation_gate import GateResolver
+from src.services.f03_evidence import F05GateProvider
 from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
 from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
+from src.services.postgres_regression import PostgresRegressionStore
 
 
 @dataclass
@@ -61,8 +66,21 @@ def _memory_policy_store() -> PolicyStore:
 GateFactory = Callable[[PostgresPolicyStore], GateEvidenceProvider]
 
 
-def get_policy_gate() -> GateFactory:
-    return lambda _store: UnconfiguredGateProvider()
+def _database_policy_gate(store: PostgresPolicyStore, routing_fingerprint: str | None) -> GateEvidenceProvider:
+    records = PostgresRegressionStore(store.conn, lock_reads=True)
+    if not records.configured():
+        return UnconfiguredGateProvider()
+    resolver = GateResolver(records, routing_fingerprint=routing_fingerprint)
+    return F05GateProvider(resolver, records.approval_for)
+
+
+def get_policy_gate(request: Request) -> GateFactory:
+    sources: EvaluationSources | None = getattr(request.app.state, "evaluation_sources", None)
+    if sources is not None and sources.production_gate is not None:
+        return sources.production_gate
+    gateway = getattr(request.app.state, "gateway", None)
+    fingerprint = gateway.routing_fingerprint if isinstance(gateway, ActivePolicyGateway) else None
+    return lambda store: _database_policy_gate(store, fingerprint)
 
 
 def get_catalog_verifier() -> CatalogVerifier:

@@ -1,5 +1,6 @@
 """F03 uses bounded probes against official provider APIs."""
 
+from time import sleep
 from typing import Any
 
 import httpx
@@ -8,11 +9,12 @@ from src.config import get_settings
 from src.models.policy import Model, Provider
 from src.services.litellm_provider import Vendor, input_token_bound, official_vendor
 from src.services.policy_store import PolicyError
+from src.services.provider_credentials import resolve_provider_key
 
 _PROBE_MESSAGES = [{"role": "user", "content": "Reply with OK only."}]
 _PROBE_OUTPUT_LIMIT = 1536
 _TIMEOUT = httpx.Timeout(8.0, connect=3.0)
-_RETRYABLE = frozenset({"PROVIDER_RATE_LIMITED", "PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE"})
+_RETRYABLE = frozenset({"PROVIDER_RATE_LIMITED", "PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE", "PROVIDER_OVERLOADED"})
 _ERRORS = {
     "PROVIDER_NOT_SUPPORTED": (422, "Chọn OpenAI, Gemini hoặc Groq với tham chiếu cấu hình tương ứng."),
     "CREDENTIAL_MISSING": (422, "Backend chưa cấu hình key của provider này."),
@@ -22,6 +24,7 @@ _ERRORS = {
     "PROVIDER_RATE_LIMITED": (429, "Provider đang giới hạn tần suất. Hãy thử lại sau."),
     "PROVIDER_TIMEOUT": (504, "Provider phản hồi quá thời gian. Hãy thử lại."),
     "PROVIDER_UNAVAILABLE": (502, "Chưa nhận được phản hồi hợp lệ từ provider. Hãy thử lại."),
+    "PROVIDER_OVERLOADED": (503, "Gemini báo model đang quá tải (HTTP 503). Hãy thử lại sau."),
     "MODEL_CHAT_UNSUPPORTED": (422, "Model không hỗ trợ tuyến chat. Sửa capabilities.chat trước khi gọi thử."),
     "MODEL_UNAVAILABLE": (422, "Provider không tìm thấy model ID hoặc key chưa được cấp quyền gọi model này."),
     "MODEL_PROBE_FAILED": (422, "Model chưa trả được văn bản. Kiểm tra model ID và giới hạn token."),
@@ -62,6 +65,8 @@ def _upstream_error(status: int, payload: dict, field: str, vendor: Vendor) -> P
         code = "PROVIDER_QUOTA_EXCEEDED" if hard_quota or google_quota else "PROVIDER_RATE_LIMITED"
     elif status in (408, 504):
         code = "PROVIDER_TIMEOUT"
+    elif status == 503 and vendor == "gemini" and "high demand" in str(error.get("message", "")).lower():
+        code = "PROVIDER_OVERLOADED"
     elif status == 404 and field == "model_name":
         code = "MODEL_UNAVAILABLE"
     elif status in (400, 422) and field == "model_name":
@@ -77,8 +82,8 @@ class CatalogVerifier:
     def __init__(self, transport: httpx.BaseTransport | None = None):
         self._transport = transport
 
-    def verify_provider(self, provider: Provider) -> None:
-        self._model_page(provider, self._vendor(provider))
+    def verify_provider(self, provider: Provider, *, api_key: str | None = None) -> None:
+        self._model_page(provider, self._vendor(provider), api_key=api_key)
 
     def available_model_ids(self, provider: Provider) -> list[str]:
         vendor = self._vendor(provider)
@@ -110,9 +115,10 @@ class CatalogVerifier:
         })
 
     def _model_page(
-        self, provider: Provider, vendor: Vendor, *, params: dict[str, str] | None = None,
+        self, provider: Provider, vendor: Vendor, *, params: dict[str, str] | None = None, api_key: str | None = None,
     ) -> tuple[list[dict], object]:
-        response = self._request(provider, vendor, "GET", "/models", "secret_ref", params=params)
+        response = self._request(provider, vendor, "GET", "/models", "api_key" if api_key else "secret_ref",
+                                 params=params, api_key=api_key)
         rows = response.get("models" if vendor == "gemini" else "data")
         if not isinstance(rows, list):
             raise verification_error("PROVIDER_UNAVAILABLE", "secret_ref")
@@ -142,6 +148,10 @@ class CatalogVerifier:
             family = model.model_name.split("-20", 1)[0]
             if reasoning and family in {"gpt-5", "gpt-5-nano", "gpt-5-mini"}:
                 body["reasoning_effort"] = "minimal"
+            elif reasoning and family.startswith("gpt-5.4"):
+                body["reasoning_effort"] = "none"
+            elif vendor == "groq" and model.model_name.startswith("qwen/"):
+                body["reasoning_effort"] = "none"
             payload = self._request(provider, vendor, "POST", "/chat/completions", field, json=body)
             texts = [_object(choice.get("message")).get("content") for choice in _objects(payload.get("choices"))]
         else:
@@ -149,10 +159,18 @@ class CatalogVerifier:
             if model.model_name.startswith("gemini-3"):
                 level = "LOW" if "pro" in model.model_name else "MINIMAL"
                 config["thinkingConfig"] = {"thinkingLevel": level}
-            payload = self._request(provider, vendor, "POST", f"/models/{model.model_name}:generateContent", field, json={
+            path = f"/models/{model.model_name}:generateContent"
+            body = {
                 "contents": [{"role": "user", "parts": [{"text": _PROBE_MESSAGES[0]["content"]}]}],
                 "generationConfig": config,
-            })
+            }
+            try:
+                payload = self._request(provider, vendor, "POST", path, field, json=body)
+            except PolicyError as exc:
+                if exc.code != "PROVIDER_OVERLOADED":
+                    raise
+                sleep(1)
+                payload = self._request(provider, vendor, "POST", path, field, json=body)
             texts = [
                 part.get("text")
                 for candidate in _objects(payload.get("candidates"))
@@ -171,14 +189,12 @@ class CatalogVerifier:
 
     def _request(
         self, provider: Provider, vendor: Vendor, method: str, path: str, field: str, *,
-        json: dict | None = None, params: dict[str, str] | None = None,
+        json: dict | None = None, params: dict[str, str] | None = None, api_key: str | None = None,
     ) -> dict:
-        settings = get_settings()
+        key = api_key if api_key is not None else resolve_provider_key(provider, get_settings())
         if vendor == "gemini":
-            key = settings.gemini_api_key.strip()
             headers = {"x-goog-api-key": key}
         else:
-            key = (settings.groq_api_key if vendor == "groq" else settings.openai_api_key).strip()
             headers = {"Authorization": f"Bearer {key}"}
         if not key:
             raise verification_error("CREDENTIAL_MISSING", field)

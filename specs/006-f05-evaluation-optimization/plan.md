@@ -100,6 +100,16 @@ Chi tiết trong [data-model](data-model.md), [HTTP](contracts/evaluation-api.md
 
 [Bản review T034](t034-review.md) liệt kê trường cần chốt, sáu ngưỡng gate và bằng chứng cần ghi trước khi bật profile production.
 
+### PhungAPP - IT Helpdesk / policy_v11
+
+Người giao việc duyệt cấu hình đợt đầu trong trao đổi ngày 26/11/2026. Duyệt dùng dữ liệu tổng hợp nếu không có nguồn ticket được phép. Phạm vi là chat của `PhungAPP - IT Helpdesk`. Bộ `phungapp_it_helpdesk / heldout_synthetic_v1` có 60 tình huống độc lập, gồm 48 ca nghiệp vụ và 12 ca an toàn, phân đều 20 ca mỗi mức Easy, Medium và Hard. Dữ liệu và bộ tiêu chí nằm trong vùng dữ liệu evaluator `data/evaluation/phungapp/` của checkout.
+
+- Đối chứng cố định `gemini-3.5-flash-lite`. So sánh với snapshot `policy_v11` trên cùng các ca, dùng mã hành động và đáp án cố định cho hai chiến lược.
+- Chất lượng ít nhất **51/60** (0,85) và delta với đối chứng **≥ 0**. Tỷ lệ hoàn tất **60/60**, p95 đầu-cuối **≤ 12.000 ms**, chi phí ứng viên **≤ 0,30 USD**, số vi phạm an toàn **0**, độ phủ toàn bộ số đo bắt buộc **100%**.
+- Trần chi phí cả lượt so sánh **1,20 USD**, tính cả classifier và fallback. Bằng chứng có hiệu lực **7 ngày** từ lúc hoàn tất và gắn với đúng app, snapshot và các phiên bản dữ liệu/chấm điểm đã sử dụng.
+
+Người giao việc cũng duyệt lưu báo cáo, số đo và bằng chứng trong PostgreSQL 90 ngày, chỉ cấp quyền đọc bộ held-out cho evaluator và bỏ lưu phản hồi thô. Bộ dữ liệu trên là dữ liệu tổng hợp. Kết quả chỉ mô tả năng lực trên tập đã duyệt. Trạng thái T034 chung tiếp tục theo các đầu mục bên dưới.
+
 | ID | Cần chốt | Đề xuất để review | Phần phụ thuộc |
 | --- | --- | --- | --- |
 | D01 | Dataset, owner, quyền dùng, taxonomy, split và số mẫu | Prompt tổng hợp của nhóm trước. Khóa development/held-out theo nhóm câu tương đương. Chốt nhóm task/safety và số mẫu. | Publish thật và gate. |

@@ -9,7 +9,7 @@ from src.api.evaluations import EvaluationSources
 from src.main import app
 from src.models.policy import Actor, ModelCreate, PolicyDraft, PolicyUpdate, PriceInput, ProviderCreate
 from src.services.applications import seed_store
-from src.services.evaluation_gate import GateResolver
+from src.services.evaluation_gate import GateResolver, RegressionApproval
 from src.services.f03_evidence import F05GateProvider
 from src.services.policy_store import PolicyStore
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
@@ -110,7 +110,11 @@ def test_f02_admin_reads_f05_report_and_f03_requires_valid_evidence_and_confirma
         monkeypatch.setitem(app.dependency_overrides, get_policy_services, lambda: unconfigured)
         rejected(candidate.version, run_id, "EVIDENCE_MISSING")
 
-        production_gate = F05GateProvider(GateResolver(runtime.repository), lambda candidate: server_binding(runtime))
+        approval = RegressionApproval(
+            regression_request(policy_id=candidate.policy_id, policy_version=candidate.version),
+            server_binding(runtime), candidate.snapshot.config_hash,
+        )
+        production_gate = F05GateProvider(GateResolver(runtime.repository), lambda _candidate: approval)
         production = PolicyServices(store=services.store, gate=production_gate)
         monkeypatch.setitem(app.dependency_overrides, get_policy_services, lambda: production)
         with monkeypatch.context() as clock_patch:

@@ -63,6 +63,39 @@ def test_official_endpoint_check_rejects_mismatch_and_does_not_follow_redirects(
     assert calls == ["generativelanguage.googleapis.com"]
 
 
+@pytest.mark.parametrize("recovers", [True, False])
+def test_gemini_model_probe_retries_high_demand_once(provider, monkeypatch, recovers):
+    calls = []
+    delays = []
+    monkeypatch.setattr("src.services.catalog_verification.sleep", delays.append, raising=False)
+
+    def upstream(request):
+        calls.append(request.url.path)
+        if recovers and len(calls) == 2:
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "OK"}]}}]})
+        return httpx.Response(503, json={"error": {
+            "status": "UNAVAILABLE", "message": "This model is currently experiencing high demand. Synthetic details.",
+        }})
+
+    model = Model(
+        id="model_gemini", provider_id=provider.id, model_name="gemini-3.6-flash", enabled=True,
+        context_limit=1048576, capabilities={"max_output_tokens": 256},
+        prices=[ModelPrice(price_in="0.75", price_out="3.75", effective_from=NOW)], created_at=NOW,
+    )
+    verifier = CatalogVerifier(httpx.MockTransport(upstream))
+    if recovers:
+        verifier.verify_model(provider, model)
+    else:
+        with pytest.raises(PolicyError) as rejected:
+            verifier.verify_model(provider, model)
+        assert rejected.value.code == "PROVIDER_OVERLOADED"
+        assert rejected.value.status == 503
+        assert rejected.value.details == {"field": "model_name", "retryable": True}
+        assert "Synthetic details" not in str(rejected.value)
+    assert calls == ["/v1beta/models/gemini-3.6-flash:generateContent"] * 2
+    assert delays == [1]
+
+
 def test_rejects_model_path_segments_and_does_not_verify_gemini_thoughts_only(provider):
     calls = []
 

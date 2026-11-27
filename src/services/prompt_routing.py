@@ -140,6 +140,10 @@ class RoutingConfigError(ValueError):
 class ProviderTimeoutError(Exception):
     """Adapter tự phân loại lỗi là timeout — được phép kích hoạt fallback."""
 
+    def __init__(self, message: str = "", usage: TokenUsage | None = None):
+        super().__init__(message)
+        self.usage = usage
+
 
 class ProviderOutputError(Exception):
     def __init__(self, code: ProviderOutputCode, usage: TokenUsage | None = None):
@@ -721,7 +725,7 @@ class PromptRouter:
             return "error", None
         error = task.exception()
         if isinstance(error, ProviderTimeoutError):
-            attempt.close("timeout", self._clock.now_ms())
+            attempt.close("timeout", self._clock.now_ms(), error.usage)
             return "timeout", None
         if isinstance(error, ProviderOutputError):
             attempt.close("error", self._clock.now_ms(), error.usage, output_error=error.code)

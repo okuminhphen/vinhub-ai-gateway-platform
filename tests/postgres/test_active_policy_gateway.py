@@ -14,7 +14,9 @@ from src.db import migrate, open_postgres
 from src.main import app
 from src.models.policy import ActivateRequest, Actor
 from src.services.activation import FixtureGateProvider
+from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.services.postgres_applications import PostgresApplicationStore
+from src.services.postgres_observability import PostgresTraceStore
 from src.services.postgres_policy_store import policy_transaction, read_candidate_snapshot
 from src.services.prompt_classifier import LLMClassification
 from tests.postgres.test_f02_persistence import login
@@ -154,6 +156,46 @@ def trace_for(pilot, response):
     trace = pilot.client.get(f"/api/v1/requests/{response.headers['x-request-id']}", headers=pilot.dashboard)
     assert trace.is_success, trace.text
     return trace.json()
+
+
+@pytest.mark.parametrize(("environment", "expired", "global_scope"), [
+    ("development", False, False),
+    ("development", True, False),
+    ("production", False, False),
+    ("development", False, True),
+])
+def test_draft_preview_is_limited_to_local_app_playground(
+    pilot, postgres_settings, monkeypatch, environment, expired, global_scope,
+):
+    draft = draft_for(pilot, global_scope=global_scope)
+    config = ActiveRoutingSettings(
+        playground_preview_version=draft["version"],
+        playground_preview_until=datetime.now(UTC) + timedelta(minutes=-1 if expired else 5),
+    )
+    gateway = ActivePolicyGateway(
+        postgres_settings.model_copy(update={"app_env": environment}), config,
+        PostgresTraceStore(pilot.url), classifier=pilot.llm,
+    )
+    path = f"/api/v1/applications/{pilot.app_id}/playground"
+    payload = {"messages": [{"role": "user", "content": EASY}]}
+    with monkeypatch.context() as patch:
+        patch.setattr(app.state, "gateway", gateway)
+        loopback = TestClient(app, client=("127.0.0.1", 50100))
+        try:
+            response = loopback.post(path, headers=pilot.dashboard, json=payload)
+            if environment == "development" and not expired and not global_scope:
+                assert response.status_code == 200, response.text
+                request_id = response.headers["x-request-id"]
+                trace = pilot.client.get(f"/api/v1/requests/{request_id}", headers=pilot.dashboard)
+                assert trace.json()["routing"]["policy_version"] == draft["version"]
+            else:
+                assert response.status_code == 503, response.text
+        finally:
+            loopback.close()
+        assert send(pilot, EASY, playground=True).status_code == 503
+        assert send(pilot, EASY).status_code == 503
+    with open_postgres(pilot.url) as conn:
+        assert conn.execute("SELECT 1 FROM f03_active_policy").fetchone() is None
 
 
 def test_auto_routes_from_postgres_share_playground_and_gateway(pilot):

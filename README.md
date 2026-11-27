@@ -2,7 +2,7 @@
 
 P-135 triển khai AIP-01 cho các ứng dụng nội bộ cần gọi nhiều nhà cung cấp LLM qua một API chung. AI Engineer tích hợp ứng dụng và kiểm tra kết quả trong Playground. Platform Admin cấu hình chính sách định tuyến, theo dõi hoạt động và kiểm tra hồi quy trước khi thay đổi policy production.
 
-[PRD G1](docs/g1/PRD.md) · [Kiến trúc hệ thống](ARCHITECTURE.md) · [Hợp đồng API](docs/Contracts.md)
+[Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) · [Hợp đồng API](docs/Contracts.md)
 
 ## Bài toán
 
@@ -16,7 +16,7 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 | --- | --- | --- |
 | F01 | Intelligent Auto Routing | Gọi nhiều model qua Gateway và xem lý do định tuyến hoặc fallback. |
 | F02 | Tích hợp ứng dụng và API key | Quản lý app trong phạm vi được cấp, tạo và thu hồi Gateway key, thử prompt trong Playground. |
-| F03 | Model và routing policy | Quản lý catalog, phiên bản policy và cấu hình fallback. Kích hoạt hoặc khôi phục production sau khi hồi quy đạt và Admin xác nhận. |
+| F03 | Model và routing policy | Quản lý catalog, phiên bản policy và cấu hình fallback. Việc áp dụng hoặc khôi phục policy production yêu cầu bằng chứng hồi quy đạt và xác nhận của Admin. |
 | F04 | Observability | Xem lịch sử, trace, latency, chi phí và cảnh báo vượt ngưỡng theo quyền truy cập. |
 | F05 | Evaluation | So sánh Fixed Model và Intelligent Routing trên cùng bộ thử. Kiểm tra hồi quy trên held-out trước khi áp dụng thay đổi. |
 
@@ -33,14 +33,14 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 
 ## Chạy cục bộ
 
-Cần Git, Python 3.11, Node.js và npm. Dùng Docker nếu muốn khởi động PostgreSQL bằng hạ tầng đi kèm repo. Các bước dưới đây dùng nhánh `develop` cho luồng G1.
+Cần Git, Python 3.11, Node.js và npm. Dùng Docker nếu muốn khởi động PostgreSQL bằng hạ tầng đi kèm repo.
 
 ### Cài đặt
 
 **Windows PowerShell**
 
 ```powershell
-git clone --branch develop https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
+git clone https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
 Set-Location P-135
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -51,7 +51,7 @@ Copy-Item .env.example .env
 **macOS hoặc Linux**
 
 ```bash
-git clone --branch develop https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
+git clone https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
 cd P-135
 python3.11 -m venv .venv
 source .venv/bin/activate
@@ -64,7 +64,7 @@ cp .env.example .env
 
 | Biến | Đặt ở đâu | Khi nào cần |
 | --- | --- | --- |
-| `DATABASE_URL` | `.env` | Kết nối PostgreSQL để chạy Gateway G1 với dữ liệu bền vững. Dùng nhóm `POSTGRES_*` trong file mẫu nếu chạy PostgreSQL qua Docker Compose. |
+| `DATABASE_URL` | `.env` | Kết nối PostgreSQL để lưu ứng dụng, catalog, policy và trace. Dùng nhóm `POSTGRES_*` trong file mẫu nếu chạy PostgreSQL qua Docker Compose. |
 | `POSTGRES_PASSWORD` | `.env` | Đặt trước khi khởi động hạ tầng Docker. |
 | `AUTH_SECRET` | `.env` | Ký access token Dashboard. Production yêu cầu chuỗi riêng dài ít nhất 32 ký tự. |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | `.env` phía backend | Dùng khi môi trường được phép gọi provider tương ứng. |
@@ -152,9 +152,9 @@ Khi request thành công, xem model thực thi và `gateway_metadata.request_id`
 | `src/api/`, `src/services/`, `src/models/` | Endpoint, logic nghiệp vụ và kiểu dữ liệu Gateway |
 | `src/agents/` | Agent LangGraph của prototype chat |
 | `migrations/`, `tests/`, `eval/` | Migration, kiểm thử và đánh giá |
-| `docs/g1/`, `specs/` | Tài liệu G1 và đặc tả tính năng |
+| `docs/`, `specs/` | Tài liệu hệ thống và đặc tả tính năng |
 
-[Sơ đồ kiến trúc](docs/architecture_diagram.md) · [Thiết kế database](docs/Database_Design.md) · [Checklist Demo Day](docs/guide/deliverables/checklist.md) · [Technical Guidebook](docs/guide/README.md)
+[Thiết kế database](docs/Database_Design.md) · [Checklist Demo Day](docs/guide/deliverables/checklist.md) · [Technical Guidebook](docs/guide/README.md)
 
 ## Nhóm P-135
 

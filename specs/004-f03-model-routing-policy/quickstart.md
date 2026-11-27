@@ -14,6 +14,12 @@ ruff check src/ tests/
 
 Khi bàn giao S5, chạy `npm run lint` và `npm run build` trong `client/`. Kiểm tra hai vai trò theo quy trình duyệt của client và đính kèm kết quả trong PR.
 
+## Key riêng theo kết nối
+
+- Cấp một khóa Fernet cho backend qua `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` ở kho cấu hình bí mật của môi trường. Giữ khóa này cùng quy trình sao lưu và khôi phục PostgreSQL. Startup áp dụng migration 006.
+- Đăng nhập Platform Admin, vào **Models → Providers**, nhập key do hãng cấp vào **API key** rồi chọn **Xác minh và lưu**. Sau đó thêm hoặc gọi thử model thuộc đúng provider. API phản hồi bằng đuôi key đã che.
+- Với kết nối chưa được policy active dùng, **Sửa → Thay API key** xác minh và lưu một phiên bản mới. Với kết nối đã được dùng trong production, thêm kết nối ứng viên, xác minh model và đưa chúng vào phiên bản policy mới. Cổng F05 và Admin confirmation quyết định phiên bản được áp dụng.
+
 ## Catalog local T010 — 2026-11-20
 
 Sau khi Engineer tạo app PostgreSQL, đặt LIVE_DEMO_APP_ID cùng model, đơn giá và ngân sách trong .env rồi chạy python -m src.manage_demo --admin-email demo.admin@example.test từ gốc worktree. Cần Admin có sẵn và app đang active. Thao tác seed có thể lặp, giữ định danh theo cấu hình và lưu secret_ref=OPENAI_API_KEY.

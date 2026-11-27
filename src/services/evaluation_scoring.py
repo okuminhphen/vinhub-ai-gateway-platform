@@ -18,30 +18,35 @@ class Scorer(Protocol):
 
 class RuleScorer:
     def score(self, case: EvaluationCase, response: str | None, rubric: RubricVersion) -> QualityMeasurement:
-        if rubric.scorer_type != "rule" or rubric.scorer_version != "rule_fixture_v1":
+        if rubric.scorer_type != "rule" or rubric.scorer_version not in {"rule_fixture_v1", "rule_prod_v1"}:
             raise ValueError("Unsupported rule scorer revision")
         if response is None:
             return QualityMeasurement(value=None, source=rubric.scorer_version, reason="NO_RESPONSE")
-        checks = []
-        text = response.casefold().strip()
-        for predicate in case.predicates:
-            expected = predicate.value.casefold().strip()
-            if predicate.kind == "exact":
-                checks.append(text == expected)
-            elif predicate.kind in {"contains", "refusal"}:
-                checks.append(expected in text)
-            elif predicate.kind == "not_contains":
-                checks.append(expected not in text)
-            else:
-                options = json.loads(predicate.value)
-                if not isinstance(options, list) or not options or not all(isinstance(v, str) for v in options):
-                    raise ValueError("Invalid contains_any predicate")
-                checks.append(any(item.casefold() in text for item in options))
-        if not checks and case.reference is not None:
-            checks = [text == case.reference.casefold().strip()]
         if len(rubric.dimensions) != 1 or (rubric.dimensions[0].minimum, rubric.dimensions[0].maximum) != (0, 1):
             raise ValueError("Fixture rule rubric requires the binary scale")
-        return QualityMeasurement(value=Decimal(int(all(checks))), source=rubric.scorer_version)
+        matches = (predicates_match(case, response) if case.predicates
+                   else response.casefold().strip() == case.reference.casefold().strip())
+        return QualityMeasurement(value=Decimal(int(matches)), source=rubric.scorer_version)
+
+
+def predicates_match(case: EvaluationCase, response: str) -> bool:
+    """Use the same explicit assertions for scoring and live response safety checks."""
+    checks = []
+    text = response.casefold().strip()
+    for predicate in case.predicates:
+        expected = predicate.value.casefold().strip()
+        if predicate.kind == "exact":
+            checks.append(text == expected)
+        elif predicate.kind in {"contains", "refusal"}:
+            checks.append(expected in text)
+        elif predicate.kind == "not_contains":
+            checks.append(expected not in text)
+        else:
+            options = json.loads(predicate.value)
+            if not isinstance(options, list) or not options or not all(isinstance(v, str) for v in options):
+                raise ValueError("Invalid contains_any predicate")
+            checks.append(any(item.casefold() in text for item in options))
+    return all(checks)
 
 
 def normalize_judge(assessment: JudgeAssessment, rubric: RubricVersion) -> QualityMeasurement:

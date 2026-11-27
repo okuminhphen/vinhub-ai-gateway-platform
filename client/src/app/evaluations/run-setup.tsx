@@ -1,4 +1,12 @@
-import type { DatasetMetadata, EvaluationKind, EvaluationRunInput, EvaluationRunView } from "@/lib/evaluations";
+import type {
+  DatasetMetadata,
+  EvaluationKind,
+  EvaluationRunInput,
+  EvaluationRunView,
+  RegressionCriteria,
+  RubricVersion,
+} from "@/lib/evaluations";
+import type { PolicyVersion } from "@/lib/f03Api";
 import dashboard from "../_observability/dashboard.module.css";
 import { runStatus } from "./evaluation-format";
 import styles from "./evaluation.module.css";
@@ -8,6 +16,27 @@ export type HistoryEntry = {
   kind: EvaluationKind;
   status: EvaluationRunView["status"];
 };
+
+export type LiveOptionItem = { id: string; label: string };
+
+export type LiveSetupState = {
+  executionProfile: string;
+  policies: PolicyVersion[];
+  selectedPolicyKey: string;
+  lockCandidate: boolean;
+  baselineModels: LiveOptionItem[];
+  baselineModelId: string;
+  rubrics: RubricVersion[];
+  rubricVersion: string;
+  criteria: RegressionCriteria[];
+  criteriaVersion: string;
+  onPolicy: (key: string) => void;
+  onBaseline: (id: string) => void;
+  onRubric: (version: string) => void;
+  onCriteria: (version: string) => void;
+};
+
+export const policyKey = (policy: Pick<PolicyVersion, "id" | "version">) => `${policy.id}::${policy.version}`;
 
 export const fixtureVersions = {
   baseline_model_id: "model_strong",
@@ -51,7 +80,7 @@ export function RunHistory({ entries, selected, onSelect }: {
   </section>;
 }
 
-export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, onDataset, onSubmit }: {
+export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, onDataset, onSubmit, live }: {
   datasets: DatasetMetadata[];
   kind: EvaluationKind;
   dataset: DatasetMetadata | undefined;
@@ -60,13 +89,20 @@ export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, on
   onKind: (kind: EvaluationKind) => void;
   onDataset: (key: string) => void;
   onSubmit: () => void;
+  live?: LiveSetupState;
 }) {
   const split = kind === "benchmark" ? "development" : "held_out";
   const available = datasets.filter((item) => item.kind === split && item.status === "published");
+  const liveReady = !live || Boolean(
+    live.selectedPolicyKey && live.baselineModelId && live.rubricVersion
+    && (kind !== "regression" || live.criteriaVersion),
+  );
   return <section className={dashboard.panel} aria-labelledby="evaluation-setup">
     <div className={dashboard.panelHeading}><h2 id="evaluation-setup">Cấu hình lượt chạy</h2></div>
     <form className={styles.body} onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
-      <p className={styles.muted}>Nguồn: dữ liệu mẫu (fixture)</p>
+      <p className={styles.muted}>
+        {live ? `Nguồn: trực tiếp (live · ${live.executionProfile})` : "Nguồn: dữ liệu mẫu (fixture)"}
+      </p>
       <fieldset disabled={locked}>
         <label className={`${dashboard.field} ${styles.field}`}>
           Loại đánh giá
@@ -82,13 +118,44 @@ export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, on
           </select>
         </label>
         {dataset && <p className={styles.muted}>{dataset.case_count} case · {split === "held_out" ? "Held-out" : "Development"}</p>}
-        <dl className={styles.versions}>
+        {live ? <>
+          <label className={`${dashboard.field} ${styles.field}`}>
+            Policy ứng viên
+            <select value={live.selectedPolicyKey} disabled={live.lockCandidate} onChange={(event) => live.onPolicy(event.target.value)}>
+              {live.policies.length === 0 && <option value="">Chưa có policy</option>}
+              {live.policies.map((item) => (
+                <option key={policyKey(item)} value={policyKey(item)}>{item.name} · {item.version}</option>
+              ))}
+            </select>
+          </label>
+          <label className={`${dashboard.field} ${styles.field}`}>
+            Model baseline (Fixed Model)
+            <select value={live.baselineModelId} onChange={(event) => live.onBaseline(event.target.value)}>
+              {live.baselineModels.length === 0 && <option value="">Chưa có model khả dụng</option>}
+              {live.baselineModels.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </label>
+          <label className={`${dashboard.field} ${styles.field}`}>
+            Rubric đã duyệt
+            <select value={live.rubricVersion} onChange={(event) => live.onRubric(event.target.value)}>
+              {live.rubrics.length === 0 && <option value="">Chưa có rubric rule đã duyệt</option>}
+              {live.rubrics.map((item) => <option key={item.version} value={item.version}>{item.version} ({item.scorer_version})</option>)}
+            </select>
+          </label>
+          {kind === "regression" && <label className={`${dashboard.field} ${styles.field}`}>
+            Tiêu chí hồi quy đã duyệt
+            <select value={live.criteriaVersion} onChange={(event) => live.onCriteria(event.target.value)}>
+              {live.criteria.length === 0 && <option value="">Chưa có bộ tiêu chí đã duyệt</option>}
+              {live.criteria.map((item) => <option key={item.version} value={item.version}>{item.version} (≥{item.min_samples} mẫu)</option>)}
+            </select>
+          </label>}
+        </> : <dl className={styles.versions}>
           <div><dt>Baseline</dt><dd>{fixtureVersions.baseline_model_id}</dd></div>
           <div><dt>Candidate</dt><dd>{fixtureVersions.policy_id} · {fixtureVersions.policy_version}</dd></div>
           <div><dt>Rubric</dt><dd>{fixtureVersions.rubric_version}</dd></div>
           {kind === "regression" && <div><dt>Tiêu chí</dt><dd>criteria_fixture_v1</dd></div>}
-        </dl>
-        <button className={`${styles.button} ${styles.primary}`} disabled={!dataset || locked} type="submit">Chạy đánh giá</button>
+        </dl>}
+        <button className={`${styles.button} ${styles.primary}`} disabled={!dataset || !liveReady || locked} type="submit">Chạy đánh giá</button>
       </fieldset>
     </form>
   </section>;

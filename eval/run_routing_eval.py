@@ -49,7 +49,7 @@ def _run_live(args) -> int:
     from src.models.observability import ModelPrice as ObsModelPrice
     from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
     from src.services.active_gateway import ActiveRoutingSettings, _catalog_bindings
-    from src.services.catalog import CatalogService
+    from src.services.catalog import CatalogService, catalog_revision
     from src.services.evaluation_live import (
         IsolatedGatewayExecutor,
         classifier_model_identifier,
@@ -78,6 +78,7 @@ def _run_live(args) -> int:
         classifier_reasoning_effort,
         load_classifier_prompt,
     )
+    from src.services.provider_credentials import managed_reference, resolve_provider_key
 
     settings = get_settings()
     groq_classifier = args.classifier_provider == "groq"
@@ -195,14 +196,20 @@ def _run_live(args) -> int:
         for provider, model in _catalog_bindings(settings.database_url, list(pinned)):
             selected = pinned[model.id]
             vendor = official_vendor(provider.base_url, provider.secret_ref, selected.model_name)
-            if vendor is None or not credentials.get(vendor) or not model.enabled or provider.status != "active":
+            if vendor is None or not model.enabled or provider.status != "active":
+                continue
+            if (managed_reference(provider.secret_ref)
+                    and selected.catalog_revision != catalog_revision(provider, model, prices=selected.prices)):
+                continue
+            key = resolve_provider_key(provider, settings)
+            if not key:
                 continue
             max_out = min(int(model.capabilities.get("max_output_tokens", active_cfg.default_output_tokens)), active_cfg.max_output_tokens)
             candidates.append(ModelCandidate(model.id, provider.id, True, attempt_ms, 1.0))
             bindings_map[model.id] = ProviderModelBinding(
                 vendor=vendor,
                 model_name=selected.model_name,
-                api_key=credentials[vendor],
+                api_key=key,
                 max_output_tokens=max_out,
                 timeout_seconds=attempt_ms / 1000,
                 max_input_tokens=active_cfg.max_input_tokens,

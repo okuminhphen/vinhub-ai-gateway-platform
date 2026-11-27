@@ -115,7 +115,7 @@ class IsolatedGatewayExecutor:
             classifier_cost_units=policy.classifier_cost_units,
         )
 
-    async def _run_case(self, request: ExecutionRequest) -> ExecutionOutcome:
+    async def run_case(self, request: ExecutionRequest) -> ExecutionOutcome:
         clock = MonotonicClock()
         ephemeral_traces = InMemoryTraceStore()
         policy = self._effective_policy(request)
@@ -242,7 +242,7 @@ class IsolatedGatewayExecutor:
         )
 
     def execute(self, request: ExecutionRequest) -> ExecutionOutcome:
-        return asyncio.run(self._run_case(request))
+        return asyncio.run(self.run_case(request))
 
 
 def publish_benchmark_quality(

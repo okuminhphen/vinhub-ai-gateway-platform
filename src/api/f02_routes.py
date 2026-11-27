@@ -146,6 +146,7 @@ def integration_guide(
 async def playground(
     app_id: str,
     body: PlaygroundRequest,
+    request: Request,
     user: User = Depends(get_current_user),
     store: ApplicationStore = Depends(get_store),
     port: RoutingPort = Depends(get_routing_port),
@@ -156,7 +157,10 @@ async def playground(
         raise ApiError(409, message="Application is disabled")
     if not any(m.role == "user" and m.content.strip() for m in body.messages):
         raise ApiError(400, message="At least one non-empty user message is required")
-    ctx = CallerContext(user_id=user.id, role=user.role, application_id=app.id, source="dashboard")
+    ctx = CallerContext(
+        user_id=user.id, role=user.role, application_id=app.id, source="dashboard",
+        local_playground=request.client is not None and request.client.host in {"127.0.0.1", "::1"},
+    )
     try:
         result = await port.route(ctx, body.messages, body.temperature)
     except RoutingError as exc:

@@ -221,6 +221,24 @@ const casePath = (reportPath: string, caseId: string, strategy: EvaluationStrate
   const search = new URLSearchParams({ strategy, repetition: String(repetition) });
   return `${reportPath}/cases/${identifier(caseId)}?${search}`;
 };
+export type EvaluationRunSummary = {
+  run_id: string;
+  kind: EvaluationKind;
+  status: EvaluationRunView["status"];
+  policy_id: string;
+  policy_version: string;
+  dataset_id: string;
+  dataset_version: string;
+  created_at: string;
+};
+export type EvaluationOptions = {
+  execution_mode: ExecutionMode;
+  execution_profile: string;
+  rubrics: RubricVersion[];
+  criteria: RegressionCriteria[];
+  runs: EvaluationRunSummary[];
+};
+export const getEvaluationOptions = (token: string, signal?: AbortSignal) => request<EvaluationOptions>(token, `${admin}/options`, { signal });
 export const getEvaluationDatasets = (token: string, query?: { limit?: number; cursor?: string }, signal?: AbortSignal) => request<Page<DatasetMetadata>>(token, `${admin}/datasets`, { query, signal });
 export const createEvaluationDataset = (token: string, body: DatasetInput, signal?: AbortSignal) => request<DatasetMetadata>(token, `${admin}/datasets`, { method: "POST", body, signal });
 export const publishEvaluationDataset = (token: string, datasetId: string, version: string, signal?: AbortSignal) => request<DatasetMetadata>(token, `${admin}/datasets/${identifier(datasetId)}/versions/${identifier(version)}/publish`, { method: "POST", signal });

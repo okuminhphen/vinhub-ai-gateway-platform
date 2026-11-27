@@ -8,6 +8,7 @@ export type Provider = {
   kind: "external" | "internal";
   status: "active" | "disabled";
   verified_at: string | null;
+  credential_last4: string | null;
 };
 
 export type Price = { price_in: string | null; price_out: string | null; effective_from: string };
@@ -51,7 +52,7 @@ export type PolicyList = List<PolicyVersion> & {
   production_gate_available: boolean;
 };
 type ModelEdit = Pick<CatalogModel, "enabled" | "context_limit" | "capabilities"> & { price?: PriceInput };
-type ProviderInput = Omit<Provider, "id" | "verified_at">;
+type ProviderInput = Omit<Provider, "id" | "verified_at" | "credential_last4"> & { api_key?: string };
 
 const policyPath = "/admin/routing-policies";
 const idPath = (path: string, id: string) => path + "/" + encodeURIComponent(id);

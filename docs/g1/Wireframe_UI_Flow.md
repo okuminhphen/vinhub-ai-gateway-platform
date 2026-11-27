@@ -225,7 +225,7 @@ Từ **Overview**, KPI Lỗi mở **Request Traces** ở trạng thái lỗi và
 
 Admin có hai mục ở sidebar. **Models** mở danh mục model, lịch sử giá và phần Providers. **Policies** mở trình sửa policy theo tác vụ, phần kiểm tra hồi quy và lịch sử kích hoạt. Sơ đồ dưới đây nhóm các thao tác thuộc S5.
 
-Trong **Models**, form provider hiển thị endpoint chính thức và tên tham chiếu cấu hình chỉ đọc. Form model chọn từ provider đã xác minh, rồi chọn model ID hãng cung cấp. Giữ mục nhập ID thủ công và bước xem lại trước khi gọi thử. Bảng hiển thị trạng thái xác minh riêng với trạng thái bật/tắt. Kiểm tra thất bại giữ dữ liệu đã nhập và hiển thị lỗi tại provider hoặc model để Admin xử lý rồi thử lại. Với dữ liệu cũ, Admin có thể xác minh từ form sửa.
+Trong **Models**, form provider hiển thị endpoint chính thức và ô nhập API key. Form model chọn từ provider đã xác minh, rồi chọn model ID hãng cung cấp. Giữ mục nhập ID thủ công và bước xem lại trước khi gọi thử. Bảng hiển thị trạng thái xác minh riêng với trạng thái bật/tắt. Kiểm tra thất bại giữ dữ liệu đã nhập và hiển thị lỗi tại provider hoặc model để Admin xử lý rồi thử lại. Với dữ liệu cũ, Admin có thể nhập key riêng từ form sửa.
 
 ```text
 ┌──────────────────┬────────────────────────────────────────────────────────────────────┐
@@ -246,7 +246,7 @@ Trong **Models**, form provider hiển thị endpoint chính thức và tên tha
 └──────────────────┴────────────────────────────────────────────────────────────────────┘
 ```
 
-**UI behavior:** Không cho activate policy nếu chưa PASS regression; hiển thị policy version. Provider secret không nằm trong form đọc plaintext. Không tạo approval queue hay A/B page.
+**UI behavior:** Không cho activate policy nếu chưa PASS regression; hiển thị policy version. Form Models có ô nhập API key chỉ dùng khi tạo hoặc thay key. Sau khi lưu, giao diện hiển thị đuôi key đã che. Provider đang dùng trong policy active cần một kết nối ứng viên để thay key qua cổng hồi quy. Không tạo approval queue hay A/B page.
 
 ### S6 — Evaluation & Benchmark (F05) — **Admin only**
 

@@ -28,6 +28,7 @@ Migration [001](../migrations/001_f02_f03.sql) tạo kho F02 và bảng tham chi
 | Bảng | Cột | Ràng buộc và index |
 | --- | --- | --- |
 | `providers` | `id text PK`, `name text`, `base_url text`, `secret_ref text`, `kind text`, `status text`, `created_at timestamptz`, `verified_at timestamptz NULL` | `UNIQUE(name)`. Trạng thái `active`, `disabled`. `secret_ref` trỏ tới cấu hình hoặc kho bí mật của server. |
+| `provider_credentials` | `ref text PK`, `provider_id text FK → providers.id`, `ciphertext bytea`, `created_at timestamptz` | Migration 006. Mỗi key đã xác minh có một tham chiếu bất biến và được mã hóa phía ứng dụng. `providers.credential_last4` giữ đuôi hiển thị. Backend lấy khóa mã hóa qua `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`. |
 | `models` | `id text PK`, `provider_id text FK → providers.id`, `model_name text`, `enabled boolean`, `context_limit integer NULL`, `capabilities jsonb DEFAULT '{}'`, `created_at timestamptz`, `verified_at timestamptz NULL` | `UNIQUE(provider_id, model_name)`, `CHECK(context_limit > 0)` khi có giá trị. |
 | `model_prices` | `id bigint identity PK`, `model_id text FK → models.id`, `effective_from timestamptz`, `price_in numeric NULL`, `price_out numeric NULL` | `UNIQUE(model_id, effective_from)`. `UNIQUE(model_id, id)` cho FK kép của attempt. Đơn vị USD trên một triệu token. |
 | `routing_policies` | `id text PK`, `name text`, `created_by text FK → users.id`, `created_at timestamptz` | `INDEX(created_by)`. `id` định danh policy qua các lần sửa. |

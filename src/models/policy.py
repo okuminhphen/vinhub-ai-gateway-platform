@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import Annotated, Literal, NotRequired
 from urllib.parse import urlsplit
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from typing_extensions import TypedDict
 
 Difficulty = Literal["easy", "medium", "hard"]
@@ -48,6 +48,15 @@ def _check_secret_ref(v: str) -> str:
     return v
 
 
+def _check_provider_key(value: SecretStr | None) -> SecretStr | None:
+    if value is None:
+        return None
+    key = value.get_secret_value().strip()
+    if not 12 <= len(key) <= 512 or any(not 33 <= ord(char) <= 126 for char in key):
+        raise ValueError("API key phải có 12–512 ký tự ASCII hợp lệ")
+    return SecretStr(key)
+
+
 def _check_base_url(value: str) -> str:
     try:
         url = urlsplit(value)
@@ -69,6 +78,9 @@ class ProviderCreate(BaseModel):
     secret_ref: str = Field(description="Tên biến môi trường chứa credential")
     kind: ProviderKind = "external"
     status: ProviderStatus = "active"
+    api_key: SecretStr | None = Field(default=None, exclude=True)
+
+    _api_key_is_valid = field_validator("api_key")(_check_provider_key)
 
     @field_validator("secret_ref")
     @classmethod
@@ -87,6 +99,9 @@ class ProviderUpdate(BaseModel):
     secret_ref: str | None = None
     status: ProviderStatus | None = None
     verify: bool = False
+    api_key: SecretStr | None = Field(default=None, exclude=True)
+
+    _api_key_is_valid = field_validator("api_key")(_check_provider_key)
 
     @field_validator("secret_ref")
     @classmethod
@@ -108,6 +123,7 @@ class Provider(BaseModel):
     status: ProviderStatus
     created_at: datetime
     verified_at: datetime | None = None
+    credential_last4: str | None = None
 
 
 class PriceInput(BaseModel):
