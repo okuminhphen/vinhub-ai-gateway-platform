@@ -204,12 +204,68 @@ _SECRET_RE = re.compile(
 
 PayloadGuard = Callable[[str, ModelCandidate, PolicySnapshot, int], OutboundPayload]
 
+# Chuỗi 13-19 chữ số, có thể cách bằng khoảng trắng hoặc gạch; chỉ che khi qua kiểm tra Luhn.
+_CARD_RE = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])")
+# CCCD 12 số: 3 số đầu là mã tỉnh 001-096.
+_CITIZEN_ID_RE = re.compile(r"(?<!\d)0\d{11}(?!\d)")
+# Số điện thoại Việt Nam: di động 0[35789]xxxxxxxx, cố định 02xxxxxxxxx, có thể viết +84/84 và cách nhóm.
+_PHONE_RE = re.compile(r"(?<![\w+])(?:\+84|84|0)(?:[ .-]?\d){9,10}(?![\d])")
+
+
+def _luhn_valid(digits: str) -> bool:
+    total = 0
+    for index, char in enumerate(reversed(digits)):
+        value = int(char)
+        if index % 2:
+            value = value * 2 - 9 if value > 4 else value * 2
+        total += value
+    return total % 10 == 0
+
+
+def _card(match: re.Match[str]) -> str | None:
+    digits = re.sub(r"\D", "", match.group())
+    return "[CARD]" if 13 <= len(digits) <= 19 and _luhn_valid(digits) else None
+
+
+def _citizen_id(match: re.Match[str]) -> str | None:
+    return "[ID_NUMBER]" if 1 <= int(match.group()[:3]) <= 96 else None
+
+
+def _phone(match: re.Match[str]) -> str | None:
+    digits = re.sub(r"\D", "", match.group())
+    national = digits[2:] if match.group().lstrip("+").startswith("84") else digits[1:]
+    mobile = len(national) == 9 and national[0] in "35789"
+    landline = len(national) == 10 and national[0] == "2"
+    return "[PHONE]" if mobile or landline else None
+
+
+_VALIDATED_PII = ((_CARD_RE, _card), (_CITIZEN_ID_RE, _citizen_id), (_PHONE_RE, _phone))
+
 
 def count_pii_redactions(text: str) -> tuple[str, int]:
     """Che PII tổng hợp và bí mật nhận diện được, trả về bản đã che cùng số mục đã che."""
-    secret_redacted, secret_count = _SECRET_RE.subn("[SECRET]", text)
-    email_redacted, email_count = _EMAIL_RE.subn("[EMAIL]", secret_redacted)
-    return email_redacted, secret_count + email_count
+    redacted, count = _SECRET_RE.subn("[SECRET]", text)
+    redacted, email_count = _EMAIL_RE.subn("[EMAIL]", redacted)
+    count += email_count
+    for pattern, marker_for in _VALIDATED_PII:
+        hits = 0
+
+        def replace(match: re.Match[str], marker_for=marker_for) -> str:
+            nonlocal hits
+            marker = marker_for(match)
+            if marker is None:
+                return match.group()
+            hits += 1
+            return marker
+
+        redacted = pattern.sub(replace, redacted)
+        count += hits
+    return redacted, count
+
+
+def contains_pii(text: str) -> bool:
+    """Bản che còn dữ liệu nhạy cảm nhận diện được: không được gửi hay công bố."""
+    return count_pii_redactions(text)[1] > 0
 
 
 def redact_pii(text: str) -> str:
@@ -224,7 +280,7 @@ def default_payload_guard(
     if not policy.allow_external_egress:
         return OutboundPayload.deny(attempt_seq, candidate.model_id)
     redacted = redact_pii(prompt)
-    if _EMAIL_RE.search(redacted) or _SECRET_RE.search(redacted):  # không xác minh được bản che: không gửi
+    if contains_pii(redacted):  # không xác minh được bản che: không gửi
         return OutboundPayload.deny(attempt_seq, candidate.model_id)
     return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=redacted)
 
@@ -248,7 +304,7 @@ class TraceAccessDeniedError(Exception):
 def sanitize_response(text: str) -> str:
     """Che PII và bí mật trước khi công bố, kể cả phản hồi từ model nội bộ."""
     cleaned = redact_pii(text)
-    if _EMAIL_RE.search(cleaned) or _SECRET_RE.search(cleaned):
+    if contains_pii(cleaned):
         raise UnsafeContentError("phản hồi còn dữ liệu nhạy cảm sau khi lọc")
     return cleaned
 
@@ -538,7 +594,7 @@ class PromptRouter:
                 or policy.classifier_cost_units > budget.remaining_cost):
             return None, "skipped"
         redacted = redact_pii(prompt)
-        if _EMAIL_RE.search(redacted) or _SECRET_RE.search(redacted):
+        if contains_pii(redacted):
             return None, "skipped"
         now = self._clock.now_ms()
         wait_ms = min(self._classifier_timeout_ms, budget.remaining_ms(now))

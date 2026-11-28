@@ -12,10 +12,12 @@ from pydantic import Field, StrictBool
 
 from src.api.deps import get_store
 from src.api.errors import ApiError, new_request_id
+from src.config import get_settings
 from src.models.f02 import CallerContext, PlaygroundRequest
 from src.services.applications import ApplicationStore
 from src.services.gateway import Gateway
 from src.services.playground import RoutingError
+from src.services.rate_limit import SlidingWindowRateLimiter
 
 
 class GatewayRoute(APIRoute):
@@ -30,6 +32,8 @@ class GatewayRoute(APIRoute):
                 response = _error(422, "SCHEMA_VALIDATION_ERROR", "Request schema is invalid")
             except (ApiError, RoutingError) as error:
                 response = _error(error.status, error.code, error.message)
+                if retry_after := getattr(error, "retry_after", None):
+                    response.headers["Retry-After"] = str(retry_after)
             except OperationalError:
                 response = _error(503, "SERVICE_UNAVAILABLE", "The database is unavailable")
             response.headers["x-request-id"] = request.state.request_id
@@ -64,6 +68,22 @@ def gateway_caller(
     return caller
 
 
+class RateLimitExceededError(ApiError):
+    def __init__(self, retry_after: int):
+        super().__init__(429, "RATE_LIMIT_EXCEEDED", "Too many requests for this application; retry later")
+        self.retry_after = retry_after
+
+
+def enforce_rate_limit(request: Request, caller: CallerContext) -> None:
+    limiter = getattr(request.app.state, "gateway_rate_limiter", None)
+    if limiter is None:
+        limiter = SlidingWindowRateLimiter(get_settings().gateway_rate_limit_per_minute)
+        request.app.state.gateway_rate_limiter = limiter
+    retry_after = limiter.acquire(caller.application_id)
+    if retry_after is not None:
+        raise RateLimitExceededError(retry_after)
+
+
 def get_gateway(request: Request) -> Gateway:
     gateway = getattr(request.app.state, "gateway", None)
     if gateway is None:
@@ -90,6 +110,7 @@ async def models(request: Request, caller: Caller):
 
 @router.post("/v1/chat/completions")
 async def completions(request: Request, body: CompletionRequest, caller: Caller):
+    enforce_rate_limit(request, caller)
     if body.stream:
         raise ApiError(400, "STREAM_NOT_SUPPORTED", "Streaming is not supported")
     result = await get_gateway(request).route(

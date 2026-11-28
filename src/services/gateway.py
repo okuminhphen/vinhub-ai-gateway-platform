@@ -26,6 +26,7 @@ from src.services.prompt_routing import (
     PolicySource,
     PromptRouter,
 )
+from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +136,14 @@ class Gateway:
             classifier_timeout_ms=self.classifier_timeout_ms,
         )
         request_id = request_id or f"req_{uuid4().hex}"
+        # Chỉ ghi nhận: request vẫn được định tuyến. Log mã mẫu, không log nội dung prompt.
+        injection_patterns = detect_prompt_injection(msg.content for msg in messages if msg.role == "user")
+        if injection_patterns:
+            logger.warning(
+                "f01 request=%s app=%s prompt_injection_suspected patterns=%s",
+                request_id, policy.app_id, ",".join(injection_patterns),
+            )
+        safety_flags = [PROMPT_INJECTION_FLAG] if injection_patterns else []
         try:
             result = await router.route_prompt(
                 identity,
@@ -159,7 +168,7 @@ class Gateway:
             raise RoutingError(status, code, result.error_message, request_id=request_id)
         if trace is None:
             raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id)
-        return self._completion(result.answer, result.finish_reason, trace)
+        return self._completion(result.answer, result.finish_reason, trace, safety_flags)
 
     async def _record_trace(
         self, router: PromptRouter, request_id: str, created_at: datetime, started_ms: float, pricing: VersionedPricing,
@@ -186,7 +195,7 @@ class Gateway:
         return record
 
     @staticmethod
-    def _completion(answer: str, finish_reason: str, trace: RequestTrace) -> dict:
+    def _completion(answer: str, finish_reason: str, trace: RequestTrace, safety_flags: list[str]) -> dict:
         classification, routing = trace.classification, trace.routing
         return {
             "id": f"chatcmpl_{trace.id}",
@@ -213,6 +222,7 @@ class Gateway:
                 "fallback_used": trace.fallback_used,
                 "latency_ms": trace.latency_ms,
                 "estimated_cost_usd": str(trace.estimated_cost_usd) if trace.estimated_cost_usd is not None else None,
+                "safety_flags": safety_flags,
             },
         }
 

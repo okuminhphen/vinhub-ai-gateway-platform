@@ -350,6 +350,37 @@ class TestEgressAndPii:
 
         assert redact_pii("liên hệ mai@example.test hoặc an.b+1@x.example.test") == "liên hệ [EMAIL] hoặc [EMAIL]"
 
+    @pytest.mark.parametrize("text", [
+        "0912345678", "0912 345 678", "0912.345.678", "+84 912 345 678", "84912345678", "02438261234",
+    ])
+    def test_redact_vietnamese_phone_numbers(self, text):
+        from src.services.prompt_routing import count_pii_redactions
+
+        assert count_pii_redactions(f"gọi {text} nhé") == ("gọi [PHONE] nhé", 1)
+
+    def test_redact_citizen_id_and_valid_card_only(self):
+        from src.services.prompt_routing import redact_pii
+
+        text = "CCCD 001099012345, thẻ 4111 1111 1111 1111, thẻ sai 4111-1111-1111-1112, mã 099123456789"
+        assert redact_pii(text) == "CCCD [ID_NUMBER], thẻ [CARD], thẻ sai 4111-1111-1111-1112, mã 099123456789"
+
+    @pytest.mark.parametrize("text", [
+        "năm 2024 có 365 ngày", "giá 1000000 đồng", "đơn 0123456789", "mã 12345678901234", "tính 3.14159 * 2",
+    ])
+    def test_ordinary_numbers_are_not_redacted(self, text):
+        from src.services.prompt_routing import count_pii_redactions
+
+        assert count_pii_redactions(text) == (text, 0)
+
+    def test_default_guard_masks_phone_and_card_before_egress(self):
+        from src.services.prompt_routing import default_payload_guard
+        from tests.conftest import make_f01_policy
+
+        policy = make_f01_policy()
+        prompt = "Khách 0912345678 trả bằng thẻ 4111111111111111"
+        outbound = default_payload_guard(prompt, policy.model("B1"), policy, 1)
+        assert outbound.allowed and outbound.content == "Khách [PHONE] trả bằng thẻ [CARD]"
+
     def test_default_guard_denies_when_egress_not_allowed(self):
         from src.services.prompt_routing import default_payload_guard
         from tests.conftest import make_f01_policy
