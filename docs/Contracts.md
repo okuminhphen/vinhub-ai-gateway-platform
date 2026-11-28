@@ -193,7 +193,8 @@ Content-Type: application/json
     "routing_reason":"Hard reasoning task; quality-first policy",
     "fallback_used":true,
     "latency_ms":11620,
-    "estimated_cost_usd":"0.0051"
+    "estimated_cost_usd":"0.0051",
+    "safety_flags":[]
   }
 }
 ```
@@ -205,6 +206,9 @@ Content-Type: application/json
 - Mọi trường trong `gateway_metadata` của ví dụ đều có mặt. Trường phân loại có thể là `null` nếu không phân loại, chẳng hạn model được chỉ định trực tiếp. `usage` ở cấp completion là token của attempt trả kết quả và có thể là `null` nếu provider không báo. `estimated_cost_usd` là ước tính trên mọi attempt tính được theo usage và bảng giá, trả `null` khi chưa đủ dữ liệu để tính tổng. Ngân sách dispatch của router là số đo riêng. `latency_ms` là độ trễ toàn request.
 - Khi dùng rubric cục bộ, Gateway và trace giữ nhãn độ khó thực tế và trả `null` ở trường confidence vì rubric chưa được hiệu chuẩn để sinh điểm.
 - Bộ lọc che key Gateway do F02 cấp nếu key xuất hiện trong tin nhắn gửi ra provider hoặc trong phản hồi model.
+- Bộ che PII thay email bằng `[EMAIL]`, bí mật bằng `[SECRET]`, số điện thoại Việt Nam (di động `0[35789]`, cố định `02`, kể cả dạng `+84` và cách nhóm) bằng `[PHONE]`, CCCD 12 số có mã tỉnh `001`–`096` bằng `[ID_NUMBER]` và số thẻ 13–19 chữ số qua kiểm tra Luhn bằng `[CARD]`. `pii_masked_count` trong trace đếm mọi mục đã che.
+- `safety_flags` liệt kê tín hiệu an toàn của request, hiện chỉ có `prompt_injection` khi tin nhắn `user` khớp mẫu injection đã biết (tiếng Anh và tiếng Việt). Gateway chỉ ghi nhận: request vẫn được định tuyến, backend ghi log mã mẫu khớp mà không ghi nội dung prompt. Mảng rỗng khi không có tín hiệu.
+- `POST /v1/chat/completions` giới hạn số request mỗi ứng dụng trong cửa sổ trượt 60 giây theo `GATEWAY_RATE_LIMIT_PER_MINUTE` (mặc định 60, `0` để tắt). Vượt giới hạn trả `429 RATE_LIMIT_EXCEEDED` với header `Retry-After` tính bằng giây và không gọi provider. Request bị từ chối không tính vào giới hạn. Bộ đếm nằm trong bộ nhớ của một tiến trình backend.
 - `gateway_metadata` là phần mở rộng của AIP-01. Gateway công bố `x-request-id`, `x-routed-model` và `x-fallback-used` trên response thành công. `request_id` là cùng một mã trong body, header, history và trace. Trace dùng Management API và nằm trong phạm vi quyền app của người gọi.
 - Với model chỉ định trực tiếp, backend vẫn kiểm tra quyền app, model allowlist và policy. Chế độ này không tự chuyển sang model khác. `auto` mới đi theo tuyến fallback của policy.
 - `GET /v1/models` trả `{ "object": "list", "data": [{ "id": "auto", "object": "model", "created": 1794816000, "owned_by": "gateway" }] }`. Danh sách là dữ liệu đã lọc cho app của Gateway key. `created` dùng Unix giây.
