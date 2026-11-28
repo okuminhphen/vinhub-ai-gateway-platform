@@ -66,6 +66,7 @@ class FakeRoutingPort:
                 "fallback_used": fallback,
                 "latency_ms": int((time.monotonic() - started) * 1000),
                 "estimated_cost_usd": "0.0001",
+                "safety_flags": [],
             },
         }
 

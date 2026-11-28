@@ -33,6 +33,8 @@ export type GatewayMetadata = {
   fallback_used: boolean;
   latency_ms: number | null;
   estimated_cost_usd: string | null;
+  /** Gateway safety signals, e.g. "prompt_injection". Recorded only; the request still runs. */
+  safety_flags?: string[];
 };
 export type Completion = {
   id: string;
@@ -227,6 +229,7 @@ function makeMock(): F02Api {
           fallback_used: fallback,
           latency_ms: 120,
           estimated_cost_usd: "0.0001",
+          safety_flags: [],
         },
       };
     },

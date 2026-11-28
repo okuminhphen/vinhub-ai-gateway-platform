@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     auth_engineer_email: str | None = None
     auth_engineer_password: str | None = Field(default=None, repr=False)
 
+    # Gateway API: số request chat completion tối đa mỗi phút cho một ứng dụng; 0 để tắt.
+    gateway_rate_limit_per_minute: int = Field(default=60, ge=0)
+
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"
 
