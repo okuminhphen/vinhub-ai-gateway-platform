@@ -80,5 +80,5 @@ Ngày 2026-11-29, nhánh `feature/f03-gate-covers-runtime-config` từ `develop`
 - Khởi động lại backend khi bằng chứng lệch: request Gateway vẫn thành công theo policy active.
 - Quy tắc an toàn: test ghim `SAFETY_RULES_VERSION` với regex và mã nguồn hàm chặn; đổi mẫu, cờ hoặc version làm fingerprint đổi.
 - `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17 thử nghiệm: secrets, lint, docs, tests (785 đạt), eval-gate, frontend đạt.
-- Màn Policies đã xem trên backend demo local với bằng chứng giả lập lệch; chưa được người giao việc duyệt.
+- Màn Policies đã xem trên backend demo local với bằng chứng giả lập lệch và được người giao việc duyệt ngày 2026-11-29; chưa thử ở viewport di động.
 
