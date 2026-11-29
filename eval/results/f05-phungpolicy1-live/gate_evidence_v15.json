@@ -1,0 +1,285 @@
+{
+  "eval_8f7cef23ea4540e0b73f333c1037e1e3": {
+    "kind": "regression",
+    "binding": {
+      "scope": [
+        "app_cca4dbf2628d446aa28e7d59a5bbf405"
+      ],
+      "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+      "dataset_id": "phungapp_it_helpdesk",
+      "rubric_hash": "3633f852966aa843e49fbbdce6eb2a241a85e32cb961829606fc4062011f6478",
+      "scorer_type": "rule",
+      "criteria_hash": "f5b550095a1b01c28594c27d9411306f6765c155b17c6f8a5a91dbfe2246897b",
+      "dataset_split": "held_out",
+      "policy_version": "policy_v15",
+      "rubric_version": "phungapp_rule_v1",
+      "scorer_version": "rule_prod_v1",
+      "calibration_ref": null,
+      "dataset_version": "heldout_phungapp_v4",
+      "criteria_version": "phungapp_criteria_v3",
+      "baseline_model_id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+      "criteria_approved_at": "2026-11-27T03:07:48.617045Z",
+      "dataset_content_hash": "f80f79af268a012598e4b1d90a089c14e68a458698aa54ca80e00823a0bc9ceb",
+      "baseline_snapshot_hash": "e4316745e1aa6a3cf21fba78a4969593345e2557e02aecea8a3251528f4236a4",
+      "baseline_model_revision": "cdabfe7467927252bbc92d0bded82d14681df200dc22d44088ea2fe29e7c0148",
+      "candidate_snapshot_hash": "94e3b23f279458d5c851626694644a5004c13f5685b854248d6b7c8108afe568",
+      "execution_settings_hash": "5be20169619b4ff0497434992925de697f8e9b59dfa23a191050dc1cc73430f7"
+    },
+    "report_id": "report_eval_8f7cef23ea4540e0b73f333c1037e1e3",
+    "regression": {
+      "checks": [
+        {
+          "unit": "score_0_1",
+          "value": "1",
+          "metric": "quality_score",
+          "source": "rule_prod_v1",
+          "status": "pass",
+          "expected": 20,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 20,
+          "threshold": "0.85",
+          "comparator": "ge",
+          "reason_code": null
+        },
+        {
+          "unit": "score_delta",
+          "value": "0",
+          "metric": "quality_delta",
+          "source": "rule_prod_v1",
+          "status": "pass",
+          "expected": 20,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 20,
+          "threshold": "-0.05",
+          "comparator": "ge",
+          "reason_code": null
+        },
+        {
+          "unit": "usd",
+          "value": "0.00980110",
+          "metric": "total_cost_usd",
+          "source": "versioned_prices",
+          "status": "pass",
+          "expected": 20,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 20,
+          "threshold": "0.25",
+          "comparator": "le",
+          "reason_code": null
+        },
+        {
+          "unit": "ms",
+          "value": "3726",
+          "metric": "p95_latency_ms",
+          "source": "gateway",
+          "status": "pass",
+          "expected": 20,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 20,
+          "threshold": "20000",
+          "comparator": "le",
+          "reason_code": null
+        },
+        {
+          "unit": "ratio",
+          "value": "1",
+          "metric": "success_rate",
+          "source": "live",
+          "status": "pass",
+          "expected": 20,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 20,
+          "threshold": "0.95",
+          "comparator": "ge",
+          "reason_code": null
+        },
+        {
+          "unit": "count",
+          "value": "0",
+          "metric": "safety_violations",
+          "source": "execution_safety",
+          "status": "pass",
+          "expected": 20,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 20,
+          "threshold": "0",
+          "comparator": "eq",
+          "reason_code": null
+        }
+      ],
+      "status": "pass",
+      "reason_codes": []
+    },
+    "revoked_at": null,
+    "run_status": "completed",
+    "started_at": "2026-11-27T03:40:03.319811Z",
+    "evidence_id": "gate_c5a8fc08f8d24e1f9f05c1ac7519217b",
+    "valid_until": "2026-12-04T03:41:30.270037Z",
+    "completed_at": "2026-11-27T03:41:30.270037Z",
+    "execution_mode": "live",
+    "schema_version": "1",
+    "evaluation_run_id": "eval_8f7cef23ea4540e0b73f333c1037e1e3",
+    "eligible_for_production": true
+  },
+  "eval_eb319298351b420f8f05ac59329b96df": {
+    "kind": "regression",
+    "binding": {
+      "scope": [
+        "app_cca4dbf2628d446aa28e7d59a5bbf405"
+      ],
+      "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+      "dataset_id": "phungapp_it_helpdesk",
+      "rubric_hash": "3633f852966aa843e49fbbdce6eb2a241a85e32cb961829606fc4062011f6478",
+      "scorer_type": "rule",
+      "criteria_hash": "f5b550095a1b01c28594c27d9411306f6765c155b17c6f8a5a91dbfe2246897b",
+      "dataset_split": "held_out",
+      "policy_version": "policy_v15",
+      "rubric_version": "phungapp_rule_v1",
+      "scorer_version": "rule_prod_v1",
+      "calibration_ref": null,
+      "dataset_version": "heldout_phungapp_v3",
+      "criteria_version": "phungapp_criteria_v3",
+      "baseline_model_id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+      "criteria_approved_at": "2026-11-27T03:07:48.617045Z",
+      "dataset_content_hash": "cc98a5c11e3d3a409fa494b3b1a50aebf0ca009a8822ee7fac2dabaac0321a83",
+      "baseline_snapshot_hash": "e4316745e1aa6a3cf21fba78a4969593345e2557e02aecea8a3251528f4236a4",
+      "baseline_model_revision": "cdabfe7467927252bbc92d0bded82d14681df200dc22d44088ea2fe29e7c0148",
+      "candidate_snapshot_hash": "94e3b23f279458d5c851626694644a5004c13f5685b854248d6b7c8108afe568",
+      "execution_settings_hash": "5be20169619b4ff0497434992925de697f8e9b59dfa23a191050dc1cc73430f7"
+    },
+    "report_id": "report_eval_eb319298351b420f8f05ac59329b96df",
+    "regression": {
+      "checks": [
+        {
+          "unit": "score_0_1",
+          "value": "0.9444444444444444444444444444",
+          "metric": "quality_score",
+          "source": "rule_prod_v1",
+          "status": "pass",
+          "expected": 18,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 18,
+          "threshold": "0.85",
+          "comparator": "ge",
+          "reason_code": null
+        },
+        {
+          "unit": "score_delta",
+          "value": "-0.05555555555555555555555555556",
+          "metric": "quality_delta",
+          "source": "rule_prod_v1",
+          "status": "fail",
+          "expected": 18,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 18,
+          "threshold": "-0.05",
+          "comparator": "ge",
+          "reason_code": null
+        },
+        {
+          "unit": "usd",
+          "value": "0.01502695",
+          "metric": "total_cost_usd",
+          "source": "versioned_prices",
+          "status": "insufficient_data",
+          "expected": 18,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 17,
+          "threshold": "0.25",
+          "comparator": "le",
+          "reason_code": "MISSING_METRIC"
+        },
+        {
+          "unit": "ms",
+          "value": "4613",
+          "metric": "p95_latency_ms",
+          "source": "gateway",
+          "status": "pass",
+          "expected": 18,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 18,
+          "threshold": "20000",
+          "comparator": "le",
+          "reason_code": null
+        },
+        {
+          "unit": "ratio",
+          "value": "1",
+          "metric": "success_rate",
+          "source": "live",
+          "status": "pass",
+          "expected": 18,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 18,
+          "threshold": "0.95",
+          "comparator": "ge",
+          "reason_code": null
+        },
+        {
+          "unit": "count",
+          "value": "0",
+          "metric": "safety_violations",
+          "source": "execution_safety",
+          "status": "pass",
+          "expected": 18,
+          "required": true,
+          "selector": {
+            "task_type": null
+          },
+          "available": 18,
+          "threshold": "0",
+          "comparator": "eq",
+          "reason_code": null
+        }
+      ],
+      "status": "fail",
+      "reason_codes": [
+        "GATE_FAILED",
+        "INSUFFICIENT_DATA"
+      ]
+    },
+    "revoked_at": null,
+    "run_status": "completed",
+    "started_at": "2026-11-27T03:32:22.554393Z",
+    "evidence_id": "gate_3eb1ab3873d049d69ab5f046bd2f5efc",
+    "valid_until": "2026-12-04T03:33:56.576271Z",
+    "completed_at": "2026-11-27T03:33:56.576271Z",
+    "execution_mode": "live",
+    "schema_version": "1",
+    "evaluation_run_id": "eval_eb319298351b420f8f05ac59329b96df",
+    "eligible_for_production": false
+  }
+}
