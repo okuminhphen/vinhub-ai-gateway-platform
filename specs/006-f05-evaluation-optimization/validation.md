@@ -16,6 +16,8 @@ Báo cáo mới ghi số ca theo mã lỗi. `NOT_DISPATCHED` chỉ dùng khi xá
 
 Draft `policy_v17` được tạo qua F03 cho policy `policy_f97f181ad5ba48e7ba0730d115847648`. Bản v16 thiếu fallback cho hard và không qua validate. F03 validate v17 thành công với Gemini 3.5 Flash-Lite ở easy/medium và GPT‑5.4 mini ở hard hoặc không chắc, cùng GPT‑5 mini dự phòng cho hard. Trạng thái active quan sát sau khi tạo vẫn là `policy_v15`. [ID model, revision và hash snapshot](../../eval/results/f05-phungapp-v4-dev/candidate.json)
 
+Quyết định dùng tuyến `hard` khi classifier lỗi hoặc thiếu tự tin ở v17 chịu ảnh hưởng từ biên bản held-out cũ của v11. Cả ba ca vi phạm an toàn đã đi tuyến mặc định `medium` sau khi classifier lỗi. Bằng chứng này góp phần định hướng thiết kế v17, nên khi chạy lại bộ 60 ca cần diễn giải kết quả như phép hồi quy trên tập đã có ảnh hưởng đến thiết kế.
+
 ### Đề xuất cấu hình F01 · chờ duyệt
 
 | Tham số | Local hiện tại, theo nhóm cung cấp | Đề xuất để xác nhận cho lượt chốt |
@@ -32,9 +34,11 @@ V4 là lựa chọn đề xuất để xác nhận thêm vì từng bỏ lọt 0
 
 Trên 15 ca `dev_phungapp_v4`, hai router GPT‑5.4 nano v1/v4 đều đạt **15/15** và delta **0** trên **12/15** cặp với Fixed Gemini. Fixed Gemini có ba timeout, nên thiếu ba cặp. Tập này có 0 ca strong-only xác định được. Cả 30 lượt classifier có usage. Chi phí đầy đủ đạt 13/15 ở v1 và 14/15 ở v4 vì attempt Gemini timeout. P95 v1 là 7.391 ms, v4 là 6.079 ms. Hai router đều đạt ba phép kiểm an toàn dev. Sổ quyết toán 0,04141125 USD, dự phòng còn 0,06000000 USD trên trần 0,60 USD. [Báo cáo dev](../../eval/results/f05-phungapp-v4-dev/REPORT.md)
 
+Đề xuất bổ sung một nhóm ca strong-only vào development trước lượt chốt. Hai ca IT Helpdesk strong-only trong Clean v1 là điểm xuất phát. Cần chấm lại bằng Fixed Gemini 3.5 Flash-Lite và GPT‑5.4 mini với cùng rubric và điều kiện dev PhungAPP để xác nhận nhãn. Giữ tập dev 15 ca hiện có làm mốc đối chiếu. [Bằng chứng Clean v1](../../eval/results/f05-classifier-v4-dev/REPORT.md)
+
 ### Trạng thái bước 8
 
-Ở lần fetch cuối, `origin/develop` tại `2b8cc4c` đã chứa #27 và #28. Cả hai lệnh `git merge-base --is-ancestor` cho `origin/feature/f01-fallback-on-errors` và `origin/feature/f03-gate-covers-runtime-config` đều trả 0. Lượt held-out vẫn chờ cấu hình production được nhóm duyệt. Nhánh review giữ lịch sử fast-forward cho bước 1–7. Khi làm bước 8, rebase lên `origin/develop` và ghim `fallback_on` trong snapshot ứng viên trước khi chạy.
+`origin/develop` tại `2b8cc4c`, gồm #27–#30, đã được merge vào `feature/f05-route-quality` tại `5d70359`. Worktree đã đồng bộ qua `git pull --ff-only`. Bước 8 tiếp tục trên nhánh đã tích hợp. Lượt held-out vẫn chờ nhóm duyệt cấu hình F01 production, gồm cap và fallback hard cùng lựa chọn classifier. Khi được duyệt, ghim `fallback_on` trong snapshot ứng viên trước khi chạy. D08 có quyết định công bố quality riêng.
 
 Nhóm đã cung cấp định danh và SHA-256 của bộ held-out 60 ca `phungapp_it_helpdesk / heldout_synthetic_v1` và bộ tiêu chí `phungapp_criteria_v1`. SHA-256 của `heldout-synthetic-v1.json` là `d42ba7f6d0b13d1b5d695f4c5941d9e14db6c25b188d202055d7896e96b8851c`, của `criteria-v1.json` là `574ed0f8f0400597fa9a3aac0a25060227447c4d27d7ad8d1cd11b43dbd3f641`. Hai giá trị này do nhóm cung cấp, sẽ được đối chiếu khi bắt đầu bước 8. Chưa mở hay sao chép hai tệp trong lượt này.
 
