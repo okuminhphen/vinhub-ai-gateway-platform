@@ -38,12 +38,13 @@ from src.services.activation import ActivationService, GateEvidenceProvider, Unc
 from src.services.active_gateway import ActivePolicyGateway
 from src.services.catalog import CatalogService
 from src.services.catalog_verification import CatalogVerifier
-from src.services.evaluation_gate import GateResolver
+from src.services.evaluation_gate import GateRecordSource, GateResolver
 from src.services.f03_evidence import F05GateProvider
 from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
 from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
 from src.services.postgres_regression import PostgresRegressionStore
+from src.services.runtime_drift import check_active_policies, check_scope, log_runtime_checks
 
 
 @dataclass
@@ -74,12 +75,19 @@ def _database_policy_gate(store: PostgresPolicyStore, routing_fingerprint: str |
     return F05GateProvider(resolver, records.approval_for)
 
 
-def get_policy_gate(request: Request) -> GateFactory:
+def get_runtime_fingerprint(request: Request) -> str | None:
+    """Fingerprint của Gateway active đang chạy; None khi backend không dùng chế độ này."""
+    gateway = getattr(request.app.state, "gateway", None)
+    return gateway.routing_fingerprint if isinstance(gateway, ActivePolicyGateway) else None
+
+
+FingerprintDep = Annotated[str | None, Depends(get_runtime_fingerprint)]
+
+
+def get_policy_gate(request: Request, fingerprint: FingerprintDep) -> GateFactory:
     sources: EvaluationSources | None = getattr(request.app.state, "evaluation_sources", None)
     if sources is not None and sources.production_gate is not None:
         return sources.production_gate
-    gateway = getattr(request.app.state, "gateway", None)
-    fingerprint = gateway.routing_fingerprint if isinstance(gateway, ActivePolicyGateway) else None
     return lambda store: _database_policy_gate(store, fingerprint)
 
 
@@ -122,6 +130,15 @@ def admin_actor(actor: ActorDep) -> Actor:
 
 AdminDep = Annotated[Actor, Depends(admin_actor)]
 ServicesDep = Annotated[PolicyServices, Depends(get_policy_services, scope="function")]
+
+
+def get_regression_records(services: ServicesDep) -> GateRecordSource | None:
+    """Bằng chứng F05 trong cùng giao dịch đọc; kho bộ nhớ không có bằng chứng lưu."""
+    store = services.store
+    return PostgresRegressionStore(store.conn) if isinstance(store, PostgresPolicyStore) else None
+
+
+RegressionRecordsDep = Annotated[GateRecordSource | None, Depends(get_regression_records, scope="function")]
 CatalogWriterDep = Annotated[CatalogService, Depends(get_catalog_writer)]
 ReadableAppsDep = Annotated[frozenset[str], Depends(get_readable_app_ids)]
 
@@ -212,7 +229,9 @@ def list_public_models(actor: ActorDep, svc: ServicesDep, readable_apps: Readabl
 
 # ── policies ──
 @router.get("/admin/routing-policies")
-def list_policies(actor: AdminDep, svc: ServicesDep) -> dict:
+def list_policies(
+    actor: AdminDep, svc: ServicesDep, records: RegressionRecordsDep, fingerprint: FingerprintDep,
+) -> dict:
     items = [
         _policy_body(v, svc.store.active_for(v.snapshot.application_id))
         for v in svc.policies.list_policies(actor)
@@ -221,9 +240,14 @@ def list_policies(actor: AdminDep, svc: ServicesDep) -> dict:
                        for app_id, version in svc.store.app_active_versions.items()]
     if svc.store.active_version:
         active_versions.append({"application_id": None, "version": svc.store.active_version})
+    mode = get_settings().f03_runtime_drift_mode
+    checks = check_active_policies(svc.store, records, fingerprint) if mode == "warn" else []
+    log_runtime_checks(checks)
     return {
         "items": items, "next_cursor": None, "active_versions": active_versions,
         "production_gate_available": not isinstance(svc.gate, UnconfiguredGateProvider),
+        "runtime_drift_mode": mode,
+        "runtime_checks": [check.model_dump(mode="json") for check in checks],
     }
 
 
@@ -285,7 +309,8 @@ def list_audit(_actor: AdminDep, svc: ServicesDep, limit: Annotated[int, Query(g
 
 @router.get("/routing-policy/active")
 def get_active_policy(
-    actor: ActorDep, svc: ServicesDep, readable_apps: ReadableAppsDep, application_id: str | None = None,
+    actor: ActorDep, svc: ServicesDep, readable_apps: ReadableAppsDep, records: RegressionRecordsDep,
+    fingerprint: FingerprintDep, application_id: str | None = None,
 ) -> dict:
     if application_id is not None and application_id not in readable_apps:
         raise not_found("application")
@@ -294,4 +319,14 @@ def get_active_policy(
     record = svc.activation.get_active_version(application_id)
     if record is None:
         return {"active": None}
-    return {"active": record.snapshot.model_dump(mode="json") | {"policy_id": record.policy_id}}
+    check = None
+    if get_settings().f03_runtime_drift_mode == "warn":
+        # Policy áp dụng cho app có thể là bản toàn hệ thống.
+        scope = application_id if svc.store.active_for(application_id) else None
+        check = check_scope(svc.store, scope, records, fingerprint)
+    if check is not None:
+        log_runtime_checks([check])
+    return {
+        "active": record.snapshot.model_dump(mode="json") | {"policy_id": record.policy_id},
+        "runtime_check": {"status": check.status, "reason": check.reason} if check else None,
+    }

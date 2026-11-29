@@ -258,6 +258,14 @@ def _phone(match: re.Match[str]) -> str | None:
 
 
 _VALIDATED_PII = ((_CARD_RE, _card), (_CITIZEN_ID_RE, _citizen_id), (_PHONE_RE, _phone))
+# Mọi mẫu che dữ liệu theo thứ tự áp dụng; `safety_rules` đưa vào fingerprint cổng hồi quy.
+PII_RULE_PATTERNS = (
+    ("secret", _SECRET_RE),
+    ("email", _EMAIL_RE),
+    ("card", _CARD_RE),
+    ("citizen_id", _CITIZEN_ID_RE),
+    ("phone", _PHONE_RE),
+)
 
 
 def count_pii_redactions(text: str) -> tuple[str, int]:

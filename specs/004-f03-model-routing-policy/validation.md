@@ -75,3 +75,14 @@ Ngày 2026-11-23, kiểm tra trên worktree từ `develop` tại `8dcb8b5`. Hai 
 ## F01-07 · Cấu hình loại lỗi được fallback
 
 Ngày 2026-11-29, nhánh `feature/f01-fallback-on-errors` từ `develop` tại `821f0ad`. Ca service, API và PostgreSQL kiểm tra mặc định, PATCH kế thừa, chuẩn hoá thứ tự, `config_hash`, `422` cho loại không hỗ trợ, `FALLBACK_ERRORS_EMPTY`, `DUPLICATE_FALLBACK_ERROR`, chặn kích hoạt và đọc phiên bản lưu trước khi có trường. `python scripts/check_local.py` với PostgreSQL test đạt (857 ca, frontend lint và build). Màn Policies đã thử trên backend demo local và được người giao việc duyệt ngày 2026-11-29; chưa thử ở viewport di động. [Yêu cầu](spec.md#f03-07--loại-lỗi-được-fallback)
+
+## Cổng hồi quy cho cấu hình runtime (F03-09, F03-10)
+
+Ngày 2026-11-29, nhánh `feature/f03-gate-covers-runtime-config` từ `develop` tại `821f0ad`. [Yêu cầu](spec.md#f03-09-f03-10--cổng-hồi-quy-cho-cấu-hình-runtime)
+
+- Bằng chứng ghi qua `src.manage_regression` với executor giả lập trên PostgreSQL test: runtime khớp cho `match`; đổi cấu hình F01 cho `drift`, kích hoạt bị từ chối và log khởi động nêu scope, policy, lượt hồi quy; bằng chứng quá hạn lưu giữ cho `unverified`.
+- Khởi động lại backend khi bằng chứng lệch: request Gateway vẫn thành công theo policy active.
+- Quy tắc an toàn: test ghim `SAFETY_RULES_VERSION` với regex và mã nguồn hàm chặn; đổi mẫu, cờ hoặc version làm fingerprint đổi.
+- `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17 thử nghiệm: secrets, lint, docs, tests (785 đạt), eval-gate, frontend đạt.
+- Màn Policies đã xem trên backend demo local với bằng chứng giả lập lệch và được người giao việc duyệt ngày 2026-11-29; chưa thử ở viewport di động.
+

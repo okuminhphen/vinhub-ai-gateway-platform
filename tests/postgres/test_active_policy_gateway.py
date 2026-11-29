@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
@@ -517,3 +518,23 @@ def test_policy_row_without_fallback_errors_loads_the_default(pilot):
     saved = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
     assert saved.snapshot.fallback_on == ("timeout", "rate_limited", "server_error", "connection")
     assert saved.snapshot.config_hash == draft["config_hash"]
+
+
+def test_drift_at_startup_is_reported_without_blocking_traffic(pilot, monkeypatch, caplog):
+    draft = draft_for(pilot)
+    activate_fixture(pilot.url, draft)
+    # Bằng chứng của policy active ghi một cấu hình khác cấu hình sắp khởi động.
+    monkeypatch.setattr("src.services.runtime_drift._recorded_fingerprint", lambda _records, _run: ("0" * 64, None))
+    caplog.clear()
+    with monkeypatch.context() as restart:
+        restart.setattr(app, "state", FastAPI().state)  # tiến trình mới: lifespan dựng lại Gateway
+        with TestClient(app) as restarted:
+            assert f"runtime_drift scope={pilot.app_id} policy={draft['version']}" in caplog.text
+            response = restarted.post("/v1/chat/completions", headers=pilot.gateway, json={
+                "model": "auto", "messages": [{"role": "user", "content": EASY}],
+            })
+            assert response.status_code == 200, response.text
+            assert response.json()["gateway_metadata"]["policy_version"] == draft["version"]
+            listed = restarted.get("/api/v1/admin/routing-policies", headers=pilot.admin).json()
+    assert [(item["version"], item["status"]) for item in listed["runtime_checks"]] == [(draft["version"], "drift")]
+

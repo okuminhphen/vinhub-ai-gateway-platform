@@ -55,9 +55,18 @@ export type Activation = {
   version: string; previous_version: string | null; actor_id: string; evaluation_run_id: string; created_at: string;
 };
 type List<T> = { items: T[] };
+export type RuntimeCheck = {
+  application_id: string | null;
+  version: string;
+  evaluation_run_id: string | null;
+  status: "match" | "drift" | "unverified";
+  reason: "FINGERPRINT_MISMATCH" | "RUNTIME_UNAVAILABLE" | "EVIDENCE_UNAVAILABLE" | "FINGERPRINT_NOT_RECORDED" | null;
+};
 export type PolicyList = List<PolicyVersion> & {
   active_versions: { application_id: string | null; version: string }[];
   production_gate_available: boolean;
+  runtime_drift_mode: "warn" | "off";
+  runtime_checks: RuntimeCheck[];
 };
 type ModelEdit = Pick<CatalogModel, "enabled" | "context_limit" | "capabilities"> & { price?: PriceInput };
 type ProviderInput = Omit<Provider, "id" | "verified_at" | "credential_last4"> & { api_key?: string };
