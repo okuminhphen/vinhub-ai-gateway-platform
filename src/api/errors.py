@@ -48,13 +48,17 @@ def new_request_id() -> str:
     return f"req_{uuid.uuid4().hex}"
 
 
-def error_response(status: int, code: str, message: str, details=None, request_id: str | None = None):
+def error_response(
+    status: int, code: str, message: str, details=None, request_id: str | None = None,
+    *, cache_metadata: dict[str, str | None] | None = None,
+):
     rid = request_id or new_request_id()
-    return JSONResponse(
-        status_code=status,
-        content={"error": {"code": code, "message": message, "details": details}, "request_id": rid},
-        headers={"x-request-id": rid},
-    )
+    content = {"error": {"code": code, "message": message, "details": details}, "request_id": rid}
+    headers = {"x-request-id": rid}
+    if cache_metadata and (cache_status := cache_metadata.get("cache")):
+        content["gateway_metadata"] = cache_metadata
+        headers["x-gateway-cache"] = cache_status
+    return JSONResponse(status_code=status, content=content, headers=headers)
 
 
 def install_error_handlers(app: FastAPI) -> None:

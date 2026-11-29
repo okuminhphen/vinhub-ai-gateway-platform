@@ -64,6 +64,7 @@ class CallerContext(BaseModel):
     key_id: str | None = None
     source: Literal["dashboard", "gateway_key"]
     local_playground: bool = False
+    bypass_response_cache: bool = False
 
 
 # ---- HTTP schema ----

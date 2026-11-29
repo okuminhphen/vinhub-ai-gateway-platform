@@ -59,6 +59,7 @@ from src.services.postgres_observability import (
 )
 from src.services.prompt_classifier import OpenAIPromptClassifier
 from src.services.rate_limit import create_rate_limiter
+from src.services.response_cache import RedisCacheStore, make_redis_response_cache
 from src.services.runtime_drift import report_startup_drift
 
 
@@ -190,8 +191,17 @@ async def lifespan(app: FastAPI):
                         reasoning_effort=classifier_reasoning_effort(active_config.classifier_model),
                         prompt_version=active_config.classifier_prompt_version,
                     )
+                cache = None
+                if active_config.response_cache_key and active_config.response_cache_redis_url:
+                    cache = make_redis_response_cache(
+                        active_config.response_cache_redis_url.get_secret_value(),
+                        active_config.response_cache_key.get_secret_value(),
+                        active_config.response_cache_timeout_ms, settings.app_env,
+                    )
+                    if cache is not None and isinstance(cache.store, RedisCacheStore):
+                        resources.push_async_callback(cache.store.close)
                 active_gateway = ActivePolicyGateway(
-                    settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry,
+                    settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry, response_cache=cache,
                 )
                 app.state.gateway = active_gateway
                 if settings.f03_runtime_drift_mode == "warn":
@@ -244,6 +254,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Gateway-Cache"],
 )
 
 install_error_handlers(app)

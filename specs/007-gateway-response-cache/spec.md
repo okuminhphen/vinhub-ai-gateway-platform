@@ -1,10 +1,10 @@
 # Feature Specification: Cache phản hồi của Gateway
 
-**Feature Branch**: `docs/spec-gateway-cache`
+**Feature Branch**: `feature/f01-response-cache`
 
 **Created**: 2026-11-29
 
-**Status**: Draft — chờ nhóm duyệt. Chưa có code.
+**Status**: Đã duyệt 29/11/2026 · Đang triển khai
 
 **Input**: Cache phản hồi theo ứng dụng cho Gateway API và Playground; key gồm phiên bản policy, fingerprint runtime và nội dung đã che PII; có TTL; không cache khi có PII hoặc lỗi; trace ghi cache hit và chi phí 0; cấu hình cache nằm trong fingerprint của cổng hồi quy.
 
@@ -121,8 +121,8 @@ AI Engineer và Platform Admin phân biệt được request lấy từ cache v�
 
 **Cổng hồi quy**
 
-- **FR-016**: Cấu hình cache có ảnh hưởng kết quả (bật/tắt, danh sách app, TTL, quy tắc loại trừ và phiên bản của quy tắc) MUST nằm trong fingerprint runtime mà cổng hồi quy so sánh. Đổi một trong các giá trị này MUST làm bằng chứng cũ hết khớp.
-- **FR-017**: Lượt hồi quy MUST đo chất lượng, chi phí và độ trễ của đường gọi thật, ghi lại cấu hình cache của ứng viên trong bằng chứng.
+- **FR-016**: Theo Q1, cấu hình cache theo app (bật/tắt, TTL, loại dữ liệu) MUST nằm trong **config_hash** của snapshot F03. Quy tắc loại trừ, phiên bản quy tắc và thiết lập runtime có ảnh hưởng hành vi MUST nằm trong fingerprint runtime mà cổng hồi quy so sánh. Đổi cấu hình liên quan MUST làm bằng chứng cũ hết khớp.
+- **FR-017**: Lượt hồi quy MUST đo chất lượng, chi phí và độ trễ của đường gọi thật. Bằng chứng gắn với cấu hình cache của ứng viên qua **config_hash** và phiên bản snapshot bất biến, từ đó tra được cấu hình đầy đủ.
 
 **Trace và hiển thị**
 
@@ -146,29 +146,37 @@ AI Engineer và Platform Admin phân biệt được request lấy từ cache v�
 - **SC-003**: 0 trường hợp trả mục lưu chéo app, sau khi đổi policy version hoặc fingerprint, sau khi hết TTL, hoặc cho request bị từ chối quyền.
 - **SC-004**: 100% cache hit đối chiếu được giữa response, lịch sử và trace với chi phí 0 và mã request nguồn.
 - **SC-005**: Khi kho cache ngừng hoạt động, tỷ lệ request thành công không giảm so với khi tắt cache trong cùng bộ thử.
-- **SC-006**: Ngưỡng độ trễ cho cache hit và mức giảm chi phí mong đợi được nhóm chốt trước khi nghiệm thu (xem Q9).
+- **SC-006**: Trên bộ thử Q9 bên dưới, P95 đầu cuối của hit ≤ **180 ms** và tổng chi phí sinh phản hồi theo trace giảm ≥ **85%** so với lượt bypass cùng đầu vào. Hai ngưỡng chỉ áp dụng cho bộ thử này.
+
+## Kiểm chứng Q9
+
+- Dùng Gateway HTTP, PostgreSQL và Redis 7.4 cục bộ. Classifier và model giả lập. Model giả lập chờ 25 ms và trả usage cố định. Mỗi nhánh gửi cùng 100 request tuần tự trên 10 đầu vào, mỗi đầu vào lặp 10 lần trong TTL 300 giây. Nhánh đối chứng dùng header bỏ qua cache. Đo từ trước khi gửi HTTP đến khi nhận đủ response.
+- Lượt thăm dò ngày 29/11/2026 cho P95 hit 136,57 ms, miss 160,48 ms và bypass 156,32 ms. Chi phí sinh phản hồi theo trace giảm 90%, từ 0,0100 xuống 0,0010 USD theo đơn giá giả lập. Dùng kết quả thăm dò để đặt ngưỡng 180 ms và 85% trước lượt kiểm chứng lại.
+- Lượt kiểm chứng sau khi đặt ngưỡng đạt cả hai mục tiêu. P95 đo được là 132,91 ms (hit), 167,45 ms (miss) và 172,15 ms (bypass). 90/90 lượt lặp trả đúng phản hồi và mã trace nguồn. 10 lượt miss gọi classifier và model, so với 100 lượt trong đối chứng. Chi phí sinh phản hồi giảm 90% (0,0100 → 0,0010 USD). Chưa đo trên đường mạng production hoặc với provider thật.
+- Chạy **test_response_cache_q9_benchmark** trong **tests/postgres/test_active_policy_gateway.py** với **P135_TEST_F01_CACHE_BENCHMARK=1**, **P135_TEST_REDIS_URL** và **P135_TEST_POSTGRES_URL** trỏ tới kho kiểm thử. Đo cả 100 lượt đối chứng và 100 lượt có cache. Chi phí chỉ tính model sinh phản hồi trong trace F04. Kết quả áp dụng cho dữ liệu tổng hợp và môi trường cục bộ.
+- Khi vận hành, kho yêu cầu Redis ≥ 7.4 để hết hạn từng mục. Mỗi mục mã hóa tối đa 64 KiB, tối đa 128 mục mỗi app (8 MiB nội dung mã hóa). Khi đã đầy, Gateway tiếp tục phục vụ các mục hiện có và bỏ ghi mới cho đến lúc có chỗ. Xóa theo app cũng ngăn lượt miss đang gọi model ghi lại vào vùng vừa xóa.
 
 ## Assumptions
 
 - Gateway tiếp tục là non-streaming. Cache cho streaming nằm ngoài phạm vi.
-- Redis đã có trong `infrastructure.yml` là kho ứng viên cho cache dùng chung giữa các tiến trình. Lựa chọn cuối cùng thuộc plan.
+- Redis trong **infrastructure.yml** dùng chung giữa các tiến trình. Kho trong bộ nhớ chỉ dùng trong test.
 - Quy tắc che PII dùng chung với F01; cache không định nghĩa bộ nhận diện riêng. Bộ che theo mẫu không phát hiện mọi dữ liệu cá nhân, nên việc bật cache cho một app cần xác nhận loại dữ liệu của app đó.
 - Trace cache hit cần mở rộng schema F04 bằng migration mới (số 009 trở đi) và thống nhất với chủ sở hữu F04.
 - Fingerprint runtime tiếp tục là cơ chế của cổng hồi quy F05; người phụ trách F05 review phần đưa cấu hình cache vào bằng chứng.
 
-## Câu hỏi cần nhóm chốt
+## Quyết định đã chốt (29/11/2026)
 
-| Mã | Câu hỏi | Đề xuất để thảo luận | Người chốt đề xuất |
+| Mã | Câu hỏi | Quyết định | Người phụ trách |
 | --- | --- | --- | --- |
 | Q1 | Bật cache theo app ở đâu: biến môi trường, thiết lập app (F02) hay trường trong policy F03? | Trường trong policy, để thuộc `config_hash` và đi qua xác nhận của Admin. | F01 + F03 |
 | Q2 | Lưu nội dung phản hồi trong cache có được chính sách dữ liệu cho phép không, với loại dữ liệu nào, có cần mã hoá khi lưu? | Chỉ bật cho app dữ liệu tổng hợp hoặc nội bộ không nhạy cảm; mã hoá nội dung bằng khoá server. | Tech Lead + F01 |
 | Q3 | TTL mặc định và tối đa là bao nhiêu? Giới hạn kích thước mỗi mục và mỗi app? | TTL 5 phút, tối đa 24 giờ. | F01 + F03 |
-| Q4 | Request có `temperature` lớn hơn 0 hoặc bỏ trống có được cache không? | Cache khi app đã bật, ghi rõ câu trả lời sẽ lặp lại; hoặc chỉ cache khi `temperature=0`. | F01 + F05 |
+| Q4 | Request có `temperature` lớn hơn 0 hoặc bỏ trống có được cache không? | Cache khi app đã bật, kể cả `temperature` lớn hơn 0 hoặc bỏ trống; tài liệu tích hợp ghi rõ câu trả lời sẽ lặp lại trong TTL. | F01 + F05 |
 | Q5 | Phản hồi tạo bởi model dự phòng có được lưu không? | Không lưu, để chất lượng của lượt sự cố không kéo dài hết TTL. | F01 |
 | Q6 | Sau rollback, mục lưu cũ của đúng phiên bản đó còn hạn có được dùng lại không? | Không: thêm mã lần kích hoạt vào key. | F03 |
 | Q7 | Đổi giá hoặc catalog mà không đổi policy version có cần vô hiệu cache không? | FR-015 loại model không còn gọi được; đổi giá không vô hiệu. | F03 + F04 |
 | Q8 | Cache hit tính vào latency p50/p95, success rate và cảnh báo ngân sách thế nào? | Tính vào số request; hiển thị latency tách theo hit và miss. | F04 |
-| Q9 | Ngưỡng độ trễ cache hit và tỷ lệ tiết kiệm dùng để nghiệm thu? | Đo trên bộ thử trước khi đặt ngưỡng. | F04 + F05 |
+| Q9 | Ngưỡng độ trễ cache hit và tỷ lệ tiết kiệm dùng để nghiệm thu? | Đo trên bộ thử trước, rồi ghi ngưỡng vào spec này trước khi nghiệm thu. | F04 + F05 |
 | Q10 | Kho cache khi chạy nhiều tiến trình: chỉ Redis, hay cho phép bộ nhớ trong một tiến trình ở môi trường development? | Redis cho production; bộ nhớ chỉ cho test. | Tech Lead |
 | Q11 | `usage` trong response của cache hit trả `null`, 0 hay usage gốc? Client nội bộ nào đang dựa vào trường này? | `usage=null`, usage gốc đọc qua trace nguồn. | F01 + F02 |
 | Q12 | Client có được yêu cầu bỏ qua cache cho một request không? | Có, bằng header; không cho client ép ghi hoặc đọc khi app chưa bật. | F01 |
