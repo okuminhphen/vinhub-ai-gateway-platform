@@ -13,6 +13,7 @@ from src.models.policy import (
     ModelCreate,
     ModelUpdate,
     PolicyDraft,
+    PolicySnapshot,
     PolicyUpdate,
     PriceInput,
     ProviderCreate,
@@ -361,3 +362,48 @@ def test_concurrent_activations_leave_one_consistent_state(env):
     assert history[0].previous_version is None
     assert history[1].previous_version == history[0].version  # chuỗi lịch sử liền mạch
     assert env.store.active_version == history[1].version
+
+
+# ── F01-07: loại lỗi được fallback ──
+
+
+def test_fallback_errors_default_persist_across_versions_and_change_the_hash(env):
+    v1 = env.policies.create_policy(ADMIN, env.draft())
+    assert v1.snapshot.fallback_on == ("timeout", "rate_limited", "server_error", "connection")
+
+    v2 = env.policies.update_policy(ADMIN, v1.policy_id, PolicyUpdate(fallback_on=("connection", "timeout")))
+    assert v2.snapshot.fallback_on == ("timeout", "connection")
+    assert v2.snapshot.config_hash != v1.snapshot.config_hash
+    assert env.policies.validate(ADMIN, v1.policy_id, v2.version).valid
+
+    # PATCH bỏ trống thì kế thừa; đổi thứ tự khai báo không đổi cấu hình.
+    renamed = env.policies.update_policy(ADMIN, v1.policy_id, PolicyUpdate(name="renamed"))
+    assert renamed.snapshot.fallback_on == v2.snapshot.fallback_on
+    assert renamed.snapshot.config_hash == v2.snapshot.config_hash
+    reordered = env.policies.update_policy(ADMIN, v1.policy_id, PolicyUpdate(fallback_on=("timeout", "connection")))
+    assert reordered.snapshot.config_hash == v2.snapshot.config_hash
+    assert env.policies.matches_catalog(reordered.snapshot)
+
+
+@pytest.mark.parametrize(("fallback_on", "code"), [
+    ((), "FALLBACK_ERRORS_EMPTY"), (("timeout", "timeout"), "DUPLICATE_FALLBACK_ERROR"),
+])
+def test_validate_reports_unusable_fallback_error_list(env, fallback_on, code):
+    version = env.policies.create_policy(ADMIN, env.draft().model_copy(update={"fallback_on": fallback_on}))
+    result = env.policies.validate(ADMIN, version.policy_id, version.version)
+    assert not result.valid
+    assert [(issue.code, issue.path) for issue in result.issues] == [(code, "fallback_on")]
+
+
+@pytest.mark.parametrize("kind", ["auth", "bad_request", "content", "unknown"])
+def test_terminal_error_kinds_cannot_be_configured(env, kind):
+    with pytest.raises(ValueError, match="fallback_on"):
+        PolicyDraft.model_validate(env.draft().model_dump() | {"fallback_on": [kind]})
+
+
+def test_snapshot_saved_before_the_field_reads_the_default(env):
+    version = env.policies.create_policy(ADMIN, env.draft())
+    saved = version.snapshot.model_dump(mode="json", exclude={"fallback_on"})
+    loaded = PolicySnapshot.model_validate(saved)
+    assert loaded.fallback_on == version.snapshot.fallback_on
+    assert loaded.config_hash == version.snapshot.config_hash

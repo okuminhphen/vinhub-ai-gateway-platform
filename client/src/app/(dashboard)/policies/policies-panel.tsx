@@ -5,8 +5,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Card, DataTable, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { getEvaluationRun, type EvaluationRunView } from "@/lib/evaluations";
 import { getToken, type Application } from "@/lib/f02Api";
-import { f03Api, messageOf, type Activation, type CatalogModel, type PolicyList, type PolicyValidation, type PolicyVersion,
-  type RuntimeCheck } from "@/lib/f03Api";
+import { fallbackErrors, f03Api, messageOf, type Activation, type CatalogModel, type PolicyList, type PolicyValidation,
+  type PolicyVersion, type RuntimeCheck } from "@/lib/f03Api";
 import { PolicyEditor } from "./policy-editor";
 
 const unverifiedReasons: Record<Exclude<RuntimeCheck["reason"], null | "FINGERPRINT_MISMATCH">, string> = {
@@ -116,6 +116,8 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
       <div><h2 className="font-semibold">{policy.name}</h2><code className="text-xs">{policy.version}</code></div>
       <button className={btnGhost} type="button" onClick={close}>Đóng</button>
     </div>
+    <p className="text-sm">Thử model dự phòng khi: {fallbackErrors.filter((item) => policy.fallback_on.includes(item.id))
+      .map((item) => item.label).join(", ") || "không có loại lỗi nào"}.</p>
     <button className={btnGhost} disabled={busy} type="button" onClick={() => void perform(async () => {
       setValidation(await f03Api.validate(policy));
       confirm(false);

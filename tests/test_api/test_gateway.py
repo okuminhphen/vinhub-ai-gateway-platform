@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from src.main import app
 from src.models.routing import ProviderCompletion
+from src.services.prompt_routing import ProviderCallError
 from tests.fixtures.f05.runtime import regression_request
 from tests.fixtures.g1_integration_preview import configure_demo
 
@@ -316,3 +317,59 @@ def test_gateway_masks_phone_citizen_id_and_card_before_each_dispatch(pilot):
         assert sent[-1]["content"] == "[fallback] Khách [PHONE], CCCD [ID_NUMBER], thẻ [CARD] cần hỗ trợ"
     trace = client.get(f"/api/v1/requests/{response.headers['x-request-id']}", headers=dashboard).json()
     assert trace["pii_masked_count"] == 3
+
+
+@pytest.mark.parametrize(("kind", "attempt_error"), [
+    ("rate_limited", "PROVIDER_RATE_LIMITED"),
+    ("server_error", "PROVIDER_SERVER_ERROR"),
+    ("connection", "PROVIDER_CONNECTION_ERROR"),
+])
+def test_gateway_falls_back_on_retryable_error_and_traces_each_attempt(pilot, monkeypatch, kind, attempt_error):
+    client, provider, dashboard, _, _, gateway = pilot
+    original_invoke = provider.invoke
+    calls = []
+
+    async def fail_first(model_id, payload):
+        calls.append((model_id, payload))
+        if len(calls) == 1:
+            raise ProviderCallError(kind)
+        return await original_invoke(model_id, payload)
+
+    monkeypatch.setattr(provider, "invoke", fail_first)
+    messages = [{"role": "user", "content": "Compare and analyze the options for mai@example.test."}]
+    response = client.post("/v1/chat/completions", headers=gateway, json={"model": "auto", "messages": messages})
+
+    assert response.status_code == 200, response.text
+    assert response.headers["x-fallback-used"] == "true"
+    trace = client.get(f"/api/v1/requests/{response.headers['x-request-id']}", headers=dashboard).json()
+    assert [(item["status"], item["error_code"]) for item in trace["attempts"]] == [
+        ("error", attempt_error), ("success", None),
+    ]
+    assert len({model_id for model_id, _ in calls}) == 2
+    assert all("mai@example.test" not in payload for _, payload in calls)
+    history = client.get("/api/v1/requests", headers=dashboard, params={"attempt_error_code": attempt_error})
+    assert [item["id"] for item in history.json()["items"]] == [trace["id"]]
+
+
+@pytest.mark.parametrize(("kind", "attempt_error"), [
+    ("bad_request", "PROVIDER_BAD_REQUEST"),
+    ("auth", "PROVIDER_AUTH_ERROR"),
+    ("content", "PROVIDER_CONTENT_REJECTED"),
+])
+def test_gateway_does_not_fall_back_on_terminal_error(pilot, monkeypatch, kind, attempt_error):
+    client, provider, dashboard, _, _, gateway = pilot
+    calls = []
+
+    async def reject(model_id, _payload):
+        calls.append(model_id)
+        raise ProviderCallError(kind)
+
+    monkeypatch.setattr(provider, "invoke", reject)
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Compare and analyze the options."}]}
+    response = client.post("/v1/chat/completions", headers=gateway, json=body)
+
+    assert response.status_code == 502 and response.json()["error"]["code"] == "PROVIDER_ERROR"
+    assert len(calls) == 1
+    trace = client.get(f"/api/v1/requests/{response.headers['x-request-id']}", headers=dashboard).json()
+    assert [item["error_code"] for item in trace["attempts"]] == [attempt_error]
+    assert not trace["fallback_used"]

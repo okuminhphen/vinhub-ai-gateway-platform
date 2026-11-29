@@ -6,6 +6,8 @@ export const requestErrorCodes = [
 ] as const;
 export const attemptErrorCodes = [
   "PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "SIMULATED_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",
+  "PROVIDER_RATE_LIMITED", "PROVIDER_SERVER_ERROR", "PROVIDER_CONNECTION_ERROR", "PROVIDER_BAD_REQUEST",
+  "PROVIDER_AUTH_ERROR", "PROVIDER_CONTENT_REJECTED",
 ] as const;
 export const attemptStatuses = ["success", "error", "cancelled", "timeout"] as const;
 type AttemptStatus = typeof attemptStatuses[number];
