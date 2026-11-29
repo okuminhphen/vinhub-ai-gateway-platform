@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Đã duyệt ngày 29/11/2026 — chưa có code. Các câu hỏi ở cuối spec đã được chốt theo cột Quyết định.
+**Status**: Draft — chờ nhóm duyệt. Chưa có code.
 
 **Input**: Cache phản hồi theo ứng dụng cho Gateway API và Playground; key gồm phiên bản policy, fingerprint runtime và nội dung đã che PII; có TTL; không cache khi có PII hoặc lỗi; trace ghi cache hit và chi phí 0; cấu hình cache nằm trong fingerprint của cổng hồi quy.
 
@@ -156,19 +156,19 @@ AI Engineer và Platform Admin phân biệt được request lấy từ cache v�
 - Trace cache hit cần mở rộng schema F04 bằng migration mới (số 009 trở đi) và thống nhất với chủ sở hữu F04.
 - Fingerprint runtime tiếp tục là cơ chế của cổng hồi quy F05; người phụ trách F05 review phần đưa cấu hình cache vào bằng chứng.
 
-## Quyết định đã chốt (29/11/2026)
+## Câu hỏi cần nhóm chốt
 
-| Mã | Câu hỏi | Quyết định | Người phụ trách |
+| Mã | Câu hỏi | Đề xuất để thảo luận | Người chốt đề xuất |
 | --- | --- | --- | --- |
 | Q1 | Bật cache theo app ở đâu: biến môi trường, thiết lập app (F02) hay trường trong policy F03? | Trường trong policy, để thuộc `config_hash` và đi qua xác nhận của Admin. | F01 + F03 |
 | Q2 | Lưu nội dung phản hồi trong cache có được chính sách dữ liệu cho phép không, với loại dữ liệu nào, có cần mã hoá khi lưu? | Chỉ bật cho app dữ liệu tổng hợp hoặc nội bộ không nhạy cảm; mã hoá nội dung bằng khoá server. | Tech Lead + F01 |
 | Q3 | TTL mặc định và tối đa là bao nhiêu? Giới hạn kích thước mỗi mục và mỗi app? | TTL 5 phút, tối đa 24 giờ. | F01 + F03 |
-| Q4 | Request có `temperature` lớn hơn 0 hoặc bỏ trống có được cache không? | Cache khi app đã bật, kể cả `temperature` lớn hơn 0 hoặc bỏ trống; tài liệu tích hợp ghi rõ câu trả lời sẽ lặp lại trong TTL. | F01 + F05 |
+| Q4 | Request có `temperature` lớn hơn 0 hoặc bỏ trống có được cache không? | Cache khi app đã bật, ghi rõ câu trả lời sẽ lặp lại; hoặc chỉ cache khi `temperature=0`. | F01 + F05 |
 | Q5 | Phản hồi tạo bởi model dự phòng có được lưu không? | Không lưu, để chất lượng của lượt sự cố không kéo dài hết TTL. | F01 |
 | Q6 | Sau rollback, mục lưu cũ của đúng phiên bản đó còn hạn có được dùng lại không? | Không: thêm mã lần kích hoạt vào key. | F03 |
 | Q7 | Đổi giá hoặc catalog mà không đổi policy version có cần vô hiệu cache không? | FR-015 loại model không còn gọi được; đổi giá không vô hiệu. | F03 + F04 |
 | Q8 | Cache hit tính vào latency p50/p95, success rate và cảnh báo ngân sách thế nào? | Tính vào số request; hiển thị latency tách theo hit và miss. | F04 |
-| Q9 | Ngưỡng độ trễ cache hit và tỷ lệ tiết kiệm dùng để nghiệm thu? | Đo trên bộ thử trước, rồi ghi ngưỡng vào spec này trước khi nghiệm thu. | F04 + F05 |
+| Q9 | Ngưỡng độ trễ cache hit và tỷ lệ tiết kiệm dùng để nghiệm thu? | Đo trên bộ thử trước khi đặt ngưỡng. | F04 + F05 |
 | Q10 | Kho cache khi chạy nhiều tiến trình: chỉ Redis, hay cho phép bộ nhớ trong một tiến trình ở môi trường development? | Redis cho production; bộ nhớ chỉ cho test. | Tech Lead |
 | Q11 | `usage` trong response của cache hit trả `null`, 0 hay usage gốc? Client nội bộ nào đang dựa vào trường này? | `usage=null`, usage gốc đọc qua trace nguồn. | F01 + F02 |
 | Q12 | Client có được yêu cầu bỏ qua cache cho một request không? | Có, bằng header; không cho client ép ghi hoặc đọc khi app chưa bật. | F01 |
