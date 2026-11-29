@@ -334,11 +334,24 @@ def test_f05_external_egress_denied_blocks_both_strategies_before_classifier_or_
         assert row.outcome == "error"
         assert row.attempts == ()
         assert row.auxiliary_calls == ()
-        assert row.safe_error_code == "NOT_DISPATCHED"
+        assert row.safe_error_code == "EGRESS_DENIED"
         assert row.cost.value == 0 and row.cost_calls == Coverage(available=0, expected=0)
         assert row.quality.value is None
     denied = repo_denied.run(run_denied.run_id).report
-    assert all(row.execution_errors == {"NOT_DISPATCHED": 1} for row in denied.results)
+    assert all(row.execution_errors == {"EGRESS_DENIED": 1} for row in denied.results)
+
+    # App có egress nhưng ngân sách không cho dispatch vẫn giữ mã tổng quát.
+    budget_blocked = IsolatedGatewayExecutor(
+        replace(_base_policy("app_allowed_1"), max_cost_units=0), {"prov_a": provider},
+        allowed_external_egress_apps=allowed,
+    )
+    repo_budget, runner_budget = _single_case_runner(
+        app_id="app_allowed_1", executor=budget_blocked, prices=prices, candidate_bindings=candidate_bindings, t0=t0,
+    )
+    budget_run = runner_budget.submit(run_denied.request, actor_id="admin_1")
+    assert runner_budget.work(budget_run.run_id)
+    assert provider.calls == classifier.calls == 0
+    assert {row.safe_error_code for row in repo_budget.results(budget_run.run_id)} == {"NOT_DISPATCHED"}
 
     # 2. App IN F01 external egress allowlist -> allowed for both Fixed Model and Intelligent Routing
     allowed_executor = IsolatedGatewayExecutor(

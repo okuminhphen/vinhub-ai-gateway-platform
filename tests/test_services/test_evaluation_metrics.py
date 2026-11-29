@@ -27,6 +27,8 @@ def test_fallback_classifier_prices_zero_missing_and_percentiles():
     assert baseline.total_cost_usd == Decimal("0.0054")
     assert candidate.total_cost_usd == Decimal("0.005495")
     assert candidate.quality_score == pytest.approx(2/3)
+    assert candidate.zero_score_cases == 1
+    assert missing.quality.value is None
     assert candidate.success_rate == .75 and candidate.total_cases == 4
     assert candidate.coverage.cost == Coverage(available=3, expected=4)
     assert candidate.coverage.latency == Coverage(available=3, expected=4)
