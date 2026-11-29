@@ -398,6 +398,8 @@ class RoutingResult:
     error_message: str | None = None
     finish_reason: Literal["stop", "length", "content_filter"] | None = None
 
+    response_filtered: bool = False
+
     def __post_init__(self) -> None:
         if self.status == "success":
             if self.answer is None or self.error_code is not None or self.error_message is not None:
@@ -412,9 +414,13 @@ class RoutingResult:
 
     @classmethod
     def ok(
-        cls, request_id: str, answer: str, finish_reason: Literal["stop", "length", "content_filter"] = "stop"
+        cls, request_id: str, answer: str, finish_reason: Literal["stop", "length", "content_filter"] = "stop",
+        *, response_filtered: bool = False,
     ) -> RoutingResult:
-        return cls(request_id=request_id, status="success", answer=answer, finish_reason=finish_reason)
+        return cls(
+            request_id=request_id, status="success", answer=answer, finish_reason=finish_reason,
+            response_filtered=response_filtered,
+        )
 
     @classmethod
     def fail(cls, request_id: str, code: ErrorCode) -> RoutingResult:

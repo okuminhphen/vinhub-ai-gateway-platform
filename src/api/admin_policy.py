@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 
@@ -44,6 +44,7 @@ from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
 from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
 from src.services.postgres_regression import PostgresRegressionStore
+from src.services.response_cache import STORE_ERRORS
 from src.services.runtime_drift import check_active_policies, check_scope, log_runtime_checks
 
 
@@ -112,7 +113,7 @@ def get_policy_services(
     if not is_postgres(url):
         yield PolicyServices(store=_memory_policy_store(), verifier=verifier)
         return
-    write = request.method in {"POST", "PATCH"} and request.scope["route"].name != "validate_policy"
+    write = request.method in {"POST", "PATCH", "DELETE"} and request.scope["route"].name != "validate_policy"
     with policy_transaction(url, write=write) as store:
         yield PolicyServices(store=store, gate=gate_factory(store), verifier=verifier)
 
@@ -159,6 +160,7 @@ def _policy_body(v: PolicyVersion, active_version: str | None) -> dict:
         "status": "active" if v.version == active_version else "draft",
         "rules": [r.model_dump(mode="json") for r in s.rules],
         "constraints": s.constraints.model_dump(mode="json"),
+        "response_cache": s.response_cache.model_dump(mode="json"),
         "uncertain_difficulty": s.uncertain_difficulty,
         "on_exhausted": s.on_exhausted,
         "global_fallback_models": list(s.global_fallback_models),
@@ -167,6 +169,23 @@ def _policy_body(v: PolicyVersion, active_version: str | None) -> dict:
         "created_by": v.created_by,
         "created_at": v.created_at.isoformat(),
     }
+
+
+@router.delete("/admin/applications/{app_id}/response-cache", status_code=204)
+async def purge_response_cache(
+    app_id: str, request: Request, actor: AdminDep, svc: ServicesDep, readable_apps: ReadableAppsDep,
+) -> Response:
+    if app_id not in readable_apps:
+        raise not_found("ứng dụng")
+    cache = getattr(getattr(request.app.state, "gateway", None), "response_cache", None)
+    if cache is None:
+        raise PolicyError(503, "SERVICE_UNAVAILABLE", "Kho cache phản hồi không khả dụng.")
+    try:
+        await cache.purge(app_id)
+    except STORE_ERRORS:
+        raise PolicyError(503, "SERVICE_UNAVAILABLE", "Kho cache phản hồi không khả dụng.") from None
+    svc.store.record_audit(actor, "response_cache.purge", "application", app_id)
+    return Response(status_code=204)
 
 
 # ── providers ──
