@@ -20,6 +20,9 @@ litellm==1.110.2
 psycopg[binary]>=3.2,<4
 cryptography>=50.0.2,<51
 
+# Shared Gateway rate limit when REDIS_URL is set
+redis>=8.0,<9
+
 # Vector Store (uncomment as needed)
 # chromadb>=0.5.0
 

@@ -58,6 +58,7 @@ from src.services.postgres_observability import (
     PostgresVersionedPricing,
 )
 from src.services.prompt_classifier import OpenAIPromptClassifier
+from src.services.rate_limit import create_rate_limiter
 
 
 @asynccontextmanager
@@ -102,6 +103,18 @@ async def lifespan(app: FastAPI):
             resources.callback(delattr, app.state, "application_store")
         telemetry = LangfuseTelemetryExporter.from_settings()
         resources.callback(telemetry.close)
+        if getattr(app.state, "gateway_rate_limiter", None) is None:
+            rate_limiter = create_rate_limiter(
+                settings.gateway_rate_limit_per_minute, settings.redis_url, environment=settings.app_env,
+            )
+            app.state.gateway_rate_limiter = rate_limiter
+
+            async def close_rate_limiter() -> None:
+                if getattr(app.state, "gateway_rate_limiter", None) is rate_limiter:
+                    del app.state.gateway_rate_limiter
+                await rate_limiter.aclose()
+
+            resources.push_async_callback(close_rate_limiter)
         try:
             if live_config.enabled:
                 gemini_key = settings.gemini_api_key.strip()
