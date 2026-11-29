@@ -19,12 +19,12 @@ from src.models.evaluation import (
     content_hash,
 )
 from src.models.f02 import ChatMessage
-from src.models.observability import QualityScore, RequestAttempt
+from src.models.observability import QualityScore, RequestAttempt, TokenUsage
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot
 from src.services.evaluation_quality import scored_responses
 from src.services.postgres_observability import PostgresQualityStore
-from src.services.prompt_classifier import PromptClassifier
+from src.services.prompt_classifier import ClassifierOutputError, LLMClassification, PromptClassifier
 from src.services.prompt_routing import (
     DEFAULT_CLASSIFIER_TIMEOUT_MS,
     DEFAULT_CONFIDENCE_THRESHOLD,
@@ -45,6 +45,22 @@ def classifier_model_identifier(model_name: str) -> str:
     sanitized = re.sub(r"[^A-Za-z0-9_-]", "-", model_name.strip())
     sanitized = sanitized.lstrip("_-") or "classifier"
     return f"classifier-{sanitized}"[:128]
+
+
+class _MeasuredClassifier:
+    """Carry confirmed usage for a rejected classification past the F01 trace boundary."""
+
+    def __init__(self, classifier: PromptClassifier):
+        self.classifier = classifier
+        self.model = getattr(classifier, "model", None)
+        self.rejected_usage: TokenUsage | None = None
+
+    async def classify(self, prompt: str) -> LLMClassification:
+        try:
+            return await self.classifier.classify(prompt)
+        except ClassifierOutputError as error:
+            self.rejected_usage = error.usage
+            raise
 
 
 class IsolatedGatewayExecutor:
@@ -122,12 +138,16 @@ class IsolatedGatewayExecutor:
         policy = self._effective_policy(request)
 
         async with self._acquire_runtime() as (providers, classifier):
+            measured_classifier = (
+                _MeasuredClassifier(classifier)
+                if classifier is not None and request.strategy == "intelligent_router" else None
+            )
             router = PromptRouter(
                 providers=providers,
                 policies={request.application_id: policy},
                 clock=clock,
                 traces=ephemeral_traces,
-                classifier=classifier if request.strategy == "intelligent_router" else None,
+                classifier=measured_classifier,
                 confidence_threshold=self._confidence_threshold,
                 classifier_timeout_ms=self._classifier_timeout_ms,
             )
@@ -201,7 +221,9 @@ class IsolatedGatewayExecutor:
                         dispatched_at=created_at + timedelta(milliseconds=max(0.0, cls_start - started_ms)),
                         status=cls_status,
                         latency_ms=max(0, int(cls_end - cls_start)),
-                        usage=trace.classifier_usage,
+                        usage=trace.classifier_usage or (
+                            measured_classifier.rejected_usage if measured_classifier is not None else None
+                        ),
                         error_code=cls_error,
                     ),
                 )
@@ -222,6 +244,12 @@ class IsolatedGatewayExecutor:
                 safety_source="f01_egress_guard",
             )
 
+        if not attempts and not auxiliary_calls:
+            return ExecutionOutcome(
+                outcome="error", billing_complete=True,
+                latency_ms=elapsed_ms, latency_source=self._latency_source,
+                safe_error_code="NOT_DISPATCHED",
+            )
         if result.error_code == "request_deadline":
             return ExecutionOutcome(
                 outcome="timeout",

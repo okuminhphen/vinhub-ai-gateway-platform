@@ -131,5 +131,6 @@ def test_v4_changes_f01_routing_fingerprint():
 
 async def test_openai_classifier_raises_on_invalid_output():
     classifier = OpenAIPromptClassifier(_client('{"difficulty": "easy"}'), "small-model")
-    with pytest.raises(ClassifierOutputError):
+    with pytest.raises(ClassifierOutputError) as error:
         await classifier.classify("Convert 2 hours to minutes")
+    assert error.value.usage.total_tokens == 135

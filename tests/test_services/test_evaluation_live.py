@@ -5,6 +5,10 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
 
 from src.models.evaluation import (
     BaselineSnapshot,
@@ -31,7 +35,7 @@ from src.services.evaluation_repository import InMemoryEvaluationRepository
 from src.services.evaluation_runner import EvaluationRunner
 from src.services.evaluation_scoring import RuleScorer
 from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing, ingest_trace
-from src.services.prompt_classifier import LLMClassification
+from src.services.prompt_classifier import LLMClassification, OpenAIPromptClassifier
 
 
 class DeterministicProvider:
@@ -327,6 +331,11 @@ def test_f05_external_egress_denied_blocks_both_strategies_before_classifier_or_
         assert row.outcome == "error"
         assert row.attempts == ()
         assert row.auxiliary_calls == ()
+        assert row.safe_error_code == "NOT_DISPATCHED"
+        assert row.cost.value == 0 and row.cost_calls == Coverage(available=0, expected=0)
+        assert row.quality.value is None
+    denied = repo_denied.run(run_denied.run_id).report
+    assert all(row.execution_errors == {"NOT_DISPATCHED": 1} for row in denied.results)
 
     # 2. App IN F01 external egress allowlist -> allowed for both Fixed Model and Intelligent Routing
     allowed_executor = IsolatedGatewayExecutor(
@@ -360,6 +369,41 @@ def test_f05_external_egress_denied_blocks_both_strategies_before_classifier_or_
     assert classifier.calls == 1
     assert provider.calls == 2
     assert all(row.outcome == "success" for row in repo_ok.results(run_ok.run_id))
+
+
+@pytest.mark.parametrize("reported_usage", [True, False])
+def test_f05_bills_rejected_classifier_output_only_with_reported_usage(reported_usage):
+    t0 = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+    cls_id = classifier_model_identifier("gpt-4o-mini")
+    usage = SimpleNamespace(prompt_tokens=100, completion_tokens=20, total_tokens=120) if reported_usage else None
+    response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="{}"))], usage=usage)
+    create = AsyncMock(return_value=response)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    provider = DeterministicProvider()
+    executor = IsolatedGatewayExecutor(
+        _base_policy(), {"prov_a": provider},
+        classifier=OpenAIPromptClassifier(client, "gpt-4o-mini"),
+        classifier_model_id=cls_id, allowed_external_egress_apps={"app_001"},
+    )
+    repo, runner = _single_case_runner(
+        app_id="app_001", executor=executor, t0=t0,
+        candidate_bindings=tuple(ModelBinding(model_id=model, revision="v1") for model in ("model_fast", "model_strong", cls_id)),
+        prices=tuple(
+            ModelPrice(model_id=model, effective_from=t0, input_usd_per_million=1, output_usd_per_million=1)
+            for model in ("model_fast", "model_strong", cls_id)
+        ),
+    )
+    run = runner.submit(RunRequest(
+        kind="benchmark", dataset_id="ds_live", dataset_version="v1", baseline_model_id="model_strong",
+        policy_id="policy_001", policy_version="policy_v1", rubric_version="rubric_v1", execution_profile="live_v1",
+    ), actor_id="admin_1")
+    assert runner.work(run.run_id)
+    row = next(row for row in repo.results(run.run_id) if row.strategy == "intelligent_router")
+    assert provider.calls == 2 and create.await_count == 1
+    assert row.actual_model == "model_fast" and row.quality.value == 1
+    assert row.auxiliary_calls[0].status == "error"
+    assert row.cost_calls == Coverage(available=2 if reported_usage else 1, expected=2)
+    assert row.cost.value == (Decimal("0.00015") if reported_usage else None)
 
 
 def test_f05_classifier_and_model_calls_both_billed_in_report():

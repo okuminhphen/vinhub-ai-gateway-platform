@@ -107,6 +107,8 @@ Mỗi strategy summary có cấu trúc sau.
 
 Case result response gồm case_id/strategy/repetition, outcome, request_id, actual_model, attempts/auxiliary calls đã lọc, measurement/source, rubric refs và safe_error_code. API chỉ trả nội dung case theo visibility policy. Link trace eval nằm trong report/cases; link Gateway trace chỉ xuất khi F04 resolver xác nhận request ID tồn tại và caller có quyền.
 
+`results[].execution_errors` đếm theo mã lỗi trong phạm vi báo cáo. Báo cáo cũ có thể trả `null`. `NOT_DISPATCHED` là ca được xác nhận chưa gọi provider, `UNRESOLVED_DISPATCH` là checkpoint đã ghi nhưng thiếu kết quả, còn `EXECUTION_ERROR` là lỗi executor chưa xác định được đã gọi hay chưa. `PROVIDER_ERROR` và `GATEWAY_TIMEOUT` giữ nhóm lỗi riêng. Ca thiếu phản hồi để `quality.value: null` và `NO_RESPONSE`. Giá trị quality 0 vẫn là phản hồi đã chấm.
+
 ## Chia sẻ và công bố quality
 
 POST share body `{"application_id":"app_001"}`. Share trùng grant đang active trả grant hiện có. App rỗng/ngoài report hoặc chưa tồn tại trả 404. Report đã complete mới chia sẻ được, regression chỉ aggregate được duyệt theo policy D07.

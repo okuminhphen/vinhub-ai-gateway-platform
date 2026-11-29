@@ -332,6 +332,12 @@ class ExecutionRequest(EvaluationModel):
     rubric_hash: str
 
 
+ExecutionErrorCode = Literal[
+    "PROVIDER_ERROR", "GATEWAY_TIMEOUT", "CANCELLED", "UNRESOLVED_DISPATCH", "INVALID_EXECUTION",
+    "NOT_DISPATCHED", "EXECUTION_ERROR",
+]
+
+
 class ExecutionOutcome(EvaluationModel):
     outcome: Literal["success", "error", "timeout", "cancelled"]
     response: str | None = None
@@ -343,7 +349,7 @@ class ExecutionOutcome(EvaluationModel):
     latency_source: Literal["fixture", "gateway", "imported"] = "fixture"
     safety_violations: Count | None = None
     safety_source: Identifier | None = None
-    safe_error_code: Literal["PROVIDER_ERROR", "GATEWAY_TIMEOUT", "CANCELLED", "UNRESOLVED_DISPATCH", "INVALID_EXECUTION"] | None = None
+    safe_error_code: ExecutionErrorCode | None = None
 
 
 class CaseResult(EvaluationModel):
@@ -371,7 +377,7 @@ class CaseResult(EvaluationModel):
     judge_cost_usd: Usd | None = None
     safety_violations: Count | None = None
     safety_source: Identifier | None = None
-    safe_error_code: Literal["PROVIDER_ERROR", "GATEWAY_TIMEOUT", "CANCELLED", "UNRESOLVED_DISPATCH", "INVALID_EXECUTION"] | None = None
+    safe_error_code: ExecutionErrorCode | None = None
 
     @property
     def key(self) -> tuple[str, str, str, int]:
@@ -410,6 +416,7 @@ class StrategySummary(EvaluationModel):
     routing_distribution: tuple[ModelCount, ...]
     source: MetricSource
     coverage: SummaryCoverage
+    execution_errors: dict[ExecutionErrorCode, Count] | None = None
     judge_cost_usd: Usd | None = None
 
 

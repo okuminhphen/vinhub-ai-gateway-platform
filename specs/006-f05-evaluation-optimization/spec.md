@@ -21,6 +21,7 @@ Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu 
 ### Edge Cases
 
 - Khi thiếu usage, giá, thước đo chất lượng hợp lệ hoặc latency, hiển thị `N/A` và ghi rõ phạm vi dữ liệu. Nếu thiếu dữ liệu cho bất kỳ tiêu chí bắt buộc nào, gate không thể trả `PASS`.
+- Báo cáo ghi riêng số ca lỗi thực thi theo mã lỗi. Ca được xác nhận chưa gọi provider, dispatch còn thiếu kết quả và phản hồi đã chấm sai giữ trạng thái riêng. Usage do provider trả được giữ cho classifier dù nhãn bị từ chối.
 - Lưu kết quả theo run và version dataset, tiêu chí cùng cấu hình đã dùng để xem được lịch sử khi dataset, rubric hoặc policy đổi. Tập held-out giữ riêng khỏi dữ liệu phát triển và điều chỉnh classifier/router.
 - Công bố điểm vào F04 yêu cầu grant đang hiệu lực của đúng báo cáo và app. Thu hồi grant ẩn điểm đã công bố. Chia sẻ lại cấp grant mới và cần công bố lại theo grant đó.
 - Admin có thể công bố tường minh từ báo cáo benchmark development đã hoàn tất qua API Evaluation. F04 chọn điểm có nguồn và còn hiệu lực của model thực tế cho đúng app. Overview hiển thị nhãn nguồn hoặc `N/A`. Policy công bố production thuộc D08 và đang chờ duyệt. [Hợp đồng F04/F05](../../docs/Contracts.md#35-f05--evaluation)
