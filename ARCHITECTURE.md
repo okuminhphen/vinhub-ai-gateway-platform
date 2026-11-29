@@ -1,16 +1,21 @@
 # Kiến trúc P-135
 
-P-135 là AI Agent Gateway định tuyến request qua nhiều nhà cung cấp. Kiến trúc mục tiêu của G1 gồm dashboard Next.js, một backend FastAPI chứa các module F01–F05, PostgreSQL và các adapter gọi model qua LiteLLM.
+P-135 là AI Agent Gateway định tuyến request qua nhiều nhà cung cấp. Hệ thống gồm dashboard Next.js, một backend FastAPI chứa các phần F01–F05, PostgreSQL và adapter gọi model qua LiteLLM.
 
-[PRD G1](docs/g1/PRD.md) xác định phạm vi sản phẩm. [System Contracts](docs/Contracts.md) quy định API và dữ liệu giữa các nhóm. [Thiết kế database](docs/Database_Design.md) mô tả schema và migration dự kiến. [Bảng feature](specs/001-aip-01-gateway/feature-map.md) chỉ ra bên cung cấp và bên sử dụng từng giao diện.
+[PRD G1](docs/g1/PRD.md) xác định phạm vi sản phẩm. [System Contracts](docs/Contracts.md) quy định API và dữ liệu giữa các nhóm. [Thiết kế database](docs/Database_Design.md) mô tả schema, còn `migrations/` chứa SQL đang chạy. [Bảng feature](specs/001-aip-01-gateway/feature-map.md) chỉ ra bên cung cấp và bên sử dụng từng giao diện. [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) vẽ luồng triển khai chi tiết.
 
-## Hiện trạng và đích G1
+## Hiện trạng
 
-| Mốc | Giao diện và phạm vi |
+Cập nhật theo `develop` ngày 29/11/2026.
+
+| Phần | Trạng thái |
 |---|---|
-| Prototype đang có | Next.js gọi API chat FastAPI qua `/api/v1/chat` và `/api/v1/chat/resume`. LangGraph xử lý hội thoại và các hành động cần duyệt. Xem [spec kỹ thuật hiện tại](docs/team-spec.md). |
-| F01 giả lập theo plan | `route_prompt` dùng đồng hồ, policy và provider giả lập. Timeout của attempt là tín hiệu fallback cho mốc này. Xem [plan F01](specs/002-f01-prompt-routing/plan.md) và [hợp đồng Python](specs/002-f01-prompt-routing/contracts/f01-routing.md). |
-| Đích tích hợp G1 | Gateway ở `/v1`, Management API ở `/api/v1`. Gateway và Playground dùng chung `route_prompt`. Mốc đầu dùng JSON non-streaming và lưu trace theo app. |
+| Gateway `/v1` | `GET /v1/models` và `POST /v1/chat/completions` tương thích OpenAI, JSON non-streaming, xác thực bằng Gateway key. Gateway và Playground dùng chung luồng F01. |
+| Management API `/api/v1` | Auth, app, key, Playground (F02), catalog và policy (F03), metrics, trace, cảnh báo (F04), evaluation (F05). Dashboard dùng access token người dùng. |
+| Chọn gateway lúc khởi động | `LocalDemoGateway` khi `LIVE_DEMO_ENABLED=true` (chỉ development), nếu không thì `ActivePolicyGateway` đọc policy active của F03. Cả hai cần PostgreSQL. Thiếu gateway thì `/v1` trả `503 NO_ROUTE`. |
+| Lưu trữ | PostgreSQL khi `DATABASE_URL` là PostgreSQL. Backend chạy `migrations/*.sql` lúc khởi động. Không có PostgreSQL thì dùng store trong bộ nhớ cho dev và test. |
+| Provider | OpenAI, Gemini và Groq qua LiteLLM, key provider mã hóa và lưu theo kết nối ở server. |
+| Chat prototype | `/api/v1/chat`, `/api/v1/chat/resume` với agent LangGraph trong `src/agents/`. Không thuộc luồng Gateway. |
 
 ```mermaid
 flowchart LR
@@ -20,21 +25,23 @@ flowchart LR
         Management["Management API"]
         Gateway["Gateway API"]
         Access["F02 · App, auth và quyền"]
-        Routing["F01 · route_prompt"]
-        Policy["F03 · Policy snapshot"]
-        Trace["F04 · Trace và metrics"]
+        Routing["F01 · Classifier, router, egress, PII"]
+        Policy["F03 · Catalog và policy snapshot"]
+        Trace["F04 · Trace, metrics, cảnh báo"]
         Evaluation["F05 · Benchmark và regression"]
         Management -->|"Xác thực và quyền app"| Access
         Gateway -->|"Xác thực Gateway key"| Access
         Management -->|"Playground · ngữ cảnh app"| Routing
         Gateway -->|"Ngữ cảnh app"| Routing
-        Routing -->|"Đọc policy"| Policy
+        Routing -->|"Đọc policy active"| Policy
         Routing -->|"Kết quả và attempts đã lọc"| Trace
         Management -->|"Đọc theo quyền app"| Trace
         Management -->|"Chạy và đọc báo cáo theo quyền"| Evaluation
         Evaluation -->|"Bằng chứng regression"| Policy
+        Evaluation -->|"Điểm chất lượng đã công bố"| Trace
     end
-    Routing -->|"LiteLLM SDK"| Provider["LLM providers"]
+    Routing -->|"LiteLLM SDK"| Provider["OpenAI · Gemini · Groq"]
+    Trace -.->|"OTLP metadata"| Langfuse["Langfuse (tùy chọn)"]
     Access --> DB[(PostgreSQL)]
     Policy --> DB
     Trace --> DB
@@ -43,73 +50,62 @@ flowchart LR
 
 ## Backend
 
-Backend là **modular monolith**. Các module cùng chạy trong một FastAPI và dùng chung PostgreSQL. Mỗi module sở hữu nghiệp vụ và dữ liệu của phần mình. Cách chia này cho phép team kiểm thử từng module độc lập và phối hợp qua các giao diện Python trong cùng ứng dụng.
+Backend là **modular monolith**. Các phần F01–F05 cùng chạy trong một FastAPI và dùng chung PostgreSQL. Mỗi phần sở hữu nghiệp vụ và dữ liệu của mình và phối hợp qua giao diện Python, được ghép tại `src/main.py`.
 
-| Module mục tiêu | Trách nhiệm |
-|---|---|
-| `gateway` · F01 | Gateway API, phân loại, chọn model, quản lý ngân sách, timeout, retry và fallback. Công bố `route_prompt`. |
-| `applications` · F02 | Xác thực người dùng và Gateway key, quyền theo app, quản lý app/key và endpoint Playground. Cấp `CallerContext` đã xác thực. |
-| `routing_policy` · F03 | Danh mục provider và model, giá, lưu phiên bản policy, cung cấp snapshot và vận hành kích hoạt hoặc khôi phục. |
-| `observability` · F04 | Lưu request và từng lượt gọi model, đọc trace theo quyền, tổng hợp metrics và cảnh báo. |
-| `evaluation` · F05 | Chạy benchmark và regression, lưu báo cáo và cấp bằng chứng hồi quy cho đúng snapshot ứng viên. |
+| Phần | Router | Service chính |
+|---|---|---|
+| F01 Gateway | `src/api/gateway.py` | `gateway.py`, `active_gateway.py`, `live_gateway.py`, `prompt_routing.py`, `prompt_classifier.py`, `prompt_safety.py`, `safety_rules.py`, `rate_limit.py`, `litellm_provider.py` |
+| F02 Applications | `src/api/f02_routes.py` | `applications.py`, `postgres_applications.py`, `auth.py`, `playground.py` |
+| F03 Model & Policy | `src/api/admin_policy.py` | `catalog.py`, `catalog_verification.py`, `policy.py`, `policy_store.py`, `postgres_policy_store.py`, `activation.py`, `provider_credentials.py`, `f03_evidence.py`, `runtime_drift.py` |
+| F04 Observability | `src/api/observability.py` | `observability.py`, `observability_access.py`, `postgres_observability.py`, `langfuse_telemetry.py` |
+| F05 Evaluation | `src/api/evaluations.py` | `evaluation_*.py`, `live_evaluation.py`, `postgres_evaluation_repository.py`, `postgres_regression.py` |
 
 ### Cấu trúc và chiều phụ thuộc
 
 ```text
 src/
-├── main.py                       # Khởi tạo FastAPI, ghép module và adapter
-├── api/                          # Chat prototype và phần HTTP dùng chung
-├── agents/                       # LangGraph của prototype
-├── modules/
-│   ├── gateway/
-│   │   ├── domain.py             # Kiểu và quy tắc routing, ngân sách, fallback
-│   │   ├── application.py        # Điều phối ca sử dụng route_prompt
-│   │   ├── ports.py              # Biên provider, policy reader, clock và trace writer
-│   │   ├── router.py             # Endpoint và chuyển lỗi thành HTTP
-│   │   ├── schemas.py            # Pydantic request/response và OpenAPI
-│   │   └── adapters/            # LiteLLM và adapter tích hợp các module
-│   ├── applications/
-│   ├── routing_policy/
-│   ├── observability/
-│   └── evaluation/
-└── db/                           # Engine và session SQLAlchemy dùng chung
-
-alembic/                          # Một chuỗi migration cho PostgreSQL
+├── main.py              # Khởi tạo FastAPI, chọn store và gateway, ghép router
+├── config.py, db.py     # Settings; kết nối psycopg và chạy migration
+├── manage_*.py          # CLI tạo tài khoản, seed catalog demo, chạy regression
+├── api/                 # Router HTTP theo F01–F05, chat prototype, deps và error contract
+├── services/            # Nghiệp vụ F01–F05, store PostgreSQL và in-memory
+├── models/              # Pydantic và kiểu dữ liệu theo tính năng
+└── agents/              # LangGraph của chat prototype
+migrations/              # SQL đánh số, chạy theo thứ tự và ghi checksum
 ```
 
-- **HTTP và adapter hướng vào application và domain.** Route FastAPI xác thực, đọc schema Pydantic, gọi use case và chuyển kết quả sang HTTP. Domain chứa quy tắc nghiệp vụ thuần Python. Application điều phối use case qua các giao diện do module khai báo.
-- **Framework nằm ở biên.** Ghép adapter LiteLLM, PostgreSQL hoặc fixture tại điểm khởi tạo. Domain và application dùng kiểu dữ liệu Python ở biên nội bộ. Pydantic schema HTTP, SQLAlchemy model và response SDK được chuyển kiểu tại adapter tương ứng.
-- **Module gọi giao diện công bố của module khác.** F01 đọc snapshot từ F03 và gửi metadata cho F04. F03 đọc bằng chứng từ F05. F05 đánh giá snapshot ứng viên qua điểm chạy của F01 trong môi trường eval. Ghép các giao diện ở điểm khởi tạo để tránh vòng import hoặc truy cập trực tiếp repository của module khác.
-- **Tách lớp theo nhu cầu.** Ưu tiên tách nghiệp vụ và adapter ở F01 và luồng kích hoạt policy của F03. Endpoint đọc đơn giản có thể bắt đầu với router, schema và service.
+- **HTTP ở biên.** Router xác thực, đọc schema Pydantic, gọi service và chuyển lỗi sang error contract chung.
+- **Store theo giao diện.** Mỗi phần định nghĩa store trong bộ nhớ cho test và bản `postgres_*.py` cho môi trường thật, chọn tại `src/main.py`.
+- **Gọi qua giao diện công bố.** F01 đọc snapshot active từ F03 và ghi trace cho F04. F03 đọc bằng chứng từ F05 qua `F05GateProvider`. F05 chạy snapshot ứng viên qua cùng luồng F01 với cùng egress và PII, nhưng không ghi vào metrics traffic của F04.
+- **Migration.** Đổi schema bằng file mới trong `migrations/`. Không sửa file đã áp dụng vì backend kiểm tra checksum lúc khởi động.
 
-Cây thư mục trên là đích G1. Plan/tasks F01 giả lập hiện dùng layout `src/services/` và `src/models/`. Khi giao task triển khai dưới `src/modules/`, cập nhật plan, tasks và đường dẫn test trong cùng thay đổi để các nhánh dùng chung điểm vào.
+Kế hoạch ban đầu có cây `src/modules/<feature>/` với SQLAlchemy và Alembic. Team đã triển khai bằng `src/services/` + `src/models/`, psycopg và SQL migration. Nếu sau này tách module, cập nhật plan, tasks và đường dẫn test trong cùng thay đổi.
 
 ### Luồng Gateway, Playground và Trace
 
-1. Ứng dụng tích hợp gửi Gateway key. Dashboard gửi access token người dùng và chọn app ở Playground. Backend xác thực credential, kiểm tra quyền app và dựng `CallerContext` từ dữ liệu server.
-2. Gateway và Playground chuyển request đã validate vào `route_prompt`. F01 chụp policy một lần, phân loại nếu cần và điều phối các lượt gọi qua LiteLLM. Mỗi dispatch kiểm tra quyền egress, che PII và tuân ngân sách/deadline. LiteLLM thực thi lượt đã chọn, còn F01 quyết định retry hoặc fallback theo policy.
-3. F04 ghi kết quả đã lọc và attempts theo cùng `request_id` trước khi trả kết quả cuối cho request đã vào router và còn kết nối. Playground dùng mã đó để mở Trace. Backend kiểm tra quyền app khi đọc danh sách hoặc chi tiết trace.
-4. F05 chạy regression trên dữ liệu held-out và snapshot ứng viên. F03 chỉ thay policy active khi bằng chứng đạt, còn hiệu lực, đúng snapshot và có xác nhận Admin. Request đang chạy tiếp tục dùng snapshot đã chụp.
+1. Ứng dụng tích hợp gửi Gateway key. Dashboard gửi access token người dùng và chọn app ở Playground. Backend xác thực credential, kiểm tra quyền app, giới hạn tần suất theo app và dựng `CallerContext` từ dữ liệu server.
+2. Gateway và Playground chuyển request đã validate vào luồng F01. F01 chụp policy active một lần, chạy classifier nếu cần và điều phối các lượt gọi qua LiteLLM. Mỗi lượt gửi ra ngoài, kể cả classifier và fallback, kiểm tra `F01_EXTERNAL_EGRESS_APP_IDS`, che PII và tuân ngân sách/deadline. Fallback chỉ chạy với loại lỗi trong `fallback_on` của policy (`timeout`, `rate_limited`, `server_error`, `connection`); lỗi 400/401/403 và lỗi nội dung kết thúc request.
+3. F04 ghi kết quả đã lọc và attempts theo cùng `request_id` trước khi trả kết quả. Playground dùng mã đó để mở Trace. Backend kiểm tra quyền app khi đọc danh sách hoặc chi tiết trace.
+4. F05 chạy regression trên dữ liệu held-out và snapshot ứng viên. F03 chỉ đổi policy active khi bằng chứng đạt, còn hiệu lực, đúng snapshot và có xác nhận Admin. Request đang chạy tiếp tục dùng snapshot đã chụp.
 
-PostgreSQL lưu app, key metadata, policy version, request, attempts và dữ liệu vận hành. Dùng SQLAlchemy để truy cập dữ liệu và Alembic để quản lý migration. Thiết kế triển khai worker cho benchmark dài thuộc plan F05. Kho vector, Redis và hạ tầng bổ sung được cân nhắc khi spec cần.
+PostgreSQL lưu user, app, key hash, catalog, giá, policy version, request, attempts, cảnh báo và dữ liệu eval. Job cảnh báo và retention chạy qua `scripts/run_f04_jobs.py`, cần lịch chạy định kỳ khi triển khai. Eval live hiện chạy trong tiến trình API. Rate limit Gateway dùng bộ đếm chung trong Redis khi có `REDIS_URL`; Redis lỗi thì tạm đếm trong bộ nhớ từng tiến trình. Lúc khởi động và khi đọc trạng thái policy, backend so fingerprint runtime (cấu hình F01, prompt classifier, quy tắc an toàn) với bằng chứng hồi quy của policy active và chỉ cảnh báo khi lệch (`F03_RUNTIME_DRIFT_MODE`).
 
 ## Frontend
 
-Frontend G1 dùng **Next.js App Router, TypeScript, Tailwind CSS, TanStack Query và Zustand**. Stack này phân công rõ vị trí của trang, trạng thái giao diện và dữ liệu từ backend.
+Frontend dùng **Next.js App Router, React, TypeScript và Tailwind CSS**. Hiện chưa dùng TanStack Query hay Zustand.
 
 | Phần | Quy ước |
 |---|---|
-| App Router | `client/src/app/` chứa route, layout và page. Layout dashboard dùng chung. Client Components xử lý form, bộ lọc, thao tác và các view dùng TanStack Query hoặc Zustand. |
-| API client | `client/src/lib/` là điểm gọi FastAPI và chuyển lỗi theo contract. Sinh type từ bản OpenAPI G1 đã chốt. Dùng fixture chung trong lúc chờ API. |
-| TanStack Query | Quản lý dữ liệu API như app, model, trace, metrics và trạng thái eval. Query key chứa phạm vi app và bộ lọc tương ứng. Làm mới dữ liệu liên quan sau mutation. Retry tự động cho mutation chỉ dùng khi contract công bố idempotency. |
-| Zustand, URL và React state | Zustand giữ state UI thực sự dùng chung, ví dụ trạng thái sidebar. Đưa bộ lọc cần chia sẻ vào URL. Prompt đang nhập và state form cục bộ dùng React state. |
-| Tailwind và thành phần chung | Dùng chung layout, màu, spacing, KPI card, bộ lọc, bảng, badge và trạng thái loading/empty/error từ mẫu đã duyệt. |
+| App Router | `client/src/app/(dashboard)/` chứa Overview, Request Traces, Playground, Applications, Models, Policies và Evaluations với layout và sidebar dùng chung. `login/` cho đăng nhập, `/` là màn chat prototype. |
+| API client | `client/src/lib/` (`f02Api.ts`, `f03Api.ts`, `observability.ts`, `evaluations.ts`) gọi FastAPI kèm token và chuyển lỗi theo contract. |
+| State | Dữ liệu API và state form dùng React state trong từng trang. Bộ lọc cần chia sẻ giữa Overview và Request Traces đi qua URL. Token phiên nằm trong `sessionStorage`. |
+| Thành phần chung | `client/src/components/` chứa AppShell, RoutingDecisionPanel và thành phần UI dùng chung theo mẫu đã duyệt. |
 
-Tham chiếu dashboard LiteLLM được cố định theo commit trong [hướng dẫn frontend](client/AGENTS.md). Dựng **Overview** bằng fixture để chốt sidebar, header, KPI và biểu đồ. Dùng bố cục trang Logs của LiteLLM cho **Request Traces** trên cùng layout P-135. Menu, quyền và nội dung theo [wireframe G1](docs/g1/Wireframe_UI_Flow.md). Dùng quy trình duyệt preview trong hướng dẫn frontend trước khi chốt mẫu và tái sử dụng trên các màn khác.
+Tham chiếu dashboard LiteLLM được cố định theo commit trong [hướng dẫn frontend](client/AGENTS.md). Menu, quyền và nội dung theo [wireframe G1](docs/g1/Wireframe_UI_Flow.md). Dùng quy trình duyệt preview trong hướng dẫn frontend trước khi chốt mẫu và tái sử dụng trên các màn khác.
 
 ## Cách triển khai và kiểm chứng
 
-1. **Chốt biên tích hợp.** BE và các bên sử dụng cùng review schema OpenAPI và fixture Gateway–Playground–Trace. AI đối chiếu các kiểu Python và thứ tự attempts trong [contract](docs/Contracts.md).
-2. **Làm song song trên cùng fixture.** BE làm auth, quyền app, HTTP và nơi lưu trace. AI làm `route_prompt` với provider và clock giả lập. FE dựng Overview để duyệt mẫu, rồi triển khai Playground và Request Traces với schema đã chốt.
-3. **Nối và kiểm tra xuyên suốt.** Kiểm tra thành công, fallback thành công, truy cập ngoài quyền và hết deadline. So mã request, model ban đầu, model thực tế và thứ tự attempts giữa kết quả và trace. Khi khác lượt gọi, đối chiếu mỗi response với trace riêng của nó.
-4. **Kiểm thử theo tầng.** Unit test cho luật routing và ngân sách. Integration test cho API, quyền app và ghi/đọc trace. Chạy lint/build frontend và kiểm tra hành vi Playground–Trace trên trình duyệt. Quy tắc bàn giao và kiểm thử nằm trong [AGENTS.md](AGENTS.md).
+1. **Chốt biên tích hợp.** Bên cung cấp và bên sử dụng cùng review schema trong [contract](docs/Contracts.md) trước khi đổi API, mã lỗi hoặc định danh.
+2. **Làm trên fixture rồi nối thật.** Mỗi phần có store và provider giả lập để làm song song, sau đó nối PostgreSQL và provider thật qua `src/main.py`.
+3. **Nối và kiểm tra xuyên suốt.** Kiểm tra thành công, fallback, truy cập ngoài quyền và hết deadline. So mã request, model ban đầu, model thực tế và thứ tự attempts giữa kết quả và trace.
+4. **Kiểm thử theo tầng.** Unit test cho luật routing và ngân sách, integration test cho API và quyền app, test PostgreSQL trong `tests/postgres/`. Chạy `scripts/check_local.py` trước khi push. Quy tắc bàn giao và kiểm thử nằm trong [AGENTS.md](AGENTS.md).
