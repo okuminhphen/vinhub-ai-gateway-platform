@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from src.models.f02 import CallerContext as GatewayCaller
 from src.models.f02 import ChatMessage
-from src.models.observability import ModelPrice, RequestAttempt, RequestTrace, TokenUsage
+from src.models.observability import ModelPrice, RequestAttempt, RequestTrace, RoutingMetadata, TokenUsage
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion, RoutingTrace
 from src.services.gateway import Gateway
 from src.services.langfuse_telemetry import LangfuseSettings, LangfuseTelemetryExporter, LangfuseTracePayload
@@ -167,3 +167,18 @@ def test_trace_rejects_auxiliary_calls_out_of_sequence():
     call = RequestAttempt(model_id=CLASSIFIER_ID, attempt_number=2, dispatched_at=T0, status="success")
     with pytest.raises(ValidationError):
         RequestTrace(id="req_1", application_id="app_001", created_at=T0, status="success", auxiliary_calls=(call,))
+
+
+
+def test_cache_hit_trace_rejects_classifier_call():
+    values = {
+        "id": "req_hit", "application_id": "app_001", "created_at": T0, "status": "success",
+        "routing": RoutingMetadata(selected_model="model_fast", actual_model="model_fast", policy_version="policy_v1"),
+        "cache": "hit", "cache_source_request_id": "req_source", "estimated_cost_usd": Decimal(0),
+    }
+    hit = RequestTrace(**values)
+    assert VersionedPricing(()).price_trace(hit).estimated_cost_usd == 0
+    assert hit.billable_calls == ()
+    call = RequestAttempt(model_id=CLASSIFIER_ID, attempt_number=1, dispatched_at=T0, status="success")
+    with pytest.raises(ValidationError, match="Invalid cache hit trace"):
+        RequestTrace(**values, auxiliary_calls=(call,))

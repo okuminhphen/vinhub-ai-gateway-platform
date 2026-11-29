@@ -781,7 +781,9 @@ class PromptRouter:
             return RoutingResult.fail(request.request_id, "request_deadline")
         if cleaned is None:
             return RoutingResult.fail(request.request_id, "provider_error")
-        return RoutingResult.ok(request.request_id, cleaned, answer.finish_reason)
+        return RoutingResult.ok(
+            request.request_id, cleaned, answer.finish_reason, response_filtered=cleaned != answer.content,
+        )
 
     async def _dispatch(
         self, candidate: ModelCandidate, payload: str, trace: _TraceBuilder, budget: RequestBudget

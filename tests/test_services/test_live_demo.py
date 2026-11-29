@@ -103,16 +103,20 @@ def test_hard_model_must_differ_and_fit_the_request_budget():
 
 
 def test_demo_requires_confirmed_hard_model_prices():
-    base = Settings(_env_file=None, database_url="postgresql://localhost/test",
+    base = Settings(_env_file=None, app_env="development", database_url="postgresql://localhost/test",
                     auth_secret="s" * 40, openai_api_key="synthetic-key")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="hard model prices"):
         validate_demo(base, config(quota_confirmed=True, egress_confirmed=True, hard_model="strong-model"))
 
 
 def test_demo_requires_classifier_prices_so_request_cost_stays_complete():
-    base = Settings(_env_file=None, database_url="postgresql://localhost/test",
+    base = Settings(_env_file=None, app_env="development", database_url="postgresql://localhost/test",
                     auth_secret="s" * 40, openai_api_key="synthetic-key")
-    ready = {"quota_confirmed": True, "egress_confirmed": True, "classifier_model": "gpt-5-nano"}
+    ready = {
+        "quota_confirmed": True, "egress_confirmed": True, "classifier_model": "gpt-5-nano",
+        "price_in": "0.15", "price_out": "0.60",
+        "hard_model": "strong-model", "hard_price_in": "0.25", "hard_price_out": "2.00",
+    }
     with pytest.raises(ValueError, match="classifier prices"):
         validate_demo(base, config(**ready, classifier_price_in=Decimal("0.05")))
     validate_demo(base, config(**ready, classifier_price_in=Decimal("0.05"), classifier_price_out=Decimal("0.40")))

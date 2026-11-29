@@ -109,6 +109,7 @@ export type ModelCall = {
 };
 
 export type RequestTrace = RequestHistoryItem & {
+  cache?: "hit" | "miss" | "bypass" | null;
   classification: {
     task_type: string;
     difficulty: "easy" | "medium" | "hard";

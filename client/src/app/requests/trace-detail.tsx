@@ -84,7 +84,9 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       )}
       <h3>Các lượt gọi model</h3>
       {trace.attempts.length ? <CallList calls={trace.attempts} /> : (
-        <p className={traceStyles.noAttempts}>Chưa gửi lượt gọi model.</p>
+        <p className={traceStyles.noAttempts}>
+          {trace.cache === "hit" ? "Phản hồi từ cache. Chi phí model và classifier bằng 0." : "Chưa gửi lượt gọi model."}
+        </p>
       )}
     </div>
   );

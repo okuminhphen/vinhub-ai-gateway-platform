@@ -44,12 +44,13 @@ _INSERT_REQUEST = """
         id, application_id, created_at, status, task_type, difficulty, confidence,
         selected_model_id, actual_model_id, policy_version_id, routing_reason, fallback_models,
         fallback_used, pii_masked_count, latency_ms, cost_usd, error_code,
-        prompt_tokens, completion_tokens, total_tokens
+        prompt_tokens, completion_tokens, total_tokens, cache, cache_bypass_reason, cache_source_request_id
     ) VALUES (
         %(id)s, %(application_id)s, %(created_at)s, %(status)s, %(task_type)s, %(difficulty)s, %(confidence)s,
         %(selected_model)s, %(actual_model)s, %(policy_version)s, %(reason)s, %(fallback_models)s,
         %(fallback_used)s, %(pii_masked_count)s, %(latency_ms)s, %(estimated_cost_usd)s, %(error_code)s,
-        %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s
+        %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s,
+        %(cache)s, %(cache_bypass_reason)s, %(cache_source_request_id)s
     ) ON CONFLICT (id) DO NOTHING RETURNING id
 """
 _INSERT_ATTEMPT = """
@@ -228,12 +229,12 @@ class PostgresTraceStore:
                 attempt_predicates.append(sql.SQL(predicate))
                 params.append(value)
         if query.model_id is not None and len(attempt_predicates) == 1:
-            # Chỉ lọc theo model: khớp cả lượt gọi phụ, như InMemoryTraceStore và bảng số đo theo model.
             predicates.append(sql.SQL(
                 "(EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND a.model_id = %s)"
-                " OR EXISTS (SELECT 1 FROM request_auxiliary_calls x WHERE x.request_id = r.id AND x.model_id = %s))"
+                " OR EXISTS (SELECT 1 FROM request_auxiliary_calls x WHERE x.request_id = r.id AND x.model_id = %s)"
+                " OR (r.cache = 'hit' AND r.actual_model_id = %s))"
             ))
-            params.append(query.model_id)
+            params.extend((query.model_id, query.model_id))
         elif attempt_predicates:
             predicates.append(sql.SQL(
                 "EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND {})"

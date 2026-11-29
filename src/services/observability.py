@@ -21,6 +21,8 @@ from src.models.observability import (
     AttemptCoverage,
     AttemptError,
     AttemptStatus,
+    CacheLatency,
+    CacheMetrics,
     DailyMetrics,
     DailyRequests,
     MeasurementCoverage,
@@ -119,8 +121,11 @@ def classifier_call(
 
 def _matches_attempt(trace: RequestTrace, query: TraceQuery) -> bool:
     if query.attempt_status is None and query.attempt_error_code is None:
-        # Lọc theo model gồm cả lượt gọi phụ, để khớp với bảng số đo theo model.
-        return query.model_id is None or any(call.model_id == query.model_id for call in trace.billable_calls)
+        if query.model_id is None:
+            return True
+        if trace.cache == "hit":
+            return bool(trace.routing and trace.routing.actual_model == query.model_id)
+        return any(call.model_id == query.model_id for call in trace.billable_calls)
     return any(
         (query.model_id is None or attempt.model_id == query.model_id)
         and (query.attempt_status is None or attempt.status == query.attempt_status)
@@ -222,6 +227,8 @@ class VersionedPricing:
         return self
 
     def price_trace(self, trace: RequestTrace) -> RequestTrace:
+        if trace.cache == "hit":
+            return trace
         attempts = tuple(self._price_attempt(attempt) for attempt in trace.attempts)
         auxiliary_calls = tuple(self._price_attempt(call) for call in trace.auxiliary_calls)
         actual_model = trace.routing.actual_model if trace.routing is not None else None
@@ -273,11 +280,13 @@ def _attempts_for(trace: RequestTrace, model_id: str | None) -> tuple[RequestAtt
 def _measurements(
     groups: list[tuple[RequestAttempt, ...]],
     latency_samples: list[int | None],
+    *, cache_hits: int = 0,
 ) -> MetricsMeasurements:
     attempts = [attempt for group in groups for attempt in group]
     usage = [attempt.usage for attempt in attempts if attempt.usage is not None]
     costs = [attempt.estimated_cost_usd for attempt in attempts if attempt.estimated_cost_usd is not None]
     complete_costs = [cost for group in groups if (cost := _complete_cost(group)) is not None]
+    complete_costs.extend([Decimal(0)] * cache_hits)
     latencies = sorted(value for value in latency_samples if value is not None)
     count = len(latencies)
     return MetricsMeasurements(
@@ -286,7 +295,7 @@ def _measurements(
         prompt_tokens=sum(u.prompt_tokens for u in usage) if usage else None,
         completion_tokens=sum(u.completion_tokens for u in usage) if usage else None,
         total_tokens=sum(u.total_tokens for u in usage) if usage else None,
-        total_cost_usd=sum(costs, Decimal(0)) if costs else None,
+        total_cost_usd=sum(costs, Decimal(0)) if costs or cache_hits else None,
         average_cost_usd=sum(complete_costs, Decimal(0)) / len(complete_costs) if complete_costs else None,
         average_latency_ms=sum(latencies) / count if count else None,
         p50_latency_ms=latencies[(50 * count - 1) // 100] if count else None,
@@ -311,7 +320,10 @@ def _daily_metrics(
         days[trace.created_at.date()].append((trace, attempts))
     result = []
     for day, rows in sorted(days.items()):
-        data = _measurements([attempts for _, attempts in rows], [trace.latency_ms for trace, _ in rows])
+        data = _measurements(
+            [attempts for _, attempts in rows], [trace.latency_ms for trace, _ in rows],
+            cache_hits=sum(trace.cache == "hit" for trace, _ in rows),
+        )
         result.append(DailyMetrics(
             date=day,
             total_requests=data.total_requests,
@@ -347,6 +359,29 @@ def _provider_metrics(
     return sorted(result, key=lambda item: (-item.total_attempts, item.provider_id or ""))
 
 
+def _cache_metrics(traces: tuple[RequestTrace, ...]) -> CacheMetrics:
+    counts = Counter(trace.cache for trace in traces)
+    latencies = {status: [] for status in ("hit", "miss")}
+    for trace in traces:
+        if trace.cache in latencies and trace.latency_ms is not None:
+            latencies[trace.cache].append(trace.latency_ms)
+
+    def percentiles(samples: list[int]) -> CacheLatency:
+        samples.sort()
+        count = len(samples)
+        return CacheLatency(
+            p50_latency_ms=samples[(50 * count - 1) // 100] if count else None,
+            p95_latency_ms=samples[(95 * count - 1) // 100] if count else None,
+        )
+
+    eligible = counts["hit"] + counts["miss"]
+    return CacheMetrics(
+        hits=counts["hit"], misses=counts["miss"], bypasses=counts["bypass"],
+        hit_rate=counts["hit"] / eligible if eligible else None,
+        hit_latency=percentiles(latencies["hit"]), miss_latency=percentiles(latencies["miss"]),
+    )
+
+
 def metrics_summary(
     store: TraceStore,
     caller: CallerContext | None,
@@ -362,7 +397,8 @@ def metrics_summary(
     resolved_pricing = pricing.resolve()
     traces = _filtered_traces(store, caller, application_id, model_id, start, end, recorded_before=recorded_before)
     groups = [_attempts_for(resolved_pricing.price_trace(trace), model_id) for trace in traces]
-    measurements = _measurements(groups, [trace.latency_ms for trace in traces])
+    cache_metrics = _cache_metrics(traces)
+    measurements = _measurements(groups, [trace.latency_ms for trace in traces], cache_hits=cache_metrics.hits)
     counts = Counter(trace.status for trace in traces)
     fallback_count = sum(trace.fallback_used for trace in traces)
     count = len(traces)
@@ -370,6 +406,7 @@ def metrics_summary(
     daily = _daily_metrics(traces, groups)
     return MetricsSummary(
         **measurements.model_dump(),
+        cache=cache_metrics,
         successful_requests=counts["success"],
         error_count=counts["error"],
         cancelled_count=counts["cancelled"],
