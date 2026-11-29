@@ -19,3 +19,4 @@ client/
 Dockerfile
 docker-compose.yml
 infrastructure.yml
+.worktrees/

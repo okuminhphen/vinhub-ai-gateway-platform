@@ -61,7 +61,9 @@ Team chốt giới hạn request, loại PII, quyền gửi dữ liệu ra provi
 | **Must** | F03 Model & Routing Policy Management | Danh mục model, policy có phiên bản, cấu hình fallback và xác nhận thay đổi production |
 | **Must** | F04 AI Gateway Observability & Monitoring | Dashboard theo quyền, lịch sử và trace, cảnh báo chi phí hoặc độ trễ trên Dashboard |
 | **Must** | F05 Routing Evaluation & Optimization | Benchmark offline, báo cáo so sánh và cổng hồi quy cho production |
-| **Won’t trong G1** | Mở rộng định tuyến và vận hành | A/B traffic, đề xuất policy tự động, tối ưu Pareto, tự rollout hoặc tự rollback, thông báo email/Slack, fine-tuning, RAG nghiệp vụ, điều phối multi-agent nhiều nghiệp vụ, billing và cách ly tenant ở cấp hạ tầng |
+| **Should** | Phân tích Pareto (F05) | Hiển thị các phương án trên đường biên Pareto chi phí × độ trễ × chất lượng từ báo cáo benchmark F05 đã có, trên màn Evaluation. Không replay trace thật. Đưa vào G1 ngày 29/11/2026. |
+| **Should** | Cache phản hồi Gateway (F01) | Cache theo ứng dụng, bật qua policy F03 và nằm trong cổng hồi quy. [Spec cache](../../specs/007-gateway-response-cache/spec.md). Đưa vào G1 ngày 29/11/2026. |
+| **Won’t trong G1** | Mở rộng định tuyến và vận hành | A/B traffic, đề xuất policy tự động, tối ưu Pareto tự động hoặc mô phỏng trên trace thật, tự rollout hoặc tự rollback, thông báo email/Slack, fine-tuning, RAG nghiệp vụ, điều phối multi-agent nhiều nghiệp vụ, billing và cách ly tenant ở cấp hạ tầng |
 
 Phân công tính năng hiện tại gồm Kiên phụ trách F01, Linh phụ trách F02, Hoàng phụ trách F03, Phụng phụ trách F04 và F05.
 

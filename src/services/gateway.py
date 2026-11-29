@@ -7,11 +7,19 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from itertools import chain
 from uuid import uuid4
 
 from src.models.f02 import CallerContext, ChatMessage
-from src.models.observability import Classification, RequestAttempt, RequestTrace, RoutingMetadata
+from src.models.observability import (
+    CacheBypassReason,
+    Classification,
+    RequestAttempt,
+    RequestTrace,
+    RoutingMetadata,
+)
+from src.models.policy import PolicySnapshot as F03PolicySnapshot
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
 from src.services.langfuse_telemetry import TelemetryExporter
@@ -25,8 +33,10 @@ from src.services.prompt_routing import (
     MonotonicClock,
     PolicySource,
     PromptRouter,
+    redact_pii,
 )
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
+from src.services.response_cache import STORE_ERRORS, CachedResponse, ResponseCache
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +74,9 @@ class RequestRouting:
     policy: PolicySnapshot
     providers: Mapping[str, ModelProvider]
     pricing: VersionedPricing
+    cache_policy: F03PolicySnapshot | None = None
+    activation_id: str | None = None
+    preview: bool = False
 
 
 class Gateway:
@@ -78,6 +91,7 @@ class Gateway:
         confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
         classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
         telemetry: TelemetryExporter | None = None,
+        response_cache: ResponseCache | None = None,
     ) -> None:
         self.classifier = classifier
         self.confidence_threshold = confidence_threshold
@@ -87,6 +101,8 @@ class Gateway:
         self.traces = traces
         self.pricing = pricing
         self.telemetry = telemetry
+        self.response_cache = response_cache
+        self.routing_fingerprint = ''
         self.clock = MonotonicClock()
 
     @staticmethod
@@ -134,7 +150,8 @@ class Gateway:
         started_ms = self.clock.now_ms()
         routing = await self._resolve(caller, messages, created_at)
         policy = routing.policy
-        if model != "auto" and model not in self._available_models(routing):
+        available = self._available_models(routing)
+        if model != "auto" and model not in available:
             raise RoutingError(403, "FORBIDDEN", "Model is not allowed for this application")
 
         identity = RouterCaller(caller.key_id or caller.user_id, "ai_engineer", frozenset({policy.app_id}))
@@ -155,6 +172,28 @@ class Gateway:
                 request_id, policy.app_id, ",".join(injection_patterns),
             )
         safety_flags = [PROMPT_INJECTION_FLAG] if injection_patterns else []
+        bypass = self._cache_bypass(routing, caller, messages)
+        cache = self.response_cache
+        snapshot = routing.cache_policy
+        ttl = snapshot.response_cache.ttl_seconds if snapshot is not None else 300
+        lookup = None
+        if bypass is None and cache is not None and routing.activation_id is not None:
+            key = cache.key(
+                policy.app_id, policy.version, routing.activation_id, self.routing_fingerprint, model, temperature, messages,
+            )
+            try:
+                lookup = await cache.lookup(policy.app_id, key, ttl, available_models=available)
+            except STORE_ERRORS:
+                bypass = "store_unavailable"
+            if lookup is not None and (entry := lookup.response) is not None:
+                if entry.source_request_id != request_id:
+                    hit = RequestTrace(
+                        id=request_id, application_id=policy.app_id, created_at=created_at, status="success",
+                        routing=entry.routing, classification=entry.classification, estimated_cost_usd=Decimal(0),
+                        latency_ms=int(self.clock.now_ms() - started_ms),
+                        cache="hit", cache_source_request_id=entry.source_request_id,
+                    )
+                    return self._completion(entry.answer, "stop", await self._save_trace(hit), [])
         try:
             result = await router.route_prompt(
                 identity,
@@ -168,38 +207,101 @@ class Gateway:
             )
         except asyncio.CancelledError:
             try:
-                await self._record_trace(router, request_id, created_at, started_ms, routing.pricing)
+                await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass)
             except RoutingError:
                 pass  # Preserve cancellation even if trace storage failed.
             raise
 
-        trace = await self._record_trace(router, request_id, created_at, started_ms, routing.pricing)
+        trace = await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass)
         if result.error_code:
             status, code = _ERRORS[result.error_code]
-            raise RoutingError(status, code, result.error_message, request_id=request_id)
+            raise RoutingError(
+                status, code, result.error_message, request_id=request_id,
+                cache_metadata=self._cache_metadata(trace) if trace else None,
+            )
         if trace is None:
             raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id)
+        if (
+            lookup is not None and cache is not None and snapshot is not None and result.finish_reason == "stop"
+            and result.answer and result.answer.strip() and not result.response_filtered and not trace.pii_masked_count
+            and not trace.fallback_used and len(trace.attempts) == 1 and trace.routing
+        ):
+            # A removed primary can make the first actual dispatch a configured fallback.
+            classification = trace.classification
+            primary = model
+            if model == "auto" and classification:
+                task = classification.task_type if trace.routing.reason == _ROUTING_REASONS["llm"] else "default"
+                rule = snapshot.route(task, classification.difficulty)
+                primary = rule.primary_model if rule else None
+            if primary == trace.routing.actual_model:
+                try:
+                    await cache.write(
+                        policy.app_id, lookup,
+                        CachedResponse(
+                            answer=result.answer, source_request_id=request_id, routing=trace.routing,
+                            classification=trace.classification,
+                        ),
+                        ttl,
+                    )
+                except STORE_ERRORS:
+                    pass  # The already persisted miss and its provider response stay valid.
         return self._completion(result.answer, result.finish_reason, trace, safety_flags)
+
+    def _cache_bypass(
+        self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
+    ) -> CacheBypassReason | None:
+        if routing.preview:
+            return "preview"
+        if not routing.cache_policy or not routing.cache_policy.response_cache.enabled:
+            return "disabled"
+        if not routing.policy.allow_external_egress:
+            return "egress_denied"
+        if caller.bypass_response_cache:
+            return "client"
+        try:
+            if any(redact_pii(message.content) != message.content for message in messages):
+                return "pii"
+            if detect_prompt_injection(message.content for message in messages):
+                return "safety"
+        except Exception:  # noqa: BLE001 — never use the cache if eligibility checks fail
+            return "safety_check"
+        if self.response_cache is None or routing.activation_id is None:
+            return "store_unavailable"
+        return None
+
+    @staticmethod
+    def _cache_metadata(trace: RequestTrace) -> dict[str, str | None]:
+        return {
+            "cache": trace.cache,
+            "cache_bypass_reason": trace.cache_bypass_reason,
+            "cache_source_request_id": trace.cache_source_request_id,
+        }
 
     async def _record_trace(
         self, router: PromptRouter, request_id: str, created_at: datetime, started_ms: float, pricing: VersionedPricing,
+        bypass: CacheBypassReason | None,
     ) -> RequestTrace | None:
         trace = router.traces.get(request_id)
         if trace is None:
             return None
         record = _to_observability(trace, created_at, started_ms, int(self.clock.now_ms() - started_ms))
-        record = pricing.price_trace(self._annotate(record))
-        try:
-            saved = await asyncio.to_thread(self.traces.save, record)
-        except (TraceWriteError, TraceConflictError):
-            logger.error("f04 request=%s trace_commit_failed", request_id)
-            raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id) from None
+        record = record.model_copy(update={"cache": "bypass" if bypass else "miss", "cache_bypass_reason": bypass})
+        saved = await self._save_trace(pricing.price_trace(self._annotate(record)))
         if self.telemetry is not None:
             try:
                 self.telemetry.emit(saved, trace, started_ms=started_ms)
             except Exception as exc:  # noqa: BLE001 — telemetry errors never disrupt Gateway or F04
                 logger.warning("f04 request=%s telemetry_emit_failed type=%s", request_id, type(exc).__name__)
         return saved
+
+    async def _save_trace(self, record: RequestTrace) -> RequestTrace:
+        try:
+            return await asyncio.to_thread(self.traces.save, record)
+        except (TraceWriteError, TraceConflictError):
+            logger.error("f04 request=%s trace_commit_failed", record.id)
+            raise RoutingError(
+                503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=record.id,
+            ) from None
 
     def _annotate(self, record: RequestTrace) -> RequestTrace:
         """Điểm mở rộng cho subclass bổ sung metadata đã kiểm duyệt trước khi lưu trace."""
@@ -234,6 +336,7 @@ class Gateway:
                 "latency_ms": trace.latency_ms,
                 "estimated_cost_usd": str(trace.estimated_cost_usd) if trace.estimated_cost_usd is not None else None,
                 "safety_flags": safety_flags,
+                **Gateway._cache_metadata(trace),
             },
         }
 

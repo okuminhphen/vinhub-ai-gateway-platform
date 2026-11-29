@@ -7,7 +7,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from src.api.deps import get_current_user, get_store, require_app
-from src.api.errors import ApiError
+from src.api.errors import ApiError, error_response
+from src.api.gateway import RateLimitExceededError, enforce_rate_limit
 from src.config import get_settings
 from src.models.f02 import (
     ApplicationCreate,
@@ -25,6 +26,7 @@ from src.models.f02 import (
 )
 from src.services.applications import ApplicationNameConflictError, ApplicationStore
 from src.services.auth import create_token, verify_password
+from src.services.gateway import Gateway
 from src.services.playground import RoutingError, RoutingPort, get_routing_port
 
 router = APIRouter()
@@ -139,6 +141,11 @@ def integration_guide(
         "auth": "Authorization: Bearer <gateway_api_key>. Key chỉ hiển thị một lần khi tạo.",
         "sample_key": sample_key,
         "sample_curl": curl,
+        "response_cache": (
+            "Khi policy theo ứng dụng bật cache, request trùng có thể nhận lại cùng câu trả lời trong TTL, "
+            "kể cả khi temperature lớn hơn 0 hoặc bỏ trống. Gửi X-Gateway-Cache: bypass để bỏ qua đọc và ghi cache. "
+            "Khi cache hit, usage là null. Xem usage gốc qua trace có mã cache_source_request_id."
+        ),
     }
 
 
@@ -160,10 +167,24 @@ async def playground(
     ctx = CallerContext(
         user_id=user.id, role=user.role, application_id=app.id, source="dashboard",
         local_playground=request.client is not None and request.client.host in {"127.0.0.1", "::1"},
+        bypass_response_cache=request.headers.get("X-Gateway-Cache", "").strip().lower() == "bypass",
     )
     try:
+        if isinstance(port, Gateway):
+            await enforce_rate_limit(request, ctx)
         result = await port.route(ctx, body.messages, body.temperature)
+    except RateLimitExceededError as exc:
+        response = error_response(exc.status, exc.code, exc.message)
+        response.headers["Retry-After"] = str(exc.retry_after)
+        return response
     except RoutingError as exc:
-        raise ApiError(exc.status, exc.code, exc.message, request_id=exc.request_id) from exc
-    request_id = (result.get("gateway_metadata") or {}).get("request_id")
-    return JSONResponse(content=result, headers={"x-request-id": request_id} if request_id else None)
+        return error_response(
+            exc.status, exc.code, exc.message, request_id=exc.request_id, cache_metadata=exc.cache_metadata,
+        )
+    metadata = result.get("gateway_metadata") or {}
+    headers = {}
+    if request_id := metadata.get("request_id"):
+        headers["x-request-id"] = request_id
+    if cache_status := metadata.get("cache"):
+        headers["x-gateway-cache"] = cache_status
+    return JSONResponse(content=result, headers=headers)

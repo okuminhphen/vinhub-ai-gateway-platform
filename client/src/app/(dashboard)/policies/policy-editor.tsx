@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import type { Application } from "@/lib/f02Api";
 import { difficulties, fallbackErrors, f03Api, messageOf, type CatalogModel, type Difficulty, type FallbackError,
-  type PolicyInput, type PolicyVersion, type RoutingRule } from "@/lib/f03Api";
+  type PolicyInput, type PolicyVersion, type ResponseCachePolicy, type RoutingRule } from "@/lib/f03Api";
 
 type Option = { id: string; name: string };
 const label = "grid gap-1 text-sm font-medium";
@@ -58,6 +58,13 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
   const [globalFallback, setGlobalFallback] = useState(existing?.global_fallback_models ?? []);
   const [fallbackOn, setFallbackOn] = useState<FallbackError[]>(
     () => existing?.fallback_on ?? fallbackErrors.map((item) => item.id));
+  const [appId, setAppId] = useState(existing?.application_id ?? "");
+  const [cacheEnabled, setCacheEnabled] = useState(existing?.response_cache?.enabled ?? false);
+  const [cacheTtl, setCacheTtl] = useState(String(existing?.response_cache?.ttl_seconds ?? 300));
+  const [cacheData, setCacheData] = useState<ResponseCachePolicy["data_classification"]>(
+    existing?.response_cache?.data_classification ?? null,
+  );
+  const cacheActive = !!appId && cacheEnabled;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const options = models.filter((model) => model.enabled).map((model) => ({ id: model.id, name: model.model_name }));
@@ -86,6 +93,11 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
       on_exhausted: exhausted,
       global_fallback_models: exhausted === "global_fallback" ? globalFallback : [],
       fallback_on: fallbackOn,
+      response_cache: {
+        enabled: cacheActive,
+        ttl_seconds: cacheActive ? Number(cacheTtl) : (existing?.response_cache?.ttl_seconds ?? 300),
+        data_classification: cacheActive ? cacheData : (existing?.response_cache?.data_classification ?? null),
+      },
       constraints: {
         max_cost_per_request_usd: text("budget") || null,
         max_latency_ms: text("latency") ? Number(text("latency")) : null,
@@ -96,7 +108,7 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
     setError("");
     try {
       const policy = existing ? await f03Api.editPolicy(existing.id, values)
-        : await f03Api.addPolicy({ ...values, application_id: text("application_id") || null });
+        : await f03Api.addPolicy({ ...values, application_id: appId || null });
       await onSaved(policy);
     } catch (reason) {
       setError(messageOf(reason));
@@ -111,11 +123,46 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
       <fieldset disabled={busy} className="space-y-5">
         <div className={groupFields}>
           <label className={label}>Tên policy<input className={input} name="name" maxLength={200} required defaultValue={existing?.name} /></label>
-          <label className={label}>Phạm vi<select className={input} name="application_id" defaultValue={existing?.application_id ?? ""} disabled={!!existing}>
+          <label className={label}>Phạm vi<select className={input} name="application_id" value={appId} disabled={!!existing}
+            onChange={(event) => {
+              setAppId(event.target.value);
+              setCacheEnabled(false);
+              setCacheTtl("300");
+              setCacheData(null);
+            }}>
             <option value="">Toàn hệ thống</option>
             {apps.map((app) => <option key={app.id} value={app.id}>{app.name}</option>)}
           </select></label>
         </div>
+        <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3" disabled={!appId}
+          aria-describedby="response-cache-help">
+          <legend className="px-1 text-sm font-semibold">Cache phản hồi Gateway</legend>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={cacheActive} onChange={(event) => setCacheEnabled(event.target.checked)} />
+            Bật cache cho ứng dụng
+          </label>
+          <p id="response-cache-help" className="text-xs text-[var(--muted)]">
+            {appId ? "Áp dụng sau khi phiên bản policy được kiểm thử và kích hoạt."
+              : "Chọn một ứng dụng để cấu hình cache."}
+          </p>
+          {cacheActive && <div className={groupFields}>
+            <label className={label}>Loại dữ liệu được phép
+              <select className={input} value={cacheData ?? ""} required
+                onChange={(event) => setCacheData(event.target.value as ResponseCachePolicy["data_classification"] || null)}>
+                <option value="">Chọn loại dữ liệu</option>
+                <option value="synthetic">Dữ liệu tổng hợp</option>
+                <option value="internal_non_sensitive">Nội bộ không nhạy cảm</option>
+              </select>
+            </label>
+            <label className={label}>TTL (giây)
+              <input className={input} type="number" min="1" max="86400" step="1" required value={cacheTtl}
+                onChange={(event) => setCacheTtl(event.target.value)} aria-describedby="response-cache-ttl-help" />
+              <span id="response-cache-ttl-help" className="text-xs font-normal text-[var(--muted)]">
+                Mặc định 300 giây. Tối đa 86.400 giây.
+              </span>
+            </label>
+          </div>}
+        </fieldset>
         {groups.map((group) => <fieldset key={group.key} className="space-y-4 rounded-md border border-[var(--line)] p-3">
           <legend className="px-1 text-sm font-semibold">Tuyến theo tác vụ</legend>
           <div className="flex flex-wrap items-end justify-between gap-2">

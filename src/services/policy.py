@@ -30,7 +30,7 @@ from src.services.catalog import (
     CatalogService,
     catalog_revision,
 )
-from src.services.policy_store import PolicyStore, not_found, require_admin
+from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
 
 ROUTE_MISSING = "ROUTE_MISSING"
 NO_FALLBACK_AVAILABLE = "NO_FALLBACK_AVAILABLE"
@@ -72,11 +72,14 @@ class PolicyService:
                 application_id=latest.application_id,
                 rules=list(latest.rules),
                 constraints=latest.constraints,
+                response_cache=latest.response_cache,
                 uncertain_difficulty=latest.uncertain_difficulty,
                 on_exhausted=latest.on_exhausted,
                 global_fallback_models=list(latest.global_fallback_models),
                 fallback_on=latest.fallback_on,
             )
+            if patch.response_cache is not None and patch.response_cache.enabled and latest.application_id is None:
+                raise PolicyError(422, "SCHEMA_VALIDATION_ERROR", "Chỉ policy theo ứng dụng mới được bật cache.")
             merged = PolicyDraft.model_validate(
                 {**base.model_dump(), **patch.model_dump(exclude_none=True)}
             )
@@ -110,6 +113,7 @@ class PolicyService:
             application_id=snapshot.application_id,
             rules=list(snapshot.rules),
             constraints=snapshot.constraints,
+            response_cache=snapshot.response_cache,
             uncertain_difficulty=snapshot.uncertain_difficulty,
             on_exhausted=snapshot.on_exhausted,
             global_fallback_models=list(snapshot.global_fallback_models),
@@ -313,6 +317,7 @@ class PolicyService:
             "name": draft.name,
             "rules": tuple(draft.rules),
             "constraints": draft.constraints,
+            "response_cache": draft.response_cache,
             "uncertain_difficulty": draft.uncertain_difficulty,
             "on_exhausted": draft.on_exhausted,
             "global_fallback_models": tuple(draft.global_fallback_models),

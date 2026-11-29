@@ -127,7 +127,7 @@ Kỹ sư AI chỉ được định tuyến request của ứng dụng đã đư�
 
 ### F01-07 — Fallback theo loại lỗi
 
-Danh sách mặc định dưới đây là **đề xuất chờ nhóm duyệt**. Policy chọn tập con của bốn loại được phép trong trường [`fallback_on`](../004-f03-model-routing-policy/spec.md#f03-07--loại-lỗi-được-fallback). Mỗi model chỉ được thử một lần trong một request; gateway không gọi lại cùng model.
+Danh sách mặc định dưới đây **đã duyệt ngày 29/11/2026**. Policy chọn tập con của bốn loại được phép trong trường [`fallback_on`](../004-f03-model-routing-policy/spec.md#f03-07--loại-lỗi-được-fallback). Mỗi model chỉ được thử một lần trong một request; gateway không gọi lại cùng model.
 
 | Loại lỗi | Nguồn | Mã lỗi của lượt trong trace | Fallback |
 | --- | --- | --- | --- |

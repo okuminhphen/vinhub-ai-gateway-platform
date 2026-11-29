@@ -90,6 +90,17 @@ Bắt đầu T034 và thiết kế kho lưu cho T038 ngay khi có migration nề
 - [ ] T043 **Provider thật.** Chạy paired benchmark và held-out regression với profile D04 qua `eval/run_routing_eval.py`, ghi kết quả vào `specs/006-f05-evaluation-optimization/validation.md`. **Trước** — T034–T040, T042 và quyền/ngân sách provider. **Kiểm tra** — Cùng dữ liệu/điều kiện, quality/cost/latency/source hợp lệ, giá/usage đầy đủ theo required checks, có ca lỗi và ID/trace đối chiếu được; outcome gate theo tiêu chí đã duyệt.
 - [ ] T044 **Nghiệm thu.** Chạy `quickstart.md`, toàn bộ pytest/lint/build và luồng S6 → report/gate → F03 activate/rollback, F04 quality theo hai vai trò; ghi `specs/006-f05-evaluation-optimization/validation.md`. **Trước** — T033, T035–T043. **Kiểm tra** — API tối thiểu 3 ca, mọi test đạt, có xác nhận UI, ghi dataset size/mode/provider budget, số đo và bất kỳ phần chưa xác minh.
 
+**Trạng thái Phase 6 ngày 29/11/2026.** Commit `7d5a670` đã đưa phần lớn đường live vào code. Các task dưới đây chưa tick vì `validation.md` chưa ghi nghiệm thu theo đúng tiêu chí **Kiểm tra** của từng task.
+
+| Task | Đã có trong code | Còn thiếu để tick |
+| --- | --- | --- |
+| T034 | Profile đợt đầu cho `PhungAPP - IT Helpdesk / policy_v11` đã duyệt ngày 26/11 trong [plan](plan.md) | Quyết định D01–D07 chung cho các app khác |
+| T036–T037 | `src/services/live_evaluation.py`, `src/services/evaluation_live.py` ghim snapshot, giá và chạy qua F01 với cùng egress/PII | Biên bản đối chiếu tiêu chí kiểm tra |
+| T038 | `src/services/postgres_evaluation_repository.py`, `migrations/008_f05_evaluations.sql`, `tests/postgres/test_evaluation_postgres.py` | Biên bản nghiệm thu, retention 90 ngày theo profile đã duyệt |
+| T039 | `EvaluationRunner.for_live` với `claim()` chạy trong tiến trình API | Worker hoặc job tách khỏi tiến trình API, ca re-delivery và restart |
+| T040 | `F05GateProvider` nối vào activate F03 | Cập nhật `docs/Contracts.md` và biên bản nghiệm thu |
+| T041–T044 | Nguồn quality F04 đã có (F04 T029) | D08, judge hiệu chuẩn, held-out live và nghiệm thu chung |
+
 ## Dependencies & Execution Order
 
 - Setup T001/T002 → nền T003–T008 → US1 T009–T018.
