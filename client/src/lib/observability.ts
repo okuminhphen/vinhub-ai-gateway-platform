@@ -42,7 +42,13 @@ export type ProviderMetrics = Pick<Measurements, "total_attempts" | "total_token
   coverage: Pick<Measurements["coverage"], "tokens" | "cost_attempts">;
 };
 
+export type CacheLatency = { p50_latency_ms: number | null; p95_latency_ms: number | null };
+export type CacheMetrics = {
+  hits: number; misses: number; bypasses: number; hit_rate: number | null;
+  hit_latency: CacheLatency; miss_latency: CacheLatency;
+};
 export type MetricsSummary = Measurements & {
+  cache?: CacheMetrics;
   successful_requests: number;
   error_count: number;
   cancelled_count: number;

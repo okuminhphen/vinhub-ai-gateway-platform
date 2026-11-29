@@ -18,7 +18,7 @@ import { useSessionUser } from "@/components/AppShell";
 import { getToken } from "@/lib/f02Api";
 import { FilterFields } from "../_observability/dashboard";
 import { useReadableApps } from "../_observability/use-readable-apps";
-import { MetricsStrip, ModelBreakdown, RecentRequests, ScopeMeasurements } from "./panels";
+import { CacheMetricsPanel, MetricsStrip, ModelBreakdown, RecentRequests, ScopeMeasurements } from "./panels";
 import { MetricsCharts } from "./metrics-charts";
 import { overviewDates, parseUtcDay } from "./utc-days";
 import { AlertsPanel } from "./alerts-panel";
@@ -112,6 +112,7 @@ function Overview({ initial }: { initial: OverviewFilters }) {
       {validWindow && token && data && (
         <>
           <MetricsStrip summary={data.summary} filters={query} />
+          <CacheMetricsPanel summary={data.summary} />
           <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
             requestHref={(id) => requestTraceHref(id, query)} />
           <MetricsCharts summary={data.summary} from={from} to={to} />

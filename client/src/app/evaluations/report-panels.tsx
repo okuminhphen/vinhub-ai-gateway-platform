@@ -58,6 +58,13 @@ const metrics = [
   { label: "Chi phí", value: (row: StrategySummary) => formatCost(row.total_cost_usd), meta: (row: StrategySummary) => `${row.coverage.cost.available}/${row.coverage.cost.expected} cặp · ${row.coverage.cost_calls.available}/${row.coverage.cost_calls.expected} lượt gọi` },
   { label: "Latency p95", value: (row: StrategySummary) => formatLatency(row.p95_latency_ms), meta: (row: StrategySummary) => `${row.coverage.latency.available}/${row.coverage.latency.expected} · ${row.source.latency}` },
   { label: "Tỷ lệ thành công", value: (row: StrategySummary) => formatRate(row.success_rate), meta: (row: StrategySummary) => `${row.successful_cases}/${row.total_cases} cặp` },
+  {
+    label: "Lỗi thực thi",
+    value: (row: StrategySummary) => row.execution_errors
+      ? String(Object.values(row.execution_errors).reduce((sum, count) => sum + count, 0)) : "N/A",
+    meta: (row: StrategySummary) => Object.entries(row.execution_errors ?? {})
+      .map(([code, count]) => `${code} × ${count}`).join(" · "),
+  },
 ];
 
 export function ComparisonPanel({ projection }: { projection: ReportProjection }) {
