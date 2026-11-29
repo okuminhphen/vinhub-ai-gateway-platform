@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
+
+import pytest
 
 from src.models.evaluation import (
     BaselineSnapshot,
@@ -12,6 +15,7 @@ from src.models.evaluation import (
     Coverage,
     DatasetVersion,
     EvaluationCase,
+    ExecutionRequest,
     ExecutionSettings,
     Message,
     ModelBinding,
@@ -32,6 +36,7 @@ from src.services.evaluation_runner import EvaluationRunner
 from src.services.evaluation_scoring import RuleScorer
 from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing, ingest_trace
 from src.services.prompt_classifier import LLMClassification
+from src.services.prompt_routing import ProviderCallError
 
 
 class DeterministicProvider:
@@ -601,3 +606,43 @@ def test_t030_alert_late_data_grace_period_rules():
     assert monitor.evaluate() == ()
     # Late trace is still visible in store snapshot without recorded_before
     assert len(store.snapshot(None)) == 2
+
+
+class RejectFirstCallProvider(DeterministicProvider):
+    """Lượt gọi đầu bị provider từ chối với HTTP 429, các lượt sau trả lời bình thường."""
+
+    async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
+        if self.calls == 0:
+            self.calls += 1
+            raise ProviderCallError("rate_limited", status_code=429)
+        return await super().invoke(model_id, payload)
+
+
+def _router_request(app_id: str) -> ExecutionRequest:
+    return ExecutionRequest(
+        request_id="req_fallback", run_id="eval_fallback", case_id="case_easy", application_id=app_id,
+        messages=(Message(role="user", content="Convert 3 hours to minutes: 3"),),
+        input_hash="a" * 64, strategy="intelligent_router", repetition=1,
+        snapshot=CandidateSnapshot(
+            policy_id="policy_001", policy_version="policy_v1", scope=(app_id,),
+            model_revisions=(ModelBinding(model_id="model_fast", revision="rev_1"),),
+            effective_config={"strategy": "intelligent_router"},
+        ),
+        settings=ExecutionSettings(timeout_ms=5000), rubric_hash="b" * 64,
+    )
+
+
+@pytest.mark.parametrize(("fallback_on", "outcome", "calls"), [
+    (frozenset({"timeout"}), "error", 1),
+    (frozenset({"timeout", "rate_limited"}), "success", 2),
+])
+async def test_isolated_executor_keeps_candidate_fallback_errors(fallback_on, outcome, calls):
+    """Hồi quy F05 phải fallback đúng như policy ứng viên sẽ chạy trên Gateway (F01-07)."""
+    provider = RejectFirstCallProvider()
+    executor = IsolatedGatewayExecutor(replace(_base_policy("app_001"), fallback_on=fallback_on), {"prov_a": provider})
+
+    result = await executor.run_case(_router_request("app_001"))
+
+    assert result.outcome == outcome
+    assert provider.calls == calls
+    assert len(result.attempts) == calls

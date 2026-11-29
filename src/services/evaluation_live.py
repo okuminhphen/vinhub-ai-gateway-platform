@@ -7,6 +7,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -99,20 +100,13 @@ class IsolatedGatewayExecutor:
         allow_egress = policy.allow_external_egress and (
             self._allowed_egress_apps is None or request.application_id in self._allowed_egress_apps
         )
-        return PolicySnapshot(
-            version=policy.version,
+        # Giữ mọi trường của policy ứng viên (kể cả fallback_on), chỉ đổi phạm vi lượt eval.
+        # Dựng lại từng trường từng làm rơi fallback_on, khiến hồi quy đo hành vi khác production.
+        return replace(
+            policy,
             app_id=request.application_id,
-            models=policy.models,
-            routes=policy.routes,
-            task_routes=policy.task_routes,
-            uncertain_difficulty=policy.uncertain_difficulty,
             max_latency_ms=min(policy.max_latency_ms, request.settings.timeout_ms),
-            max_cost_units=policy.max_cost_units,
-            blocked_models=policy.blocked_models,
-            unsafe_models=policy.unsafe_models,
             allow_external_egress=allow_egress,
-            use_rubric_on_classifier_failure=policy.use_rubric_on_classifier_failure,
-            classifier_cost_units=policy.classifier_cost_units,
         )
 
     async def run_case(self, request: ExecutionRequest) -> ExecutionOutcome:
