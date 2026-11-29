@@ -19,6 +19,8 @@ from urllib.parse import urlsplit
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from typing_extensions import TypedDict
 
+from src.models.routing import FALLBACK_ERRORS, FallbackError
+
 Difficulty = Literal["easy", "medium", "hard"]
 DIFFICULTIES: tuple[str, ...] = ("easy", "medium", "hard")
 Role = Literal["ai_engineer", "platform_admin"]
@@ -241,6 +243,8 @@ class PolicyDraft(BaseModel):
     uncertain_difficulty: Difficulty = "medium"
     on_exhausted: ExhaustedAction = "error"
     global_fallback_models: list[str] = Field(default_factory=list)
+    # Loại lỗi được thử model dự phòng (F01-07). Mặc định là đề xuất chờ nhóm duyệt.
+    fallback_on: tuple[FallbackError, ...] = FALLBACK_ERRORS
 
     @model_validator(mode="after")
     def _unique_routes(self) -> PolicyDraft:
@@ -259,6 +263,7 @@ class PolicyUpdate(BaseModel):
     uncertain_difficulty: Difficulty | None = None
     on_exhausted: ExhaustedAction | None = None
     global_fallback_models: list[str] | None = None
+    fallback_on: tuple[FallbackError, ...] | None = None
 
 
 class SnapshotPrice(ModelPrice):
@@ -303,6 +308,8 @@ class PolicySnapshot(BaseModel):
     uncertain_difficulty: Difficulty
     on_exhausted: ExhaustedAction
     global_fallback_models: tuple[str, ...]
+    # Snapshot lưu trước khi có trường này được đọc theo mặc định.
+    fallback_on: tuple[FallbackError, ...] = FALLBACK_ERRORS
     models: tuple[ModelSnapshot, ...]
     config_hash: str
 

@@ -18,5 +18,5 @@ Các thực thể dưới đây mô tả dữ liệu của dịch vụ và bộ 
 
 1. Request đi qua kiểm tra quyền. Nếu bị từ chối, trả lỗi công khai và số lượt gọi bằng 0. Request được phép chụp policy đang áp dụng và gắn một nhãn duy nhất, dùng `uncertain_difficulty` nếu phân loại không chắc chắn.
 2. Duyệt ứng viên cùng tuyến. Điều kiện model, quyền gửi, mức an toàn và ngân sách được kiểm tra trước dispatch. Khi cần chỉ xử lý nội bộ, ứng viên ngoài bị bỏ qua.
-3. Lượt được dispatch có hạn riêng và là lượt duy nhất dịch vụ chờ tại thời điểm đó. Thành công đúng hạn chuyển sang lọc phản hồi và chốt request. Lỗi khác timeout chốt lỗi. Timeout của lượt cho phép xét ứng viên tiếp theo khi request còn hạn.
+3. Lượt được dispatch có hạn riêng và là lượt duy nhất dịch vụ chờ tại thời điểm đó. Thành công đúng hạn chuyển sang lọc phản hồi và chốt request. Lượt thất bại có loại lỗi nằm trong `fallback_on` của policy cho phép xét ứng viên tiếp theo khi request còn hạn; loại khác chốt lỗi.
 4. Deadline toàn request hoặc hết ứng viên chốt lỗi công khai. Dữ liệu đến sau khi lượt hoặc request đã chốt không được ghi thành một lượt thành công hay một kết quả mới.

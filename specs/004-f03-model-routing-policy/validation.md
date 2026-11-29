@@ -71,3 +71,7 @@ Ngày 2026-11-23, kiểm tra trên worktree từ `develop` tại `8dcb8b5`. Hai 
 - HTTP fixture xác nhận ID chính xác, phân trang Gemini, bỏ model chỉ dùng embedding, bỏ ID trùng/không hợp lệ và không trả metadata upstream hoặc key. Ca lưu model dùng phản hồi sinh văn bản fixture.
 - Endpoint thật trả 99 ID từ OpenAI và 49 ID Gemini có `generateContent`. Kiểm tra đọc danh sách không ghi vào DB local. Quyền gọi từng model và quota được kiểm tra ở bước gọi thử sau khi Admin chọn. [OpenAI Models](https://developers.openai.com/api/reference/resources/models/methods/list) · [Gemini Models](https://aistudio.google.com/api-reference/models/list-models)
 - Admin duyệt preview Models trong Edge. `npm run lint` và `npm run build` đều đạt.
+
+## F01-07 · Cấu hình loại lỗi được fallback
+
+Ngày 2026-11-29, nhánh `feature/f01-fallback-on-errors` từ `develop` tại `821f0ad`. Ca service, API và PostgreSQL kiểm tra mặc định, PATCH kế thừa, chuẩn hoá thứ tự, `config_hash`, `422` cho loại không hỗ trợ, `FALLBACK_ERRORS_EMPTY`, `DUPLICATE_FALLBACK_ERROR`, chặn kích hoạt và đọc phiên bản lưu trước khi có trường. `python scripts/check_local.py` với PostgreSQL test đạt (857 ca, frontend lint và build). Màn Policies đã thử trên backend demo local và được người giao việc duyệt ngày 2026-11-29; chưa thử ở viewport di động. [Yêu cầu](spec.md#f03-07--loại-lỗi-được-fallback)

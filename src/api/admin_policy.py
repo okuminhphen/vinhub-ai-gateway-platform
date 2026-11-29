@@ -145,6 +145,7 @@ def _policy_body(v: PolicyVersion, active_version: str | None) -> dict:
         "uncertain_difficulty": s.uncertain_difficulty,
         "on_exhausted": s.on_exhausted,
         "global_fallback_models": list(s.global_fallback_models),
+        "fallback_on": list(s.fallback_on),
         "config_hash": s.config_hash,
         "created_by": v.created_by,
         "created_at": v.created_at.isoformat(),
