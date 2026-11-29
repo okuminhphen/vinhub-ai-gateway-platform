@@ -259,7 +259,8 @@ def test_classifier_routes_two_models_and_simulated_timeout_falls_back(local_dem
     """Small LLM label picks the cheap or strong model; the demo tag forces one labelled fallback."""
     _, application, _, config, _, _ = local_demo
     demo_env = {"HARD_MODEL": "hard-model", "HARD_PRICE_IN": "0.25", "HARD_PRICE_OUT": "2.00",
-                "CLASSIFIER_MODEL": "classifier-model", "FAULT_INJECTION": "true", "FAULT_DELAY_MS": "0"}
+                "CLASSIFIER_MODEL": "classifier-model", "CLASSIFIER_PRICE_IN": "0.05", "CLASSIFIER_PRICE_OUT": "0.40",
+                "FAULT_INJECTION": "true", "FAULT_DELAY_MS": "0"}
     for name, value in demo_env.items():
         monkeypatch.setenv(f"LIVE_DEMO_{name}", value)
     multi = LiveDemoSettings(_env_file=None)
@@ -322,7 +323,13 @@ def test_classifier_routes_two_models_and_simulated_timeout_falls_back(local_dem
         assert trace["attempts"][0]["usage"] == {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         assert Decimal(trace["attempts"][0]["estimated_cost_usd"]) == 0
         assert meta["estimated_cost_usd"] is not None
-        assert Decimal(trace["estimated_cost_usd"]) == Decimal(trace["attempts"][1]["estimated_cost_usd"])
+        # Chi phí request gồm lượt classifier: 80 + 9 token ở 0,05/0,40 USD mỗi 1M token.
+        (classifier,) = trace["auxiliary_calls"]
+        assert classifier["model_id"] == "classifier-classifier-model"
+        assert Decimal(classifier["estimated_cost_usd"]) == Decimal("0.0000076")
+        assert Decimal(trace["estimated_cost_usd"]) == (
+            Decimal(trace["attempts"][1]["estimated_cost_usd"]) + Decimal(classifier["estimated_cost_usd"]))
+        assert len(trace["attempts"]) == 2
         request_id = meta["request_id"]
     # The simulated attempt never reached the provider; only the real models were called.
     assert [model for model, _ in sent] == ["test-model", "hard-model", "hard-model"]
@@ -331,6 +338,10 @@ def test_classifier_routes_two_models_and_simulated_timeout_falls_back(local_dem
         rows = conn.execute("SELECT error_code FROM request_attempts WHERE request_id = %s ORDER BY attempt_number",
                             (request_id,)).fetchall()
         assert [row["error_code"] for row in rows] == ["SIMULATED_TIMEOUT", None]
+        stored = conn.execute("SELECT model_id, cost_usd FROM request_auxiliary_calls WHERE request_id = %s",
+                              (request_id,)).fetchall()
+        assert [(row["model_id"], row["cost_usd"]) for row in stored] == [
+            ("classifier-classifier-model", Decimal("0.0000076"))]
         row = conn.execute("SELECT task_type, confidence, routing_reason FROM requests WHERE id = %s",
                            (request_id,)).fetchone()
         assert (row["task_type"], row["confidence"], row["routing_reason"]) == (

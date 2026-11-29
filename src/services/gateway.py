@@ -15,7 +15,13 @@ from src.models.observability import Classification, RequestAttempt, RequestTrac
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
 from src.services.langfuse_telemetry import TelemetryExporter
-from src.services.observability import TraceConflictError, TraceStore, TraceWriteError, VersionedPricing
+from src.services.observability import (
+    TraceConflictError,
+    TraceStore,
+    TraceWriteError,
+    VersionedPricing,
+    classifier_call,
+)
 from src.services.playground import RoutingError
 from src.services.prompt_classifier import PromptClassifier
 from src.services.prompt_routing import (
@@ -78,8 +84,11 @@ class Gateway:
         confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
         classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
         telemetry: TelemetryExporter | None = None,
+        classifier_model_id: str | None = None,
     ) -> None:
         self.classifier = classifier
+        # Định danh trùng với mục giá của classifier; mặc định suy ra từ tên model trong trace.
+        self.classifier_model_id = classifier_model_id
         self.confidence_threshold = confidence_threshold
         self.classifier_timeout_ms = classifier_timeout_ms
         self.policies = policies
@@ -187,7 +196,10 @@ class Gateway:
         trace = router.traces.get(request_id)
         if trace is None:
             return None
-        record = _to_observability(trace, created_at, started_ms, int(self.clock.now_ms() - started_ms))
+        record = _to_observability(
+            trace, created_at, started_ms, int(self.clock.now_ms() - started_ms),
+            classifier_model_id=self.classifier_model_id,
+        )
         record = pricing.price_trace(self._annotate(record))
         try:
             saved = await asyncio.to_thread(self.traces.save, record)
@@ -238,7 +250,10 @@ class Gateway:
         }
 
 
-def _to_observability(trace: RoutingTrace, created_at: datetime, started_ms: float, elapsed_ms: int) -> RequestTrace:
+def _to_observability(
+    trace: RoutingTrace, created_at: datetime, started_ms: float, elapsed_ms: int,
+    *, classifier_model_id: str | None = None,
+) -> RequestTrace:
     attempts = tuple(
         RequestAttempt(
             model_id=attempt.model_id,
@@ -253,6 +268,7 @@ def _to_observability(trace: RoutingTrace, created_at: datetime, started_ms: flo
         )
         for attempt in trace.attempts
     )
+    classifier = classifier_call(trace, created_at=created_at, started_ms=started_ms, model_id=classifier_model_id)
     success = trace.final_status == "success"
     status = trace.final_status if trace.final_status in ("success", "cancelled") else "error"
     return RequestTrace(
@@ -277,6 +293,7 @@ def _to_observability(trace: RoutingTrace, created_at: datetime, started_ms: flo
         if attempts
         else None,
         attempts=attempts,
+        auxiliary_calls=(classifier,) if classifier is not None else (),
         latency_ms=elapsed_ms,
         fallback_used=trace.fallback_used,
         pii_masked_count=trace.pii_masked_count,

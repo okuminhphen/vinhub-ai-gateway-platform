@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -106,6 +107,15 @@ def test_demo_requires_confirmed_hard_model_prices():
                     auth_secret="s" * 40, openai_api_key="synthetic-key")
     with pytest.raises(ValueError):
         validate_demo(base, config(quota_confirmed=True, egress_confirmed=True, hard_model="strong-model"))
+
+
+def test_demo_requires_classifier_prices_so_request_cost_stays_complete():
+    base = Settings(_env_file=None, database_url="postgresql://localhost/test",
+                    auth_secret="s" * 40, openai_api_key="synthetic-key")
+    ready = {"quota_confirmed": True, "egress_confirmed": True, "classifier_model": "gpt-5-nano"}
+    with pytest.raises(ValueError, match="classifier prices"):
+        validate_demo(base, config(**ready, classifier_price_in=Decimal("0.05")))
+    validate_demo(base, config(**ready, classifier_price_in=Decimal("0.05"), classifier_price_out=Decimal("0.40")))
 
 
 async def test_provider_calls_the_model_mapped_to_the_catalog_id():

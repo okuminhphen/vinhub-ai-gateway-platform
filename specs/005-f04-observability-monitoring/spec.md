@@ -25,6 +25,7 @@ Admin đặt ngưỡng chi phí và độ trễ theo phạm vi và cửa sổ đ
 - Phân biệt cửa sổ không có request, giá trị đo được bằng 0 và request có dữ liệu thiếu. Hiển thị `N/A` khi thiếu giá, usage, latency hoặc nguồn chất lượng tương ứng. Nếu chỉ tổng hợp được một phần, thể hiện phạm vi dữ liệu tính được.
 - Trace mặc định chỉ lưu metadata cần thiết. Trace không lưu key, provider credentials hoặc PII chưa che. Nếu chính sách cho phép lưu nội dung prompt/response, dữ liệu phải được che trước khi ghi lưu trữ.
 - Một request logic có thể có nhiều lượt gọi model. Metrics request không đếm fallback thành request mới, trong khi lượt có usage tính được vẫn được quy về đúng model và giá hiệu lực.
+- Lượt gọi classifier của F01 là lượt gọi phụ (`auxiliary_calls`) của request. Chi phí và token của request gồm cả lượt này, theo cùng cách F05 tính chi phí eval. Lượt phụ không thuộc chuỗi fallback, không đổi model ưu tiên, model trả kết quả hay tỷ lệ fallback. Giá classifier lấy từ cấu hình F01 (`F01_CLASSIFIER_PRICE_*`, hoặc `LIVE_DEMO_CLASSIFIER_PRICE_*` ở demo local) và được ghi cùng trace. Breakdown theo model có dòng riêng cho model classifier. Model classifier không thuộc catalog F03 nên breakdown provider xếp nó vào nhóm không xác định. Langfuse nhận chi phí classifier qua `cost_details` do Gateway đã tính.
 
 ## Requirements
 

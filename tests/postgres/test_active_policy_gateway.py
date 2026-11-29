@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -13,9 +14,11 @@ from src.api.admin_policy import PolicyServices
 from src.config import get_settings
 from src.db import migrate, open_postgres
 from src.main import app
+from src.models.observability import TokenUsage
 from src.models.policy import ActivateRequest, Actor
 from src.services.activation import FixtureGateProvider
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.services.observability import classifier_model_identifier
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_observability import PostgresTraceStore
 from src.services.postgres_policy_store import policy_transaction, read_candidate_snapshot
@@ -230,6 +233,18 @@ def test_auto_routes_from_postgres_share_playground_and_gateway(pilot):
         assert trace["routing"]["actual_model"] == pilot.models[model]
         assert trace["attempts"][0]["model_price_id"] is not None
         assert pilot.llm.calls[-1]["max_completion_tokens"] == (1536 if model == "gpt-5-mini" else 256)
+
+    # Lượt classifier được ghi riêng và tính theo F01_CLASSIFIER_PRICE_* của gateway đang chạy.
+    routing = ActiveRoutingSettings()
+    pilot.llm.classification = LLMClassification("conversion", "easy", 0.91, usage=TokenUsage(
+        prompt_tokens=1000, completion_tokens=10, total_tokens=1010))
+    trace = trace_for(pilot, send(pilot, EASY))
+    (classifier,) = trace["auxiliary_calls"]
+    expected = (1000 * routing.classifier_price_in + 10 * routing.classifier_price_out) / Decimal(1_000_000)
+    assert classifier["model_id"] == classifier_model_identifier(routing.classifier_model)
+    assert classifier["status"] == "success" and Decimal(classifier["estimated_cost_usd"]) == expected
+    assert Decimal(trace["estimated_cost_usd"]) == Decimal(trace["attempts"][0]["estimated_cost_usd"]) + expected
+    assert trace["routing"]["fallback_models"] == []
 
     pilot.llm.classification = LLMClassification("coding", "easy", 0.2)
     low_confidence = send(pilot, EASY).json()["gateway_metadata"]

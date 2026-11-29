@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -23,6 +22,7 @@ from src.models.f02 import ChatMessage
 from src.models.observability import QualityScore, RequestAttempt
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot
+from src.services.observability import classifier_call, classifier_model_identifier  # noqa: F401 (re-export)
 from src.services.postgres_observability import PostgresQualityStore
 from src.services.prompt_classifier import PromptClassifier
 from src.services.prompt_routing import (
@@ -38,13 +38,6 @@ from src.services.prompt_routing import (
 def parse_external_egress_apps(raw: str) -> frozenset[str]:
     """Parse F01_EXTERNAL_EGRESS_APP_IDS using the exact same rule as ActivePolicyGateway."""
     return frozenset(value.strip() for value in raw.split(",") if value.strip())
-
-
-def classifier_model_identifier(model_name: str) -> str:
-    """Convert a classifier model name into a valid F04/F05 Identifier."""
-    sanitized = re.sub(r"[^A-Za-z0-9_-]", "-", model_name.strip())
-    sanitized = sanitized.lstrip("_-") or "classifier"
-    return f"classifier-{sanitized}"[:128]
 
 
 class IsolatedGatewayExecutor:
@@ -171,33 +164,11 @@ class IsolatedGatewayExecutor:
                 )
                 for attempt in trace.attempts
             )
-            if trace.classifier_status in ("success", "low_confidence", "timeout", "error"):
-                cls_id = self._classifier_model_id or classifier_model_identifier(
-                    trace.classifier_model or "classifier"
-                )
-                cls_start = trace.classifier_started_ms if trace.classifier_started_ms is not None else started_ms
-                cls_end = trace.classifier_ended_ms if trace.classifier_ended_ms is not None else cls_start
-                cls_status = (
-                    "timeout"
-                    if trace.classifier_status == "timeout"
-                    else ("error" if trace.classifier_status == "error" else "success")
-                )
-                cls_error = (
-                    "ATTEMPT_TIMEOUT"
-                    if cls_status == "timeout"
-                    else ("PROVIDER_ERROR" if cls_status == "error" else None)
-                )
-                auxiliary_calls = (
-                    RequestAttempt(
-                        model_id=cls_id,
-                        attempt_number=1,
-                        dispatched_at=created_at + timedelta(milliseconds=max(0.0, cls_start - started_ms)),
-                        status=cls_status,
-                        latency_ms=max(0, int(cls_end - cls_start)),
-                        usage=trace.classifier_usage,
-                        error_code=cls_error,
-                    ),
-                )
+            # Cùng helper với Gateway, để chi phí classifier ở eval và F04 tính như nhau.
+            call = classifier_call(
+                trace, created_at=created_at, started_ms=started_ms, model_id=self._classifier_model_id,
+            )
+            auxiliary_calls = (call,) if call is not None else ()
 
         billing_complete = trace is not None
         if result.status == "success":

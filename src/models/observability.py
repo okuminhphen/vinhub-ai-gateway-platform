@@ -107,6 +107,8 @@ class RequestTrace(TraceMetadata):
     classification: Classification | None = None
     routing: RoutingMetadata | None = None
     attempts: tuple[RequestAttempt, ...] = ()
+    # Lượt gọi LLM phụ (classifier) cùng request: tính vào chi phí, không thuộc chuỗi fallback.
+    auxiliary_calls: tuple[RequestAttempt, ...] = ()
     usage: TokenUsage | None = None
     estimated_cost_usd: Usd | None = None
     latency_ms: NonNegativeInt | None = None
@@ -116,9 +118,15 @@ class RequestTrace(TraceMetadata):
 
     @model_validator(mode="after")
     def check_attempt_sequence(self) -> "RequestTrace":
-        if any(attempt.attempt_number != index for index, attempt in enumerate(self.attempts, 1)):
-            raise ValueError("Attempts must be ordered consecutively from 1")
+        for calls in (self.attempts, self.auxiliary_calls):
+            if any(call.attempt_number != index for index, call in enumerate(calls, 1)):
+                raise ValueError("Attempts must be ordered consecutively from 1")
         return self
+
+    @property
+    def billable_calls(self) -> tuple[RequestAttempt, ...]:
+        """Mọi lượt gọi model phát sinh chi phí cho request này."""
+        return self.attempts + self.auxiliary_calls
 
 
 class ModelPrice(TraceMetadata):
