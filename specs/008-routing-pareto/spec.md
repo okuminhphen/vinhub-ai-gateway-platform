@@ -63,3 +63,10 @@ Admin xem lý do một báo cáo thiếu số đo, có lỗi provider hoặc dù
 - So sánh tổng chi phí USD, độ trễ P95 tính theo ms và quality 0–1 từ số đo đã lưu của từng chiến lược benchmark. Giữ chi phí 0 có số đo, các điểm trùng và dấu vết nguồn. Dùng cùng phạm vi app, hash dataset và split, rubric/scorer, chế độ, profile, settings, số lần lặp và phiên bản bảng giá dùng chung cho phép so sánh.
 - Báo cáo có quyền xem nhưng thiếu số đo, độ phủ đầy đủ hoặc điều kiện tương đương được liệt kê kèm lý do. Báo cáo ngoài quyền không xuất hiện. Admin xem theo luồng quản lý báo cáo và Engineer xem theo chia sẻ theo app.
 - Hiển thị trên màn Evaluation trong G1. Trace F04 chỉ lưu metadata, nên lượt này không phát lại trace thật hoặc chạy thêm provider.
+
+
+## Hợp đồng đọc
+
+Admin đọc **GET /api/v1/admin/evaluations/runs/{run_id}/pareto**. Engineer đọc **GET /api/v1/applications/{application_id}/evaluation-reports/{report_id}/pareto** nếu có quyền app và grant còn hiệu lực. Cả hai nhận tối đa tám mã báo cáo bổ sung qua tham số lặp **compare**. Báo cáo đang mở là mốc đối chiếu. Báo cáo bổ sung ngoài quyền hoặc không tồn tại không xuất hiện. Endpoint hồ sơ không làm mới benchmark.
+
+Mỗi điểm gồm ID báo cáo và lượt chạy, strategy, model baseline hoặc phiên bản policy ứng viên, hash snapshot, giờ hoàn tất, số đo tổng hợp và trạng thái **frontier**, **dominated** hoặc **excluded**. Điểm bị trội có tham chiếu đến điểm lấn át. Điểm bị loại nêu mã lý do gồm **INCOMPATIBLE_BENCHMARK**, **MISSING_METRIC**, **INCOMPLETE_COVERAGE** hoặc **EXECUTION_ERROR**. Chỉ tính điểm đủ ba số đo và đủ độ phủ ca/lượt gọi. Chi phí là tổng phí provider, gồm classifier và fallback theo kỳ đo. Chi phí judge đã có trường riêng trong báo cáo nguồn. Màn Evaluation giữ bảng Pareto cố định theo toàn benchmark được quyền đọc, độc lập với bộ lọc trong bảng case.

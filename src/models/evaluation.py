@@ -514,6 +514,31 @@ class GateBinding(EvaluationModel):
         return tuple(sorted(value))
 
 
+class ParetoReference(EvaluationModel):
+    report_id: Identifier
+    strategy: Strategy
+
+
+ParetoExclusion = Literal["INCOMPATIBLE_BENCHMARK", "MISSING_METRIC", "INCOMPLETE_COVERAGE", "EXECUTION_ERROR"]
+
+
+class ParetoPoint(ParetoReference):
+    run_id: Identifier
+    snapshot_hash: str
+    configuration: Identifier
+    completed_at: AwareDatetime
+    summary: StrategySummary
+    status: Literal["frontier", "dominated", "excluded"]
+    exclusions: tuple[ParetoExclusion, ...] = ()
+    dominated_by: ParetoReference | None = None
+
+
+class ParetoComparison(EvaluationModel):
+    report_id: Identifier
+    application_ids: tuple[Identifier, ...]
+    points: tuple[ParetoPoint, ...]
+
+
 class GateEvidence(EvaluationModel):
     schema_version: Literal["1"] = "1"
     evidence_id: Identifier

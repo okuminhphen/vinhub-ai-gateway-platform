@@ -425,3 +425,85 @@ def test_f02_admin_revocation_removes_report_case_and_export_access(f02_evaluati
         assert client.get(root_a + segment, headers=engineer_a).status_code == 404
         assert client.get(root_a + segment, headers=admin).status_code == 200
     assert client.get(root_b, headers=engineer_b).status_code == 200
+
+
+@pytest.fixture
+def pareto_reports(evaluation_api):
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    reports = []
+    for repetitions in (1, 1, 2):
+        request = benchmark_request().model_copy(update={"repetitions": repetitions})
+        run = runtime.runner.submit(request, actor_id="fixture_admin")
+        assert runtime.runner.work(run.run_id)
+        reports.append(runtime.repository.run(run.run_id).report)
+    return app, client, reports
+
+
+def test_pareto_admin_comparison_accepts_ties_and_labels_incompatible_report(pareto_reports):
+    app, client, (anchor, equal, other) = pareto_reports
+    url = f"/api/v1/admin/evaluations/runs/{anchor.run_id}/pareto"
+    assert client.get(url).status_code == 401
+    authenticate(app, "ai_engineer")
+    assert client.get(url).status_code == 403
+    authenticate(app)
+    response = client.get(url, params=[("compare", equal.report_id), ("compare", other.report_id)])
+    assert response.status_code == 200, response.text
+    points = response.json()["points"]
+    assert {point["report_id"] for point in points} == {anchor.report_id, equal.report_id, other.report_id}
+    statuses = {
+        report.report_id: [point["status"] for point in points if point["report_id"] == report.report_id]
+        for report in (anchor, equal)
+    }
+    assert statuses[anchor.report_id] == statuses[equal.report_id]
+    assert any(point["status"] == "frontier" for point in points)
+    assert all("INCOMPATIBLE_BENCHMARK" in point["exclusions"] for point in points
+               if point["report_id"] == other.report_id)
+    assert all("response" not in point and "case_ids" not in point for point in points)
+
+
+def test_pareto_engineer_scope_and_revocation_apply_to_every_selected_report(pareto_reports):
+    app, client, (anchor, equal, _) = pareto_reports
+    authenticate(app)
+    routes = {r.report_id: f"/api/v1/admin/evaluations/reports/{r.report_id}/shares" for r in (anchor, equal)}
+    assert client.post(routes[anchor.report_id], json={"application_id": "app_001"}).status_code == 201
+    assert client.post(routes[equal.report_id], json={"application_id": "app_002"}).status_code == 201
+
+    def engineer():
+        app.dependency_overrides[get_caller] = lambda: EvaluationIdentity(
+            "engineer_a", CallerContext(role="ai_engineer", application_ids={"app_001"})
+        )
+
+    path = f"/api/v1/applications/app_001/evaluation-reports/{anchor.report_id}/pareto"
+    engineer()
+    local = client.get(path, params={"compare": equal.report_id})
+    assert local.status_code == 200
+    assert equal.report_id not in local.text and "app_002" not in local.text
+    assert all(p["summary"]["total_cases"] == 2 for p in local.json()["points"])
+    assert client.get(path.replace("app_001", "app_002")).status_code == 404
+
+    authenticate(app)
+    assert client.post(routes[equal.report_id], json={"application_id": "app_001"}).status_code == 201
+    engineer()
+    assert equal.report_id in client.get(path, params={"compare": equal.report_id}).text
+    authenticate(app)
+    assert client.delete(routes[equal.report_id] + "/app_001").status_code == 204
+    assert client.delete(routes[anchor.report_id] + "/app_001").status_code == 204
+    engineer()
+    assert client.get(path).status_code == 404
+
+
+def test_pareto_rejects_regression_anchor_and_bounds_comparison(pareto_reports):
+    from tests.fixtures.f05.runtime import regression_request
+
+    app, client, (anchor, _, _) = pareto_reports
+    authenticate(app)
+    runtime = app.state.evaluation_sources.runner
+    run = runtime.submit(regression_request(), actor_id="fixture_admin")
+    assert runtime.work(run.run_id)
+    assert client.get(f"/api/v1/admin/evaluations/runs/{run.run_id}/pareto").status_code == 400
+    url = f"/api/v1/admin/evaluations/runs/{anchor.run_id}/pareto"
+    assert client.get(url, params=[("compare", f"report_{i}") for i in range(9)]).status_code == 422
