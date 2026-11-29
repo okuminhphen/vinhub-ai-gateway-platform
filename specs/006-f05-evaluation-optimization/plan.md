@@ -125,6 +125,13 @@ Tham số thử mang tên `fixture_v1`. T001–T018 triển khai benchmark; T019
 
 T024–T029 bổ sung query/share/quality fixture. Chính sách thử D08 là source fixture, một rubric/strategy cụ thể, coverage 100%, ít nhất một final-response measurement, TTL một giờ và chọn publication hợp lệ mới nhất. Chia sẻ lại có grant generation mới; publication cũ không tự hồi hiệu lực. Held-out sharing mặc định tắt chờ D07, quality export held-out luôn bị chặn. T041 vẫn chờ quyết định D08 và adapter thật.
 
+### D08 — Công bố quality trên F04 · chờ duyệt
+
+- **Hiệu lực đề xuất** — 7 ngày từ lúc benchmark hoàn tất. Công bố lại cùng lượt chạy giữ nguyên hạn. Thu hồi grant hoặc đổi revision/cấu hình model làm điểm mất hiệu lực. Chia sẻ lại cần công bố dưới grant mới.
+- **Rubric đề xuất** — Chỉ dùng benchmark development đã hoàn tất, nguồn live, rubric được duyệt và ghim version, hash cùng phiên bản scorer. Judge cần hồ sơ hiệu chuẩn đã duyệt. Điểm 0–1 là trung bình các phản hồi cuối thành công của model thực tế, tính riêng theo app, model và strategy. Đề xuất độ phủ chấm 100% trong nhóm phản hồi đó và tối thiểu 20 mẫu mỗi model. Lượt timeout, lỗi và attempt trước fallback có số đo riêng và không nhận điểm của model trả lời.
+- **Chọn lượt chạy** — Trong các publication hợp lệ cho cùng app và model, chọn lượt hoàn tất gần nhất. Nếu trùng, lấy thời điểm công bố mới hơn rồi dùng mã nguồn để phân xử ổn định. Chỉ so các lượt trong rubric và strategy đã được cho phép. Khi không có điểm hợp lệ, Overview hiện `N/A`.
+- **Triển khai** — API dùng policy version đã được cấp phía server, cần Admin chia sẻ báo cáo theo app và công bố tường minh. Chưa nạp policy D08 cho production. CLI còn đường công bố tương thích với benchmark đã chạy trước đây. Nhóm cần duyệt rubric cụ thể, số mẫu tối thiểu và cách chuyển các publication CLI hiện có sang D08.
+
 ## Complexity Tracking
 
 Chưa có ngoại lệ constitution. Adapter PostgreSQL, worker và artifact store theo stack G1 đã thống nhất. Tách module theo dataset, execution, scoring, reports và consumer để từng task có thể kiểm chứng riêng.

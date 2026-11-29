@@ -6,16 +6,54 @@ from decimal import Decimal
 from uuid import uuid4
 
 from src.models.evaluation import (
+    CaseResult,
     Coverage,
+    ModelBinding,
     QualityModelBinding,
     QualityObservation,
     QualityPublicationPolicy,
     QualityPublicationRequest,
+    RubricVersion,
     content_hash,
 )
 from src.models.observability import QualityScore
 from src.services.evaluation_repository import EvaluationRepository, EvaluationValidationError
 from src.services.observability_access import CallerContext, NotFoundError, read_scope, require_admin
+
+
+def scored_responses(
+    rows: Iterable[CaseResult], *, run_id: str, binding: ModelBinding, rubric: RubricVersion,
+) -> list[Decimal]:
+    rubric_hash = rubric.content_hash
+    scores = []
+    for row in rows:
+        if (row.run_id != run_id or row.actual_model_revision != binding.revision
+                or row.rubric_hash != rubric_hash or row.scorer_version != rubric.scorer_version
+                or row.quality.source != rubric.scorer_version):
+            raise EvaluationValidationError("Case scoring or model binding mismatch")
+        if row.quality.value is not None:
+            scores.append(row.quality.value)
+    return scores
+
+
+def observation_matches_policy(
+    observation: QualityObservation, policy: QualityPublicationPolicy, now: datetime,
+) -> bool:
+    coverage = observation.coverage
+    return (
+        policy.status == "approved"
+        and observation.score is not None
+        and observation.source_type in policy.allowed_execution_modes
+        and observation.strategy == policy.strategy
+        and observation.publication_policy_version == policy.version
+        and observation.publication_policy_hash == policy.content_hash
+        and (observation.rubric_version, observation.rubric_hash) == (policy.rubric_version, policy.rubric_hash)
+        and coverage.available >= policy.min_samples
+        and coverage.expected > 0
+        and Decimal(coverage.available) / coverage.expected >= policy.minimum_coverage
+        and observation.evaluated_at <= observation.published_at <= now < observation.valid_until
+        and observation.valid_until == observation.evaluated_at + timedelta(seconds=policy.ttl_seconds)
+    )
 
 
 class QualityService:
@@ -29,6 +67,8 @@ class QualityService:
             raise EvaluationValidationError("Only completed development reports can publish quality")
         run, rows = self.repository.report_record(report_id, request.application_id, require_share=True)
         grant = self.repository.report_grant(report_id, request.application_id)
+        if grant is None or grant.revoked_at is not None:
+            raise NotFoundError
         try:
             policy = self.repository.config("quality_policy", request.publication_policy_version)
         except NotFoundError:
@@ -43,9 +83,7 @@ class QualityService:
         selected = [row for row in rows if row.strategy == request.strategy and row.actual_model == request.model_id and row.outcome == "success"]
         if binding is None or not selected:
             raise NotFoundError
-        if any(row.actual_model_revision != binding.revision or row.rubric_hash != run.rubric.content_hash
-               or row.scorer_version != run.rubric.scorer_version or row.quality.source != run.rubric.scorer_version for row in selected):
-            raise EvaluationValidationError("Case scoring/model binding is incompatible")
+        scores = scored_responses(selected, run_id=run.run_id, binding=binding, rubric=run.rubric)
         fingerprint = binding.configuration_hash
         if fingerprint is None:
             if run.execution_mode != "fixture":
@@ -60,7 +98,6 @@ class QualityService:
         valid_until = run.completed_at + timedelta(seconds=policy.ttl_seconds)
         if now >= valid_until:
             raise EvaluationValidationError("Quality source has expired")
-        scores = [row.quality.value for row in selected if row.quality.value is not None]
         observation_id = f"quality_{uuid4().hex}"
         observation = QualityObservation(
             observation_id=observation_id, source=observation_id, report_id=report_id, run_id=run.run_id,
@@ -96,19 +133,16 @@ class QualityService:
         for observation in sorted(self.repository.quality_records(allowed),
                                   key=lambda item: (item.evaluated_at, item.published_at, item.observation_id), reverse=True):
             binding = bindings.get((observation.application_id, observation.model_id))
-            coverage = observation.coverage
-            if (binding is None or observation.score is None or observation.source_type not in publication_policy.allowed_execution_modes
-                    or observation.strategy != publication_policy.strategy
-                    or observation.publication_policy_version != publication_policy.version
-                    or observation.publication_policy_hash != publication_policy.content_hash
-                    or (observation.rubric_version, observation.rubric_hash) != (publication_policy.rubric_version, publication_policy.rubric_hash)
-                    or observation.model_revision != binding.revision or observation.model_configuration_hash != binding.configuration_hash
-                    or coverage.available < publication_policy.min_samples or coverage.expected == 0
-                    or Decimal(coverage.available)/coverage.expected < publication_policy.minimum_coverage
-                    or not observation.evaluated_at <= observation.published_at <= now_utc < observation.valid_until):
+            if (
+                binding is None
+                or not observation_matches_policy(observation, publication_policy, now_utc)
+                or observation.model_revision != binding.revision
+                or observation.model_configuration_hash != binding.configuration_hash
+            ):
                 continue
             chosen.setdefault((observation.application_id, observation.model_id), observation)
-        return tuple(QualityScore(application_id=item.application_id, model_id=item.model_id, score=float(item.score), source=item.source)
+        return tuple(QualityScore(application_id=item.application_id, model_id=item.model_id, score=float(item.score),
+                                  source=item.source, source_type=item.source_type)
                      for _, item in sorted(chosen.items()))
 
     def observation(self, caller: CallerContext | None, source: str) -> QualityObservation:

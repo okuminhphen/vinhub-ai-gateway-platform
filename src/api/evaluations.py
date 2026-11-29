@@ -388,6 +388,7 @@ def share_report(report_id: Identifier, body: ShareBody, admin: Admin, sources: 
 
 @router.delete("/reports/{report_id}/shares/{application_id}", status_code=204)
 def revoke_report(report_id: Identifier, application_id: Identifier, admin: Admin, sources: Sources) -> Response:
+    admin.require_app(application_id)
     _reports(sources).revoke(admin.context, report_id, application_id)
     return Response(status_code=204)
 
@@ -437,5 +438,6 @@ def app_export(application_id: Identifier, report_id: Identifier, caller: Authen
 
 @router.post("/reports/{report_id}/quality-publications", status_code=201)
 def publish_quality(report_id: Identifier, body: QualityPublicationRequest, admin: Admin, sources: Sources):
+    admin.require_app(body.application_id)
     return QualityService(sources.datasets.repository, sources.datasets.repository.clock).publish(
         admin.context, report_id, body, actor_id=admin.subject_id)

@@ -381,6 +381,7 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
             "model_id": "model_balanced",
             "score": 0.95,
             "source": "f05_run1_intelligent_router_model_balanced",
+            "source_type": "live",
         }]
         assert by_model_a["model_strong"]["quality"] is None
         by_model_b = {row["model_id"]: row for row in client.get("/api/v1/metrics/by-model", headers=hdr_b).json()}
@@ -678,6 +679,7 @@ def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverag
             "model_id": "model_balanced",
             "score": 0.92,
             "source": "f05_rev_v1_model_balanced",
+            "source_type": "live",
         }]
         row_admin = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=admin).json()}
         assert row_admin["model_balanced"]["quality"] == row_a["model_balanced"]["quality"]

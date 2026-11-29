@@ -23,6 +23,7 @@ from src.models.observability import (
 )
 from src.models.policy import Model, Provider
 from src.services.catalog import catalog_revision
+from src.services.evaluation_quality import observation_matches_policy
 from src.services.observability import (
     _SYSTEM_CALLER,
     TraceConflictError,
@@ -763,7 +764,8 @@ class PostgresQualityStore:
             ).fetchone()
             if saved is None:
                 raise NotFoundError("Active quality observation not found")
-        return QualityScore(application_id=application_id, model_id=model_id, score=score, source=source)
+        return QualityScore(application_id=application_id, model_id=model_id, score=score, source=source,
+                            source_type=source_type)
 
     def revoke_observation(self, source: str, now: datetime | None = None) -> bool:
         revoked_at = now.astimezone(UTC) if now is not None else _utc_now(self._clock)
@@ -803,21 +805,43 @@ class PostgresQualityStore:
             predicates.append(sql.SQL("o.source_type = ANY(%s::text[])"))
             params.append(list(allowed_source_types))
         where = sql.SQL(" AND ").join(predicates)
+        api_scope = sql.SQL("") if scope is None else sql.SQL("AND q.application_id = ANY(%s::text[])")
+        params.append(at)
+        if scope is not None:
+            params.append(sorted(scope))
         query = sql.SQL("""
-            SELECT o.application_id, o.model_id, o.model_revision, o.model_configuration_hash,
-                   o.score, o.source, o.evaluated_at, o.published_at,
+            WITH observations AS (
+                SELECT o.application_id, o.model_id, o.model_revision, o.model_configuration_hash,
+                       o.score, o.source, o.source_type, o.evaluated_at, o.published_at,
+                       NULL::jsonb AS observation, NULL::jsonb AS publication_policy
+                FROM f04_quality_observations o
+                JOIN f05_report_shares s
+                  ON s.grant_id = o.grant_id
+                 AND s.report_id = o.report_id
+                 AND s.application_id = o.application_id
+                WHERE {where}
+                UNION ALL
+                SELECT q.application_id, q.payload->>'model_id', q.payload->>'model_revision',
+                       q.payload->>'model_configuration_hash', (q.payload->>'score')::double precision,
+                       q.payload->>'source', q.payload->>'source_type', (q.payload->>'evaluated_at')::timestamptz,
+                       (q.payload->>'published_at')::timestamptz, q.payload, c.payload
+                FROM f05_quality_observations q
+                JOIN f05_report_grants g USING (report_id, application_id)
+                JOIN f05_configs c ON c.kind = 'quality_policy' AND c.status = 'approved'
+                   AND c.version = q.payload->>'publication_policy_version'
+                WHERE q.grant_id = g.payload->>'grant_id' AND g.payload->>'revoked_at' IS NULL
+                  AND q.payload->>'source_type' = 'live'
+                  AND (q.payload->>'valid_until')::timestamptz > %s
+                  {api_scope}
+            )
+            SELECT o.*,
                    m.provider_id, m.model_name, m.enabled, m.context_limit, m.capabilities, m.created_at AS model_created_at,
                    to_jsonb(p) AS provider
-            FROM f04_quality_observations o
-            JOIN f05_report_shares s
-              ON s.grant_id = o.grant_id
-             AND s.report_id = o.report_id
-             AND s.application_id = o.application_id
+            FROM observations o
             JOIN models m ON m.id = o.model_id
             JOIN providers p ON p.id = m.provider_id
-            WHERE {where}
             ORDER BY o.application_id, o.model_id, o.evaluated_at DESC, o.published_at DESC, o.source DESC
-        """).format(where=where)
+        """).format(where=where, api_scope=api_scope)
         with open_postgres(self._url) as conn:
             rows = conn.execute(query, params).fetchall()
 
@@ -825,6 +849,14 @@ class PostgresQualityStore:
         for row in rows:
             key = (row["application_id"], row["model_id"])
             if key in chosen:
+                continue
+            if allowed_source_types is not None and row["source_type"] not in allowed_source_types:
+                continue
+            if row["observation"] is not None and not observation_matches_policy(
+                QualityObservation.model_validate(row["observation"]),
+                QualityPublicationPolicy.model_validate(row["publication_policy"]),
+                at,
+            ):
                 continue
             provider = Provider.model_validate(row["provider"])
             model = Model.model_validate({
@@ -846,5 +878,6 @@ class PostgresQualityStore:
                 model_id=row["model_id"],
                 score=float(row["score"]),
                 source=row["source"],
+                source_type=row["source_type"],
             )
         return tuple(chosen[key] for key in sorted(chosen))

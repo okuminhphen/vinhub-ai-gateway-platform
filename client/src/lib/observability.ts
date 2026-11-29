@@ -61,7 +61,13 @@ export type ModelMetrics = Measurements & {
   timeout_count: number;
   cancelled_count: number;
   error_rate: number | null;
-  quality: { application_id: string; model_id: string; score: number; source: string }[] | null;
+  quality: {
+    application_id: string;
+    model_id: string;
+    score: number;
+    source: string;
+    source_type?: "fixture" | "live" | "imported_benchmark" | null;
+  }[] | null;
 };
 
 type RoutingMetadata = {
