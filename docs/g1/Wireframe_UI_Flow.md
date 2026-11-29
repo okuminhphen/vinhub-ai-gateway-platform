@@ -14,22 +14,24 @@
 |---|---|---|---|
 | **F01 · Intelligent Auto Routing (CORE)** | Hành vi sau khi gửi prompt; routing result panel ở Playground và trace | Sử dụng | Quan sát + policy |
 | **F02 · App Integration & API Keys** | `Applications & Keys` + `Playground` | Quản lý app/key của mình | Có thể thử Playground; xem app tổng hợp nếu cần |
-| **F03 · Model & Routing Policy** | `Models & Policy` (gộp fallback config trong cùng trang) | Chỉ xem thông tin model được phép nếu cần | Quản lý |
+| **F03 · Model & Routing Policy** | `Models` (provider, model, giá) + `Policies` (policy, fallback, regression, kích hoạt) | Chỉ xem thông tin model được phép nếu cần | Quản lý |
 | **F04 · Observability & Monitoring** | `Overview` + `Request Traces` | Dữ liệu app được phép | Dữ liệu platform |
 | **F05 · Routing Evaluation & Optimization** | `Evaluation` | Xem báo cáo được chia sẻ trong phạm vi được cấp | Chạy benchmark, xem kết quả/gate |
 
-**Màn hình top-level:** `Login` (chung), `Overview`, `Applications & Keys`, `Playground`, `Request Traces`, `Models & Policy`, `Evaluation`. **Tổng cộng 7 màn hình**, không tạo màn hình riêng cho mọi nút/form/modal.
+**Màn hình top-level:** `Login` (chung), `Overview`, `Applications & Keys`, `Playground`, `Request Traces`, `Models`, `Policies`, `Evaluation`. **Tổng cộng 8 màn hình**, không tạo màn hình riêng cho mọi nút/form/modal. Bản đầu dự kiến gộp `Models & Policy` thành một trang; code G1 tách thành hai mục `Models` và `Policies` như mô tả ở S5.
 
 ### Sidebar theo role
 
 ```text
 AI ENGINEER                    PLATFORM ADMIN
 ──────────────────             ──────────────────
-▣ Overview                     ▣ Overview
-▦ Applications & Keys          ⚙ Models & Policy
-⌘ Playground                   ◷ Request Traces
-◷ Request Traces               ◉ Evaluation
-                               ⌘ Playground (optional)
+◷ Overview                     ◷ Overview
+▦ Applications & Keys          ▦ Applications & Keys
+⌘ Playground                   ⌘ Playground
+≡ Request Traces               ≡ Request Traces
+                               ▤ Models
+                               ⚙ Policies
+                               ◉ Evaluation
 ──────────────────             ──────────────────
 Profile / Logout               Profile / Logout
 ```
@@ -46,7 +48,8 @@ flowchart TD
   E --> AP[Applications & Keys]
   E --> PG[Playground]
   E --> TR[Request Traces]
-  A --> MP[Models & Policy]
+  A --> MD[Models]
+  A --> MP[Policies]
   A --> EV[Evaluation]
   A --> TR
   A --> PG
@@ -85,7 +88,7 @@ Engineer → Playground → Chọn application → Nhập prompt → [Send]
 ### Flow C — Admin điều chỉnh model và policy có kiểm soát (F03, F05)
 
 ```text
-Admin → Models & Policy
+Admin → Models / Policies
  → Models: chọn OpenAI hoặc Gemini → Xác minh kết nối và lưu provider
  → Models: chọn provider đã xác minh → nhập model ID, giới hạn token và giá → Gọi thử và lưu
  → Policies: chọn model enable/disable, difficulty mapping, fallback priority
@@ -108,7 +111,7 @@ Admin → Evaluation
  → Trạng thái Running → Completed / Failed
  → Bảng so sánh quality, total cost, latency (nếu được đo)
  → Xem các failed cases / export report cơ bản
- → Đề xuất sửa policy thủ công → sang Models & Policy
+ → Đề xuất sửa policy thủ công → sang Policies
 ```
 
 ## 5. Wireframes Low-Fidelity — layout kiểu LiteLLM
@@ -140,7 +143,8 @@ Admin → Evaluation
 │ ◷ Request Traces │ ┌────────────────┐ ┌────────────────┐ ┌────────────────┐           │
 │                  │ │ Total Requests │ │ Estimated Cost │ │ P95 Latency    │           │
 │ Admin only       │ │ 12,450         │ │ $25.70         │ │ 1.8s           │           │
-│ ⚙ Models & Policy│ └────────────────┘ └────────────────┘ └────────────────┘           │
+│ ▤ Models         │ └────────────────┘ └────────────────┘ └────────────────┘           │
+│ ⚙ Policies       │                                                                    │
 │ ◉ Evaluation     │ ┌────────────────┐ ┌────────────────┐                             │
 │                  │ │ Error Rate     │ │ Fallback Rate  │                             │
 │                  │ │ 1.2%           │ │ 2.0%           │                             │
@@ -281,7 +285,7 @@ Admin quản lý và chạy benchmark ở màn hình này. Engineer xem báo cá
 | Applications | empty, list, key-created-once, revoked | Key revoke không thể sử dụng |
 | Playground | input, loading, success, provider error/fallback | Trả answer + routing metadata đúng backend |
 | Traces | empty, list, detail, forbidden | Engineer không mở trace app khác |
-| Models & Policy | draft, gate-running, PASS, FAIL, activated | FAIL không thể activate |
+| Policies | draft, gate-running, PASS, FAIL, activated | FAIL không thể activate |
 | Evaluation | not-run, running, completed, failed | Báo cáo có dataset/version/method rõ ràng |
 | Overview | loading, empty, populated | KPI khớp dữ liệu truy vết, theo role |
 
@@ -295,7 +299,7 @@ Admin quản lý và chạy benchmark ở màn hình này. Engineer xem báo cá
 | F04 Observability & Monitoring | S1 + S4 | Shared screens theo role |
 | F05 Routing Evaluation & Optimization | S6 | Offline benchmark + simple regression gate |
 
-**Bỏ khỏi bản wireframe cũ:** Policy simulation trên 5.000 traces, Pareto optimizer interactive, multi-step HITL queue, A/B test, cảnh báo email/Slack, trang sự cố/khoanh vùng lỗi, tự học policy, memory preference, ngân sách đa tenant nâng cao. Đây là **hướng phát triển sau**, không phải menu của phiên bản 4 tuần.
+**Bỏ khỏi bản wireframe cũ:** Policy simulation trên 5.000 traces, Pareto optimizer interactive, multi-step HITL queue, A/B test, cảnh báo email/Slack, trang sự cố/khoanh vùng lỗi, tự học policy, memory preference, ngân sách đa tenant nâng cao. Đây là **hướng phát triển sau**, không phải menu của phiên bản 4 tuần. Riêng bảng Pareto chỉ đọc từ báo cáo benchmark trên màn Evaluation được đưa vào G1 ngày 29/11/2026.
 
 ## 8. Hướng dẫn dựng Figma / Next.js
 
