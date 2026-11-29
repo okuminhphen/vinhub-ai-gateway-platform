@@ -247,7 +247,8 @@ class ProviderScenario:
     - timeout: không trả trong hạn; nếu `late_ms` có giá trị thì vẫn phát
       phản hồi muộn tại mốc đó (kể cả sau tín hiệu hủy).
     - timeout_error: adapter tự báo ProviderTimeoutError sau `latency_ms`.
-    - error: lỗi khác timeout sau `latency_ms`, kèm chuỗi lỗi chứa bí mật mẫu.
+    - error: lỗi chưa phân loại sau `latency_ms`, kèm chuỗi lỗi chứa bí mật mẫu.
+    - call_error: adapter báo ProviderCallError loại `failure` sau `latency_ms`.
     """
 
     kind: str = "ok"
@@ -255,6 +256,7 @@ class ProviderScenario:
     answer: str | None = None
     late_ms: float | None = None
     error_message: str = "upstream 500: api_key=sk-test-SECRET-123"
+    failure: str | None = None
 
 
 @dataclass
@@ -311,6 +313,11 @@ class ProviderSpy:
         if scenario.kind == "timeout_error":
             await self._clock.sleep_ms(scenario.latency_ms)
             raise ProviderTimeoutError("adapter timeout")
+        if scenario.kind == "call_error":
+            from src.services.prompt_routing import ProviderCallError
+
+            await self._clock.sleep_ms(scenario.latency_ms)
+            raise ProviderCallError(scenario.failure)
         if scenario.kind == "error":
             await self._clock.sleep_ms(scenario.latency_ms)
             raise RuntimeError(scenario.error_message)

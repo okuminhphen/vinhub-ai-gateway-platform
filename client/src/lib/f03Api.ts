@@ -26,6 +26,13 @@ export type CatalogModel = {
 export const difficulties = ["easy", "medium", "hard"] as const;
 export type Difficulty = (typeof difficulties)[number];
 export type RoutingRule = { task_type: string; difficulty: Difficulty; primary_model: string; fallback_models: string[] };
+export const fallbackErrors = [
+  { id: "timeout", label: "Hết thời gian chờ" },
+  { id: "rate_limited", label: "HTTP 429" },
+  { id: "server_error", label: "HTTP 5xx" },
+  { id: "connection", label: "Lỗi kết nối" },
+] as const;
+export type FallbackError = (typeof fallbackErrors)[number]["id"];
 export type PolicyInput = {
   name: string;
   application_id: string | null;
@@ -33,6 +40,7 @@ export type PolicyInput = {
   uncertain_difficulty: Difficulty;
   on_exhausted: "error" | "global_fallback";
   global_fallback_models: string[];
+  fallback_on: FallbackError[];
   constraints: {
     max_cost_per_request_usd: string | null;
     quality_floor: number | null;
@@ -47,9 +55,18 @@ export type Activation = {
   version: string; previous_version: string | null; actor_id: string; evaluation_run_id: string; created_at: string;
 };
 type List<T> = { items: T[] };
+export type RuntimeCheck = {
+  application_id: string | null;
+  version: string;
+  evaluation_run_id: string | null;
+  status: "match" | "drift" | "unverified";
+  reason: "FINGERPRINT_MISMATCH" | "RUNTIME_UNAVAILABLE" | "EVIDENCE_UNAVAILABLE" | "FINGERPRINT_NOT_RECORDED" | null;
+};
 export type PolicyList = List<PolicyVersion> & {
   active_versions: { application_id: string | null; version: string }[];
   production_gate_available: boolean;
+  runtime_drift_mode: "warn" | "off";
+  runtime_checks: RuntimeCheck[];
 };
 type ModelEdit = Pick<CatalogModel, "enabled" | "context_limit" | "capabilities"> & { price?: PriceInput };
 type ProviderInput = Omit<Provider, "id" | "verified_at" | "credential_last4"> & { api_key?: string };

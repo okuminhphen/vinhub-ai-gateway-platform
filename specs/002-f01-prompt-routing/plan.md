@@ -112,4 +112,8 @@ Gateway PostgreSQL đọc snapshot active của F03 một lần sau kiểm tra q
 
 LiteLLM dispatch model OpenAI và Gemini qua các endpoint chính thức đã ghép đúng tham chiếu key backend. Giới hạn token dựa trên kích thước payload, context limit, giới hạn output của catalog và thời hạn/chi phí còn lại. Giá và usage của các lượt generation dùng bảng giá đã ghim. Chi phí classifier được dự trữ trong ngân sách F01 nhưng chưa tách thành attempt trong trace F04.
 
-Hợp đồng F03 hiện hỗ trợ thứ tự fallback và xử lý khi hết tuyến. Danh sách lỗi được phép fallback theo policy cần thống nhất thêm với F03. T023 giữ chỉ timeout được fallback. Cổng activate/rollback tiếp tục dùng F05 và xác nhận Admin.
+Hợp đồng F03 hỗ trợ thứ tự fallback và xử lý khi hết tuyến. Ở mốc T023 chỉ timeout được fallback. Cổng activate/rollback tiếp tục dùng F05 và xác nhận Admin.
+
+## F01-07 — Fallback theo loại lỗi
+
+Policy F03 thêm `fallback_on` trong `snapshot_config` JSONB, không cần migration. `litellm_provider.classify_error` quy ngoại lệ về loại lỗi công khai và ném `ProviderTimeoutError` hoặc `ProviderCallError` (giữ `status_code` cho công cụ eval). Router chỉ xét model tiếp theo khi loại lỗi của lượt nằm trong `fallback_on`; vòng chọn ứng viên giữ nguyên kiểm tra ngân sách, deadline, egress và che PII. Gateway ghi mã lỗi từng lượt vào trace F04. [Bảng loại lỗi](spec.md#f01-07--fallback-theo-loại-lỗi)

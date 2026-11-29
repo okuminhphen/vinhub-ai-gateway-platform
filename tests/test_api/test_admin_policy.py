@@ -239,3 +239,56 @@ async def test_model_api_accepts_optional_output_token_limit_and_other_capabilit
     changed = await client.patch(model_path, headers=admin, json={"capabilities": {"chat": True}})
     assert changed.status_code == 200, changed.text
     assert changed.json()["capabilities"] == {"chat": True}
+
+
+async def test_policy_api_defaults_updates_and_keeps_fallback_errors(client, services, auth_headers):
+    admin, _, _ = auth_headers
+    ids = await _seed(client, admin)
+    policy = (await client.post("/api/v1/admin/routing-policies", json=_policy_body(ids), headers=admin)).json()
+    assert policy["fallback_on"] == ["timeout", "rate_limited", "server_error", "connection"]
+
+    path = f"/api/v1/admin/routing-policies/{policy['id']}"
+    narrowed = await client.patch(path, json={"fallback_on": ["server_error", "timeout"]}, headers=admin)
+    assert narrowed.status_code == 200
+    assert narrowed.json()["fallback_on"] == ["timeout", "server_error"]
+    assert narrowed.json()["config_hash"] != policy["config_hash"]
+    renamed = await client.patch(path, json={"name": "Renamed"}, headers=admin)
+    assert renamed.json()["fallback_on"] == ["timeout", "server_error"]
+    versions = (await client.get(path + "/versions", headers=admin)).json()["items"]
+    assert [item["fallback_on"] for item in versions][-1] == policy["fallback_on"]
+
+
+@pytest.mark.parametrize("invalid", [["auth"], ["timeout", "http_400"], "timeout"])
+async def test_policy_api_rejects_unsupported_fallback_errors(client, services, auth_headers, invalid):
+    admin, _, _ = auth_headers
+    ids = await _seed(client, admin)
+    body = _policy_body(ids) | {"fallback_on": invalid}
+    response = await client.post("/api/v1/admin/routing-policies", json=body, headers=admin)
+    assert response.status_code == 422
+    assert not services.store.versions
+
+
+async def test_policy_api_reports_empty_fallback_errors_and_blocks_activation(client, services, auth_headers):
+    admin, engineer, _ = auth_headers
+    ids = await _seed(client, admin)
+    body = _policy_body(ids) | {"fallback_on": []}
+    assert (await client.post("/api/v1/admin/routing-policies", json=body, headers=engineer)).status_code == 403
+    policy = (await client.post("/api/v1/admin/routing-policies", json=body, headers=admin)).json()
+    path = f"/api/v1/admin/routing-policies/{policy['id']}"
+    result = (await client.post(path + "/validate", headers=admin)).json()
+    assert result["valid"] is False
+    assert result["issues"][0]["code"] == "FALLBACK_ERRORS_EMPTY"
+
+    version = services.store.versions[policy["version"]]
+    services.gate.add(GateReport(
+        evaluation_run_id="eval_empty", kind="regression", run_status="completed", status="pass",
+        policy_version=version.version, config_hash=version.snapshot.config_hash,
+        dataset_version="heldout_v1", held_out=True, criteria_version="c1",
+        valid_until=datetime.now(UTC) + timedelta(hours=1),
+    ))
+    activation = await client.post(path + "/activate", headers=admin, json={
+        "version": policy["version"], "evaluation_run_id": "eval_empty", "confirm": True,
+    })
+    assert activation.status_code == 400
+    assert activation.json()["error"]["details"]["issues"][0]["code"] == "FALLBACK_ERRORS_EMPTY"
+    assert not services.store.activations

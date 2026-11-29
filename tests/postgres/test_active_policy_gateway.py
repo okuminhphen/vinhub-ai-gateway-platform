@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
@@ -54,6 +55,12 @@ class SyntheticLLM:
 
             self.failure = None
             raise Timeout(message="synthetic timeout", model=options["model"], llm_provider="openai")
+        if self.failure in ("rate_limit", "unauthorized"):
+            from litellm import AuthenticationError, RateLimitError
+
+            error = RateLimitError if self.failure == "rate_limit" else AuthenticationError
+            self.failure = None
+            raise error(message="synthetic upstream detail", model=options["model"], llm_provider="openai")
         answer = {"openai/gpt-5-nano": "120", "openai/gpt-5-mini": "PostgreSQL suits relational ticket data.",
                   "gemini/gemini-3.5-flash-lite": "Synthetic Gemini reply"}[options["model"]]
         finish_reason = "stop"
@@ -475,3 +482,59 @@ def test_legacy_non_chat_model_is_rejected_until_chat_config_is_fixed(pilot):
     assert metadata["selected_model"] == metadata["actual_model"] == primary
     assert metadata["policy_version"] == revised["version"]
     assert pilot.llm.calls[-1]["model"] == "openai/gpt-5-nano"
+
+
+@pytest.mark.parametrize(("fallback_on", "failure", "status", "attempts"), [
+    (None, "rate_limit", 200, [("error", "PROVIDER_RATE_LIMITED"), ("success", None)]),
+    (["timeout"], "rate_limit", 502, [("error", "PROVIDER_RATE_LIMITED")]),
+    (["rate_limited"], "timeout", 504, [("timeout", "ATTEMPT_TIMEOUT")]),
+    (None, "unauthorized", 502, [("error", "PROVIDER_AUTH_ERROR")]),
+])
+def test_stored_fallback_errors_drive_the_active_gateway(pilot, fallback_on, failure, status, attempts):
+    draft = draft_for(pilot)
+    if fallback_on is not None:
+        draft = change_policy(pilot.client, pilot.admin, draft, fallback_on=fallback_on)
+    activate_fixture(pilot.url, draft)
+    saved = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
+    assert list(saved.snapshot.fallback_on) == draft["fallback_on"]
+    pilot.llm.failure = failure
+
+    result = send(pilot, EASY + " Context email: mai@example.test")
+
+    assert result.status_code == status, result.text
+    trace = trace_for(pilot, result)
+    assert [(item["status"], item["error_code"]) for item in trace["attempts"]] == attempts
+    assert len(pilot.llm.calls) == len(attempts)
+    assert all("mai@example.test" not in sent["messages"][-1]["content"] for sent in pilot.llm.calls)
+
+
+def test_policy_row_without_fallback_errors_loads_the_default(pilot):
+    draft = draft_for(pilot)
+    with open_postgres(pilot.url) as conn:
+        conn.execute(
+            "UPDATE routing_policy_versions SET snapshot_config = snapshot_config - 'fallback_on' WHERE version = %s",
+            (draft["version"],),
+        )
+    saved = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
+    assert saved.snapshot.fallback_on == ("timeout", "rate_limited", "server_error", "connection")
+    assert saved.snapshot.config_hash == draft["config_hash"]
+
+
+def test_drift_at_startup_is_reported_without_blocking_traffic(pilot, monkeypatch, caplog):
+    draft = draft_for(pilot)
+    activate_fixture(pilot.url, draft)
+    # Bằng chứng của policy active ghi một cấu hình khác cấu hình sắp khởi động.
+    monkeypatch.setattr("src.services.runtime_drift._recorded_fingerprint", lambda _records, _run: ("0" * 64, None))
+    caplog.clear()
+    with monkeypatch.context() as restart:
+        restart.setattr(app, "state", FastAPI().state)  # tiến trình mới: lifespan dựng lại Gateway
+        with TestClient(app) as restarted:
+            assert f"runtime_drift scope={pilot.app_id} policy={draft['version']}" in caplog.text
+            response = restarted.post("/v1/chat/completions", headers=pilot.gateway, json={
+                "model": "auto", "messages": [{"role": "user", "content": EASY}],
+            })
+            assert response.status_code == 200, response.text
+            assert response.json()["gateway_metadata"]["policy_version"] == draft["version"]
+            listed = restarted.get("/api/v1/admin/routing-policies", headers=pilot.admin).json()
+    assert [(item["version"], item["status"]) for item in listed["runtime_checks"]] == [(draft["version"], "drift")]
+

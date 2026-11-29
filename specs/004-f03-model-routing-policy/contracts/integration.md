@@ -4,7 +4,7 @@
 
 Sau khi xác thực Gateway key và quyền sử dụng app, F01 gọi `read_active_snapshot(database_url, application_id)` từ `src/services/postgres_policy_store.py` đúng một lần để chọn policy cho request. Hàm lấy phiên bản active của app trước, sau đó dùng bản toàn hệ thống. Hàm trả `None` khi app không tồn tại, đã tắt hoặc chưa có policy áp dụng. F01 giữ nguyên kết quả trong cả lượt chính và các lượt dự phòng. Bản local demo có cơ chế chọn cấu hình riêng.
 
-Kết quả là `PolicyVersion` chứa `policy_id`, `version` và `snapshot`. Snapshot chứa scope, rules theo `task_type` và độ khó, thứ tự fallback, constraints, hành vi khi hết tuyến, model và `config_hash`. Dùng tuyến `default/<difficulty>` khi task chưa được khai báo. Khi classifier thiếu tín hiệu, dùng `default/<uncertain_difficulty>`. Gắn `policy_id` và `version` vào metadata vận hành.
+Kết quả là `PolicyVersion` chứa `policy_id`, `version` và `snapshot`. Snapshot chứa scope, rules theo `task_type` và độ khó, thứ tự fallback, `fallback_on` (loại lỗi được fallback, mặc định đủ bốn loại khi bản lưu chưa có trường), constraints, hành vi khi hết tuyến, model và `config_hash`. Dùng tuyến `default/<difficulty>` khi task chưa được khai báo. Khi classifier thiếu tín hiệu, dùng `default/<uncertain_difficulty>`. Gắn `policy_id` và `version` vào metadata vận hành.
 
 Mỗi model ghim `catalog_revision`, tên model, provider ID/kind, context limit và lịch sử giá. `ModelSnapshot.price_at(dispatched_at)` chọn bản giá có `effective_from` mới nhất không vượt thời điểm dispatch có múi giờ. Giá tính theo USD trên một triệu token, dùng bản mới ngay tại mốc hiệu lực. Ghi `id` của bản giá cho F04. Nếu thiếu giá hoặc usage, biểu diễn chi phí là chưa có dữ liệu.
 
@@ -46,7 +46,7 @@ F05 dùng `read_candidate_snapshot(database_url, policy_id, version)` để lấ
 | `record.policy_id`, `record.version`, `record.seq` | Định danh policy, phiên bản bất biến và thứ tự phiên bản. Giữ cặp ID/version trong bằng chứng kể cả khi hash giống nhau. |
 | `record.snapshot.config_hash` | SHA-256 của cấu hình F03 đã ghim. Đổi tên hiển thị có thể giữ nguyên hash. |
 | `snapshot.scope`, `snapshot.application_id` | `application` đi với ID app. `global` dùng tập app trong profile F05 đã duyệt. |
-| `snapshot.rules`, `constraints`, `uncertain_difficulty`, `on_exhausted`, `global_fallback_models` | Tuyến theo task và độ khó, thứ tự dự phòng và các ràng buộc cần áp dụng khi chạy ứng viên. |
+| `snapshot.rules`, `constraints`, `uncertain_difficulty`, `on_exhausted`, `global_fallback_models`, `fallback_on` | Tuyến theo task và độ khó, thứ tự dự phòng, loại lỗi được fallback và các ràng buộc cần áp dụng khi chạy ứng viên. Runner dựng `PolicySnapshot` của router phải truyền `fallback_on`; bỏ trống sẽ chạy theo mặc định. |
 | `snapshot.models[].id`, `model_name`, `provider_id`, `provider_kind`, `context_limit`, `catalog_revision` | Định danh model/provider và một fingerprint chung của cấu hình catalog đã lưu, gồm cả lịch giá. F05 lấy revision triển khai runtime và binding provider từ nguồn backend được tin cậy. |
 | `snapshot.models[].prices[]` | Dãy tăng theo `effective_from` có `id`, `effective_from` UTC, `price_in` và `price_out` theo USD/triệu token. Dùng `price_at(dispatched_at)` cho mỗi attempt. |
 
@@ -83,6 +83,10 @@ F05 kết hợp `config_hash` và phiên bản F03 với các revision runtime �
 `src/services/f03_evidence.py` cung cấp `F05GateProvider` dùng `GateResolver` của F05. Backend cung cấp `RegressionApproval` cho đúng ứng viên, gồm thông số lượt chạy đã duyệt, binding và hash cấu hình F03. API nhận `evaluation_run_id` để tra bằng chứng trên server. `get_policy_gate` đọc factory đã đăng ký trong `EvaluationSources.production_gate` và truyền `PostgresPolicyStore` của giao dịch F03. Factory production dùng `store.conn` để đọc nguồn F05 và khóa thay đổi liên quan đến revoke cho tới khi ghi active, history và audit hoàn tất. Khi chưa đăng ký factory, cổng kích hoạt tiếp tục đóng.
 
 Nguồn production và quality chưa được cấu hình trong nhánh này. Factory mặc định tạo nguồn rỗng. Một lượt eval fixture PASS bị từ chối ở resolver production. Kết quả quality floor bị chặn tại `constraints.quality_floor` cho tới khi có nguồn chất lượng F05 được nối và xác minh.
+
+## Đối chiếu runtime với bằng chứng
+
+F05 ghi `effective_config.f01_runtime_hash = ActiveRoutingSettings.fingerprint(...)` cho lượt chạy `live_f01_v1`. Fingerprint gồm cả `safety_rules` (`version`, `patterns_sha256`) từ `src/services/safety_rules.py`. `src/services/runtime_drift.py` chỉ đọc bản ghi này để báo trạng thái; `GateResolver` vẫn là nơi từ chối kích hoạt.
 
 ## Quản trị
 
