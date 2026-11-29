@@ -36,8 +36,8 @@
 
 - [x] T013 [US3] Sau khi chốt scope ở T011, tạo migration mới trong `migrations/` cho active/lịch sử/audit. Ghi thiết kế ràng buộc một active theo scope trong `docs/Database_Design.md`. Giữ FK tới snapshot và dùng metadata audit đã lọc.
 - [x] T014 [P] [US3] Kiểm tra restart, đồng thời, giữ active khi evidence sai và rollback giao dịch khi audit lỗi qua PostgreSQL. Kiểm tra report đã thu hồi và từ chối fixture trong resolver production qua test tích hợp F05.
-- [ ] T015 [US3] Nối kho evidence production và profile đã duyệt của F05 vào `F05GateProvider`. Dựng expected binding và giữ kiểm tra revoke trong giao dịch đổi active. F03 đã kiểm tra đường ghi với fixture.
-- [ ] T016 [US3] Nối Run Regression với F05 production khi có profile. Màn Policies đã hiển thị trạng thái cổng đóng và lịch sử, và chỉ Admin truy cập được.
+- [ ] T015 [US3] Nối kho evidence production và profile đã duyệt của F05 vào `F05GateProvider`. Dựng expected binding và giữ kiểm tra revoke trong giao dịch đổi active. F03 đã kiểm tra đường ghi với fixture. **Trạng thái 29/11** — Code đã nối `F05GateProvider` với `PostgresRegressionStore` trong `src/api/admin_policy.py` (commit `7d5a670`). Chưa có biên bản nghiệm thu trong `validation.md`.
+- [ ] T016 [US3] Nối Run Regression với F05 production khi có profile. Màn Policies đã hiển thị trạng thái cổng đóng và lịch sử, và chỉ Admin truy cập được. **Trạng thái 29/11** — Profile đợt đầu cho `PhungAPP - IT Helpdesk / policy_v11` đã được duyệt trong [plan F05](../006-f05-evaluation-optimization/plan.md). `src/api/evaluations.py` có đường production gate. Chưa có biên bản chạy live.
 
 ## Phase cuối — Nghiệm thu
 

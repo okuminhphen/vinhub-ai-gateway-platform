@@ -17,12 +17,16 @@ from src.models.f02 import CallerContext, ChatMessage
 class RoutingError(Exception):
     """Lỗi công khai từ tầng routing (mã HTTP + mã lỗi theo Contracts 2.1)."""
 
-    def __init__(self, status: int, code: str, message: str, *, request_id: str | None = None):
+    def __init__(
+        self, status: int, code: str, message: str, *, request_id: str | None = None,
+        cache_metadata: dict[str, str | None] | None = None,
+    ):
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
         self.request_id = request_id
+        self.cache_metadata = cache_metadata
 
 
 class RoutingPort(Protocol):

@@ -116,10 +116,15 @@ def read_active_snapshot(url: str, application_id: str) -> PolicyVersion | None:
     """F01 resolves one snapshot for an authenticated, active application."""
     with open_postgres(url) as conn:
         row = conn.execute("""
-            SELECT versions.*
+            SELECT versions.*, CASE WHEN activation.version = active.version THEN activation.id END AS activation_id
             FROM applications AS apps
             JOIN f03_active_policy AS active ON active.scope_key IN ('app:' || apps.id, 'global')
             JOIN routing_policy_versions AS versions ON versions.version = active.version
+            LEFT JOIN LATERAL (
+                SELECT id, version FROM f03_activations
+                WHERE application_id = active.application_id
+                ORDER BY sequence DESC LIMIT 1
+            ) AS activation ON versions.snapshot_config #>> '{response_cache,enabled}' = 'true'
             WHERE apps.id = %s AND apps.status = 'active'
             ORDER BY (active.application_id IS NULL)
             LIMIT 1

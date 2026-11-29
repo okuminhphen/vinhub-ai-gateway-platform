@@ -19,6 +19,8 @@ from pydantic import (
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
 NonNegativeInt = Annotated[int, Field(strict=True, ge=0)]
 Usd = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+CacheStatus = Literal["hit", "miss", "bypass"]
+CacheBypassReason = Literal["disabled", "egress_denied", "preview", "client", "safety", "pii", "safety_check", "store_unavailable"]
 RequestStatus = Literal["success", "error", "cancelled"]
 AttemptStatus = Literal["success", "timeout", "error", "cancelled"]
 RequestError = Literal[
@@ -113,11 +115,25 @@ class RequestTrace(TraceMetadata):
     fallback_used: bool = False
     pii_masked_count: NonNegativeInt | None = None
     error_code: RequestError | None = None
+    cache: CacheStatus | None = None
+    cache_bypass_reason: CacheBypassReason | None = None
+    cache_source_request_id: Identifier | None = None
 
     @model_validator(mode="after")
     def check_attempt_sequence(self) -> "RequestTrace":
         if any(attempt.attempt_number != index for index, attempt in enumerate(self.attempts, 1)):
             raise ValueError("Attempts must be ordered consecutively from 1")
+        if self.cache == "hit":
+            if (
+                self.status != "success" or self.usage is not None or self.attempts or self.fallback_used
+                or self.estimated_cost_usd != 0 or not self.routing or not self.routing.actual_model
+                or self.cache_source_request_id in (None, self.id)
+            ):
+                raise ValueError("Invalid cache hit trace")
+        elif self.cache_source_request_id is not None:
+            raise ValueError("Only cache hits link to a source trace")
+        if (self.cache == "bypass") != (self.cache_bypass_reason is not None):
+            raise ValueError("Cache bypass requires a reason")
         return self
 
 
@@ -200,7 +216,22 @@ class ModelDistributionEntry(BaseModel):
     request_count: int
 
 
+class CacheLatency(BaseModel):
+    p50_latency_ms: int | None
+    p95_latency_ms: int | None
+
+
+class CacheMetrics(BaseModel):
+    hits: int
+    misses: int
+    bypasses: int
+    hit_rate: float | None
+    hit_latency: CacheLatency
+    miss_latency: CacheLatency
+
+
 class MetricsSummary(MetricsMeasurements):
+    cache: CacheMetrics
     successful_requests: int
     error_count: int
     cancelled_count: int
@@ -234,6 +265,9 @@ class RequestHistoryItem(BaseModel):
     estimated_cost_usd: Decimal | None
     fallback_used: bool
     error_code: RequestError | None
+    cache: CacheStatus | None = None
+    cache_bypass_reason: CacheBypassReason | None = None
+    cache_source_request_id: Identifier | None = None
 
 
 class RequestHistoryPage(BaseModel):
