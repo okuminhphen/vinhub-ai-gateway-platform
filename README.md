@@ -2,7 +2,7 @@
 
 P-135 triển khai AIP-01 cho các ứng dụng nội bộ cần gọi nhiều nhà cung cấp LLM qua một API chung. AI Engineer tích hợp ứng dụng và kiểm tra kết quả trong Playground. Platform Admin cấu hình chính sách định tuyến, theo dõi hoạt động và kiểm tra hồi quy trước khi thay đổi policy production.
 
-[Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) · [Hợp đồng API](docs/Contracts.md)
+[Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) · [Hợp đồng API](docs/Contracts.md) · [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md)
 
 ## Bài toán
 
@@ -143,6 +143,7 @@ Khi request thành công, xem model thực thi và `gateway_metadata.request_id`
 - Chạy `python scripts/check_local.py` từ thư mục gốc để dùng cùng bộ kiểm tra với CI. Xem các tùy chọn chạy từng bước trong [hướng dẫn đóng góp](CONTRIBUTING.md).
 - Job backend CI có PostgreSQL test riêng. Khi chạy local, đặt `P135_TEST_POSTGRES_URL` hoặc dùng `python scripts/check_local.py --infra` để chuẩn bị hạ tầng. Các ca PostgreSQL được bỏ qua nếu thiếu URL test.
 - Xem [hướng dẫn eval fixture và live](eval/README.md) cùng [hồ sơ benchmark đã lưu](eval/handoff/README.md#kết-quả-đã-có).
+- [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md) ghi 5 ca chạy qua Playground và Gateway API. Mỗi ca có thao tác, kết quả mong đợi, output thực tế và nguồn đối chiếu.
 
 ## Cấu trúc repo
 
