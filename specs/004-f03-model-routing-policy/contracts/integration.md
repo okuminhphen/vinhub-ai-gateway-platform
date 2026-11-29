@@ -84,6 +84,10 @@ F05 kết hợp `config_hash` và phiên bản F03 với các revision runtime �
 
 Nguồn production và quality chưa được cấu hình trong nhánh này. Factory mặc định tạo nguồn rỗng. Một lượt eval fixture PASS bị từ chối ở resolver production. Kết quả quality floor bị chặn tại `constraints.quality_floor` cho tới khi có nguồn chất lượng F05 được nối và xác minh.
 
+## Đối chiếu runtime với bằng chứng
+
+F05 ghi `effective_config.f01_runtime_hash = ActiveRoutingSettings.fingerprint(...)` cho lượt chạy `live_f01_v1`. Fingerprint gồm cả `safety_rules` (`version`, `patterns_sha256`) từ `src/services/safety_rules.py`. `src/services/runtime_drift.py` chỉ đọc bản ghi này để báo trạng thái; `GateResolver` vẫn là nơi từ chối kích hoạt.
+
 ## Quản trị
 
 - Dùng phiên F02 ở tất cả API quản trị. AI Engineer đọc `GET /api/v1/routing-policy/active?application_id=...` trong app được cấp. `GET /api/v1/models` chỉ trả model thuộc policy áp dụng trong các app được cấp và đang khả dụng.

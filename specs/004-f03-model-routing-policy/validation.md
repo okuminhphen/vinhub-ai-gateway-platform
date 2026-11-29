@@ -71,3 +71,14 @@ Ngày 2026-11-23, kiểm tra trên worktree từ `develop` tại `8dcb8b5`. Hai 
 - HTTP fixture xác nhận ID chính xác, phân trang Gemini, bỏ model chỉ dùng embedding, bỏ ID trùng/không hợp lệ và không trả metadata upstream hoặc key. Ca lưu model dùng phản hồi sinh văn bản fixture.
 - Endpoint thật trả 99 ID từ OpenAI và 49 ID Gemini có `generateContent`. Kiểm tra đọc danh sách không ghi vào DB local. Quyền gọi từng model và quota được kiểm tra ở bước gọi thử sau khi Admin chọn. [OpenAI Models](https://developers.openai.com/api/reference/resources/models/methods/list) · [Gemini Models](https://aistudio.google.com/api-reference/models/list-models)
 - Admin duyệt preview Models trong Edge. `npm run lint` và `npm run build` đều đạt.
+
+## Cổng hồi quy cho cấu hình runtime (F03-09, F03-10)
+
+Ngày 2026-11-29, nhánh `feature/f03-gate-covers-runtime-config` từ `develop` tại `821f0ad`. [Yêu cầu](spec.md#f03-09-f03-10--cổng-hồi-quy-cho-cấu-hình-runtime)
+
+- Bằng chứng ghi qua `src.manage_regression` với executor giả lập trên PostgreSQL test: runtime khớp cho `match`; đổi cấu hình F01 cho `drift`, kích hoạt bị từ chối và log khởi động nêu scope, policy, lượt hồi quy; bằng chứng quá hạn lưu giữ cho `unverified`.
+- Khởi động lại backend khi bằng chứng lệch: request Gateway vẫn thành công theo policy active.
+- Quy tắc an toàn: test ghim `SAFETY_RULES_VERSION` với regex và mã nguồn hàm chặn; đổi mẫu, cờ hoặc version làm fingerprint đổi.
+- `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17 thử nghiệm: secrets, lint, docs, tests (785 đạt), eval-gate, frontend đạt.
+- Màn Policies đã xem trên backend demo local với bằng chứng giả lập lệch; chưa được người giao việc duyệt.
+

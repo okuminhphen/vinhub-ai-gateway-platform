@@ -58,6 +58,7 @@ from src.services.postgres_observability import (
     PostgresVersionedPricing,
 )
 from src.services.prompt_classifier import OpenAIPromptClassifier
+from src.services.runtime_drift import report_startup_drift
 
 
 @asynccontextmanager
@@ -180,6 +181,10 @@ async def lifespan(app: FastAPI):
                     settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry,
                 )
                 app.state.gateway = active_gateway
+                if settings.f03_runtime_drift_mode == "warn":
+                    await run_in_threadpool(
+                        report_startup_drift, settings.database_url, active_gateway.routing_fingerprint,
+                    )
 
                 def remove_active_gateway() -> None:
                     if getattr(app.state, "gateway", None) is active_gateway:

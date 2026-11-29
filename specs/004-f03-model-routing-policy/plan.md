@@ -47,6 +47,10 @@ Tệp dự kiến bổ sung nằm trong `src/services/`, `migrations/`, `client/
 
 Dùng lại adapter List Models của probe để tải lựa chọn sau khi Admin chọn provider đang bật và đã xác minh. Chỉ chiếu ID hợp lệ, giữ khóa và payload lỗi ở backend. Lựa chọn từ danh sách đi qua cùng luồng xác minh, giá và giới hạn token như nhập ID thủ công.
 
+## Cổng hồi quy cho cấu hình runtime
+
+Thêm `safety_rules.py` vào fingerprint của `ActiveRoutingSettings`. `runtime_drift.py` đọc policy active, lần kích hoạt và bằng chứng F05 trong cùng giao dịch, không ghi dữ liệu và không nằm trên đường xử lý request. Gọi lúc khởi động trong `src/main.py` và ở hai API đọc trạng thái trong `src/api/admin_policy.py`. Không cần migration. [Yêu cầu](spec.md#f03-09-f03-10--cổng-hồi-quy-cho-cấu-hình-runtime)
+
 ## Hồ sơ thiết kế
 
 [Nghiên cứu](research.md) · [Mô hình dữ liệu](data-model.md) · [Hợp đồng tích hợp](contracts/integration.md) · [Quickstart](quickstart.md) · [Danh sách task](tasks.md)

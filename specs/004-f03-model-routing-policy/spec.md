@@ -50,6 +50,14 @@ Admin xem bằng chứng hồi quy của ứng viên, xác nhận rồi mới k�
 
 Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endpoint chính thức, mã hóa key và lưu phiên bản theo provider. Màn hình chỉ hiện dấu nhận biết đã che. Xác minh catalog, F01 và lượt chạy F05 dùng cùng tham chiếu đã ghim. Nếu provider đang được policy active sử dụng, Admin tạo kết nối ứng viên riêng để đổi key qua policy mới và cổng F05. Việc xác minh thất bại giữ cấu hình trước đó.
 
+### F03-09, F03-10 — Cổng hồi quy cho cấu hình runtime
+
+- Fingerprint runtime gồm cấu hình F01, môi trường, trạng thái classifier, nội dung prompt classifier và bộ quy tắc an toàn. Bộ quy tắc an toàn được định danh bằng `SAFETY_RULES_VERSION` cùng SHA-256 của các regex che PII, bí mật và nhận diện prompt injection. Đổi regex làm fingerprint đổi ngay. Đổi logic kiểm tra bằng code phải tăng version; test ghim version với mã nguồn của các hàm chặn.
+- Khi backend khởi động và mỗi lần đọc trạng thái policy, hệ thống so fingerprint đang chạy với `f01_runtime_hash` trong bằng chứng của lần kích hoạt đã tạo ra policy active ở từng scope. Kết quả là `match`, `drift` hoặc `unverified` (`RUNTIME_UNAVAILABLE`, `EVIDENCE_UNAVAILABLE`, `FINGERPRINT_NOT_RECORDED`). Bằng chứng quá hạn lưu giữ 90 ngày cho kết quả `unverified`.
+- Mặc định `F03_RUNTIME_DRIFT_MODE=warn`: ghi log, hiện trạng thái trên màn Policies và trả trong API. `off` tắt phần báo cáo. Cả hai chế độ **không chặn traffic**. Kích hoạt và khôi phục luôn cần bằng chứng khớp cấu hình đang chạy, nên khi runtime đã đổi thì phải chạy lại hồi quy trước khi áp dụng, kể cả khi khôi phục phiên bản cũ.
+- **Quyết định chờ nhóm duyệt:** khi phát hiện lệch, chỉ cảnh báo (đề xuất hiện tại) hay chặn traffic.
+- Đưa quy tắc an toàn vào fingerprint làm mọi bằng chứng hồi quy ghi trước thay đổi này hết khớp. Policy đang active tiếp tục phục vụ và hiện `drift` cho tới khi có lượt hồi quy mới và Admin kích hoạt.
+
 ## Success Criteria
 
 - Admin quản lý được catalog và policy có ba mức. Bộ nghiệm thu có ca model tắt hoặc cấu hình lỗi bị loại khi chọn ứng viên và ca validate policy không khả dụng.

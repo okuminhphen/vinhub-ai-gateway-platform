@@ -28,6 +28,7 @@ from src.services.postgres_policy_store import read_active_snapshot, read_playgr
 from src.services.prompt_classifier import ClassifierPromptVersion, PromptClassifier, load_classifier_prompt
 from src.services.prompt_routing import redact_pii
 from src.services.provider_credentials import resolve_provider_key
+from src.services.safety_rules import safety_rules_fingerprint
 
 _PRICE_SCALE = Decimal(1_000_000)
 # Integer nanodollars keep budget comparisons exact, with reservations rounded upward.
@@ -96,6 +97,7 @@ class ActiveRoutingSettings(BaseSettings):
             "environment": environment,
             "classifier_available": classifier_available,
             "classifier_prompt": load_classifier_prompt(self.classifier_prompt_version) if classifier_available else None,
+            "safety_rules": safety_rules_fingerprint(),
         }
         return sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
