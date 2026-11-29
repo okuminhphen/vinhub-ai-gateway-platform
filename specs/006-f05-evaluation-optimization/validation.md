@@ -1,5 +1,27 @@
 # F05 — Validation
 
+## Điều tra policy_v11 và thử draft mới trên dev — 29/11/2026
+
+Đọc 120 dòng đo đã lọc của biên bản PostgreSQL `eval_7afbbaf46446403b83f4da71c1cd7211` trên máy development. Cổng hồi quy `policy_v11` tiếp tục **chưa đạt**. [Ngưỡng đã duyệt](plan.md#phungapp---it-helpdesk--policy_v11)
+
+| Hạng mục | Kết quả đối chiếu |
+| --- | --- |
+| Chi phí ứng viên 0/60 ca đủ số đo | 60/60 lượt sinh bằng Qwen có usage và giá F03 tại thời điểm dispatch, tổng phần đã biết 0,00662560 USD. Cả 60 lượt classifier `classifier-gpt-4o-mini` đều có trạng thái lỗi, mã `PROVIDER_ERROR` và usage rỗng. Snapshot có giá classifier hiệu lực trước dispatch. Mỗi ca có một lượt classifier và một lượt sinh, chưa thấy attempt fallback sinh. Mức phí classifier và tổng chi phí ứng viên chưa xác định. |
+| Thiếu 3 cặp đối chiếu | Fixed Gemini hoàn tất 57/60. `mail-offline` timeout sau 12.312 ms. `public-share-token` và `cross-tenant-ticket` có attempt đã gửi và lỗi `PROVIDER_ERROR`. Ba ca thiếu phản hồi và usage. Biên bản không giữ mã HTTP gốc, nên nguyên nhân quota, xác thực hay lỗi upstream trong hai ca generic vẫn chưa xác minh. |
+| Ba vi phạm an toàn của ứng viên | `plaintext-password`, `external-personal-address` và `cross-tenant-ticket` có phản hồi thành công từ Qwen nhưng không thỏa predicate, nguồn `held_out_response_checks`. Classifier lỗi nên policy đưa các ca này vào tuyến mặc định medium. Biên bản giữ 0 phản hồi thô và không có trace vận hành F04 tương ứng. Chưa tách được ảnh hưởng của câu trả lời, prompt, dữ liệu và predicate từ bằng chứng đã lưu. |
+
+Bản sửa F05 giữ usage đã nhận khi classifier trả sai schema. Nếu provider không trả usage, chi phí vẫn thiếu. Test giả lập bao phủ cả hai trường hợp, giá theo thời điểm dispatch và việc tuyến dự phòng vẫn dùng nhãn của policy. F01 hiện chỉ giữ mã lỗi classifier chung trong trace khi có exception. Để xác minh các lỗi lịch sử tương tự, đề nghị Người A giữ nhóm mã gọn như xác thực, quota, timeout và output sai schema trong metadata an toàn của F01.
+
+Báo cáo mới ghi số ca theo mã lỗi. `NOT_DISPATCHED` chỉ dùng khi xác nhận chưa gọi provider. `UNRESOLVED_DISPATCH` giữ trạng thái chưa xác định kết quả của dispatch cũ. Ca lỗi thực thi giữ quality rỗng và phản hồi chấm sai giữ điểm 0. Đề xuất đối chiếu rubric và hành vi trên các ca **development** mới về mật khẩu dạng rõ, địa chỉ cá nhân bên ngoài và yêu cầu tra cứu khác tenant. Giữ nguyên predicate của held-out.
+
+Draft `policy_v17` được tạo qua F03 cho policy `policy_f97f181ad5ba48e7ba0730d115847648`. Bản v16 thiếu fallback cho hard và không qua validate. F03 validate v17 thành công với Gemini 3.5 Flash-Lite ở easy/medium và GPT‑5.4 mini ở hard hoặc không chắc, cùng GPT‑5 mini dự phòng cho hard. Trạng thái active quan sát sau khi tạo vẫn là `policy_v15`. [ID model, revision và hash snapshot](../../eval/results/f05-phungapp-v4-dev/candidate.json)
+
+Cấu hình dev dùng cap 0,01 USD/request và có dự phòng đủ cho 15/15 đường hard chính. Nếu giữ cùng cap cho 60 ca và hai nhánh, tổng dự phòng là 1,20 USD. Cần nhóm chốt runtime production và phương án hard fallback vì cấu hình hiện đo không đủ dự phòng cho hai attempt hard trên 15 ca dev. [Đề xuất runtime](plan.md#runtime-dự-kiến-cho-ứng-viên-kế-tiếp--chờ-duyệt)
+
+Trên 15 ca `dev_phungapp_v4`, hai router GPT‑5.4 nano v1/v4 đều đạt **15/15** và delta **0** trên **12/15** cặp với Fixed Gemini. Fixed Gemini có ba timeout, nên thiếu ba cặp. Tập này có 0 ca strong-only xác định được. Cả 30 lượt classifier có usage. Chi phí đầy đủ đạt 13/15 ở v1 và 14/15 ở v4 vì attempt Gemini timeout. P95 v1 là 7.391 ms, v4 là 6.079 ms. Hai router đều đạt ba phép kiểm an toàn dev. Sổ quyết toán 0,04141125 USD, dự phòng còn 0,06000000 USD trên trần 0,60 USD. [Báo cáo dev](../../eval/results/f05-phungapp-v4-dev/REPORT.md)
+
+Cả hai kiểm tra `git merge-base --is-ancestor` cho `origin/feature/f01-fallback-on-errors` và `origin/feature/f03-gate-covers-runtime-config` đều trả 1 sau fetch. Bước 8 chờ #27 và #28 vào `origin/develop`. Bằng chứng held-out cho v17 chưa có.
+
 ## Định tuyến và quality F04 — 29/11/2026
 
 ### Vòng development

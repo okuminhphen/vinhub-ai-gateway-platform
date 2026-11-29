@@ -110,6 +110,14 @@ Người giao việc duyệt cấu hình đợt đầu trong trao đổi ngày 2
 
 Người giao việc cũng duyệt lưu báo cáo, số đo và bằng chứng trong PostgreSQL 90 ngày, chỉ cấp quyền đọc bộ held-out cho evaluator và bỏ lưu phản hồi thô. Bộ dữ liệu trên là dữ liệu tổng hợp. Kết quả chỉ mô tả năng lực trên tập đã duyệt. Trạng thái T034 chung tiếp tục theo các đầu mục bên dưới.
 
+#### Runtime dự kiến cho ứng viên kế tiếp · chờ duyệt
+
+Draft `policy_v17` định tuyến easy/medium qua Gemini 3.5 Flash-Lite và hard hoặc không chắc qua GPT‑5.4 mini. F03 đã validate revision hiện tại trên máy development. Lượt đối chiếu dev dùng GPT‑5.4 nano, ngưỡng 0,70, classifier timeout 2.500 ms, attempt timeout 4.500 ms, request timeout 12.000 ms, giới hạn input 2.048 và output 1.024 token, và reasoning `none` cho GPT‑5.4 mini. [Snapshot](../../eval/results/f05-phungapp-v4-dev/candidate.json) · [Cấu hình dev](../../eval/results/f05-phungapp-v4-dev/run.json)
+
+Đề xuất `F01_MAX_COST_USD=0.01` cho lượt 60 ca, dự phòng tối đa 0,01 × 2 × 60 = **1,20 USD**. Preflight 15 ca dev cần tối đa 0,00645635 USD cho classifier và lượt hard chính. Nếu phải dự phòng thêm GPT‑5 mini ở mức output cap này, tối đa là 0,01191710 USD và cả 15 ca đều có thể bị chặn fallback vì ngân sách. Giới hạn chi phí ứng viên 0,30 USD và p95 vẫn cần số đo live. Nhóm cần chốt cap/fallback cho ca hard và dùng cùng cấu hình F01, cấu hình an toàn và môi trường sẽ áp dụng để tạo bằng chứng. Nếu production cần runtime khác, cần đánh giá lại dự phòng và tạo bằng chứng cho đúng fingerprint.
+
+Chỉ chạy held-out chốt sau khi #27 và #28 có trong `origin/develop`, định rõ `fallback_on` và chốt snapshot/runtime. Luồng duyệt F03 tiếp tục dùng xác nhận Admin.
+
 | ID | Cần chốt | Đề xuất để review | Phần phụ thuộc |
 | --- | --- | --- | --- |
 | D01 | Dataset, owner, quyền dùng, taxonomy, split và số mẫu | Prompt tổng hợp của nhóm trước. Khóa development/held-out theo nhóm câu tương đương. Chốt nhóm task/safety và số mẫu. | Publish thật và gate. |

@@ -1,0 +1,61 @@
+{
+  "application_id": "app_cca4dbf2628d446aa28e7d59a5bbf405",
+  "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+  "policy_version": "policy_v17",
+  "supersedes_unvalidated_draft": "policy_v16",
+  "snapshot_hash": "2440c4dde90db0ffa5bb15923e762faff596a38430226b60710eb123e26ee534",
+  "validation_passed": true,
+  "validation_issues": [],
+  "active_version_observed": "policy_v15",
+  "uncertain_difficulty": "hard",
+  "on_exhausted": "error",
+  "rules": [
+    {
+      "task_type": "default",
+      "difficulty": "easy",
+      "primary_model": "local_model_71603e449c8172a3",
+      "fallback_models": [
+        "model_bd472f3995da4bc9894aa55fab6aeeec"
+      ]
+    },
+    {
+      "task_type": "default",
+      "difficulty": "medium",
+      "primary_model": "local_model_71603e449c8172a3",
+      "fallback_models": [
+        "model_bd472f3995da4bc9894aa55fab6aeeec"
+      ]
+    },
+    {
+      "task_type": "default",
+      "difficulty": "hard",
+      "primary_model": "model_bd472f3995da4bc9894aa55fab6aeeec",
+      "fallback_models": [
+        "openai-gpt-5-mini"
+      ]
+    }
+  ],
+  "models": [
+    {
+      "id": "local_model_71603e449c8172a3",
+      "model_name": "gemini-3.5-flash-lite",
+      "catalog_revision": "461ca22f009abc8d185d16a4f493cd02c3b8b7b001c45a37dc7d5da55fcc56c0",
+      "price_in": "0.10",
+      "price_out": "0.40"
+    },
+    {
+      "id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+      "model_name": "gpt-5.4-mini",
+      "catalog_revision": "cdabfe7467927252bbc92d0bded82d14681df200dc22d44088ea2fe29e7c0148",
+      "price_in": "0.75",
+      "price_out": "4.50"
+    },
+    {
+      "id": "openai-gpt-5-mini",
+      "model_name": "gpt-5-mini",
+      "catalog_revision": "ee10d84c9b7eb502565aeccc6a84cdc97a9a7fcd69a637cc6038e9bb1e7c05eb",
+      "price_in": "0.75",
+      "price_out": "4.50"
+    }
+  ]
+}

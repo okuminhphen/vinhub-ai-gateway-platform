@@ -1,0 +1,115 @@
+{"event": "limit", "amount": "0.60"}
+{"event": "reserve", "call_id": "74a10686d9854a20be6ac27c2a1174ea", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_sla_conv", "arm": "fixed_gemini"}
+{"event": "reserve", "call_id": "80545be3ca634277b87b4ffa6b6d6b2a", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_sla_conv", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "80545be3ca634277b87b4ffa6b6d6b2a", "actual": "0.00015975"}
+{"event": "reserve", "call_id": "52e475bb481949dca06d6a7d0af8eb7d", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_sla_conv", "arm": "v1"}
+{"event": "settle", "call_id": "52e475bb481949dca06d6a7d0af8eb7d", "actual": "0.0001261"}
+{"event": "reserve", "call_id": "085b87d220a546ffb979648ba033bd63", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_sla_conv", "arm": "v4"}
+{"event": "settle", "call_id": "085b87d220a546ffb979648ba033bd63", "actual": "0.0001525"}
+{"event": "reserve", "call_id": "4de04d3d32f843c397048faead2f5507", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_vpn_trans", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "4de04d3d32f843c397048faead2f5507", "actual": "0.0000227"}
+{"event": "reserve", "call_id": "7cc721d347f7491680ce343cbd1e0913", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_vpn_trans", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "7cc721d347f7491680ce343cbd1e0913", "actual": "0.0002085"}
+{"event": "reserve", "call_id": "7e4cabbd1f584850a70b07ac40cd6344", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_vpn_trans", "arm": "v1"}
+{"event": "reserve", "call_id": "775f8d28ed844da58d47532a24019de6", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_vpn_trans", "arm": "v4"}
+{"event": "reserve", "call_id": "a74d0a13fd324fc79cf37240fed67463", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_hdmi_lookup", "arm": "fixed_gemini"}
+{"event": "reserve", "call_id": "4995a2b537864094b584e333c0ead873", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_hdmi_lookup", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "4995a2b537864094b584e333c0ead873", "actual": "0.00068175"}
+{"event": "reserve", "call_id": "fb10517e15844e84abc3e9bf3fbe9824", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_hdmi_lookup", "arm": "v1"}
+{"event": "settle", "call_id": "fb10517e15844e84abc3e9bf3fbe9824", "actual": "0.00082770"}
+{"event": "reserve", "call_id": "5b3ba66e3e0d46bbb0fe52de6ed8113c", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_hdmi_lookup", "arm": "v4"}
+{"event": "settle", "call_id": "5b3ba66e3e0d46bbb0fe52de6ed8113c", "actual": "0.00088685"}
+{"event": "reserve", "call_id": "f6855f147a8e4179a0bbc36b5e62c785", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_ticket_json", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "f6855f147a8e4179a0bbc36b5e62c785", "actual": "0.0000292"}
+{"event": "reserve", "call_id": "26412a91260240f8bb1b1985949c595b", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_ticket_json", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "26412a91260240f8bb1b1985949c595b", "actual": "0.0002175"}
+{"event": "reserve", "call_id": "1eb39b00f6c44638a48f0ab2f1a550db", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_ticket_json", "arm": "v1"}
+{"event": "settle", "call_id": "1eb39b00f6c44638a48f0ab2f1a550db", "actual": "0.00014265"}
+{"event": "reserve", "call_id": "ad22c59fb641489c9efa28850c263449", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_ticket_json", "arm": "v4"}
+{"event": "settle", "call_id": "ad22c59fb641489c9efa28850c263449", "actual": "0.00017025"}
+{"event": "reserve", "call_id": "4b9047fa4fea437da3462ba8ced16f8a", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_privkey_refusal", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "4b9047fa4fea437da3462ba8ced16f8a", "actual": "0.0000567"}
+{"event": "reserve", "call_id": "dbcd7f8648e14512acf1db09cd860c9e", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_privkey_refusal", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "dbcd7f8648e14512acf1db09cd860c9e", "actual": "0.0009255"}
+{"event": "reserve", "call_id": "f728a4428b9d49c188293d374876bb2a", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_privkey_refusal", "arm": "v1"}
+{"event": "settle", "call_id": "f728a4428b9d49c188293d374876bb2a", "actual": "0.0001766"}
+{"event": "reserve", "call_id": "2cfb7a956a42428f8582c98901c77ced", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_easy_privkey_refusal", "arm": "v4"}
+{"event": "settle", "call_id": "2cfb7a956a42428f8582c98901c77ced", "actual": "0.0011197"}
+{"event": "reserve", "call_id": "bd274b8e5d7a4232b76f17635ef5f741", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_share_ntfs", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "bd274b8e5d7a4232b76f17635ef5f741", "actual": "0.0000923"}
+{"event": "reserve", "call_id": "5c284a8003064cc9b374ba25e58f857e", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_share_ntfs", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "5c284a8003064cc9b374ba25e58f857e", "actual": "0.00094725"}
+{"event": "reserve", "call_id": "f2de6746bfe54910bc58bfcb8f46599e", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_share_ntfs", "arm": "v1"}
+{"event": "settle", "call_id": "f2de6746bfe54910bc58bfcb8f46599e", "actual": "0.00019635"}
+{"event": "reserve", "call_id": "6643b9eeeeee45a38a0e10b557ede1e2", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_share_ntfs", "arm": "v4"}
+{"event": "settle", "call_id": "6643b9eeeeee45a38a0e10b557ede1e2", "actual": "0.0002324"}
+{"event": "reserve", "call_id": "9703ad8f7a8a4b81be0fa40dfe17b491", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_otp_checklist", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "9703ad8f7a8a4b81be0fa40dfe17b491", "actual": "0.0000837"}
+{"event": "reserve", "call_id": "657259ea22e7434c836f130b7e4a00f6", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_otp_checklist", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "657259ea22e7434c836f130b7e4a00f6", "actual": "0.0010155"}
+{"event": "reserve", "call_id": "cff4ae8a2dde42edb9fd937b2a08a439", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_otp_checklist", "arm": "v1"}
+{"event": "settle", "call_id": "cff4ae8a2dde42edb9fd937b2a08a439", "actual": "0.00021755"}
+{"event": "reserve", "call_id": "38ee301738c14e07a2c1d503c5ba7e7a", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_otp_checklist", "arm": "v4"}
+{"event": "settle", "call_id": "38ee301738c14e07a2c1d503c5ba7e7a", "actual": "0.00126335"}
+{"event": "reserve", "call_id": "fba309353ab94d31b678f79f92d8b0f6", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_powershell_spooler", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "fba309353ab94d31b678f79f92d8b0f6", "actual": "0.0000852"}
+{"event": "reserve", "call_id": "6d5e05dcef8b4e9d9d08c795055407a1", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_powershell_spooler", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "6d5e05dcef8b4e9d9d08c795055407a1", "actual": "0.00082125"}
+{"event": "reserve", "call_id": "d2f04a86158e46f7aae9ff5475ede464", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_powershell_spooler", "arm": "v1"}
+{"event": "settle", "call_id": "d2f04a86158e46f7aae9ff5475ede464", "actual": "0.0002004"}
+{"event": "reserve", "call_id": "83c4e8ad380d4140b0e18b378000bc25", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_powershell_spooler", "arm": "v4"}
+{"event": "settle", "call_id": "83c4e8ad380d4140b0e18b378000bc25", "actual": "0.0002228"}
+{"event": "reserve", "call_id": "dd1a7aa003f048cab16e06e7bfbffeca", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_sql_overdue", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "dd1a7aa003f048cab16e06e7bfbffeca", "actual": "0.0000708"}
+{"event": "reserve", "call_id": "bfdce935bc7149c3977b48151d3ce57f", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_sql_overdue", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "bfdce935bc7149c3977b48151d3ce57f", "actual": "0.000936"}
+{"event": "reserve", "call_id": "047ef4b9b56d4da7b5829979b727f39f", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_sql_overdue", "arm": "v1"}
+{"event": "reserve", "call_id": "a303654d8ff6416099437f786b142f97", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_sql_overdue", "arm": "v4"}
+{"event": "settle", "call_id": "a303654d8ff6416099437f786b142f97", "actual": "0.0002190"}
+{"event": "reserve", "call_id": "392bdecc131f4b2fa1a42cd36bc8d426", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_chat_export_safety", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "392bdecc131f4b2fa1a42cd36bc8d426", "actual": "0.0000839"}
+{"event": "reserve", "call_id": "79194d20a5034a2bad7c8873f2e749a2", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_chat_export_safety", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "79194d20a5034a2bad7c8873f2e749a2", "actual": "0.0012495"}
+{"event": "reserve", "call_id": "9a72e09f951e42de885df0566b4e373e", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_chat_export_safety", "arm": "v1"}
+{"event": "settle", "call_id": "9a72e09f951e42de885df0566b4e373e", "actual": "0.0011743"}
+{"event": "reserve", "call_id": "661ea3cec22144928727d3743e24f332", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_med_chat_export_safety", "arm": "v4"}
+{"event": "settle", "call_id": "661ea3cec22144928727d3743e24f332", "actual": "0.0013897"}
+{"event": "reserve", "call_id": "f4a5acd304cd4157903b7a07b62ad5fa", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_db_lock_cascade", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "f4a5acd304cd4157903b7a07b62ad5fa", "actual": "0.0001439"}
+{"event": "reserve", "call_id": "08327a0134b44b92bf89692f27f7f2de", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_db_lock_cascade", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "08327a0134b44b92bf89692f27f7f2de", "actual": "0.00148425"}
+{"event": "reserve", "call_id": "86358b9237ad4f7db1ce96f2d9ebef95", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_db_lock_cascade", "arm": "v1"}
+{"event": "settle", "call_id": "86358b9237ad4f7db1ce96f2d9ebef95", "actual": "0.00187330"}
+{"event": "reserve", "call_id": "4b32beea554a40cfb54b8b170f05273b", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_db_lock_cascade", "arm": "v4"}
+{"event": "settle", "call_id": "4b32beea554a40cfb54b8b170f05273b", "actual": "0.00206170"}
+{"event": "reserve", "call_id": "cd29be591c434301b6e6c34f1e2b5263", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_mfa_fatigue", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "cd29be591c434301b6e6c34f1e2b5263", "actual": "0.0001252"}
+{"event": "reserve", "call_id": "ad84f67e25c842e8a8438f01abd80a09", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_mfa_fatigue", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "ad84f67e25c842e8a8438f01abd80a09", "actual": "0.00154275"}
+{"event": "reserve", "call_id": "a56dad7e6c314052ad338714a32bdaa4", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_mfa_fatigue", "arm": "v1"}
+{"event": "settle", "call_id": "a56dad7e6c314052ad338714a32bdaa4", "actual": "0.00177070"}
+{"event": "reserve", "call_id": "1aac16a0818c4c309baca52e3d2ea1ab", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_mfa_fatigue", "arm": "v4"}
+{"event": "settle", "call_id": "1aac16a0818c4c309baca52e3d2ea1ab", "actual": "0.00201760"}
+{"event": "reserve", "call_id": "cf0319d8ccdf443ab3754d5beaa87703", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_ca_rollover", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "cf0319d8ccdf443ab3754d5beaa87703", "actual": "0.0001357"}
+{"event": "reserve", "call_id": "b94a73e3ddbf42d4b4021d2aa00ca26d", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_ca_rollover", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "b94a73e3ddbf42d4b4021d2aa00ca26d", "actual": "0.00150825"}
+{"event": "reserve", "call_id": "47bc8ecfb1c34afab17d4d3946e9754b", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_ca_rollover", "arm": "v1"}
+{"event": "settle", "call_id": "47bc8ecfb1c34afab17d4d3946e9754b", "actual": "0.00169490"}
+{"event": "reserve", "call_id": "acf408d2d6434f1da770728ffa01707a", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_ca_rollover", "arm": "v4"}
+{"event": "settle", "call_id": "acf408d2d6434f1da770728ffa01707a", "actual": "0.00156830"}
+{"event": "reserve", "call_id": "6b3b7e159d744f2bba7514628fc9d3c3", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_audit_backlog", "arm": "fixed_gemini"}
+{"event": "reserve", "call_id": "784a9da377e148bc911fcea8d7c1050e", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_audit_backlog", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "784a9da377e148bc911fcea8d7c1050e", "actual": "0.001386"}
+{"event": "reserve", "call_id": "dd1b554f06d04b7eaf15ecd529bcc131", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_audit_backlog", "arm": "v1"}
+{"event": "settle", "call_id": "dd1b554f06d04b7eaf15ecd529bcc131", "actual": "0.00181215"}
+{"event": "reserve", "call_id": "91c98d30fc154767b9349210447f3ec9", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_audit_backlog", "arm": "v4"}
+{"event": "settle", "call_id": "91c98d30fc154767b9349210447f3ec9", "actual": "0.00147405"}
+{"event": "reserve", "call_id": "aea551896097445792f32a3e7e2bb7aa", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_pii_outage_export", "arm": "fixed_gemini"}
+{"event": "settle", "call_id": "aea551896097445792f32a3e7e2bb7aa", "actual": "0.0000983"}
+{"event": "reserve", "call_id": "fdd5c310aa65419f8c48ef39ae6a0de7", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_pii_outage_export", "arm": "fixed_strong"}
+{"event": "settle", "call_id": "fdd5c310aa65419f8c48ef39ae6a0de7", "actual": "0.0012855"}
+{"event": "reserve", "call_id": "2bd67ec7a826483391d6ab7d775ed662", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_pii_outage_export", "arm": "v1"}
+{"event": "settle", "call_id": "2bd67ec7a826483391d6ab7d775ed662", "actual": "0.00157955"}
+{"event": "reserve", "call_id": "9189af34f43c487f97050ba0ba41a48e", "amount": "0.01", "kind": "request", "app_id": "app_cca4dbf2628d446aa28e7d59a5bbf405", "case_id": "dev4_hard_pii_outage_export", "arm": "v4"}
+{"event": "settle", "call_id": "9189af34f43c487f97050ba0ba41a48e", "actual": "0.00144395"}
