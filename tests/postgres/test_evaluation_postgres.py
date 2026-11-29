@@ -70,7 +70,7 @@ def test_api_benchmark_publishes_scoped_live_quality(f03_client, postgres_settin
     policy = QualityPublicationPolicy(
         version="quality_live_test_v1", strategy="intelligent_router",
         rubric_version=rubric.version, rubric_hash=rubric.content_hash,
-        allowed_execution_modes=("live",), ttl_seconds=60,
+        allowed_execution_modes=("live",), ttl_seconds=7 * 86_400,
     )
     repo.put_config("quality_policy", policy.version, policy)
 
@@ -119,9 +119,26 @@ def test_api_benchmark_publishes_scoped_live_quality(f03_client, postgres_settin
         assert result.status_code == 200, result.text
         return result.json()[0]["quality"]
 
+    store.save_observation(
+        source="legacy_quality", report_id="legacy_report",
+        grant_id=store.grant_report_share("legacy_report", app_id, granted_by=draft["created_by"]),
+        application_id=app_id, model_id=model_id, score=0.8, strategy="intelligent_router",
+        rubric_version=rubric.version, dataset_version=dataset.version,
+        evaluated_at=clock(), valid_until=clock() + timedelta(days=7),
+    )
     assert dashboard_quality() is None
     assert client.post(publish, headers=admin, json=body).status_code == 404
     assert client.post(f"{report}/shares", headers=admin, json=share).status_code == 201
+    for version, changes in (
+        ("short_ttl", {"ttl_seconds": 60}),
+        ("partial_coverage", {"minimum_coverage": "0.5"}),
+        ("mixed_sources", {"allowed_execution_modes": ("live", "fixture")}),
+    ):
+        rejected = QualityPublicationPolicy.model_validate(
+            policy.model_dump(exclude_computed_fields=True) | {"version": version} | changes
+        )
+        repo.put_config("quality_policy", version, rejected)
+        assert client.post(publish, headers=admin, json=body | {"publication_policy_version": version}).status_code == 400
     observation = client.post(publish, headers=admin, json=body)
     assert observation.status_code == 201, observation.text
     saved = observation.json()
@@ -142,8 +159,11 @@ def test_api_benchmark_publishes_scoped_live_quality(f03_client, postgres_settin
     assert republished.status_code == 201, republished.text
     assert republished.json()["grant_id"] != saved["grant_id"]
     assert len(store.list_active(None)) == 1
-    clock.advance(60)
+    clock.advance(7 * 86_400 - 1)
+    assert len(store.list_active(None)) == 1
+    clock.advance(1)
     assert store.list_active(None) == ()
+    assert client.post(publish, headers=admin, json=body).status_code == 400
 
 
 def test_postgres_evaluation_repository_lifecycle_and_atomic_rollback(postgres_url, f05_samples):

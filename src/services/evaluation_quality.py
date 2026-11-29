@@ -36,6 +36,17 @@ def scored_responses(
     return scores
 
 
+D08_TTL_SECONDS = 7 * 86_400
+
+
+def is_live_publication_policy(policy: QualityPublicationPolicy) -> bool:
+    return (
+        policy.allowed_execution_modes == ("live",)
+        and policy.minimum_coverage == 1
+        and policy.ttl_seconds == D08_TTL_SECONDS
+    )
+
+
 def observation_matches_policy(
     observation: QualityObservation, policy: QualityPublicationPolicy, now: datetime,
 ) -> bool:
@@ -43,6 +54,7 @@ def observation_matches_policy(
     return (
         policy.status == "approved"
         and observation.score is not None
+        and (observation.source_type != "live" or is_live_publication_policy(policy))
         and observation.source_type in policy.allowed_execution_modes
         and observation.strategy == policy.strategy
         and observation.publication_policy_version == policy.version
@@ -63,7 +75,8 @@ class QualityService:
     def publish(self, caller, report_id: str, request: QualityPublicationRequest, *, actor_id: str) -> QualityObservation:
         require_admin(caller)
         run, _ = self.repository.report_record(report_id, request.application_id)
-        if run.dataset.kind != "development" or run.status != "completed":
+        if (run.request.kind != "benchmark" or run.dataset.kind != "development" or run.status != "completed"
+                or run.rubric.status != "approved" or run.completed_at is None or run.report is None):
             raise EvaluationValidationError("Only completed development reports can publish quality")
         run, rows = self.repository.report_record(report_id, request.application_id, require_share=True)
         grant = self.repository.report_grant(report_id, request.application_id)
@@ -78,12 +91,18 @@ class QualityService:
                 or (policy.rubric_version, policy.rubric_hash) != (run.rubric.version, run.rubric.content_hash)
                 or run.execution_mode not in policy.allowed_execution_modes):
             raise EvaluationValidationError("Incompatible quality provenance")
+        if run.execution_mode not in {"live", "fixture"} or (
+            run.execution_mode == "live" and not is_live_publication_policy(policy)
+        ):
+            raise EvaluationValidationError("Live quality requires a D08 publication policy")
         snapshot = run.baseline if request.strategy == "fixed_model" else run.candidate
         binding = next((binding for binding in snapshot.model_revisions if binding.model_id == request.model_id), None)
         selected = [row for row in rows if row.strategy == request.strategy and row.actual_model == request.model_id and row.outcome == "success"]
         if binding is None or not selected:
             raise NotFoundError
         scores = scored_responses(selected, run_id=run.run_id, binding=binding, rubric=run.rubric)
+        if run.execution_mode == "live" and (len(scores) != len(selected) or len(scores) < policy.min_samples):
+            raise EvaluationValidationError("Live quality requires complete score coverage")
         fingerprint = binding.configuration_hash
         if fingerprint is None:
             if run.execution_mode != "fixture":
@@ -91,13 +110,13 @@ class QualityService:
             fingerprint = content_hash({"model_id": binding.model_id, "revision": binding.revision})
         key = (report_id, request.application_id, request.strategy, request.model_id, binding.revision, fingerprint,
                run.rubric.content_hash, policy.version, grant.grant_id)
-        previous = self.repository.existing_quality(key)
-        if previous is not None:
-            return previous
         now = self.clock()
         valid_until = run.completed_at + timedelta(seconds=policy.ttl_seconds)
         if now >= valid_until:
             raise EvaluationValidationError("Quality source has expired")
+        previous = self.repository.existing_quality(key)
+        if previous is not None:
+            return previous
         observation_id = f"quality_{uuid4().hex}"
         observation = QualityObservation(
             observation_id=observation_id, source=observation_id, report_id=report_id, run_id=run.run_id,

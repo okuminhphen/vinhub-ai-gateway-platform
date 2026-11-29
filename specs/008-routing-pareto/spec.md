@@ -1,9 +1,9 @@
 # Đặc tả — So sánh Pareto cho định tuyến
 
-- **Nhánh dự kiến** `008-routing-pareto`
+- **Nhánh dự kiến** `feature/f05-pareto`
 - **Ngày lập** 29/11/2026
-- **Trạng thái** Dự thảo, chờ nhóm chốt
-- **Đầu vào** Báo cáo benchmark F05 và yêu cầu phân tích chi phí × độ trễ × chất lượng. PRD xếp tối ưu Pareto vào “Won’t trong G1”. [PRD G1](../../docs/g1/PRD.md#5-phạm-vi-và-ưu-tiên) · [Đặc tả F05](../006-f05-evaluation-optimization/spec.md)
+- **Trạng thái** Đã duyệt ngày 29/11/2026
+- **Đầu vào** Báo cáo benchmark F05 và yêu cầu phân tích chi phí × độ trễ × chất lượng. G1 đã duyệt phần đọc báo cáo trên Evaluation. Phần tối ưu và điều phối tự động tiếp tục theo giới hạn PRD. [PRD G1](../../docs/g1/PRD.md#5-phạm-vi-và-ưu-tiên) · [Đặc tả F05](../006-f05-evaluation-optimization/spec.md)
 
 ## Kịch bản người dùng và kiểm thử
 
@@ -58,10 +58,8 @@ Admin xem lý do một báo cáo thiếu số đo, có lỗi provider hoặc dù
 
 - Benchmark F05 là nguồn dữ liệu. Việc thu thập dữ liệu để replay, thay đổi đường đi traffic và tự động đề xuất hoặc áp dụng policy nằm ngoài đặc tả này.
 
-## Quyết định chờ nhóm chốt
+## Quyết định đã duyệt ngày 29/11/2026
 
-- Chọn chi phí tổng, trên mỗi request, hay trên mỗi câu đạt. Chốt cách tính classifier, retry, fallback và judge cùng revision giá.
-- Chọn p95 hay một chỉ số khác. Chốt cách xử lý timeout, retry, warm-up và giới hạn concurrency.
-- Chọn rubric, tập mẫu, số mẫu tối thiểu, ngưỡng coverage và cách xử lý quality chưa đo hoặc lỗi provider.
-- Chốt điều kiện tương đương giữa các run, thời hạn dùng báo cáo, cách giữ các điểm trùng và mức sai số khi kết luận lấn át.
-- Chốt vai trò được xem, nơi hiển thị, quyền chia sẻ báo cáo, và phạm vi nghiên cứu riêng nếu sau này cần replay trace thật.
+- So sánh tổng chi phí USD, độ trễ P95 tính theo ms và quality 0–1 từ số đo đã lưu của từng chiến lược benchmark. Giữ chi phí 0 có số đo, các điểm trùng và dấu vết nguồn. Dùng cùng phạm vi app, hash dataset và split, rubric/scorer, chế độ, profile, settings, số lần lặp và phiên bản bảng giá dùng chung cho phép so sánh.
+- Báo cáo có quyền xem nhưng thiếu số đo, độ phủ đầy đủ hoặc điều kiện tương đương được liệt kê kèm lý do. Báo cáo ngoài quyền không xuất hiện. Admin xem theo luồng quản lý báo cáo và Engineer xem theo chia sẻ theo app.
+- Hiển thị trên màn Evaluation trong G1. Trace F04 chỉ lưu metadata, nên lượt này không phát lại trace thật hoặc chạy thêm provider.

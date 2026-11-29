@@ -46,7 +46,7 @@ Trong pilot, easy/medium đi GPT‑OSS 120B. Hard, confidence thấp hơn 0,6 ho
 
 ## Việc tiếp theo
 
-Draft `PhungAPP / policy_v17` đã validate trên catalog development hiện tại. Hai router v1 và v4 đều đạt 15/15 trên dev và delta 0 trên 12/15 cặp. Ba timeout Fixed Gemini làm thiếu cặp. Cả 30 lượt classifier có usage. #27 và #28 đã vào `origin/develop`. Lượt held-out chốt chờ cấu hình F01 production được duyệt, gồm cap đề xuất 0,01 USD/request và lịch timeout/fallback cho hard. [Số đo dev](../results/f05-phungapp-v4-dev/REPORT.md) · [Điều tra và validation](../../specs/006-f05-evaluation-optimization/validation.md)
+PhungAPP dùng cấu hình F01 và D08 đã duyệt ngày 29/11/2026. Draft `policy_v18` đã validate F03. Dự phòng cả hai lượt hard vừa cap ở 15/15 ca dev. Lượt held-out `eval_dccddbeed30f465f8df8f7c0a210ad78` đạt 59/60, p95 2.297 ms, 0 vi phạm an toàn và chi phí ứng viên 0,01623135 USD. Fixed Gemini chỉ hoàn tất 48/60, nên cổng trả `insufficient_data`. Active vẫn là `policy_v15`. [Validation và các chỉ tiêu](../../specs/006-f05-evaluation-optimization/validation.md#kết-quả-held-out-v18--29112026)
 
 Vòng 29/11 bổ sung ma trận Clean v1 và thử v4 trên 30 ca dev IT Helpdesk qua F01. V4 đưa cả 2 ca strong-only đi tuyến mạnh, còn v1 bỏ lỡ 1 ca ở ngưỡng 0,60. V4 hai tuyến ở 0,70 và v1 ba tuyến ở 0,70 đều đạt 25/30 khi ghép với ma trận, với lợi thế chi phí nghiêng về v1. Lượt thử classifier quyết toán 0,00786035 USD. [Số đo v4](../results/f05-classifier-v4-dev/REPORT.md)
 

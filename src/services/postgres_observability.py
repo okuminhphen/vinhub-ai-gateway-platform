@@ -782,10 +782,12 @@ class PostgresQualityStore:
         now: datetime | None = None,
         *,
         allowed_source_types: tuple[str, ...] | None = None,
+        include_legacy: bool = False,
     ) -> tuple[QualityScore, ...]:
         """Return latest F05 quality score per (app, model) matching share grant, F03 revision, coverage & TTL."""
         at = now.astimezone(UTC) if now is not None else _utc_now(self._clock)
         predicates = [
+            sql.SQL("%s"),
             sql.SQL("o.revoked_at IS NULL"),
             sql.SQL("s.revoked_at IS NULL"),
             sql.SQL("o.score IS NOT NULL"),
@@ -797,7 +799,7 @@ class PostgresQualityStore:
             sql.SQL("o.coverage_available >= o.min_samples"),
             sql.SQL("(o.coverage_available::numeric / o.coverage_expected::numeric) >= o.minimum_coverage"),
         ]
-        params: list[object] = [at, at]
+        params: list[object] = [include_legacy, at, at]
         if scope is not None:
             predicates.append(sql.SQL("o.application_id = ANY(%s::text[])"))
             params.append(sorted(scope))
@@ -827,10 +829,14 @@ class PostgresQualityStore:
                        (q.payload->>'published_at')::timestamptz, q.payload, c.payload
                 FROM f05_quality_observations q
                 JOIN f05_report_grants g USING (report_id, application_id)
+                JOIN f05_runs r ON r.run_id = q.payload->>'run_id' AND r.status = 'completed'
                 JOIN f05_configs c ON c.kind = 'quality_policy' AND c.status = 'approved'
                    AND c.version = q.payload->>'publication_policy_version'
                 WHERE q.grant_id = g.payload->>'grant_id' AND g.payload->>'revoked_at' IS NULL
                   AND q.payload->>'source_type' = 'live'
+                  AND r.payload->'request'->>'kind' = 'benchmark'
+                  AND r.payload->'dataset'->>'kind' = 'development'
+                  AND r.payload->>'execution_mode' = 'live'
                   AND (q.payload->>'valid_until')::timestamptz > %s
                   {api_scope}
             )
