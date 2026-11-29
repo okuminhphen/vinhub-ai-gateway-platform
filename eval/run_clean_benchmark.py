@@ -3,8 +3,8 @@
 Các bước tách riêng để kiểm soát ngân sách và có thể resume:
   answers   Chạy 3 Fixed Models (`gemini-3.5-flash-lite`, `qwen/qwen3.8-27b`, `gpt-5.4-mini`) trên `dev.jsonl`.
   judge     Chấm các ca `rubric` bằng Judge độc lập (`gpt-4o`, `temperature=0`), cache theo hash.
-  label     Chạy 6 cấu hình classifier (`gpt-5-nano`, `gpt-5.4-nano`, `gpt-4o-mini` x prompt `v1`, `v2`).
-  compute   Tính bảng ma trận Bước 1, ablation Bước 2, độ nhạy ngưỡng (0.60/0.70/0.80) và xuất `REPORT.md`.
+  label     Chạy classifier với các prompt `v1`, `v2` hoặc `v4`.
+  compute   Tính bảng ma trận Bước 1, ablation Bước 2, độ nhạy ngưỡng (0.60/0.70/0.80/0.90) và xuất `REPORT.md`.
   all       Chạy tuần tự `answers` -> `judge` -> `label` -> `compute`.
   heldout-regression   Chạy Bước 3 một lần với ứng viên đã khóa bằng `compute --lock-candidate`.
 
@@ -70,7 +70,7 @@ from src.services.prompt_routing import PromptRouter, classify_prompt
 
 DEFAULT_DATASET = Path("eval/datasets/clean_v1/dev.jsonl")
 DEFAULT_OUT = Path("eval/results/f05-clean-2domain-dev")
-DEFAULT_BUDGET_USD = Decimal("2.50")
+MAX_RUN_BUDGET_USD = Decimal("1.20")
 HELDOUT_DATASET = DEFAULT_DATASET.with_name("heldout.jsonl")
 HELDOUT_OUT = DEFAULT_OUT.with_name("f05-clean-2domain-heldout")
 HELDOUT_BUDGET_USD = Decimal("1.00")
@@ -86,10 +86,11 @@ MAX_INPUT_TOKENS = 8192
 MAX_OUTPUT_TOKENS = 1536
 GENERATOR_TIMEOUT_MS = 45_000
 CLASSIFIER_TIMEOUT_MS = 4000
-THRESHOLDS = (0.60, 0.70, 0.80)
+THRESHOLDS = (0.60, 0.70, 0.80, 0.90)
 PRIMARY_BY_POLICY = {
     "3_tiers": {"easy": "gemini_flash_lite", "medium": "qwen3_27b", "hard": "gpt54_mini"},
     "2_tiers": {"easy": "gemini_flash_lite", "medium": "gemini_flash_lite", "hard": "gpt54_mini"},
+    "easy_only": {"easy": "gemini_flash_lite", "medium": "gpt54_mini", "hard": "gpt54_mini"},
 }
 
 
@@ -142,7 +143,7 @@ CLASSIFIER_MODELS: dict[str, ClassifierModelSpec] = {
         ClassifierProfile("gpt4o_mini", None, 64, Decimal("0.15"), Decimal("0.60"), "openai", OPENAI_ENDPOINT),
     ),
 }
-PROMPT_VERSIONS: tuple[ClassifierPromptVersion, ...] = ("v1", "v2")
+PROMPT_VERSIONS: tuple[ClassifierPromptVersion, ...] = ("v1", "v2", "v4")
 CLASSIFIER_ARMS: tuple[tuple[str, ClassifierPromptVersion], ...] = tuple(
     (mkey, pver) for mkey in ("gpt5_nano", "gpt54_nano", "gpt4o_mini") for pver in PROMPT_VERSIONS
 )
@@ -964,7 +965,7 @@ def compare_dev_policies(
     fixed_cost = summarize(baseline, ids)["total_cost_usd"]
     rows = []
     for policy in PRIMARY_BY_POLICY:
-        for threshold in (0.60, 0.70):
+        for threshold in THRESHOLDS:
             outcomes = evaluate_classifier_at_threshold(labels, arms, ids, threshold, policy)
             metrics = summarize(outcomes, ids)
             paired = compare(outcomes, baseline, ids)
@@ -1614,16 +1615,18 @@ def render_markdown_report(report: dict) -> str:
         )
 
     if report["threshold_sensitivity"]:
+        thresholds = [f"{value:.2f}" for value in THRESHOLDS]
+        columns = " | ".join(f"`T={value}` (đúng · bỏ lọt · phí)" for value in thresholds)
         lines.extend([
             "",
-            "## Độ nhạy theo ngưỡng confidence (`0.60` / `0.70` / `0.80`)",
+            "## Độ nhạy theo ngưỡng confidence",
             "",
-            "| Classifier | `T=0.60` (đúng · miss · phí) | `T=0.70` (đúng · miss · phí) | `T=0.80` (đúng · miss · phí) |",
-            "| --- | --- | --- | --- |",
+            f"| Classifier | {columns} |",
+            "| " + " | ".join(["---"] * (len(thresholds) + 1)) + " |",
         ])
         for arm_name, by_t in report["threshold_sensitivity"].items():
             cells = []
-            for t in ("0.60", "0.70", "0.80"):
+            for t in thresholds:
                 d = by_t[t]
                 c_str = f"`${Decimal(d['total_cost_usd']):.5f}`" if d["total_cost_usd"] else "—"
                 cells.append(f"{d['correct']}/{d['scored_cases']} ({_pct(d['accuracy'])}) · miss {d['strong_only_missed']} · {c_str}")
@@ -1666,7 +1669,7 @@ async def _run_all(args, cases: list[dict], ledger: BudgetLedger) -> int:
         await run_judge(cases, args.output_dir, ledger)
     if not ledger.exhausted:
         for spec_key, pver in CLASSIFIER_ARMS:
-            if args.classifiers and f"{spec_key}_{pver}" not in args.classifiers:
+            if f"{spec_key}_{pver}" not in args.classifiers:
                 continue
             await run_classifier_arm(
                 CLASSIFIER_MODELS[spec_key], pver, cases, args.output_dir, ledger, retry_errors=args.retry_errors
@@ -1704,7 +1707,7 @@ def main(argv=None) -> int:
         p = sub.add_parser(name)
         p.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
         p.add_argument("--output-dir", type=Path, default=DEFAULT_OUT)
-        p.add_argument("--budget-usd", type=Decimal, default=DEFAULT_BUDGET_USD)
+        p.add_argument("--budget-usd", type=Decimal, default=MAX_RUN_BUDGET_USD)
         p.add_argument("--unseal-heldout", action="store_true")
         p.add_argument("--use-os-env", action="store_true")
         if name in ("answers", "label", "all"):
@@ -1712,14 +1715,22 @@ def main(argv=None) -> int:
         if name in ("answers", "all"):
             p.add_argument("--generators", nargs="+", choices=GENERATOR_ORDER)
         if name in ("label", "all"):
-            p.add_argument("--classifiers", nargs="+", choices=[f"{m}_{v}" for m, v in CLASSIFIER_ARMS])
+            p.add_argument(
+                "--classifiers", nargs="+",
+                choices=[f"{model}_{version}" for model, version in CLASSIFIER_ARMS],
+                default=[f"{model}_{version}" for model, version in CLASSIFIER_ARMS if version != "v4"],
+            )
         if name == "compute":
             p.add_argument("--lock-candidate", action="store_true")
+            p.add_argument("--candidate-classifier", choices=CLASSIFIER_MODELS, default=DEV_CLASSIFIER_KEY)
+            p.add_argument("--candidate-prompt", choices=PROMPT_VERSIONS, default=DEV_PROMPT_VERSION)
 
     args = parser.parse_args(argv)
     if args.cmd == "heldout-regression":
         _sync_dotenv_provider_keys()
         return _heldout_regression(args)
+    if not args.budget_usd.is_finite() or not 0 < args.budget_usd <= MAX_RUN_BUDGET_USD:
+        parser.error("Ngân sách phải lớn hơn 0 và không vượt 1,20 USD.")
     if args.cmd != "compute" and not args.use_os_env:
         _sync_dotenv_provider_keys()
     if args.unseal_heldout or args.dataset.name.casefold() == HELDOUT_DATASET.name:
@@ -1734,9 +1745,13 @@ def main(argv=None) -> int:
                 parser.error("Manifest cho biết heldout đã mở.")
             if hashlib.sha256(args.dataset.read_bytes()).hexdigest() != manifest["sha256"]["dev.jsonl"]:
                 parser.error("SHA-256 của dev không khớp manifest.")
-        report = compute_report(cases, args.output_dir)
+        report = compute_report(
+            cases, args.output_dir, classifier_key=args.candidate_classifier, prompt_version=args.candidate_prompt,
+        )
         if manifest is not None:
-            lock_candidate(report, manifest, HELDOUT_OUT)
+            lock_candidate(
+                report, manifest, HELDOUT_OUT, classifier_key=args.candidate_classifier, prompt_version=args.candidate_prompt,
+            )
         print(json.dumps({
             "dataset_cases": report["dataset_cases"], "strong_only": report["strong_only"],
             "selected": report["policy_comparison"]["selected"],
@@ -1755,7 +1770,7 @@ def main(argv=None) -> int:
         return 0
     if args.cmd == "label":
         for spec_key, pver in CLASSIFIER_ARMS:
-            if args.classifiers and f"{spec_key}_{pver}" not in args.classifiers:
+            if f"{spec_key}_{pver}" not in args.classifiers:
                 continue
             asyncio.run(
                 run_classifier_arm(

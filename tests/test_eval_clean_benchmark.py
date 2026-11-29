@@ -223,6 +223,14 @@ def test_matrix_compute_and_rubric_cache(tmp_path):
     assert locked["classifier"]["model"] == "gpt-4o-mini" and locked["classifier"]["prompt_version"] == "v2"
 
 
+@pytest.mark.parametrize("budget", ["0", "1.21", "NaN"])
+def test_clean_benchmark_rejects_unapproved_budget(budget, capsys):
+    with pytest.raises(SystemExit) as error:
+        benchmark.main(["label", "--budget-usd", budget, "--classifiers", "gpt54_nano_v4"])
+    assert error.value.code == 2
+    assert "1,20 USD" in capsys.readouterr().err
+
+
 def test_sync_dotenv_provider_keys_overrides_stale_os_env(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-stale-os-key")
     get_settings.cache_clear()

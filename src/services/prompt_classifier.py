@@ -36,9 +36,14 @@ TASK_TYPES = (
     "creative_writing",
     "general",
 )
-ClassifierPromptVersion = Literal["v1", "v2", "v3"]
+ClassifierPromptVersion = Literal["v1", "v2", "v3", "v4"]
 _PROMPT_DIR = Path(__file__).resolve().parents[2] / "prompts"
-_PROMPT_FILES = {"v1": "prompt_classifier.md", "v2": "prompt_classifier_v2.md", "v3": "prompt_classifier_v3.md"}
+_PROMPT_FILES = {
+    "v1": "prompt_classifier.md",
+    "v2": "prompt_classifier_v2.md",
+    "v3": "prompt_classifier_v3.md",
+    "v4": "prompt_classifier_v4.md",
+}
 _SCHEMA = {
     "type": "object",
     "properties": {

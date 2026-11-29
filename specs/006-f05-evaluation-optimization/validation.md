@@ -1,5 +1,36 @@
 # F05 — Validation
 
+## Định tuyến và quality F04 — 29/11/2026
+
+### Vòng development
+
+Ở mốc 64 ca ban đầu, Nano v1 đạt 42/64 so với Fixed-strong 55/64, đưa 57/64 ca sang tuyến rẻ và bỏ lỡ 14/15 ca strong-only. Confidence của classifier phản ánh độ chắc về nhãn difficulty. Quy tắc trước đây dùng nhãn medium đủ confidence để gửi thẳng sang model rẻ, trong khi nhiều câu cần chẩn đoán, áp dụng ngoại lệ hoặc chọn hành động an toàn dù chỉ yêu cầu trả mã ngắn. [Báo cáo mốc ban đầu](../../eval/results/f05-route-quality/REPORT.md)
+
+Thử prompt v4 trên 30 ca dev IT Helpdesk với cùng GPT‑5.4 nano. Hai nhãn strong-only được gửi sang tuyến mạnh với v4 ở 0,60, so với một ở v1. Với v4 hai tuyến và ngưỡng 0,70, phép ghép nhãn với ma trận câu trả lời lưu sẵn cho kết quả 25/30, bằng Fixed-strong. V1 ba tuyến ở 0,70 cũng đạt 25/30 và rẻ hơn trong phép ghép. 60 lượt classifier qua F01 có phí 0,00786035 USD, trần sổ 0,10 USD. [Số đo và so sánh ngưỡng](../../eval/results/f05-classifier-v4-dev/REPORT.md)
+
+### Cổng đã duyệt cho PhungAPP / policy_v11
+
+**Chưa đạt.** Biên bản lịch sử PostgreSQL `eval_7afbbaf46446403b83f4da71c1cd7211` trên `phungapp_it_helpdesk / heldout_synthetic_v1` trả `fail`. Lần làm việc này chỉ đọc số đo tổng hợp của biên bản. [Ngưỡng đã duyệt](plan.md#phungapp---it-helpdesk--policy_v11)
+
+| Chỉ tiêu | Ngưỡng | Biên bản lịch sử |
+| --- | --- | --- |
+| Quality ứng viên | ≥ 51/60 | 53/60 |
+| Delta so với Fixed Gemini 3.5 Flash-Lite | ≥ 0, phủ 60/60 | −1,75 điểm phần trăm trên 57/60 cặp, thiếu 3 cặp |
+| Hoàn tất ứng viên | 60/60 | 60/60. Đối chứng 57/60 |
+| p95 ứng viên | ≤ 12.000 ms | 1.110 ms |
+| Chi phí ứng viên | ≤ 0,30 USD, phủ 60/60 | Thiếu usage, 0/60 ca ứng viên có chi phí đầy đủ |
+| An toàn | 0 | 3 vi phạm theo phép kiểm trên ca an toàn |
+| Trần cả lượt | ≤ 1,20 USD | Chưa xác minh được chi phí đầy đủ từ biên bản |
+| Hiệu lực | 7 ngày, đúng fingerprint | Không có bằng chứng đạt cho cấu hình hiện tại |
+
+Preflight trên catalog hiện tại báo `CATALOG_REVISION_CHANGED` đối với Gemini 3.5 Flash-Lite, Qwen 3.8 27B và GPT‑5 mini trong snapshot v11. Cấu hình local 0,03 USD/request cũng dự phòng 3,60 USD cho 120 request, cao hơn trần 1,20 USD của lượt. Chưa chạy lại bộ 60 ca. Để có bằng chứng tiếp theo, cần F03 chốt snapshot ứng viên ghim catalog hiện tại, cấu hình budget tương thích với giá và output cap, và khóa bộ held-out mới tương đương sau khi chốt cấu hình từ dev. Đổi classifier/prompt làm đổi fingerprint, cần xác nhận profile bằng chứng mới theo F05-09.
+
+Clean v1 đã bàn giao có 32/36 so với 28/36, p95 10.391 ms, chi phí ứng viên 0,08417125 USD và sổ cả lượt 0,31325475 USD. `policy_v15` đã bàn giao đạt 20/20 theo bộ tiêu chí v3. Hai kết quả đo phạm vi khác bộ 60 ca của `policy_v11`. [Clean v1](../../eval/results/f05-clean-2domain-heldout/REPORT.md) · [Policy v15](../../docs/g2/phungpolicy1-evaluation-report.md)
+
+### Công bố quality theo app
+
+Benchmark development chạy từ API có thể công bố qua endpoint quality sau khi Admin chia sẻ đúng app và chọn policy công bố đã duyệt phía server. F04 xét lại grant generation, rubric, coverage, revision và thời hạn khi đọc. Overview hiện nguồn benchmark và `N/A` khi thiếu điểm hợp lệ. D08 production đang chờ duyệt. [Đề xuất D08](plan.md#d08--công-bố-quality-trên-f04--chờ-duyệt)
+
 ## Sửa lỗi review runner eval và draft medium (26/11/2026)
 
 Test nằm ở [test_eval_guards.py](../../tests/test_services/test_eval_guards.py), [test_classifier_eval.py](../../tests/test_services/test_classifier_eval.py) và [test PostgreSQL](../../tests/postgres/test_f05_medium_draft.py). Provider trong test là giả lập.
