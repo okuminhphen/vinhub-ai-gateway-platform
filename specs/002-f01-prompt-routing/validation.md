@@ -55,3 +55,17 @@ Mốc đối chiếu `c77ec4d`. Hai ca PostgreSQL tái hiện lỗi trên mã c�
 | Kiểm tra schema capability trong Docker Python 3.11, `--network none` | Đạt |
 
 Nghiệm thu provider thật và tích hợp evidence production của F05 vẫn thuộc bước sau.
+
+## F01-07 — Fallback theo loại lỗi (2026-11-29)
+
+Nhánh `feature/f01-fallback-on-errors` từ `origin/develop` tại `821f0ad`. Phần này thay quy tắc timeout-only ghi ở mốc T023. [Bảng loại lỗi](spec.md#f01-07--fallback-theo-loại-lỗi) là đề xuất chờ nhóm duyệt.
+
+- **Phân loại qua lớp HTTP của LiteLLM.** Với OpenAI, Gemini và Groq, transport giả lập và chặn DNS trả HTTP 400, 401, 403, 404, 408, 422, 429, 500, 502, 503, 504, 529, lỗi kết nối, đứt đường truyền, hết giờ và lỗi xử lý nội bộ. Quan sát trên `litellm==1.110.2`: lỗi kết nối của OpenAI và Groq đi ra dưới dạng `InternalServerError` mã 500, Gemini 502 đi ra dưới dạng `APIConnectionError`, nên phân loại dùng nguyên nhân gốc.
+- **Kết nối bị từ chối thật.** Trỏ tạm endpoint của ba hãng về một cổng đóng trên `127.0.0.1`, cả ba được phân loại `connection`.
+- **Router và API.** Ca tự động kiểm tra loại được phép, loại bị cấm, loại bị bỏ khỏi policy, che PII ở từng lượt, bộ che lỗi, ngân sách, deadline, model chỉ định và mã lỗi trong trace.
+- **PostgreSQL.** Policy lưu `fallback_on` trong JSONB điều khiển Gateway active; bản ghi bỏ trường được đọc theo mặc định.
+- Chưa gọi provider thật.
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ `p135_test` (PostgreSQL 17 trong Docker), Python 3.13 | secrets, lint, docs, tests (857 đạt), eval-gate và frontend (lint, build, `test:evaluations`) đạt |

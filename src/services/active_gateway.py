@@ -289,6 +289,7 @@ class ActivePolicyGateway(Gateway):
             task_routes=task_routes, uncertain_difficulty=snapshot.uncertain_difficulty,
             max_latency_ms=request_ms, max_cost_units=int(cost_limit * _COST_SCALE), allow_external_egress=allow_egress,
             classifier_cost_units=self._classifier_cost, use_rubric_on_classifier_failure=False,
+            fallback_on=frozenset(snapshot.fallback_on),
         )
         adapter = LiteLLMProvider(bindings)
         return RequestRouting(policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices))

@@ -5,16 +5,17 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from httpx import TimeoutException
-from openai import APITimeoutError
+import httpx
+import httpx2
+from openai import APIConnectionError, APITimeoutError
 
 from src.models.observability import TokenUsage
-from src.models.routing import ProviderCompletion
-from src.services.prompt_routing import ProviderOutputError, ProviderTimeoutError
+from src.models.routing import ProviderCompletion, ProviderErrorKind
+from src.services.prompt_routing import ProviderCallError, ProviderOutputError, ProviderTimeoutError
 from src.services.provider_credentials import managed_reference
 
 # F03 owns pricing. LiteLLM can use its bundled parameter metadata without fetching it at import.
@@ -23,6 +24,11 @@ os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 OPENAI_ENDPOINT = "https://api.openai.com/v1"
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta"
 GROQ_ENDPOINT = "https://api.groq.com/openai/v1"
+
+# SDK dùng httpx hoặc httpx2 tuỳ đường gọi nên nhận lỗi của cả hai.
+_TIMEOUT_ERRORS = (APITimeoutError, httpx.TimeoutException, httpx2.TimeoutException)
+_TRANSPORT_ERRORS = (httpx.TransportError, httpx2.TransportError, ConnectionError)
+_HTTP_STATUS_ERRORS = (httpx.HTTPStatusError, httpx2.HTTPStatusError)
 
 Vendor = Literal["openai", "gemini", "groq"]
 _MODEL_SEGMENT = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
@@ -67,6 +73,53 @@ def default_reasoning_effort(model_name: str) -> str:
     return "low" if re.match(r"gpt-5\.\d", model_name) else "minimal"
 
 
+def _causes(error: BaseException) -> Iterator[BaseException]:
+    """Ngoại lệ và chuỗi nguyên nhân của nó, từ ngoài vào trong."""
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        yield current
+        current = current.__cause__ or current.__context__
+
+
+def classify_error(error: Exception) -> tuple[ProviderErrorKind, int | None]:
+    """Quy ngoại lệ khi gọi LiteLLM về loại lỗi công khai và mã HTTP của provider.
+
+    LiteLLM gắn mã 500 hoặc 422 cho cả lỗi kết nối lẫn lỗi xử lý nội bộ, nên ưu
+    tiên nguyên nhân gốc: lỗi đường truyền, rồi mã HTTP mà provider thực trả.
+    """
+    import litellm
+
+    chain = list(_causes(error))
+    # Lớp timeout kế thừa lớp lỗi kết nối nên phải xét trước. LiteLLM quy HTTP 408 và 504 vào đây.
+    if any(isinstance(item, _TIMEOUT_ERRORS + (litellm.Timeout,)) for item in chain):
+        return "timeout", None
+    if isinstance(error, litellm.ContentPolicyViolationError):
+        return "content", 400
+    if any(isinstance(item, _TRANSPORT_ERRORS) for item in chain):
+        return "connection", None
+    status = next((item.response.status_code for item in chain if isinstance(item, _HTTP_STATUS_ERRORS)), None)
+    if status is None:
+        # Có nguyên nhân bên trong mà không phải lỗi mạng hay HTTP: lỗi xử lý nội bộ, không đoán loại.
+        if len(chain) > 1:
+            return "unknown", None
+        if isinstance(error, APIConnectionError):
+            return "connection", None
+        status = getattr(error, "status_code", None)
+    if not isinstance(status, int):
+        return "unknown", None
+    if status == 429:
+        return "rate_limited", status
+    if 500 <= status < 600:
+        return "server_error", status
+    if status in (401, 403):
+        return "auth", status
+    if 400 <= status < 500:
+        return "bad_request", status
+    return "unknown", status
+
+
 class LiteLLMProvider:
     def __init__(self, bindings: Mapping[str, ModelBinding]):
         self._bindings = dict(bindings)
@@ -105,12 +158,18 @@ class LiteLLMProvider:
                 api_key=binding.api_key, timeout=binding.timeout_seconds, num_retries=0, max_retries=0,
                 stream=False, **{"no-log": True}, **options,
             )
-        except (litellm.RateLimitError, litellm.ServiceUnavailableError):
-            raise ProviderTimeoutError(
-                usage=TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0),
-            ) from None
-        except (APITimeoutError, TimeoutException, litellm.Timeout):
-            raise ProviderTimeoutError from None
+        except Exception as error:
+            kind, status = classify_error(error)
+            if kind == "timeout":
+                raise ProviderTimeoutError from None
+            if kind == "unknown":
+                raise
+            # 429 và 503 là lượt bị từ chối trước khi sinh nội dung: ghi usage bằng 0.
+            usage = None
+            if status in (429, 503):
+                usage = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+            # Bỏ ngoại lệ gốc: nội dung của nó có thể chứa key hoặc dữ liệu của provider.
+            raise ProviderCallError(kind, status_code=status, usage=usage) from None
 
         usage = _usage(result.usage)
         choice = result.choices[0] if result.choices else None
