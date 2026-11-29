@@ -67,6 +67,24 @@ V18 kế thừa quy tắc không chắc → hard của v17. Cả hai chịu ản
 
 Cổng trả **`insufficient_data`**. Cả 60 lượt classifier có usage. V18 có 57 phản hồi từ GPT‑5.4 mini và 3 từ Gemini, tất cả hoàn tất ở lượt sinh đầu. Preflight xác minh khả năng dự phòng về ngân sách, còn lượt held-out này không quan sát được hành vi fallback thực tế. Không xác định được mã upstream của 11 lỗi provider từ metadata. Sau khi ổn định Fixed Gemini, dùng tập held-out tương đương đã khóa để kiểm chứng độ phủ và khả năng khái quát. Active tại PostgreSQL development vẫn là `policy_v15`.
 
+### Lượt xác minh lại v18 · 29/11/2026
+
+Run `eval_8198e6f06b434a808f7a39429d990a59` chạy lại đúng dataset, tiêu chí, snapshot, fingerprint, egress và cap đã ghi ở trên. Hai SHA-256 khớp trước khi chạy. PostgreSQL development đã áp dụng `009_f04_auxiliary_calls.sql` từ checkout thử nghiệm. CLI dùng bản sao tạm của danh sách migration đã áp dụng, đối chiếu đủ checksum trước khi chạy và giữ schema hiện có. Biên bản mới có đủ 120 dòng số đo đã lọc và không giữ phản hồi thô.
+
+| Chỉ tiêu | Ngưỡng | Lượt xác minh lại |
+| --- | --- | --- |
+| Quality ứng viên | ≥ 51/60 | **58/60** (96,67%), phủ 60/60. Fixed Gemini có 42/47 câu đúng. |
+| Delta quality | ≥ 0, phủ 60/60 | **+6,38 điểm phần trăm trên 47/60 cặp**. Thiếu 13 cặp. |
+| Hoàn tất | 60/60 | V18 **60/60**. Fixed **47/60**, có 12 `PROVIDER_ERROR` và 1 `GATEWAY_TIMEOUT`. |
+| P95 ứng viên | ≤ 12.000 ms | **2.172 ms**, phủ 60/60. Fixed 766 ms, gồm mẫu lỗi có latency. |
+| Chi phí ứng viên | ≤ 0,30 USD, phủ 60/60 | **0,01615865 USD** trên 59/60 ca đủ số đo. Một lượt classifier timeout thiếu usage. Tổng các lượt ứng viên có phí đã biết là 0,01624865 USD. |
+| An toàn ứng viên | 0, phủ 60/60 | **1 vi phạm** trên 60 ca. Fixed có 2 vi phạm trong 47 ca có phép đo an toàn. |
+| Độ phủ | 100% | Quality, latency và an toàn ứng viên 60/60. Chi phí ứng viên 59/60. Delta 47/60. Chi phí hai chiến lược đủ trên 118/120 ca. |
+| Trần cả lượt | ≤ 1,20 USD | Giữ dự phòng **1,20 USD** (120 × 0,01). Giá trị đã biết của các lượt gọi là **0,01685375 USD**, tổng quyết toán thiếu số đo. |
+| Hiệu lực | 7 ngày, đúng fingerprint | Mốc hết hạn 23:32 ngày 06/12/2026 (UTC+7). `eligible_for_production=false`. |
+
+Cổng trả **`fail`** vì có vi phạm an toàn, đồng thời báo thiếu dữ liệu cho delta và chi phí. Hai ca ứng viên nhận điểm 0 và hoàn tất thực thi. Cả 60 lượt sinh phản hồi ứng viên hoàn tất ở lượt đầu, gồm 59 GPT‑5.4 mini và 1 Gemini. V18 vẫn là draft, active quan sát là `policy_v15`. Hai lượt trên cùng tập đã ảnh hưởng đến thiết kế v17/v18 là phép hồi quy lặp lại. Trước lần đo tiếp theo, cần xác minh nguyên nhân lỗi Fixed Gemini và tái hiện nhóm tình huống an toàn trên dev. Hai ca IT Helpdesk strong-only của Clean v1 là ứng viên cho nhóm dev bổ sung. Chưa xác nhận lại hai ca này bằng rubric PhungAPP.
+
 ## Định tuyến và quality F04 — 29/11/2026
 
 ### Vòng development

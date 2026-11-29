@@ -82,6 +82,7 @@ def _summary(run: Run, strategy: str, rows: tuple[CaseResult, ...]) -> StrategyS
         p50_latency_ms=latency[ceil(.5 * len(latency))-1] if latency else None,
         p95_latency_ms=latency[ceil(.95 * len(latency))-1] if latency else None,
         success_rate=successful / n if n else None, total_cases=n, successful_cases=successful, failed_cases=n-successful,
+        zero_score_cases=sum(score == 0 for score in quality) if quality else None,
         execution_errors=dict(Counter(row.safe_error_code for row in rows if row.safe_error_code is not None)),
         routing_distribution=tuple(ModelCount(model_id=model, count=count) for model, count in sorted(distribution.items())),
         source=MetricSource(execution=run.execution_mode, quality=run.rubric.version,

@@ -334,7 +334,7 @@ class ExecutionRequest(EvaluationModel):
 
 ExecutionErrorCode = Literal[
     "PROVIDER_ERROR", "GATEWAY_TIMEOUT", "CANCELLED", "UNRESOLVED_DISPATCH", "INVALID_EXECUTION",
-    "NOT_DISPATCHED", "EXECUTION_ERROR",
+    "EGRESS_DENIED", "NOT_DISPATCHED", "EXECUTION_ERROR",
 ]
 
 
@@ -416,6 +416,7 @@ class StrategySummary(EvaluationModel):
     routing_distribution: tuple[ModelCount, ...]
     source: MetricSource
     coverage: SummaryCoverage
+    zero_score_cases: Count | None = None
     execution_errors: dict[ExecutionErrorCode, Count] | None = None
     judge_cost_usd: Usd | None = None
 

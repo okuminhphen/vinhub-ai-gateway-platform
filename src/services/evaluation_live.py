@@ -239,10 +239,13 @@ class IsolatedGatewayExecutor:
             )
 
         if not attempts and not auxiliary_calls:
+            denied_egress = not policy.allow_external_egress and (
+                not policy.models or trace is not None and any(item.reason == "egress_denied" for item in trace.skipped)
+            )
             return ExecutionOutcome(
                 outcome="error", billing_complete=True,
                 latency_ms=elapsed_ms, latency_source=self._latency_source,
-                safe_error_code="NOT_DISPATCHED",
+                safe_error_code="EGRESS_DENIED" if denied_egress else "NOT_DISPATCHED",
             )
         if result.error_code == "request_deadline":
             return ExecutionOutcome(
