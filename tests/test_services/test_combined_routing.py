@@ -21,7 +21,7 @@ from src.config import Settings
 from src.models.evaluation import EvaluationCase
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services import active_gateway, litellm_provider, postgres_policy_store
+from src.services import active_gateway, evaluation_live, litellm_provider, postgres_policy_store
 from src.services.prompt_classifier import load_classifier_prompt
 
 
@@ -79,7 +79,7 @@ def test_combined_live_eval_uses_groq_classifier_and_records_its_cost(
     snapshot = SimpleNamespace(
         scope="application", application_id="app_example", config_hash="fixture",
         constraints=SimpleNamespace(max_latency_ms=20000), models=models, uncertain_difficulty="hard",
-        on_exhausted="error",
+        on_exhausted="error", fallback_on=("timeout", "rate_limited"),
         rules=[SimpleNamespace(task_type="default", difficulty=difficulty, primary_model=mid, fallback_models=())
                for difficulty, mid in (("easy", "model_cheap"), ("medium", "model_cheap"), ("hard", "model_strong"))],
     )
@@ -118,10 +118,21 @@ def test_combined_live_eval_uses_groq_classifier_and_records_its_cost(
     monkeypatch.setattr(openai, "AsyncOpenAI", lambda **kwargs: original_client(
         **kwargs, http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond)),
     ))
+    executed_policies = []
+    original_executor = evaluation_live.IsolatedGatewayExecutor
+
+    def capture_executor(policy, *args, **kwargs):
+        executed_policies.append(policy)
+        return original_executor(policy, *args, **kwargs)
+
+    monkeypatch.setattr(evaluation_live, "IsolatedGatewayExecutor", capture_executor)
     options = [*qwen_eval_args, "--classifier-provider", "groq"]
     if prompt_version != "v1":
         options.extend(["--classifier-prompt-version", prompt_version])
     assert run_routing_eval.main(options) == 0
+    # Hồi quy chạy đúng loại lỗi được fallback của policy ứng viên (F01-07).
+    policy, = executed_policies
+    assert policy.fallback_on == frozenset({"timeout", "rate_limited"})
     request, = sent
     assert str(request.url) == "https://api.groq.com/openai/v1/chat/completions"
     assert request.headers["Authorization"] == "Bearer groq-fixture-key"

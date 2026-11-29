@@ -272,6 +272,8 @@ def _run_live(args) -> int:
             allow_external_egress=allow_egress,
             classifier_cost_units=0.0,
             use_rubric_on_classifier_failure=not use_llm_classifier,
+            # Hồi quy phải fallback đúng như policy ứng viên sẽ chạy trên Gateway (F01-07).
+            fallback_on=frozenset(snapshot.fallback_on),
         )
         adapter = LiteLLMProvider(bindings_map)
         provider_map = {c.provider_id: adapter for c in candidates}

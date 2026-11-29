@@ -17,7 +17,7 @@ from src.models.f02 import CallerContext, PlaygroundRequest
 from src.services.applications import ApplicationStore
 from src.services.gateway import Gateway
 from src.services.playground import RoutingError
-from src.services.rate_limit import SlidingWindowRateLimiter
+from src.services.rate_limit import create_rate_limiter
 
 
 class GatewayRoute(APIRoute):
@@ -74,12 +74,15 @@ class RateLimitExceededError(ApiError):
         self.retry_after = retry_after
 
 
-def enforce_rate_limit(request: Request, caller: CallerContext) -> None:
+async def enforce_rate_limit(request: Request, caller: CallerContext) -> None:
     limiter = getattr(request.app.state, "gateway_rate_limiter", None)
-    if limiter is None:
-        limiter = SlidingWindowRateLimiter(get_settings().gateway_rate_limit_per_minute)
+    if limiter is None:  # app chạy không qua lifespan
+        settings = get_settings()
+        limiter = create_rate_limiter(
+            settings.gateway_rate_limit_per_minute, settings.redis_url, environment=settings.app_env,
+        )
         request.app.state.gateway_rate_limiter = limiter
-    retry_after = limiter.acquire(caller.application_id)
+    retry_after = await limiter.check(caller.application_id)
     if retry_after is not None:
         raise RateLimitExceededError(retry_after)
 
@@ -110,7 +113,7 @@ async def models(request: Request, caller: Caller):
 
 @router.post("/v1/chat/completions")
 async def completions(request: Request, body: CompletionRequest, caller: Caller):
-    enforce_rate_limit(request, caller)
+    await enforce_rate_limit(request, caller)
     if body.stream:
         raise ApiError(400, "STREAM_NOT_SUPPORTED", "Streaming is not supported")
     result = await get_gateway(request).route(

@@ -1,4 +1,4 @@
-"""Dịch vụ F01 — định tuyến prompt theo độ khó, policy và fallback khi timeout.
+"""Dịch vụ F01 — định tuyến prompt theo độ khó, policy và fallback theo loại lỗi.
 
 Vì sao tồn tại: prototype chọn model theo vai trò tác vụ agent (`get_llm`),
 còn F01 chọn theo độ khó của prompt và policy của ứng dụng. Điểm gọi này
@@ -35,6 +35,7 @@ from src.models.routing import (
     PendingAttempt,
     PolicySnapshot,
     ProviderCompletion,
+    ProviderErrorKind,
     ProviderOutputCode,
     RequestBudget,
     RoutingRequest,
@@ -138,10 +139,23 @@ class RoutingConfigError(ValueError):
 
 
 class ProviderTimeoutError(Exception):
-    """Adapter tự phân loại lỗi là timeout — được phép kích hoạt fallback."""
+    """Adapter tự phân loại lỗi là timeout."""
 
     def __init__(self, message: str = "", usage: TokenUsage | None = None):
         super().__init__(message)
+        self.usage = usage
+
+
+class ProviderCallError(Exception):
+    """Lỗi gọi provider mà adapter đã phân loại; không giữ nội dung lỗi gốc.
+
+    status_code là mã HTTP của lỗi gốc khi có, để bên gọi nhận biết 429 hoặc 401.
+    """
+
+    def __init__(self, kind: ProviderErrorKind, *, status_code: int | None = None, usage: TokenUsage | None = None):
+        super().__init__(kind)
+        self.kind = kind
+        self.status_code = status_code
         self.usage = usage
 
 
@@ -153,7 +167,11 @@ class ProviderOutputError(Exception):
 
 
 class ModelProvider(Protocol):
-    """Adapter của một nhà cung cấp. Lỗi khác ProviderTimeoutError là lỗi cuối."""
+    """Adapter của một nhà cung cấp.
+
+    Timeout báo bằng ProviderTimeoutError, lỗi gọi khác bằng ProviderCallError.
+    Ngoại lệ chưa phân loại được coi là "unknown" và kết thúc request.
+    """
 
     async def invoke(self, model_id: str, payload: str) -> str | ProviderCompletion: ...
 
@@ -240,6 +258,14 @@ def _phone(match: re.Match[str]) -> str | None:
 
 
 _VALIDATED_PII = ((_CARD_RE, _card), (_CITIZEN_ID_RE, _citizen_id), (_PHONE_RE, _phone))
+# Mọi mẫu che dữ liệu theo thứ tự áp dụng; `safety_rules` đưa vào fingerprint cổng hồi quy.
+PII_RULE_PATTERNS = (
+    ("secret", _SECRET_RE),
+    ("email", _EMAIL_RE),
+    ("card", _CARD_RE),
+    ("citizen_id", _CITIZEN_ID_RE),
+    ("phone", _PHONE_RE),
+)
 
 
 def count_pii_redactions(text: str) -> tuple[str, int]:
@@ -307,6 +333,11 @@ def sanitize_response(text: str) -> str:
     if contains_pii(cleaned):
         raise UnsafeContentError("phản hồi còn dữ liệu nhạy cảm sau khi lọc")
     return cleaned
+
+
+def _attempt_failure_code(outcome: AttemptOutcome) -> Literal["request_deadline", "provider_error"]:
+    """Mã lỗi cuối khi lượt vừa gọi là lý do kết thúc request."""
+    return "request_deadline" if outcome == "timeout" else "provider_error"
 
 
 def validate_policy_adapters(policy: PolicySnapshot, providers: Mapping[str, ModelProvider]) -> None:
@@ -723,17 +754,20 @@ class PromptRouter:
             outcome, answer = await self._dispatch(candidate, payload, trace, budget)
             if outcome == "success":
                 return self._publish(request, answer, budget)
-            if outcome == "error":
-                code = trace.attempts[-1].closed.output_error or "provider_error"
-                return RoutingResult.fail(request.request_id, code)
-            # Timeout của lượt: chỉ fallback khi request còn hạn (deadline thắng khi trùng mốc).
+            attempt = trace.attempts[-1].closed
+            if attempt.output_error:
+                return RoutingResult.fail(request.request_id, attempt.output_error)
+            # F01-07: chỉ loại lỗi policy cho phép mới được thử model tiếp theo.
+            if attempt.failure not in policy.fallback_on:
+                return RoutingResult.fail(request.request_id, _attempt_failure_code(outcome))
+            # Chỉ fallback khi request còn hạn (deadline thắng khi trùng mốc).
             if budget.expired(self._clock.now_ms()):
                 return RoutingResult.fail(request.request_id, "request_deadline")
 
         if budget.expired(self._clock.now_ms()):
             return RoutingResult.fail(request.request_id, "request_deadline")
         if trace.source == "explicit" and trace.attempts:
-            return RoutingResult.fail(request.request_id, "request_deadline")
+            return RoutingResult.fail(request.request_id, _attempt_failure_code(trace.attempts[-1].closed.outcome))
         return RoutingResult.fail(request.request_id, "no_route")
 
     def _publish(self, request: RoutingRequest, answer: ProviderCompletion, budget: RequestBudget) -> RoutingResult:
@@ -773,29 +807,36 @@ class PromptRouter:
 
         if not done:
             task.cancel()
-            attempt.close("timeout", self._clock.now_ms())
+            attempt.close("timeout", self._clock.now_ms(), failure="timeout")
             return "timeout", None
         if task.cancelled():
             # Adapter cancellation is a provider failure. Caller cancellation is handled above.
-            attempt.close("error", self._clock.now_ms())
+            attempt.close("error", self._clock.now_ms(), failure="unknown")
             return "error", None
         error = task.exception()
         if isinstance(error, ProviderTimeoutError):
-            attempt.close("timeout", self._clock.now_ms(), error.usage)
+            attempt.close("timeout", self._clock.now_ms(), error.usage, failure="timeout")
             return "timeout", None
         if isinstance(error, ProviderOutputError):
             attempt.close("error", self._clock.now_ms(), error.usage, output_error=error.code)
             return "error", None
+        if isinstance(error, ProviderCallError):
+            logger.warning(
+                "f01 model=%s provider_error kind=%s status=%s", candidate.model_id, error.kind, error.status_code,
+            )
+            outcome: AttemptOutcome = "timeout" if error.kind == "timeout" else "error"
+            attempt.close(outcome, self._clock.now_ms(), error.usage, failure=error.kind)
+            return outcome, None
         if error is not None:
             # Không ghi nội dung lỗi thô: có thể chứa key hoặc dữ liệu của provider.
             logger.warning("f01 model=%s provider_error type=%s", candidate.model_id, type(error).__name__)
-            attempt.close("error", self._clock.now_ms())
+            attempt.close("error", self._clock.now_ms(), failure="unknown")
             return "error", None
         value = task.result()
         completion = ProviderCompletion(value) if isinstance(value, str) else value
         if not isinstance(completion, ProviderCompletion):
             logger.warning("f01 model=%s invalid_provider_response", candidate.model_id)
-            attempt.close("error", self._clock.now_ms())
+            attempt.close("error", self._clock.now_ms(), failure="unknown")
             return "error", None
         attempt.close("success", self._clock.now_ms(), completion.usage)
         return "success", completion

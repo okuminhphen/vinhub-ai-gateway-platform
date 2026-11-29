@@ -202,13 +202,14 @@ Content-Type: application/json
 **Quy định:**
 
 - Request yêu cầu `model` và `messages`. Bản đầu nhận `role` là `system`, `user` hoặc `assistant` và `content` là chuỗi. `temperature` tùy chọn trong `[0, 2]`. Khi bỏ `stream`, backend mặc định `false`. `stream: true` trả `400 STREAM_NOT_SUPPORTED`. Thiếu trường bắt buộc, trường ngoài tập hỗ trợ, enum hoặc kiểu sai trả `422 SCHEMA_VALIDATION_ERROR`. Body đúng schema nhưng không có message `user` chứa văn bản khác khoảng trắng trả `400 VALIDATION_ERROR`.
+- Gateway chỉ thử model dự phòng khi loại lỗi của lượt nằm trong `fallback_on` của policy: `timeout`, `rate_limited` (429), `server_error` (5xx) hoặc `connection` (mặc định cả bốn, đề xuất chờ nhóm duyệt). Lỗi 400, 401, 403, lỗi nội dung, phản hồi rỗng và lỗi chưa phân loại kết thúc request. Mỗi lượt ghi `error_code` là `ATTEMPT_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `PROVIDER_SERVER_ERROR`, `PROVIDER_CONNECTION_ERROR`, `PROVIDER_BAD_REQUEST`, `PROVIDER_AUTH_ERROR`, `PROVIDER_CONTENT_REJECTED`, `PROVIDER_ERROR`, `OUTPUT_TOKEN_LIMIT` hoặc `EMPTY_COMPLETION`; lượt thành công là `null`. Mã lỗi cấp request giữ nguyên tập cũ. [Quy tắc F01-07](../specs/002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
 - Ví dụ là một ca fallback thành công. `selected_model` là lựa chọn ban đầu. `actual_model` là model tạo kết quả cuối và bằng `model` ở cấp completion. `fallback_used` cho biết đã gọi model khác sau khi gọi model được chọn ban đầu. Retry trên cùng model không tính là fallback.
 - Mọi trường trong `gateway_metadata` của ví dụ đều có mặt. Trường phân loại có thể là `null` nếu không phân loại, chẳng hạn model được chỉ định trực tiếp. `usage` ở cấp completion là token của attempt trả kết quả và có thể là `null` nếu provider không báo. `estimated_cost_usd` là ước tính trên mọi attempt tính được theo usage và bảng giá, trả `null` khi chưa đủ dữ liệu để tính tổng. Ngân sách dispatch của router là số đo riêng. `latency_ms` là độ trễ toàn request.
 - Khi dùng rubric cục bộ, Gateway và trace giữ nhãn độ khó thực tế và trả `null` ở trường confidence vì rubric chưa được hiệu chuẩn để sinh điểm.
 - Bộ lọc che key Gateway do F02 cấp nếu key xuất hiện trong tin nhắn gửi ra provider hoặc trong phản hồi model.
 - Bộ che PII thay email bằng `[EMAIL]`, bí mật bằng `[SECRET]`, số điện thoại Việt Nam (di động `0[35789]`, cố định `02`, kể cả dạng `+84` và cách nhóm) bằng `[PHONE]`, CCCD 12 số có mã tỉnh `001`–`096` bằng `[ID_NUMBER]` và số thẻ 13–19 chữ số qua kiểm tra Luhn bằng `[CARD]`. `pii_masked_count` trong trace đếm mọi mục đã che.
 - `safety_flags` liệt kê tín hiệu an toàn của request, hiện chỉ có `prompt_injection` khi tin nhắn `user` khớp mẫu injection đã biết (tiếng Anh và tiếng Việt). Gateway chỉ ghi nhận: request vẫn được định tuyến, backend ghi log mã mẫu khớp mà không ghi nội dung prompt. Mảng rỗng khi không có tín hiệu.
-- `POST /v1/chat/completions` giới hạn số request mỗi ứng dụng trong cửa sổ trượt 60 giây theo `GATEWAY_RATE_LIMIT_PER_MINUTE` (mặc định 60, `0` để tắt). Vượt giới hạn trả `429 RATE_LIMIT_EXCEEDED` với header `Retry-After` tính bằng giây và không gọi provider. Request bị từ chối không tính vào giới hạn. Bộ đếm nằm trong bộ nhớ của một tiến trình backend.
+- `POST /v1/chat/completions` giới hạn số request mỗi ứng dụng trong cửa sổ trượt 60 giây theo `GATEWAY_RATE_LIMIT_PER_MINUTE` (mặc định 60, `0` để tắt). Vượt giới hạn trả `429 RATE_LIMIT_EXCEEDED` với header `Retry-After` tính bằng giây và không gọi provider. Request bị từ chối không tính vào giới hạn. Khi backend có `REDIS_URL`, các tiến trình dùng chung bộ đếm trong Redis (khoá theo `APP_ENV` và ID ứng dụng, tự hết hạn sau một cửa sổ). Không có `REDIS_URL` thì mỗi tiến trình đếm trong bộ nhớ. Redis không trả lời trong 250 ms thì tiến trình đó tạm đếm trong bộ nhớ và thử lại Redis sau 5 giây; trong lúc đó giới hạn tính riêng từng tiến trình và request vẫn được phục vụ. Cách xử lý khi Redis lỗi (đếm tạm hay từ chối request) là quyết định chờ nhóm duyệt.
 - `gateway_metadata` là phần mở rộng của AIP-01. Gateway công bố `x-request-id`, `x-routed-model` và `x-fallback-used` trên response thành công. `request_id` là cùng một mã trong body, header, history và trace. Trace dùng Management API và nằm trong phạm vi quyền app của người gọi.
 - Với model chỉ định trực tiếp, backend vẫn kiểm tra quyền app, model allowlist và policy. Chế độ này không tự chuyển sang model khác. `auto` mới đi theo tuyến fallback của policy.
 - `GET /v1/models` trả `{ "object": "list", "data": [{ "id": "auto", "object": "model", "created": 1794816000, "owned_by": "gateway" }] }`. Danh sách là dữ liệu đã lọc cho app của Gateway key. `created` dùng Unix giây.
@@ -262,6 +263,8 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
 
 `application_id` trong draft chọn scope app. Giá trị `null` chọn scope toàn hệ thống. Validate yêu cầu đủ ba tuyến `default` và báo lỗi theo `issues[].path` nếu cấu hình ngưỡng chất lượng khi chưa có nguồn đáng tin cậy. [Hợp đồng bàn giao F03](../specs/004-f03-model-routing-policy/contracts/integration.md)
 
+**Trạng thái cấu hình runtime.** `GET /api/v1/admin/routing-policies` trả thêm `runtime_drift_mode` (`warn` hoặc `off`) và `runtime_checks[]`, mỗi phần tử cho một scope đang có policy active: `{application_id, version, evaluation_run_id, status, reason}`. `status` là `match`, `drift` hoặc `unverified`; `reason` là `FINGERPRINT_MISMATCH`, `RUNTIME_UNAVAILABLE`, `EVIDENCE_UNAVAILABLE`, `FINGERPRINT_NOT_RECORDED` hoặc `null`. `GET /api/v1/routing-policy/active` trả thêm `runtime_check: {status, reason}` cạnh `active` (`null` khi tắt báo cáo; response `{"active": null}` không đổi). Trạng thái chỉ để báo cáo: Gateway không chặn request, còn activate và rollback vẫn trả `409` với `SNAPSHOT_MISMATCH` khi bằng chứng không khớp cấu hình đang chạy. Chặn traffic hay chỉ cảnh báo là quyết định chờ nhóm duyệt.
+
 **Policy create request:**
 ```json
 {
@@ -271,9 +274,12 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
     {"difficulty":"medium","primary_model":"model_balanced","fallback_models":["model_strong"]},
     {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
   ],
-  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"}
+  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"},
+  "fallback_on":["timeout","rate_limited","server_error","connection"]
 }
 ```
+
+`fallback_on` tùy chọn khi tạo (bỏ trống dùng mặc định) và khi PATCH (bỏ trống kế thừa). Giá trị ngoài bốn loại trên trả `422`. Validate báo `FALLBACK_ERRORS_EMPTY` hoặc `DUPLICATE_FALLBACK_ERROR` tại `fallback_on`.
 
 **Policy response:**
 ```json
@@ -287,7 +293,8 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
     {"difficulty":"medium","primary_model":"model_balanced","fallback_models":["model_strong"]},
     {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
   ],
-  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"}
+  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"},
+  "fallback_on":["timeout","rate_limited","server_error","connection"]
 }
 ```
 

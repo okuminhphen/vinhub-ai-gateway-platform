@@ -31,6 +31,7 @@ from src.services.observability import InMemoryTraceStore
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_policy_store import read_active_snapshot, read_candidate_snapshot
 from src.services.postgres_regression import PostgresRegressionStore
+from src.services.runtime_drift import report_startup_drift
 from tests.fixtures.f03_catalog import SUCCESS_FIXTURE_APP
 from tests.fixtures.f05.f03_gate import server_binding
 from tests.fixtures.f05.runtime import build_runtime, regression_request
@@ -292,7 +293,7 @@ def test_f05_retains_live_regression_measurements_without_raw_heldout_data(f03_c
 
 
 def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
-    f03_client, postgres_settings, tmp_path, monkeypatch, capsys,
+    f03_client, postgres_settings, tmp_path, monkeypatch, capsys, caplog,
 ):
     client, headers, _, models, app_id = f03_client
     candidate = save_policy(client, headers, policy_body(models, application_id=app_id))
@@ -351,7 +352,31 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
     with monkeypatch.context() as matched_runtime:
         matched_runtime.setattr(app.state, "gateway", gateway, raising=False)
         accepted = client.post(path, headers=headers, json=payload)
+        matched = client.get(POLICIES, headers=headers).json()
     assert accepted.status_code == 200, accepted.text
+    expected = {"application_id": app_id, "version": candidate["version"], "evaluation_run_id": run_id}
+    assert matched["runtime_checks"] == [expected | {"status": "match", "reason": None}]
+    assert report_startup_drift(postgres_settings.database_url, gateway.routing_fingerprint)[0].status == "match"
+
+    # Khởi động lại với cấu hình khác: bằng chứng đã duyệt của policy active không còn khớp.
+    changed = ActivePolicyGateway(postgres_settings, other, InMemoryTraceStore())
+    caplog.clear()
+    startup = report_startup_drift(postgres_settings.database_url, changed.routing_fingerprint)
+    assert [(check.version, check.status) for check in startup] == [(candidate["version"], "drift")]
+    assert f"runtime_drift scope={app_id} policy={candidate['version']} run={run_id}" in caplog.text
+    with monkeypatch.context() as changed_runtime:
+        changed_runtime.setattr(app.state, "gateway", changed, raising=False)
+        drifted = client.get(POLICIES, headers=headers).json()
+        active = client.get(ACTIVE, headers=headers, params={"application_id": app_id}).json()
+    assert drifted["runtime_checks"] == [expected | {"status": "drift", "reason": "FINGERPRINT_MISMATCH"}]
+    assert active["active"]["version"] == candidate["version"]
+    assert active["runtime_check"] == {"status": "drift", "reason": "FINGERPRINT_MISMATCH"}
+
+    # Bằng chứng quá hạn lưu giữ: trạng thái chuyển sang chưa xác minh, không coi là khớp.
+    with open_postgres(postgres_settings.database_url) as conn:
+        PostgresRegressionStore(conn).purge(datetime.now(UTC) + timedelta(days=91))
+    expired = report_startup_drift(postgres_settings.database_url, gateway.routing_fingerprint)
+    assert [(check.status, check.reason) for check in expired] == [("unverified", "EVIDENCE_UNAVAILABLE")]
 
 
 def test_scoped_permissions_and_validation(f03_client):

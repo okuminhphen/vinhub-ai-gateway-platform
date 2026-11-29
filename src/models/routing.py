@@ -29,6 +29,11 @@ ErrorCode = Literal[
     "output_token_limit", "empty_completion",
 ]
 ProviderOutputCode = Literal["output_token_limit", "empty_completion"]
+# Loại lỗi công khai của một lượt gọi. Policy chỉ được cho phép fallback với nhóm FallbackError;
+# lỗi request, xác thực, nội dung và lỗi chưa phân loại luôn kết thúc request.
+FallbackError = Literal["timeout", "rate_limited", "server_error", "connection"]
+FALLBACK_ERRORS: tuple[FallbackError, ...] = get_args(FallbackError)
+ProviderErrorKind = Literal[FallbackError, "bad_request", "auth", "content", "unknown"]
 
 # Thông báo công khai — không chứa chi tiết nội bộ, key hay nội dung lỗi thô.
 PUBLIC_ERROR_MESSAGES: Mapping[ErrorCode, str] = MappingProxyType(
@@ -131,6 +136,8 @@ class PolicySnapshot:
     task_routes: Mapping[tuple[str, Difficulty], tuple[str, ...]] = field(default_factory=dict)
     use_rubric_on_classifier_failure: bool = True
     classifier_cost_units: float = 0.0
+    # Loại lỗi được thử model tiếp theo (F01-07).
+    fallback_on: frozenset[FallbackError] = frozenset(FALLBACK_ERRORS)
     _by_id: Mapping[str, ModelCandidate] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -170,12 +177,15 @@ class PolicySnapshot:
                 raise ValueError("Tuyến theo tác vụ không hợp lệ")
         if self.classifier_cost_units < 0:
             raise ValueError("Chi phí dự kiến của classifier phải không âm")
+        if not set(self.fallback_on) <= set(FALLBACK_ERRORS):
+            raise ValueError(f"fallback_on chỉ nhận các loại lỗi {FALLBACK_ERRORS}")
 
         object.__setattr__(self, "task_routes", MappingProxyType(task_routes))
         object.__setattr__(self, "models", tuple(self.models))
         object.__setattr__(self, "routes", MappingProxyType(routes))
         object.__setattr__(self, "blocked_models", frozenset(self.blocked_models))
         object.__setattr__(self, "unsafe_models", frozenset(self.unsafe_models))
+        object.__setattr__(self, "fallback_on", frozenset(self.fallback_on))
         object.__setattr__(self, "_by_id", MappingProxyType(by_id))
 
     def model(self, model_id: str) -> ModelCandidate:
@@ -257,6 +267,7 @@ class RoutingAttempt:
     outcome: AttemptOutcome
     usage: TokenUsage | None = None
     output_error: ProviderOutputCode | None = None
+    failure: ProviderErrorKind | None = None
 
 
 @dataclass(frozen=True)
@@ -279,13 +290,13 @@ class PendingAttempt:
 
     def close(
         self, outcome: AttemptOutcome, ended_ms: float, usage: TokenUsage | None = None,
-        *, output_error: ProviderOutputCode | None = None,
+        *, output_error: ProviderOutputCode | None = None, failure: ProviderErrorKind | None = None,
     ) -> RoutingAttempt:
         if self.closed is not None:
             raise RuntimeError(f"lượt {self.seq} ({self.model_id}) đã đóng")
         self.closed = RoutingAttempt(
             self.seq, self.model_id, self.provider_id, self.started_ms, ended_ms, self.cost_units,
-            outcome, usage, output_error,
+            outcome, usage, output_error, failure,
         )
         return self.closed
 
@@ -361,8 +372,12 @@ class RoutingTrace:
 
     @property
     def fallback_reasons(self) -> tuple[str, ...]:
-        """Lý do chuyển tuyến: lượt timeout dẫn tới một lượt sau đó."""
-        return tuple(f"{a.model_id}:{a.outcome}" for a in self.attempts[:-1] if a.outcome == "timeout")
+        """Lý do chuyển tuyến: lượt timeout hoặc lỗi dẫn tới một lượt sau đó."""
+        return tuple(
+            f"{a.model_id}:{a.failure or a.outcome}"
+            for a in self.attempts[:-1]
+            if a.outcome in ("timeout", "error")
+        )
 
     @property
     def fallback_used(self) -> bool:

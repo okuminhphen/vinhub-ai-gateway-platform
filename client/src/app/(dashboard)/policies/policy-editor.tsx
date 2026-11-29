@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import type { Application } from "@/lib/f02Api";
-import { difficulties, f03Api, messageOf, type CatalogModel, type Difficulty,
+import { difficulties, fallbackErrors, f03Api, messageOf, type CatalogModel, type Difficulty, type FallbackError,
   type PolicyInput, type PolicyVersion, type RoutingRule } from "@/lib/f03Api";
 
 type Option = { id: string; name: string };
@@ -56,6 +56,8 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
   const [groups, setGroups] = useState(() => groupsFor(existing));
   const [exhausted, setExhausted] = useState<PolicyInput["on_exhausted"]>(existing?.on_exhausted ?? "error");
   const [globalFallback, setGlobalFallback] = useState(existing?.global_fallback_models ?? []);
+  const [fallbackOn, setFallbackOn] = useState<FallbackError[]>(
+    () => existing?.fallback_on ?? fallbackErrors.map((item) => item.id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const options = models.filter((model) => model.enabled).map((model) => ({ id: model.id, name: model.model_name }));
@@ -73,12 +75,17 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
       setError("Mỗi nhóm tác vụ cần có tên riêng.");
       return;
     }
+    if (!fallbackOn.length) {
+      setError("Chọn ít nhất một loại lỗi được thử model dự phòng.");
+      return;
+    }
     const values: Omit<PolicyInput, "application_id"> = {
       name: text("name"),
       rules: groups.flatMap((group) => group.routes.map((route) => ({ ...route, task_type: group.name.trim() }))),
       uncertain_difficulty: text("uncertain_difficulty") as Difficulty,
       on_exhausted: exhausted,
       global_fallback_models: exhausted === "global_fallback" ? globalFallback : [],
+      fallback_on: fallbackOn,
       constraints: {
         max_cost_per_request_usd: text("budget") || null,
         max_latency_ms: text("latency") ? Number(text("latency")) : null,
@@ -135,6 +142,18 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
         </fieldset>)}
         <button className={btnGhost} type="button" onClick={() => setGroups((current) =>
           [...current, { key: Math.max(...current.map((group) => group.key)) + 1, name: "", routes: emptyRoutes() }])}>Thêm nhóm tác vụ</button>
+        <fieldset className="space-y-2 rounded-md border border-[var(--line)] p-3">
+          <legend className="px-1 text-sm font-semibold">Thử model dự phòng khi gặp lỗi</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {fallbackErrors.map((item) => <label key={item.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={fallbackOn.includes(item.id)}
+                onChange={(event) => setFallbackOn((current) => event.target.checked
+                  ? [...current, item.id] : current.filter((id) => id !== item.id))} />
+              {item.label}
+            </label>)}
+          </div>
+          <p className="text-xs text-[var(--muted)]">Lỗi request (400), xác thực (401, 403) và lỗi nội dung luôn kết thúc request.</p>
+        </fieldset>
         <div className={groupFields}>
           <label className={label}>Trần chi phí (USD/request)<input className={input} name="budget" type="number" min="0" step="any" defaultValue={existing?.constraints.max_cost_per_request_usd ?? ""} /></label>
           <label className={label}>Giới hạn độ trễ (ms)<input className={input} name="latency" type="number" min="1" step="1" defaultValue={existing?.constraints.max_latency_ms ?? ""} /></label>
