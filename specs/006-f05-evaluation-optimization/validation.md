@@ -176,6 +176,14 @@ Run duy nhất `eval_4d994a5f593b47acbbfaf37a2ffbbde6` bắt đầu khoảng **1
 
 Không suy ra lỗi provider hoặc kết luận gate từ lúc tiến trình dừng. F03 không có bằng chứng hoàn tất từ lượt này để kích hoạt v18. Policy active kiểm tra sau sự cố vẫn là v15. Cần người giao việc quyết định bước đo tiếp theo nếu cần thêm evidence.
 
+### Đóng lượt gián đoạn và quyết định đo lại · 30/11/2026
+
+Đóng run `eval_4d994a5f593b47acbbfaf37a2ffbbde6` ở trạng thái `abandoned`. Lượt này bị gián đoạn trước khi ghi số đo và bị loại khỏi hồ sơ bằng chứng. DB dev có 0 bản ghi run, case, dispatch hoặc evidence của lượt này. Sau khi xác nhận không còn khóa tiến trình, đã lưu binding cũ trong vùng evaluator cục bộ và xóa đúng binding v18 dở của v2 theo timestamp. Biện pháp này cho phép CLI ghi binding mới với cấu hình lượt chốt. Các biên bản đã lưu trước đó còn nguyên.
+
+Người giao việc xác nhận chưa ai thấy đầu ra của lượt bị gián đoạn và duyệt dùng lại v2 cho đúng một lần. Lượt đo lại dùng draft `policy_v18` đã validate lại với catalog hiện tại, tiêu chí `phungapp_criteria_v1` và trần 1,20 USD. Chờ 6.500 ms sau mỗi request. Cả hai chiến lược chạy với `--transient-retry-delay-ms 0`, theo F01-07 mỗi model chỉ dispatch một lần trong một request. Fallback giữa hai model vẫn theo policy.
+
+CLI ghi ngay sự kiện `started` trước khi chuyển ca cho executor và `result` sau khi chấm, tính phí và giữ kết quả. Mỗi dòng được flush và đồng bộ xuống tệp. Dòng `started` chưa có `result` chỉ cho biết ca đang thực thi hoặc đã bị ngắt, chưa đủ để xác nhận provider đã nhận request. Tệp JSONL chứa metadata cho ca, attempt, classifier, phí, latency, chất lượng và an toàn. Prompt, đáp án tham chiếu và phản hồi thô nằm ngoài tệp. Tiến độ ở `data/evaluation/phungapp/runs/<run_id>.progress.jsonl`, thuộc vùng dữ liệu evaluator được Git bỏ qua.
+
 ## Định tuyến và quality F04 — 29/11/2026
 
 ### Vòng development

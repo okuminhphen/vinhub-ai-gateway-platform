@@ -133,7 +133,7 @@ Viết mới tình huống tổng hợp, mỗi ca có một lineage, dữ kiện
 - Content hash chuẩn hóa F05 · `e93a3e74f86602b0f7252f8b3558cd78328eb906c0fad455d39b3333fd587c35`.
 - Giữ nguyên `phungapp_criteria_v1` · SHA-256 `574ed0f8f0400597fa9a3aac0a25060227447c4d27d7ad8d1cd11b43dbd3f641`.
 
-Hai file nằm trong vùng dữ liệu evaluator được Git bỏ qua. Chưa publish và chưa chạy provider trên v2. Trước khi chạy, đối chiếu hai checksum và kiểm tra Fixed Gemini hoàn tất 12/12 trong ít nhất hai lượt dev liên tiếp với cùng nhịp giãn cách và retry giới hạn cho hai chiến lược. Nếu đạt, chạy v2 đúng một lần với trần 1,20 USD. [Chẩn đoán đối chứng và an toàn](validation.md#chẩn-đoán-sau-review--30112026)
+Hai file nằm trong vùng dữ liệu evaluator được Git bỏ qua. Fixed Gemini đã hoàn tất 12/12 trong hai lượt dev liên tiếp với nhịp giãn cách. Ngày 30/11/2026, người giao việc duyệt đúng một lần đo lại v2 sau khi lượt trước bị gián đoạn và chưa có đầu ra được xem. Đối chiếu hai checksum trước khi đo, dùng v18, cùng nhịp giãn cách cho hai chiến lược, tắt retry cùng model theo F01-07 và giữ trần 1,20 USD. [Chẩn đoán đối chứng và an toàn](validation.md#chẩn-đoán-sau-review--30112026)
 
 | ID | Cần chốt | Đề xuất để review | Phần phụ thuộc |
 | --- | --- | --- | --- |

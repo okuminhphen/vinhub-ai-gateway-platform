@@ -2,14 +2,17 @@
 
 import argparse
 import asyncio
+import json
 import os
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 from decimal import Decimal
+from functools import partial
 from hashlib import sha256
 from importlib import import_module
 from pathlib import Path
 from time import monotonic, sleep
+from typing import TextIO
 
 from openai import AsyncOpenAI
 from psycopg.conninfo import conninfo_to_dict
@@ -19,6 +22,7 @@ from src.db import is_postgres, migrate, open_postgres
 from src.models.evaluation import (
     BaselineSnapshot,
     CandidateSnapshot,
+    CaseResult,
     DatasetVersion,
     ExecutionOutcome,
     ExecutionRequest,
@@ -29,7 +33,7 @@ from src.models.evaluation import (
     RunRequest,
 )
 from src.models.f02 import ChatMessage
-from src.models.observability import ModelPrice
+from src.models.observability import ModelPrice, RequestAttempt
 from src.models.policy import PolicyVersion
 from src.services.active_gateway import (
     ActivePolicyGateway,
@@ -57,6 +61,41 @@ from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_policy_store import policy_transaction, read_candidate_snapshot
 from src.services.postgres_regression import PostgresRegressionStore
 from src.services.prompt_classifier import OpenAIPromptClassifier
+
+PROGRESS_DIR = Path(__file__).resolve().parents[1] / "data" / "evaluation" / "phungapp" / "runs"
+
+
+def _attempt_progress(attempt: RequestAttempt) -> dict:
+    return attempt.model_dump(mode="json", include={
+        "model_id", "attempt_number", "status", "error_code", "latency_ms", "usage", "estimated_cost_usd",
+    })
+
+
+def write_progress(stream: TextIO, case_id: str, strategy: str, repetition: int, result: CaseResult | None) -> None:
+    entry = {
+        "event": "started" if result is None else "result",
+        "case_id": case_id,
+        "strategy": strategy,
+        "repetition": repetition,
+    }
+    if result is not None:
+        entry.update(
+            outcome=result.outcome,
+            safe_error_code=result.safe_error_code,
+            actual_model=result.actual_model,
+            latency_ms=result.latency.value,
+            cost_usd=result.cost.value,
+            cost_reason=result.cost.reason,
+            quality=result.quality.value,
+            quality_reason=result.quality.reason,
+            safety_violations=result.safety_violations,
+            safety_source=result.safety_source,
+            attempts=[_attempt_progress(call) for call in result.attempts],
+            auxiliary_calls=[_attempt_progress(call) for call in result.auxiliary_calls],
+        )
+    stream.write(json.dumps(entry, ensure_ascii=True, default=str) + "\n")
+    stream.flush()
+    os.fsync(stream.fileno())
 
 
 class CandidateExecutor:
@@ -144,6 +183,8 @@ def _read_approved_file(path: Path, expected_sha256: str | None) -> bytes:
 
 
 def prepare_run(args, settings: Settings, config: ActiveRoutingSettings, candidate: PolicyVersion, existing):
+    if getattr(args, "transient_retry_delay_ms", 0) != 0:
+        raise EvaluationValidationError("Held-out regression must disable retries of the same model")
     snapshot = candidate.snapshot
     app_id = snapshot.application_id
     if app_id not in parse_external_egress_apps(config.external_egress_app_ids):
@@ -272,7 +313,7 @@ def main() -> int:
     parser.add_argument("--replace-approval", action="store_true", help="Use a new dataset version with the same criteria (local only)")
     parser.add_argument("--budget", type=Decimal)
     parser.add_argument("--dispatch-interval-ms", type=int, default=0, help="Pause after each case strategy dispatch")
-    parser.add_argument("--transient-retry-delay-ms", type=int, default=0, help="Delay before one transient generation retry")
+    parser.add_argument("--transient-retry-delay-ms", type=int, default=0, help="Must be 0 for held-out regression")
     parser.add_argument("--local", action="store_true", help="Run against development PostgreSQL on loopback")
     parser.add_argument("--purge-expired", action="store_true")
     args = parser.parse_args()
@@ -288,8 +329,8 @@ def main() -> int:
         parser.error("Pass the approved policy, actor, fixed model, held-out dataset, criteria and budget")
     if args.replace_approval and (not args.local or not args.dataset_sha256 or not args.criteria_sha256):
         parser.error("Replacing approval requires --local and both SHA-256 checksums")
-    if args.dispatch_interval_ms < 0 or args.transient_retry_delay_ms < 0:
-        parser.error("Dispatch interval and retry delay must be non-negative")
+    if args.dispatch_interval_ms < 0:
+        parser.error("Dispatch interval must be non-negative")
     if not args.budget.is_finite() or args.budget <= 0:
         parser.error("The run budget must be finite and positive")
     with open_postgres(settings.database_url) as lock:
@@ -321,13 +362,16 @@ def run_regression(parser: argparse.ArgumentParser, args: argparse.Namespace, se
         runner, request, approval = prepare_run(args, settings, ActiveRoutingSettings(), candidate, existing)
     except (ValueError, OSError):
         parser.error("The regression inputs do not match the approved configuration")
-    with open_postgres(settings.database_url) as conn:
-        PostgresRegressionStore(conn).approve(approval)
     run = runner.submit(request, actor_id=args.actor_id)
-    print(f"{run.run_id} running", flush=True)
-    with runner.executor:
-        if not runner.work(run.run_id):
-            parser.error("The regression could not produce a complete report")
+    PROGRESS_DIR.mkdir(parents=True, exist_ok=True)
+    path = PROGRESS_DIR / f"{run.run_id}.progress.jsonl"
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        with open_postgres(settings.database_url) as conn:
+            PostgresRegressionStore(conn).approve(approval)
+        print(f"{run.run_id} running", flush=True)
+        with runner.executor:
+            if not runner.work(run.run_id, progress=partial(write_progress, stream)):
+                parser.error("The regression could not produce a complete report")
     completed, evidence = runner.repository.gate_record(run.run_id)
     with open_postgres(settings.database_url) as conn:
         PostgresRegressionStore(conn, lock_reads=True).save(completed, evidence, runner.repository.results(run.run_id))

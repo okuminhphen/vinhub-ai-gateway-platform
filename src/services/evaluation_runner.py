@@ -33,6 +33,9 @@ class ExecutionPort(Protocol):
     def execute(self, request: ExecutionRequest) -> ExecutionOutcome: ...
 
 
+CaseProgress = Callable[[str, str, int, CaseResult | None], None]
+
+
 class EvaluationRunner:
     def __init__(
         self, repository: EvaluationRepository, executor: ExecutionPort | None, scorer: Scorer,
@@ -130,6 +133,7 @@ class EvaluationRunner:
 
     def _execute(
         self, run: Run, case, strategy: str, repetition: int, *, executor: ExecutionPort | None = None,
+        progress: CaseProgress | None = None,
     ) -> CaseResult:
         active_executor = executor or self.executor
         request_id = f"ereq_{uuid4().hex}"
@@ -146,6 +150,8 @@ class EvaluationRunner:
                 snapshot=run.baseline if strategy == "fixed_model" else run.candidate,
                 settings=run.settings, rubric_hash=run.rubric.content_hash,
             )
+            if progress is not None:
+                progress(case.case_id, strategy, repetition, None)
             try:
                 outcome = ExecutionOutcome.model_validate(active_executor.execute(request))
                 bound = {binding.model_id for binding in request.snapshot.model_revisions}
@@ -196,7 +202,7 @@ class EvaluationRunner:
             safety_violations=violations, safety_source=safety_source,
         )
 
-    def work(self, run_id: str) -> bool:
+    def work(self, run_id: str, *, progress: CaseProgress | None = None) -> bool:
         if not self.repository.claim(run_id):
             return False
         try:
@@ -208,9 +214,10 @@ class EvaluationRunner:
                     for strategy in STRATEGIES:
                         key = run_id, case.case_id, strategy, repetition
                         if key not in existing:
-                            self.repository.save_result(
-                                self._execute(run, case, strategy, repetition, executor=executor)
-                            )
+                            result = self._execute(run, case, strategy, repetition, executor=executor, progress=progress)
+                            self.repository.save_result(result)
+                            if progress is not None:
+                                progress(case.case_id, strategy, repetition, result)
             rows = self.repository.results(run_id)
             try:
                 report = build_report(run, rows, self.clock())
