@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from src.db import open_postgres
 from src.models.evaluation import (
     DatasetVersion,
     ExecutionOutcome,
@@ -149,6 +150,28 @@ def test_api_benchmark_publishes_scoped_live_quality(f03_client, postgres_settin
     assert store.list_active(frozenset({app_id}), allowed_source_types=("fixture",)) == ()
     (quality,) = store.list_active(frozenset({app_id}))
     assert (quality.model_id, quality.score, quality.source, quality.source_type) == (model_id, 1, saved["source"], "live")
+    assert dashboard_quality() == [quality.model_dump(mode="json")]
+
+    with open_postgres(postgres_url) as connection:
+        connection.execute("""
+            UPDATE f05_quality_observations SET payload = jsonb_set(payload, '{coverage,expected}', '2'::jsonb)
+            WHERE payload->>'observation_id' = %s
+        """, (saved["observation_id"],))
+    assert dashboard_quality() is None
+    with open_postgres(postgres_url) as connection:
+        connection.execute("""
+            UPDATE f05_quality_observations SET payload = jsonb_set(payload, '{coverage,expected}', '1'::jsonb)
+            WHERE payload->>'observation_id' = %s
+        """, (saved["observation_id"],))
+        original = connection.execute("SELECT model_name FROM models WHERE id = %s", (model_id,)).fetchone()
+        connection.execute("UPDATE models SET model_name = model_name || '-test-revision' WHERE id = %s", (model_id,))
+    assert dashboard_quality() is None
+    with open_postgres(postgres_url) as connection:
+        connection.execute("UPDATE models SET model_name = %s WHERE id = %s", (original["model_name"], model_id))
+        connection.execute("""
+            INSERT INTO model_prices (model_id, effective_from, price_in, price_out)
+            VALUES (%s, %s, 1, 1)
+        """, (model_id, clock() + timedelta(minutes=5)))
     assert dashboard_quality() == [quality.model_dump(mode="json")]
     assert client.delete(f"{report}/shares/{app_id}", headers=admin).status_code == 204
     assert store.list_active(None) == ()
