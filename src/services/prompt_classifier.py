@@ -36,9 +36,14 @@ TASK_TYPES = (
     "creative_writing",
     "general",
 )
-ClassifierPromptVersion = Literal["v1", "v2", "v3"]
+ClassifierPromptVersion = Literal["v1", "v2", "v3", "v4"]
 _PROMPT_DIR = Path(__file__).resolve().parents[2] / "prompts"
-_PROMPT_FILES = {"v1": "prompt_classifier.md", "v2": "prompt_classifier_v2.md", "v3": "prompt_classifier_v3.md"}
+_PROMPT_FILES = {
+    "v1": "prompt_classifier.md",
+    "v2": "prompt_classifier_v2.md",
+    "v3": "prompt_classifier_v3.md",
+    "v4": "prompt_classifier_v4.md",
+}
 _SCHEMA = {
     "type": "object",
     "properties": {
@@ -53,6 +58,10 @@ _SCHEMA = {
 
 class ClassifierOutputError(ValueError):
     """Output của classifier không khớp schema — router không dùng nhãn này."""
+
+    def __init__(self, message: str, *, usage: TokenUsage | None = None) -> None:
+        super().__init__(message)
+        self.usage = usage
 
 
 @dataclass(frozen=True)
@@ -79,16 +88,16 @@ def parse_classification(raw: str | None, usage: TokenUsage | None = None) -> LL
     try:
         data = json.loads(raw or "")
     except json.JSONDecodeError:
-        raise ClassifierOutputError("classifier output is not JSON") from None
+        raise ClassifierOutputError("classifier output is not JSON", usage=usage) from None
     if not isinstance(data, dict) or set(data) != {"task_type", "difficulty", "confidence"}:
-        raise ClassifierOutputError("classifier output has unexpected fields")
+        raise ClassifierOutputError("classifier output has unexpected fields", usage=usage)
     task_type, difficulty, confidence = data["task_type"], data["difficulty"], data["confidence"]
     if task_type not in TASK_TYPES or difficulty not in DIFFICULTIES:
-        raise ClassifierOutputError("classifier label is outside the taxonomy")
+        raise ClassifierOutputError("classifier label is outside the taxonomy", usage=usage)
     if isinstance(confidence, bool) or not isinstance(confidence, int | float) or not math.isfinite(confidence):
-        raise ClassifierOutputError("classifier confidence is not a number")
+        raise ClassifierOutputError("classifier confidence is not a number", usage=usage)
     if not 0 <= confidence <= 1:
-        raise ClassifierOutputError("classifier confidence is outside 0..1")
+        raise ClassifierOutputError("classifier confidence is outside 0..1", usage=usage)
     return LLMClassification(task_type, difficulty, float(confidence), usage)
 
 
@@ -145,4 +154,4 @@ class OpenAIPromptClassifier:
                 completion_tokens=result.usage.completion_tokens,
                 total_tokens=result.usage.total_tokens,
             )
-        return parse_classification(result.choices[0].message.content, usage)
+        return parse_classification(result.choices[0].message.content if result.choices else None, usage)

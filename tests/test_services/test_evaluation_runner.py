@@ -129,6 +129,8 @@ def test_worker_claim_checkpoint_and_unresolved_dispatch():
     row = runtime.repository.results(second.run_id)[0]
     assert row.safe_error_code == "UNRESOLVED_DISPATCH" and row.cost.value is None
     assert len(runtime.executor.calls) == 15
+    fixed, _ = runtime.repository.run(second.run_id).report.results
+    assert fixed.execution_errors == {"UNRESOLVED_DISPATCH": 1}
 
 
 def test_atomic_report_publish_failure_keeps_checkpoints(monkeypatch):
@@ -148,7 +150,9 @@ def test_atomic_report_publish_failure_keeps_checkpoints(monkeypatch):
     assert len(runtime.executor.calls) == 8
 
 
-@pytest.mark.parametrize(("outcome", "code"), [("timeout", "GATEWAY_TIMEOUT"), ("cancelled", "CANCELLED")])
+@pytest.mark.parametrize(("outcome", "code"), [
+    ("error", "PROVIDER_ERROR"), ("timeout", "GATEWAY_TIMEOUT"), ("cancelled", "CANCELLED"),
+])
 def test_terminal_request_outcomes_do_not_receive_quality(outcome, code):
     from src.models.evaluation import ExecutionOutcome
 
@@ -183,7 +187,9 @@ def test_input_response_redaction_and_scorer_failure():
     runtime.runner.work(run.run_id)
     assert "person@example.test" not in str(runtime.executor.calls)
     assert "sk-abcdefghijklmnopqrstuv" not in str(runtime.repository.results(run.run_id))
-    assert all(row.quality.reason == "SCORER_ERROR" for row in runtime.repository.results(run.run_id))
+    results = runtime.repository.results(run.run_id)
+    assert {row.quality.reason for row in results if row.outcome == "success"} == {"SCORER_ERROR"}
+    assert {row.quality.reason for row in results if row.outcome != "success"} == {"NO_RESPONSE"}
 
 
 def test_invalid_pair_fails_without_publishing_report(monkeypatch):

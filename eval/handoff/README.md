@@ -46,6 +46,12 @@ Trong pilot, easy/medium đi GPT‑OSS 120B. Hard, confidence thấp hơn 0,6 ho
 
 ## Việc tiếp theo
 
+PhungAPP dùng cấu hình F01 và D08 đã duyệt ngày 29/11/2026. Draft `policy_v18` đã validate F03. Dự phòng cả hai lượt hard vừa cap ở 15/15 ca dev. Lượt held-out `eval_dccddbeed30f465f8df8f7c0a210ad78` đạt 59/60, p95 2.297 ms, 0 vi phạm an toàn và chi phí ứng viên 0,01623135 USD. Fixed Gemini chỉ hoàn tất 48/60, nên cổng trả `insufficient_data`. Active vẫn là `policy_v15`. Lượt chạy lại `eval_8198e6f06b434a808f7a39429d990a59` đạt 58/60 nhưng cổng trả `fail` do một vi phạm an toàn. Fixed Gemini có 47/60 ca chấm được và ứng viên thiếu số đo chi phí ở một ca. [Validation và các chỉ tiêu](../../specs/006-f05-evaluation-optimization/validation.md#kết-quả-held-out-v18--29112026)
+
+Vòng 29/11 bổ sung ma trận Clean v1 và thử v4 trên 30 ca dev IT Helpdesk qua F01. V4 đưa cả 2 ca strong-only đi tuyến mạnh, còn v1 bỏ lỡ 1 ca ở ngưỡng 0,60. V4 hai tuyến ở 0,70 và v1 ba tuyến ở 0,70 đều đạt 25/30 khi ghép với ma trận, với lợi thế chi phí nghiêng về v1. Lượt thử classifier quyết toán 0,00786035 USD. [Số đo v4](../results/f05-classifier-v4-dev/REPORT.md)
+
+Cổng `PhungAPP / policy_v11` vẫn chưa đạt. Bằng chứng lịch sử có 53/60 điểm, 3 vi phạm an toàn và thiếu dữ liệu chi phí/delta. Catalog hiện tại đã đổi revision của ba model trong snapshot, nên cần khóa ứng viên mới và trần ngân sách phù hợp trước lượt held-out mới. Clean v1 đạt 32/36 so với 28/36 trên benchmark hai miền riêng. [Validation F05](../../specs/006-f05-evaluation-optimization/validation.md#định-tuyến-và-quality-f04--29112026) · [Clean v1](../results/f05-clean-2domain-heldout/REPORT.md)
+
 1. Khóa manifest 300–500 ca public có revision/hash, phân nhóm và kiểm tra trùng nội dung/lineage. Giữ dev để điều chỉnh. Tách báo cáo public, domain và tool call. So độ phủ của bộ test mới với các nhóm medium và strong-only.
 2. Ghim cùng một snapshot catalog và policy cho mọi classifier. Tạo ma trận trả lời một lần cho mỗi cặp case/model qua LiteLLM của fleet hiện tại, chấm bằng predicate/reference hoặc rubric đã duyệt. Tách lỗi provider và kết quả chưa quan sát được. Dùng điểm RouterBench lịch sử cho báo cáo replay riêng.
 3. So Nano v1, Qwen và Gemini 3.5 Flash‑Lite trên cùng case IDs. Dùng fixed-cheap, fixed-strong, rules-only và oracle làm đối chứng. Báo độ khớp nhãn khi có nhãn chuẩn, chất lượng tuyến cả có và thiếu fallback, tỷ lệ chọn đúng trên ca strong-only, p50/p95, tỷ lệ lỗi và phí classifier, generator và tổng. Kèm khoảng tin cậy cho so sánh theo cặp và phạm vi ngoại suy.

@@ -53,6 +53,15 @@ def _t(hour: int, minute: int = 0, second: int = 0, day: int = 16) -> datetime:
     return datetime(2026, 11, day, hour, minute, second, tzinfo=UTC)
 
 
+@pytest.fixture
+def legacy_quality_projection(monkeypatch):
+    class LegacyQualityStore(PostgresQualityStore):
+        def list_active(self, scope):
+            return super().list_active(scope, include_legacy=True)
+
+    monkeypatch.setattr("src.main.PostgresQualityStore", LegacyQualityStore)
+
+
 def test_t025_atomic_save_rollback_replay_conflict_pagination_and_null_zero_latency(postgres_url, postgres_catalog):
     store = PostgresTraceStore(postgres_url)
     apps = PostgresApplicationStore(postgres_url)
@@ -202,7 +211,7 @@ def test_t027_postgres_versioned_f03_pricing_boundaries_and_missing_price(postgr
 @pytest.mark.parametrize("collector_error", [None, httpx.ConnectError, httpx.ReadTimeout],
                          ids=["collector-ok", "collector-error", "collector-timeout"])
 def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
-    postgres_settings, postgres_catalog, collector_error, monkeypatch,
+    postgres_settings, postgres_catalog, collector_error, monkeypatch, legacy_quality_projection,
 ):
     url = postgres_settings.database_url
     apps = PostgresApplicationStore(url)
@@ -381,6 +390,7 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
             "model_id": "model_balanced",
             "score": 0.95,
             "source": "f05_run1_intelligent_router_model_balanced",
+            "source_type": "live",
         }]
         assert by_model_a["model_strong"]["quality"] is None
         by_model_b = {row["model_id"]: row for row in client.get("/api/v1/metrics/by-model", headers=hdr_b).json()}
@@ -587,7 +597,7 @@ def test_t031_delayed_alert_job_catches_up_closed_window_and_dedups_on_rerun(pos
 
 
 def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverage_and_expiry(
-    postgres_settings, postgres_catalog
+    postgres_settings, postgres_catalog, legacy_quality_projection
 ):
     """Regression test: changing F03 model revision (same model_id) or revoking F05 share returns N/A."""
     url = postgres_settings.database_url
@@ -678,6 +688,7 @@ def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverag
             "model_id": "model_balanced",
             "score": 0.92,
             "source": "f05_rev_v1_model_balanced",
+            "source_type": "live",
         }]
         row_admin = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=admin).json()}
         assert row_admin["model_balanced"]["quality"] == row_a["model_balanced"]["quality"]
@@ -899,7 +910,7 @@ def _run_pg_benchmark(
 
 
 def test_t029_publish_uses_run_snapshot_revision_rejects_stale_and_allows_price_only_change(
-    postgres_settings, postgres_catalog
+    postgres_settings, postgres_catalog, legacy_quality_projection
 ):
     """Benchmark at revision A -> capability changes to revision B BEFORE publish -> score of A is N/A for B;
     price-only change keeps valid score."""
@@ -995,7 +1006,7 @@ def test_t029_publish_uses_run_snapshot_revision_rejects_stale_and_allows_price_
 
 
 def test_t029_revoke_and_reshare_creates_new_grant_and_keeps_old_score_na_until_republished(
-    postgres_settings, postgres_catalog
+    postgres_settings, postgres_catalog, legacy_quality_projection
 ):
     """Publish -> revoke -> re-share issues a NEW grant_id; old score remains N/A until freshly published under new grant."""
     from src.services.evaluation_live import publish_benchmark_quality

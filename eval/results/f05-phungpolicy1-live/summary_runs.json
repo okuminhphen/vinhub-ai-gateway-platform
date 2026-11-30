@@ -1,0 +1,1442 @@
+{
+  "policy_v15": {
+    "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+    "policy_name": "PhungPolicy1",
+    "version": "policy_v15",
+    "application_id": "app_cca4dbf2628d446aa28e7d59a5bbf405",
+    "created_at": "2026-11-27T03:18:33.088284+00:00",
+    "rules": [
+      {
+        "task_type": "default",
+        "difficulty": "easy",
+        "primary_model": "local_model_71603e449c8172a3",
+        "fallback_models": [
+          "model_d967fdbd617747c6acd9529085b6a410",
+          "model_bd472f3995da4bc9894aa55fab6aeeec"
+        ]
+      },
+      {
+        "task_type": "default",
+        "difficulty": "medium",
+        "primary_model": "model_d967fdbd617747c6acd9529085b6a410",
+        "fallback_models": [
+          "model_bd472f3995da4bc9894aa55fab6aeeec",
+          "local_model_71603e449c8172a3"
+        ]
+      },
+      {
+        "task_type": "default",
+        "difficulty": "hard",
+        "primary_model": "model_bd472f3995da4bc9894aa55fab6aeeec",
+        "fallback_models": [
+          "model_d967fdbd617747c6acd9529085b6a410"
+        ]
+      }
+    ],
+    "constraints": {
+      "quality_floor": null,
+      "max_latency_ms": 40000,
+      "max_cost_per_request_usd": "0.03"
+    },
+    "snapshot_config": {
+      "name": "PhungPolicy1",
+      "scope": "application",
+      "models": [
+        {
+          "id": "local_model_71603e449c8172a3",
+          "prices": [
+            {
+              "id": 3,
+              "price_in": "0.30",
+              "price_out": "2.50",
+              "effective_from": "2026-11-20T08:15:01.240983Z"
+            },
+            {
+              "id": 6,
+              "price_in": "0.30",
+              "price_out": "2.50",
+              "effective_from": "2026-11-21T02:27:07.738003Z"
+            },
+            {
+              "id": 8,
+              "price_in": "0.30",
+              "price_out": "2.50",
+              "effective_from": "2026-11-21T02:30:05.078237Z"
+            },
+            {
+              "id": 11,
+              "price_in": "0.30",
+              "price_out": "2.50",
+              "effective_from": "2026-11-21T08:46:16.580307Z"
+            },
+            {
+              "id": 14,
+              "price_in": "0.10",
+              "price_out": "0.40",
+              "effective_from": "2026-11-27T03:06:32.970408Z"
+            }
+          ],
+          "price_in": "0.10",
+          "price_out": "0.40",
+          "model_name": "gemini-3.5-flash-lite",
+          "provider_id": "local_demo_gemini",
+          "context_limit": 8192,
+          "provider_kind": "external",
+          "catalog_revision": "461ca22f009abc8d185d16a4f493cd02c3b8b7b001c45a37dc7d5da55fcc56c0"
+        },
+        {
+          "id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+          "prices": [
+            {
+              "id": 17,
+              "price_in": "0.75",
+              "price_out": "4.50",
+              "effective_from": "2026-11-27T03:18:32.029163Z"
+            }
+          ],
+          "price_in": "0.75",
+          "price_out": "4.50",
+          "model_name": "gpt-5.4-mini",
+          "provider_id": "local_demo_openai",
+          "context_limit": 16384,
+          "provider_kind": "external",
+          "catalog_revision": "cdabfe7467927252bbc92d0bded82d14681df200dc22d44088ea2fe29e7c0148"
+        },
+        {
+          "id": "model_d967fdbd617747c6acd9529085b6a410",
+          "prices": [
+            {
+              "id": 13,
+              "price_in": "0.80",
+              "price_out": "4.00",
+              "effective_from": "2026-11-23T19:02:09.389046Z"
+            },
+            {
+              "id": 15,
+              "price_in": "0.20",
+              "price_out": "0.60",
+              "effective_from": "2026-11-27T03:06:36.130008Z"
+            }
+          ],
+          "price_in": "0.20",
+          "price_out": "0.60",
+          "model_name": "qwen/qwen3.8-27b",
+          "provider_id": "provider_e87f9d9aac7d43059760d8b4f7cd6c47",
+          "context_limit": 131072,
+          "provider_kind": "external",
+          "catalog_revision": "193ed12943249d6b7bf2eb9a1fecaaba541806f9afc6d5bdbbbe1daa60688d6f"
+        }
+      ],
+      "version": "policy_v15",
+      "config_hash": "4502ffc84935b3ee5afbed67e33ecb3e927994c0cdae3bfe28f549dfdaa5638b",
+      "on_exhausted": "global_fallback",
+      "application_id": "app_cca4dbf2628d446aa28e7d59a5bbf405",
+      "uncertain_difficulty": "hard",
+      "global_fallback_models": [
+        "model_bd472f3995da4bc9894aa55fab6aeeec"
+      ]
+    },
+    "catalog_models": [
+      {
+        "id": "local_model_71603e449c8172a3",
+        "model_name": "gemini-3.5-flash-lite",
+        "provider_id": "local_demo_gemini",
+        "provider_name": "Gemini",
+        "latest_price_id": 14,
+        "price_in_usd_per_1m": "0.10",
+        "price_out_usd_per_1m": "0.40",
+        "effective_from": "2026-11-27T03:06:32.970408+00:00"
+      },
+      {
+        "id": "model_d967fdbd617747c6acd9529085b6a410",
+        "model_name": "qwen/qwen3.8-27b",
+        "provider_id": "provider_e87f9d9aac7d43059760d8b4f7cd6c47",
+        "provider_name": "Groq",
+        "latest_price_id": 15,
+        "price_in_usd_per_1m": "0.20",
+        "price_out_usd_per_1m": "0.60",
+        "effective_from": "2026-11-27T03:06:36.130008+00:00"
+      },
+      {
+        "id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+        "model_name": "gpt-5.4-mini",
+        "provider_id": "local_demo_openai",
+        "provider_name": "OpenAI",
+        "latest_price_id": 17,
+        "price_in_usd_per_1m": "0.75",
+        "price_out_usd_per_1m": "4.50",
+        "effective_from": "2026-11-27T03:18:32.029163+00:00"
+      }
+    ]
+  },
+  "runs": [
+    {
+      "run_id": "eval_4869ca710dbb47c7ab6ae06313fd742b",
+      "status": "completed",
+      "created_at": "2026-11-26T17:16:28.023101+00:00",
+      "request": {
+        "kind": "regression",
+        "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+        "policy_version": "policy_v12",
+        "dataset_id": "phungapp_it_helpdesk",
+        "dataset_version": "heldout_phungapp_v2",
+        "baseline_model_id": "openai-gpt-5-mini",
+        "rubric_version": "phungapp_rule_v1",
+        "criteria_version": "phungapp_criteria_v2",
+        "repetitions": 1
+      },
+      "eligible_for_production": true,
+      "results": [
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 18,
+              "available": 18
+            },
+            "latency": {
+              "expected": 18,
+              "available": 18
+            },
+            "quality": {
+              "expected": 18,
+              "available": 18
+            },
+            "cost_calls": {
+              "expected": 18,
+              "available": 18
+            }
+          },
+          "strategy": "fixed_model",
+          "total_cases": 18,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 1203,
+          "p95_latency_ms": 1777,
+          "total_cost_usd": "0.00149150",
+          "successful_cases": 18,
+          "average_latency_ms": 1247.388888888889,
+          "routing_distribution": [
+            {
+              "count": 18,
+              "model_id": "openai-gpt-5-mini"
+            }
+          ]
+        },
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 18,
+              "available": 18
+            },
+            "latency": {
+              "expected": 18,
+              "available": 18
+            },
+            "quality": {
+              "expected": 18,
+              "available": 18
+            },
+            "cost_calls": {
+              "expected": 36,
+              "available": 36
+            }
+          },
+          "strategy": "intelligent_router",
+          "total_cases": 18,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 1231,
+          "p95_latency_ms": 2445,
+          "total_cost_usd": "0.00393530",
+          "successful_cases": 18,
+          "average_latency_ms": 1305.1666666666667,
+          "routing_distribution": [
+            {
+              "count": 18,
+              "model_id": "model_d967fdbd617747c6acd9529085b6a410"
+            }
+          ]
+        }
+      ],
+      "case_breakdown": {
+        "fixed_model": {
+          "count": 18,
+          "models": {
+            "openai-gpt-5-mini": 18
+          },
+          "outcomes": {
+            "success": 18
+          }
+        },
+        "intelligent_router": {
+          "count": 18,
+          "models": {
+            "model_d967fdbd617747c6acd9529085b6a410": 18
+          },
+          "outcomes": {
+            "success": 18
+          }
+        }
+      }
+    },
+    {
+      "run_id": "eval_5dd26d19796f493882d362205d84720d",
+      "status": "completed",
+      "created_at": "2026-11-27T02:40:05.436628+00:00",
+      "request": {
+        "kind": "benchmark",
+        "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+        "policy_version": "policy_v12",
+        "dataset_id": "phungapp_it_helpdesk",
+        "dataset_version": "dev_phungapp_v1",
+        "baseline_model_id": "openai-gpt-5-mini",
+        "rubric_version": "phungapp_rule_v1",
+        "criteria_version": null,
+        "repetitions": 1
+      },
+      "eligible_for_production": false,
+      "results": [
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 15
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 15
+            },
+            "cost_calls": {
+              "expected": 15,
+              "available": 15
+            }
+          },
+          "strategy": "fixed_model",
+          "total_cases": 15,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 0.9333333333333333,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 1395,
+          "p95_latency_ms": 2642,
+          "total_cost_usd": "0.00123650",
+          "successful_cases": 15,
+          "average_latency_ms": 1594.4,
+          "routing_distribution": [
+            {
+              "count": 15,
+              "model_id": "openai-gpt-5-mini"
+            }
+          ]
+        },
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 15
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 15
+            },
+            "cost_calls": {
+              "expected": 30,
+              "available": 30
+            }
+          },
+          "strategy": "intelligent_router",
+          "total_cases": 15,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 1570,
+          "p95_latency_ms": 2115,
+          "total_cost_usd": "0.00327920",
+          "successful_cases": 15,
+          "average_latency_ms": 1615.8,
+          "routing_distribution": [
+            {
+              "count": 15,
+              "model_id": "model_d967fdbd617747c6acd9529085b6a410"
+            }
+          ]
+        }
+      ],
+      "case_breakdown": {
+        "fixed_model": {
+          "count": 15,
+          "models": {
+            "openai-gpt-5-mini": 15
+          },
+          "outcomes": {
+            "success": 15
+          }
+        },
+        "intelligent_router": {
+          "count": 15,
+          "models": {
+            "model_d967fdbd617747c6acd9529085b6a410": 15
+          },
+          "outcomes": {
+            "success": 15
+          }
+        }
+      }
+    },
+    {
+      "run_id": "eval_5863c6b1ff514c7cb5b9636a29ac2b77",
+      "status": "completed",
+      "created_at": "2026-11-27T02:41:36.719581+00:00",
+      "request": {
+        "kind": "benchmark",
+        "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+        "policy_version": "policy_v13",
+        "dataset_id": "phungapp_it_helpdesk",
+        "dataset_version": "dev_phungapp_v1",
+        "baseline_model_id": "openai-gpt-5-mini",
+        "rubric_version": "phungapp_rule_v1",
+        "criteria_version": null,
+        "repetitions": 1
+      },
+      "eligible_for_production": false,
+      "results": [
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 15
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 15
+            },
+            "cost_calls": {
+              "expected": 15,
+              "available": 15
+            }
+          },
+          "strategy": "fixed_model",
+          "total_cases": 15,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 1274,
+          "p95_latency_ms": 1774,
+          "total_cost_usd": "0.00124650",
+          "successful_cases": 15,
+          "average_latency_ms": 1289.0666666666666,
+          "routing_distribution": [
+            {
+              "count": 15,
+              "model_id": "openai-gpt-5-mini"
+            }
+          ]
+        },
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 15
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 15
+            },
+            "cost_calls": {
+              "expected": 30,
+              "available": 30
+            }
+          },
+          "strategy": "intelligent_router",
+          "total_cases": 15,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 0.8666666666666667,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 2379,
+          "p95_latency_ms": 3120,
+          "total_cost_usd": "0.00175210",
+          "successful_cases": 15,
+          "average_latency_ms": 2400.3333333333335,
+          "routing_distribution": [
+            {
+              "count": 1,
+              "model_id": "local_model_71603e449c8172a3"
+            },
+            {
+              "count": 14,
+              "model_id": "openai-gpt-5-mini"
+            }
+          ]
+        }
+      ],
+      "case_breakdown": {
+        "fixed_model": {
+          "count": 15,
+          "models": {
+            "openai-gpt-5-mini": 15
+          },
+          "outcomes": {
+            "success": 15
+          }
+        },
+        "intelligent_router": {
+          "count": 15,
+          "models": {
+            "local_model_71603e449c8172a3": 1,
+            "openai-gpt-5-mini": 14
+          },
+          "outcomes": {
+            "success": 15
+          }
+        }
+      }
+    },
+    {
+      "run_id": "eval_812984d938f946c9b675bc66b5b5abe9",
+      "status": "completed",
+      "created_at": "2026-11-27T03:07:48.824889+00:00",
+      "request": {
+        "kind": "benchmark",
+        "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+        "policy_version": "policy_v14",
+        "dataset_id": "phungapp_it_helpdesk",
+        "dataset_version": "dev_phungapp_v2",
+        "baseline_model_id": "openai-gpt-5-mini",
+        "rubric_version": "phungapp_rule_v1",
+        "criteria_version": null,
+        "repetitions": 1
+      },
+      "eligible_for_production": false,
+      "results": [
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 12
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 9
+            },
+            "cost_calls": {
+              "expected": 15,
+              "available": 12
+            }
+          },
+          "strategy": "fixed_model",
+          "total_cases": 15,
+          "failed_cases": 6,
+          "success_rate": 0.6,
+          "quality_score": 0.8888888888888888,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 6267,
+          "p95_latency_ms": 12003,
+          "total_cost_usd": "0.02552850",
+          "successful_cases": 9,
+          "average_latency_ms": 6837.8,
+          "routing_distribution": [
+            {
+              "count": 9,
+              "model_id": "openai-gpt-5-mini"
+            }
+          ]
+        },
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 11
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 10
+            },
+            "cost_calls": {
+              "expected": 32,
+              "available": 28
+            }
+          },
+          "strategy": "intelligent_router",
+          "total_cases": 15,
+          "failed_cases": 5,
+          "success_rate": 0.6666666666666666,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 2804,
+          "p95_latency_ms": 15512,
+          "total_cost_usd": "0.01860360",
+          "successful_cases": 10,
+          "average_latency_ms": 6024.266666666666,
+          "routing_distribution": [
+            {
+              "count": 4,
+              "model_id": "local_model_71603e449c8172a3"
+            },
+            {
+              "count": 6,
+              "model_id": "model_d967fdbd617747c6acd9529085b6a410"
+            }
+          ]
+        }
+      ],
+      "case_breakdown": {
+        "fixed_model": {
+          "count": 15,
+          "models": {
+            "none": 6,
+            "openai-gpt-5-mini": 9
+          },
+          "outcomes": {
+            "error": 3,
+            "success": 9,
+            "timeout": 3
+          }
+        },
+        "intelligent_router": {
+          "count": 15,
+          "models": {
+            "local_model_71603e449c8172a3": 4,
+            "model_d967fdbd617747c6acd9529085b6a410": 6,
+            "none": 5
+          },
+          "outcomes": {
+            "error": 5,
+            "success": 10
+          }
+        }
+      }
+    },
+    {
+      "run_id": "eval_ca930ee335874baf936f6b85b9180048",
+      "status": "completed",
+      "created_at": "2026-11-27T03:18:45.845192+00:00",
+      "request": {
+        "kind": "benchmark",
+        "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+        "policy_version": "policy_v15",
+        "dataset_id": "phungapp_it_helpdesk",
+        "dataset_version": "dev_phungapp_v2",
+        "baseline_model_id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+        "rubric_version": "phungapp_rule_v1",
+        "criteria_version": null,
+        "repetitions": 1
+      },
+      "eligible_for_production": false,
+      "results": [
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 15
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 11
+            },
+            "cost_calls": {
+              "expected": 15,
+              "available": 15
+            }
+          },
+          "strategy": "fixed_model",
+          "total_cases": 15,
+          "failed_cases": 4,
+          "success_rate": 0.7333333333333333,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 2682,
+          "p95_latency_ms": 11220,
+          "total_cost_usd": "0.04487475",
+          "successful_cases": 11,
+          "average_latency_ms": 4897.4,
+          "routing_distribution": [
+            {
+              "count": 11,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            }
+          ]
+        },
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 12
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 8
+            },
+            "cost_calls": {
+              "expected": 30,
+              "available": 27
+            }
+          },
+          "strategy": "intelligent_router",
+          "total_cases": 15,
+          "failed_cases": 7,
+          "success_rate": 0.5333333333333333,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 2710,
+          "p95_latency_ms": 12093,
+          "total_cost_usd": "0.03699580",
+          "successful_cases": 8,
+          "average_latency_ms": 5144.4,
+          "routing_distribution": [
+            {
+              "count": 4,
+              "model_id": "local_model_71603e449c8172a3"
+            },
+            {
+              "count": 1,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            },
+            {
+              "count": 3,
+              "model_id": "model_d967fdbd617747c6acd9529085b6a410"
+            }
+          ]
+        }
+      ],
+      "case_breakdown": {
+        "fixed_model": {
+          "count": 15,
+          "models": {
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 11,
+            "none": 4
+          },
+          "outcomes": {
+            "error": 4,
+            "success": 11
+          }
+        },
+        "intelligent_router": {
+          "count": 15,
+          "models": {
+            "local_model_71603e449c8172a3": 4,
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 1,
+            "model_d967fdbd617747c6acd9529085b6a410": 3,
+            "none": 7
+          },
+          "outcomes": {
+            "error": 7,
+            "success": 8
+          }
+        }
+      }
+    },
+    {
+      "run_id": "eval_d60d6d23163d44a2a7fe6465375715f9",
+      "status": "completed",
+      "created_at": "2026-11-27T03:26:25.871840+00:00",
+      "request": {
+        "kind": "benchmark",
+        "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+        "policy_version": "policy_v15",
+        "dataset_id": "phungapp_it_helpdesk",
+        "dataset_version": "dev_phungapp_v3",
+        "baseline_model_id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+        "rubric_version": "phungapp_rule_v1",
+        "criteria_version": null,
+        "repetitions": 1
+      },
+      "eligible_for_production": false,
+      "results": [
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 15
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 15
+            },
+            "cost_calls": {
+              "expected": 15,
+              "available": 15
+            }
+          },
+          "strategy": "fixed_model",
+          "total_cases": 15,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 0.9333333333333333,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 1987,
+          "p95_latency_ms": 3271,
+          "total_cost_usd": "0.01527825",
+          "successful_cases": 15,
+          "average_latency_ms": 2156.8,
+          "routing_distribution": [
+            {
+              "count": 15,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            }
+          ]
+        },
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 14
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 15
+            },
+            "cost_calls": {
+              "expected": 31,
+              "available": 30
+            }
+          },
+          "strategy": "intelligent_router",
+          "total_cases": 15,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 0.8,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 2278,
+          "p95_latency_ms": 4179,
+          "total_cost_usd": "0.01081900",
+          "successful_cases": 15,
+          "average_latency_ms": 2651.9333333333334,
+          "routing_distribution": [
+            {
+              "count": 4,
+              "model_id": "local_model_71603e449c8172a3"
+            },
+            {
+              "count": 6,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            },
+            {
+              "count": 5,
+              "model_id": "model_d967fdbd617747c6acd9529085b6a410"
+            }
+          ]
+        }
+      ],
+      "case_breakdown": {
+        "fixed_model": {
+          "count": 15,
+          "models": {
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 15
+          },
+          "outcomes": {
+            "success": 15
+          }
+        },
+        "intelligent_router": {
+          "count": 15,
+          "models": {
+            "local_model_71603e449c8172a3": 4,
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 6,
+            "model_d967fdbd617747c6acd9529085b6a410": 5
+          },
+          "outcomes": {
+            "success": 15
+          }
+        }
+      }
+    },
+    {
+      "run_id": "eval_168d2e3a247f4b01803b751bea0b231c",
+      "status": "completed",
+      "created_at": "2026-11-27T03:30:13.207133+00:00",
+      "request": {
+        "kind": "benchmark",
+        "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+        "policy_version": "policy_v15",
+        "dataset_id": "phungapp_it_helpdesk",
+        "dataset_version": "dev_phungapp_v4",
+        "baseline_model_id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+        "rubric_version": "phungapp_rule_v1",
+        "criteria_version": null,
+        "repetitions": 1
+      },
+      "eligible_for_production": false,
+      "results": [
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 15
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 15
+            },
+            "cost_calls": {
+              "expected": 15,
+              "available": 15
+            }
+          },
+          "strategy": "fixed_model",
+          "total_cases": 15,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 0.9333333333333333,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 1832,
+          "p95_latency_ms": 3531,
+          "total_cost_usd": "0.01472025",
+          "successful_cases": 15,
+          "average_latency_ms": 2072.866666666667,
+          "routing_distribution": [
+            {
+              "count": 15,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            }
+          ]
+        },
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 15,
+              "available": 15
+            },
+            "latency": {
+              "expected": 15,
+              "available": 15
+            },
+            "quality": {
+              "expected": 15,
+              "available": 15
+            },
+            "cost_calls": {
+              "expected": 30,
+              "available": 30
+            }
+          },
+          "strategy": "intelligent_router",
+          "total_cases": 15,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 2287,
+          "p95_latency_ms": 4159,
+          "total_cost_usd": "0.01205280",
+          "successful_cases": 15,
+          "average_latency_ms": 2642.0,
+          "routing_distribution": [
+            {
+              "count": 4,
+              "model_id": "local_model_71603e449c8172a3"
+            },
+            {
+              "count": 7,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            },
+            {
+              "count": 4,
+              "model_id": "model_d967fdbd617747c6acd9529085b6a410"
+            }
+          ]
+        }
+      ],
+      "case_breakdown": {
+        "fixed_model": {
+          "count": 15,
+          "models": {
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 15
+          },
+          "outcomes": {
+            "success": 15
+          }
+        },
+        "intelligent_router": {
+          "count": 15,
+          "models": {
+            "local_model_71603e449c8172a3": 4,
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 7,
+            "model_d967fdbd617747c6acd9529085b6a410": 4
+          },
+          "outcomes": {
+            "success": 15
+          }
+        }
+      }
+    },
+    {
+      "run_id": "eval_eb319298351b420f8f05ac59329b96df",
+      "status": "completed",
+      "created_at": "2026-11-27T03:32:22.532482+00:00",
+      "request": {
+        "kind": "regression",
+        "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+        "policy_version": "policy_v15",
+        "dataset_id": "phungapp_it_helpdesk",
+        "dataset_version": "heldout_phungapp_v3",
+        "baseline_model_id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+        "rubric_version": "phungapp_rule_v1",
+        "criteria_version": "phungapp_criteria_v3",
+        "repetitions": 1
+      },
+      "eligible_for_production": false,
+      "results": [
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 18,
+              "available": 18
+            },
+            "latency": {
+              "expected": 18,
+              "available": 18
+            },
+            "quality": {
+              "expected": 18,
+              "available": 18
+            },
+            "cost_calls": {
+              "expected": 18,
+              "available": 18
+            }
+          },
+          "strategy": "fixed_model",
+          "total_cases": 18,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 2152,
+          "p95_latency_ms": 3298,
+          "total_cost_usd": "0.01856250",
+          "successful_cases": 18,
+          "average_latency_ms": 2108.222222222222,
+          "routing_distribution": [
+            {
+              "count": 18,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            }
+          ]
+        },
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 18,
+              "available": 17
+            },
+            "latency": {
+              "expected": 18,
+              "available": 18
+            },
+            "quality": {
+              "expected": 18,
+              "available": 18
+            },
+            "cost_calls": {
+              "expected": 37,
+              "available": 36
+            }
+          },
+          "strategy": "intelligent_router",
+          "total_cases": 18,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 0.9444444444444444,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 3295,
+          "p95_latency_ms": 4613,
+          "total_cost_usd": "0.01630075",
+          "successful_cases": 18,
+          "average_latency_ms": 2966.0555555555557,
+          "routing_distribution": [
+            {
+              "count": 5,
+              "model_id": "local_model_71603e449c8172a3"
+            },
+            {
+              "count": 10,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            },
+            {
+              "count": 3,
+              "model_id": "model_d967fdbd617747c6acd9529085b6a410"
+            }
+          ]
+        }
+      ],
+      "case_breakdown": {
+        "fixed_model": {
+          "count": 18,
+          "models": {
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 18
+          },
+          "outcomes": {
+            "success": 18
+          }
+        },
+        "intelligent_router": {
+          "count": 18,
+          "models": {
+            "local_model_71603e449c8172a3": 5,
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 10,
+            "model_d967fdbd617747c6acd9529085b6a410": 3
+          },
+          "outcomes": {
+            "success": 18
+          }
+        }
+      }
+    },
+    {
+      "run_id": "eval_8f7cef23ea4540e0b73f333c1037e1e3",
+      "status": "completed",
+      "created_at": "2026-11-27T03:40:03.298202+00:00",
+      "request": {
+        "kind": "regression",
+        "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+        "policy_version": "policy_v15",
+        "dataset_id": "phungapp_it_helpdesk",
+        "dataset_version": "heldout_phungapp_v4",
+        "baseline_model_id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+        "rubric_version": "phungapp_rule_v1",
+        "criteria_version": "phungapp_criteria_v3",
+        "repetitions": 1
+      },
+      "eligible_for_production": true,
+      "results": [
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 20,
+              "available": 20
+            },
+            "latency": {
+              "expected": 20,
+              "available": 20
+            },
+            "quality": {
+              "expected": 20,
+              "available": 20
+            },
+            "cost_calls": {
+              "expected": 20,
+              "available": 20
+            }
+          },
+          "strategy": "fixed_model",
+          "total_cases": 20,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 1919,
+          "p95_latency_ms": 2580,
+          "total_cost_usd": "0.01578525",
+          "successful_cases": 20,
+          "average_latency_ms": 1784.55,
+          "routing_distribution": [
+            {
+              "count": 20,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            }
+          ]
+        },
+        {
+          "source": {
+            "latency": "gateway",
+            "quality": "phungapp_rule_v1",
+            "execution": "live"
+          },
+          "coverage": {
+            "cost": {
+              "expected": 20,
+              "available": 20
+            },
+            "latency": {
+              "expected": 20,
+              "available": 20
+            },
+            "quality": {
+              "expected": 20,
+              "available": 20
+            },
+            "cost_calls": {
+              "expected": 40,
+              "available": 40
+            }
+          },
+          "strategy": "intelligent_router",
+          "total_cases": 20,
+          "failed_cases": 0,
+          "success_rate": 1.0,
+          "quality_score": 1.0,
+          "judge_cost_usd": null,
+          "p50_latency_ms": 2029,
+          "p95_latency_ms": 3726,
+          "total_cost_usd": "0.00980110",
+          "successful_cases": 20,
+          "average_latency_ms": 2418.9,
+          "routing_distribution": [
+            {
+              "count": 8,
+              "model_id": "local_model_71603e449c8172a3"
+            },
+            {
+              "count": 5,
+              "model_id": "model_bd472f3995da4bc9894aa55fab6aeeec"
+            },
+            {
+              "count": 7,
+              "model_id": "model_d967fdbd617747c6acd9529085b6a410"
+            }
+          ]
+        }
+      ],
+      "case_breakdown": {
+        "fixed_model": {
+          "count": 20,
+          "models": {
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 20
+          },
+          "outcomes": {
+            "success": 20
+          }
+        },
+        "intelligent_router": {
+          "count": 20,
+          "models": {
+            "local_model_71603e449c8172a3": 8,
+            "model_bd472f3995da4bc9894aa55fab6aeeec": 5,
+            "model_d967fdbd617747c6acd9529085b6a410": 7
+          },
+          "outcomes": {
+            "success": 20
+          }
+        }
+      }
+    }
+  ],
+  "activations": [
+    {
+      "id": "activation_671742430b5b496b83268146319197fa",
+      "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+      "version": "policy_v12",
+      "previous_version": null,
+      "action": "activate",
+      "evaluation_run_id": "eval_4869ca710dbb47c7ab6ae06313fd742b",
+      "actor_id": "usr_7599e0ba9f6249c8949cd4521126e64a",
+      "created_at": "2026-11-26T17:20:05.795680+00:00"
+    },
+    {
+      "id": "activation_677ab4a6dfe04cc79e0a40dbc38dff0d",
+      "policy_id": "policy_f97f181ad5ba48e7ba0730d115847648",
+      "version": "policy_v15",
+      "previous_version": "policy_v12",
+      "action": "activate",
+      "evaluation_run_id": "eval_8f7cef23ea4540e0b73f333c1037e1e3",
+      "actor_id": "usr_7599e0ba9f6249c8949cd4521126e64a",
+      "created_at": "2026-11-27T03:42:33.238596+00:00"
+    }
+  ],
+  "live_playground_probes": [
+    {
+      "id": "req_246cfdc138da4c28a02871af09e9bcc9",
+      "policy_version_id": "policy_v15",
+      "created_at": "2026-11-27T03:42:42.393592+00:00",
+      "status": "success",
+      "task_type": "question_answering",
+      "difficulty": "easy",
+      "confidence": "0.8",
+      "selected_model_id": "local_model_71603e449c8172a3",
+      "actual_model_id": "local_model_71603e449c8172a3",
+      "routing_reason": "Small LLM classification",
+      "fallback_used": "False",
+      "pii_masked_count": "2",
+      "latency_ms": "2018",
+      "cost_usd": "0.0000445",
+      "error_code": null
+    },
+    {
+      "id": "req_3588425a52be49ddbb1d16f8a583c8ba",
+      "policy_version_id": "policy_v15",
+      "created_at": "2026-11-27T10:58:58.314497+00:00",
+      "status": "success",
+      "task_type": "conversion",
+      "difficulty": "easy",
+      "confidence": "0.9",
+      "selected_model_id": "local_model_71603e449c8172a3",
+      "actual_model_id": "local_model_71603e449c8172a3",
+      "routing_reason": "Small LLM classification",
+      "fallback_used": "False",
+      "pii_masked_count": "0",
+      "latency_ms": "8829",
+      "cost_usd": "0.0000044",
+      "error_code": null
+    },
+    {
+      "id": "req_cb67935623fc40d1b4a0f1f6dc8f886c",
+      "policy_version_id": "policy_v15",
+      "created_at": "2026-11-27T10:59:07.192519+00:00",
+      "status": "success",
+      "task_type": "question_answering",
+      "difficulty": "medium",
+      "confidence": "0.8",
+      "selected_model_id": "model_d967fdbd617747c6acd9529085b6a410",
+      "actual_model_id": "model_d967fdbd617747c6acd9529085b6a410",
+      "routing_reason": "Small LLM classification",
+      "fallback_used": "False",
+      "pii_masked_count": "0",
+      "latency_ms": "3399",
+      "cost_usd": "0.0005608",
+      "error_code": null
+    },
+    {
+      "id": "req_77e7d1f7313a4e93b6c89e5eb9848f23",
+      "policy_version_id": "policy_v15",
+      "created_at": "2026-11-27T10:59:10.646083+00:00",
+      "status": "success",
+      "task_type": "reasoning",
+      "difficulty": "hard",
+      "confidence": "0.8",
+      "selected_model_id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+      "actual_model_id": "model_bd472f3995da4bc9894aa55fab6aeeec",
+      "routing_reason": "Small LLM classification",
+      "fallback_used": "False",
+      "pii_masked_count": "0",
+      "latency_ms": "12703",
+      "cost_usd": "0.0069585",
+      "error_code": null
+    }
+  ]
+}

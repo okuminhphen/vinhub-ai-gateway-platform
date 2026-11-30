@@ -1,3 +1,7 @@
 # Keep Spec Kit's managed-file hashes stable across platforms.
 .agents/skills/speckit-*/** text=auto eol=lf
 .specify/** text=auto eol=lf
+
+# Giữ đúng byte đã ghim SHA-256 trong báo cáo F05.
+eval/datasets/clean_v1/*.jsonl text eol=lf
+eval/results/f05-clean-2domain-heldout/locked_candidate.json -text whitespace=cr-at-eol

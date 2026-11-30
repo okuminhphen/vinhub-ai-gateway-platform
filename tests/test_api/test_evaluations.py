@@ -274,7 +274,11 @@ def test_admin_report_filters_cases_cursor_and_heldout_export(evaluation_api):
     runtime.runner.work(run.run_id)
     view = client.get(root + run.run_id, params={"outcome": "error"})
     assert view.status_code == 200, view.text
-    assert view.json()["analysis"]["results"][1]["total_cases"] == 1
+    error_result = view.json()["analysis"]["results"][1]
+    assert error_result["total_cases"] == 1 and error_result["zero_score_cases"] is None
+    unfiltered = client.get(root + run.run_id)
+    assert unfiltered.status_code == 200, unfiltered.text
+    assert unfiltered.json()["analysis"]["results"][1]["zero_score_cases"] == 1
     first = client.get(root + run.run_id + "/cases", params={"limit": 1}).json()
     assert len(first["items"]) == 1 and first["next_cursor"]
     second = client.get(root + run.run_id + "/cases", params={"limit": 1, "cursor": first["next_cursor"]}).json()

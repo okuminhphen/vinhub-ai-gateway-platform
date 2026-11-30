@@ -353,7 +353,9 @@ Summary đếm cache hit trong `total_requests` và `successful_requests`. Cache
 
 Summary giữ `daily_requests` và bổ sung `daily_metrics`. Mỗi phần tử mang `date` (UTC), `total_requests`, `total_cost_usd`, `total_tokens`, `error_rate`, `p95_latency_ms` và `coverage` cùng cấu trúc KPI. Danh sách chỉ chứa ngày có request trong phạm vi đã lọc. Ngày vắng có 0 request và các số đo khác là `null`. Chi phí và token cộng theo attempt có số đo. P95 dùng mẫu latency cấp request trong ngày, áp dụng cùng cách tính KPI.
 
-`provider_breakdown` gồm `provider_id`, `provider_name`, `total_attempts`, `total_tokens`, `total_cost_usd` và `coverage`. Một attempt đóng góp cho provider của model đã gọi, kể cả khi lỗi hoặc fallback. Provider coverage gồm `tokens` và `cost_attempts`. Hai trường provider có thể là `null` nếu thiếu mapping. Breakdown model trả kết quả giữ ý nghĩa hiện tại.
+`provider_breakdown` gồm `provider_id`, `provider_name`, `total_attempts`, `total_tokens`, `total_cost_usd` và `coverage`. Một attempt đóng góp cho provider của model đã gọi, kể cả khi lỗi hoặc fallback. Provider coverage gồm `tokens` và `cost_attempts`. Hai trường provider có thể là `null` nếu thiếu mapping.
+
+`GET /api/v1/metrics/by-model` trả `quality: null` khi không có nguồn hợp lệ và Overview hiển thị `N/A`. Mỗi điểm có `application_id`, `model_id`, `score`, mã quan sát `source` và `source_type` gồm `live`, `fixture`, `imported_benchmark` hoặc `null`. F04 chỉ đọc điểm trong các app có quyền và thuộc nhóm model của cửa sổ trace được chọn.
 
 Lịch sử hỗ trợ `fallback_used`, `error_code` ở cấp request và `attempt_status`, `attempt_error_code` ở cấp lượt gọi. Khi có `model_id` cùng bộ lọc lượt gọi, cùng một attempt phải thỏa tất cả điều kiện. Áp dụng các bộ lọc trước khi phân trang và trong phạm vi app được quyền đọc.
 
@@ -446,6 +448,8 @@ Response:
 ```
 
 `kind` là `benchmark` hoặc `regression`. Chỉ regression dùng phiên bản held-out và bộ tiêu chí đã chốt mới có thể cấp bằng chứng kích hoạt. `status` của run là `pending | running | completed | failed`. `regression.status` là `pass | fail | insufficient_data`; thiếu số đo bắt buộc không thể trả `pass`. `valid_until` lấy từ quy định hiệu lực của bộ tiêu chí. Hai chiến lược chạy trên cùng tập request và cùng cách chấm. Held-out không dùng để tune policy. Engineer chỉ xem bản đã chia sẻ cho đúng app và nhận `404` khi ngoài phạm vi. Schema chia sẻ và báo cáo theo nhóm/case hoàn thiện trong plan [F05](../specs/006-f05-evaluation-optimization/spec.md).
+
+Admin chia sẻ báo cáo benchmark development đã hoàn tất qua `POST /api/v1/admin/evaluations/reports/{report_id}/shares` với `application_id`, rồi công bố qua `POST /api/v1/admin/evaluations/reports/{report_id}/quality-publications` với `application_id`, `model_id`, `strategy`, `rubric_version` và `publication_policy_version`. Máy chủ tính điểm từ dữ liệu benchmark và chỉ dùng policy công bố đã duyệt. Thu hồi grant làm mất quyền đọc quality từ publication tương ứng. Sau khi chia sẻ lại, cần công bố dưới grant mới. [Đề xuất D08](../specs/006-f05-evaluation-optimization/plan.md#d08--công-bố-quality-trên-f04--chờ-duyệt)
 
 ## 4. AI Service Contracts (Backend ↔ AI Core)
 

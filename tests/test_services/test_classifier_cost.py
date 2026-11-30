@@ -24,7 +24,7 @@ from src.services.observability import (
     request_history,
 )
 from src.services.observability_access import CallerContext
-from src.services.prompt_classifier import LLMClassification
+from src.services.prompt_classifier import ClassifierOutputError, LLMClassification, PromptClassifier
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 CLASSIFIER_ID = classifier_model_identifier("gpt-5.4-nano")
@@ -77,12 +77,12 @@ def _pricing(*, with_classifier: bool) -> VersionedPricing:
     return VersionedPricing(prices)
 
 
-async def _route(*, classifier: bool, classifier_price: bool, sink: Sink | None = None):
+async def _route(*, classifier: PromptClassifier | None, classifier_price: bool, sink: Sink | None = None):
     store = InMemoryTraceStore()
     pricing = _pricing(with_classifier=classifier_price)
     telemetry = LangfuseTelemetryExporter(LangfuseSettings(enabled=True), sink=sink) if sink else None
     gateway = Gateway({"app_001": _policy()}, {"prov": Provider()}, store, pricing,
-                      classifier=Classifier() if classifier else None, telemetry=telemetry)
+                      classifier=classifier, telemetry=telemetry)
     caller = GatewayCaller(user_id="usr_1", role="ai_engineer", application_id="app_001", source="dashboard")
     result = await gateway.route(caller, [ChatMessage(role="user", content="Convert 2 hours")], 0.0,
                                  request_id="req_cls_1")
@@ -95,7 +95,7 @@ async def _route(*, classifier: bool, classifier_price: bool, sink: Sink | None 
 @pytest.mark.asyncio
 async def test_classifier_cost_joins_request_cost_without_touching_fallback_chain():
     sink = Sink()
-    store, pricing, result = await _route(classifier=True, classifier_price=True, sink=sink)
+    store, pricing, result = await _route(classifier=Classifier(), classifier_price=True, sink=sink)
     (trace,) = store.snapshot(None)
 
     (call,) = trace.auxiliary_calls
@@ -125,8 +125,31 @@ async def test_classifier_cost_joins_request_cost_without_touching_fallback_chai
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reports_usage", [True, False])
+async def test_gateway_keeps_usage_from_rejected_classifier_schema(reports_usage):
+    usage = TokenUsage(prompt_tokens=1000, completion_tokens=20, total_tokens=1020) if reports_usage else None
+
+    class InvalidClassifier:
+        model = "gpt-5.4-nano"
+
+        async def classify(self, prompt: str) -> LLMClassification:
+            raise ClassifierOutputError("invalid schema", usage=usage)
+
+    store, pricing, _ = await _route(classifier=InvalidClassifier(), classifier_price=True)
+
+    (trace,) = store.snapshot(None)
+    (call,) = trace.auxiliary_calls
+    assert (call.status, call.error_code, call.usage) == ("error", "PROVIDER_ERROR", usage)
+    assert trace.status == "success"
+    assert trace.attempts[0].estimated_cost_usd == ANSWER_COST
+    assert call.estimated_cost_usd == (CLASSIFIER_COST if reports_usage else None)
+    assert trace.estimated_cost_usd == (ANSWER_COST + CLASSIFIER_COST if reports_usage else None)
+    assert metrics_summary(store, ADMIN, pricing).coverage.cost_requests.available == int(reports_usage)
+
+
+@pytest.mark.asyncio
 async def test_unpriced_classifier_marks_request_cost_incomplete_instead_of_zero():
-    store, pricing, _ = await _route(classifier=True, classifier_price=False)
+    store, pricing, _ = await _route(classifier=Classifier(), classifier_price=False)
     (trace,) = store.snapshot(None)
     assert trace.auxiliary_calls[0].estimated_cost_usd is None
     assert trace.estimated_cost_usd is None
@@ -138,7 +161,7 @@ async def test_unpriced_classifier_marks_request_cost_incomplete_instead_of_zero
 
 @pytest.mark.asyncio
 async def test_request_without_classifier_has_no_auxiliary_call():
-    store, pricing, _ = await _route(classifier=False, classifier_price=True)
+    store, pricing, _ = await _route(classifier=None, classifier_price=True)
     (trace,) = store.snapshot(None)
     assert trace.auxiliary_calls == ()
     assert trace.estimated_cost_usd == ANSWER_COST

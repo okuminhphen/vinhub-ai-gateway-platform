@@ -76,6 +76,12 @@ export function RecentRequests({
   );
 }
 
+const qualitySourceLabels = {
+  fixture: "Benchmark F05 (dữ liệu thử)",
+  live: "Benchmark F05",
+  imported_benchmark: "Benchmark F05 (nhập)",
+};
+
 export function ModelBreakdown({ models }: { models: ModelMetrics[] }) {
   return (
     <section className={styles.panel} aria-labelledby="overview-breakdown">
@@ -99,7 +105,10 @@ export function ModelBreakdown({ models }: { models: ModelMetrics[] }) {
                   <td>{model.quality?.length
                     ? model.quality.map((item) => (
                       <div key={`${item.application_id}/${item.source}`}>
-                        {decimals.format(item.score)} <small>{item.source} · {item.application_id}</small>
+                        {decimals.format(item.score)}{" "}
+                        <small title={item.source}>
+                          {item.source_type ? qualitySourceLabels[item.source_type] : item.source} · {item.application_id}
+                        </small>
                       </div>
                     ))
                     : "N/A"}

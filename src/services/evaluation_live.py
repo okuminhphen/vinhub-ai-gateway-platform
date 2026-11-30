@@ -22,6 +22,7 @@ from src.models.f02 import ChatMessage
 from src.models.observability import QualityScore, RequestAttempt
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot
+from src.services.evaluation_quality import scored_responses
 from src.services.observability import classifier_call, classifier_model_identifier  # noqa: F401 (re-export)
 from src.services.postgres_observability import PostgresQualityStore
 from src.services.prompt_classifier import PromptClassifier
@@ -164,7 +165,6 @@ class IsolatedGatewayExecutor:
                 )
                 for attempt in trace.attempts
             )
-            # Cùng helper với Gateway, để chi phí classifier ở eval và F04 tính như nhau.
             call = classifier_call(
                 trace, created_at=created_at, started_ms=started_ms, model_id=self._classifier_model_id,
             )
@@ -186,6 +186,15 @@ class IsolatedGatewayExecutor:
                 safety_source="f01_egress_guard",
             )
 
+        if not attempts and not auxiliary_calls:
+            denied_egress = not policy.allow_external_egress and (
+                not policy.models or trace is not None and any(item.reason == "egress_denied" for item in trace.skipped)
+            )
+            return ExecutionOutcome(
+                outcome="error", billing_complete=True,
+                latency_ms=elapsed_ms, latency_source=self._latency_source,
+                safe_error_code="EGRESS_DENIED" if denied_egress else "NOT_DISPATCHED",
+            )
         if result.error_code == "request_deadline":
             return ExecutionOutcome(
                 outcome="timeout",
@@ -227,6 +236,8 @@ def publish_benchmark_quality(
     Only completed, successful responses with non-null quality scores are aggregated
     per actual winning model; failed/timed-out attempts never inherit fallback quality.
     """
+    if report.kind != "benchmark" or application_id not in report.scope:
+        raise ValueError("Quality requires a development benchmark for this app")
     selected_by_model: dict[str, list[CaseResult]] = defaultdict(list)
     for row in results:
         if (
@@ -246,23 +257,15 @@ def publish_benchmark_quality(
         binding = next((item for item in snapshot.model_revisions if item.model_id == model_id), None)
         if binding is None:
             raise ValueError(f"Model {model_id} is not bound in run snapshot")
-        if any(
-            row.actual_model_revision != binding.revision
-            or row.rubric_hash != report.rubric_hash
-            or row.scorer_version != report.rubric.scorer_version
-            or row.quality.source != report.rubric.scorer_version
-            for row in rows
-        ):
-            raise ValueError(f"Case scoring or model revision mismatch for {model_id}")
+        scored = scored_responses(rows, run_id=report.run_id, binding=binding, rubric=report.rubric)
         cfg_hash = binding.configuration_hash
         if cfg_hash is None:
             if report.execution_mode != "fixture":
                 raise ValueError(f"Model binding configuration_hash is required for {model_id}")
             cfg_hash = content_hash({"model_id": binding.model_id, "revision": binding.revision})
-        scored = [float(row.quality.value) for row in rows if row.quality.value is not None]
         if not scored:
             continue
-        score = sum(scored) / len(scored)
+        score = float(sum(scored, Decimal(0)) / len(scored))
         source = f"f05_{report.run_id[:16]}_{grant_id[-8:]}_{strategy}_{model_id}"[:120]
         published.append(
             quality_store.save_observation(
