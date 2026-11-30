@@ -12,7 +12,7 @@ và #9 (golden scenario must/must-not, team 008):
     deterministic (substring) và ghi rõ "OFFLINE" trong report.
   - Threshold: mặc định 0.8 — dưới ngưỡng là REGRESSION (exit code 1 khi
     --strict).
-  - Report: eval/results/report.md đúng 6 phần theo yêu cầu BTC.
+  - Report mẫu: data/evaluation/template/report.md.
 
 Chạy: python eval/run_eval.py [--dataset ...] [--threshold 0.8] [--strict]
 """
@@ -45,7 +45,7 @@ logger = logging.getLogger("ai20k.eval")
 
 EVAL_DIR = Path(__file__).resolve().parent
 DATASET_DEFAULT = EVAL_DIR / "datasets" / "golden_sample.jsonl"
-REPORT_PATH = EVAL_DIR / "results" / "report.md"
+REPORT_PATH = EVAL_DIR.parent / "data" / "evaluation" / "template" / "report.md"
 
 
 # ---------------------------------------------------------------------------

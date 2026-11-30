@@ -16,7 +16,7 @@ python eval/run_eval.py
 python eval/run_eval.py --strict
 ```
 
-Output hiện tại là `eval/results/report.md`, được ghi lại sau mỗi lần chạy. `--threshold` mặc định 0.8. `--strict` trả exit 1 khi pass rate dưới threshold. `make eval` và `make eval-strict` gọi cùng script.
+Runner template ghi `data/evaluation/template/report.md` trong vùng Git bỏ qua. `--threshold` mặc định 0.8. `--strict` trả exit 1 khi pass rate dưới threshold. `make eval` và `make eval-strict` gọi cùng script. [Báo cáo F05 cho G1](results/report.md) lưu bằng chứng định tuyến P-135.
 
 `judge.py` đọc JSONL có id/query/response, trả raw judge output trong `judge_output.json`. Phiên bản prototype hiện gọi model mặc định của `get_llm()`. Tích hợp judge F05 có task riêng để dùng rubric/structured output và calibration.
 
