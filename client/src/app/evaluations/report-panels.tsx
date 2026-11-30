@@ -59,6 +59,11 @@ const metrics = [
   { label: "Latency p95", value: (row: StrategySummary) => formatLatency(row.p95_latency_ms), meta: (row: StrategySummary) => `${row.coverage.latency.available}/${row.coverage.latency.expected} · ${row.source.latency}` },
   { label: "Tỷ lệ thành công", value: (row: StrategySummary) => formatRate(row.success_rate), meta: (row: StrategySummary) => `${row.successful_cases}/${row.total_cases} cặp` },
   {
+    label: "Ca chấm 0 điểm",
+    value: (row: StrategySummary) => row.zero_score_cases == null ? "N/A" : String(row.zero_score_cases),
+    meta: (row: StrategySummary) => `Trong ${row.coverage.quality.available} ca đã chấm`,
+  },
+  {
     label: "Lỗi thực thi",
     value: (row: StrategySummary) => row.execution_errors
       ? String(Object.values(row.execution_errors).reduce((sum, count) => sum + count, 0)) : "N/A",
