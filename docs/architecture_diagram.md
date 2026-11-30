@@ -1,6 +1,6 @@
 # Sơ đồ kiến trúc AIP-01 AI Agent Gateway
 
-P-135 cho phép ứng dụng nội bộ gọi nhiều nhà cung cấp LLM qua một API. Dashboard Next.js hỗ trợ tích hợp, giám sát và quản trị chính sách. Backend FastAPI tổ chức nghiệp vụ theo các module F01–F05. PostgreSQL lưu ứng dụng, danh mục model, phiên bản policy và trace. [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md) · [Các module và hợp đồng tích hợp](../specs/001-aip-01-gateway/feature-map.md)
+P-135 cho phép ứng dụng nội bộ gọi nhiều nhà cung cấp LLM qua một API. Dashboard Next.js hỗ trợ tích hợp, giám sát và quản trị chính sách. Backend FastAPI tổ chức nghiệp vụ theo các module F01–F05. PostgreSQL lưu dữ liệu vận hành và bằng chứng. Redis dùng cho rate limit và cache phản hồi. [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md) · [Các module và hợp đồng tích hợp](../specs/001-aip-01-gateway/feature-map.md)
 
 ## Thành phần hệ thống
 
@@ -21,27 +21,37 @@ flowchart TB
             Routing["F01 · Phân loại và định tuyến"]
             Policy["F03 · Model và policy có phiên bản"]
             Observe["F04 · Trace, metrics và cảnh báo"]
-            Eval["F05 · Benchmark và hồi quy"]
+            Eval["F05 · Benchmark, hồi quy và Pareto"]
+            Limit["Rate limit theo app"]
+            Cache["F01 · Cache phản hồi theo policy"]
             LiteLLM["LiteLLM · Adapter gọi model trả lời"]
 
             API -->|"Xác thực và kiểm tra quyền"| Access
             API -->|"Quản trị model và policy"| Policy
             API -->|"Đọc trace và metrics"| Observe
             API -->|"Chạy eval và đọc báo cáo"| Eval
-            Access -->|"Request và ngữ cảnh app"| Routing
+            Access -->|"Request và ngữ cảnh app"| Limit
+            Limit --> Cache
+            Cache -->|"Miss hoặc bypass"| Routing
+            Cache -->|"Hit, liên kết trace gốc, chi phí 0"| Observe
             Routing -->|"Đọc policy đang hiệu lực"| Policy
-            Routing -->|"Ghi request và từng lượt gọi"| Observe
+            Routing -->|"Ghi lượt sinh và chi phí classifier"| Observe
             Policy -->|"Đọc bằng chứng hồi quy"| Eval
             Routing -->|"Model đã chọn và payload đã xử lý"| LiteLLM
         end
         DB[("PostgreSQL")]
-        Evidence[("Dataset và báo cáo đánh giá")]
+        Redis[("Redis")]
+        Langfuse["Langfuse · OTLP tùy chọn"]
 
         Dashboard -->|"HTTPS · access token"| API
         Access -->|"App, quyền và hash key"| DB
         Policy -->|"Model, giá, policy và lịch sử"| DB
         Observe -->|"Request và lượt gọi đã lọc"| DB
-        Eval -->|"Đọc bộ thử và lưu kết quả"| Evidence
+        Observe -.->|"Telemetry metadata"| Langfuse
+        Eval -->|"Dataset, báo cáo và evidence đã lọc"| DB
+        Eval -->|"Điểm quality đã công bố"| Observe
+        Limit -->|"Bộ đếm"| Redis
+        Cache -->|"Mục mã hóa và TTL"| Redis
     end
 
     User -->|"HTTPS"| Dashboard
@@ -55,8 +65,9 @@ flowchart TB
 | **F01 · Routing** | Phân loại và chọn model theo policy. Quản lý ngân sách, timeout và fallback. LiteLLM thực thi lượt gọi model do F01 chọn. |
 | **F02 · App, key và Playground** | Xác thực Gateway key hoặc access token theo điểm vào. Backend dựng ngữ cảnh từ danh tính và quyền trên app đã xác minh. |
 | **F03 · Model và policy** | Quản lý danh mục, giá, phiên bản policy và snapshot. Sở hữu thao tác kích hoạt, khôi phục và lịch sử thay đổi. |
-| **F04 · Observability** | Ghi trace theo request và từng lượt gọi. Tổng hợp metrics và cảnh báo theo phạm vi người xem. |
-| **F05 · Evaluation** | Dùng cùng bộ test và cách chấm cho Fixed Model và Intelligent Routing. Lưu báo cáo và cung cấp bằng chứng hồi quy cho F03. |
+| **F04 · Observability** | Ghi từng lượt sinh, lượt classifier và trạng thái cache. Tổng hợp metrics và cảnh báo theo quyền. Xuất metadata tới Langfuse khi cấu hình OTLP. |
+| **F05 · Evaluation** | Dùng cùng bộ test và cách chấm cho Fixed Model và Intelligent Routing. Lưu báo cáo, cung cấp bằng chứng hồi quy cho F03 và tính biên Pareto chi phí × p95 × chất lượng từ báo cáo benchmark. |
+| **Redis** | Rate limit theo app và cache phản hồi đã mã hóa, phân vùng theo app và lần kích hoạt policy. |
 | **PostgreSQL** | Lưu ứng dụng, quyền, metadata key, catalog, phiên bản policy và trace. |
 
 Gateway key xác định ứng dụng. Access token xác định người dùng, còn backend kiểm tra vai trò và quyền trên tài nguyên trước khi xử lý hoặc trả dữ liệu. Key nhà cung cấp được giữ phía server. [Hợp đồng xác thực và phân quyền](Contracts.md#2-xác-thực-và-phân-quyền) · [Thiết kế dữ liệu](Database_Design.md)
@@ -71,6 +82,7 @@ sequenceDiagram
     participant Client as App hoặc Playground
     participant API as FastAPI và F02
     participant Router as F01 Routing
+    participant Redis as Redis rate limit và cache
     participant Provider as Provider ngoài
     participant Trace as F04 Trace
 
@@ -79,15 +91,31 @@ sequenceDiagram
         API-->>Client: Trả lỗi API
     else App đã xác thực
         API->>Router: Request và ngữ cảnh app
-        Router->>Router: Chụp snapshot F03, phân loại nếu model=auto
-        loop Còn model hợp lệ và còn ngân sách
-            Router->>Router: Kiểm tra quyền gửi và che PII
-            opt Lượt gọi ngoài được phép
-                Router->>Provider: Payload đã che PII qua LiteLLM
-                Provider-->>Router: Kết quả hoặc lỗi
+        API->>Redis: Tính rate limit của app
+        Router->>Router: Chụp snapshot policy F03
+        opt Đủ điều kiện cache
+            Router->>Redis: Tra mục theo app và lần kích hoạt
+            Redis-->>Router: Hit hoặc miss
+        end
+        alt Cache hit
+            Router->>Trace: Ghi chi phí 0 và liên kết trace nguồn
+        else Cache miss hoặc bypass
+            opt Model tự động và classifier được phép
+                Router->>Provider: Phân loại trên input đã che PII
+                Provider-->>Router: Nhãn và usage khi có
+            end
+            loop Còn model hợp lệ và còn ngân sách
+                Router->>Router: Kiểm tra quyền gửi và che PII
+                opt Lượt gọi ngoài được phép
+                    Router->>Provider: Payload đã che PII qua LiteLLM
+                    Provider-->>Router: Kết quả hoặc lỗi
+                end
+            end
+            Router->>Trace: Ghi lượt sinh và lượt classifier
+            opt Phản hồi chính đủ điều kiện ghi cache
+                Router->>Redis: Lưu nội dung đã mã hóa với TTL
             end
         end
-        Router->>Trace: Ghi metadata đã lọc và các lượt gọi
         Router-->>API: Kết quả hoặc lỗi cuối và request_id
         API-->>Client: Trả response cùng mã request
     end

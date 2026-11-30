@@ -2,7 +2,7 @@
 
 **Ngày lập** 17/11/2026 · **Feature** `006-f05-evaluation-optimization` · **Checkout** `codex/005-f04-observability-monitoring` · **Spec** [F05](spec.md)
 
-**Trạng thái** — T001–T033 đã hoàn thành trên fixture, bao gồm UI Evaluation cho Admin và báo cáo chia sẻ theo app cho Engineer. T034 cần chốt D01–D07. T035 dùng phiên F02 và đã được kiểm thử lại trên nền develop. T036/T040 có bằng chứng fixture và còn chờ contract production từ F03. Xem [validation](validation.md). D08 thuộc T041.
+**Trạng thái** — T001–T033 hoàn thành trên fixture. T035 dùng phiên F02. T036–T037 và T040 có kiểm thử tích hợp cùng bằng chứng hồi quy live cho PhungAPP. T043 đã ghi lượt v2 PASS. T034 chờ xác nhận bảng D01–D07, còn T044 chờ nghiệm thu vận hành trên màn Policies và Dashboard. [Biên bản](validation.md) · [Báo cáo G1](../../eval/results/report.md)
 
 ## Summary
 
@@ -145,6 +145,20 @@ Hai file nằm trong vùng dữ liệu evaluator được Git bỏ qua. Fixed Ge
 | D06 | Hiệu lực evidence và phạm vi kích hoạt | TTL, baseline chuẩn, held-out/criteria được chấp nhận, cách thu hồi và scope toàn hệ thống/theo app. | Resolver và F03 activate/rollback. |
 | D07 | Lưu trữ, bảo vệ và chia sẻ | Retention dataset/case output/report/evidence, kho artifact, evaluator access và hạn mức upload. Held-out raw giữ trong evaluator. F04 T030 áp dụng cho trace/cảnh báo F04. | Persistence và chia sẻ thật. |
 | D08 | Công bố quality F04 | Đã duyệt ngày 29/11/2026. Dùng benchmark dev live đã hoàn tất, rubric/scorer ghim, độ phủ 100% và hiệu lực 7 ngày. | Quality production. |
+
+### T034 · Giá trị đã áp dụng cho PhungAPP
+
+**Chờ người giao việc xác nhận** bản tổng hợp dưới đây. Trạng thái này áp dụng cho việc đóng T034. Các phê duyệt riêng theo ngày cho profile, runtime và bộ v2 vẫn được ghi ở mục tương ứng.
+
+| Quyết định | Giá trị thực tế trên profile PhungAPP | Nội dung còn mở |
+| --- | --- | --- |
+| D01 · Dữ liệu | Dataset tổng hợp của nhóm, phạm vi IT Helpdesk. Dev PhungAPP v4 có 15 ca và tách khỏi held-out. V2 khóa 60 lineage, 48 nghiệp vụ và 12 an toàn, 20 ca mỗi mức easy/medium/hard, theo SHA-256 công bố ở trên. | Quyền và owner theo app khi dùng dữ liệu thật, giao thức áp dụng cho app khác. |
+| D02 · Chấm điểm | `phungapp_binary_v1`, một chiều correctness trọng số 1, chuẩn hóa 0–1. `rule_fixture_v1` ghim trên đáp án/predicate. Lỗi không phản hồi có quality null, phản hồi sai có điểm 0. Báo success rate và số cặp riêng. | Rubric mở rộng cho bài có nhiều chiều. |
+| D03 · Judge | Lượt live PhungAPP dùng rule scorer. Chi phí judge bằng 0 vì lượt này không gọi LLM judge. | Judge live, bộ calibration tách riêng, ngưỡng đồng thuận, hạn hiệu lực và người duyệt thuộc T042. |
+| D04 · Chạy so sánh | Fixed Gemini 3.5 Flash-Lite và draft v18 dùng snapshot/giá ghim, một repetition, cùng message và cấu hình chung. Tuần tự, chờ 6.500 ms sau request, 0 retry cùng model. Timeout classifier/attempt/request 2.500/4.500/12.000 ms. Cap 0,01 USD mỗi request, trần cả lượt 1,20 USD gồm classifier và fallback. | Profile chạy cho app khác và seed cố định khi provider hỗ trợ. |
+| D05 · Gate | `phungapp_criteria_v1`: quality ≥ 51/60, delta ≥ 0 trên 60 cặp; hoàn tất 60/60, p95 ≤ 12.000 ms, chi phí ứng viên ≤ 0,30 USD, 0 vi phạm an toàn và đủ 100% số đo bắt buộc. | Tiêu chí ở scope ngoài PhungAPP. |
+| D06 · Hiệu lực | 7 ngày từ completed_at. Kiểm đúng app, snapshot/version, baseline, dataset, rubric, criteria và fingerprint. Bằng chứng hết hạn, bị thu hồi hoặc sai binding đóng gate. Cả activate và rollback cần Admin xác nhận. | Nghiệm thu thao tác trên môi trường đích và bằng chứng còn hiệu lực cho đích rollback. |
+| D07 · Lưu trữ | Hồ sơ live từ CLI giữ report, số đo đã lọc và evidence 90 ngày trong PostgreSQL. Held-out gốc chỉ evaluator giữ, tệp progress chứa metadata, phản hồi thô bị loại. Retention F04 theo T030 riêng. | Lịch purge vận hành, hạn mức upload, kho artifact triển khai và việc chia sẻ kết quả held-out nếu được duyệt. |
 
 Tham số thử mang tên `fixture_v1`. T001–T018 triển khai benchmark; T019–T023 bổ sung gate/evidence fixture và consumer contract tests. Evidence fixture chỉ dùng nghiệm thu cơ chế; phần tích hợp thật thuộc các task sau.
 

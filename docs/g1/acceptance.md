@@ -1,0 +1,42 @@
+# Kịch bản nghiệm thu AIP-01 · G1
+
+Đối chiếu ba luồng trong [PRD §8](PRD.md#8-điều-kiện-hoàn-thành-g1). Kết quả API dưới đây dùng FastAPI trên `127.0.0.1:8017` từ `python -m tests.fixtures.g1_integration_preview --scenario pass`, với provider và policy fixture. Request ID của lượt demo thuộc store trong bộ nhớ. Bằng chứng live lịch sử có nguồn ghi riêng. Giữ ảnh, status, request ID và run ID trong biên bản. Che token, key và nội dung nhạy cảm trước khi lưu bằng chứng.
+
+## Luồng 1 · Engineer tích hợp app
+
+| Thao tác | Vai trò | Kết quả mong đợi | Bằng chứng cần lưu | Trạng thái |
+| --- | --- | --- | --- | --- |
+| Đăng nhập dashboard, kiểm scope app trong Applications & Keys. | AI Engineer | Phiên hợp lệ và chỉ thấy app được cấp. | Ảnh danh sách app, vai trò và status đăng nhập. | API đăng nhập fixture 200. Phiên trình duyệt hai vai trò trên stack đích chờ. |
+| Tạo app demo và key, gửi `GET /v1/models` rồi `POST /v1/chat/completions` với `model=auto`. | AI Engineer | Tạo app/key trả 201, hoàn tất request 200 và có request ID. | Mã app và key dạng metadata, request ID, status. | API fixture đạt. `req_bf57420799904f6192d23de9c8c4cf53`. API live lịch sử [MAN-02](../../eval/results/manual-evidence.md). |
+| Gửi prompt tổng hợp từ Playground, mở View Trace và so mã request. | AI Engineer | Response và trace có cùng ID, app và model. | Ảnh Playground và Trace, request ID. | API fixture đạt. `req_856ea6ec76c048799f56cb8667abaedd`. Demo live trước có [MAN-01](../../eval/results/manual-evidence.md). Xác nhận trình duyệt stack đích chờ. |
+| Dùng tài khoản Engineer thứ hai yêu cầu cùng app/trace. | Engineer ngoài app | Playground và Trace trả 404. | Hai status 404, role và request ID trace được kiểm. | API fixture đạt với trace `req_efeb9942b4304f8881db1383361164bb`. |
+| Thu hồi key rồi dùng lại key đó gọi Gateway. | AI Engineer | Thu hồi trả 204, request tiếp theo trả 401. | Status 204/401 và số lượt gọi phía provider nếu kiểm tại egress. | API fixture đạt. Kiểm chứng không có trace mới trên luồng live ghi tại MAN-03. |
+
+## Luồng 2 · Định tuyến, fallback, PII và quan sát
+
+| Thao tác | Vai trò | Kết quả mong đợi | Bằng chứng cần lưu | Trạng thái |
+| --- | --- | --- | --- | --- |
+| Chạy prompt tổng hợp cho easy, medium, hard với policy đã áp dụng trên môi trường thử. | AI Engineer | Response đi ba model thuộc ít nhất hai provider và có trace. | Active version, model/provider, request ID từng mức. | API fixture đạt: easy `model_economy` → `req_bf57420799904f6192d23de9c8c4cf53`, medium `model_balanced` → `req_ce9c2ef818ba4ea29238e5815270a158`, hard `model_strong` → `req_ee7b87e09dba44c08fd1fc2a05d6a535`, trên hai adapter provider giả lập. Chờ ba model thật trên staging. |
+| Mô phỏng timeout ở model ưu tiên, dùng email tổng hợp để quan sát che PII. | AI Engineer | Lượt chính timeout, lượt fallback thành công. Kiểm đầu egress từng attempt chỉ có marker đã che. | Trace attempts, mã lỗi và bộ đếm PII. Lưu kết quả phép kiểm che tại egress, không lưu payload. | API fixture `req_efeb9942b4304f8881db1383361164bb`: `model_strong` `ATTEMPT_TIMEOUT`, `model_balanced` success, `pii_masked_count=1`. FastAPI TestClient `req_df331f3175d84ecca7978e667ed4dcbe`: provider fixture quan sát marker và không nhận email gốc ở 2/2 lượt. [Test egress](../../tests/test_services/test_prompt_routing_integration.py) · [MAN-04/05](../../eval/results/manual-evidence.md) |
+| Mở cùng Request ID và đối chiếu Overview theo hai vai trò. | Engineer có quyền, Platform Admin | Hai vai trò được đọc trace của app. Engineer ngoài scope không thấy kết quả, số lượt model/chi phí/latency khớp nguồn. | Ảnh Overview/Trace hai phiên, bộ lọc app, request ID và cách tính chi phí. | HTTP fixture: chủ app 200, Admin 200, Engineer ngoài app 404. Hai phiên trình duyệt trên stack đích chờ. |
+
+## Luồng 3 · Benchmark, cổng hồi quy và policy
+
+| Thao tác | Vai trò | Kết quả mong đợi | Bằng chứng cần lưu | Trạng thái |
+| --- | --- | --- | --- | --- |
+| Chạy benchmark trong Evaluation, so Fixed Model và Intelligent Routing. | Platform Admin | Có run ID, đủ cặp, nguồn, quality/cost/p95 và báo cáo Pareto nếu benchmark tương thích. | Run ID, batch snapshot, ảnh Evaluation, độ phủ. | Fixture UI/API có bằng chứng. So sánh live đã có ở báo cáo F05. Chạy lại màn Evaluation trên stack đích chờ. [Báo cáo F05](../../eval/results/report.md) |
+| Xem kết quả hồi quy không đạt và thử xác nhận thiếu duyệt trên môi trường thử tách biệt. | Platform Admin | Cổng từ chối, active version giữ nguyên. | Mã gate/status, run ID nếu có, active version trước/sau. | Test consumer và PostgreSQL đạt với fixture. Live v1 có FAIL và insufficient data. Thao tác UI trên stack đích chờ. [Biên bản F03](../../specs/004-f03-model-routing-policy/validation.md) |
+| Mở báo cáo v2 đã hoàn tất, validate v18, đối chiếu fingerprint, xác nhận trên Policies trong thời hạn. | Platform Admin | Hợp lệ, đúng fingerprint, PASS và còn hiệu lực thì Admin có thể áp dụng. | Run ID, ảnh gate và cấu hình, active version trước/sau, audit record. | Có evidence v2 PASS trên DB dev. Thao tác áp dụng **chờ Admin**. |
+| Kiểm điều kiện khôi phục phiên bản cũ trong cùng phạm vi, rồi xác nhận nếu đủ bằng chứng riêng. | Platform Admin | Target v15 khớp policy/version, catalog và fingerprint, kết quả rollback ghi audit. Gate đóng nếu thiếu bằng chứng v15 hợp lệ cho runtime thực tế. | Run ID của v15, hạn hiệu lực, ảnh kiểm tra và audit nếu thực hiện. | DB dev xác nhận v15 có PASS còn hạn theo fingerprint cũ. Với fingerprint v18, F03 trả 409 `SNAPSHOT_MISMATCH`. Chưa có đường rollback đã xác minh dưới runtime v18. |
+
+### Runbook Admin · policy_v18 và điều kiện trở về v15
+
+1. Xác định app **PhungAPP – IT Helpdesk**, policy ID `policy_f97f181ad5ba48e7ba0730d115847648`, draft `policy_v18` và active quan sát gần nhất `policy_v15`. Ghi lại active version trên Policies trước thao tác.
+2. Mở phiên bản v18 bằng Policies → **Phiên bản** → **Kiểm tra**, hoặc liên kết từ Evaluation. Dùng run `eval_dba77ad8a3094ea29b217f2e39e6a153` và kiểm đúng app, v18, snapshot `e9c8cbaf0fb6e6c4c33d1f5c0569d69678e7831fbd0a21f9f1c952b2ddd7f9b7`, rubric `phungapp_binary_v1` và criteria `phungapp_criteria_v1`.
+3. Kiểm **Validate policy**, gate PASS, `eligible_for_production=true`, evidence chưa bị thu hồi. Đối chiếu fingerprint thực tế của backend **môi trường đích** với `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. Dòng runtime của active v15 trên màn Policies nói về v15. Dùng fingerprint của môi trường đích và bằng chứng v18 để đối chiếu ứng viên. Xác nhận trước **11:31 ngày 07/12/2026 (UTC+7)**. Sai fingerprint, catalog đổi hoặc quá hạn thì dừng ở bước xác minh.
+4. Sau khi người giao việc duyệt thao tác và kế hoạch khôi phục, Admin tích **Xác nhận áp dụng phiên bản policy_v18** rồi chọn **Áp dụng**. Lưu ảnh, run ID, version cũ/mới và audit event. Kiểm một request tổng hợp ghi đúng version mới trên trace.
+5. Khi thử khôi phục sau v18, chọn v15 trong lịch sử phiên bản và kiểm bằng chứng PASS riêng của **v15**, đúng app, catalog, fingerprint và còn hiệu lực. Policies dùng hành động xác nhận chung và backend ghi `rollback` khi đích có số thứ tự nhỏ hơn trong cùng scope. Hợp đồng cũng có endpoint `POST /api/v1/admin/routing-policies/{id}/rollback` với version, run ID và xác nhận. Thiếu bằng chứng hợp lệ thì dừng, lưu lý do và giữ active hiện tại. [Hợp đồng F03](../Contracts.md) · [Biên bản v2](../../specs/006-f05-evaluation-optimization/validation.md)
+
+**Kết luận kiểm DB development ngày 30/11.** Transaction chỉ đọc trên PostgreSQL dev xác nhận v15 đang active. Cả v15 và v18 qua validate và khớp catalog tại thời điểm kiểm. V15 có run PASS `eval_8f7cef23ea4540e0b73f333c1037e1e3`, `eligible_for_production=true`, chưa thu hồi, có hạn đến **10:41:30 ngày 04/12/2026 (UTC+7)**. Bằng chứng này ghim fingerprint `b002814e7a50245cf8fb80e9efb64ab00ffedb43b3b57e88e972e8342c2c0467`. Khi dùng fingerprint đã duyệt cho v18, `F05GateProvider` từ chối bằng chứng v15 với HTTP 409, lý do `SNAPSHOT_MISMATCH`. V18 đọc được PASS với fingerprint đã duyệt cho v18 và hết hạn **11:31:29 ngày 07/12/2026 (UTC+7)**. Cần bằng chứng v15 khớp runtime sẽ dùng hoặc một phương án khôi phục được nhóm duyệt trước khi xác nhận v18. Các thao tác với policy trong lần kiểm này chỉ đọc.
+
+**Phạm vi lần này.** Chỉ chạy hai luồng HTTP với provider fixture và đọc hồ sơ đã có. Kiểm trực tiếp egress payload dùng test với input tổng hợp. Thao tác duyệt và đổi policy trên môi trường đích thuộc Admin.
