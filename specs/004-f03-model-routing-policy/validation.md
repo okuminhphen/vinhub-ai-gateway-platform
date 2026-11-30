@@ -86,3 +86,7 @@ Ngày 2026-11-29, nhánh `feature/f03-gate-covers-runtime-config` từ `develop`
 - `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17 thử nghiệm: secrets, lint, docs, tests (785 đạt), eval-gate, frontend đạt.
 - Màn Policies đã xem trên backend demo local với bằng chứng giả lập lệch và được người giao việc duyệt ngày 2026-11-29; chưa thử ở viewport di động.
 
+## T017 · Kích hoạt và khôi phục ngày 30/11/2026
+
+- **Live dev.** Gate F03 đọc bằng chứng v15 bằng giao dịch PostgreSQL chỉ đọc. Dưới fingerprint đã duyệt cho v18, preflight trả 409 `CONFLICT`, lý do `SNAPSHOT_MISMATCH`. Active trước và sau đều là `policy_v15`. Chờ Admin tự áp dụng v18 trên Policies trước 11:31 ngày 07/12/2026 (UTC+7). [Endpoint, run và fingerprint](../../docs/g1/acceptance.md#live-dev--chặn-khôi-phục-v15-khi-sai-fingerprint)
+- **Fixture.** Dashboard chạy trên PostgreSQL `p135_acceptance`. Admin áp dụng A, áp dụng B rồi khôi phục A. Audit `policy.rollback` mang ID `audit_32a21add89a8492fbf5365ba96733a95`. Ba trace Playground khớp phiên bản sau mỗi lần đổi. Thiếu bằng chứng, FAIL, quá hạn và thiếu xác nhận đều trả 409, giữ B active. [Run, audit, request ID và ảnh](../../docs/g1/acceptance.md#kích-hoạt-và-khôi-phục--fixture)

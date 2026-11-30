@@ -18,25 +18,75 @@
 | --- | --- | --- | --- | --- |
 | Chạy prompt tổng hợp cho easy, medium, hard với policy đã áp dụng trên môi trường thử. | AI Engineer | Response đi ba model thuộc ít nhất hai provider và có trace. | Active version, model/provider, request ID từng mức. | API fixture đạt: easy `model_economy` → `req_bf57420799904f6192d23de9c8c4cf53`, medium `model_balanced` → `req_ce9c2ef818ba4ea29238e5815270a158`, hard `model_strong` → `req_ee7b87e09dba44c08fd1fc2a05d6a535`, trên hai adapter provider giả lập. Chờ ba model thật trên staging. |
 | Mô phỏng timeout ở model ưu tiên, dùng email tổng hợp để quan sát che PII. | AI Engineer | Lượt chính timeout, lượt fallback thành công. Kiểm đầu egress từng attempt chỉ có marker đã che. | Trace attempts, mã lỗi và bộ đếm PII. Lưu kết quả phép kiểm che tại egress, không lưu payload. | API fixture `req_efeb9942b4304f8881db1383361164bb`: `model_strong` `ATTEMPT_TIMEOUT`, `model_balanced` success, `pii_masked_count=1`. FastAPI TestClient `req_df331f3175d84ecca7978e667ed4dcbe`: provider fixture quan sát marker và không nhận email gốc ở 2/2 lượt. [Test egress](../../tests/test_services/test_prompt_routing_integration.py) · [MAN-04/05](../../eval/results/manual-evidence.md) |
-| Mở cùng Request ID và đối chiếu Overview theo hai vai trò. | Engineer có quyền, Platform Admin | Hai vai trò được đọc trace của app. Engineer ngoài scope không thấy kết quả, số lượt model/chi phí/latency khớp nguồn. | Ảnh Overview/Trace hai phiên, bộ lọc app, request ID và cách tính chi phí. | HTTP fixture: chủ app 200, Admin 200, Engineer ngoài app 404. Hai phiên trình duyệt trên stack đích chờ. |
+| Mở cùng Request ID và đối chiếu Overview theo hai vai trò. | Engineer có quyền, Platform Admin | Hai vai trò được đọc trace của app. Engineer ngoài scope không thấy kết quả, số lượt model/chi phí/latency khớp nguồn. | Ảnh Overview/Trace hai phiên, bộ lọc app, request ID và cách tính chi phí. | HTTP fixture: chủ app 200, Admin 200, Engineer ngoài app 404. Đã kiểm ba phiên trên trình duyệt với PostgreSQL fixture. Phiên live trên stack đích còn chờ. [Kết quả F04](#phiên-trình-duyệt-f04--fixture) |
 
 ## Luồng 3 · Benchmark, cổng hồi quy và policy
 
 | Thao tác | Vai trò | Kết quả mong đợi | Bằng chứng cần lưu | Trạng thái |
 | --- | --- | --- | --- | --- |
 | Chạy benchmark trong Evaluation, so Fixed Model và Intelligent Routing. | Platform Admin | Có run ID, đủ cặp, nguồn, quality/cost/p95 và báo cáo Pareto nếu benchmark tương thích. | Run ID, batch snapshot, ảnh Evaluation, độ phủ. | Fixture UI/API có bằng chứng. So sánh live đã có ở báo cáo F05. Chạy lại màn Evaluation trên stack đích chờ. [Báo cáo F05](../../eval/results/report.md) |
-| Xem kết quả hồi quy không đạt và thử xác nhận thiếu duyệt trên môi trường thử tách biệt. | Platform Admin | Cổng từ chối, active version giữ nguyên. | Mã gate/status, run ID nếu có, active version trước/sau. | Test consumer và PostgreSQL đạt với fixture. Live v1 có FAIL và insufficient data. Thao tác UI trên stack đích chờ. [Biên bản F03](../../specs/004-f03-model-routing-policy/validation.md) |
+| Xem kết quả hồi quy không đạt và thử xác nhận thiếu duyệt trên môi trường thử tách biệt. | Platform Admin | Cổng từ chối, active version giữ nguyên. | Mã gate/status, run ID nếu có, active version trước/sau. | Dashboard fixture chặn bốn ca và API trả 409. Live v1 đã ghi FAIL và insufficient data. [Ảnh và mã lỗi fixture](#kích-hoạt-và-khôi-phục--fixture) [Biên bản F03](../../specs/004-f03-model-routing-policy/validation.md) |
 | Mở báo cáo v2 đã hoàn tất, validate v18, đối chiếu fingerprint, xác nhận trên Policies trong thời hạn. | Platform Admin | Hợp lệ, đúng fingerprint, PASS và còn hiệu lực thì Admin có thể áp dụng. | Run ID, ảnh gate và cấu hình, active version trước/sau, audit record. | Có evidence v2 PASS trên DB dev. Thao tác áp dụng **chờ Admin**. |
-| Kiểm điều kiện khôi phục phiên bản cũ trong cùng phạm vi, rồi xác nhận nếu đủ bằng chứng riêng. | Platform Admin | Target v15 khớp policy/version, catalog và fingerprint, kết quả rollback ghi audit. Gate đóng nếu thiếu bằng chứng v15 hợp lệ cho runtime thực tế. | Run ID của v15, hạn hiệu lực, ảnh kiểm tra và audit nếu thực hiện. | DB dev xác nhận v15 có PASS còn hạn theo fingerprint cũ. Với fingerprint v18, F03 trả 409 `SNAPSHOT_MISMATCH`. Chưa có đường rollback đã xác minh dưới runtime v18. |
+| Kiểm điều kiện khôi phục v15 dưới cấu hình đã duyệt cho v18. Demo áp dụng và khôi phục trên stack riêng. | Platform Admin | Live dev chặn bằng chứng sai fingerprint. Fixture áp dụng A, B rồi khôi phục A và ghi audit. | Run ID, hạn, hai fingerprint, active trước/sau. Lưu audit, request ID và ảnh fixture. | Preflight chỉ đọc trên DB dev trả 409 `SNAPSHOT_MISMATCH`. Dashboard fixture hoàn tất A → B → A. |
 
-### Runbook Admin · policy_v18 và điều kiện trở về v15
 
-1. Xác định app **PhungAPP – IT Helpdesk**, policy ID `policy_f97f181ad5ba48e7ba0730d115847648`, draft `policy_v18` và active quan sát gần nhất `policy_v15`. Ghi lại active version trên Policies trước thao tác.
-2. Mở phiên bản v18 bằng Policies → **Phiên bản** → **Kiểm tra**, hoặc liên kết từ Evaluation. Dùng run `eval_dba77ad8a3094ea29b217f2e39e6a153` và kiểm đúng app, v18, snapshot `e9c8cbaf0fb6e6c4c33d1f5c0569d69678e7831fbd0a21f9f1c952b2ddd7f9b7`, rubric `phungapp_binary_v1` và criteria `phungapp_criteria_v1`.
-3. Kiểm **Validate policy**, gate PASS, `eligible_for_production=true`, evidence chưa bị thu hồi. Đối chiếu fingerprint thực tế của backend **môi trường đích** với `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. Dòng runtime của active v15 trên màn Policies nói về v15. Dùng fingerprint của môi trường đích và bằng chứng v18 để đối chiếu ứng viên. Xác nhận trước **11:31 ngày 07/12/2026 (UTC+7)**. Sai fingerprint, catalog đổi hoặc quá hạn thì dừng ở bước xác minh.
-4. Sau khi người giao việc duyệt thao tác và kế hoạch khôi phục, Admin tích **Xác nhận áp dụng phiên bản policy_v18** rồi chọn **Áp dụng**. Lưu ảnh, run ID, version cũ/mới và audit event. Kiểm một request tổng hợp ghi đúng version mới trên trace.
-5. Khi thử khôi phục sau v18, chọn v15 trong lịch sử phiên bản và kiểm bằng chứng PASS riêng của **v15**, đúng app, catalog, fingerprint và còn hiệu lực. Policies dùng hành động xác nhận chung và backend ghi `rollback` khi đích có số thứ tự nhỏ hơn trong cùng scope. Hợp đồng cũng có endpoint `POST /api/v1/admin/routing-policies/{id}/rollback` với version, run ID và xác nhận. Thiếu bằng chứng hợp lệ thì dừng, lưu lý do và giữ active hiện tại. [Hợp đồng F03](../Contracts.md) · [Biên bản v2](../../specs/006-f05-evaluation-optimization/validation.md)
+### Live dev · Chặn khôi phục v15 khi sai fingerprint
 
-**Kết luận kiểm DB development ngày 30/11.** Transaction chỉ đọc trên PostgreSQL dev xác nhận v15 đang active. Cả v15 và v18 qua validate và khớp catalog tại thời điểm kiểm. V15 có run PASS `eval_8f7cef23ea4540e0b73f333c1037e1e3`, `eligible_for_production=true`, chưa thu hồi, có hạn đến **10:41:30 ngày 04/12/2026 (UTC+7)**. Bằng chứng này ghim fingerprint `b002814e7a50245cf8fb80e9efb64ab00ffedb43b3b57e88e972e8342c2c0467`. Khi dùng fingerprint đã duyệt cho v18, `F05GateProvider` từ chối bằng chứng v15 với HTTP 409, lý do `SNAPSHOT_MISMATCH`. V18 đọc được PASS với fingerprint đã duyệt cho v18 và hết hạn **11:31:29 ngày 07/12/2026 (UTC+7)**. Cần bằng chứng v15 khớp runtime sẽ dùng hoặc một phương án khôi phục được nhóm duyệt trước khi xác nhận v18. Các thao tác với policy trong lần kiểm này chỉ đọc.
+Ngày 30/11/2026, đọc PostgreSQL dev bằng `policy_transaction(write=False)` và xác nhận `transaction_read_only=on`. Đọc active một lần trước preflight và một lần sau bằng giao dịch chỉ đọc mới. Cả hai lần đều là `policy_v15` cho app `app_cca4dbf2628d446aa28e7d59a5bbf405`.
 
-**Phạm vi lần này.** Chỉ chạy hai luồng HTTP với provider fixture và đọc hồ sơ đã có. Kiểm trực tiếp egress payload dùng test với input tổng hợp. Thao tác duyệt và đổi policy trên môi trường đích thuộc Admin.
+| Mục | Kết quả |
+| --- | --- |
+| Endpoint theo hợp đồng khi khôi phục | `POST /api/v1/admin/routing-policies/policy_f97f181ad5ba48e7ba0730d115847648/rollback`. Preflight chạy trực tiếp `F05GateProvider` và cùng bộ định dạng lỗi F03 trên DB chỉ đọc. Endpoint ghi trên dev không được gọi. |
+| Kết quả preflight | HTTP 409 `CONFLICT`, `error.details.reason=SNAPSHOT_MISMATCH`, mã phản hồi preflight `req_99d5d671ff9d48e18cf01e2715c020fc`. Mã này do bộ định dạng tạo, không phải request Gateway. |
+| Bằng chứng v15 | `eval_8f7cef23ea4540e0b73f333c1037e1e3`, PASS theo fingerprint gốc, hết hạn 10:41:30 ngày 04/12/2026 (UTC+7). |
+| Fingerprint của v15 | `b002814e7a50245cf8fb80e9efb64ab00ffedb43b3b57e88e972e8342c2c0467` |
+| Fingerprint được duyệt cho v18 | `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8` |
+| Bằng chứng v18 | `eval_dba77ad8a3094ea29b217f2e39e6a153`, PASS theo fingerprint đã duyệt, hết hạn 11:31:29 ngày 07/12/2026 (UTC+7). |
+
+### Kích hoạt v18 trên dev — chờ Admin
+
+1. Mở **Policies** cho PhungAPP – IT Helpdesk, policy `policy_f97f181ad5ba48e7ba0730d115847648`. Ghi active trước thao tác. Mở phiên bản `policy_v18` với run PASS ở trên.
+2. Chọn **Kiểm tra cấu hình**, đối chiếu fingerprint của backend đích với giá trị đã duyệt. Xác minh snapshot `e9c8cbaf0fb6e6c4c33d1f5c0569d69678e7831fbd0a21f9f1c952b2ddd7f9b7`, rubric `phungapp_binary_v1`, tiêu chí `phungapp_criteria_v1` và `eligible_for_production=true`. Nếu catalog, fingerprint hoặc hiệu lực không còn khớp thì dừng trước xác nhận.
+3. Admin tích xác nhận và chọn **Kích hoạt phiên bản** trước **11:31 ngày 07/12/2026 (UTC+7)**. Theo quyết định ngày 30/11, demo khôi phục thành công dùng stack fixture.
+4. Sau khi Admin báo đã áp dụng, đối chiếu DB dev bằng kết nối chỉ đọc rồi gửi một request tổng hợp qua Gateway. Ghi request ID và phiên bản quan sát trên trace. [Biên bản F05 live](../../specs/006-f05-evaluation-optimization/validation.md)
+
+| Active trước | Active sau | Thời điểm | Người xác nhận | Audit ID | Request ID và phiên bản trên trace |
+| --- | --- | --- | --- | --- | --- |
+| `policy_v15` tại preflight, chờ Admin đối chiếu trước khi bấm | Chờ Admin | Chờ | Chờ | Chờ | Chờ |
+
+### Kích hoạt và khôi phục · Fixture
+
+Dashboard Next.js và các router API thật chạy trên loopback bằng `python -m tests.fixtures.g1_rollback_preview`. PostgreSQL riêng `p135_acceptance` giữ snapshot, báo cáo, audit và trace. Các kết quả phát sinh từ provider giả lập và bộ dữ liệu F05 fixture được theo dõi trong repo. Harness dùng định dạng báo cáo live mà màn Policies yêu cầu để thực hiện xác nhận. Mọi run, request và ảnh ở mục này là dữ liệu tổng hợp. Fingerprint fixture ghim giống nhau cho A và B, `c68d45a5693784843aabe9c35f34ed73a52c26017e59f600e48b9255e53554ce`. Có 0 lượt gọi provider thật. Chương trình từ chối `APP_ENV=production` và kiểm tên DB trước khi ghi. [Harness](../../tests/fixtures/g1_rollback_preview.py) · [Test API](../../tests/postgres/test_g1_rollback_preview.py)
+
+Để chạy lại, đặt `P135_ACCEPTANCE_DATABASE_URL` trỏ DB loopback riêng `p135_acceptance` rồi chạy harness ở cổng 8018. Chạy frontend ở `127.0.0.1:3153` với `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8018` và `NEXT_PUBLIC_G1_DEMO=1`. Harness in manifest chỉ chứa ID. Dùng tài khoản tổng hợp khai báo trong harness, chọn app theo `app_id` trong manifest.
+
+Giao diện dùng nút kích hoạt chung. Khi phiên bản đích cũ hơn bản active, F03 ghi action `rollback` và sự kiện `policy.rollback`. Bốn ca từ chối kiểm trên cùng dashboard và đối chiếu bằng endpoint `POST .../rollback` trên fixture. Cả bốn lượt đều giữ nguyên lịch sử kích hoạt.
+
+App `app_4e18cddf31694970b3ef36a09e11dfb4`, policy `policy_c244a913e2e3463ea2b3c941e29e513f`. Mỗi lần đổi bản trả 200 và được kiểm lại bằng một request Playground 200 cùng trace PostgreSQL.
+
+| Thao tác | Active trước → sau | Run ID | Audit ID | Request ID của trace | Ảnh |
+| --- | --- | --- | --- | --- | --- |
+| Kích hoạt A (`activate`) | Chưa có → `policy_v3` | `eval_97c0f7c4fa55407c89de877ecca48548` | `audit_0f5de2211c484fb194249b4132a60dac` | `req_b9a6badd9d314d299cda20b9b38bcd13` | [Policies](evidence/rollback-01-a-policies.png) · [Playground](evidence/rollback-01-a-playground.png) |
+| Kích hoạt B (`activate`) | `policy_v3` → `policy_v4` | `eval_739a38cb8bfd479b8346a3170a9aaa60` | `audit_ab63945f6738438ca6554fbdfe9686d9` | `req_b175045d0d3741058dc55f501c9e75d3` | [Policies](evidence/rollback-02-b-policies.png) · [Playground](evidence/rollback-02-b-playground.png) |
+| Khôi phục A (`rollback`) | `policy_v4` → `policy_v3` | `eval_97c0f7c4fa55407c89de877ecca48548` | `audit_32a21add89a8492fbf5365ba96733a95` | `req_be5ef512d5464a1aa8feadccebe9f5da` | [Policies](evidence/rollback-03-restore-a-policies.png) · [Playground](evidence/rollback-03-restore-a-playground.png) |
+
+Cả bốn lần trả HTTP 409 với mã ngoài `CONFLICT`. Bảng ghi lý do chi tiết của API. Màn Policies hiện lỗi hoặc giữ nút kích hoạt bị vô hiệu theo từng ca.
+
+| Ca | Active trước → sau | Lý do | Run ID | Request ID của lỗi | Ảnh |
+| --- | --- | --- | --- | --- | --- |
+| Thiếu bằng chứng | `policy_v4` → `policy_v4` | `EVIDENCE_MISSING` | `eval_fixture_missing` | `req_90270b4652e44f02b35cbdd9a48987d5` | [Policies](evidence/rollback-block-missing.png) |
+| Bằng chứng FAIL | `policy_v4` → `policy_v4` | `GATE_FAILED` | `eval_af3ba6af0209493f8706dbe3f8ee3d14` | `req_a4025242df7a40988b554c296d3e423f` | [Policies](evidence/rollback-block-fail_a.png) |
+| Bằng chứng hết hạn | `policy_v4` → `policy_v4` | `EVIDENCE_EXPIRED` | `eval_d6a6a7a723324810b6e021ac7413780b` | `req_862f2644568c456ba38726c56fdd42f7` | [Policies](evidence/rollback-block-expired_a.png) |
+| Chưa tích xác nhận | `policy_v4` → `policy_v4` | `CONFIRMATION_REQUIRED` | `eval_97c0f7c4fa55407c89de877ecca48548` | `req_a6e0d6a6d1eb46daa9c95e045dc33b1d` | [Policies](evidence/rollback-block-pass_a.png) |
+
+### Phiên trình duyệt F04 · Fixture
+
+Ba phiên Edge độc lập mở Overview và Request Traces với cùng app fixture. Request đem đối chiếu là `req_be5ef512d5464a1aa8feadccebe9f5da`.
+
+| Vai trò | Metrics theo app | Danh sách Requests theo app | Trace theo ID | Kết quả Overview | Ảnh |
+| --- | --- | --- | --- | --- | --- |
+| Platform Admin | 200 | 200 | 200 | 3 request | [Overview](evidence/rollback-role-admin-overview.png) · [Requests và Trace](evidence/rollback-role-admin-requests.png) |
+| Engineer trong scope | 200 | 200 | 200 | 3 request | [Overview](evidence/rollback-role-engineer-in-overview.png) · [Requests và Trace](evidence/rollback-role-engineer-in-requests.png) |
+| Engineer ngoài scope | 404 | 404 | 404 | 0 request trong Overview của Engineer ngoài scope | [Overview](evidence/rollback-role-engineer-out-overview.png) · [Requests và Trace](evidence/rollback-role-engineer-out-requests.png) |
+
+T033 còn chờ hai vai trò trên stack live và xác minh Langfuse staging. T017 và T044 ghi nhận riêng kết quả fixture và lần xác nhận của Admin trên dev. [F03 T017](../../specs/004-f03-model-routing-policy/validation.md) · [F05 T044](../../specs/006-f05-evaluation-optimization/validation.md)
