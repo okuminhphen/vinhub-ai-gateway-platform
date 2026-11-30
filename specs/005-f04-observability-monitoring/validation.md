@@ -213,3 +213,7 @@ PR #35 ghi lượt classifier thành `auxiliary_calls` với migration `010_f04_
 - `tests/postgres/test_observability_postgres.py` và `tests/postgres/test_evaluation_postgres.py` kiểm chi phí lưu bền, nguồn quality D08, phạm vi app, grant, revision, giá và TTL. Observation CLI cũ vẫn có thể lưu cho lịch sử. Overview chỉ đọc observation D08.
 
 Backend kiểm với PostgreSQL và provider giả lập. Telemetry cache hit kiểm tra payload OTLP tại test, chưa đo trên collector Langfuse production.
+
+## T033 · Ba phiên dashboard trên PostgreSQL fixture
+
+Ngày 30/11/2026, mở Overview, Requests và cùng một trace sinh từ Playground trên DB cô lập `p135_acceptance`. Admin và Engineer được cấp app thấy ba request và đọc trace với HTTP 200. Engineer ngoài scope nhận 404 khi đọc metrics theo app, danh sách request theo app và trace theo ID. Hai phiên live trên stack đích và Langfuse staging còn chờ. [Request ID, status và ảnh từng vai trò](../../docs/g1/acceptance.md#phiên-trình-duyệt-f04--fixture)

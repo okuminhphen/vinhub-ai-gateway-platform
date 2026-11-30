@@ -75,7 +75,7 @@ def regression_request(**changes):
     })
 
 
-def build_runtime(*, scenario="pass", app_ids=("app_001", "app_002"), policy_binding=None):
+def build_runtime(*, scenario="pass", app_ids=("app_001", "app_002"), policy_binding=None, routing_fingerprint=None):
     root = Path(__file__).parent
     def read(name):
         return json.loads((root / f"{name}.json").read_text(encoding="utf-8"))
@@ -99,6 +99,8 @@ def build_runtime(*, scenario="pass", app_ids=("app_001", "app_002"), policy_bin
             policy_id=policy_id, policy_version=policy_version,
             effective_config={**candidate_data["effective_config"], "f03_config_hash": config_hash},
         )
+    if routing_fingerprint is not None:
+        candidate_data["effective_config"]["f01_runtime_hash"] = routing_fingerprint
     candidate = CandidateSnapshot.model_validate(candidate_data)
     rubric = RubricVersion.model_validate(configs["rubric"])
     for kind, version, value in (

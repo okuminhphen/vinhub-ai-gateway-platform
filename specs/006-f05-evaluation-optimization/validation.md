@@ -731,3 +731,12 @@ Repository/job/artifact là memory/local fixture; auth F02, F01 eval execution, 
 Tại mốc T001–T018, MVP chỉ nhận benchmark development với profile fixture tin cậy; gate/CLI regression được bổ sung ở đợt T019–T023 nêu trên. Sharing/quality F04 bắt đầu T024; production judge/provider và UI có task riêng. Benchmark tiếp tục trả regression/valid_until null và eligible_for_production false. Live execution chưa được expose.
 
 Report lưu frozen snapshot/config/settings/price versions và case result giữ model revision, rubric/source, price hash. Bảo vệ dữ liệu fixture gồm mask email/key/credential và giới hạn response artifact; policy dữ liệu/provider thật vẫn cần D07 và F01. Các ngưỡng fixture không được áp dụng thành tiêu chí production.
+
+## T044 · Cổng F03 và hai vai trò dashboard ngày 30/11/2026
+
+| Nguồn | Kết quả | Còn chờ |
+| --- | --- | --- |
+| Live dev, chỉ đọc | F03 đọc được v18 PASS, hết hạn 11:31:29 ngày 07/12/2026 (UTC+7). Bằng chứng v15 bị chặn dưới fingerprint v18 với 409 `SNAPSHOT_MISMATCH`. Active vẫn là v15. | Admin xác nhận v18 trên Policies. Sau khi Admin báo, đối chiếu audit và trace của một request tổng hợp. |
+| PostgreSQL fixture | Ba lần đổi policy A → B → A, cả ba trace Playground khớp phiên bản. Bốn ca không đủ điều kiện bị chặn 409, giữ B active. Admin và Engineer trong scope thấy cùng ba request, Engineer ngoài scope nhận 404 khi truy cập app và trace. | Phiên hai vai trò và đối chiếu F04 Quality trên stack live. |
+
+Fixture dùng tập `team_synthetic / heldout_fixture_v1`, 4 cặp ca mỗi lượt, provider giả lập, 0 USD chi phí provider thật. Định dạng báo cáo live phục vụ kiểm tra thao tác thật của màn Policies. Không mở lại tập held-out PhungAPP và không tạo bằng chứng live mới trong đợt này. [Biên bản, run ID, audit ID, request ID và ảnh](../../docs/g1/acceptance.md#luồng-3--benchmark-cổng-hồi-quy-và-policy)
