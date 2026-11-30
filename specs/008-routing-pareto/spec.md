@@ -70,3 +70,11 @@ Admin xem lý do một báo cáo thiếu số đo, có lỗi provider hoặc dù
 Admin đọc **GET /api/v1/admin/evaluations/runs/{run_id}/pareto**. Engineer đọc **GET /api/v1/applications/{application_id}/evaluation-reports/{report_id}/pareto** nếu có quyền app và grant còn hiệu lực. Cả hai nhận tối đa tám mã báo cáo bổ sung qua tham số lặp **compare**. Báo cáo đang mở là mốc đối chiếu. Báo cáo bổ sung ngoài quyền hoặc không tồn tại không xuất hiện. Endpoint hồ sơ không làm mới benchmark.
 
 Mỗi điểm gồm ID báo cáo và lượt chạy, strategy, model baseline hoặc phiên bản policy ứng viên, hash snapshot, giờ hoàn tất, số đo tổng hợp và trạng thái **frontier**, **dominated** hoặc **excluded**. Điểm bị trội có tham chiếu đến điểm lấn át. Điểm bị loại nêu mã lý do gồm **INCOMPATIBLE_BENCHMARK**, **MISSING_METRIC**, **INCOMPLETE_COVERAGE** hoặc **EXECUTION_ERROR**. Chỉ tính điểm đủ ba số đo và đủ độ phủ ca/lượt gọi. Chi phí là tổng phí provider, gồm classifier và fallback theo kỳ đo. Chi phí judge đã có trường riêng trong báo cáo nguồn. Màn Evaluation giữ bảng Pareto cố định theo toàn benchmark được quyền đọc, độc lập với bộ lọc trong bảng case.
+
+
+## Duyệt giao diện ngày 30/11/2026
+
+Người giao việc chọn **Duyệt, tiếp tục** khi xem lại PR #34. Preview chạy bản Next.js production build với API mẫu và phiên Engineer được chia sẻ báo cáo. Đã kiểm tra cả desktop 1.440 px và mobile 390 px.
+
+- Pareto hiển thị một điểm trên biên, một điểm bị trội kèm báo cáo lấn át và một điểm bị loại vì thiếu số đo hoặc độ phủ. Trên mobile, cuộn bảng ngang để đọc cột kết luận.
+- Overview hiển thị Hit 12, Miss 8, Bypass 4 và tỷ lệ hit 60%. Khi phản hồi API mẫu thiếu trường cache, cả ba ô hiển thị N/A. Số liệu preview dùng fixture.
