@@ -3,11 +3,14 @@
 import json
 import socket
 from importlib import import_module
+from importlib.metadata import version
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import httpx2
 import pytest
+from packaging.requirements import Requirement
 
 from src.services.litellm_provider import (
     GEMINI_ENDPOINT,
@@ -334,3 +337,9 @@ async def test_content_policy_rejection_is_a_content_error(monkeypatch):
     _fake_transport(monkeypatch, _status_reply(400, message, "content_policy_violation", "invalid_request_error"))
     error = await _failure("groq")
     assert isinstance(error, ProviderCallError) and error.kind == "content"
+
+def test_httpx2_is_a_direct_runtime_requirement():
+    lines = (Path(__file__).resolve().parents[2] / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    direct = [Requirement(line.partition("#")[0].strip()) for line in lines if line.strip().startswith("httpx2")]
+    assert len(direct) == 1 and direct[0].marker is None
+    assert version("httpx2") in direct[0].specifier
