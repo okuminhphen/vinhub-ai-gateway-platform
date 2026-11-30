@@ -6,6 +6,7 @@ from argparse import ArgumentParser, Namespace
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from shutil import copyfile
 
 import pytest
@@ -356,6 +357,30 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
     assert accepted.status_code == 200, accepted.text
     expected = {"application_id": app_id, "version": candidate["version"], "evaluation_run_id": run_id}
     assert matched["runtime_checks"] == [expected | {"status": "match", "reason": None}]
+
+    # The operator can approve a new held-out version in development without changing the criteria.
+    dataset["version"] = "heldout_fixture_v2"
+    data_path.write_text(json.dumps(dataset), encoding="utf-8")
+    local = postgres_settings.model_copy(update={"app_env": "development"})
+    namespace.replace_approval = True
+    namespace.criteria_sha256 = sha256(criteria_path.read_bytes()).hexdigest()
+    namespace.dataset_sha256 = "0" * 64
+    namespace.dispatch_interval_ms = 1
+    namespace.transient_retry_delay_ms = 1
+    with pytest.raises(SystemExit):
+        run_regression(ArgumentParser(), namespace, local)
+    namespace.dataset_sha256 = sha256(data_path.read_bytes()).hexdigest()
+    assert run_regression(ArgumentParser(), namespace, local) == 0
+    next_run_id = capsys.readouterr().out.splitlines()[-1].split()[0]
+    with open_postgres(postgres_settings.database_url) as conn:
+        new_run, _ = PostgresRegressionStore(conn).gate_record(next_run_id)
+    assert new_run.binding.dataset_version == "heldout_fixture_v2"
+    assert new_run.binding.criteria_hash == stored.binding.criteria_hash
+    for snapshot in (new_run.report.baseline, new_run.report.candidate):
+        dispatch = json.loads(snapshot.effective_config)
+        assert dispatch["dispatch_interval_ms"] == dispatch["transient_retry_delay_ms"] == 1
+    with pytest.raises(SystemExit):
+        run_regression(ArgumentParser(), namespace, local)
     assert report_startup_drift(postgres_settings.database_url, gateway.routing_fingerprint)[0].status == "match"
 
     # Khởi động lại với cấu hình khác: bằng chứng đã duyệt của policy active không còn khớp.
