@@ -109,22 +109,27 @@ export type RequestHistoryPage = {
   next_cursor: string | null;
 };
 
+export type ModelCall = {
+  model_id: string;
+  attempt_number: number;
+  dispatched_at: string;
+  status: AttemptStatus;
+  latency_ms: number | null;
+  usage: TokenUsage | null;
+  estimated_cost_usd: string | null;
+  error_code: string | null;
+};
+
 export type RequestTrace = RequestHistoryItem & {
+  cache?: "hit" | "miss" | "bypass" | null;
   classification: {
     task_type: string;
     difficulty: "easy" | "medium" | "hard";
     confidence: number | null;
   } | null;
-  attempts: {
-    model_id: string;
-    attempt_number: number;
-    dispatched_at: string;
-    status: AttemptStatus;
-    latency_ms: number | null;
-    usage: TokenUsage | null;
-    estimated_cost_usd: string | null;
-    error_code: string | null;
-  }[];
+  attempts: ModelCall[];
+  /** Lượt gọi LLM phụ (classifier): tính vào chi phí request, không thuộc chuỗi fallback. */
+  auxiliary_calls?: ModelCall[];
   usage: TokenUsage | null;
   pii_masked_count: number | null;
 };

@@ -1,5 +1,6 @@
 """Trace ingestion and scoped reads for F04."""
 
+import re
 from base64 import b64decode, urlsafe_b64encode
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
@@ -41,6 +42,7 @@ from src.models.observability import (
     RequestStatus,
     RequestTrace,
 )
+from src.models.routing import RoutingTrace
 from src.services.observability_access import AppScope, CallerContext, NotFoundError, read_scope
 
 
@@ -85,11 +87,45 @@ class TraceStore(Protocol):
         ...
 
 
+def classifier_model_identifier(model_name: str) -> str:
+    """Convert a classifier model name into a valid F04/F05 Identifier."""
+    sanitized = re.sub(r"[^A-Za-z0-9_-]", "-", model_name.strip())
+    sanitized = sanitized.lstrip("_-") or "classifier"
+    return f"classifier-{sanitized}"[:128]
+
+
+_CLASSIFIER_CALL_STATUS: dict[str, AttemptStatus] = {
+    "success": "success", "low_confidence": "success", "timeout": "timeout", "error": "error",
+}
+
+
+def classifier_call(
+    trace: RoutingTrace, *, created_at: datetime, started_ms: float, model_id: str | None = None,
+) -> RequestAttempt | None:
+    """Lượt gọi classifier của F01 dưới dạng lượt gọi phụ; None khi classifier không được gọi."""
+    status = _CLASSIFIER_CALL_STATUS.get(trace.classifier_status or "")
+    if status is None:
+        return None
+    start = trace.classifier_started_ms if trace.classifier_started_ms is not None else started_ms
+    end = trace.classifier_ended_ms if trace.classifier_ended_ms is not None else start
+    return RequestAttempt(
+        model_id=model_id or classifier_model_identifier(trace.classifier_model or "classifier"),
+        attempt_number=1,
+        dispatched_at=created_at + timedelta(milliseconds=max(0.0, start - started_ms)),
+        status=status,
+        latency_ms=max(0, int(end - start)),
+        usage=trace.classifier_usage,
+        error_code={"timeout": "ATTEMPT_TIMEOUT", "error": "PROVIDER_ERROR"}.get(status),
+    )
+
+
 def _matches_attempt(trace: RequestTrace, query: TraceQuery) -> bool:
-    if query.model_id is None and query.attempt_status is None and query.attempt_error_code is None:
-        return True
-    if trace.cache == "hit" and query.attempt_status is None and query.attempt_error_code is None:
-        return bool(trace.routing and trace.routing.actual_model == query.model_id)
+    if query.attempt_status is None and query.attempt_error_code is None:
+        if query.model_id is None:
+            return True
+        if trace.cache == "hit":
+            return bool(trace.routing and trace.routing.actual_model == query.model_id)
+        return any(call.model_id == query.model_id for call in trace.billable_calls)
     return any(
         (query.model_id is None or attempt.model_id == query.model_id)
         and (query.attempt_status is None or attempt.status == query.attempt_status)
@@ -194,6 +230,7 @@ class VersionedPricing:
         if trace.cache == "hit":
             return trace
         attempts = tuple(self._price_attempt(attempt) for attempt in trace.attempts)
+        auxiliary_calls = tuple(self._price_attempt(call) for call in trace.auxiliary_calls)
         actual_model = trace.routing.actual_model if trace.routing is not None else None
         winning_attempt = None
         if trace.status == "success":
@@ -208,8 +245,9 @@ class VersionedPricing:
         return trace.model_copy(
             update={
                 "attempts": attempts,
+                "auxiliary_calls": auxiliary_calls,
                 "usage": winning_attempt.usage if winning_attempt else None,
-                "estimated_cost_usd": _complete_cost(attempts),
+                "estimated_cost_usd": _complete_cost(attempts + auxiliary_calls),
             }
         )
 
@@ -235,7 +273,8 @@ def _filtered_traces(
 
 
 def _attempts_for(trace: RequestTrace, model_id: str | None) -> tuple[RequestAttempt, ...]:
-    return trace.attempts if model_id is None else tuple(a for a in trace.attempts if a.model_id == model_id)
+    calls = trace.billable_calls
+    return calls if model_id is None else tuple(call for call in calls if call.model_id == model_id)
 
 
 def _measurements(

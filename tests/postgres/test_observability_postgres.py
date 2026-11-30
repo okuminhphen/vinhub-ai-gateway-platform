@@ -1320,3 +1320,51 @@ def test_f04_schedule_cli_runs_both_jobs_twice(postgres_url, postgres_catalog):
         assert not conn.execute(
             "SELECT 1 FROM request_attempts WHERE request_id = 'req_schedule_expire'"
         ).fetchone()
+
+
+def test_classifier_calls_round_trip_with_request_cost_and_model_filter(postgres_url, postgres_catalog):
+    """F04: lượt classifier lưu ở bảng riêng, đọc lại cùng trace, được lọc theo model và cộng vào chi phí."""
+    store = PostgresTraceStore(postgres_url)
+    apps = PostgresApplicationStore(postgres_url)
+    app = apps.create_app(apps.add_user("cls-cost@example.test", "pass-cls", "ai_engineer"), "Classifier App", None)
+    classifier = RequestAttempt(
+        model_id="classifier-gpt-5-4-nano", attempt_number=1, dispatched_at=_t(10, 0), status="success",
+        latency_ms=650, usage=TokenUsage(prompt_tokens=1000, completion_tokens=50, total_tokens=1050),
+        estimated_cost_usd=Decimal("0.00007"),
+    )
+    answer = RequestAttempt(
+        model_id="model_balanced", attempt_number=1, dispatched_at=_t(10, 0, 1), status="success",
+        latency_ms=900, usage=TokenUsage(prompt_tokens=100, completion_tokens=100, total_tokens=200),
+        estimated_cost_usd=Decimal("0.00195"),
+    )
+    trace = RequestTrace(
+        id="req_cls_pg_1", application_id=app.id, created_at=_t(10, 0), status="success",
+        routing=RoutingMetadata(selected_model="model_balanced", actual_model="model_balanced", policy_version="policy_v1"),
+        attempts=(answer,), auxiliary_calls=(classifier,),
+        usage=answer.usage, estimated_cost_usd=Decimal("0.00202"), latency_ms=1700,
+    )
+    assert store.save(trace) == trace
+    assert store.save(trace) == trace  # Ghi lặp so cả lượt phụ.
+    with pytest.raises(TraceConflictError):
+        store.save(trace.model_copy(update={"auxiliary_calls": ()}))
+
+    loaded = store.find(None, "req_cls_pg_1")
+    assert loaded == trace
+    caller = CallerContext(role="platform_admin")
+    priced = get_trace(store, caller, PostgresVersionedPricing(postgres_url), "req_cls_pg_1")
+    assert priced.auxiliary_calls[0].estimated_cost_usd == Decimal("0.00007")
+    assert priced.estimated_cost_usd == Decimal("0.00202")
+    by_classifier = request_history(
+        store, caller, PostgresVersionedPricing(postgres_url), model_id="classifier-gpt-5-4-nano",
+    )
+    assert [item.id for item in by_classifier.items] == ["req_cls_pg_1"]
+    # Bộ lọc trạng thái lượt gọi chỉ xét chuỗi fallback, không xét lượt phân loại.
+    filtered = request_history(
+        store, caller, PostgresVersionedPricing(postgres_url), model_id="classifier-gpt-5-4-nano", attempt_status="success",
+    )
+    assert filtered.items == []
+
+    assert store.purge_expired(_t(10, 0) + timedelta(days=31)) >= 1
+    with open_postgres(postgres_url) as conn:
+        left = conn.execute("SELECT count(*) AS n FROM request_auxiliary_calls").fetchone()
+    assert left["n"] == 0

@@ -44,7 +44,7 @@ from src.models.routing import (
     SkippedCandidate,
     SkipReason,
 )
-from src.services.prompt_classifier import LLMClassification, PromptClassifier
+from src.services.prompt_classifier import ClassifierOutputError, LLMClassification, PromptClassifier
 
 logger = logging.getLogger(__name__)
 
@@ -572,7 +572,7 @@ class PromptRouter:
         """
         started_ms = self._clock.now_ms()
         model_name = getattr(self._classifier, "model", None)
-        llm, status = await self._run_classifier(prompt, policy, budget)
+        llm, status, usage = await self._run_classifier(prompt, policy, budget)
         ended_ms = self._clock.now_ms()
         if llm is not None:
             if llm.confidence >= self._confidence_threshold:
@@ -585,7 +585,7 @@ class PromptRouter:
                     classifier_ended_ms=ended_ms,
                     classifier_status="success",
                     classifier_model=model_name,
-                    classifier_usage=llm.usage,
+                    classifier_usage=usage,
                 )
             return _Decision(
                 policy.uncertain_difficulty,
@@ -596,7 +596,7 @@ class PromptRouter:
                 classifier_ended_ms=ended_ms,
                 classifier_status="low_confidence",
                 classifier_model=model_name,
-                classifier_usage=llm.usage,
+                classifier_usage=usage,
             )
         if not policy.use_rubric_on_classifier_failure:
             return _Decision(
@@ -606,6 +606,7 @@ class PromptRouter:
                 classifier_ended_ms=ended_ms,
                 classifier_status=status,
                 classifier_model=model_name,
+                classifier_usage=usage,
             )
         rubric = classify_prompt(prompt)
         source = "rubric" if rubric.difficulty else "policy_uncertain"
@@ -616,21 +617,22 @@ class PromptRouter:
             classifier_ended_ms=ended_ms,
             classifier_status=status,
             classifier_model=model_name,
+            classifier_usage=usage,
         )
 
     async def _run_classifier(
         self, prompt: str, policy: PolicySnapshot, budget: RequestBudget
-    ) -> tuple[LLMClassification | None, ClassifierStatus]:
+    ) -> tuple[LLMClassification | None, ClassifierStatus, TokenUsage | None]:
         if (self._classifier is None or not policy.allow_external_egress or not policy.models
                 or policy.classifier_cost_units > budget.remaining_cost):
-            return None, "skipped"
+            return None, "skipped", None
         redacted = redact_pii(prompt)
         if contains_pii(redacted):
-            return None, "skipped"
+            return None, "skipped", None
         now = self._clock.now_ms()
         wait_ms = min(self._classifier_timeout_ms, budget.remaining_ms(now))
         if wait_ms <= 0:
-            return None, "skipped"
+            return None, "skipped", None
         budget.cost_spent += policy.classifier_cost_units
         task = asyncio.ensure_future(self._classifier.classify(redacted))
         try:
@@ -641,24 +643,25 @@ class PromptRouter:
         if not done:
             task.cancel()
             logger.info("f01 classifier_timeout wait_ms=%d", wait_ms)
-            return None, "timeout"
+            return None, "timeout", None
         if task.cancelled():
-            return None, "error"
+            return None, "error", None
         error = task.exception()
         if error is not None:
             # Không ghi nội dung lỗi: có thể chứa dữ liệu của provider.
             logger.warning("f01 classifier_failed type=%s", type(error).__name__)
-            return None, "error"
+            usage = error.usage if isinstance(error, ClassifierOutputError) else None
+            return None, "error", usage
         result = task.result()
         if not isinstance(result, LLMClassification):
             logger.warning("f01 classifier_invalid_result")
-            return None, "error"
+            return None, "error", None
         usage = result.usage
         logger.info(
             "f01 classifier task_type=%s difficulty=%s confidence=%.2f tokens=%s",
             result.task_type, result.difficulty, result.confidence, usage.total_tokens if usage else None,
         )  # fmt: skip
-        return result, "success"
+        return result, "success", usage
 
     def read_trace(self, caller: CallerContext, app_id: str, request_id: str) -> RoutingTrace:
         """Đọc trace metadata theo quyền của ứng dụng (FR-001, FR-007).

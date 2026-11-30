@@ -63,6 +63,15 @@ _INSERT_ATTEMPT = """
         %(error_code)s, %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s, %(estimated_cost_usd)s, %(model_price_id)s
     )
 """
+_INSERT_AUXILIARY_CALL = """
+    INSERT INTO request_auxiliary_calls (
+        request_id, attempt_number, model_id, dispatched_at, status, latency_ms, error_code,
+        prompt_tokens, completion_tokens, total_tokens, cost_usd
+    ) VALUES (
+        %(request_id)s, %(attempt_number)s, %(model_id)s, %(dispatched_at)s, %(status)s, %(latency_ms)s,
+        %(error_code)s, %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s, %(estimated_cost_usd)s
+    )
+"""
 _SELECT = sql.SQL("""
     WITH scoped_requests AS (
         SELECT r.* FROM requests r
@@ -76,7 +85,13 @@ _SELECT = sql.SQL("""
             ORDER BY a.attempt_number
         )
         FROM request_attempts a WHERE a.request_id = r.id
-    ), '[]'::jsonb) AS attempts
+    ), '[]'::jsonb) AS attempts, COALESCE((
+        SELECT jsonb_agg(
+            to_jsonb(x) || jsonb_build_object('estimated_cost_usd', x.cost_usd::text)
+            ORDER BY x.attempt_number
+        )
+        FROM request_auxiliary_calls x WHERE x.request_id = r.id
+    ), '[]'::jsonb) AS auxiliary_calls
     FROM scoped_requests r ORDER BY r.created_at DESC, r.id DESC
 """)
 _TOKEN_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
@@ -106,6 +121,7 @@ def _decode_trace(row: DictRow) -> RequestTrace:
         "usage": _read_usage(row),
         "estimated_cost_usd": row["cost_usd"],
         "attempts": [{**attempt, "usage": _read_usage(attempt)} for attempt in row["attempts"]],
+        "auxiliary_calls": [{**call, "usage": _read_usage(call)} for call in row["auxiliary_calls"]],
     })
 
 
@@ -127,6 +143,7 @@ class PostgresTraceStore:
         routing["fallback_models"] = Jsonb(routing["fallback_models"]) if "fallback_models" in routing else None
         usage = payload.pop("usage") or dict.fromkeys(_TOKEN_FIELDS)
         attempts = payload.pop("attempts")
+        auxiliary_calls = payload.pop("auxiliary_calls")
         try:
             with open_postgres(self._url) as conn:
                 inserted = conn.execute(_INSERT_REQUEST, payload | classification | routing | usage).fetchone()
@@ -141,6 +158,12 @@ class PostgresTraceStore:
                         [dict(attempt, request_id=trace.id) | (attempt["usage"] or dict.fromkeys(_TOKEN_FIELDS))
                          for attempt in attempts],
                     )
+                    if auxiliary_calls:
+                        cursor.executemany(
+                            _INSERT_AUXILIARY_CALL,
+                            [dict(call, request_id=trace.id) | (call["usage"] or dict.fromkeys(_TOKEN_FIELDS))
+                             for call in auxiliary_calls],
+                        )
         except Error:
             # Do not expose SQL diagnostics, connection settings or invalid metadata to callers.
             raise TraceWriteError("Could not commit request and attempts") from None
@@ -206,12 +229,13 @@ class PostgresTraceStore:
             if value is not None:
                 attempt_predicates.append(sql.SQL(predicate))
                 params.append(value)
-        if query.model_id is not None and query.attempt_status is None and query.attempt_error_code is None:
+        if query.model_id is not None and len(attempt_predicates) == 1:
             predicates.append(sql.SQL(
                 "(EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND a.model_id = %s)"
+                " OR EXISTS (SELECT 1 FROM request_auxiliary_calls x WHERE x.request_id = r.id AND x.model_id = %s)"
                 " OR (r.cache = 'hit' AND r.actual_model_id = %s))"
             ))
-            params.append(query.model_id)
+            params.extend((query.model_id, query.model_id))
         elif attempt_predicates:
             predicates.append(sql.SQL(
                 "EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND {})"

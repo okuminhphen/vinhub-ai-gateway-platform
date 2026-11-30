@@ -20,9 +20,11 @@ from src.api.admin_policy import PolicyServices
 from src.config import get_settings
 from src.db import migrate, open_postgres
 from src.main import app
+from src.models.observability import TokenUsage
 from src.models.policy import ActivateRequest, Actor
 from src.services.activation import FixtureGateProvider
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.services.observability import classifier_model_identifier
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_observability import PostgresTraceStore
 from src.services.postgres_policy_store import policy_transaction, read_candidate_snapshot
@@ -246,6 +248,18 @@ def test_auto_routes_from_postgres_share_playground_and_gateway(pilot):
         assert trace["routing"]["actual_model"] == pilot.models[model]
         assert trace["attempts"][0]["model_price_id"] is not None
         assert pilot.llm.calls[-1]["max_completion_tokens"] == (1536 if model == "gpt-5-mini" else 256)
+
+    # Lượt classifier được ghi riêng và tính theo F01_CLASSIFIER_PRICE_* của gateway đang chạy.
+    routing = ActiveRoutingSettings()
+    pilot.llm.classification = LLMClassification("conversion", "easy", 0.91, usage=TokenUsage(
+        prompt_tokens=1000, completion_tokens=10, total_tokens=1010))
+    trace = trace_for(pilot, send(pilot, EASY))
+    (classifier,) = trace["auxiliary_calls"]
+    expected = (1000 * routing.classifier_price_in + 10 * routing.classifier_price_out) / Decimal(1_000_000)
+    assert classifier["model_id"] == classifier_model_identifier(routing.classifier_model)
+    assert classifier["status"] == "success" and Decimal(classifier["estimated_cost_usd"]) == expected
+    assert Decimal(trace["estimated_cost_usd"]) == Decimal(trace["attempts"][0]["estimated_cost_usd"]) + expected
+    assert trace["routing"]["fallback_models"] == []
 
     pilot.llm.classification = LLMClassification("coding", "easy", 0.2)
     low_confidence = send(pilot, EASY).json()["gateway_metadata"]
@@ -570,6 +584,9 @@ def test_response_cache_hit_shared_with_playground_and_saved_in_postgres(cache_p
     pilot = cache_pilot
     draft = draft_for(pilot, response_cache=CACHE_CONFIG)
     activate_fixture(pilot.url, draft)
+    pilot.llm.classification = LLMClassification(
+        "conversion", "easy", 0.95, usage=TokenUsage(prompt_tokens=100, completion_tokens=20, total_tokens=120)
+    )
     original = send(pilot, EASY)
     assert original.status_code == 200, original.text
     assert original.headers["x-gateway-cache"] == "miss"
@@ -586,7 +603,17 @@ def test_response_cache_hit_shared_with_playground_and_saved_in_postgres(cache_p
 
     trace = trace_for(pilot, cached)
     assert trace["cache"] == "hit" and trace["attempts"] == [] and trace["usage"] is None
-    assert float(trace["estimated_cost_usd"]) == 0 and trace["cache_source_request_id"] == original_id
+    assert trace["auxiliary_calls"] == []
+    assert Decimal(trace["estimated_cost_usd"]) == 0 and trace["cache_source_request_id"] == original_id
+    original_trace = trace_for(pilot, original)
+    (classifier,) = original_trace["auxiliary_calls"]
+    classifier_cost = Decimal(classifier["estimated_cost_usd"])
+    answer_cost = Decimal(original_trace["attempts"][0]["estimated_cost_usd"])
+    assert classifier_cost > 0
+    assert Decimal(original_trace["estimated_cost_usd"]) == classifier_cost + answer_cost
+    with open_postgres(pilot.url) as conn:
+        auxiliary = conn.execute("SELECT request_id FROM request_auxiliary_calls ORDER BY request_id").fetchall()
+    assert auxiliary == [{"request_id": original_id}]
     history = pilot.client.get("/api/v1/requests", headers=pilot.dashboard, params={
         "application_id": pilot.app_id, "model_id": original.json()["model"],
     }).json()["items"]
@@ -598,7 +625,18 @@ def test_response_cache_hit_shared_with_playground_and_saved_in_postgres(cache_p
     assert summary["cache"]["hit_rate"] == 0.5
     assert summary["cache"]["hit_latency"]["p95_latency_ms"] == trace["latency_ms"]
     assert summary["cache"]["miss_latency"]["p95_latency_ms"] == trace_for(pilot, original)["latency_ms"]
-    assert trace_for(pilot, original)["estimated_cost_usd"] == summary["total_cost_usd"]
+    assert Decimal(summary["total_cost_usd"]) == answer_cost
+    summary = pilot.client.get("/api/v1/metrics/summary", headers=pilot.dashboard, params={
+        "application_id": pilot.app_id,
+    }).json()
+    assert summary["total_requests"] == 2 and summary["total_attempts"] == 2
+    assert Decimal(summary["total_cost_usd"]) == classifier_cost + answer_cost
+    classifier_summary = pilot.client.get("/api/v1/metrics/summary", headers=pilot.dashboard, params={
+        "application_id": pilot.app_id, "model_id": classifier["model_id"],
+    }).json()
+    assert classifier_summary["total_requests"] == classifier_summary["total_attempts"] == 1
+    assert classifier_summary["cache"]["hits"] == 0
+    assert Decimal(classifier_summary["total_cost_usd"]) == classifier_cost
     assert pilot.client.get(f"/api/v1/requests/{original_id}", headers=pilot.gateway).status_code == 401
     outsider_email = "cache-outsider@example.test"
     PostgresApplicationStore(pilot.url).add_user(outsider_email, "synthetic-test-pass", "ai_engineer")
@@ -774,6 +812,10 @@ def test_response_cache_q9_benchmark(cache_pilot, monkeypatch, capsys):
         pytest.skip("Cần P135_TEST_REDIS_URL để đo Q9")
     pilot = cache_pilot
     activate_fixture(pilot.url, draft_for(pilot, response_cache=CACHE_CONFIG))
+    # Q9 measures generation cost only. The fake classifier reports measured zero usage.
+    pilot.llm.classification = LLMClassification(
+        "conversion", "easy", 0.95, usage=TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+    )
     redis = RedisCacheStore(Redis.from_url(url), prefix=f"p135:test:f01:q9:{uuid4().hex}")
     monkeypatch.setattr(app.state.gateway, "response_cache", ResponseCache(redis, Fernet.generate_key().decode()))
 

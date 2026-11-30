@@ -287,6 +287,9 @@ def build_langfuse_payload(
         "classifier_model": routing_trace.classifier_model,
     }
     cls_usage = routing_trace.classifier_usage.model_dump() if routing_trace.classifier_usage else None
+    # Chi phí classifier do Gateway tính khi ghi trace F04; Langfuse nhận đúng số đó, không tự định giá.
+    cls_cost = next((call.estimated_cost_usd for call in trace.auxiliary_calls), None)
+    cls_meta["estimated_cost_usd"] = str(cls_cost) if cls_cost is not None else None
     cls_level: Literal["DEFAULT", "WARNING", "ERROR"] = (
         "WARNING" if routing_trace.classifier_status in ("timeout", "error", "low_confidence") else "DEFAULT"
     )
@@ -301,6 +304,7 @@ def build_langfuse_payload(
             level=cls_level,
             status_message=routing_trace.classifier_status,
             usage=cls_usage,
+            cost_details={"total": float(cls_cost)} if cls_cost is not None else None,
             metadata=cls_meta,
         )
     )

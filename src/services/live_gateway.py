@@ -4,11 +4,14 @@ from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import RequestTrace, TokenUsage
 from src.services.gateway import Gateway
 from src.services.live_demo import FAULT_TAG, LiveDemoSettings, arm_fault, fault_fired, reset_fault, validate_input
+from src.services.observability import classifier_model_identifier
 from src.services.playground import RoutingError
 
 
 class LocalDemoGateway(Gateway):
     def __init__(self, config: LiveDemoSettings, *args, **kwargs):
+        if config.classifier_model:
+            kwargs.setdefault("classifier_model_id", classifier_model_identifier(config.classifier_model))
         super().__init__(*args, **kwargs)
         self.config = config
 

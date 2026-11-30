@@ -23,7 +23,7 @@ from src.services.catalog import catalog_revision
 from src.services.gateway import Gateway, RequestRouting
 from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound, official_vendor
-from src.services.observability import TraceStore, VersionedPricing
+from src.services.observability import TraceStore, VersionedPricing, classifier_model_identifier
 from src.services.playground import RoutingError
 from src.services.postgres_policy_store import read_active_snapshot, read_playground_preview
 from src.services.prompt_classifier import ClassifierPromptVersion, PromptClassifier, load_classifier_prompt
@@ -203,6 +203,7 @@ class ActivePolicyGateway(Gateway):
             {}, {}, traces, VersionedPricing((), use_recorded_cost=True), classifier=classifier,
             confidence_threshold=config.confidence_threshold, classifier_timeout_ms=config.classifier_timeout_ms,
             telemetry=telemetry, response_cache=response_cache,
+            classifier_model_id=classifier_model_identifier(config.classifier_model) if classifier else None,
         )
         self._database_url = settings.database_url
         self._config = config
@@ -297,6 +298,12 @@ class ActivePolicyGateway(Gateway):
                     ),
                 )
                 prices.extend(_trace_prices(selected))
+        if self.classifier_model_id:
+            # Giá classifier lấy từ F01_CLASSIFIER_PRICE_*, giống bảng giá F05 dùng cho lượt gọi phụ.
+            prices.append(TracePrice(
+                model_id=self.classifier_model_id, effective_from=at,
+                input_usd_per_million=config.classifier_price_in, output_usd_per_million=config.classifier_price_out,
+            ))
 
         global_fallback = snapshot.global_fallback_models if snapshot.on_exhausted == "global_fallback" else ()
         task_routes = {

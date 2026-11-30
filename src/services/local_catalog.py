@@ -13,7 +13,7 @@ from src.db import open_postgres
 from src.models.observability import ModelPrice
 from src.models.routing import ModelCandidate, PolicySnapshot
 from src.services.live_demo import GEMINI_BASE_URL, GEMINI_MODEL, GEMINI_PRICE_IN, GEMINI_PRICE_OUT, LiveDemoSettings
-from src.services.observability import VersionedPricing
+from src.services.observability import VersionedPricing, classifier_model_identifier
 
 PROVIDER_ID = "local_demo_openai"
 OPENAI_BASE_URL = "https://api.openai.com/v1"
@@ -23,7 +23,8 @@ DIFFICULTIES = ("easy", "medium", "hard")
 _RUNTIME_ONLY = {
     "enabled", "quota_confirmed", "egress_confirmed", "hard_model", "hard_price_in", "hard_price_out",
     "hard_max_output_tokens",
-    "classifier_model", "classifier_timeout_ms", "confidence_threshold", "fault_injection", "fault_delay_ms",
+    "classifier_model", "classifier_timeout_ms", "classifier_price_in", "classifier_price_out",
+    "confidence_threshold", "fault_injection", "fault_delay_ms",
 }
 
 
@@ -202,6 +203,11 @@ def load_demo_catalog(
                 model_id=catalog_id, effective_from=effective_from,
                 input_usd_per_million=row["price_in"], output_usd_per_million=row["price_out"],
             ))
+    if config.classifier_model:
+        prices.append(ModelPrice(
+            model_id=classifier_model_identifier(config.classifier_model), effective_from=effective_from,
+            input_usd_per_million=config.classifier_price_in, output_usd_per_million=config.classifier_price_out,
+        ))
     timeout = config.provider_timeout_ms(include_gemini)
     candidates = tuple(ModelCandidate(catalog_id, model.provider_id, True, timeout, float(model.reservation))
                        for catalog_id, model in zip(resolved, models, strict=True))
