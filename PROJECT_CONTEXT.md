@@ -24,7 +24,6 @@
 
 Liệt kê chỗ doc-vs-code lệch để agent không tin doc stale:
 - **Layout** — [ARCHITECTURE.md](ARCHITECTURE.md) mô tả `src/modules/<feature>/`. Code thật nằm ở `src/api/`, `src/services/`, `src/models/`.
-- **Classifier F01** — Nhóm đã chốt GPT‑5.4 nano + prompt v4 cho production (29/11/2026), nhưng mặc định trong code và `.env.example` vẫn là `F01_CLASSIFIER_MODEL=gpt-4o-mini`. Cập nhật cấu hình môi trường khi chạy held-out chốt.
 - **Lưu trữ** — Không có `DATABASE_URL` PostgreSQL thì backend dùng store trong bộ nhớ, dữ liệu mất khi restart, và `/v1` trả `503 NO_ROUTE` (cả `LIVE_DEMO_ENABLED` lẫn active policy đều cần PostgreSQL). Production bắt buộc PostgreSQL.
 - **Template chưa điền** — `WORKLOG.md` và `JOURNAL.md` vẫn là khung trống.
 

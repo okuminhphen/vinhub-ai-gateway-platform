@@ -36,6 +36,9 @@ Chạy `scripts/check_local.py` trước khi push. Các bước và tùy chọn 
 - **Policy production (F03/F05)** — Kích hoạt hoặc khôi phục policy cần bằng chứng hồi quy F05 đạt, đúng snapshot ứng viên và đúng fingerprint runtime, cùng xác nhận của Admin. Fingerprint gồm cấu hình F01 từ env, prompt classifier và `SAFETY_RULES_VERSION`; đổi một trong số đó làm bằng chứng cũ hết khớp. Lệch chỉ cảnh báo trên màn Policies, không chặn traffic.
 - **Fallback (F01-07)** — Chỉ thử model dự phòng với loại lỗi trong `fallback_on` của policy (mặc định cả bốn: timeout, 429, 5xx, kết nối). Eval F05 phải dùng đúng `fallback_on` của ứng viên.
 - **Rate limit** — Đếm chung trong Redis khi có `REDIS_URL`, Redis lỗi thì tạm đếm trong bộ nhớ.
+- **Cache phản hồi (F01/F04)** — App bật cache theo policy F03 và key gắn lần kích hoạt, fingerprint runtime và nội dung đã che PII. Cache hit có request ID mới, nguồn trace, usage rỗng và chi phí 0. Langfuse ghi root span cho hit.
+- **Chi phí classifier (F04/F05)** — F01 ghi usage đã nhận vào trace kể cả khi schema sai. F04 và F05 dùng lượt phụ để tính phí classifier theo cấu hình runtime. Lượt phụ đứng ngoài chuỗi fallback. Thiếu usage thì chi phí request chưa đo.
+- **Pareto (F05)** — Evaluation so sánh chi phí × p95 × quality từ báo cáo benchmark tương thích theo quyền đọc. Trace F04 chỉ có metadata, nên chưa phát lại được nội dung request.
 - **Schema** — Đổi schema PostgreSQL thì thêm file migration mới trong `migrations/`, không sửa file đã có.
 - **Agent graph (chat prototype)** — `src/agents/graph.py` chạy ReAct loop: guardrail → reason → act
   (HITL interrupt cho risky tools) → assess → finalize (escape hatch max-iterations). Pipeline thay thế
@@ -64,15 +67,18 @@ src/
     deps.py, errors.py    # user hiện tại, quyền theo app, error contract
   services/
     gateway.py, active_gateway.py, live_gateway.py, prompt_routing.py,
-    prompt_classifier.py, prompt_safety.py, safety_rules.py, rate_limit.py, litellm_provider.py  # F01
+    prompt_classifier.py, prompt_safety.py, safety_rules.py, rate_limit.py,
+    litellm_provider.py, response_cache.py                                         # F01
     applications.py, auth.py, playground.py                                        # F02
     catalog*.py, policy*.py, activation.py, provider_credentials.py, f03_evidence.py, runtime_drift.py  # F03
-    observability*.py, langfuse_telemetry.py                                       # F04
-    evaluation_*.py, live_evaluation.py                                            # F05
+    observability*.py, langfuse_telemetry.py                                      # F04: traces, cache hit, chi phí classifier
+    evaluation_*.py, live_evaluation.py                                         # F05: benchmark, gate, D08, Pareto
     postgres_*.py         # store PostgreSQL tương ứng với store in-memory
   models/                 # Pydantic theo tính năng
   agents/                 # LangGraph của chat prototype (graph, nodes, tools)
 migrations/               # SQL migration đánh số, chạy theo thứ tự
+  009_f01_response_cache.sql    # trạng thái và nguồn cache của trace
+  010_f04_auxiliary_calls.sql   # lưu lượt phụ và chi phí classifier
 client/src/
   app/(dashboard)/        # overview, requests, playground, applications, models, policies, evaluations
   lib/                    # api.ts, f02Api.ts, f03Api.ts, observability.ts, evaluations.ts

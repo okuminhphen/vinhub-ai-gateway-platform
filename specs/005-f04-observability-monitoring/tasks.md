@@ -150,3 +150,7 @@ Ngày 17/11/2026, người giao việc chọn tiếp tục tích hợp F04 khi c
 - [X] T036 Nghiệm thu metadata OTLP, lỗi và timeout collector. Ghi request ID xuyên suốt và xác minh Langfuse thật khi có instance và key dự án.
 - [X] T037 Thử lịch chạy evaluate-alerts và purge-expired trên PostgreSQL test. Kiểm tra chống trùng, dữ liệu còn hạn và ghi runbook.
 - [X] T038 Chạy bộ kiểm thử, đối chiếu request Playground → Trace → Overview, tự review phạm vi và mở PR vào develop. Ghi kết quả và các mục chờ duyệt.
+
+## Chi phí classifier F01 trong F04
+
+- [X] T039 Ghi lượt classifier trong migration 010 và giữ usage khi sai schema. Kiểm chi phí, độ phủ, truy vấn theo model, cache hit không sinh lượt phụ và metadata Langfuse. Đã kiểm thử Gateway, eval và PostgreSQL giả lập provider. [Biên bản chi phí classifier](validation.md#chi-phí-classifier-f01--30112026)

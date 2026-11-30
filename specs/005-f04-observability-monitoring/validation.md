@@ -203,3 +203,13 @@ Người giao việc duyệt bản biểu đồ đường ngày 23/11/2026 sau k
 - [Runbook alert, retention và Langfuse](runbook.md).
 
 [PR #20](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/pull/20) đã merge vào `develop` tại `2621e5c`.
+
+## Chi phí classifier F01 · 30/11/2026
+
+PR #35 ghi lượt classifier thành `auxiliary_calls` với migration `010_f04_auxiliary_calls.sql`. F01 giữ usage do provider trả kể cả khi validation schema thất bại. F04 cộng chi phí của lượt phụ vào tổng request, còn F05 dùng cùng usage để tính độ phủ. Lượt thiếu usage giữ chi phí request chưa đo. Chi phí và token của phản hồi Gateway lấy từ model sinh.
+
+- `tests/test_services/test_classifier_cost.py` kiểm có hoặc thiếu usage khi sai schema, chi phí và token theo model, Langfuse và điều kiện cache hit.
+- `tests/postgres/test_active_policy_gateway.py` kiểm Gateway miss lưu classifier và lượt sinh. Playground đọc cache hit dùng request ID mới, ghi chi phí 0, giữ danh sách lượt gọi phụ rỗng, và gửi một root span Langfuse gắn với trace nguồn.
+- `tests/postgres/test_observability_postgres.py` và `tests/postgres/test_evaluation_postgres.py` kiểm chi phí lưu bền, nguồn quality D08, phạm vi app, grant, revision, giá và TTL. Observation CLI cũ vẫn có thể lưu cho lịch sử. Overview chỉ đọc observation D08.
+
+Backend kiểm với PostgreSQL và provider giả lập. Telemetry cache hit kiểm tra payload OTLP tại test, chưa đo trên collector Langfuse production.

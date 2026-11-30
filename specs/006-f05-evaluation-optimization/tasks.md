@@ -85,21 +85,24 @@ Bắt đầu T034 và thiết kế kho lưu cho T038 ngay khi có migration nề
 - [ ] T038 **Nhóm khác — G1.** Implement adapter PostgreSQL/artifact ở `src/services/evaluation_repository.py`, migration trong đường dẫn chung G1 sau khi chốt và test `tests/test_services/test_evaluation_postgres.py`. **Trước** — T034, T035 và migration nền G1. **Kiểm tra** — Version/result unique, rollback publish, persistence/restart, grants, evaluator-only held-out access và retention theo D07.
 - [ ] T039 **Nhóm khác — G1.** Nối worker/job/outbox của G1 vào `src/services/evaluation_runner.py`, thêm job tests trong `tests/test_services/test_evaluation_runner.py`. **Trước** — T038, T037. **Kiểm tra** — 202 luôn có persisted job, claim/re-delivery không nhân result/report/evidence, restart tiếp tục checkpoint và xử lý unresolved dispatch theo D04.
 - [ ] T040 **Nhóm khác — F03.** Review/chốt contract evidence và cập nhật `docs/Contracts.md`, nối `resolve_gate` với consumer activation/rollback tại module F03 do nhóm cung cấp; ghi test ở `tests/test_services/test_evaluation_consumers.py`. **Trước** — T036, T039, T034 và F03 consumer sẵn sàng. **Kiểm tra** — Đúng binding/source/TTL và Admin confirm mới activate, thiếu/sai/hết hạn 409, concurrency kiểm lại trước đổi active.
-- [ ] T041 **Quyết định và nhóm khác — F04.** Chốt D08 trong `specs/006-f05-evaluation-optimization/plan.md`, nối quality resolver vào `src/api/observability.py` và `src/services/evaluation_quality.py`, mở rộng `tests/test_services/test_observability_metrics.py`. **Trước** — T029, T035, T036, T038 và F04 review publication policy. **Kiểm tra** — Đúng app/model revision/source/coverage, grant revoke/hết freshness giữ N/A, model timeout không nhận điểm fallback, UI hiện nhãn nguồn.
+- [X] T041 **Quyết định và nhóm khác — F04.** Chốt D08 trong `specs/006-f05-evaluation-optimization/plan.md`, nối quality resolver vào `src/api/observability.py` và `src/services/evaluation_quality.py`, mở rộng `tests/test_services/test_observability_metrics.py`. **Trước** — T029, T035, T036, T038 và F04 review publication policy. **Kiểm tra** — Đúng app/model revision/source/coverage, grant revoke/hết freshness giữ N/A, model timeout không nhận điểm fallback, UI hiện nhãn nguồn.
 - [ ] T042 **Provider thật.** Thêm typed calibrated judge adapter trong `src/services/evaluation_scoring.py`, chỉnh `eval/judge.py` dùng `get_llm("judge")` với F05 rubric schema, mở rộng `tests/test_services/test_evaluation_scoring.py` và `tests/test_eval_scripts.py`. **Trước** — T034, T037, T039 và calibration dataset được duyệt. **Kiểm tra** — Mock tests không gọi mạng; live calibration ghi judge revision/score agreement theo D03, sai schema/input injection không có điểm hợp lệ, lỗi an toàn được lọc.
 - [ ] T043 **Provider thật.** Chạy paired benchmark và held-out regression với profile D04 qua `eval/run_routing_eval.py`, ghi kết quả vào `specs/006-f05-evaluation-optimization/validation.md`. **Trước** — T034–T040, T042 và quyền/ngân sách provider. **Kiểm tra** — Cùng dữ liệu/điều kiện, quality/cost/latency/source hợp lệ, giá/usage đầy đủ theo required checks, có ca lỗi và ID/trace đối chiếu được; outcome gate theo tiêu chí đã duyệt.
 - [ ] T044 **Nghiệm thu.** Chạy `quickstart.md`, toàn bộ pytest/lint/build và luồng S6 → report/gate → F03 activate/rollback, F04 quality theo hai vai trò; ghi `specs/006-f05-evaluation-optimization/validation.md`. **Trước** — T033, T035–T043. **Kiểm tra** — API tối thiểu 3 ca, mọi test đạt, có xác nhận UI, ghi dataset size/mode/provider budget, số đo và bất kỳ phần chưa xác minh.
 
-**Trạng thái Phase 6 ngày 29/11/2026.** Commit `7d5a670` đã đưa phần lớn đường live vào code. Các task dưới đây chưa tick vì `validation.md` chưa ghi nghiệm thu theo đúng tiêu chí **Kiểm tra** của từng task.
+**Trạng thái Phase 6 ngày 30/11/2026.** PR #33 nối D08 và hồi quy PhungAPP, #34 đưa Pareto vào Evaluation, còn #35 thống nhất nguồn usage classifier với Gateway. [Biên bản F05](validation.md)
 
-| Task | Đã có trong code | Còn thiếu để tick |
+| Task | Đã có trong code hoặc đã kiểm chứng | Còn thiếu để nghiệm thu |
 | --- | --- | --- |
-| T034 | Profile đợt đầu cho `PhungAPP - IT Helpdesk / policy_v11` đã duyệt ngày 26/11 trong [plan](plan.md) | Quyết định D01–D07 chung cho các app khác |
-| T036–T037 | `src/services/live_evaluation.py`, `src/services/evaluation_live.py` ghim snapshot, giá và chạy qua F01 với cùng egress/PII | Biên bản đối chiếu tiêu chí kiểm tra |
-| T038 | `src/services/postgres_evaluation_repository.py`, `migrations/008_f05_evaluations.sql`, `tests/postgres/test_evaluation_postgres.py` | Biên bản nghiệm thu, retention 90 ngày theo profile đã duyệt |
-| T039 | `EvaluationRunner.for_live` với `claim()` chạy trong tiến trình API | Worker hoặc job tách khỏi tiến trình API, ca re-delivery và restart |
-| T040 | `F05GateProvider` nối vào activate F03 | Cập nhật `docs/Contracts.md` và biên bản nghiệm thu |
-| T041–T044 | Nguồn quality F04 đã có (F04 T029) | D08, judge hiệu chuẩn, held-out live và nghiệm thu chung |
+| T034 | Profile PhungAPP và ngưỡng đã duyệt. Runtime dùng GPT‑5.4 nano và prompt v4. [Kế hoạch](plan.md) | Quyết định D01–D07 chung cho các app khác |
+| T036–T037 | Snapshot và giá ghim qua F03, hai chiến lược đi chung F01, egress/PII và phí classifier gồm mọi usage có số đo. Có fixture cho classifier sai schema và trường hợp thiếu usage | Biên bản đầy đủ cho toàn bộ tiêu chí T036–T037 |
+| T038 | `src/services/postgres_evaluation_repository.py`, `migrations/008_f05_evaluations.sql` và kiểm thử PostgreSQL | Nghiệm thu giữ dữ liệu theo D07 và giới hạn quyền evaluator |
+| T039 | `EvaluationRunner.for_live` dùng claim và checkpoint dữ liệu | Worker tách riêng, kiểm chứng re-delivery và restart |
+| T040 | Gate F05 nối F03 và CLI lưu evidence theo snapshot. V18 tiếp tục là draft | Nghiệm thu kích hoạt và khôi phục với evidence đạt theo quyền Admin |
+| T041 | D08 đã duyệt. Quality từ benchmark dev live có rubric ghim, grant theo app, đủ độ phủ và TTL 7 ngày. Overview hiện nhãn nguồn hoặc N/A | Nghiệm thu dashboard trên môi trường production |
+| T042 | Rule scorer đã dùng trên PhungAPP | Judge có calibration độc lập |
+| T043 | Có hai lượt hồi quy v18 trên v1. V1 đã đóng, lượt chốt v2 phụ thuộc ổn định đối chứng | Lượt chốt đủ cặp, số đo và tiêu chí |
+| T044 | Pareto đã duyệt UI desktop và mobile. API đọc báo cáo và quyền chia sẻ đã kiểm thử. [Spec 008](../008-routing-pareto/spec.md) | Nghiệm thu live xuyên Evaluation, F03 và F04 theo hai vai trò |
 
 ## Dependencies & Execution Order
 
