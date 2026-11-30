@@ -53,15 +53,6 @@ def _t(hour: int, minute: int = 0, second: int = 0, day: int = 16) -> datetime:
     return datetime(2026, 11, day, hour, minute, second, tzinfo=UTC)
 
 
-@pytest.fixture
-def legacy_quality_projection(monkeypatch):
-    class LegacyQualityStore(PostgresQualityStore):
-        def list_active(self, scope):
-            return super().list_active(scope, include_legacy=True)
-
-    monkeypatch.setattr("src.main.PostgresQualityStore", LegacyQualityStore)
-
-
 def test_t025_atomic_save_rollback_replay_conflict_pagination_and_null_zero_latency(postgres_url, postgres_catalog):
     store = PostgresTraceStore(postgres_url)
     apps = PostgresApplicationStore(postgres_url)
@@ -211,7 +202,7 @@ def test_t027_postgres_versioned_f03_pricing_boundaries_and_missing_price(postgr
 @pytest.mark.parametrize("collector_error", [None, httpx.ConnectError, httpx.ReadTimeout],
                          ids=["collector-ok", "collector-error", "collector-timeout"])
 def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
-    postgres_settings, postgres_catalog, collector_error, monkeypatch, legacy_quality_projection,
+    postgres_settings, postgres_catalog, collector_error, monkeypatch,
 ):
     url = postgres_settings.database_url
     apps = PostgresApplicationStore(url)
@@ -368,7 +359,7 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
         assert b"Compare A and B" not in exported[0]
         assert b"Synthetic PG reply" not in exported[0]
 
-        # T029: Publish F05 quality for App A + model_balanced; verify scoping and revoke
+        # Legacy publication remains invisible to the dashboard and can still be revoked.
         qstore = PostgresQualityStore(url)
         now = datetime.now(UTC)
         qstore.save_observation(
@@ -385,13 +376,7 @@ def test_t026_t028_t029_playground_fallback_scoping_and_quality_on_postgres(
             valid_until=now + timedelta(days=7),
         )
         by_model_a = {row["model_id"]: row for row in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
-        assert by_model_a["model_balanced"]["quality"] == [{
-            "application_id": app_a.id,
-            "model_id": "model_balanced",
-            "score": 0.95,
-            "source": "f05_run1_intelligent_router_model_balanced",
-            "source_type": "live",
-        }]
+        assert by_model_a["model_balanced"]["quality"] is None
         assert by_model_a["model_strong"]["quality"] is None
         by_model_b = {row["model_id"]: row for row in client.get("/api/v1/metrics/by-model", headers=hdr_b).json()}
         assert by_model_b["model_strong"]["quality"] is None
@@ -596,179 +581,6 @@ def test_t031_delayed_alert_job_catches_up_closed_window_and_dedups_on_rerun(pos
     assert monitor.evaluate() == ()
 
 
-def test_t029_f05_quality_returns_na_on_revision_change_share_revocation_coverage_and_expiry(
-    postgres_settings, postgres_catalog, legacy_quality_projection
-):
-    """Regression test: changing F03 model revision (same model_id) or revoking F05 share returns N/A."""
-    url = postgres_settings.database_url
-    apps = PostgresApplicationStore(url)
-    apps.add_user("q-admin@example.test", "synthetic-test-pass", "platform_admin")
-    eng_a = apps.add_user("q-eng-a@example.test", "synthetic-test-pass", "ai_engineer")
-    eng_b = apps.add_user("q-eng-b@example.test", "synthetic-test-pass", "ai_engineer")
-    app_a = apps.create_app(eng_a, "Quality App A", None)
-    app_b = apps.create_app(eng_b, "Quality App B", None)
-
-    traces = PostgresTraceStore(url)
-    ingest_trace(
-        traces,
-        {
-            "id": "req_q_model_a",
-            "application_id": app_a.id,
-            "created_at": datetime.now(UTC) - timedelta(minutes=2),
-            "status": "success",
-            "routing": {
-                "selected_model": "model_balanced",
-                "actual_model": "model_balanced",
-                "policy_version": "policy_v1",
-            },
-            "attempts": [{
-                "model_id": "model_balanced",
-                "attempt_number": 1,
-                "dispatched_at": datetime.now(UTC) - timedelta(minutes=2),
-                "status": "success",
-                "latency_ms": 100,
-                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
-            }],
-            "latency_ms": 100,
-        },
-    )
-    ingest_trace(
-        traces,
-        {
-            "id": "req_q_model_b",
-            "application_id": app_b.id,
-            "created_at": datetime.now(UTC) - timedelta(minutes=2),
-            "status": "success",
-            "routing": {
-                "selected_model": "model_balanced",
-                "actual_model": "model_balanced",
-                "policy_version": "policy_v1",
-            },
-            "attempts": [{
-                "model_id": "model_balanced",
-                "attempt_number": 1,
-                "dispatched_at": datetime.now(UTC) - timedelta(minutes=2),
-                "status": "success",
-                "latency_ms": 100,
-                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
-            }],
-            "latency_ms": 100,
-        },
-    )
-
-    qstore = PostgresQualityStore(url)
-    now = datetime.now(UTC)
-    qstore.save_observation(
-        source="f05_rev_v1_model_balanced",
-        report_id="rep_rev_1",
-        grant_id=qstore.grant_report_share("rep_rev_1", app_a.id, granted_by="test_admin"),
-        application_id=app_a.id,
-        model_id="model_balanced",
-        score=0.92,
-        strategy="intelligent_router",
-        rubric_version="rubric_v1",
-        dataset_version="ds_v1",
-        coverage_available=4,
-        coverage_expected=4,
-        min_samples=4,
-        minimum_coverage=Decimal("1.0"),
-        evaluated_at=now - timedelta(minutes=5),
-        valid_until=now + timedelta(days=7),
-    )
-
-    with TestClient(app) as client:
-        admin = login(client, "q-admin@example.test")
-        hdr_a = login(client, "q-eng-a@example.test")
-        hdr_b = login(client, "q-eng-b@example.test")
-
-        # Valid published score visible to App A & Admin, hidden (None/N/A) from App B
-        row_a = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
-        assert row_a["model_balanced"]["quality"] == [{
-            "application_id": app_a.id,
-            "model_id": "model_balanced",
-            "score": 0.92,
-            "source": "f05_rev_v1_model_balanced",
-            "source_type": "live",
-        }]
-        row_admin = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=admin).json()}
-        assert row_admin["model_balanced"]["quality"] == row_a["model_balanced"]["quality"]
-        row_b = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_b).json()}
-        assert row_b["model_balanced"]["quality"] is None
-
-        # 1. Change model revision in F03 while keeping the exact same model_id -> old score must return None (N/A)
-        with open_postgres(url) as conn:
-            conn.execute(
-                "UPDATE models SET capabilities = capabilities || '{\"max_output_tokens\": 8192}'::jsonb WHERE id = 'model_balanced'"
-            )
-        after_rev_change = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
-        assert after_rev_change["model_balanced"]["quality"] is None
-
-        # Re-publish against the new model revision -> visible again
-        qstore.save_observation(
-            source="f05_rev_v2_model_balanced",
-            report_id="rep_rev_2",
-            grant_id=qstore.grant_report_share("rep_rev_2", app_a.id, granted_by="test_admin"),
-            application_id=app_a.id,
-            model_id="model_balanced",
-            score=0.94,
-            strategy="intelligent_router",
-            rubric_version="rubric_v1",
-            dataset_version="ds_v1",
-            coverage_available=4,
-            coverage_expected=4,
-            min_samples=4,
-            minimum_coverage=Decimal("1.0"),
-            evaluated_at=now - timedelta(minutes=2),
-            valid_until=now + timedelta(days=7),
-        )
-        after_republish = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
-        assert after_republish["model_balanced"]["quality"][0]["score"] == 0.94
-
-        # 2. Revoke F05 report share grant -> immediately returns None (N/A)
-        assert qstore.revoke_report_share("rep_rev_2", app_a.id) is True
-        after_share_revoke = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
-        assert after_share_revoke["model_balanced"]["quality"] is None
-
-        # 3. Insufficient coverage or expired TTL also returns None (N/A)
-        qstore.save_observation(
-            source="f05_low_cov_model_balanced",
-            report_id="rep_cov_1",
-            grant_id=qstore.grant_report_share("rep_cov_1", app_a.id, granted_by="test_admin"),
-            application_id=app_a.id,
-            model_id="model_balanced",
-            score=0.99,
-            strategy="intelligent_router",
-            rubric_version="rubric_v1",
-            dataset_version="ds_v1",
-            coverage_available=2,
-            coverage_expected=4,
-            min_samples=4,
-            minimum_coverage=Decimal("1.0"),
-            evaluated_at=now - timedelta(minutes=2),
-            valid_until=now + timedelta(days=7),
-        )
-        qstore.save_observation(
-            source="f05_expired_model_balanced",
-            report_id="rep_exp_1",
-            grant_id=qstore.grant_report_share("rep_exp_1", app_a.id, granted_by="test_admin"),
-            application_id=app_a.id,
-            model_id="model_balanced",
-            score=0.99,
-            strategy="intelligent_router",
-            rubric_version="rubric_v1",
-            dataset_version="ds_v1",
-            coverage_available=4,
-            coverage_expected=4,
-            min_samples=4,
-            minimum_coverage=Decimal("1.0"),
-            evaluated_at=now - timedelta(days=10),
-            published_at=now - timedelta(days=9),
-            valid_until=now - timedelta(minutes=1),
-        )
-        after_invalid = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
-        assert after_invalid["model_balanced"]["quality"] is None
-
-
 def _run_pg_benchmark(
     url: str,
     app_id: str,
@@ -909,11 +721,10 @@ def _run_pg_benchmark(
     return completed.report, repo.results(run.run_id)
 
 
-def test_t029_publish_uses_run_snapshot_revision_rejects_stale_and_allows_price_only_change(
-    postgres_settings, postgres_catalog, legacy_quality_projection
+def test_legacy_publish_preserves_run_snapshot_revision_but_is_invisible(
+    postgres_settings, postgres_catalog
 ):
-    """Benchmark at revision A -> capability changes to revision B BEFORE publish -> score of A is N/A for B;
-    price-only change keeps valid score."""
+    """Legacy writes still pin the run revision, and the D08 dashboard never reads them."""
     from src.services.evaluation_live import publish_benchmark_quality
 
     url = postgres_settings.database_url
@@ -988,27 +799,28 @@ def test_t029_publish_uses_run_snapshot_revision_rejects_stale_and_allows_price_
         by_model_stale = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
         assert by_model_stale["model_balanced"]["quality"] is None
 
-        # 5. Run & publish fresh benchmark at revision B -> visible
+        # A fresh legacy publication at revision B remains invisible.
         report_b, rows_b = _run_pg_benchmark(url, app_a.id, now=now - timedelta(seconds=10))
         grant_b = qstore.grant_report_share(report_b.report_id, app_a.id, granted_by="test_admin")
         publish_benchmark_quality(qstore, report_b, rows_b, application_id=app_a.id, grant_id=grant_b)
         by_model_b = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
-        assert by_model_b["model_balanced"]["quality"][0]["score"] == 1.0
+        assert by_model_b["model_balanced"]["quality"] is None
 
-        # 6. Price-only change in model_prices MUST keep revision B's quality score valid
+        # A price-only change keeps the catalog revision but does not expose legacy scores.
         with open_postgres(url) as conn:
             conn.execute(
                 "INSERT INTO model_prices (model_id, effective_from, price_in, price_out) VALUES (%s, %s, %s, %s)",
                 ("model_balanced", now + timedelta(minutes=5), Decimal("9.99"), Decimal("19.99")),
             )
         by_model_price_changed = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}
-        assert by_model_price_changed["model_balanced"]["quality"][0]["score"] == 1.0
+        assert by_model_price_changed["model_balanced"]["quality"] is None
+        assert qstore.current_binding("model_balanced")[0] == rev_b
 
 
-def test_t029_revoke_and_reshare_creates_new_grant_and_keeps_old_score_na_until_republished(
-    postgres_settings, postgres_catalog, legacy_quality_projection
+def test_legacy_reshare_creates_new_grant_and_keeps_scores_invisible(
+    postgres_settings, postgres_catalog
 ):
-    """Publish -> revoke -> re-share issues a NEW grant_id; old score remains N/A until freshly published under new grant."""
+    """Legacy grants rotate on re-share while the dashboard keeps the score unavailable."""
     from src.services.evaluation_live import publish_benchmark_quality
 
     url = postgres_settings.database_url
@@ -1056,7 +868,7 @@ def test_t029_revoke_and_reshare_creates_new_grant_and_keeps_old_score_na_until_
         first_pub = publish_benchmark_quality(qstore, report, rows, application_id=app_a.id, grant_id=grant_1)
         assert {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}[
             "model_balanced"
-        ]["quality"][0]["score"] == 1.0
+        ]["quality"] is None
 
         # 2. Revoke share -> returns N/A (None)
         assert qstore.revoke_report_share(report.report_id, app_a.id) is True
@@ -1087,13 +899,13 @@ def test_t029_revoke_and_reshare_creates_new_grant_and_keeps_old_score_na_until_
         with pytest.raises(NotFoundError):
             publish_benchmark_quality(qstore, report, rows, application_id=app_a.id, grant_id=grant_1)
 
-        # 4. Fresh publish under grant_2 -> becomes visible again with a new observation source
+        # Fresh legacy publication uses a new source and remains invisible.
         second_pub = publish_benchmark_quality(qstore, report, rows, application_id=app_a.id, grant_id=grant_2)
         assert second_pub[0].source != first_pub[0].source
         visible = {r["model_id"]: r for r in client.get("/api/v1/metrics/by-model", headers=hdr_a).json()}[
             "model_balanced"
         ]["quality"]
-        assert visible is not None and visible[0]["score"] == 1.0 and visible[0]["source"] == second_pub[0].source
+        assert visible is None
         assert publish_benchmark_quality(
             qstore, report, rows, application_id=app_a.id, grant_id=grant_2
         ) == second_pub
