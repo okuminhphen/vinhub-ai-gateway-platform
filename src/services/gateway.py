@@ -191,7 +191,9 @@ class Gateway:
                         latency_ms=int(self.clock.now_ms() - started_ms),
                         cache="hit", cache_source_request_id=entry.source_request_id,
                     )
-                    return self._completion(entry.answer, "stop", await self._save_trace(hit), [])
+                    saved = await self._save_trace(hit)
+                    self._emit_trace(saved, None, started_ms)
+                    return self._completion(entry.answer, "stop", saved, [])
         try:
             result = await router.route_prompt(
                 identity,
@@ -288,12 +290,15 @@ class Gateway:
         )
         record = record.model_copy(update={"cache": "bypass" if bypass else "miss", "cache_bypass_reason": bypass})
         saved = await self._save_trace(pricing.price_trace(self._annotate(record)))
+        self._emit_trace(saved, trace, started_ms)
+        return saved
+
+    def _emit_trace(self, trace: RequestTrace, routing_trace: RoutingTrace | None, started_ms: float) -> None:
         if self.telemetry is not None:
             try:
-                self.telemetry.emit(saved, trace, started_ms=started_ms)
+                self.telemetry.emit(trace, routing_trace, started_ms=started_ms)
             except Exception as exc:  # noqa: BLE001 — telemetry errors never disrupt Gateway or F04
-                logger.warning("f04 request=%s telemetry_emit_failed type=%s", request_id, type(exc).__name__)
-        return saved
+                logger.warning("f04 request=%s telemetry_emit_failed type=%s", trace.id, type(exc).__name__)
 
     async def _save_trace(self, record: RequestTrace) -> RequestTrace:
         try:

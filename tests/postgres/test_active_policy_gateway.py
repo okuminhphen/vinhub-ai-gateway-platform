@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from time import perf_counter
 from types import SimpleNamespace
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -24,6 +25,7 @@ from src.models.observability import TokenUsage
 from src.models.policy import ActivateRequest, Actor
 from src.services.activation import FixtureGateProvider
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.services.langfuse_telemetry import build_langfuse_payload
 from src.services.observability import classifier_model_identifier
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_observability import PostgresTraceStore
@@ -580,8 +582,10 @@ def cache_pilot(pilot, monkeypatch):
     return pilot
 
 
-def test_response_cache_hit_shared_with_playground_and_saved_in_postgres(cache_pilot):
+def test_response_cache_hit_shared_with_playground_and_saved_in_postgres(cache_pilot, monkeypatch):
     pilot = cache_pilot
+    telemetry = Mock()
+    monkeypatch.setattr(app.state.gateway, "telemetry", telemetry)
     draft = draft_for(pilot, response_cache=CACHE_CONFIG)
     activate_fixture(pilot.url, draft)
     pilot.llm.classification = LLMClassification(
@@ -600,6 +604,14 @@ def test_response_cache_hit_shared_with_playground_and_saved_in_postgres(cache_p
     assert cached.json()["gateway_metadata"]["cache_source_request_id"] == original_id
     assert cached.headers["x-request-id"] != original_id
     assert len(pilot.llm.classifier_inputs) == len(pilot.llm.calls) == 1
+    assert telemetry.emit.call_count == 2
+    hit_trace, route_trace = telemetry.emit.call_args.args
+    assert hit_trace.id == cached.headers["x-request-id"] and route_trace is None
+    payload = build_langfuse_payload(hit_trace, route_trace, **telemetry.emit.call_args.kwargs)
+    assert payload.metadata["cache"] == "hit" and payload.metadata["cache_source_request_id"] == original_id
+    assert payload.metadata["estimated_cost_usd"] == "0" and payload.metadata["attempt_count"] == 0
+    assert payload.observations == ()
+    assert len(payload.to_otlp_payload()["resourceSpans"][0]["scopeSpans"][0]["spans"]) == 1
 
     trace = trace_for(pilot, cached)
     assert trace["cache"] == "hit" and trace["attempts"] == [] and trace["usage"] is None

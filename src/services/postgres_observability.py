@@ -813,47 +813,16 @@ class PostgresQualityStore:
         now: datetime | None = None,
         *,
         allowed_source_types: tuple[str, ...] | None = None,
-        include_legacy: bool = False,
     ) -> tuple[QualityScore, ...]:
         """Return latest F05 quality score per (app, model) matching share grant, F03 revision, coverage & TTL."""
         at = now.astimezone(UTC) if now is not None else _utc_now(self._clock)
-        predicates = [
-            sql.SQL("%s"),
-            sql.SQL("o.revoked_at IS NULL"),
-            sql.SQL("s.revoked_at IS NULL"),
-            sql.SQL("o.score IS NOT NULL"),
-            sql.SQL("o.dataset_split = 'development'"),
-            sql.SQL("o.evaluated_at <= o.published_at"),
-            sql.SQL("o.published_at <= %s"),
-            sql.SQL("o.valid_until > %s"),
-            sql.SQL("o.coverage_expected > 0"),
-            sql.SQL("o.coverage_available >= o.min_samples"),
-            sql.SQL("(o.coverage_available::numeric / o.coverage_expected::numeric) >= o.minimum_coverage"),
-        ]
-        params: list[object] = [include_legacy, at, at]
-        if scope is not None:
-            predicates.append(sql.SQL("o.application_id = ANY(%s::text[])"))
-            params.append(sorted(scope))
-        if allowed_source_types is not None:
-            predicates.append(sql.SQL("o.source_type = ANY(%s::text[])"))
-            params.append(list(allowed_source_types))
-        where = sql.SQL(" AND ").join(predicates)
+        params: list[object] = [at]
         api_scope = sql.SQL("") if scope is None else sql.SQL("AND q.application_id = ANY(%s::text[])")
-        params.append(at)
         if scope is not None:
             params.append(sorted(scope))
         query = sql.SQL("""
-            WITH observations AS (
-                SELECT o.application_id, o.model_id, o.model_revision, o.model_configuration_hash,
-                       o.score, o.source, o.source_type, o.evaluated_at, o.published_at,
-                       NULL::jsonb AS observation, NULL::jsonb AS publication_policy
-                FROM f04_quality_observations o
-                JOIN f05_report_shares s
-                  ON s.grant_id = o.grant_id
-                 AND s.report_id = o.report_id
-                 AND s.application_id = o.application_id
-                WHERE {where}
-                UNION ALL
+            WITH observations(application_id, model_id, model_revision, model_configuration_hash,
+                              score, source, source_type, evaluated_at, published_at, observation, publication_policy) AS (
                 SELECT q.application_id, q.payload->>'model_id', q.payload->>'model_revision',
                        q.payload->>'model_configuration_hash', (q.payload->>'score')::double precision,
                        q.payload->>'source', q.payload->>'source_type', (q.payload->>'evaluated_at')::timestamptz,
@@ -878,7 +847,7 @@ class PostgresQualityStore:
             JOIN models m ON m.id = o.model_id
             JOIN providers p ON p.id = m.provider_id
             ORDER BY o.application_id, o.model_id, o.evaluated_at DESC, o.published_at DESC, o.source DESC
-        """).format(where=where, api_scope=api_scope)
+        """).format(api_scope=api_scope)
         with open_postgres(self._url) as conn:
             rows = conn.execute(query, params).fetchall()
 
@@ -889,7 +858,7 @@ class PostgresQualityStore:
                 continue
             if allowed_source_types is not None and row["source_type"] not in allowed_source_types:
                 continue
-            if row["observation"] is not None and not observation_matches_policy(
+            if not observation_matches_policy(
                 QualityObservation.model_validate(row["observation"]),
                 QualityPublicationPolicy.model_validate(row["publication_policy"]),
                 at,
