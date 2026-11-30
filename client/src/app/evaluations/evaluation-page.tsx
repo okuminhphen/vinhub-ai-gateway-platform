@@ -54,6 +54,7 @@ export function EvaluationPage() {
   const policyId = params.get("policy_id");
   const policyVersion = params.get("policy_version");
   const requestedKind = params.get("kind");
+  const reportRun = params.get("run_id");
   const hasCandidate = policyId !== null || policyVersion !== null;
   const candidate = hasCandidate ? { id: policyId ?? "", version: policyVersion ?? "" } : undefined;
   const regression = requestedKind === "regression";
@@ -117,7 +118,7 @@ export function EvaluationPage() {
       ? <p className={dashboard.notice} role="status">Đang kiểm tra nguồn Evaluation…</p>
       : canOpen
         ? <EvaluationWorkspace
-            key={JSON.stringify([user.id, isLive, regression, policyId, policyVersion])}
+            key={JSON.stringify([user.id, isLive, regression, policyId, policyVersion, reportRun])}
             token={token}
             initialKind={regression ? "regression" : "benchmark"}
             lockKind={hasCandidate}
@@ -125,6 +126,7 @@ export function EvaluationPage() {
             livePolicies={isLive ? liveCheck.policies : undefined}
             liveModels={isLive ? liveCheck.models : undefined}
             requestedCandidate={candidate}
+            reportRun={reportRun}
           />
         : <p className={dashboard.notice} role="status">{g1DemoEnabled
             ? "Nguồn Evaluation mẫu chưa hỗ trợ đúng policy và phiên bản này."
@@ -140,6 +142,7 @@ function EvaluationWorkspace({
   livePolicies,
   liveModels,
   requestedCandidate,
+  reportRun,
 }: {
   token: string;
   initialKind: EvaluationKind;
@@ -148,6 +151,7 @@ function EvaluationWorkspace({
   livePolicies?: PolicyVersion[];
   liveModels?: CatalogModel[];
   requestedCandidate?: { id: string; version: string };
+  reportRun: string | null;
 }) {
   const [datasetRead, setDatasetRead] = useState<{ items?: DatasetMetadata[]; error?: string }>();
   const [datasetRetry, setDatasetRetry] = useState(0);
@@ -156,7 +160,7 @@ function EvaluationWorkspace({
   const [entries, setEntries] = useState<HistoryEntry[]>(() =>
     (liveOptions?.runs ?? []).map((item) => ({ runId: item.run_id, kind: item.kind, status: item.status })),
   );
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(reportRun);
   const [query, setQuery] = useState(defaultQuery);
   const [refresh, setRefresh] = useState(0);
   const [submitting, setSubmitting] = useState(false);

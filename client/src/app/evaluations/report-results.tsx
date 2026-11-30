@@ -4,6 +4,7 @@ import dashboard from "../_observability/dashboard.module.css";
 import { CaseDetail, CaseList } from "./case-panel";
 import { outcomeName, strategyName } from "./evaluation-format";
 import styles from "./evaluation.module.css";
+import { ParetoPanel } from "./pareto-panel";
 import { ComparisonPanel, GroupsPanel } from "./report-panels";
 import type { ReportAccess } from "./report-access";
 import { errorMessage } from "./use-run-history";
@@ -75,8 +76,10 @@ export function ReportResults({ access, report, query, onQuery, loading, onUnava
       </div>
       {exportError && <p className={styles.body} role="alert">{exportError}</p>}
     </section>
-    {loading ? <p className={dashboard.notice} role="status">Đang tải kết quả theo bộ lọc…</p> : <>
-      <ComparisonPanel projection={report} />
+    {loading ? <p className={dashboard.notice} role="status">Đang tải kết quả theo bộ lọc…</p> : <ComparisonPanel projection={report} />}
+    {report.kind === "benchmark" && <ParetoPanel
+      key={report.report_id} access={access} report={report} onUnavailable={onUnavailable} />}
+    {!loading && <>
       <GroupsPanel projection={report} onCase={openCase} />
       {reference && <CaseDetail key={reference.request_id} access={access} reference={reference} onUnavailable={onUnavailable} onClose={() => {
         setReference(undefined);
