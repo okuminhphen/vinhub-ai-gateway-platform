@@ -10,7 +10,7 @@ from contextlib import contextmanager
 
 import httpx
 
-from src.db import open_postgres
+from src.db import migrate, open_postgres
 from src.services.auth import hash_gateway_key
 from src.services.postgres_applications import PostgresApplicationStore
 
@@ -113,6 +113,7 @@ def test_f02_app_key_survives_backend_process_restarts(postgres_url):
 
 
 def test_f02_session_revocation_and_account_status_persist(postgres_url):
+    migrate(postgres_url)  # mỗi test có schema trống riêng; backend chưa khởi động để tự chạy migration
     store = PostgresApplicationStore(postgres_url)
     user = store.add_user("session.owner@example.test", "synthetic-test-pass", "ai_engineer")
     assert (user.status, user.token_version) == ("active", 0)
