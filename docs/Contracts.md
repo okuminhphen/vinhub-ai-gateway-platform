@@ -92,6 +92,7 @@ Tài nguyên thuộc app không tồn tại hoặc nằm ngoài phạm vi ngư�
 | GET | `/api/v1/applications/{id}/keys` | Có quyền quản lý app hoặc Admin | Danh sách metadata keys |
 | POST | `/api/v1/applications/{id}/keys` | Có quyền quản lý app hoặc Admin | Tạo key, hiện plaintext **một lần** |
 | DELETE | `/api/v1/keys/{id}` | Có quyền quản lý app hoặc Admin | Thu hồi key, trả `204` |
+| GET | `/api/v1/admin/audit-events` | Admin | Nhật ký audit F02, mới nhất trước, phân trang bằng cursor |
 | POST | `/api/v1/applications/{app_id}/playground` | Engineer có quyền trên app hoặc Admin | Thử Auto Routing bằng danh tính app, trả `200` với kết quả F01 |
 
 Người tạo app có quyền quản lý app. Quyền đọc, quyền quản lý và quyền sử dụng Playground được kiểm tra theo quyền đã cấp. Với endpoint thu hồi key, backend tra app của key trước khi kiểm tra quyền. App tồn tại trong phạm vi nhưng đã tắt trả `409 CONFLICT` ở Playground.
@@ -127,8 +128,10 @@ Response `201`:
 
 Request:
 ```json
-{"name":"Development Key"}
+{"name":"Development Key","expires_at":"2027-03-01T00:00:00Z"}
 ```
+`expires_at` tuỳ chọn, ISO 8601 có múi giờ (thiếu múi giờ trả `422`), phải ở tương lai (không thì `400 VALIDATION_ERROR`). Bỏ trống là key không hết hạn.
+
 Response `201` (**chỉ endpoint tạo key có field `key`**):
 ```json
 {
@@ -136,11 +139,27 @@ Response `201` (**chỉ endpoint tạo key có field `key`**):
   "name":"Development Key",
   "key":"gw_example_secret",
   "prefix":"gw_exam",
-  "created_at":"2026-11-16T08:00:00Z"
+  "created_at":"2026-11-16T08:00:00Z",
+  "expires_at":"2027-03-01T00:00:00Z"
 }
 ```
 
-GET danh sách key chỉ trả `{id, name, prefix, created_at, revoked_at}`; tuyệt đối không trả lại `key`.
+GET danh sách key chỉ trả `{id, name, prefix, created_at, revoked_at, expires_at}`; tuyệt đối không trả lại `key`. Từ thời điểm `expires_at`, Gateway từ chối key với `401 UNAUTHORIZED` như key sai, trước khi đọc cache hay gọi provider.
+
+**GET `/api/v1/admin/audit-events`**
+
+Chỉ Platform Admin (Engineer trả `403 FORBIDDEN`). Query `limit` (1–200, mặc định 50) và `cursor` (lấy từ `next_cursor` của trang trước; cursor sai trả `400`). Response:
+```json
+{
+  "items":[{
+    "id":"aud_001","occurred_at":"2026-12-01T03:00:00Z","actor_id":"usr_001","actor_label":"engineer@example.org",
+    "action":"api_key.revoke","target_type":"api_key","target_id":"key_001","application_id":"app_001",
+    "details":{"name":"Development Key"}
+  }],
+  "next_cursor":null
+}
+```
+`action` gồm `application.create`, `application.update` (`details.fields` là các trường đổi), `application.disable`, `application.enable`, `api_key.create` (`details` có tên và `expires_at`), `api_key.revoke`, `user.disable`, `user.enable`, `user.revoke_sessions`. Thao tác từ CLI vận hành có `actor_id = null` và `actor_label = "cli:manage_user"`. Sự kiện không chứa key, tiền tố key, mật khẩu hay secret. Thu hồi lại key đã thu hồi không ghi thêm sự kiện. Chưa có API đổi quyền thành viên app nên chưa có sự kiện `application_member.*`; bảng đã chấp nhận `target_type = "application_member"` cho thao tác đó.
 
 **GET `/api/v1/applications/{app_id}/playground/models` — F02-06**
 

@@ -17,6 +17,7 @@ from psycopg.errors import UniqueViolation
 
 from src.config import get_settings
 from src.db import is_postgres, migrate
+from src.services.f02_audit import audit_event
 from src.services.postgres_applications import PostgresApplicationStore
 
 COMMANDS = ("create", "disable", "enable", "revoke-sessions")
@@ -66,10 +67,12 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("No account exists for this email")
         if args.command == "revoke-sessions":
             store.revoke_sessions(user.id)
+            store.record_audit(audit_event(None, "user.revoke_sessions", "user", user.id))
             print("F02 sessions revoked")
         else:
             status = "disabled" if args.command == "disable" else "active"
             store.set_user_status(user.id, status)
+            store.record_audit(audit_event(None, f"user.{'disable' if status == 'disabled' else 'enable'}", "user", user.id))
             print(f"F02 account {'disabled' if status == 'disabled' else 'enabled'}; existing sessions revoked")
     except UniqueViolation:
         parser.error("An account already exists for this email")

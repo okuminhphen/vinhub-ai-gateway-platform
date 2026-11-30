@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 Role = Literal["ai_engineer", "platform_admin"]
 UserStatus = Literal["active", "disabled"]
@@ -55,6 +55,11 @@ class ApiKey(BaseModel):
     prefix: str
     created_at: datetime = Field(default_factory=utcnow)
     revoked_at: datetime | None = None
+    # Tuỳ chọn. Từ thời điểm này key bị Gateway từ chối như key sai.
+    expires_at: datetime | None = None
+
+    def expired(self, at: datetime | None = None) -> bool:
+        return self.expires_at is not None and self.expires_at <= (at or utcnow())
 
 
 class CallerContext(BaseModel):
@@ -116,6 +121,8 @@ class ApplicationOut(BaseModel):
 class KeyCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=100)
+    # ISO 8601 có múi giờ; phải ở tương lai. Bỏ trống là key không hết hạn.
+    expires_at: AwareDatetime | None = None
 
 
 class KeyCreated(BaseModel):
@@ -126,6 +133,7 @@ class KeyCreated(BaseModel):
     key: str
     prefix: str
     created_at: datetime
+    expires_at: datetime | None = None
 
 
 class KeyOut(BaseModel):
@@ -134,6 +142,29 @@ class KeyOut(BaseModel):
     prefix: str
     created_at: datetime
     revoked_at: datetime | None
+    expires_at: datetime | None = None
+
+
+AuditTarget = Literal["application", "api_key", "user", "application_member"]
+
+
+class AuditEvent(BaseModel):
+    """Ai làm gì, lúc nào, trên đối tượng nào. Không chứa key, mật khẩu hay secret."""
+
+    id: str
+    occurred_at: datetime = Field(default_factory=utcnow)
+    actor_id: str | None = None  # None khi thao tác chạy từ CLI vận hành
+    actor_label: str
+    action: str
+    target_type: AuditTarget
+    target_id: str
+    application_id: str | None = None
+    details: dict = Field(default_factory=dict)
+
+
+class AuditPage(BaseModel):
+    items: list[AuditEvent]
+    next_cursor: str | None = None
 
 
 class ChatMessage(BaseModel):

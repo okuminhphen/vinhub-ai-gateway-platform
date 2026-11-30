@@ -24,9 +24,11 @@ from src.models.f02 import (
     PlaygroundModels,
     PlaygroundRequest,
     User,
+    utcnow,
 )
 from src.services.applications import ApplicationNameConflictError, ApplicationStore
 from src.services.auth import create_token, hash_password, verify_password
+from src.services.f02_audit import audit_event
 from src.services.gateway import Gateway
 from src.services.login_guard import LoginGuard
 from src.services.playground import RoutingError, RoutingPort, get_routing_port
@@ -116,9 +118,12 @@ def create_application(
     if store.name_taken(body.name, user.id):
         raise ApiError(409, message="Application name already exists")
     try:
-        return _app_out(store.create_app(user, body.name, body.description))
+        app = store.create_app(user, body.name, body.description)
     except ApplicationNameConflictError:
         raise ApiError(409, message="Application name already exists") from None
+    store.record_audit(audit_event(user, "application.create", "application", app.id,
+                                   application_id=app.id, details={"name": app.name}))
+    return _app_out(app)
 
 
 @router.get("/applications/{app_id}", response_model=ApplicationOut)
@@ -137,9 +142,22 @@ def update_application(
     if body.name is not None and store.name_taken(body.name, app.owner_id, exclude_id=app.id):
         raise ApiError(409, message="Application name already exists")
     try:
-        return _app_out(store.update_app(app, name=body.name, description=body.description, status=body.status))
+        updated = store.update_app(app, name=body.name, description=body.description, status=body.status)
     except ApplicationNameConflictError:
         raise ApiError(409, message="Application name already exists") from None
+    _audit_app_update(store, user, app, updated)
+    return _app_out(updated)
+
+
+def _audit_app_update(store: ApplicationStore, user: User, before, after) -> None:
+    """Đổi tên/mô tả là application.update; đổi trạng thái là application.disable hoặc application.enable."""
+    fields = [name for name in ("name", "description") if getattr(before, name) != getattr(after, name)]
+    if fields:
+        store.record_audit(audit_event(user, "application.update", "application", after.id,
+                                       application_id=after.id, details={"fields": fields}))
+    if before.status != after.status:
+        action = "application.disable" if after.status == "disabled" else "application.enable"
+        store.record_audit(audit_event(user, action, "application", after.id, application_id=after.id))
 
 
 @router.get("/applications/{app_id}/keys", response_model=list[KeyOut])
@@ -154,8 +172,14 @@ def create_key(
     app_id: str, body: KeyCreate, user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)
 ):
     app = require_app(app_id, "manage", user, store)
-    key, raw = store.create_key(app, body.name)  # plaintext chỉ có ở response này, không log
-    return KeyCreated(id=key.id, name=key.name, key=raw, prefix=key.prefix, created_at=key.created_at)
+    if body.expires_at is not None and body.expires_at <= utcnow():
+        raise ApiError(400, message="expires_at must be in the future")
+    key, raw = store.create_key(app, body.name, body.expires_at)  # plaintext chỉ có ở response này, không log
+    details = {"name": key.name, "expires_at": key.expires_at.isoformat() if key.expires_at else None}
+    store.record_audit(audit_event(user, "api_key.create", "api_key", key.id, application_id=app.id, details=details))
+    return KeyCreated(
+        id=key.id, name=key.name, key=raw, prefix=key.prefix, created_at=key.created_at, expires_at=key.expires_at,
+    )
 
 
 @router.delete("/keys/{key_id}", status_code=204)
@@ -165,7 +189,11 @@ def revoke_key(key_id: str, user: User = Depends(get_current_user), store: Appli
         raise ApiError(404)
     # Tra app của key trước, rồi mới kiểm tra quyền trên app đó
     require_app(key.application_id, "manage", user, store)
+    already_revoked = key.revoked_at is not None
     store.revoke_key(key)
+    if not already_revoked:
+        store.record_audit(audit_event(user, "api_key.revoke", "api_key", key.id,
+                                       application_id=key.application_id, details={"name": key.name}))
     return Response(status_code=204)
 
 

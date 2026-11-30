@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from datetime import datetime
 from typing import Literal, Protocol
 
 from src.models.f02 import (
     ApiKey,
     Application,
     ApplicationMember,
+    AuditEvent,
     CallerContext,
     Role,
     User,
@@ -43,10 +45,12 @@ class ApplicationStore(Protocol):
     def create_app(self, user: User, name: str, description: str | None) -> Application: ...
     def update_app(self, app: Application, **changes) -> Application: ...
     def get_key(self, key_id: str) -> ApiKey | None: ...
-    def create_key(self, app: Application, name: str) -> tuple[ApiKey, str]: ...
+    def create_key(self, app: Application, name: str, expires_at: datetime | None = None) -> tuple[ApiKey, str]: ...
     def list_keys(self, app_id: str) -> list[ApiKey]: ...
     def revoke_key(self, key: ApiKey) -> ApiKey: ...
     def resolve_key(self, raw_key: str, *, include_disabled: bool = False) -> CallerContext | None: ...
+    def record_audit(self, event: AuditEvent) -> None: ...
+    def list_audit(self, limit: int, before: tuple[datetime, str] | None = None) -> list[AuditEvent]: ...
 
 
 def _new_id(prefix: str) -> str:
@@ -61,10 +65,11 @@ def new_application(user: User, name: str, description: str | None) -> Applicati
     return Application(id=_new_id("app"), owner_id=user.id, name=name.strip(), description=description)
 
 
-def issue_key(app: Application, name: str) -> tuple[ApiKey, str]:
+def issue_key(app: Application, name: str, expires_at: datetime | None = None) -> tuple[ApiKey, str]:
     raw = "gw_" + secrets.token_urlsafe(32)
     return ApiKey(
-        id=_new_id("key"), application_id=app.id, name=name.strip(), key_hash=hash_gateway_key(raw), prefix=raw[:7]
+        id=_new_id("key"), application_id=app.id, name=name.strip(), key_hash=hash_gateway_key(raw), prefix=raw[:7],
+        expires_at=expires_at,
     ), raw
 
 
@@ -74,6 +79,7 @@ class AppStore:
         self.apps: dict[str, Application] = {}
         self.members: dict[tuple[str, str], ApplicationMember] = {}
         self.keys: dict[str, ApiKey] = {}
+        self.audit: list[AuditEvent] = []
 
     # ---- users ----
     def add_user(self, email: str, password: str, role: Role) -> User:
@@ -163,8 +169,8 @@ class AppStore:
         return updated
 
     # ---- keys ----
-    def create_key(self, app: Application, name: str) -> tuple[ApiKey, str]:
-        key, raw = issue_key(app, name)
+    def create_key(self, app: Application, name: str, expires_at: datetime | None = None) -> tuple[ApiKey, str]:
+        key, raw = issue_key(app, name, expires_at)
         self.keys[key.id] = key
         return key, raw  # raw chỉ được trả lại một lần ở lớp API
 
@@ -181,15 +187,26 @@ class AppStore:
         return key
 
     def resolve_key(self, raw_key: str, *, include_disabled: bool = False) -> CallerContext | None:
-        """Gateway dùng hàm này: key hợp lệ + chưa thu hồi + app active → ngữ cảnh app. Ngược lại None."""
+        """Gateway dùng hàm này: key hợp lệ + chưa thu hồi + chưa hết hạn + app active → ngữ cảnh app."""
         digest = hash_gateway_key(raw_key)
         key = next((k for k in self.keys.values() if hmac_eq(k.key_hash, digest)), None)
-        if key is None or key.revoked_at is not None:
+        if key is None or key.revoked_at is not None or key.expired():
             return None
         app = self.apps.get(key.application_id)
         if app is None or (not include_disabled and app.status != "active"):
             return None
         return CallerContext(application_id=app.id, key_id=key.id, source="gateway_key")
+
+    # ---- audit ----
+    def record_audit(self, event: AuditEvent) -> None:
+        self.audit.append(event)
+
+    def list_audit(self, limit: int, before: tuple[datetime, str] | None = None) -> list[AuditEvent]:
+        """Mới nhất trước; `before` là (occurred_at, id) của mục cuối trang trước."""
+        events = sorted(self.audit, key=lambda e: (e.occurred_at, e.id), reverse=True)
+        if before is not None:
+            events = [e for e in events if (e.occurred_at, e.id) < before]
+        return events[:limit]
 
 
 def hmac_eq(a: str, b: str) -> bool:

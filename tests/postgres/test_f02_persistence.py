@@ -139,3 +139,63 @@ def test_f02_session_revocation_and_account_status_persist(postgres_url):
         assert client.post("/api/v1/auth/login", json={
             "email": user.email, "password": "synthetic-test-pass",
         }).status_code == 401
+
+
+def test_f02_key_expiry_and_audit_persist(postgres_url):
+    from datetime import UTC, datetime, timedelta
+
+    from src.services.f02_audit import audit_event
+
+    migrate(postgres_url)
+    store = PostgresApplicationStore(postgres_url)
+    owner = store.add_user("expiry.owner@example.test", "synthetic-test-pass", "ai_engineer")
+    app = store.create_app(owner, "Expiry app", None)
+    soon = datetime.now(UTC) + timedelta(seconds=2)
+    key, raw = store.create_key(app, "short", soon)
+    forever, forever_raw = store.create_key(app, "forever")
+    assert store.get_key(key.id).expires_at == soon and forever.expires_at is None
+    assert store.resolve_key(raw) is not None
+    with open_postgres(postgres_url) as conn:
+        conn.execute("UPDATE api_keys SET expires_at = statement_timestamp() WHERE id = %s", (key.id,))
+    assert store.resolve_key(raw) is None and store.resolve_key(forever_raw) is not None
+
+    events = [audit_event(owner, "api_key.create", "api_key", key.id, application_id=app.id, details={"name": "short"}),
+              audit_event(None, "user.disable", "user", owner.id)]
+    for event in events:
+        store.record_audit(event)
+    newest = store.list_audit(1)
+    assert newest[0].id == events[1].id and newest[0].actor_id is None and newest[0].actor_label == "cli:manage_user"
+    older = store.list_audit(10, (newest[0].occurred_at, newest[0].id))
+    assert events[0].id in {e.id for e in older} and events[1].id not in {e.id for e in older}
+
+
+def test_f02_reencrypt_rotates_every_credential_or_changes_nothing(postgres_url):
+    from cryptography.fernet import Fernet, MultiFernet
+
+    from src.manage_credentials import reencrypt
+
+    old, new, unknown = (Fernet(Fernet.generate_key()) for _ in range(3))
+    migrate(postgres_url)
+    refs = [f"credential_{secrets.token_hex(16)}" for _ in range(2)]
+    with open_postgres(postgres_url) as conn:
+        conn.execute("""
+            INSERT INTO providers (id, name, base_url, secret_ref, kind, status)
+            VALUES ('provider_rotation', 'Rotation fixture', 'https://provider.example.test/v1', %s, 'external', 'active')
+        """, (refs[0],))
+        for ref in refs:
+            conn.execute(
+                "INSERT INTO provider_credentials (ref, provider_id, ciphertext, created_at) VALUES (%s, %s, %s, now())",
+                (ref, "provider_rotation", old.encrypt(b"synthetic")),
+            )
+
+    def stored():
+        with open_postgres(postgres_url) as conn:
+            return {row["ref"]: bytes(row["ciphertext"]) for row in conn.execute(
+                "SELECT ref, ciphertext FROM provider_credentials WHERE ref = ANY(%s)", (refs,)).fetchall()}
+
+    before = stored()
+    assert reencrypt(postgres_url, MultiFernet([new]), write=True) == (0, 2)
+    assert stored() == before  # key cũ thiếu: không đổi dòng nào
+    assert reencrypt(postgres_url, MultiFernet([new, old]), write=True) == (2, 0)
+    assert all(new.decrypt(value) == b"synthetic" for value in stored().values())
+    assert reencrypt(postgres_url, MultiFernet([unknown]), write=False) == (0, 2)
