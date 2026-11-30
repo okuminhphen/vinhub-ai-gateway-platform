@@ -1,10 +1,13 @@
 """Paired execution invariants and memory job recovery."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from threading import Event
 
 import pytest
 
+from src.manage_regression import write_progress
 from src.models.evaluation import RunRequest
 from src.services.evaluation_repository import EvaluationConflictError, EvaluationValidationError
 from tests.fixtures.f05.runtime import build_runtime, regression_request
@@ -203,3 +206,28 @@ def test_invalid_pair_fails_without_publishing_report(monkeypatch):
     assert runtime.runner.work(run.run_id) is False
     done = runtime.repository.run(run.run_id)
     assert done.status == "failed" and done.report is None and done.safe_error_code == "INVALID_RESULTS"
+
+def test_progress_survives_interruption_and_does_not_store_response(tmp_path, monkeypatch):
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(), actor_id="admin")
+    path = tmp_path / f"{run.run_id}.progress.jsonl"
+    execute = runtime.executor.execute
+
+    def interrupted(call):
+        if call.strategy == "fixed_model":
+            return execute(call).model_copy(update={"response": "synthetic-unlogged-response"})
+        entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        assert [entry["event"] for entry in entries] == ["started", "result", "started"]
+        assert entries[1]["attempts"][0]["status"] == "success"
+        assert entries[1]["strategy"] == "fixed_model"
+        assert entries[2]["strategy"] == "intelligent_router"
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runtime.executor, "execute", interrupted)
+    with path.open("x", encoding="utf-8") as stream, pytest.raises(KeyboardInterrupt):
+        runtime.runner.work(run.run_id, progress=partial(write_progress, stream))
+
+    text = path.read_text(encoding="utf-8")
+    assert "synthetic-unlogged-response" not in text
+    assert len(text.splitlines()) == 3
+    assert runtime.repository.run(run.run_id).report is None

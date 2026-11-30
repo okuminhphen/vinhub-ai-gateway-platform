@@ -6,6 +6,7 @@ from argparse import ArgumentParser, Namespace
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from shutil import copyfile
 
 import pytest
@@ -312,6 +313,7 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
     data_path.write_text(json.dumps(dataset), encoding="utf-8")
     criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
     model_id = models[0]["id"]
+    monkeypatch.setattr("src.manage_regression.PROGRESS_DIR", tmp_path / "runs")
 
     def mocked_execution(_executor, _request):
         return ExecutionOutcome(
@@ -333,6 +335,16 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
     )
     assert run_regression(ArgumentParser(), namespace, postgres_settings) == 0
     run_id = capsys.readouterr().out.splitlines()[-1].split()[0]
+    progress = tmp_path / "runs" / f"{run_id}.progress.jsonl"
+    lines = [json.loads(line) for line in progress.read_text(encoding="utf-8").splitlines()]
+    assert [entry["event"] for entry in lines] == ["started", "result"] * (2 * len(dataset["cases"]))
+    for started, row in zip(lines[::2], lines[1::2], strict=True):
+        assert (started["case_id"], started["strategy"]) == (row["case_id"], row["strategy"])
+        assert row["outcome"] == "success"
+        assert row["attempts"][0]["usage"]["total_tokens"] == 6
+        assert row["safety_violations"] == 0
+        assert "response" not in row and "messages" not in row
+        assert "ALLOW" not in json.dumps(row)
     with open_postgres(postgres_settings.database_url) as conn:
         records = PostgresRegressionStore(conn)
         stored, _ = records.gate_record(run_id)
@@ -356,6 +368,34 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
     assert accepted.status_code == 200, accepted.text
     expected = {"application_id": app_id, "version": candidate["version"], "evaluation_run_id": run_id}
     assert matched["runtime_checks"] == [expected | {"status": "match", "reason": None}]
+
+    # The operator can approve a new held-out version in development without changing the criteria.
+    dataset["version"] = "heldout_fixture_v2"
+    data_path.write_text(json.dumps(dataset), encoding="utf-8")
+    local = postgres_settings.model_copy(update={"app_env": "development"})
+    namespace.replace_approval = True
+    namespace.criteria_sha256 = sha256(criteria_path.read_bytes()).hexdigest()
+    namespace.dataset_sha256 = "0" * 64
+    namespace.dispatch_interval_ms = 1
+    namespace.transient_retry_delay_ms = 1
+    with pytest.raises(SystemExit):
+        run_regression(ArgumentParser(), namespace, local)
+    namespace.dataset_sha256 = sha256(data_path.read_bytes()).hexdigest()
+    with pytest.raises(SystemExit):
+        run_regression(ArgumentParser(), namespace, local)
+    namespace.transient_retry_delay_ms = 0
+    assert run_regression(ArgumentParser(), namespace, local) == 0
+    next_run_id = capsys.readouterr().out.splitlines()[-1].split()[0]
+    with open_postgres(postgres_settings.database_url) as conn:
+        new_run, _ = PostgresRegressionStore(conn).gate_record(next_run_id)
+    assert new_run.binding.dataset_version == "heldout_fixture_v2"
+    assert new_run.binding.criteria_hash == stored.binding.criteria_hash
+    for snapshot in (new_run.report.baseline, new_run.report.candidate):
+        dispatch = json.loads(snapshot.effective_config)
+        assert dispatch["dispatch_interval_ms"] == 1
+        assert dispatch["transient_retry_delay_ms"] == 0
+    with pytest.raises(SystemExit):
+        run_regression(ArgumentParser(), namespace, local)
     assert report_startup_drift(postgres_settings.database_url, gateway.routing_fingerprint)[0].status == "match"
 
     # Khởi động lại với cấu hình khác: bằng chứng đã duyệt của policy active không còn khớp.

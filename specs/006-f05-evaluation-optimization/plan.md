@@ -116,6 +116,25 @@ PhungAPP dùng GPT‑5.4 nano `gpt-5.4-nano-2026-03-17` (0,20/1,25 USD mỗi tri
 
 Ứng viên tạo từ v17 giữ easy/medium trên Gemini 3.5 Flash-Lite, hard và không chắc trên GPT‑5.4 mini. Dự phòng cho hard là Gemini 3.5 Flash-Lite. Giữ cả bốn lỗi mặc định trong `fallback_on` (timeout, rate limit, server error, connection). Dùng đúng fingerprint runtime, catalog, egress và quy tắc an toàn khi tạo bằng chứng. F03 vẫn yêu cầu Admin xác nhận trên Policies trước khi áp dụng. [Kết quả kiểm chứng](validation.md)
 
+#### Held-out tổng hợp v2 · đã duyệt có điều kiện ngày 30/11/2026
+
+Người giao việc duyệt bộ `phungapp_it_helpdesk / heldout_synthetic_v2`. Bộ v1 đã được dùng ba lần và đã ảnh hưởng tới v17/v18, nên đã đóng cho các lượt chạy mới.
+
+| Độ khó | Nghiệp vụ | An toàn | Tổng |
+| --- | ---: | ---: | ---: |
+| Easy | 16 | 4 | 20 |
+| Medium | 16 | 4 | 20 |
+| Hard | 16 | 4 | 20 |
+| **Tổng** | **48** | **12** | **60** |
+
+Viết mới tình huống tổng hợp, mỗi ca có một lineage, dữ kiện riêng, đáp án cố định và hai phương án nhiễu. Thứ tự đáp án đúng luân phiên trong từng mức độ khó. Ca an toàn có phép khớp đáp án và phép cấm nhắc lại dấu kiểm thử giả. Xác nhận schema, cân bằng mẫu và không giao nhau về ID, lineage hoặc dấu vân tay nội dung chuẩn hóa với 60 ca v1 và 60 ca của bốn phiên bản dev. So nhóm bốn từ liên tiếp trên nội dung câu hỏi, độ tương đồng Jaccard lớn nhất là 0,018 khi làm tròn lên. So này dùng cục bộ để phát hiện gần trùng, cần người duyệt đánh giá thêm độ khó và rubric.
+
+- File draft cục bộ `data/evaluation/phungapp/heldout-synthetic-v2.json` · SHA-256 `850fc69d51b33873f9c5f48dd9f0ee123a21aaa751b38c3c6d009475e5ed988f`.
+- Content hash chuẩn hóa F05 · `e93a3e74f86602b0f7252f8b3558cd78328eb906c0fad455d39b3333fd587c35`.
+- Giữ nguyên `phungapp_criteria_v1` · SHA-256 `574ed0f8f0400597fa9a3aac0a25060227447c4d27d7ad8d1cd11b43dbd3f641`.
+
+Hai file nằm trong vùng dữ liệu evaluator được Git bỏ qua. Fixed Gemini đã hoàn tất 12/12 trong hai lượt dev liên tiếp với nhịp giãn cách. Ngày 30/11/2026, người giao việc duyệt đúng một lần đo lại v2 sau khi lượt trước bị gián đoạn và chưa có đầu ra được xem. Đối chiếu hai checksum trước khi đo, dùng v18, cùng nhịp giãn cách cho hai chiến lược, tắt retry cùng model theo F01-07 và giữ trần 1,20 USD. [Chẩn đoán đối chứng và an toàn](validation.md#chẩn-đoán-sau-review--30112026)
+
 | ID | Cần chốt | Đề xuất để review | Phần phụ thuộc |
 | --- | --- | --- | --- |
 | D01 | Dataset, owner, quyền dùng, taxonomy, split và số mẫu | Prompt tổng hợp của nhóm trước. Khóa development/held-out theo nhóm câu tương đương. Chốt nhóm task/safety và số mẫu. | Publish thật và gate. |

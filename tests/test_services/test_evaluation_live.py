@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -27,7 +28,7 @@ from src.models.evaluation import (
     RunRequest,
 )
 from src.models.observability import AlertThresholdConfig, ModelPrice, TokenUsage
-from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion
+from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion, RoutingAttempt, RoutingTrace
 from src.services.evaluation_live import (
     IsolatedGatewayExecutor,
     classifier_model_identifier,
@@ -36,9 +37,10 @@ from src.services.evaluation_live import (
 from src.services.evaluation_repository import InMemoryEvaluationRepository
 from src.services.evaluation_runner import EvaluationRunner
 from src.services.evaluation_scoring import RuleScorer
+from src.services.gateway import _to_observability
 from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing, ingest_trace
 from src.services.prompt_classifier import LLMClassification, OpenAIPromptClassifier
-from src.services.prompt_routing import ProviderCallError
+from src.services.prompt_routing import ProviderCallError, ProviderOutputError
 
 
 class DeterministicProvider:
@@ -422,6 +424,44 @@ def test_f05_bills_rejected_classifier_output_only_with_reported_usage(reported_
     assert row.cost.value == (Decimal("0.00015") if reported_usage else None)
 
 
+def test_f05_classifier_timeout_keeps_request_cost_incomplete():
+    t0 = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+    cls_id = classifier_model_identifier("gpt-4o-mini")
+
+    async def wait_for_missing_response(**kwargs):
+        await asyncio.Future()
+
+    create = AsyncMock(side_effect=wait_for_missing_response)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    executor = IsolatedGatewayExecutor(
+        _base_policy(), {"prov_a": DeterministicProvider()},
+        classifier=OpenAIPromptClassifier(client, "gpt-4o-mini"),
+        classifier_model_id=cls_id, classifier_timeout_ms=20,
+    )
+    model_ids = ("model_fast", "model_strong", cls_id)
+    repo, runner = _single_case_runner(
+        app_id="app_001", executor=executor, t0=t0,
+        candidate_bindings=tuple(ModelBinding(model_id=model, revision="v1") for model in model_ids),
+        prices=tuple(
+            ModelPrice(model_id=model, effective_from=t0, input_usd_per_million=1, output_usd_per_million=1)
+            for model in model_ids
+        ),
+    )
+    run = runner.submit(RunRequest(
+        kind="benchmark", dataset_id="ds_live", dataset_version="v1", baseline_model_id="model_strong",
+        policy_id="policy_001", policy_version="policy_v1", rubric_version="rubric_v1", execution_profile="live_v1",
+    ), actor_id="admin_1")
+
+    assert runner.work(run.run_id)
+    row = next(row for row in repo.results(run.run_id) if row.strategy == "intelligent_router")
+    (classifier_call,) = row.auxiliary_calls
+    assert create.await_count == 1
+    assert row.outcome == "success"
+    assert (classifier_call.status, classifier_call.error_code, classifier_call.usage) == ("timeout", "ATTEMPT_TIMEOUT", None)
+    assert row.cost_calls == Coverage(available=1, expected=2)
+    assert row.cost.value is None and row.cost.reason == "INCOMPLETE_BILLING"
+
+
 def test_f05_classifier_and_model_calls_both_billed_in_report():
     t0 = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
     cls_id = classifier_model_identifier("gpt-4o-mini")
@@ -701,3 +741,115 @@ async def test_isolated_executor_keeps_candidate_fallback_errors(fallback_on, ou
     assert result.outcome == outcome
     assert provider.calls == calls
     assert len(result.attempts) == calls
+    assert [attempt.error_code for attempt in result.attempts] == ["PROVIDER_RATE_LIMITED"] + [None] * (calls - 1)
+
+
+@pytest.mark.parametrize(("failure", "usage", "expected_code"), [
+    ("rate_limited", None, "PROVIDER_RATE_LIMITED"),
+    ("server_error", None, "PROVIDER_SERVER_ERROR"),
+    ("connection", None, "PROVIDER_CONNECTION_ERROR"),
+    ("timeout", None, "ATTEMPT_TIMEOUT"),
+    ("output_token_limit", TokenUsage(prompt_tokens=20, completion_tokens=10, total_tokens=30), "OUTPUT_TOKEN_LIMIT"),
+    ("empty_completion", None, "EMPTY_COMPLETION"),
+])
+async def test_f05_preserves_fixed_model_attempt_error(failure, usage, expected_code):
+    class FailingProvider:
+        async def invoke(self, model_id: str, payload: str):
+            if failure in ("output_token_limit", "empty_completion"):
+                raise ProviderOutputError(failure, usage)
+            raise ProviderCallError(failure, usage=usage)
+
+    app_id = "app_001"
+    request = _router_request(app_id).model_copy(update={
+        "strategy": "fixed_model",
+        "snapshot": BaselineSnapshot(
+            baseline_model_id="model_fast", scope=(app_id,),
+            model_revisions=(ModelBinding(model_id="model_fast", revision="rev_1"),),
+            effective_config={"strategy": "fixed_model"},
+        ),
+    })
+    executor = IsolatedGatewayExecutor(_base_policy(app_id), {"prov_a": FailingProvider()})
+
+    result = await executor.run_case(request)
+
+    assert result.safe_error_code == ("GATEWAY_TIMEOUT" if failure == "timeout" else "PROVIDER_ERROR")
+    assert len(result.attempts) == 1
+    assert result.attempts[0].error_code == expected_code
+    assert result.attempts[0].usage == usage
+
+
+@pytest.mark.parametrize(("failure", "output_error", "expected"), [
+    ("rate_limited", None, "PROVIDER_RATE_LIMITED"),
+    ("server_error", None, "PROVIDER_SERVER_ERROR"),
+    ("connection", None, "PROVIDER_CONNECTION_ERROR"),
+    ("timeout", None, "ATTEMPT_TIMEOUT"),
+    (None, "output_token_limit", "OUTPUT_TOKEN_LIMIT"),
+    (None, "empty_completion", "EMPTY_COMPLETION"),
+    (None, None, None),
+])
+def test_gateway_trace_preserves_same_attempt_codes_as_f05(failure, output_error, expected):
+    outcome = "timeout" if failure == "timeout" else ("error" if expected else "success")
+    attempt = RoutingAttempt(
+        1, "model_fast", "prov_a", 0.0, 10.0, 0.5, outcome,
+        output_error=output_error, failure=failure,
+    )
+    trace = RoutingTrace(
+        request_id="req_codes", app_id="app_001", policy_version="policy_v1", difficulty="easy",
+        difficulty_source="explicit", attempts=(attempt,), skipped=(), cost_units_spent=0.5,
+        final_status="success" if not expected else "provider_error",
+    )
+
+    f04 = _to_observability(trace, datetime(2026, 11, 30, tzinfo=UTC), 0, 10)
+
+    assert f04.attempts[0].error_code == expected
+    assert attempt.error_code == expected
+
+
+@pytest.mark.parametrize("strategy", ["fixed_model", "intelligent_router"])
+@pytest.mark.parametrize(
+    ("failure", "cost_limit", "retry_delay", "expected_attempts", "expected_outcome"),
+    [
+        ("rate_limited", 10.0, 1, 2, "success"),
+        ("server_error", 10.0, 1, 2, "success"),
+        ("connection", 10.0, 1, 2, "success"),
+        ("rate_limited", 0.5, 1, 1, "error"),
+        ("rate_limited", 10.0, 5000, 1, "error"),
+        ("bad_request", 10.0, 1, 1, "error"),
+    ],
+)
+async def test_eval_retries_transient_failure_with_same_budget_for_both_strategies(
+    strategy, failure, cost_limit, retry_delay, expected_attempts, expected_outcome,
+):
+    class TransientProvider(DeterministicProvider):
+        async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
+            if self.calls == 0:
+                self.calls += 1
+                raise ProviderCallError(failure)
+            assert model_id == "model_fast"
+            return await super().invoke(model_id, payload)
+
+    app_id = "app_001"
+    policy = replace(_base_policy(app_id), max_cost_units=cost_limit,
+                     routes={difficulty: ("model_fast",) for difficulty in ("easy", "medium", "hard")})
+    provider = TransientProvider()
+    executor = IsolatedGatewayExecutor(policy, {"prov_a": provider}, transient_retry_delay_ms=retry_delay)
+    request = _router_request(app_id)
+    if strategy == "fixed_model":
+        request = request.model_copy(update={
+            "strategy": strategy,
+            "snapshot": BaselineSnapshot(
+                baseline_model_id="model_fast", scope=(app_id,),
+                model_revisions=(ModelBinding(model_id="model_fast", revision="rev_1"),),
+                effective_config={"strategy": strategy},
+            ),
+        })
+
+    result = await executor.run_case(request)
+
+    assert result.outcome == expected_outcome
+    assert provider.calls == len(result.attempts) == expected_attempts
+    assert result.attempts[0].usage is None
+    if expected_attempts == 2:
+        assert result.attempts[0].error_code is not None
+        assert result.attempts[1].model_id == result.attempts[0].model_id
+        assert result.attempts[1].attempt_number == 2

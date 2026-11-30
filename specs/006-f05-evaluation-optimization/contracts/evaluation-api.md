@@ -109,6 +109,8 @@ Case result response gồm case_id/strategy/repetition, outcome, request_id, act
 
 `results[].execution_errors` đếm theo mã lỗi trong phạm vi báo cáo. Báo cáo cũ có thể trả `null`. `EGRESS_DENIED` là ca bị chặn egress trước khi gọi provider. `NOT_DISPATCHED` là ca được xác nhận chưa gọi provider vì nguyên nhân khác, `UNRESOLVED_DISPATCH` là checkpoint đã ghi nhưng thiếu kết quả, còn `EXECUTION_ERROR` là lỗi executor chưa xác định được đã gọi hay chưa. `PROVIDER_ERROR` và `GATEWAY_TIMEOUT` giữ nhóm lỗi riêng. Ca thiếu phản hồi để `quality.value: null` và `NO_RESPONSE`. Giá trị quality 0 vẫn là phản hồi đã chấm. `results[].zero_score_cases` đếm đúng các ca có điểm 0 trong phạm vi báo cáo. Báo cáo cũ hoặc chưa có ca được chấm có thể trả `null`.
 
+Với lượt chạy mới, `attempts[].error_code` giữ mã chi tiết đã phân loại từ F01, ví dụ `PROVIDER_RATE_LIMITED`, `PROVIDER_SERVER_ERROR`, `PROVIDER_CONNECTION_ERROR`, `OUTPUT_TOKEN_LIMIT` hoặc `ATTEMPT_TIMEOUT`. `safe_error_code` vẫn là mã ở cấp ca. Biên bản đã lưu giữ mã lịch sử.
+
 ## Chia sẻ và công bố quality
 
 POST share body `{"application_id":"app_001"}`. Share trùng grant đang active trả grant hiện có. App rỗng/ngoài report hoặc chưa tồn tại trả 404. Report đã complete mới chia sẻ được, regression chỉ aggregate được duyệt theo policy D07.

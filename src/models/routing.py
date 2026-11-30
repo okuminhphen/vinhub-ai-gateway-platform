@@ -17,7 +17,7 @@ from types import MappingProxyType
 from typing import Literal, get_args
 
 from src.models.f02 import ChatMessage
-from src.models.observability import TokenUsage
+from src.models.observability import AttemptError, TokenUsage
 
 Difficulty = Literal["easy", "medium", "hard"]
 DIFFICULTIES: tuple[Difficulty, ...] = get_args(Difficulty)
@@ -34,6 +34,20 @@ ProviderOutputCode = Literal["output_token_limit", "empty_completion"]
 FallbackError = Literal["timeout", "rate_limited", "server_error", "connection"]
 FALLBACK_ERRORS: tuple[FallbackError, ...] = get_args(FallbackError)
 ProviderErrorKind = Literal[FallbackError, "bad_request", "auth", "content", "unknown"]
+
+# Preserve only the F01 classifications already allowed as public trace metadata.
+_ATTEMPT_ERRORS: Mapping[ProviderErrorKind | ProviderOutputCode, AttemptError] = MappingProxyType({
+    "timeout": "ATTEMPT_TIMEOUT",
+    "rate_limited": "PROVIDER_RATE_LIMITED",
+    "server_error": "PROVIDER_SERVER_ERROR",
+    "connection": "PROVIDER_CONNECTION_ERROR",
+    "bad_request": "PROVIDER_BAD_REQUEST",
+    "auth": "PROVIDER_AUTH_ERROR",
+    "content": "PROVIDER_CONTENT_REJECTED",
+    "unknown": "PROVIDER_ERROR",
+    "output_token_limit": "OUTPUT_TOKEN_LIMIT",
+    "empty_completion": "EMPTY_COMPLETION",
+})
 
 # Thông báo công khai — không chứa chi tiết nội bộ, key hay nội dung lỗi thô.
 PUBLIC_ERROR_MESSAGES: Mapping[ErrorCode, str] = MappingProxyType(
@@ -268,6 +282,11 @@ class RoutingAttempt:
     usage: TokenUsage | None = None
     output_error: ProviderOutputCode | None = None
     failure: ProviderErrorKind | None = None
+
+    @property
+    def error_code(self) -> AttemptError | None:
+        kind = self.output_error or self.failure
+        return _ATTEMPT_ERRORS.get(kind) if kind is not None else None
 
 
 @dataclass(frozen=True)

@@ -55,17 +55,6 @@ _ERRORS = {
     "output_token_limit": (502, "OUTPUT_TOKEN_LIMIT"),
     "empty_completion": (502, "EMPTY_COMPLETION"),
 }
-# Mã lỗi công khai ghi vào từng lượt gọi trong trace.
-_ATTEMPT_ERRORS = {
-    "timeout": "ATTEMPT_TIMEOUT",
-    "rate_limited": "PROVIDER_RATE_LIMITED",
-    "server_error": "PROVIDER_SERVER_ERROR",
-    "connection": "PROVIDER_CONNECTION_ERROR",
-    "bad_request": "PROVIDER_BAD_REQUEST",
-    "auth": "PROVIDER_AUTH_ERROR",
-    "content": "PROVIDER_CONTENT_REJECTED",
-    "unknown": "PROVIDER_ERROR",
-}
 _ROUTING_REASONS = {
     "llm": "Small LLM classification",
     "llm_low_confidence": "Low classifier confidence; policy safe route",
@@ -370,9 +359,7 @@ def _to_observability(
             status=attempt.outcome,
             latency_ms=int(attempt.ended_ms - attempt.started_ms),
             usage=attempt.usage,
-            error_code=(
-                _ERRORS[attempt.output_error][1] if attempt.output_error else _ATTEMPT_ERRORS.get(attempt.failure)
-            ),
+            error_code=attempt.error_code,
         )
         for attempt in trace.attempts
     )
