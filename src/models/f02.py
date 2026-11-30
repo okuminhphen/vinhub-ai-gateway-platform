@@ -139,8 +139,13 @@ class ChatMessage(BaseModel):
 
 
 class PlaygroundRequest(BaseModel):
-    """Chỉ `messages` và `temperature`. `model=auto` và non-stream do backend đặt."""
+    """Request non-stream cho Auto Routing hoặc một model được phép."""
 
     model_config = ConfigDict(extra="forbid")
     messages: list[ChatMessage] = Field(min_length=1)
     temperature: float | None = Field(default=None, strict=True, ge=0, le=2)
+    model: str = Field(default="auto", min_length=1)
+
+
+class PlaygroundModels(BaseModel):
+    items: tuple[str, ...]

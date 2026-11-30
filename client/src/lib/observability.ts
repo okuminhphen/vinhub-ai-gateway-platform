@@ -82,6 +82,7 @@ type RoutingMetadata = {
   selected_model: string;
   actual_model: string | null;
   policy_version: string;
+  difficulty_source?: "explicit" | null;
   reason: string | null;
   fallback_models: string[];
 };

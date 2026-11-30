@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { ApplicationName, ModelName, PolicyName } from "@/components/DisplayNames";
 import type { ModelCall, RequestTrace } from "@/lib/observability";
 import { decimals, formatCost, formatLatency, integer, requestStatus, utcTime } from "../_observability/format";
 import styles from "../_observability/dashboard.module.css";
@@ -52,24 +53,27 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   const classification = trace.classification;
   const routing = trace.routing;
   const auxiliaryCalls = trace.auxiliary_calls ?? [];
-  const fields = [
-    ["Ứng dụng", trace.application_id],
+  const attempts = routing?.fallback_models ?? [];
+  const fields: [string, React.ReactNode][] = [
+    ["Ứng dụng", <ApplicationName key="app" id={trace.application_id} />],
     ["Thời điểm (UTC)", utcTime.format(new Date(trace.created_at))],
     ["Trạng thái", requestStatus[trace.status]],
     ["Loại tác vụ", classification?.task_type ?? "N/A"],
     ["Độ khó", classification?.difficulty ?? "N/A"],
     ["Độ tin cậy", classification?.confidence == null ? "N/A" : decimals.format(classification.confidence)],
-    ["Policy", routing?.policy_version ?? "N/A"],
-    ["Model ưu tiên", routing?.selected_model ?? "N/A"],
-    ["Model trả kết quả", routing?.actual_model ?? "N/A"],
-    ["Fallback", trace.fallback_used ? routing?.fallback_models.join(" → ") || "Có" : "Không"],
+    ["Policy", <PolicyName key="policy" version={routing?.policy_version} />],
+    ["Model ưu tiên", <ModelName key="selected" id={routing?.selected_model} />],
+    ["Model trả kết quả", <ModelName key="actual" id={routing?.actual_model} />],
+    ["Fallback", trace.fallback_used ? (
+      attempts.length ? attempts.map((id, index) => <span key={index}>{index > 0 && " → "}<ModelName id={id} /></span>) : "Có"
+    ) : "Không"],
     ["Lý do định tuyến", routing?.reason ?? "N/A"],
     ["Token kết quả", tokens(trace.usage?.total_tokens)],
     ["Chi phí", formatCost(trace.estimated_cost_usd)],
     ["Latency", formatLatency(trace.latency_ms)],
     ["Số mục PII đã che", tokens(trace.pii_masked_count)],
-    ...(trace.error_code ? [["Mã lỗi", trace.error_code]] : []),
   ];
+  if (trace.error_code) fields.push(["Mã lỗi", trace.error_code]);
 
   return (
     <div className={traceStyles.timeline}>
@@ -98,7 +102,7 @@ function CallList({ calls }: { calls: ModelCall[] }) {
       {calls.map((call) => (
         <li key={call.attempt_number} value={call.attempt_number}>
           <div className={traceStyles.attemptHeading}>
-            <strong>{call.model_id}</strong>
+            <strong><ModelName id={call.model_id} /></strong>
             <span className={styles.status} data-status={call.status}>
               {call.status === "timeout" ? "Timeout" : requestStatus[call.status]}
             </span>

@@ -165,7 +165,8 @@ def send(pilot, prompt, *, playground=False, model="auto"):
     messages = [{"role": "user", "content": prompt}]
     if playground:
         return pilot.client.post(
-            f"/api/v1/applications/{pilot.app_id}/playground", headers=pilot.dashboard, json={"messages": messages},
+            f"/api/v1/applications/{pilot.app_id}/playground", headers=pilot.dashboard,
+            json={"messages": messages, "model": model},
         )
     return pilot.client.post(
         "/v1/chat/completions", headers=pilot.gateway, json={"messages": messages, "model": model},
@@ -277,6 +278,28 @@ def test_auto_routes_from_postgres_share_playground_and_gateway(pilot):
     assert explicit.is_success, explicit.text
     assert len(pilot.llm.classifier_inputs) == classified
     assert send(pilot, EASY, model="foreign-model").status_code == 403
+
+
+def test_playground_manual_model_uses_active_policy_and_records_scope(pilot):
+    activate_fixture(pilot.url, draft_for(pilot))
+    path = f"/api/v1/applications/{pilot.app_id}/playground"
+    available = pilot.client.get(path + "/models", headers=pilot.dashboard)
+    gateway_models = pilot.client.get("/v1/models", headers=pilot.gateway)
+    assert available.is_success
+    assert set(available.json()["items"]) | {"auto"} == {item["id"] for item in gateway_models.json()["data"]}
+    denied = send(pilot, EASY, playground=True, model="foreign-model")
+    assert denied.status_code == 403 and denied.json()["error"]["code"] == "FORBIDDEN"
+    assert not pilot.llm.calls and not pilot.llm.classifier_inputs
+
+    model = pilot.models["gemini-3.5-flash-lite"]
+    response = send(pilot, EASY + " Email mai@example.test", playground=True, model=model)
+    assert response.is_success, response.text
+    meta = response.json()["gateway_metadata"]
+    assert (meta["actual_model"], meta["difficulty_source"], meta["policy_name"]) == (model, "explicit", "T023 policy")
+    assert len(pilot.llm.calls) == 1 and not pilot.llm.classifier_inputs
+    trace = trace_for(pilot, response)
+    assert trace["routing"]["difficulty_source"] == "explicit"
+    assert trace["classification"] is None and trace["pii_masked_count"] == 1
 
 
 def test_active_switch_during_timeout_keeps_original_fallback_and_trace(pilot, monkeypatch):
@@ -623,6 +646,7 @@ def test_response_cache_hit_shared_with_playground_and_saved_in_postgres(cache_p
     answer_cost = Decimal(original_trace["attempts"][0]["estimated_cost_usd"])
     assert classifier_cost > 0
     assert Decimal(original_trace["estimated_cost_usd"]) == classifier_cost + answer_cost
+
     with open_postgres(pilot.url) as conn:
         auxiliary = conn.execute("SELECT request_id FROM request_auxiliary_calls ORDER BY request_id").fetchall()
     assert auxiliary == [{"request_id": original_id}]
@@ -655,6 +679,26 @@ def test_response_cache_hit_shared_with_playground_and_saved_in_postgres(cache_p
     outsider = login(pilot.client, outsider_email)
     assert pilot.client.get(f"/api/v1/requests/{cached.headers['x-request-id']}", headers=outsider).status_code == 404
 
+
+def test_playground_manual_cache_is_separate_from_auto_and_skips_classifier(cache_pilot):
+    pilot = cache_pilot
+    activate_fixture(pilot.url, draft_for(pilot, response_cache=CACHE_CONFIG))
+    pilot.llm.classification = LLMClassification("conversion", "easy", .95)
+    model = pilot.models["gpt-5-nano"]
+
+    auto = send(pilot, EASY)
+    first = send(pilot, EASY, playground=True, model=model)
+    cached = send(pilot, EASY, playground=True, model=model)
+
+    assert [result.status_code for result in (auto, first, cached)] == [200, 200, 200]
+    assert [result.headers["x-gateway-cache"] for result in (auto, first, cached)] == ["miss", "miss", "hit"]
+    assert "difficulty_source" not in auto.json()["gateway_metadata"]
+    assert cached.json()["gateway_metadata"]["difficulty_source"] == "explicit"
+    assert len(pilot.llm.classifier_inputs) == 1 and len(pilot.llm.calls) == 2
+    trace = trace_for(pilot, cached)
+    assert trace["routing"]["difficulty_source"] == "explicit"
+    assert not trace["attempts"] and not trace["auxiliary_calls"]
+    assert Decimal(trace["estimated_cost_usd"]) == 0
 
 def test_response_cache_respects_bypass_safety_egress_rate_limit_and_admin_scope(cache_pilot, monkeypatch):
     pilot = cache_pilot

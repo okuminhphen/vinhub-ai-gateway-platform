@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ApplicationName } from "@/components/DisplayNames";
 import { getAlerts, type Alert, type AlertFilters } from "@/lib/observability";
 import { utcTime } from "../_observability/format";
 import styles from "../_observability/dashboard.module.css";
@@ -48,7 +49,7 @@ function AlertList({ token, filters }: { token: string; filters: AlertFilters })
           {current.items.map((item) => (
             <tr key={item.id}>
               <th scope="row">{alertLabels[item.metric]}</th>
-              <td>{item.application_id ?? "Toàn hệ thống"}</td>
+              <td><ApplicationName id={item.application_id} /></td>
               <td className={alertStyles.exceeded}>{alertValue(item.measured_value, item.unit)}</td>
               <td>{alertValue(item.threshold, item.unit)}</td>
               <td>

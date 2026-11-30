@@ -131,17 +131,22 @@ Response `201` (**chỉ endpoint tạo key có field `key`**):
 
 GET danh sách key chỉ trả `{id, name, prefix, created_at, revoked_at}`; tuyệt đối không trả lại `key`.
 
+**GET `/api/v1/applications/{app_id}/playground/models` — F02-06**
+
+Dùng access token và quyền Playground trên app. Trả `{"items":["model_001"]}` gồm các ID khả dụng theo policy đang kích hoạt của app, cùng tập model cụ thể với `/v1/models`. Giao diện tự thêm lựa chọn Auto routing. App ngoài quyền trả `404 NOT_FOUND`. App đã tắt trả `409 CONFLICT`.
+
 **POST `/api/v1/applications/{app_id}/playground` — F02-06**
 
 ```json
 {
+  "model": "auto",
   "messages": [{"role": "user", "content": "Phân tích một yêu cầu hỗ trợ nội bộ"}]
 }
 ```
 
-- Body chỉ nhận `messages` và `temperature` tùy chọn, dùng cùng quy tắc validate với Gateway. Chế độ `auto` và non-streaming do backend đặt.
+- Body nhận `messages`, `temperature` tùy chọn và `model` mặc định `auto`. Chọn model cụ thể bỏ qua classifier, giữ egress, che PII, ngân sách, rate limit và cache của Gateway. Model ngoài policy đang kích hoạt trả `403 FORBIDDEN` trước khi gọi classifier hoặc provider.
 - FE gửi access token của người dùng. Backend kiểm tra quyền trên `app_id`, dựng `CallerContext` và gọi trực tiếp cùng dịch vụ `route_prompt` mà Gateway dùng. FE không cần gửi hay lưu Gateway key cho luồng này.
-- `200` dùng đúng schema completion của mục 3.2. FE đọc `gateway_metadata.request_id` và mở `GET /api/v1/requests/{request_id}` bằng access token. Lỗi theo Management API ở mục 2.1. FE giữ prompt khi request lỗi để người dùng có thể thử lại.
+- `200` dùng schema completion của mục 3.2 và bổ sung `gateway_metadata.policy_name` khi có tên policy. Khi chọn model cụ thể, `gateway_metadata.difficulty_source` và `routing.difficulty_source` trong trace là `explicit`. FE đọc `gateway_metadata.request_id` và mở `GET /api/v1/requests/{request_id}` bằng access token. Lỗi theo Management API ở mục 2.1. FE giữ prompt khi request lỗi để người dùng có thể thử lại.
 
 ### 3.2. F01 — Gateway / Intelligent Auto Routing
 

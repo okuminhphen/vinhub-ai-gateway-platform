@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ApplicationName, ModelName } from "@/components/DisplayNames";
 import type { RequestHistoryItem } from "@/lib/observability";
 import { formatCost, formatLatency, requestStatus, utcTime } from "./format";
 import styles from "./dashboard.module.css";
@@ -35,8 +36,8 @@ export function RequestTable({
                   <code>{row.id}</code>
                 </Link>
               </th>
-              <td>{row.application_id}</td>
-              <td>{row.routing?.actual_model ?? row.routing?.selected_model ?? "N/A"}</td>
+              <td><ApplicationName id={row.application_id} /></td>
+              <td><ModelName id={row.routing?.actual_model ?? row.routing?.selected_model} /></td>
               <td>
                 <span className={styles.status} data-status={row.status}>{requestStatus[row.status]}</span>
                 {row.fallback_used && <span className={styles.fallback}>Fallback</span>}

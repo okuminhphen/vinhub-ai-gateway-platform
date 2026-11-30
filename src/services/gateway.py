@@ -72,6 +72,7 @@ class RequestRouting:
     cache_policy: F03PolicySnapshot | None = None
     activation_id: str | None = None
     preview: bool = False
+    policy_name: str | None = None
 
 
 class Gateway:
@@ -148,6 +149,7 @@ class Gateway:
         started_ms = self.clock.now_ms()
         routing = await self._resolve(caller, messages, created_at)
         policy = routing.policy
+        dashboard = caller.source == "dashboard"
         available = self._available_models(routing)
         if model != "auto" and model not in available:
             raise RoutingError(403, "FORBIDDEN", "Model is not allowed for this application")
@@ -193,7 +195,9 @@ class Gateway:
                     )
                     saved = await self._save_trace(hit)
                     self._emit_trace(saved, None, started_ms)
-                    return self._completion(entry.answer, "stop", saved, [])
+                    return self._completion(
+                        entry.answer, "stop", saved, [], dashboard=dashboard, policy_name=routing.policy_name,
+                    )
         try:
             result = await router.route_prompt(
                 identity,
@@ -245,7 +249,10 @@ class Gateway:
                     )
                 except STORE_ERRORS:
                     pass  # The already persisted miss and its provider response stay valid.
-        return self._completion(result.answer, result.finish_reason, trace, safety_flags)
+        return self._completion(
+            result.answer, result.finish_reason, trace, safety_flags,
+            dashboard=dashboard, policy_name=routing.policy_name,
+        )
 
     def _cache_bypass(
         self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
@@ -314,7 +321,10 @@ class Gateway:
         return record
 
     @staticmethod
-    def _completion(answer: str, finish_reason: str, trace: RequestTrace, safety_flags: list[str]) -> dict:
+    def _completion(
+        answer: str, finish_reason: str, trace: RequestTrace, safety_flags: list[str], *,
+        dashboard: bool = False, policy_name: str | None = None,
+    ) -> dict:
         classification, routing = trace.classification, trace.routing
         return {
             "id": f"chatcmpl_{trace.id}",
@@ -337,6 +347,7 @@ class Gateway:
                 "selected_model": routing.selected_model,
                 "actual_model": routing.actual_model,
                 "policy_version": routing.policy_version,
+                **({"policy_name": policy_name, "difficulty_source": routing.difficulty_source} if dashboard else {}),
                 "routing_reason": routing.reason,
                 "fallback_used": trace.fallback_used,
                 "latency_ms": trace.latency_ms,

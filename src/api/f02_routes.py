@@ -21,6 +21,7 @@ from src.models.f02 import (
     LoginRequest,
     LoginResponse,
     MeResponse,
+    PlaygroundModels,
     PlaygroundRequest,
     User,
 )
@@ -149,6 +150,23 @@ def integration_guide(
     }
 
 
+@router.get("/applications/{app_id}/playground/models", response_model=PlaygroundModels)
+async def playground_models(
+    app_id: str,
+    user: User = Depends(get_current_user),
+    store: ApplicationStore = Depends(get_store),
+    port: RoutingPort = Depends(get_routing_port),
+):
+    app = await run_in_threadpool(require_app, app_id, "playground", user, store)
+    if app.status != "active":
+        raise ApiError(409, message="Application is disabled")
+    ctx = CallerContext(user_id=user.id, role=user.role, application_id=app.id, source="dashboard")
+    try:
+        return PlaygroundModels(items=await port.models(ctx))
+    except RoutingError as exc:
+        return error_response(exc.status, exc.code, exc.message, request_id=exc.request_id)
+
+
 @router.post("/applications/{app_id}/playground")
 async def playground(
     app_id: str,
@@ -158,7 +176,7 @@ async def playground(
     store: ApplicationStore = Depends(get_store),
     port: RoutingPort = Depends(get_routing_port),
 ):
-    """F02-06: thử Auto Routing bằng danh tính app. Từ chối thì routing/provider nhận 0 lượt gọi."""
+    """F02-06: định tuyến tự động hoặc chọn model theo quyền của ứng dụng."""
     app = await run_in_threadpool(require_app, app_id, "playground", user, store)
     if app.status != "active":
         raise ApiError(409, message="Application is disabled")
@@ -166,13 +184,15 @@ async def playground(
         raise ApiError(400, message="At least one non-empty user message is required")
     ctx = CallerContext(
         user_id=user.id, role=user.role, application_id=app.id, source="dashboard",
-        local_playground=request.client is not None and request.client.host in {"127.0.0.1", "::1"},
+        local_playground=(
+            body.model == "auto" and request.client is not None and request.client.host in {"127.0.0.1", "::1"}
+        ),
         bypass_response_cache=request.headers.get("X-Gateway-Cache", "").strip().lower() == "bypass",
     )
     try:
         if isinstance(port, Gateway):
             await enforce_rate_limit(request, ctx)
-        result = await port.route(ctx, body.messages, body.temperature)
+        result = await port.route(ctx, body.messages, body.temperature, model=body.model)
     except RateLimitExceededError as exc:
         response = error_response(exc.status, exc.code, exc.message)
         response.headers["Retry-After"] = str(exc.retry_after)

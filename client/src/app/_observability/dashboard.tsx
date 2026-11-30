@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { useDisplayNames } from "@/components/DisplayNames";
 import { previewRoleQuery, readSampleRole, sampleRoles, type SampleRole } from "./preview";
 import styles from "./dashboard.module.css";
 
@@ -49,19 +50,24 @@ export function FilterFields({
   onChange: (field: keyof FilterValues, value: string) => void;
   children?: ReactNode;
 }) {
+  const names = useDisplayNames();
+  const missingModel = values.model_id && !names.modelIds.includes(values.model_id);
   return (
     <>
       <label className={styles.field}>
         Ứng dụng
         <select value={values.application_id} onChange={(event) => onChange("application_id", event.target.value)}>
           <option value="">Ứng dụng được cấp quyền</option>
-          {apps.map((id) => <option key={id} value={id}>{id}</option>)}
+          {apps.map((id) => <option key={id} value={id}>{names.app(id)}</option>)}
         </select>
       </label>
       <label className={styles.field}>
         Model
-        <input value={values.model_id} onChange={(event) => onChange("model_id", event.target.value)}
-          placeholder="Mọi model" />
+        <select value={values.model_id} onChange={(event) => onChange("model_id", event.target.value)}>
+          <option value="">Mọi model</option>
+          {missingModel && <option value={values.model_id}>{values.model_id}</option>}
+          {names.modelIds.map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
+        </select>
       </label>
       <label className={styles.field}>
         Từ ngày (UTC)

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDisplayNames } from "@/components/DisplayNames";
 import type { DailyMetrics, MetricsSummary, ProviderMetrics } from "@/lib/observability";
 import { formatCost, formatLatency, formatRate, integer } from "../_observability/format";
 import styles from "../_observability/dashboard.module.css";
@@ -87,6 +88,7 @@ function ProviderBreakdown({ rows }: { rows: ProviderMetrics[] }) {
 }
 
 export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; from: string; to: string }) {
+  const names = useDisplayNames();
   const [metric, setMetric] = useState<(typeof metrics)[number]>(metrics[0]);
   const observed = summary.daily_metrics.map((day) => day.date);
   const dates = chartDates(from, to, observed);
@@ -122,7 +124,7 @@ export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; 
           <div className={styles.panelHeading}><h2 id="overview-models">Model trả kết quả</h2></div>
           <Bars label="Số request theo model trả kết quả" rows={summary.model_distribution.map((row) => ({
             id: row.model_id === null ? "none" : "model:" + row.model_id,
-            label: row.model_id ?? "Chưa có kết quả",
+            label: row.model_id ? names.model(row.model_id) : "Chưa có kết quả",
             amount: row.request_count,
             display: integer.format(row.request_count),
           }))} />
