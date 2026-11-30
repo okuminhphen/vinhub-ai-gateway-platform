@@ -21,6 +21,7 @@ export type Integration = {
   sample_curl: string;
 };
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+export type ModelLabel = { id: string; model_name: string; provider: string };
 export type GatewayMetadata = {
   request_id: string;
   task_type: string | null;
@@ -29,6 +30,8 @@ export type GatewayMetadata = {
   selected_model: string | null;
   actual_model: string | null;
   policy_version: string | null;
+  policy_name?: string | null;
+  difficulty_source?: "explicit" | null;
   routing_reason: string | null;
   fallback_used: boolean;
   latency_ms: number | null;
@@ -122,8 +125,11 @@ const real = {
   createKey: (appId: string, name: string) => requestApi<KeyCreated>("POST", `/applications/${appId}/keys`, { name }),
   revokeKey: (keyId: string) => requestApi<void>("DELETE", `/keys/${keyId}`),
   integration: (appId: string) => requestApi<Integration>("GET", `/applications/${appId}/integration`),
-  playground: (appId: string, messages: ChatMessage[]) =>
-    requestApi<Completion>("POST", `/applications/${appId}/playground`, { messages }),
+  publicModels: () => requestApi<{ items: ModelLabel[] }>("GET", "/models"),
+  playgroundModels: (appId: string) =>
+    requestApi<{ items: string[] }>("GET", `/applications/${encodeURIComponent(appId)}/playground/models`),
+  playground: (appId: string, messages: ChatMessage[], model = "auto") =>
+    requestApi<Completion>("POST", `/applications/${encodeURIComponent(appId)}/playground`, { messages, model }),
   logout() {
     setToken(null);
   },
@@ -149,6 +155,15 @@ function makeMock(): F02Api {
   };
   const needUser = () => current ?? fail(401, "UNAUTHORIZED", "Authentication required or invalid credentials");
   const findApp = (id: string) => apps.find((a) => a.id === id) ?? fail(404, "NOT_FOUND", "Resource not found");
+  const mockModels = [
+    { id: "model_strong", model_name: "Model mạnh", provider: "Giả lập" },
+    { id: "model_balanced", model_name: "Model cân bằng", provider: "Giả lập" },
+  ];
+  const modelsForApp = (appId: string) => {
+    needUser();
+    if (findApp(appId).status !== "active") fail(409, "CONFLICT", "Application is disabled");
+    return mockModels.map(({ id }) => id);
+  };
   return {
     async login(email, password) {
       const u = users[email.trim().toLowerCase()];
@@ -208,24 +223,36 @@ function makeMock(): F02Api {
         sample_curl: `curl -X POST ${endpoint} \\\n  -H "Authorization: Bearer gw_YOUR_GATEWAY_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"auto","messages":[{"role":"user","content":"Xin chao"}]}'`,
       };
     },
-    async playground(appId, messages) {
+    async publicModels() {
       needUser();
-      if (findApp(appId).status !== "active") fail(409, "CONFLICT", "Application is disabled");
-      const fallback = messages.some((m) => m.content.includes("[fallback]"));
+      return { items: mockModels };
+    },
+    async playgroundModels(appId) {
+      return { items: modelsForApp(appId) };
+    },
+    async playground(appId, messages, model = "auto") {
+      const allowed = modelsForApp(appId);
+      const explicit = model !== "auto";
+      if (explicit && !allowed.includes(model)) fail(403, "FORBIDDEN", "Model is not allowed for this application");
+      const fallback = !explicit && messages.some((m) => m.content.includes("[fallback]"));
+      const selected = explicit ? model : "model_strong";
+      const actual = fallback ? "model_balanced" : selected;
       return {
         id: "chatcmpl_mock",
-        model: fallback ? "model_balanced" : "model_strong",
+        model: actual,
         choices: [{ index: 0, message: { role: "assistant", content: "[MOCK] Phản hồi mẫu." }, finish_reason: "stop" }],
         usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
         gateway_metadata: {
           request_id: "req_mock_001",
-          task_type: "general",
-          difficulty: fallback ? "hard" : "easy",
-          classification_confidence: 0.9,
-          selected_model: "model_strong",
-          actual_model: fallback ? "model_balanced" : "model_strong",
+          task_type: explicit ? null : "general",
+          difficulty: explicit ? null : fallback ? "hard" : "easy",
+          classification_confidence: explicit ? null : 0.9,
+          difficulty_source: explicit ? "explicit" : null,
+          selected_model: selected,
+          actual_model: actual,
           policy_version: "policy_v1",
-          routing_reason: "Mock fixture (không phải routing thật)",
+          policy_name: "Policy mẫu",
+          routing_reason: explicit ? "Model specified by caller" : "Định tuyến tự động (giả lập)",
           fallback_used: fallback,
           latency_ms: 120,
           estimated_cost_usd: "0.0001",

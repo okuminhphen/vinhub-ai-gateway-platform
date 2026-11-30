@@ -53,7 +53,7 @@ Các tài khoản bên trên chỉ có ở chế độ bộ nhớ dev/test khi k
 1. Đăng nhập Engineer A → `Applications & Keys` chỉ thấy `IT Helpdesk`.
 2. `Generate Key` → key đầy đủ hiện một lần. Reload trang: chỉ còn prefix và trạng thái.
 3. `Revoke` → key chuyển `Revoked`. Gateway (`resolve_key`) từ chối key này.
-4. `Playground` → chọn app, nhập prompt, `Send Request` → thấy Answer và Routing Decision. Thêm `[fallback]` vào prompt để thấy ca fallback (adapter giả lập).
+4. `Playground` → chọn app, nhập prompt và gửi với **Auto routing** để xem Answer và Routing Decision. Thêm `[fallback]` vào prompt để thử fallback trong mock. Chọn một model trong dropdown và gửi lại để xem **Chọn thủ công**. Đổi app để kiểm tra dropdown tải lại và trở về **Auto routing**.
 5. Đăng nhập Engineer B, gọi `GET /api/v1/applications/<id app của A>` → `404`.
 
 ## Kiểm thử tự động
@@ -70,7 +70,7 @@ cd client && npm run lint && npm run build
 | --- | --- |
 | Đúng quyền, ngoài app, app tắt, key sai/thu hồi: provider 0 lượt | `tests/test_f02/test_applications.py`, `test_keys.py`, `test_playground.py` |
 | Không lộ key sau khi tạo (reload, chi tiết, log) | `test_keys.py::test_list_keys_has_no_secret_fields`, `test_key_not_written_to_logs` |
-| Playground đi qua cổng routing và hiển thị metadata F01 | `test_playground.py`; Playground UI |
+| Playground hỗ trợ Auto routing và chọn thủ công theo policy app, hiện metadata F01 | `test_playground.py`, `tests/postgres/test_active_policy_gateway.py` và Playground UI |
 | Playground mở trace F04 bằng mã request | Demo Gateway và kiểm thử PostgreSQL xác nhận cùng request ID và quyền app. |
 | Request qua ví dụ tích hợp vào Gateway | `/v1/chat/completions` đã thử với provider tổng hợp. F01 T022 nối một provider local, T023 nghiệm thu nhiều model với nguồn policy active. |
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EvaluationHttpError, getAppEvaluationReport, type ReportProjection, type ReportQuery } from "@/lib/evaluations";
 import { useSessionUser } from "@/components/AppShell";
+import { ApplicationName } from "@/components/DisplayNames";
 import { getToken } from "@/lib/f02Api";
 import dashboard from "../_observability/dashboard.module.css";
 import { utcTime } from "../_observability/format";
@@ -82,7 +83,7 @@ function SharedReport({ token, appId, reportId }: { token: string; appId: string
     <section className={dashboard.panel} aria-label="Thông tin báo cáo">
       <div className={dashboard.panelHeading}><h2>Báo cáo đang xem</h2><span>{kindName[report.kind]}</span></div>
       <dl className={`${styles.body} ${styles.versions}`}>
-        <div><dt>Ứng dụng</dt><dd>{report.application_ids[0]}</dd></div>
+        <div><dt>Ứng dụng</dt><dd><ApplicationName id={report.application_ids[0]} /></dd></div>
         <div><dt>Hoàn tất</dt><dd>{utcTime.format(new Date(report.completed_at))} UTC</dd></div>
         <div><dt>Dataset</dt><dd>{report.dataset_id}/{report.dataset_version}</dd></div>
         <div><dt>Rubric</dt><dd>{report.rubric_version}</dd></div>

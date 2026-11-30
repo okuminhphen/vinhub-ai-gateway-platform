@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ApplicationName, ModelName } from "@/components/DisplayNames";
 import { requestHistoryHref, type MetricsFilters, type MetricsSummary, type ModelMetrics, type RequestHistoryItem } from "@/lib/observability";
 import { decimals, formatCost, formatLatency, formatRate, integer } from "../_observability/format";
 import { RequestTable } from "../_observability/request-table";
@@ -114,7 +115,7 @@ export function ModelBreakdown({ models }: { models: ModelMetrics[] }) {
             <tbody>
               {models.map((model) => (
                 <tr key={model.model_id}>
-                  <th scope="row">{model.model_id}</th><td>{integer.format(model.total_attempts)}</td>
+                  <th scope="row"><ModelName id={model.model_id} /></th><td>{integer.format(model.total_attempts)}</td>
                   <td>{model.total_tokens === null ? "N/A" : integer.format(model.total_tokens)}</td>
                   <td>{formatCost(model.total_cost_usd)}</td>
                   <td>{formatLatency(model.p50_latency_ms)}</td><td>{formatLatency(model.p95_latency_ms)}</td>
@@ -123,7 +124,7 @@ export function ModelBreakdown({ models }: { models: ModelMetrics[] }) {
                       <div key={`${item.application_id}/${item.source}`}>
                         {decimals.format(item.score)}{" "}
                         <small title={item.source}>
-                          {item.source_type ? qualitySourceLabels[item.source_type] : item.source} · {item.application_id}
+                          {item.source_type ? qualitySourceLabels[item.source_type] : item.source} · <ApplicationName id={item.application_id} />
                         </small>
                       </div>
                     ))

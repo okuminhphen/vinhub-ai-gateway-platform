@@ -87,6 +87,14 @@ class RoutingMetadata(TraceMetadata):
         "Low classifier confidence; policy safe route",
     ] | None = None
     fallback_models: tuple[Identifier, ...] = ()
+    difficulty_source: Literal["explicit"] | None = None
+
+    @model_validator(mode="after")
+    def restore_explicit_source(self) -> "RoutingMetadata":
+        # Trace cũ và cột routing_reason PostgreSQL đã lưu nguyên nhân này.
+        if self.reason == "Model specified by caller":
+            object.__setattr__(self, "difficulty_source", "explicit")
+        return self
 
 
 class RequestAttempt(TraceMetadata):

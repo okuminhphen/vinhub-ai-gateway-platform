@@ -1,8 +1,4 @@
-"""F02 — Playground: cổng gọi routing (F01 `route_prompt`) và adapter giả lập.
-
-Khi F01 merge, viết adapter mới thỏa `RoutingPort` rồi đổi `get_routing_port` — route không phải sửa.
-Adapter giả lập chỉ trả dữ liệu mẫu theo fixture Contracts mục 7, KHÔNG phải kết quả routing thật.
-"""
+"""F02 — Cổng dùng chung Gateway F01 cho Playground và adapter giả lập dùng trong test."""
 
 from __future__ import annotations
 
@@ -30,7 +26,11 @@ class RoutingError(Exception):
 
 
 class RoutingPort(Protocol):
-    async def route(self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None) -> dict: ...
+    async def models(self, ctx: CallerContext) -> tuple[str, ...]: ...
+
+    async def route(
+        self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None, *, model: str = "auto",
+    ) -> dict: ...
 
 
 class FakeRoutingPort:
@@ -39,12 +39,21 @@ class FakeRoutingPort:
     def __init__(self) -> None:
         self.calls = 0
 
-    async def route(self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None) -> dict:
+    async def models(self, ctx: CallerContext) -> tuple[str, ...]:
+        return ("model_strong", "model_balanced")
+
+    async def route(
+        self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None, *, model: str = "auto",
+    ) -> dict:
+        explicit = model != "auto"
+        if explicit and model not in await self.models(ctx):
+            raise RoutingError(403, "FORBIDDEN", "Model is not allowed for this application")
         self.calls += 1
         started = time.monotonic()
         last_user = next((m.content for m in reversed(messages) if m.role == "user"), "")
-        fallback = "[fallback]" in last_user
-        actual = "model_balanced" if fallback else "model_strong"
+        fallback = not explicit and "[fallback]" in last_user
+        selected = model if explicit else "model_strong"
+        actual = "model_balanced" if fallback else selected
         return {
             "id": "chatcmpl_mock_001",
             "object": "chat.completion",
@@ -60,13 +69,15 @@ class FakeRoutingPort:
             "usage": {"prompt_tokens": 12, "completion_tokens": 8, "total_tokens": 20},
             "gateway_metadata": {
                 "request_id": f"req_mock_{self.calls:03d}",
-                "task_type": "general",
-                "difficulty": "hard" if fallback else "easy",
-                "classification_confidence": 0.9,
-                "selected_model": "model_strong",
+                "task_type": None if explicit else "general",
+                "difficulty": None if explicit else "hard" if fallback else "easy",
+                "classification_confidence": None if explicit else 0.9,
+                "difficulty_source": "explicit" if explicit else None,
+                "selected_model": selected,
                 "actual_model": actual,
                 "policy_version": "policy_v1",
-                "routing_reason": "Mock adapter (F01 chưa tích hợp)",
+                "policy_name": "Policy mẫu",
+                "routing_reason": "Model specified by caller" if explicit else "Định tuyến tự động (giả lập)",
                 "fallback_used": fallback,
                 "latency_ms": int((time.monotonic() - started) * 1000),
                 "estimated_cost_usd": "0.0001",
@@ -76,7 +87,12 @@ class FakeRoutingPort:
 
 
 class UnconfiguredRoutingPort:
-    async def route(self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None) -> dict:
+    async def models(self, ctx: CallerContext) -> tuple[str, ...]:
+        raise RoutingError(503, "SERVICE_UNAVAILABLE", "Playground routing is unavailable")
+
+    async def route(
+        self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None, *, model: str = "auto",
+    ) -> dict:
         raise RoutingError(503, "SERVICE_UNAVAILABLE", "Playground routing is unavailable")
 
 

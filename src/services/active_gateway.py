@@ -322,4 +322,6 @@ class ActivePolicyGateway(Gateway):
             fallback_on=frozenset(snapshot.fallback_on),
         )
         adapter = LiteLLMProvider(bindings)
-        return RequestRouting(policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices))
+        return RequestRouting(
+            policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices), policy_name=snapshot.name,
+        )

@@ -82,6 +82,7 @@ type RoutingMetadata = {
   selected_model: string;
   actual_model: string | null;
   policy_version: string;
+  difficulty_source?: "explicit" | null;
   reason: string | null;
   fallback_models: string[];
 };
@@ -248,7 +249,9 @@ export function getMetricsByModel(token: string, filters?: MetricsFilters, signa
 }
 
 export function getRequestHistory(token: string, filters?: HistoryFilters, signal?: AbortSignal) {
-  return request<RequestHistoryPage>("/requests", token, { filters, signal });
+  return request<RequestHistoryPage>("/requests", token, {
+    filters: { ...filters, limit: filters?.limit ?? 25 }, signal,
+  });
 }
 
 export async function getRequestTrace(token: string, requestId: string, signal?: AbortSignal) {

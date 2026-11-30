@@ -28,5 +28,6 @@ function run(args, options = {}) {
 }
 const flags = ["--target", "ES2022", "--module", "commonjs", "--moduleResolution", "node", "--lib", "ES2022,DOM", "--strict", "--skipLibCheck", "--types", "node"];
 run(["node_modules/typescript/bin/tsc", ...flags, "--noEmit", path.join(output, "fixtures.ts")]);
-run(["node_modules/typescript/bin/tsc", ...flags, "--rootDir", "src", "--outDir", path.join(output, "compiled"), "src/lib/evaluations.ts"]);
-run(["--test", "tests/evaluations.test.mjs"], { env: { ...process.env, F05_CONTRACT_DIR: output } });
+run(["node_modules/typescript/bin/tsc", ...flags, "--rootDir", "src", "--outDir", path.join(output, "compiled"),
+  "src/lib/evaluations.ts", "src/lib/observability.ts"]);
+run(["--test", "tests/evaluations.test.mjs", "tests/observability.test.mjs"], { env: { ...process.env, F05_CONTRACT_DIR: output } });

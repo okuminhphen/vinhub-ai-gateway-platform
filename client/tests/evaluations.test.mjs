@@ -34,6 +34,15 @@ test("submission retry keeps the exact key and frozen body after a network failu
   assert.equal(JSON.parse(attempts[1][1]).policy_version, fixture.run_input.policy_version);
 });
 
+test("submission key does not need randomUUID, which plain-HTTP pages lack", t => {
+  Object.defineProperty(globalThis.crypto, "randomUUID", { value: undefined, configurable: true });
+  t.after(() => { delete globalThis.crypto.randomUUID; });
+  const first = new api.EvaluationSubmission(fixture.run_input);
+  const second = new api.EvaluationSubmission(fixture.run_input);
+  assert.match(first.idempotencyKey, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(first.idempotencyKey, second.idempotencyKey);
+});
+
 test("run lifecycle and gate retain null, measured zero, source and coverage", async t => {
   for (const key of ["pending", "running", "completed", "failed", "regression_insufficient_data"]) {
     mock(t, async () => json(fixture[key]));

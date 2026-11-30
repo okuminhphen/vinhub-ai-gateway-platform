@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+
+const root = process.env.F05_CONTRACT_DIR;
+const { default: api } = await import(pathToFileURL(path.join(root, "compiled", "lib", "observability.js")).href);
+
+test("Request Traces mặc định đọc 25 dòng, Overview vẫn có thể xin ít dòng hơn", async t => {
+  const originalFetch = global.fetch;
+  const sizes = [];
+  global.fetch = async (url) => {
+    const request = new URL(url);
+    assert.equal(request.pathname, "/api/v1/requests");
+    assert.equal(request.searchParams.get("model_id"), "model_fast");
+    sizes.push(request.searchParams.get("limit"));
+    return new Response(JSON.stringify({ items: [], next_cursor: null }));
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  await api.getRequestHistory("token", { model_id: "model_fast" });
+  await api.getRequestHistory("token", { model_id: "model_fast", limit: 5 });
+  assert.deepEqual(sizes, ["25", "5"]);
+});

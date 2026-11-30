@@ -79,7 +79,7 @@ function RequestTraces() {
   const location: RequestLocation = filters;
   const validWindow = !from || !to || from < to;
   const history = useRequestData(token && validWindow ? JSON.stringify([token, requestHistoryHref(location)]) : null,
-    (signal) => getRequestHistory(token ?? "", { ...filters, limit: 3 }, signal),
+    (signal) => getRequestHistory(token ?? "", filters, signal),
   );
   const detail = useRequestData(token && requestId ? JSON.stringify([token, requestId]) : null,
     (signal) => getRequestTrace(token ?? "", requestId ?? "", signal),

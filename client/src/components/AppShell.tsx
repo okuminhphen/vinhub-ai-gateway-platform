@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { f02Api, getToken } from "@/lib/f02Api";
 import type { User } from "@/lib/f02Api";
 import { btnGhost } from "@/components/ui";
+import { DisplayNamesProvider } from "@/components/DisplayNames";
 import { g1DemoEnabled } from "@/lib/g1-demo";
 
 const SessionContext = createContext<User | null>(null);
@@ -107,7 +108,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </header>
           <main className="min-w-0 flex-1 p-4 md:p-6">
             {g1DemoEnabled && <p className="mb-4 text-sm text-[var(--muted)]">Dữ liệu demo tổng hợp</p>}
-            {children}
+            <DisplayNamesProvider key={user.id + "/" + user.role} role={user.role}>
+              {children}
+            </DisplayNamesProvider>
           </main>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ModelName } from "@/components/DisplayNames";
 import { EvaluationHttpError, type CaseReference, type EvaluationCaseView, type Page, type ReportQuery } from "@/lib/evaluations";
 import dashboard from "../_observability/dashboard.module.css";
 import { formatCost, formatLatency } from "../_observability/format";
@@ -90,14 +91,14 @@ export function CaseDetail({ access, reference, onClose, onUnavailable }: {
       {item && <>
         <p>{strategyName[item.strategy]} · {outcomeName[item.outcome]} · Lần {item.repetition}</p>
         <dl className={styles.versions}>
-          <div><dt>Model trả lời</dt><dd>{item.actual_model ?? "N/A"}</dd></div>
+          <div><dt>Model trả lời</dt><dd><ModelName id={item.actual_model} /></dd></div>
           <div><dt>Quality</dt><dd>{formatQuality(item.quality.value)} · {item.quality.source}</dd></div>
           <div><dt>Chi phí</dt><dd>{formatCost(item.cost.value)}</dd></div>
           <div><dt>Latency</dt><dd>{latency(item)} · {item.latency.source}</dd></div>
         </dl>
         <p className={styles.muted}>Request <code>{item.request_id}</code>{item.safe_error_code && <> · {item.safe_error_code}</>}</p>
         {item.attempts.length > 0 && <ol className={styles.flush} aria-label="Các lượt gọi model">
-          {item.attempts.map((attempt) => <li key={attempt.attempt_number}>{attempt.attempt_number}. {attempt.model_id} · {outcomeName[attempt.status]} · {formatLatency(attempt.latency_ms)}</li>)}
+          {item.attempts.map((attempt) => <li key={attempt.attempt_number}>{attempt.attempt_number}. <ModelName id={attempt.model_id} /> · {outcomeName[attempt.status]} · {formatLatency(attempt.latency_ms)}</li>)}
         </ol>}
       </>}
     </div>
