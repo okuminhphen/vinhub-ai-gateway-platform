@@ -8,6 +8,7 @@ import { f02Api, getToken } from "@/lib/f02Api";
 import type { User } from "@/lib/f02Api";
 import { btnGhost } from "@/components/ui";
 import { DisplayNamesProvider } from "@/components/DisplayNames";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { g1DemoEnabled } from "@/lib/g1-demo";
 
 const SessionContext = createContext<User | null>(null);
@@ -84,15 +85,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </aside>
         <div className="flex min-w-0 flex-col">
-          <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--surface)] px-4 py-3">
+          <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--line)] bg-[var(--surface)] px-4 py-3">
             <div className="flex items-center gap-3">
               <button className={`${btnGhost} md:hidden`} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
                 Menu
               </button>
               <span className="text-sm text-[var(--muted)]">Dashboard / {currentLabel ?? ""}</span>
             </div>
-            <div className="flex items-center gap-3 text-sm">
-              <span className="hidden sm:inline">{user.email}</span>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <ThemeToggle />
+              <span className="hidden lg:inline">{user.email}</span>
               <span className="rounded-full bg-[var(--soft)] px-2 py-0.5 text-xs">{ROLE_LABEL[user.role]}</span>
               <button
                 className={btnGhost}

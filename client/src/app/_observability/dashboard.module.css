@@ -106,7 +106,7 @@
   width: 100%;
   min-height: 2.75rem;
   padding: 0.375rem 0.625rem;
-  border: 1px solid #a6b6aa;
+  border: 1px solid var(--field-border);
   border-radius: 0.375rem;
   background: var(--surface);
   color: var(--ink);
@@ -234,9 +234,10 @@
   font-weight: 610;
 }
 
-.status[data-status="success"] { color: var(--accent); background: var(--soft); }
-.status[data-status="error"] { color: var(--error); background: #faece9; }
-.fallback { margin-inline-start: 0.375rem; color: #715210; font-size: 0.75rem; }
+.status[data-status="success"] { color: var(--success); background: var(--success-bg); }
+.status[data-status="error"] { color: var(--error); background: var(--error-bg); }
+.status[data-status="timeout"] { color: var(--warning); background: var(--warning-bg); }
+.fallback { margin-inline-start: 0.375rem; color: var(--warning); font-size: 0.75rem; }
 
 .charts { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
 .chartBreakdowns { display: grid; gap: 1rem; min-width: 0; }
@@ -244,7 +245,7 @@
 .chartField select {
   min-height: 2rem;
   padding: 0.2rem 0.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: 0.375rem;
   background: var(--surface);
   color: var(--ink);
