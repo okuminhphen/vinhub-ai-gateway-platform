@@ -41,7 +41,7 @@ Chúng tôi sẽ phản hồi trong vòng 7 ngày làm việc.
 | --- | --- | --- |
 | Gateway key | Nghi lộ, nhân sự rời dự án, định kỳ theo app | Tạo key mới trên dashboard, đổi ở ứng dụng tích hợp, thu hồi key cũ |
 | Provider key | Nghi lộ, đổi tài khoản hãng | Tạo key mới ở hãng, cập nhật ở trang Models (hoặc biến môi trường) và xác minh lại, rồi huỷ key cũ ở hãng |
-| `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` | Nghi lộ khoá hoặc bản sao database | Theo quy trình xoay khoá mã hoá của F02/F03 (MultiFernet và lệnh re-encrypt). Đổi khoá này làm vô hiệu cache phản hồi nếu cache dùng cùng khoá |
+| `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` | Nghi lộ khoá hoặc bản sao database | Theo [quy trình xoay khoá](docs/security/key-rotation.md): đặt key mới lên đầu danh sách, chạy `python -m src.manage_credentials re-encrypt`, rồi bỏ key cũ. Khoá cache `F01_RESPONSE_CACHE_KEY` là khoá riêng; đổi nó chỉ làm cache hiện có thành cache miss |
 | `AUTH_SECRET` | Nghi lộ | Đặt giá trị mới (≥ 32 ký tự) và khởi động lại backend. Mọi người phải đăng nhập lại |
 | Mật khẩu PostgreSQL/Redis | Nghi lộ, đổi máy chủ | Đổi trong dịch vụ, cập nhật `.env` của server, khởi động lại |
 
