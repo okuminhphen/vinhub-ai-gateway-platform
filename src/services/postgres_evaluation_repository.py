@@ -612,14 +612,18 @@ class PostgresEvaluationRepository:
 
     def publish_quality(self, observation: QualityObservation) -> QualityObservation:
         with open_postgres(self._url) as conn:
-            run, _ = self._report_record_in(conn, observation.report_id, observation.application_id, require_share=True)
             grant_row = conn.execute(
-                "SELECT payload FROM f05_report_grants WHERE report_id = %s AND application_id = %s",
+                "SELECT payload FROM f05_report_grants WHERE report_id = %s AND application_id = %s FOR UPDATE",
                 (observation.report_id, observation.application_id),
             ).fetchone()
+            if grant_row is None:
+                raise NotFoundError
             grant = ReportGrant.model_validate(grant_row["payload"])
+            run, _ = self._report_record_in(conn, observation.report_id, observation.application_id, require_share=True)
             if (
-                run.dataset.kind != "development"
+                run.request.kind != "benchmark"
+                or run.dataset.kind != "development"
+                or run.execution_mode != "live"
                 or run.status != "completed"
                 or run.run_id != observation.run_id
                 or grant.grant_id != observation.grant_id

@@ -1,0 +1,55 @@
+{
+  "locked_at": "2026-11-29T12:45:55+07:00",
+  "dataset_version": "clean_v1",
+  "dev_sha256": "1cc8e3180469fe576a52616c6d947793c958b0f5cf93f5775c45aad179be9610",
+  "heldout_sha256": "2fced24e37b7ab6d5d5f12578c1d3f5dc72ff3fd6273fde997571b16b4152865",
+  "classifier": {
+    "model": "gpt-5.4-nano-2026-03-17",
+    "prompt_version": "v1",
+    "prompt_sha256": "65fd66ce06f2486a649f13dcc168aa244a314fa0ec3dac46c0b97a2189d8996d",
+    "reasoning_effort": "none",
+    "max_output_tokens": 256
+  },
+  "policy": "2_tiers",
+  "confidence_threshold": 0.6,
+  "routes": {
+    "easy": {
+      "primary": "gemini_flash_lite",
+      "fallback": [
+        "gpt54_mini"
+      ]
+    },
+    "medium": {
+      "primary": "gemini_flash_lite",
+      "fallback": [
+        "gpt54_mini"
+      ]
+    },
+    "hard": {
+      "primary": "gpt54_mini",
+      "fallback": []
+    }
+  },
+  "uncertain_difficulty": "hard",
+  "use_rubric_on_classifier_failure": false,
+  "generator_models": {
+    "gemini_flash_lite": "gemini-3.5-flash-lite",
+    "gpt54_mini": "gpt-5.4-mini"
+  },
+  "max_output_tokens": 1536,
+  "dev_metrics": {
+    "policy": "2_tiers",
+    "confidence_threshold": 0.6,
+    "quality_score": 0.7333,
+    "quality_delta": -0.0333,
+    "scored_pairs": 60,
+    "strong_only_missed": 2,
+    "total_cost_usd": "0.06087665",
+    "cost_saved_pct": 38.0759,
+    "to_model": {
+      "gemini_flash_lite": 46,
+      "gpt54_mini": 14
+    },
+    "eligible": true
+  }
+}

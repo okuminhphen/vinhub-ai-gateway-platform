@@ -110,6 +110,12 @@ Người giao việc duyệt cấu hình đợt đầu trong trao đổi ngày 2
 
 Người giao việc cũng duyệt lưu báo cáo, số đo và bằng chứng trong PostgreSQL 90 ngày, chỉ cấp quyền đọc bộ held-out cho evaluator và bỏ lưu phản hồi thô. Bộ dữ liệu trên là dữ liệu tổng hợp. Kết quả chỉ mô tả năng lực trên tập đã duyệt. Trạng thái T034 chung tiếp tục theo các đầu mục bên dưới.
 
+#### Runtime F01 cho PhungAPP · đã duyệt ngày 29/11/2026
+
+PhungAPP dùng GPT‑5.4 nano `gpt-5.4-nano-2026-03-17` (0,20/1,25 USD mỗi triệu token input/output), prompt v4, confidence 0,70. Timeout classifier/attempt/request lần lượt 2.500/4.500/12.000 ms. Giới hạn input/output 2.048/1.024 token, reasoning `none` cho GPT‑5.4 mini. Cap `F01_MAX_COST_USD=0.01` dự phòng tối đa **1,20 USD** cho 60 ca chạy theo cặp.
+
+Ứng viên tạo từ v17 giữ easy/medium trên Gemini 3.5 Flash-Lite, hard và không chắc trên GPT‑5.4 mini. Dự phòng cho hard là Gemini 3.5 Flash-Lite. Giữ cả bốn lỗi mặc định trong `fallback_on` (timeout, rate limit, server error, connection). Dùng đúng fingerprint runtime, catalog, egress và quy tắc an toàn khi tạo bằng chứng. F03 vẫn yêu cầu Admin xác nhận trên Policies trước khi áp dụng. [Kết quả kiểm chứng](validation.md)
+
 | ID | Cần chốt | Đề xuất để review | Phần phụ thuộc |
 | --- | --- | --- | --- |
 | D01 | Dataset, owner, quyền dùng, taxonomy, split và số mẫu | Prompt tổng hợp của nhóm trước. Khóa development/held-out theo nhóm câu tương đương. Chốt nhóm task/safety và số mẫu. | Publish thật và gate. |
@@ -119,11 +125,23 @@ Người giao việc cũng duyệt lưu báo cáo, số đo và bằng chứng t
 | D05 | Công thức và ngưỡng gate | Quality floor/delta, max cost, p95 latency, success floor, safety suite và điều kiện từng case, coverage/min sample. `eval/thresholds.yaml` là ví dụ prototype. | Criteria/evidence production. |
 | D06 | Hiệu lực evidence và phạm vi kích hoạt | TTL, baseline chuẩn, held-out/criteria được chấp nhận, cách thu hồi và scope toàn hệ thống/theo app. | Resolver và F03 activate/rollback. |
 | D07 | Lưu trữ, bảo vệ và chia sẻ | Retention dataset/case output/report/evidence, kho artifact, evaluator access và hạn mức upload. Held-out raw giữ trong evaluator. F04 T030 áp dụng cho trace/cảnh báo F04. | Persistence và chia sẻ thật. |
-| D08 | Công bố quality F04 | Freshness/rubric được phép và chọn run khi nhiều bản. Đề xuất công bố một observation cho app/model/rubric từ development đã chia sẻ. | Quality production. |
+| D08 | Công bố quality F04 | Đã duyệt ngày 29/11/2026. Dùng benchmark dev live đã hoàn tất, rubric/scorer ghim, độ phủ 100% và hiệu lực 7 ngày. | Quality production. |
 
 Tham số thử mang tên `fixture_v1`. T001–T018 triển khai benchmark; T019–T023 bổ sung gate/evidence fixture và consumer contract tests. Evidence fixture chỉ dùng nghiệm thu cơ chế; phần tích hợp thật thuộc các task sau.
 
-T024–T029 bổ sung query/share/quality fixture. Chính sách thử D08 là source fixture, một rubric/strategy cụ thể, coverage 100%, ít nhất một final-response measurement, TTL một giờ và chọn publication hợp lệ mới nhất. Chia sẻ lại có grant generation mới; publication cũ không tự hồi hiệu lực. Held-out sharing mặc định tắt chờ D07, quality export held-out luôn bị chặn. T041 vẫn chờ quyết định D08 và adapter thật.
+T024–T029 bổ sung query/share/quality fixture. Chính sách thử D08 là source fixture, một rubric/strategy cụ thể, coverage 100%, ít nhất một final-response measurement, TTL một giờ và chọn publication hợp lệ mới nhất. Chia sẻ lại có grant generation mới; publication cũ không tự hồi hiệu lực. Held-out sharing mặc định tắt chờ D07, quality export held-out luôn bị chặn. T041 áp dụng quyết định D08 cho dữ liệu live.
+
+### D08 — Công bố quality trên F04 · đã duyệt ngày 29/11/2026
+
+- **Nguồn** — Benchmark development live đã hoàn tất, có rubric đã duyệt với version, hash, phiên bản scorer ghim. Judge dùng hiệu chuẩn đã duyệt khi áp dụng. Admin chia sẻ đúng app và công bố qua policy phía server.
+- **Cách tính** — Trung bình điểm 0–1 của các phản hồi cuối thành công của model thực tế, theo app, model và strategy. Cần đủ điểm 100% trong nhóm, tối thiểu một phản hồi có điểm. Timeout, lỗi và attempt trước fallback giữ số đo riêng.
+- **Hiệu lực** — 7 ngày từ lúc benchmark hoàn tất. Công bố lại giữ nguyên hạn. Đổi revision/cấu hình model hoặc thu hồi chia sẻ làm điểm mất hiệu lực. Chia sẻ lại cần công bố theo grant mới.
+- **Chọn lượt** — Trong tập publication hợp lệ cho app/model, dùng benchmark hoàn tất gần nhất, sau đó ngày công bố và mã nguồn để phân xử đồng hạng. Khi thiếu điểm hợp lệ, Overview hiện `N/A`.
+- **Vận hành** — Nạp `QualityPublicationPolicy` đã duyệt vào registry phía server theo rubric/hash và strategy áp dụng, đặt `allowed_execution_modes=["live"]`, `minimum_coverage=1` và `ttl_seconds=604800`. Publication từ CLI cũ không có đủ nguồn gốc D08 nên không được đưa lên Overview. Dùng benchmark lưu từ Evaluation API để công bố.
+
+### Đọc báo cáo Pareto · đã duyệt ngày 29/11/2026
+
+G1 cho phép xem biên chi phí × P95 × quality trên báo cáo benchmark lưu tại Evaluation, theo quyền hiện tại của báo cáo. Tối ưu tự động, thay đổi định tuyến và phát lại trace thật vẫn ngoài phạm vi. [Đặc tả 008](../008-routing-pareto/spec.md)
 
 ## Complexity Tracking
 

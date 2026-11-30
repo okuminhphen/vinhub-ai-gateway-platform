@@ -2,7 +2,7 @@
 
 P-135 triển khai AIP-01 cho các ứng dụng nội bộ cần gọi nhiều nhà cung cấp LLM qua một API chung. AI Engineer tích hợp ứng dụng và kiểm tra kết quả trong Playground. Platform Admin cấu hình chính sách định tuyến, theo dõi hoạt động và kiểm tra hồi quy trước khi thay đổi policy production.
 
-[Đặc tả AIP-01](../../specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](architecture_diagram.md) · [Hợp đồng API](../Contracts.md) · [Bằng chứng nghiệm thu thủ công](manual-evidence.md)
+[Đặc tả AIP-01](../../specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](architecture_diagram.md) · [Hợp đồng API](../Contracts.md) · [Bằng chứng nghiệm thu thủ công](manual-evidence.md) · [Báo cáo đánh giá & phê duyệt PhungPolicy1](phungpolicy1-evaluation-report.md)
 
 ## Bài toán
 

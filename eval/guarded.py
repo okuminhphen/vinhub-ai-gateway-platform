@@ -22,7 +22,7 @@ from src.models.routing import ProviderCompletion
 from src.services.evaluation_live import parse_external_egress_apps
 from src.services.litellm_provider import input_token_bound
 from src.services.prompt_classifier import ClassifierOutputError, LLMClassification
-from src.services.prompt_routing import ProviderOutputError
+from src.services.prompt_routing import ProviderOutputError, ProviderTimeoutError
 
 EGRESS_ENV = "F01_EXTERNAL_EGRESS_APP_IDS"
 _MILLION = Decimal(1_000_000)
@@ -127,6 +127,11 @@ class BudgetLedger:
                 raise BudgetStateError(f"Sổ ngân sách hỏng ở dòng {number}: không thể bảo đảm trần") from None
         return entries
 
+    def call_entries(self) -> tuple[dict, ...]:
+        """Snapshot dự phòng và quyết toán từng lượt cho báo cáo eval."""
+        with self._locked():
+            return tuple(self._entries().values())
+
     def _append(self, event: dict) -> None:
         with self.path.open("a", encoding="utf-8") as saved:
             saved.write(json.dumps(event) + "\n")
@@ -196,8 +201,8 @@ class BudgetedProvider:
         self.dispatched += 1
         try:
             completion = await self.inner.invoke(model_id, payload)
-        except ProviderOutputError as error:
-            self.last_error = error.code
+        except (ProviderOutputError, ProviderTimeoutError) as error:
+            self.last_error = error.code if isinstance(error, ProviderOutputError) else "ProviderTimeoutError"
             if error.usage is not None:
                 self.ledger.settle(call_id, usage_cost(error.usage, price))
             raise

@@ -1,0 +1,45 @@
+{
+  "run_id": "dev_0daa9af4bd99479ba996e87c5910f9eb",
+  "dataset_id": "phungapp_it_helpdesk",
+  "dataset_version": "dev_phungapp_v4",
+  "dataset_hash": "e1dd0c031c8fd751b50226469e2e757dc45a4b68fbfd3431c1532c153af6b366",
+  "case_count": 15,
+  "policy_version": "policy_v17",
+  "snapshot_hash": "2440c4dde90db0ffa5bb15923e762faff596a38430226b60710eb123e26ee534",
+  "rubric_version": "phungapp_dev_v4_rules",
+  "rubric_hash": "0d765600be9472185b945f53dd372596323904b48123fe24e65304eb6c2ddb37",
+  "started_at": "2026-11-29T10:52:19.836934+00:00",
+  "f01": {
+    "external_egress_app_ids": "app_cca4dbf2628d446aa28e7d59a5bbf405",
+    "max_input_tokens": 2048,
+    "default_output_tokens": 256,
+    "max_output_tokens": 1024,
+    "attempt_timeout_ms": 4500,
+    "request_timeout_ms": 12000,
+    "max_cost_usd": "0.01",
+    "classifier_model": "gpt-5.4-nano-2026-03-17",
+    "classifier_provider_id": "local_demo_openai",
+    "classifier_prompt_version": "v4",
+    "generator_reasoning_effort": "none",
+    "classifier_timeout_ms": 2500,
+    "confidence_threshold": 0.7,
+    "classifier_price_in": "0.20",
+    "classifier_price_out": "1.25"
+  },
+  "runtime_fingerprints": {
+    "v1": "cca53467184b2acb1ec473ab6c7c1613fc58451da83186b3267d7dc2f78f82fc",
+    "v4": "fbaa84c108bfed2382096ec8cb22cad7fb7f44d8514ed0b28e87a093019fc57d"
+  },
+  "classifier_prompt_sha256": {
+    "v1": "65fd66ce06f2486a649f13dcc168aa244a314fa0ec3dac46c0b97a2189d8996d",
+    "v4": "9d715642431b0279fba632394fc4c62b63cb3c6b36e5fef97bbaf569013769a5"
+  },
+  "max_f01_reservation_hard_primary_usd": "0.00645635",
+  "max_f01_reservation_hard_primary_and_fallback_usd": "0.01191710",
+  "dev_hard_fallback_fits": 0,
+  "case_order": "Cùng thứ tự case, bốn nhánh được chạy xen kẽ trên mỗi case.",
+  "execution_path": "CandidateExecutor → ActivePolicyGateway.bind_snapshot → IsolatedGatewayExecutor → F01 PromptRouter/LiteLLM",
+  "rubric_scorer": "rule_prod_v1",
+  "budget_limit_usd": "0.60",
+  "snapshot_sha256_of_observations_lf": "cdc330774c410d7569590609fcf56973081fda1dfd4db533d2cf6e1da4f01493"
+}

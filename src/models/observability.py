@@ -157,6 +157,7 @@ class QualityScore(TraceMetadata):
     model_id: Identifier
     score: Annotated[float, Field(allow_inf_nan=False)]
     source: Identifier
+    source_type: Literal["fixture", "live", "imported_benchmark"] | None = None
 
 
 class MeasurementCoverage(BaseModel):

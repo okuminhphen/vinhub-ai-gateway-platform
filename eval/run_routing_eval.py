@@ -54,7 +54,6 @@ def _run_live(args) -> int:
         IsolatedGatewayExecutor,
         classifier_model_identifier,
         parse_external_egress_apps,
-        publish_benchmark_quality,
     )
     from src.services.evaluation_repository import InMemoryEvaluationRepository
     from src.services.evaluation_runner import EvaluationRunner
@@ -479,13 +478,6 @@ def _run_live(args) -> int:
         print("Live benchmark failed", file=sys.stderr)
         return 2
 
-    published = []
-    if args.publish_quality:
-        grant_id = quality_store.grant_report_share(completed.report.report_id, app_id, granted_by=run.actor_id)
-        published = publish_benchmark_quality(
-            quality_store, completed.report, repo.results(run.run_id), application_id=app_id, grant_id=grant_id,
-        )
-
     output = args.output_dir / run.run_id
     output.mkdir(parents=True, exist_ok=False)
     (output / "report.json").write_text(completed.report.model_dump_json(indent=2), encoding="utf-8")
@@ -503,7 +495,6 @@ def _run_live(args) -> int:
                 "mode": "live",
                 "status": completed.status,
                 "report_path": str(output / "report.json"),
-                "published_quality": [item.model_dump(mode="json") for item in published],
                 "results": completed.report.model_dump(mode="json")["results"],
             },
             ensure_ascii=True,
@@ -538,9 +529,11 @@ def main(argv=None) -> int:
                         help="Use Groq Qwen for the combined live LLM arm")
     parser.add_argument("--classifier-prompt-version", choices=("v1", "v2", "v3"), default="v1",
                         help="Select the classifier prompt to test with Groq Qwen")
-    parser.add_argument("--publish-quality", action="store_true", help="Publish per-model quality scores to F04 PostgreSQL")
+    parser.add_argument("--publish-quality", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.publish_quality:
+        parser.error("D08 quality publication requires a stored live development benchmark shared via Evaluation API")
     if args.classifier_provider == "groq" and (
         args.mode != "live" or args.pilot_dataset != "combined" or args.router_mode != "llm"
     ):

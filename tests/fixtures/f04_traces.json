@@ -30,7 +30,7 @@
     }
   ],
   "quality": [
-    {"application_id": "app_001", "model_id": "model_balanced", "score": 0.9, "source": "fixture_eval"}
+    {"application_id": "app_001", "model_id": "model_balanced", "score": 0.9, "source": "fixture_eval", "source_type": "fixture"}
   ],
   "traces": [
     {

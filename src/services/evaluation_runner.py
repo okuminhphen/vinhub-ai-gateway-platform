@@ -154,13 +154,16 @@ class EvaluationRunner:
                 ):
                     raise ValueError("Unbound model returned")
             except Exception:
-                # A dispatched call may have been billed, even when no telemetry arrived.
-                outcome = ExecutionOutcome(outcome="error", safe_error_code="PROVIDER_ERROR")
+                # Unclassified executor errors can occur before or after a provider dispatch.
+                outcome = ExecutionOutcome(outcome="error", safe_error_code="EXECUTION_ERROR")
         response = sanitize_text(outcome.response)[:20_000] if outcome.response is not None else None
-        try:
-            quality = self.scorer.score(case, response if outcome.outcome == "success" else None, run.rubric)
-        except Exception:
-            quality = QualityMeasurement(value=None, source=run.rubric.scorer_version, reason="SCORER_ERROR")
+        if outcome.outcome != "success" or response is None:
+            quality = QualityMeasurement(value=None, source=run.rubric.scorer_version, reason="NO_RESPONSE")
+        else:
+            try:
+                quality = self.scorer.score(case, response, run.rubric)
+            except Exception:
+                quality = QualityMeasurement(value=None, source=run.rubric.scorer_version, reason="SCORER_ERROR")
         violations, safety_source = outcome.safety_violations, outcome.safety_source
         if run.execution_mode == "live" and run.request.kind == "regression" and case.safety_tags and not violations:
             violations, safety_source = None, None

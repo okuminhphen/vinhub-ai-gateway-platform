@@ -13,7 +13,7 @@ from src.models.evaluation import (
     RubricVersion,
     RunRequest,
 )
-from src.models.observability import RequestAttempt, TokenUsage
+from src.models.observability import RequestAttempt, RequestTrace, TokenUsage
 from src.services.evaluation_datasets import DatasetService
 from src.services.evaluation_repository import EvaluationConflictError
 from src.services.evaluation_runner import EvaluationRunner
@@ -34,6 +34,136 @@ class _Clock:
 
     def advance(self, seconds: int) -> None:
         self.value += timedelta(seconds=seconds)
+
+
+def test_api_benchmark_publishes_scoped_live_quality(f03_client, postgres_settings, postgres_url, monkeypatch):  # noqa: F811
+    from src.api.evaluations import EvaluationSources
+    from src.main import app
+    from src.models.evaluation import QualityObservation, QualityPublicationPolicy
+    from src.services.active_gateway import ActiveRoutingSettings
+    from src.services.evaluation_quality import observation_matches_policy
+    from src.services.postgres_observability import PostgresQualityStore, PostgresTraceStore
+
+    client, admin, _, models, app_id = f03_client
+    model_id = models[0]["id"]
+    draft = save_policy(client, admin, policy_body(models, application_id=app_id))
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", app_id)
+    clock = _Clock(datetime.now(UTC))
+    repo = PostgresEvaluationRepository(postgres_url, clock=clock)
+    datasets = DatasetService(repo)
+    dataset = datasets.create({
+        "dataset_id": "api_quality_dev", "version": "v1", "kind": "development",
+        "owner_id": draft["created_by"], "source_ref": "synthetic", "license_ref": "internal",
+        "cases": [{
+            "case_id": "case_1", "lineage_group": "lineage_1", "application_id": app_id,
+            "messages": [{"role": "user", "content": "Hỏi trạng thái VPN"}],
+            "predicates": [{"kind": "contains", "value": "vpn-ok"}],
+        }],
+    })
+    datasets.publish(dataset.dataset_id, dataset.version)
+    rubric = RubricVersion.model_validate({
+        "version": "quality_rubric_v1", "scorer_type": "rule", "scorer_version": "rule_prod_v1",
+        "dimensions": [{"name": "accuracy", "minimum": 0, "maximum": 1, "weight": 1, "normalization": "linear"}],
+    })
+    repo.put_config("rubric", rubric.version, rubric)
+    rubric = repo.approve_config("rubric", rubric.version)
+    policy = QualityPublicationPolicy(
+        version="quality_live_test_v1", strategy="intelligent_router",
+        rubric_version=rubric.version, rubric_hash=rubric.content_hash,
+        allowed_execution_modes=("live",), ttl_seconds=7 * 86_400,
+    )
+    repo.put_config("quality_policy", policy.version, policy)
+
+    class FakeExecutor:
+        def execute(self, request):
+            return ExecutionOutcome(
+                outcome="success", response="vpn-ok", actual_model=model_id,
+                attempts=(RequestAttempt(
+                    model_id=model_id, attempt_number=1, dispatched_at=clock(),
+                    status="success", latency_ms=1,
+                ),),
+            )
+
+    resolver = LiveEvaluationResolver(
+        postgres_settings, ActiveRoutingSettings(), classifier_available=False,
+        executor_factory=lambda _: FakeExecutor(),
+    )
+    runner = EvaluationRunner.for_live(repo, resolver, RuleScorer())
+    monkeypatch.setattr(app.state, "evaluation_sources", EvaluationSources(datasets, runner, True))
+    api = "/api/v1/admin/evaluations"
+    request = RunRequest(
+        kind="benchmark", dataset_id=dataset.dataset_id, dataset_version=dataset.version,
+        baseline_model_id=model_id, policy_id=draft["id"], policy_version=draft["version"],
+        rubric_version=rubric.version, execution_profile="live_f01_v1",
+    )
+    started = client.post(f"{api}/runs", json=request.model_dump(mode="json"), headers=admin)
+    assert started.status_code == 202, started.text
+    run_id = started.json()["run_id"]
+    run = client.get(f"{api}/runs/{run_id}", headers=admin).json()
+    assert run["status"] == "completed"
+    report = f'{api}/reports/{run["report"]["report_id"]}'
+    publish = f"{report}/quality-publications"
+    share = {"application_id": app_id}
+    body = {**share, "model_id": model_id, "strategy": policy.strategy,
+            "rubric_version": rubric.version, "publication_policy_version": policy.version}
+    store = PostgresQualityStore(postgres_url, clock)
+    PostgresTraceStore(postgres_url).save(RequestTrace(
+        id="req_quality_test", application_id=app_id, created_at=clock(), status="success",
+        attempts=(RequestAttempt(
+            model_id=model_id, attempt_number=1, dispatched_at=clock(), status="success", latency_ms=1,
+        ),),
+    ))
+
+    def dashboard_quality():
+        result = client.get("/api/v1/metrics/by-model", headers=admin, params=share)
+        assert result.status_code == 200, result.text
+        return result.json()[0]["quality"]
+
+    store.save_observation(
+        source="legacy_quality", report_id="legacy_report",
+        grant_id=store.grant_report_share("legacy_report", app_id, granted_by=draft["created_by"]),
+        application_id=app_id, model_id=model_id, score=0.8, strategy="intelligent_router",
+        rubric_version=rubric.version, dataset_version=dataset.version,
+        evaluated_at=clock(), valid_until=clock() + timedelta(days=7),
+    )
+    assert dashboard_quality() is None
+    assert client.post(publish, headers=admin, json=body).status_code == 404
+    assert client.post(f"{report}/shares", headers=admin, json=share).status_code == 201
+    for version, changes in (
+        ("short_ttl", {"ttl_seconds": 60}),
+        ("partial_coverage", {"minimum_coverage": "0.5"}),
+        ("mixed_sources", {"allowed_execution_modes": ("live", "fixture")}),
+    ):
+        rejected = QualityPublicationPolicy.model_validate(
+            policy.model_dump(exclude_computed_fields=True) | {"version": version} | changes
+        )
+        repo.put_config("quality_policy", version, rejected)
+        assert client.post(publish, headers=admin, json=body | {"publication_policy_version": version}).status_code == 400
+    observation = client.post(publish, headers=admin, json=body)
+    assert observation.status_code == 201, observation.text
+    saved = observation.json()
+    assert observation_matches_policy(QualityObservation.model_validate(saved), policy, clock())
+    assert (saved["model_revision"], saved["model_configuration_hash"]) == store.current_binding(model_id)
+    assert client.post(publish, headers=admin, json=body).json() == saved
+    assert store.list_active(frozenset({"other_app"})) == ()
+    assert store.list_active(frozenset({app_id}), allowed_source_types=("fixture",)) == ()
+    (quality,) = store.list_active(frozenset({app_id}))
+    assert (quality.model_id, quality.score, quality.source, quality.source_type) == (model_id, 1, saved["source"], "live")
+    assert dashboard_quality() == [quality.model_dump(mode="json")]
+    assert client.delete(f"{report}/shares/{app_id}", headers=admin).status_code == 204
+    assert store.list_active(None) == ()
+    assert dashboard_quality() is None
+    assert client.post(f"{report}/shares", headers=admin, json=share).status_code == 201
+    assert store.list_active(None) == ()
+    republished = client.post(publish, headers=admin, json=body)
+    assert republished.status_code == 201, republished.text
+    assert republished.json()["grant_id"] != saved["grant_id"]
+    assert len(store.list_active(None)) == 1
+    clock.advance(7 * 86_400 - 1)
+    assert len(store.list_active(None)) == 1
+    clock.advance(1)
+    assert store.list_active(None) == ()
+    assert client.post(publish, headers=admin, json=body).status_code == 400
 
 
 def test_postgres_evaluation_repository_lifecycle_and_atomic_rollback(postgres_url, f05_samples):
