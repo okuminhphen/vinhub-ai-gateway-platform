@@ -17,6 +17,7 @@ from src.models.evaluation import (
     CaseReference,
     CaseResult,
     Coverage,
+    DifficultyModelCount,
     ExecutionOutcome,
     Measurement,
     MetricSource,
@@ -77,6 +78,10 @@ def _summary(run: Run, strategy: str, rows: tuple[CaseResult, ...]) -> StrategyS
         costs = [row.cost.value for row in rows if row.cost.value is not None]
     successful = sum(row.outcome == "success" for row in rows)
     distribution = Counter(row.actual_model for row in rows if row.outcome == "success" and row.actual_model is not None)
+    by_difficulty = Counter(
+        (row.routing.difficulty, row.routing.selected_model) for row in rows
+        if row.routing is not None and row.routing.difficulty is not None and row.routing.selected_model is not None
+    )
     judge = [row.judge_cost_usd for row in rows if row.judge_cost_usd is not None]
     n = len(rows)
     return StrategySummary(
@@ -89,6 +94,10 @@ def _summary(run: Run, strategy: str, rows: tuple[CaseResult, ...]) -> StrategyS
         zero_score_cases=sum(score == 0 for score in quality) if quality else None,
         execution_errors=dict(Counter(row.safe_error_code for row in rows if row.safe_error_code is not None)),
         routing_distribution=tuple(ModelCount(model_id=model, count=count) for model, count in sorted(distribution.items())),
+        routing_distribution_by_difficulty=tuple(
+            DifficultyModelCount(difficulty=difficulty, model_id=model, count=count)
+            for (difficulty, model), count in sorted(by_difficulty.items())
+        ) if any(row.routing is not None and row.routing.difficulty is not None for row in rows) else None,
         source=MetricSource(execution=run.execution_mode, quality=run.rubric.version,
                             latency="mixed" if len({row.latency.source for row in rows}) > 1 else rows[0].latency.source if rows else "not_measured"),
         coverage=SummaryCoverage(

@@ -16,6 +16,7 @@ from src.models.evaluation import (
     ExecutionOutcome,
     ExecutionRequest,
     Report,
+    RoutingMeasurement,
     content_hash,
 )
 from src.models.f02 import ChatMessage
@@ -151,7 +152,21 @@ class IsolatedGatewayExecutor:
 
         attempts: tuple[RequestAttempt, ...] = ()
         auxiliary_calls: tuple[RequestAttempt, ...] = ()
+        routing = None
         if trace is not None:
+            routing = RoutingMeasurement(
+                task_type=trace.task_type,
+                difficulty=None if trace.difficulty_source == "explicit" else trace.difficulty,
+                confidence=trace.confidence,
+                difficulty_source=trace.difficulty_source,
+                classifier_status={
+                    "success": "ok", "low_confidence": "low_confidence",
+                    "error": "error", "timeout": "error", "skipped": "skipped",
+                }.get(trace.classifier_status),
+                classifier_error_code=trace.classifier_error_code,
+                classifier_predicted_difficulty=trace.classifier_predicted_difficulty,
+                selected_model=next(iter(trace.selected_route), None),
+            )
             attempts = tuple(
                 RequestAttempt(
                     model_id=attempt.model_id,
@@ -174,6 +189,7 @@ class IsolatedGatewayExecutor:
             actual_model = attempts[-1].model_id if attempts else baseline_model_id
             return ExecutionOutcome(
                 outcome="success",
+                routing=routing,
                 response=result.answer,
                 actual_model=actual_model,
                 attempts=attempts,
@@ -190,13 +206,14 @@ class IsolatedGatewayExecutor:
                 not policy.models or trace is not None and any(item.reason == "egress_denied" for item in trace.skipped)
             )
             return ExecutionOutcome(
-                outcome="error", billing_complete=True,
+                outcome="error", billing_complete=True, routing=routing,
                 latency_ms=elapsed_ms, latency_source=self._latency_source,
                 safe_error_code="EGRESS_DENIED" if denied_egress else "NOT_DISPATCHED",
             )
         if result.error_code == "request_deadline":
             return ExecutionOutcome(
                 outcome="timeout",
+                routing=routing,
                 attempts=attempts,
                 auxiliary_calls=auxiliary_calls,
                 billing_complete=billing_complete,
@@ -206,6 +223,7 @@ class IsolatedGatewayExecutor:
             )
         return ExecutionOutcome(
             outcome="error",
+            routing=routing,
             attempts=attempts,
             auxiliary_calls=auxiliary_calls,
             billing_complete=billing_complete,

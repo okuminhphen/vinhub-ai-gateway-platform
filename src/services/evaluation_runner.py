@@ -199,7 +199,7 @@ class EvaluationRunner:
             ).model_revisions if binding.model_id == outcome.actual_model), None), response=response,
             attempts=attempts, auxiliary_calls=auxiliary, quality=quality, cost=cost, latency=latency,
             cost_calls=calls, price_snapshot_hash=price_hash(run.prices), safe_error_code=error,
-            safety_violations=violations, safety_source=safety_source,
+            safety_violations=violations, safety_source=safety_source, routing=outcome.routing,
         )
 
     def work(self, run_id: str, *, progress: CaseProgress | None = None) -> bool:

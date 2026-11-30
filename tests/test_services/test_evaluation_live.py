@@ -420,6 +420,9 @@ def test_f05_bills_rejected_classifier_output_only_with_reported_usage(reported_
     assert provider.calls == 2 and create.await_count == 1
     assert row.actual_model == "model_fast" and row.quality.value == 1
     assert row.auxiliary_calls[0].status == "error"
+    assert row.routing.classifier_status == "error"
+    assert row.routing.classifier_error_code == "CLASSIFIER_INVALID_SCHEMA"
+    assert row.routing.classifier_predicted_difficulty is None
     assert row.cost_calls == Coverage(available=2 if reported_usage else 1, expected=2)
     assert row.cost.value == (Decimal("0.00015") if reported_usage else None)
 
@@ -458,8 +461,26 @@ def test_f05_classifier_timeout_keeps_request_cost_incomplete():
     assert create.await_count == 1
     assert row.outcome == "success"
     assert (classifier_call.status, classifier_call.error_code, classifier_call.usage) == ("timeout", "ATTEMPT_TIMEOUT", None)
+    assert row.routing.classifier_status == "error"
+    assert row.routing.classifier_error_code == "CLASSIFIER_TIMEOUT"
     assert row.cost_calls == Coverage(available=1, expected=2)
     assert row.cost.value is None and row.cost.reason == "INCOMPLETE_BILLING"
+
+
+@pytest.mark.asyncio
+async def test_f05_retains_raw_label_separately_from_low_confidence_route():
+    executor = IsolatedGatewayExecutor(
+        _base_policy(), {"prov_a": DeterministicProvider()},
+        classifier=CountingClassifier(LLMClassification("conversion", "easy", .59)),
+        confidence_threshold=.70,
+    )
+    outcome = await executor.run_case(_router_request("app_001"))
+
+    assert outcome.routing.model_dump() == {
+        "task_type": "conversion", "difficulty": "hard", "confidence": .59,
+        "difficulty_source": "llm_low_confidence", "classifier_status": "low_confidence",
+        "classifier_predicted_difficulty": "easy", "classifier_error_code": None, "selected_model": "model_strong",
+    }
 
 
 def test_f05_classifier_and_model_calls_both_billed_in_report():
