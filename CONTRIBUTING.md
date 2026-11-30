@@ -34,13 +34,14 @@ Khi sửa nội dung sách, mô tả rõ trong PR: **chương nào**, **sửa g�
 ## Kiểm tra trên máy local trước khi push
 
 `scripts/check_local.py` chạy đúng các bước của CI: quét secret, `ruff`, kiểm tra docs,
-`pytest` (kể cả `tests/postgres`), cổng regression F05 trên fixture và lint/build/test frontend.
+`pytest` (kể cả `tests/postgres`), cổng regression F05 trên fixture, audit phụ thuộc và mã (`pip-audit`,
+`npm audit`, `bandit`) và lint/build/test frontend.
 Backend test chạy trong bản sao tạm của các file git sẽ checkout, nên `.env` của bạn (key thật,
 database dev) không bị đọc. Chỉ `P135_TEST_POSTGRES_URL` được lấy từ `.env`.
 
 Cài đặt một lần:
 
-1. `pip install -r requirements.txt` và `npm --prefix client ci`.
+1. `pip install -r requirements.txt -r requirements-security.txt` và `npm --prefix client ci`.
 2. Docker: dùng Docker native, hoặc Docker Engine trong WSL2 trên Windows — script tự gọi
    `wsl docker` khi Windows không có lệnh `docker`, và giữ WSL không tự tắt trong lúc chạy.
 3. Trong `.env`, đặt `P135_TEST_POSTGRES_URL` tới một database **riêng cho test** (xem `.env.example`).

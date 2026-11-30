@@ -1,0 +1,14 @@
+# Bandit quét mã ứng dụng trong src/ (scripts/check_local.py chạy `bandit -c bandit.yaml -r src`).
+# tests/, client/ và eval/ nằm ngoài phạm vi: test dùng assert và dữ liệu giả có dạng mật khẩu/key,
+# eval là script chạy tay.
+exclude_dirs:
+  - tests
+  - client
+  - eval
+  - .venv
+
+# B101 (assert_used): nếu ai đó quét cả tests/, assert trong pytest là cách kiểm tra bình thường.
+assert_used:
+  skips:
+    - "*/tests/*"
+    - "*/test_*.py"
