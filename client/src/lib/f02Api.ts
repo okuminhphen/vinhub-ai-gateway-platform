@@ -130,8 +130,15 @@ const real = {
     requestApi<{ items: string[] }>("GET", `/applications/${encodeURIComponent(appId)}/playground/models`),
   playground: (appId: string, messages: ChatMessage[], model = "auto") =>
     requestApi<Completion>("POST", `/applications/${encodeURIComponent(appId)}/playground`, { messages, model }),
-  logout() {
-    setToken(null);
+  /** Thu hồi phiên phía server (mọi thiết bị) rồi xoá token cục bộ, kể cả khi máy chủ không phản hồi. */
+  async logout() {
+    try {
+      if (getToken()) await requestApi<void>("POST", "/auth/logout");
+    } catch {
+      /* Token đã hết hạn hoặc mất kết nối: vẫn đăng xuất phía trình duyệt. */
+    } finally {
+      setToken(null);
+    }
   },
 };
 
@@ -260,7 +267,7 @@ function makeMock(): F02Api {
         },
       };
     },
-    logout() {
+    async logout() {
       current = null;
       setToken(null);
     },

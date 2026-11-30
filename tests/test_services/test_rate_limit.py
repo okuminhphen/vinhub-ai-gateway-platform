@@ -40,3 +40,17 @@ def test_each_application_has_its_own_budget():
 def test_zero_limit_disables_rate_limiting():
     limiter = SlidingWindowRateLimiter(0, 60, FakeClock())
     assert all(limiter.acquire("app-a") is None for _ in range(1000))
+
+
+def test_wait_reports_block_without_recording_and_clear_resets():
+    clock = FakeClock()
+    limiter = SlidingWindowRateLimiter(2, 60, clock)
+    assert limiter.wait("user") is None
+    limiter.acquire("user")
+    assert limiter.wait("user") is None
+    limiter.acquire("user")
+    clock.now += 10
+    assert limiter.wait("user") == 50
+    assert limiter.wait("user") == 50  # wait không tự ghi nhận
+    limiter.clear("user")
+    assert limiter.wait("user") is None

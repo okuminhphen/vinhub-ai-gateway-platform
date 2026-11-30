@@ -110,3 +110,31 @@ def test_f02_app_key_survives_backend_process_restarts(postgres_url):
         assert client.get("/v1/models", headers=gateway).status_code == 401
         assert client.delete(key_path, headers=session).status_code == 204
         assert client.get(f"{app_path}/keys", headers=session).json()[0]["revoked_at"] == revoked_at
+
+
+def test_f02_session_revocation_and_account_status_persist(postgres_url):
+    store = PostgresApplicationStore(postgres_url)
+    user = store.add_user("session.owner@example.test", "synthetic-test-pass", "ai_engineer")
+    assert (user.status, user.token_version) == ("active", 0)
+
+    assert store.upsert_user(user.email, "synthetic-test-pass", "ai_engineer").token_version == 0
+    assert store.upsert_user(user.email, "a-new-synthetic-pass", "ai_engineer").token_version == 1
+    assert store.upsert_user(user.email, "synthetic-test-pass", "ai_engineer").token_version == 2
+    assert store.revoke_sessions(user.id).token_version == 3
+    disabled = store.set_user_status(user.id, "disabled")
+    assert (disabled.status, disabled.token_version) == ("disabled", 4)
+    assert store.get_user(user.id).status == "disabled"
+    assert store.set_user_status("usr_missing", "active") is None
+
+    store.set_user_status(user.id, "active")
+    with running_backend(postgres_url, secrets.token_urlsafe(32)) as client:
+        session = login(client, user.email)
+        assert client.get("/api/v1/auth/me", headers=session).status_code == 200
+        assert client.post("/api/v1/auth/logout", headers=session).status_code == 204
+        assert client.get("/api/v1/auth/me", headers=session).status_code == 401
+        session = login(client, user.email)
+        store.set_user_status(user.id, "disabled")
+        assert client.get("/api/v1/auth/me", headers=session).status_code == 401
+        assert client.post("/api/v1/auth/login", json={
+            "email": user.email, "password": "synthetic-test-pass",
+        }).status_code == 401

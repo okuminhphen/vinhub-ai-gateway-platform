@@ -6,7 +6,7 @@
 
 | Phạm vi | Giao diện | Trạng thái trong repo |
 |---|---|---|
-| Prototype chat và duyệt hành động | `/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status` | API hiện có, theo [spec kỹ thuật chung](team-spec.md#3-hợp-đồng-api) |
+| Prototype chat và duyệt hành động | `/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status` | Chỉ ngoài production, cần access token. Xem mục 3.1 |
 | F01 với provider giả lập | Điểm gọi Python `route_prompt` | Theo [hợp đồng F01](../specs/002-f01-prompt-routing/contracts/f01-routing.md). Chỉ timeout của attempt kích hoạt fallback trong mốc này |
 | Gateway G1 | `/v1/chat/completions`, `/v1/models` và Management API dưới `/api/v1` | Giao diện mục tiêu. Bản tích hợp đầu dùng JSON non-streaming |
 
@@ -82,7 +82,8 @@ Tài nguyên thuộc app không tồn tại hoặc nằm ngoài phạm vi ngư�
 
 | Method | Endpoint | Vai trò | Kết quả |
 |---|---|---|---|
-| POST | `/api/v1/auth/login` | Public | Luồng lấy access token, schema cụ thể theo plan F02 |
+| POST | `/api/v1/auth/login` | Public | `{"email","password"}` → `{"access_token","token_type":"bearer","expires_in"}`. Có giới hạn tần suất và khoá tạm |
+| POST | `/api/v1/auth/logout` | Cả hai | Thu hồi mọi access token của user, trả `204` |
 | GET | `/api/v1/auth/me` | Cả hai | User và role |
 | GET | `/api/v1/applications` | Engineer/Admin | Danh sách app theo quyền |
 | POST | `/api/v1/applications` | Engineer/Admin | Tạo app, trả `201` |
@@ -94,6 +95,16 @@ Tài nguyên thuộc app không tồn tại hoặc nằm ngoài phạm vi ngư�
 | POST | `/api/v1/applications/{app_id}/playground` | Engineer có quyền trên app hoặc Admin | Thử Auto Routing bằng danh tính app, trả `200` với kết quả F01 |
 
 Người tạo app có quyền quản lý app. Quyền đọc, quyền quản lý và quyền sử dụng Playground được kiểm tra theo quyền đã cấp. Với endpoint thu hồi key, backend tra app của key trước khi kiểm tra quyền. App tồn tại trong phạm vi nhưng đã tắt trả `409 CONFLICT` ở Playground.
+
+**Phiên đăng nhập:**
+
+- Access token mang `token_version` của user lúc cấp. Đăng xuất, khoá tài khoản (`status=disabled`) hoặc đổi mật khẩu làm tăng `token_version`, nên mọi token cũ của user trả `401 UNAUTHORIZED` ngay, kể cả token chưa hết hạn. Đăng xuất thu hồi phiên trên mọi thiết bị.
+- Email sai, mật khẩu sai và tài khoản bị khoá trả cùng một lỗi `401 UNAUTHORIZED`. Backend luôn chạy hàm băm mật khẩu để thời gian phản hồi không cho biết email có tồn tại hay không.
+- `POST /api/v1/auth/login` giới hạn số lượt mỗi phút theo IP (`AUTH_LOGIN_PER_IP_PER_MINUTE`, mặc định 20) và theo email (`AUTH_LOGIN_PER_EMAIL_PER_MINUTE`, mặc định 10). Sau `AUTH_LOCKOUT_FAILURES` lần sai liên tiếp (mặc định 5) trong `AUTH_LOCKOUT_MINUTES` phút (mặc định 15), email bị khoá tạm đến khi lần sai cũ nhất ra khỏi cửa sổ. Đăng nhập đúng xoá bộ đếm lần sai. Vượt giới hạn hoặc đang khoá trả `429 RATE_LIMIT_EXCEEDED` với `Retry-After`, áp dụng như nhau cho email có và không tồn tại. Bộ đếm dùng Redis khi có `REDIS_URL`, Redis lỗi thì tạm đếm trong bộ nhớ. IP lấy từ kết nối TCP; chỉ đặt `AUTH_TRUST_FORWARDED_FOR=true` khi backend đứng sau reverse proxy ghi đè `X-Forwarded-For`.
+- Response dưới `/api/v1/auth/` có `Cache-Control: no-store`. Mọi response của backend có `X-Content-Type-Options: nosniff`.
+- Dashboard giữ access token trong `sessionStorage` và gửi qua header `Authorization`. CORS không bật credentials và chỉ cho method `GET`, `POST`, `PATCH`, `DELETE` cùng header `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Gateway-Cache`. Production từ chối khởi động khi `CORS_ORIGINS` rỗng, có `*` hoặc có origin `http://` không phải loopback.
+
+**Chat prototype** (`/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status`) gọi agent LangGraph trực tiếp, không đi qua Gateway, nên trả `404 NOT_FOUND` ở production. Ở môi trường khác, mọi route cần access token. `session_id` do server cấp ở response đầu tiên và gắn với user tạo ra nó; gửi `session_id` không do server cấp hoặc của user khác trả `404 NOT_FOUND`. Lỗi agent trả `500 INTERNAL_ERROR` theo envelope chung, không chứa nội dung exception.
 
 **POST `/api/v1/applications`**
 

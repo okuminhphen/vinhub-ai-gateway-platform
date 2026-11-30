@@ -178,3 +178,25 @@ async def test_redis_window_slides_rejections_are_free_and_keys_expire(redis_lim
     await asyncio.sleep(0.6)
     assert await limiter.client.exists(key) == 0
     assert await limiter.check("app-a") is None
+
+
+async def test_unreachable_redis_peek_and_reset_use_the_memory_counter():
+    limiter = create_rate_limiter(1, UNREACHABLE, environment="test", window_seconds=900, prefix="p135:login:test")
+    assert await limiter.peek("user") is None
+    assert await limiter.check("user") is None
+    assert await limiter.peek("user") is not None
+    await limiter.reset("user")
+    assert await limiter.peek("user") is None
+    await limiter.aclose()
+
+
+@requires_redis
+async def test_redis_peek_does_not_record_and_reset_clears(redis_limiters):
+    limiter = redis_limiters(2)
+    assert await limiter.peek("user") is None
+    assert await limiter.check("user") is None
+    assert await limiter.check("user") is None
+    assert await limiter.peek("user") is not None
+    assert await limiter.client.zcard(f"{limiter.prefix}:user") == 2
+    await limiter.reset("user")
+    assert await limiter.peek("user") is None

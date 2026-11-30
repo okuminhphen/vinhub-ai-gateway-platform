@@ -35,9 +35,10 @@ _MESSAGES = {
 class ApiError(Exception):
     def __init__(
         self, status: int, code: str | None = None, message: str | None = None, details=None,
-        *, request_id: str | None = None,
+        *, request_id: str | None = None, headers: dict[str, str] | None = None,
     ):
         self.status = status
+        self.headers = headers or {}
         self.code = code or CODE_BY_STATUS.get(status, "INTERNAL_ERROR")
         self.message = message or _MESSAGES.get(self.code, "Request failed")
         self.details = details
@@ -64,7 +65,9 @@ def error_response(
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError):
-        return error_response(exc.status, exc.code, exc.message, exc.details, exc.request_id)
+        response = error_response(exc.status, exc.code, exc.message, exc.details, exc.request_id)
+        response.headers.update(exc.headers)
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):

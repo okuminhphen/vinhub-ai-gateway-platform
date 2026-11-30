@@ -17,9 +17,10 @@ from src.models.f02 import (
     CallerContext,
     Role,
     User,
+    UserStatus,
     utcnow,
 )
-from src.services.auth import hash_gateway_key, hash_password
+from src.services.auth import hash_gateway_key, hash_password, verify_password
 
 Permission = Literal["read", "manage", "playground"]
 PERMISSION_FIELD = {"read": "can_read", "manage": "can_manage", "playground": "can_use_playground"}
@@ -33,6 +34,8 @@ class ApplicationStore(Protocol):
     def upsert_user(self, email: str, password: str, role: Role) -> User: ...
     def get_user(self, user_id: str) -> User | None: ...
     def find_user_by_email(self, email: str) -> User | None: ...
+    def set_user_status(self, user_id: str, status: UserStatus) -> User | None: ...
+    def revoke_sessions(self, user_id: str) -> User | None: ...
     def get_app(self, app_id: str) -> Application | None: ...
     def get_app_for(self, user: User, app_id: str, permission: Permission) -> Application | None: ...
     def list_apps(self, user: User) -> list[Application]: ...
@@ -79,13 +82,21 @@ class AppStore:
         return user
 
     def upsert_user(self, email: str, password: str, role: Role) -> User:
+        """Tạo hoặc cập nhật user. Đổi mật khẩu thu hồi mọi phiên; giữ nguyên nếu không có gì đổi."""
         normalized = email.strip().lower()
         existing = self.find_user_by_email(normalized)
-        if existing is not None:
-            updated = existing.model_copy(update={"role": role, "password_hash": hash_password(password)})
-            self.users[existing.id] = updated
-            return updated
-        return self.add_user(normalized, password, role)
+        if existing is None:
+            return self.add_user(normalized, password, role)
+        if verify_password(password, existing.password_hash):
+            if existing.role == role:
+                return existing
+            updated = existing.model_copy(update={"role": role})
+        else:
+            updated = existing.model_copy(update={
+                "role": role, "password_hash": hash_password(password), "token_version": existing.token_version + 1,
+            })
+        self.users[existing.id] = updated
+        return updated
 
     def get_user(self, user_id: str) -> User | None:
         return self.users.get(user_id)
@@ -93,6 +104,24 @@ class AppStore:
     def find_user_by_email(self, email: str) -> User | None:
         email = email.strip().lower()
         return next((u for u in self.users.values() if u.email == email), None)
+
+    def set_user_status(self, user_id: str, status: UserStatus) -> User | None:
+        """Đổi trạng thái tài khoản và thu hồi mọi phiên hiện có của user."""
+        user = self.users.get(user_id)
+        if user is None:
+            return None
+        updated = user.model_copy(update={"status": status, "token_version": user.token_version + 1})
+        self.users[user_id] = updated
+        return updated
+
+    def revoke_sessions(self, user_id: str) -> User | None:
+        """Tăng token_version: mọi access token đã cấp cho user hết hiệu lực."""
+        user = self.users.get(user_id)
+        if user is None:
+            return None
+        updated = user.model_copy(update={"token_version": user.token_version + 1})
+        self.users[user_id] = updated
+        return updated
 
     # ---- permissions ----
     def can(self, user: User, app_id: str, permission: Permission) -> bool:

@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     auth_admin_password: str | None = Field(default=None, repr=False)
     auth_engineer_email: str | None = None
     auth_engineer_password: str | None = Field(default=None, repr=False)
+    # Chống dò mật khẩu ở POST /auth/login. Số lượt mỗi phút theo IP và theo email; 0 để tắt.
+    auth_login_per_ip_per_minute: int = Field(default=20, ge=0)
+    auth_login_per_email_per_minute: int = Field(default=10, ge=0)
+    # Khoá tạm một email sau N lần sai liên tiếp trong M phút; N = 0 để tắt.
+    auth_lockout_failures: int = Field(default=5, ge=0)
+    auth_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    # Chỉ bật khi backend đứng sau reverse proxy tin cậy ghi đè X-Forwarded-For.
+    auth_trust_forwarded_for: bool = False
 
     # Gateway API: số request chat completion tối đa mỗi phút cho một ứng dụng; 0 để tắt.
     gateway_rate_limit_per_minute: int = Field(default=60, ge=0)

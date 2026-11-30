@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { f02Api, getToken } from "@/lib/f02Api";
+import { f02Api, getToken, setToken } from "@/lib/f02Api";
 import type { User } from "@/lib/f02Api";
 import { btnGhost } from "@/components/ui";
 import { DisplayNamesProvider } from "@/components/DisplayNames";
@@ -32,6 +32,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     const login = "/login?next=" + encodeURIComponent(window.location.pathname + window.location.search);
@@ -44,7 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (active) setUser(session);
     }).catch(() => {
       if (!active) return;
-      f02Api.logout();
+      setToken(null);
       router.replace(login);
     });
     return () => { active = false; };
@@ -93,16 +94,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <div className="flex items-center gap-3 text-sm">
               <span className="hidden sm:inline">{user.email}</span>
-              <span className="rounded-full bg-[var(--soft)] px-2 py-0.5 text-xs">{ROLE_LABEL[user.role]}</span>
+              <span className="whitespace-nowrap rounded-full bg-[var(--soft)] px-2 py-0.5 text-xs">{ROLE_LABEL[user.role]}</span>
               <button
-                className={btnGhost}
-                onClick={() => {
-                  f02Api.logout();
+                className={`${btnGhost} whitespace-nowrap`}
+                disabled={signingOut}
+                onClick={async () => {
+                  setSigningOut(true);
+                  await f02Api.logout();
                   setUser(null);
                   router.replace("/login");
                 }}
               >
-                Logout
+                {signingOut ? "Đang đăng xuất…" : "Đăng xuất"}
               </button>
             </div>
           </header>

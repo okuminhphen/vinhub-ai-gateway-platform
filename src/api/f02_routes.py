@@ -26,8 +26,9 @@ from src.models.f02 import (
     User,
 )
 from src.services.applications import ApplicationNameConflictError, ApplicationStore
-from src.services.auth import create_token, verify_password
+from src.services.auth import create_token, hash_password, verify_password
 from src.services.gateway import Gateway
+from src.services.login_guard import LoginGuard
 from src.services.playground import RoutingError, RoutingPort, get_routing_port
 
 router = APIRouter()
@@ -37,15 +38,65 @@ def _app_out(app) -> ApplicationOut:
     return ApplicationOut(**app.model_dump(include=set(ApplicationOut.model_fields)))
 
 
+_dummy_password_hash: str | None = None
+
+
+def _verify_or_burn(password: str, user: User | None) -> bool:
+    """Luôn chạy scrypt, kể cả khi không có user, để thời gian phản hồi không lộ email tồn tại."""
+    global _dummy_password_hash
+    if user is not None:
+        return verify_password(password, user.password_hash)
+    if _dummy_password_hash is None:
+        _dummy_password_hash = hash_password("p135-login-timing-equalizer")
+    verify_password(password, _dummy_password_hash)
+    return False
+
+
+def get_login_guard(request: Request) -> LoginGuard:
+    guard = getattr(request.app.state, "login_guard", None)
+    if guard is None:
+        guard = LoginGuard.from_settings(get_settings())
+        request.app.state.login_guard = guard
+    return guard
+
+
+def client_ip(request: Request) -> str:
+    if get_settings().auth_trust_forwarded_for:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
+    return request.client.host if request.client else "unknown"
+
+
 @router.post("/auth/login", response_model=LoginResponse)
-def login(body: LoginRequest, store: ApplicationStore = Depends(get_store)) -> LoginResponse:
-    user = store.find_user_by_email(body.email)
-    # Cùng một lỗi cho email sai và mật khẩu sai
-    if user is None or not verify_password(body.password, user.password_hash):
+async def login(
+    body: LoginRequest, request: Request, store: ApplicationStore = Depends(get_store),
+) -> LoginResponse:
+    guard = get_login_guard(request)
+    retry_after = await guard.admit(client_ip(request), body.email)
+    if retry_after is not None:
+        raise ApiError(
+            429, "RATE_LIMIT_EXCEEDED", "Too many login attempts; retry later",
+            headers={"Retry-After": str(retry_after)},
+        )
+    user = await run_in_threadpool(store.find_user_by_email, body.email)
+    valid = await run_in_threadpool(_verify_or_burn, body.password, user)
+    # Cùng một lỗi cho email sai, mật khẩu sai và tài khoản bị khoá
+    if not valid or user is None or user.status != "active":
+        await guard.failed(body.email)
         raise ApiError(401)
+    await guard.succeeded(body.email)
     settings = get_settings()
     ttl = settings.auth_token_ttl_minutes * 60
-    return LoginResponse(access_token=create_token(user.id, settings.auth_secret, ttl), expires_in=ttl)
+    token = create_token(user.id, settings.auth_secret, ttl, version=user.token_version)
+    return LoginResponse(access_token=token, expires_in=ttl)
+
+
+@router.post("/auth/logout", status_code=204)
+async def logout(user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)) -> Response:
+    """Thu hồi mọi access token đang có của user (mọi thiết bị)."""
+    await run_in_threadpool(store.revoke_sessions, user.id)
+    return Response(status_code=204)
 
 
 @router.get("/auth/me", response_model=MeResponse)

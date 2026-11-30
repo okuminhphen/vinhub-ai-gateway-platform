@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 Role = Literal["ai_engineer", "platform_admin"]
+UserStatus = Literal["active", "disabled"]
 AppStatus = Literal["active", "disabled"]
 
 
@@ -24,6 +25,9 @@ class User(BaseModel):
     role: Role
     password_hash: str = Field(repr=False)
     created_at: datetime = Field(default_factory=utcnow)
+    # Tăng khi đăng xuất, khoá tài khoản hoặc đổi mật khẩu: token mang version cũ bị từ chối.
+    token_version: int = 0
+    status: UserStatus = "active"
 
 
 class Application(BaseModel):
