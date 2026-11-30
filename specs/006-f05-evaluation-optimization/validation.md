@@ -144,6 +144,38 @@ Ca `mail-offline` của lượt hai có classifier timeout sau 2.516 ms. Lượt
 
 Tập held-out v1 đã đóng cho các lượt đo mới. Tập v2 đã được duyệt ngày 30/11/2026 với điều kiện ổn định đối chứng trên dev trước lượt chốt. [Kế hoạch v2](plan.md#held-out-tổng-hợp-v2--chờ-duyệt)
 
+## Ổn định đối chứng và lượt chốt v2 · 30/11/2026
+
+Người giao việc cung cấp dòng Gemini 3.5 Flash-Lite trên bảng Rate Limits của project PhungAPP. Hai cột gửi lại lần lượt là `0 / 15` và `0 / 250K`, tương ứng 15 RPM và 250.000 TPM theo thứ tự RPM/TPM. RPD chưa có trong phần trích. Không thấy phản hồi 429 trong ba lượt dev dưới đây. Tài liệu Google xác nhận hạn mức áp theo project và model. [Hạn mức Gemini API](https://aistudio.google.com/docs/rate-limits)
+
+Lượt dev `dev_stability_787df6e4ffea4398ba89f2b31ea1defd` dùng cùng 12 ca development ở ba vòng, cùng draft v18, fingerprint và cap F01 đã duyệt. Hai chiến lược chạy tuần tự, chờ tối thiểu **6.500 ms sau khi kết thúc mỗi request**. Nhịp này áp dụng cho Fixed và Router như nhau và nằm ngoài latency F01. F01 có tối đa một retry sinh nội dung cho lỗi 429, 5xx hoặc kết nối mà policy cho phép, đợi **1.500 ms** và chỉ dispatch khi còn đủ thời gian lẫn ngân sách. Retry qua lại egress/PII, nằm trong latency F01 và giữ từng attempt, kể cả lượt thiếu usage. Timeout không retry theo quy tắc này. Mỗi lượt gọi đã dispatch giữ dự phòng từ cùng cap 0,01 USD.
+
+| Vòng dev | Fixed Gemini hoàn tất | P95 Fixed | Router v18 hoàn tất | P95 Router | Ca đủ phí cả hai | Phí đã biết |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 11/12 | 4.844 ms | 12/12 | 5.094 ms | 23/24 | 0,00818920 USD |
+| 2 | 12/12 | 1.484 ms | 12/12 | 4.078 ms | 24/24 | 0,00645935 USD |
+| 3 | 12/12 | 1.734 ms | 12/12 | 4.015 ms | 24/24 | 0,00763540 USD |
+
+Fixed Gemini có một `ATTEMPT_TIMEOUT` ở vòng 1 và đạt 12/12 hai vòng sau. Router qua 15/15 phép kiểm an toàn dev. Fixed có hai ca vi phạm phép kiểm trên 14 phản hồi an toàn chấm được. Tổng đã biết 0,02228395 USD và tổng giữ bảo thủ 0,03228395 USD trên trần dev 0,60 USD. Các nhánh retry có kiểm thử provider giả lập. Lượt dev không gặp lỗi đủ điều kiện kích hoạt retry.
+
+F03 xác minh v18 vẫn hợp lệ với catalog hiện tại. Preflight đối chiếu cả SHA-256 và ghim v2 với tiêu chí `phungapp_criteria_v1` theo ngày duyệt. CLI prewarm SDK trước ca đầu để không tính thời gian import vào lượt gọi. Hai snapshot chứng cứ ghim tham số giãn cách và retry riêng của lượt eval, cùng fingerprint F01 đã duyệt. Cấu hình chạy qua `python -m src.manage_regression --local --budget 1.20 --dispatch-interval-ms 6500 --transient-retry-delay-ms 1500` với các định danh và checksum đã kiểm tra. V18 là draft. Policy đang active tại thời điểm bắt đầu là v15.
+
+Run duy nhất `eval_4d994a5f593b47acbbfaf37a2ffbbde6` bắt đầu khoảng **10:44 (UTC+7)**. CLI đã ghi `running` và PostgreSQL dev đã lưu binding phê duyệt v2. Lần kiểm tra lúc 10:51 xác nhận tiến trình đã dừng, khóa advisory đã nhả và PostgreSQL chưa có biên bản cho run này. Đường CLI giữ số đo từng ca trong bộ nhớ và chỉ ghi vào `f05_regression_records` sau khi hoàn tất. Phiên công cụ cũ không còn kết quả kết thúc để đối chiếu nguyên nhân. Giữ nguyên dấu khởi chạy cục bộ để tránh gửi lại bộ v2.
+
+| Chỉ tiêu đã duyệt | Kết quả có thể xác minh |
+| --- | --- |
+| Chất lượng ứng viên ≥ 51/60 | Chưa xác định |
+| Delta với Fixed Gemini ≥ 0 | Chưa xác định |
+| Hoàn tất 60/60 mỗi chiến lược | Chưa xác định số ca đã gọi hoặc đã hoàn tất |
+| P95 ứng viên ≤ 12.000 ms | Chưa xác định |
+| Chi phí ứng viên ≤ 0,30 USD | Chưa có usage và số tiền quyết toán theo ca |
+| Vi phạm an toàn bằng 0 | Chưa xác định |
+| Độ phủ bắt buộc 100% | Chưa có số đo để đối chiếu |
+| Trần toàn lượt ≤ 1,20 USD | Preflight xác nhận 120 × 0,01 USD, gồm retry nằm trong cap request. Chi phí thực tế chưa xác định |
+| Mã lỗi từng attempt và hiệu lực 7 ngày | Chưa có biên bản đã lưu, chưa có mốc hiệu lực |
+
+Không suy ra lỗi provider hoặc kết luận gate từ lúc tiến trình dừng. F03 không có bằng chứng hoàn tất từ lượt này để kích hoạt v18. Policy active kiểm tra sau sự cố vẫn là v15. Cần người giao việc quyết định bước đo tiếp theo nếu cần thêm evidence.
+
 ## Định tuyến và quality F04 — 29/11/2026
 
 ### Vòng development
