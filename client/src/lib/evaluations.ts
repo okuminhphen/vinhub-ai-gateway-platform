@@ -78,6 +78,7 @@ export type StrategySummary = {
   strategy: EvaluationStrategy; quality_score: number | null; total_cost_usd: DecimalString | null;
   average_latency_ms: number | null; p50_latency_ms: number | null; p95_latency_ms: number | null;
   success_rate: number | null; total_cases: number; successful_cases: number; failed_cases: number;
+  zero_score_cases?: number | null;
   execution_errors?: Record<string, number> | null;
   routing_distribution: { model_id: string; count: number }[];
   source: { execution: ExecutionMode; quality: string; latency: string };
