@@ -35,6 +35,20 @@ from src.services.prompt_routing import (
     PromptRouter,
 )
 
+# Preserve only the F01 classifications already allowed as public trace metadata.
+_GENERATION_ATTEMPT_ERRORS = {
+    "timeout": "ATTEMPT_TIMEOUT",
+    "rate_limited": "PROVIDER_RATE_LIMITED",
+    "server_error": "PROVIDER_SERVER_ERROR",
+    "connection": "PROVIDER_CONNECTION_ERROR",
+    "bad_request": "PROVIDER_BAD_REQUEST",
+    "auth": "PROVIDER_AUTH_ERROR",
+    "content": "PROVIDER_CONTENT_REJECTED",
+    "unknown": "PROVIDER_ERROR",
+    "output_token_limit": "OUTPUT_TOKEN_LIMIT",
+    "empty_completion": "EMPTY_COMPLETION",
+}
+
 
 def parse_external_egress_apps(raw: str) -> frozenset[str]:
     """Parse F01_EXTERNAL_EGRESS_APP_IDS using the exact same rule as ActivePolicyGateway."""
@@ -184,11 +198,7 @@ class IsolatedGatewayExecutor:
                     status=attempt.outcome,
                     latency_ms=max(0, int(attempt.ended_ms - attempt.started_ms)),
                     usage=attempt.usage,
-                    error_code=(
-                        "ATTEMPT_TIMEOUT"
-                        if attempt.outcome == "timeout"
-                        else ("PROVIDER_ERROR" if attempt.outcome == "error" else None)
-                    ),
+                    error_code=_GENERATION_ATTEMPT_ERRORS.get(attempt.output_error or attempt.failure or ""),
                 )
                 for attempt in trace.attempts
             )

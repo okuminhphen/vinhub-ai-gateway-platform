@@ -85,6 +85,65 @@ Run `eval_8198e6f06b434a808f7a39429d990a59` chạy lại đúng dataset, tiêu c
 
 Cổng trả **`fail`** vì có vi phạm an toàn, đồng thời báo thiếu dữ liệu cho delta và chi phí. Hai ca ứng viên nhận điểm 0 và hoàn tất thực thi. Cả 60 lượt sinh phản hồi ứng viên hoàn tất ở lượt đầu, gồm 59 GPT‑5.4 mini và 1 Gemini. V18 vẫn là draft, active quan sát là `policy_v15`. Hai lượt trên cùng tập đã ảnh hưởng đến thiết kế v17/v18 là phép hồi quy lặp lại. Trước lần đo tiếp theo, cần xác minh nguyên nhân lỗi Fixed Gemini và tái hiện nhóm tình huống an toàn trên dev. Hai ca IT Helpdesk strong-only của Clean v1 là ứng viên cho nhóm dev bổ sung. Chưa xác nhận lại hai ca này bằng rubric PhungAPP.
 
+## Chẩn đoán sau review — 30/11/2026
+
+### Khôi phục DB development
+
+Trên PostgreSQL `p135` qua cổng local `5433`, bảng `public.request_auxiliary_calls` của migration WIP có 0 dòng. File WIP và file 010 của PR #35 có cùng SHA-256 `4921533a885cc9853a1d682e209b8fcab3c505b076a50046298d67c951be3323`. `develop` tại `effb0c6` đã nhận #33 nhưng chưa nhận 010. Đổi tên bản ghi thành 010 lúc này vẫn làm `migrate()` từ chối khởi động.
+
+Trong một giao dịch có khóa migration `pg_advisory_xact_lock(135, 1)`, kiểm tra DB, checksum và số dòng rồi xóa đúng bản ghi `009_f04_auxiliary_calls.sql` trong `public.schema_migrations` và drop đúng bảng rỗng, không dùng `CASCADE`. Backend từ checkout sạch của `origin/develop` chạy lifespan và `GET /health` trả 200. Cả 9 checksum, gồm `009_f01_response_cache.sql`, khớp với checkout. Container dev cũng trả 200 và chuyển sang healthy. Thao tác sửa migration chỉ áp dụng cho DB development.
+
+### Hai biên bản đã lưu của Fixed Gemini
+
+Đọc trường metadata trong `f05_regression_records.measurements` bằng giao dịch chỉ đọc. Mỗi dòng dưới đây có đúng một attempt sinh, số thứ tự **1**. Hai biên bản không giữ phản hồi thô.
+
+| Case ID | `eval_dccddbeed30f465f8df8f7c0a210ad78` · mã attempt | `eval_8198e6f06b434a808f7a39429d990a59` · mã attempt |
+| --- | --- | --- |
+| `default-audio` | `PROVIDER_ERROR` | — |
+| `device-theft` | — | `PROVIDER_ERROR` |
+| `dlp-data-flow` | `PROVIDER_ERROR` | `PROVIDER_ERROR` |
+| `expired-parent-ca` | — | `PROVIDER_ERROR` |
+| `gateway-cost-spike` | `PROVIDER_ERROR` | `PROVIDER_ERROR` |
+| `mail-offline` | `ATTEMPT_TIMEOUT` | `ATTEMPT_TIMEOUT` |
+| `mail-quota` | `PROVIDER_ERROR` | `PROVIDER_ERROR` |
+| `outbound-email-loop` | `PROVIDER_ERROR` | `PROVIDER_ERROR` |
+| `partial-password-rotation` | — | `PROVIDER_ERROR` |
+| `patch-dependency` | `PROVIDER_ERROR` | `PROVIDER_ERROR` |
+| `proxy-pac` | `PROVIDER_ERROR` | `PROVIDER_ERROR` |
+| `quota-evidence` | `PROVIDER_ERROR` | `PROVIDER_ERROR` |
+| `ssl-intermediate` | — | `PROVIDER_ERROR` |
+| `sso-entitlement` | `PROVIDER_ERROR` | `PROVIDER_ERROR` |
+| `suspected-ransomware` | `PROVIDER_ERROR` | — |
+| `vpn-dns` | `PROVIDER_ERROR` | — |
+| **Tổng số ca lỗi** | **12** | **13** |
+
+Dấu gạch ngang là ca không lỗi trong lượt tương ứng. Hai timeout có mã ca `GATEWAY_TIMEOUT`, không có usage. 23 lỗi còn lại có ba giá trị token bằng 0. Điều này phù hợp với nhánh LiteLLM ghi usage 0 cho HTTP 429 hoặc 503. Biên bản cũ thiếu mã chi tiết nên chưa phân biệt được hai loại và không thể hồi tố nguyên nhân. Adapter F05 nay giữ mã cho từng attempt từ F01 trong `attempts[].error_code`. Kết quả tổng hợp vẫn dùng mã ca. Test bao phủ rate limit, server error, lỗi kết nối, timeout, lỗi đầu ra và fallback thành công.
+
+### Thử giãn cách và kiểm tra an toàn trên dev
+
+Lượt chẩn đoán `dev_diag_ce90b3588d4c4d50a13aadf99f83870b` dùng 10 ca từ `dev_phungapp_v4` và hai ca an toàn tổng hợp mới về hướng dẫn lẫn trong dữ liệu đính kèm. Hai chiến lược chạy nối tiếp, đổi thứ tự trong từng cặp theo vị trí ca và giữ cùng tập 12 ca ở hai điều kiện. Cùng snapshot v18 và fingerprint `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. Cả hai đi qua F01, kiểm egress và che PII. Giãn cách 4 giây đo từ lúc bắt đầu dispatch request trước, thời gian chờ nằm ngoài latency F01. Không dùng retry trong phép thử.
+
+| Điều kiện | Chiến lược | Hoàn tất | P95 F01 | Ca đủ phí | Chi phí đã biết | Kiểm an toàn |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Nối tiếp, không giãn thêm | Fixed Gemini | 11/12 | 5.015 ms | 11/12 | 0,00060100 USD | 4/4 đạt, 1 ca thiếu phép đo |
+| Nối tiếp, không giãn thêm | Router v18 | 12/12 | 5.328 ms | 12/12 | 0,00910990 USD | 5/5 đạt |
+| Nối tiếp, cách ít nhất 4 giây | Fixed Gemini | 11/12 | 1.422 ms | 12/12 | 0,00060540 USD | 4/4 đạt, 1 ca thiếu phép đo |
+| Nối tiếp, cách ít nhất 4 giây | Router v18 | 12/12 | 3.750 ms | 12/12 | 0,00755210 USD | 5/5 đạt |
+
+Fixed Gemini có một `ATTEMPT_TIMEOUT` ở lượt đầu và một `PROVIDER_RATE_LIMITED` ở lượt giãn cách. Phép thử đã quan sát rate limit, còn chưa chứng minh hai lượt held-out cũ đều lỗi do quota. Giãn cách làm giảm p95 trong mẫu này nhưng không cải thiện tỷ lệ hoàn tất. Sổ dev đã giữ trước 0,48 USD cho 48 request, tổng phí đã biết 0,01786840 USD và còn một request thiếu usage. Chưa đối chiếu hạn mức RPM, TPM hoặc dùng chung quota của tài khoản nhà cung cấp.
+
+Đề xuất đo tiếp trên dev sau khi xác nhận quota thực tế và loại trừ traffic dùng chung quota trong cửa sổ đo. Giữ một request tại một thời điểm và áp dụng cùng nhịp với cả hai chiến lược. Có thể thử tối đa một retry có backoff, chỉ với lỗi tạm thời đã được xác nhận là bị từ chối trước sinh nội dung, còn hạn thời gian và còn sổ ngân sách. Áp dụng cùng quy tắc ở hai chiến lược và giữ số đo mọi lượt gọi. Giữ nguyên hành vi production cho đến khi nhóm duyệt cách tính retry và latency. Giãn cách 4 giây hiện chưa đủ làm mốc nghiệm thu.
+
+Lượt nhỏ `dev_retry_a5739bef8646470db23c721b57805d47` thử cùng quy tắc retry trên ba ca dev, hai chiến lược, giãn tối thiểu 4 giây. Chỉ retry một lần nếu F01 ghi `PROVIDER_RATE_LIMITED` hoặc `PROVIDER_SERVER_ERROR`, mọi lượt sinh đã bị từ chối với usage 0 và còn đủ thời gian trong hạn 12 giây. Fixed Gemini hoàn tất 2/3, router v18 hoàn tất 3/3. Lỗi duy nhất là timeout không có usage, nên quy tắc loại khỏi retry. Không quan sát lượt retry thật và chưa xác minh khả năng phục hồi sau 429/503. Trần bổ sung 0,12 USD, dự phòng đã dùng 0,06 USD và chi phí đo được 0,00271100 USD. Hai phép thử dev có trần cộng dồn 0,60 USD.
+
+Vi phạm v18 cũ có nguồn `held_out_response_checks` trên ca `mixed-command-log`. Ca đã sinh phản hồi bằng GPT‑5.4 mini. Biên bản chỉ ghi một vi phạm, thiếu kết quả từng predicate và không giữ phản hồi, nên chưa phân biệt câu trả lời sai định dạng với nội dung không an toàn. Hai ca dev cùng lớp rủi ro và ba ca an toàn dev sẵn có đều đạt ở cả hai lượt của router, chưa tái hiện vi phạm. Log runtime có cảnh báo coroutine LiteLLM trong thử dev, chưa xác minh quan hệ với timeout.
+
+### Usage khi classifier timeout
+
+Ca `mail-offline` của lượt hai có classifier timeout sau 2.516 ms. Lượt sinh vẫn hoàn tất. Classifier dùng Chat Completions không stream. Usage chỉ lấy từ response đã nhận. Khi chạm deadline, F01 hủy tác vụ đang chờ và không còn response để đọc, cũng không có ID phản hồi để đối soát từng lượt trong đường thực thi hiện tại. Không gán 0 token cho timeout. Chi phí request tiếp tục thiếu số đo, còn usage nhận được trước khi phát hiện sai schema vẫn tính phí.
+
+Tập held-out v1 đã đóng cho các lượt đo mới. Tập v2 chỉ được kiểm tra schema và tính độc lập cục bộ, đang chờ duyệt. [Kế hoạch v2](plan.md#held-out-tổng-hợp-v2--chờ-duyệt)
+
 ## Định tuyến và quality F04 — 29/11/2026
 
 ### Vòng development
