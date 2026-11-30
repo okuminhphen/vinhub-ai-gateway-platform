@@ -67,7 +67,6 @@ class IsolatedGatewayExecutor:
         confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
         classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
         latency_source: str = "gateway",
-        transient_retry_delay_ms: int = 0,
     ) -> None:
         if providers is None and runtime_factory is None:
             raise ValueError("Provide either providers or runtime_factory")
@@ -82,7 +81,6 @@ class IsolatedGatewayExecutor:
         self._confidence_threshold = confidence_threshold
         self._classifier_timeout_ms = classifier_timeout_ms
         self._latency_source = latency_source
-        self._transient_retry_delay_ms = transient_retry_delay_ms
 
     @asynccontextmanager
     async def _acquire_runtime(self):
@@ -120,7 +118,6 @@ class IsolatedGatewayExecutor:
                 classifier=classifier if request.strategy == "intelligent_router" else None,
                 confidence_threshold=self._confidence_threshold,
                 classifier_timeout_ms=self._classifier_timeout_ms,
-                transient_retry_delay_ms=self._transient_retry_delay_ms,
             )
             caller = RouterCaller(f"eval_{request.run_id}", "ai_engineer", frozenset({request.application_id}))
             chat_messages = tuple(ChatMessage(role=msg.role, content=msg.content) for msg in request.messages)

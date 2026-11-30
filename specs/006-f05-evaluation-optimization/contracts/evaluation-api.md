@@ -111,6 +111,8 @@ Case result và tiến độ JSONL có `routing` khi F01 tạo trace. Object g�
 
 Mỗi chiến lược có thể có `routing_distribution_by_difficulty` với `difficulty`, `model_id`, `count`. Phân bố đếm model được chọn theo độ khó hiệu lực, gồm cả ca có quyết định nhưng thực thi lỗi. `routing_distribution` tiếp tục đếm model trả câu trả lời thành công. Phân bố theo độ khó là null khi không có số đo độ khó hiệu lực.
 
+Tệp tiến độ JSONL từ CLI hồi quy ghi `latency_ms`, `cost_usd`, `quality` và `estimated_cost_usd` của từng lượt dưới dạng số JSON. Số thập phân được ghi trực tiếp từ Decimal. Dữ liệu thiếu dùng null và điểm 0 dùng số 0. Đọc lại chi phí chính xác bằng bộ phân tích JSON hỗ trợ Decimal.
+
 `results[].execution_errors` đếm theo mã lỗi trong phạm vi báo cáo. Báo cáo cũ có thể trả `null`. `EGRESS_DENIED` là ca bị chặn egress trước khi gọi provider. `NOT_DISPATCHED` là ca được xác nhận chưa gọi provider vì nguyên nhân khác, `UNRESOLVED_DISPATCH` là checkpoint đã ghi nhưng thiếu kết quả, còn `EXECUTION_ERROR` là lỗi executor chưa xác định được đã gọi hay chưa. `PROVIDER_ERROR` và `GATEWAY_TIMEOUT` giữ nhóm lỗi riêng. Ca thiếu phản hồi để `quality.value: null` và `NO_RESPONSE`. Giá trị quality 0 vẫn là phản hồi đã chấm. `results[].zero_score_cases` đếm đúng các ca có điểm 0 trong phạm vi báo cáo. Báo cáo cũ hoặc chưa có ca được chấm có thể trả `null`.
 
 Với lượt chạy mới, `attempts[].error_code` giữ mã chi tiết đã phân loại từ F01, ví dụ `PROVIDER_RATE_LIMITED`, `PROVIDER_SERVER_ERROR`, `PROVIDER_CONNECTION_ERROR`, `OUTPUT_TOKEN_LIMIT` hoặc `ATTEMPT_TIMEOUT`. `safe_error_code` vẫn là mã ở cấp ca. Biên bản đã lưu giữ mã lịch sử.

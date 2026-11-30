@@ -827,20 +827,8 @@ def test_gateway_trace_preserves_same_attempt_codes_as_f05(failure, output_error
 
 
 @pytest.mark.parametrize("strategy", ["fixed_model", "intelligent_router"])
-@pytest.mark.parametrize(
-    ("failure", "cost_limit", "retry_delay", "expected_attempts", "expected_outcome"),
-    [
-        ("rate_limited", 10.0, 1, 2, "success"),
-        ("server_error", 10.0, 1, 2, "success"),
-        ("connection", 10.0, 1, 2, "success"),
-        ("rate_limited", 0.5, 1, 1, "error"),
-        ("rate_limited", 10.0, 5000, 1, "error"),
-        ("bad_request", 10.0, 1, 1, "error"),
-    ],
-)
-async def test_eval_retries_transient_failure_with_same_budget_for_both_strategies(
-    strategy, failure, cost_limit, retry_delay, expected_attempts, expected_outcome,
-):
+@pytest.mark.parametrize("failure", ["rate_limited", "server_error", "connection", "bad_request"])
+async def test_eval_never_dispatches_the_same_model_twice(strategy, failure):
     class TransientProvider(DeterministicProvider):
         async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
             if self.calls == 0:
@@ -850,10 +838,9 @@ async def test_eval_retries_transient_failure_with_same_budget_for_both_strategi
             return await super().invoke(model_id, payload)
 
     app_id = "app_001"
-    policy = replace(_base_policy(app_id), max_cost_units=cost_limit,
-                     routes={difficulty: ("model_fast",) for difficulty in ("easy", "medium", "hard")})
+    policy = replace(_base_policy(app_id), routes={difficulty: ("model_fast",) for difficulty in ("easy", "medium", "hard")})
     provider = TransientProvider()
-    executor = IsolatedGatewayExecutor(policy, {"prov_a": provider}, transient_retry_delay_ms=retry_delay)
+    executor = IsolatedGatewayExecutor(policy, {"prov_a": provider})
     request = _router_request(app_id)
     if strategy == "fixed_model":
         request = request.model_copy(update={
@@ -867,10 +854,7 @@ async def test_eval_retries_transient_failure_with_same_budget_for_both_strategi
 
     result = await executor.run_case(request)
 
-    assert result.outcome == expected_outcome
-    assert provider.calls == len(result.attempts) == expected_attempts
+    assert result.outcome == "error"
+    assert provider.calls == len(result.attempts) == 1
     assert result.attempts[0].usage is None
-    if expected_attempts == 2:
-        assert result.attempts[0].error_code is not None
-        assert result.attempts[1].model_id == result.attempts[0].model_id
-        assert result.attempts[1].attempt_number == 2
+    assert result.attempts[0].error_code is not None

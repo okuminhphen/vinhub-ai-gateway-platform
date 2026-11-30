@@ -483,15 +483,11 @@ class PromptRouter:
         classifier: PromptClassifier | None = None,
         confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
         classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
-        transient_retry_delay_ms: int = 0,
     ) -> None:
         if not 0 <= confidence_threshold <= 1:
             raise ValueError("confidence_threshold phải nằm trong 0..1")
         if classifier_timeout_ms <= 0:
             raise ValueError("classifier_timeout_ms phải dương")
-        if transient_retry_delay_ms < 0:
-            raise ValueError("transient_retry_delay_ms phải không âm")
-        self._transient_retry_delay_ms = transient_retry_delay_ms
         self._classifier = classifier
         self._confidence_threshold = confidence_threshold
         self._classifier_timeout_ms = classifier_timeout_ms
@@ -751,7 +747,6 @@ class PromptRouter:
     ) -> RoutingResult:
         tried: set[str] = set()
         internal_only = False
-        retried = False
         for model_id in route:
             # FR-004: bỏ mục trùng, model không hợp lệ hoặc vượt ngân sách trước khi gửi.
             if model_id in tried:
@@ -781,18 +776,6 @@ class PromptRouter:
             tried.add(model_id)
             outcome, answer = await self._dispatch(candidate, payload, trace, budget)
             attempt = trace.attempts[-1].closed
-            retry_delay = self._transient_retry_delay_ms
-            if (
-                retry_delay and not retried and attempt.failure in ("rate_limited", "server_error", "connection")
-                and attempt.failure in policy.fallback_on
-                and budget.check(candidate, self._clock.now_ms() + retry_delay) is None
-            ):
-                await asyncio.sleep(retry_delay / 1000)
-                retry = self._prepare_payload(request, candidate, policy, len(trace.attempts) + 1)
-                if retry.allowed and budget.check(candidate, self._clock.now_ms()) is None:
-                    retried = True
-                    outcome, answer = await self._dispatch(candidate, retry.content, trace, budget)
-                    attempt = trace.attempts[-1].closed
             if outcome == "success":
                 return self._publish(request, answer, budget)
             if attempt.output_error:

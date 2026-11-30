@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from functools import partial
 from threading import Event
 
@@ -231,3 +232,30 @@ def test_progress_survives_interruption_and_does_not_store_response(tmp_path, mo
     assert "synthetic-unlogged-response" not in text
     assert len(text.splitlines()) == 3
     assert runtime.repository.run(run.run_id).report is None
+
+
+def test_progress_writes_exact_json_numbers_for_measurements(tmp_path):
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(), actor_id="admin")
+    assert runtime.runner.work(run.run_id)
+    row = runtime.repository.results(run.run_id)[0]
+    cost = Decimal("0.000123456789012345678901234567")
+    quality = Decimal("0.87500000000000000001")
+    row = row.model_copy(update={
+        "cost": row.cost.model_copy(update={"value": cost}),
+        "quality": row.quality.model_copy(update={"value": quality}),
+        "latency": row.latency.model_copy(update={"value": Decimal("123.125")}),
+        "attempts": (row.attempts[0].model_copy(update={"estimated_cost_usd": cost}),),
+    })
+    path = tmp_path / "numbers.jsonl"
+    with path.open("x", encoding="utf-8") as stream:
+        write_progress(stream, row.case_id, row.strategy, row.repetition, row)
+        write_progress(stream, row.case_id, row.strategy, 2, row.model_copy(update={
+            "quality": row.quality.model_copy(update={"value": Decimal(0)}),
+            "cost": row.cost.model_copy(update={"value": None}),
+        }))
+    measured, incomplete = [json.loads(line, parse_float=Decimal) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert measured["latency_ms"] == Decimal("123.125")
+    assert measured["quality"] == quality and measured["cost_usd"] == cost
+    assert measured["attempts"][0]["estimated_cost_usd"] == cost
+    assert incomplete["quality"] == 0 and incomplete["cost_usd"] is None
