@@ -357,6 +357,7 @@ class SkippedCandidate:
 
 
 ClassifierStatus = Literal["success", "low_confidence", "timeout", "error", "skipped"]
+ClassifierErrorCode = Literal["CLASSIFIER_TIMEOUT", "CLASSIFIER_INVALID_SCHEMA", "CLASSIFIER_PROVIDER_ERROR"]
 
 
 @dataclass(frozen=True)
@@ -388,6 +389,8 @@ class RoutingTrace:
     decision_at_ms: float | None = None
     selected_route: tuple[str, ...] = ()
     pii_masked_count: int | None = None
+    classifier_predicted_difficulty: Difficulty | None = None
+    classifier_error_code: ClassifierErrorCode | None = None
 
     @property
     def fallback_reasons(self) -> tuple[str, ...]:

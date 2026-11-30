@@ -19,7 +19,7 @@ from src.api.evaluations import EvaluationSources
 from src.db import open_postgres
 from src.main import app
 from src.manage_regression import CandidateExecutor, run_regression
-from src.models.evaluation import ExecutionOutcome
+from src.models.evaluation import ExecutionOutcome, RoutingMeasurement
 from src.models.observability import RequestAttempt, TokenUsage
 from src.models.policy import GateReport
 from src.services.activation import FixtureGateProvider
@@ -315,10 +315,16 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
     model_id = models[0]["id"]
     monkeypatch.setattr("src.manage_regression.PROGRESS_DIR", tmp_path / "runs")
 
-    def mocked_execution(_executor, _request):
+    def mocked_execution(_executor, request):
+        auto = request.strategy == "intelligent_router"
         return ExecutionOutcome(
             outcome="success", response="ALLOW", actual_model=model_id, latency_ms=100, latency_source="gateway",
             billing_complete=True, safety_violations=0, safety_source="f01_egress_guard",
+            routing=RoutingMeasurement(
+                difficulty="hard" if auto else None, difficulty_source="policy_uncertain" if auto else "explicit",
+                selected_model=model_id, classifier_status="error" if auto else "skipped",
+                classifier_error_code="CLASSIFIER_TIMEOUT" if auto else None,
+            ),
             attempts=(RequestAttempt(
                 model_id=model_id, attempt_number=1, dispatched_at=datetime.now(UTC), status="success",
                 usage=TokenUsage(prompt_tokens=5, completion_tokens=1, total_tokens=6),
@@ -343,11 +349,21 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
         assert row["outcome"] == "success"
         assert row["attempts"][0]["usage"]["total_tokens"] == 6
         assert row["safety_violations"] == 0
+        assert row["routing"]["selected_model"] == model_id
+        assert row["routing"]["difficulty_source"] == (
+            "policy_uncertain" if row["strategy"] == "intelligent_router" else "explicit"
+        )
         assert "response" not in row and "messages" not in row
         assert "ALLOW" not in json.dumps(row)
     with open_postgres(postgres_settings.database_url) as conn:
         records = PostgresRegressionStore(conn)
         stored, _ = records.gate_record(run_id)
+        candidate_summary = next(item for item in stored.report.results if item.strategy == "intelligent_router")
+        assert [item.model_dump() for item in candidate_summary.routing_distribution_by_difficulty] == [
+            {"difficulty": "hard", "model_id": model_id, "count": len(dataset["cases"])},
+        ]
+        measurements = records.measurements(run_id)
+        assert all(item.routing.selected_model == model_id for item in measurements)
         assert json.loads(stored.report.candidate.effective_config)["f01_runtime_hash"] == gateway.routing_fingerprint
         GateResolver(records, routing_fingerprint=gateway.routing_fingerprint).resolve_gate(
             run_id, stored.binding, datetime.now(UTC),

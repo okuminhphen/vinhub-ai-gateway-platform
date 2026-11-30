@@ -80,6 +80,7 @@ export type StrategySummary = {
   success_rate: number | null; total_cases: number; successful_cases: number; failed_cases: number;
   zero_score_cases?: number | null;
   execution_errors?: Record<string, number> | null;
+  routing_distribution_by_difficulty?: { difficulty: "easy" | "medium" | "hard"; model_id: string; count: number }[] | null;
   routing_distribution: { model_id: string; count: number }[];
   source: { execution: ExecutionMode; quality: string; latency: string };
   coverage: { quality: Coverage; cost: Coverage; latency: Coverage; cost_calls: Coverage };
@@ -157,6 +158,13 @@ export type EvaluationCaseView = CaseReference & {
   quality: Measurement; cost: Measurement; latency: Measurement; cost_calls: Coverage; price_snapshot_hash: string;
   judge_cost_usd: DecimalString | null; safety_violations: number | null; safety_source: string | null;
   safe_error_code: string | null; task_type: string | null; difficulty: Difficulty | null;
+  routing?: {
+    task_type: string | null; difficulty: Difficulty | null; confidence: number | null;
+    difficulty_source: "llm" | "llm_low_confidence" | "rubric" | "policy_uncertain" | "explicit";
+    classifier_status: "ok" | "low_confidence" | "error" | "skipped" | null;
+    classifier_error_code: "CLASSIFIER_TIMEOUT" | "CLASSIFIER_INVALID_SCHEMA" | "CLASSIFIER_PROVIDER_ERROR" | null;
+    classifier_predicted_difficulty: Difficulty | null; selected_model: string | null;
+  } | null;
 };
 export type EvaluationExport = { report: ReportProjection; cases: EvaluationCaseView[] };
 export type ReportGrant = { grant_id: string; report_id: string; application_id: string; shared_at: string; shared_by: string; revoked_at: string | null };

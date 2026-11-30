@@ -21,12 +21,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from openai import APITimeoutError
+
 from src.models.f02 import ChatMessage
 from src.models.observability import TokenUsage
 from src.models.routing import (
     PUBLIC_ERROR_MESSAGES,
     AttemptOutcome,
     CallerContext,
+    ClassifierErrorCode,
     ClassifierStatus,
     Difficulty,
     FinalStatus,
@@ -383,6 +386,8 @@ class _TraceBuilder:
         classifier_status: ClassifierStatus | None = None,
         classifier_model: str | None = None,
         classifier_usage: TokenUsage | None = None,
+        classifier_predicted_difficulty: Difficulty | None = None,
+        classifier_error_code: ClassifierErrorCode | None = None,
         decision_at_ms: float | None = None,
         selected_route: tuple[str, ...] = (),
         pii_masked_count: int | None = None,
@@ -398,6 +403,8 @@ class _TraceBuilder:
         self.classifier_status = classifier_status
         self.classifier_model = classifier_model
         self.classifier_usage = classifier_usage
+        self.classifier_predicted_difficulty = classifier_predicted_difficulty
+        self.classifier_error_code = classifier_error_code
         self.decision_at_ms = decision_at_ms
         self.selected_route = selected_route
         self.pii_masked_count = pii_masked_count
@@ -435,6 +442,8 @@ class _TraceBuilder:
             classifier_status=self.classifier_status,
             classifier_model=self.classifier_model,
             classifier_usage=self.classifier_usage,
+            classifier_predicted_difficulty=self.classifier_predicted_difficulty,
+            classifier_error_code=self.classifier_error_code,
             decision_at_ms=self.decision_at_ms,
             selected_route=self.selected_route,
             pii_masked_count=self.pii_masked_count,
@@ -454,6 +463,8 @@ class _Decision:
     classifier_status: ClassifierStatus | None = None
     classifier_model: str | None = None
     classifier_usage: TokenUsage | None = None
+    classifier_predicted_difficulty: Difficulty | None = None
+    classifier_error_code: ClassifierErrorCode | None = None
 
 
 class PromptRouter:
@@ -472,15 +483,11 @@ class PromptRouter:
         classifier: PromptClassifier | None = None,
         confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
         classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
-        transient_retry_delay_ms: int = 0,
     ) -> None:
         if not 0 <= confidence_threshold <= 1:
             raise ValueError("confidence_threshold phải nằm trong 0..1")
         if classifier_timeout_ms <= 0:
             raise ValueError("classifier_timeout_ms phải dương")
-        if transient_retry_delay_ms < 0:
-            raise ValueError("transient_retry_delay_ms phải không âm")
-        self._transient_retry_delay_ms = transient_retry_delay_ms
         self._classifier = classifier
         self._confidence_threshold = confidence_threshold
         self._classifier_timeout_ms = classifier_timeout_ms
@@ -549,6 +556,8 @@ class PromptRouter:
             classifier_status=decision.classifier_status,
             classifier_model=decision.classifier_model,
             classifier_usage=decision.classifier_usage,
+            classifier_predicted_difficulty=decision.classifier_predicted_difficulty,
+            classifier_error_code=decision.classifier_error_code,
             decision_at_ms=decision_at_ms,
             selected_route=route,
             pii_masked_count=pii_count,
@@ -576,7 +585,7 @@ class PromptRouter:
         """
         started_ms = self._clock.now_ms()
         model_name = getattr(self._classifier, "model", None)
-        llm, status, usage = await self._run_classifier(prompt, policy, budget)
+        llm, status, usage, error_code = await self._run_classifier(prompt, policy, budget)
         ended_ms = self._clock.now_ms()
         if llm is not None:
             if llm.confidence >= self._confidence_threshold:
@@ -588,6 +597,7 @@ class PromptRouter:
                     classifier_started_ms=started_ms,
                     classifier_ended_ms=ended_ms,
                     classifier_status="success",
+                    classifier_predicted_difficulty=llm.difficulty,
                     classifier_model=model_name,
                     classifier_usage=usage,
                 )
@@ -599,6 +609,7 @@ class PromptRouter:
                 classifier_started_ms=started_ms,
                 classifier_ended_ms=ended_ms,
                 classifier_status="low_confidence",
+                classifier_predicted_difficulty=llm.difficulty,
                 classifier_model=model_name,
                 classifier_usage=usage,
             )
@@ -609,6 +620,7 @@ class PromptRouter:
                 classifier_started_ms=started_ms,
                 classifier_ended_ms=ended_ms,
                 classifier_status=status,
+                classifier_error_code=error_code,
                 classifier_model=model_name,
                 classifier_usage=usage,
             )
@@ -620,23 +632,24 @@ class PromptRouter:
             classifier_started_ms=started_ms,
             classifier_ended_ms=ended_ms,
             classifier_status=status,
+            classifier_error_code=error_code,
             classifier_model=model_name,
             classifier_usage=usage,
         )
 
     async def _run_classifier(
         self, prompt: str, policy: PolicySnapshot, budget: RequestBudget
-    ) -> tuple[LLMClassification | None, ClassifierStatus, TokenUsage | None]:
+    ) -> tuple[LLMClassification | None, ClassifierStatus, TokenUsage | None, ClassifierErrorCode | None]:
         if (self._classifier is None or not policy.allow_external_egress or not policy.models
                 or policy.classifier_cost_units > budget.remaining_cost):
-            return None, "skipped", None
+            return None, "skipped", None, None
         redacted = redact_pii(prompt)
         if contains_pii(redacted):
-            return None, "skipped", None
+            return None, "skipped", None, None
         now = self._clock.now_ms()
         wait_ms = min(self._classifier_timeout_ms, budget.remaining_ms(now))
         if wait_ms <= 0:
-            return None, "skipped", None
+            return None, "skipped", None, None
         budget.cost_spent += policy.classifier_cost_units
         task = asyncio.ensure_future(self._classifier.classify(redacted))
         try:
@@ -647,25 +660,28 @@ class PromptRouter:
         if not done:
             task.cancel()
             logger.info("f01 classifier_timeout wait_ms=%d", wait_ms)
-            return None, "timeout", None
+            return None, "timeout", None, "CLASSIFIER_TIMEOUT"
         if task.cancelled():
-            return None, "error", None
+            return None, "error", None, "CLASSIFIER_PROVIDER_ERROR"
         error = task.exception()
         if error is not None:
             # Không ghi nội dung lỗi: có thể chứa dữ liệu của provider.
             logger.warning("f01 classifier_failed type=%s", type(error).__name__)
-            usage = error.usage if isinstance(error, ClassifierOutputError) else None
-            return None, "error", usage
+            if isinstance(error, ClassifierOutputError):
+                return None, "error", error.usage, "CLASSIFIER_INVALID_SCHEMA"
+            if isinstance(error, (APITimeoutError, TimeoutError)):
+                return None, "error", None, "CLASSIFIER_TIMEOUT"
+            return None, "error", None, "CLASSIFIER_PROVIDER_ERROR"
         result = task.result()
         if not isinstance(result, LLMClassification):
             logger.warning("f01 classifier_invalid_result")
-            return None, "error", None
+            return None, "error", None, "CLASSIFIER_INVALID_SCHEMA"
         usage = result.usage
         logger.info(
             "f01 classifier task_type=%s difficulty=%s confidence=%.2f tokens=%s",
             result.task_type, result.difficulty, result.confidence, usage.total_tokens if usage else None,
         )  # fmt: skip
-        return result, "success", usage
+        return result, "success", usage, None
 
     def read_trace(self, caller: CallerContext, app_id: str, request_id: str) -> RoutingTrace:
         """Đọc trace metadata theo quyền của ứng dụng (FR-001, FR-007).
@@ -731,7 +747,6 @@ class PromptRouter:
     ) -> RoutingResult:
         tried: set[str] = set()
         internal_only = False
-        retried = False
         for model_id in route:
             # FR-004: bỏ mục trùng, model không hợp lệ hoặc vượt ngân sách trước khi gửi.
             if model_id in tried:
@@ -761,18 +776,6 @@ class PromptRouter:
             tried.add(model_id)
             outcome, answer = await self._dispatch(candidate, payload, trace, budget)
             attempt = trace.attempts[-1].closed
-            retry_delay = self._transient_retry_delay_ms
-            if (
-                retry_delay and not retried and attempt.failure in ("rate_limited", "server_error", "connection")
-                and attempt.failure in policy.fallback_on
-                and budget.check(candidate, self._clock.now_ms() + retry_delay) is None
-            ):
-                await asyncio.sleep(retry_delay / 1000)
-                retry = self._prepare_payload(request, candidate, policy, len(trace.attempts) + 1)
-                if retry.allowed and budget.check(candidate, self._clock.now_ms()) is None:
-                    retried = True
-                    outcome, answer = await self._dispatch(candidate, retry.content, trace, budget)
-                    attempt = trace.attempts[-1].closed
             if outcome == "success":
                 return self._publish(request, answer, budget)
             if attempt.output_error:

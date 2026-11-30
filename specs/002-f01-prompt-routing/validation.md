@@ -69,3 +69,52 @@ Nhánh `feature/f01-fallback-on-errors` từ `origin/develop` tại `821f0ad`. P
 | Lệnh | Kết quả |
 | --- | --- |
 | `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ `p135_test` (PostgreSQL 17 trong Docker), Python 3.13 | secrets, lint, docs, tests (857 đạt), eval-gate và frontend (lint, build, `test:evaluations`) đạt |
+
+## 30/11/2026 — Chẩn đoán classifier cho F01/F05
+
+Chạy GPT-5.4 nano `gpt-5.4-nano-2026-03-17` qua F01 với egress theo app, che PII, timeout classifier 2.500 ms, không retry và giá 0,20/1,25 USD mỗi triệu token vào/ra. Dùng 15 ca `dev_phungapp_v4` đã công bố và 30 ca IT Helpdesk từ `eval/datasets/clean_v1/dev.jsonl`. Mỗi nguồn có số lượng cân bằng theo ba nhãn, tổng cộng 15 ca mỗi nhãn. Chỉ classifier gọi provider thật. Model tạo câu trả lời được giả lập để lấy quyết định định tuyến, vì vậy chưa đo quality, an toàn, độ trễ hoặc chi phí đầu cuối. Đọc tuyến từ snapshot v18 chỉ để mô phỏng. Các tham số thử và prompt v5 chỉ thuộc runner dev.
+
+### V4 với cấu hình đã duyệt
+
+Ma trận nhãn gốc × dự đoán thô tại 64 token, reasoning `none`. Các dòng lần lượt có 15 ca.
+
+| Nhãn gốc | Dự đoán easy | Dự đoán medium | Dự đoán hard | Thiếu nhãn |
+| --- | ---: | ---: | ---: | ---: |
+| easy | 9 | 3 | 3 | 0 |
+| medium | 3 | 10 | 2 | 0 |
+| hard | 0 | 0 | 15 | 0 |
+
+| Nguồn | < 0,50 | 0,50 đến < 0,60 | 0,60 đến < 0,70 | ≥ 0,70 | Chuyển về hard do dưới ngưỡng | Lỗi/timeout/sai schema |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PhungAPP dev | 0 | 2 | 5 | 8 | 7/15 | 0/0/0 |
+| Clean IT Helpdesk dev | 3 | 8 | 11 | 8 | 22/30 | 0/0/0 |
+| Gộp | 3 | 10 | 16 | 16 | 29/45 | 0/0/0 |
+
+Nhãn sau áp ngưỡng 0,70 chỉ đúng 1/15 ca medium và 7/15 ca easy. Ba phần tư ca dev rơi vào tuyến mạnh (33/45). Cấu hình v4 giữ đúng cả 15 nhãn hard, nhưng confidence thấp ở nhiều ca có nhãn dễ hoặc vừa. Cơ chế `không chắc → hard` khuếch đại lệch phân bố trên dev. Lượt đo cũ thiếu metadata classifier theo ca nên chưa thể quy kết nguyên nhân của kết quả 60/60 được báo cáo trước đó.
+
+### Các phương án thử trên dev
+
+Độ chính xác theo từng nhãn là nhãn hiệu lực sau ngưỡng, trên 15 ca mỗi nhãn. Cột Gemini dùng lựa chọn tuyến đầu của snapshot đã ghim. Ngưỡng và nhãn khi không chắc được tính lại từ cùng đầu ra classifier đã ghi, nên không phát sinh cuộc gọi thêm.
+
+| Prompt / reasoning / token đầu ra | Ngưỡng · khi không chắc | Đúng easy / medium / hard | Đúng tổng | Tuyến Gemini | Chi phí classifier lượt gốc (USD) |
+| --- | --- | --- | ---: | ---: | ---: |
+| v4 / none / 64 | 0,70 · hard | 7 / 1 / 15 | 23/45 | 12/45 (26,7%) | 0,00649915 |
+| v4 / none / 64 | 0,60 · hard | 8 / 10 / 15 | 33/45 | 22/45 (48,9%) | 0,00649915 |
+| v4 / none / 64 | 0,50 · hard | 9 / 10 / 15 | 34/45 | 25/45 (55,6%) | 0,00649915 |
+| v4 / none / 64 | 0,70 · medium | 7 / 12 / 3 | 22/45 | 41/45 (91,1%) | 0,00649915 |
+| v5 / none / 64 | 0,70 · hard | 13 / 11 / 11 | 35/45 | 33/45 (73,3%) | 0,00589340 |
+| v4 / none / 128 | 0,70 · hard | 7 / 1 / 15 | 23/45 | 10/45 (22,2%) | 0,00650540 |
+| v4 / low / 128 | 0,70 · hard | 10 / 1 / 15 | 26/45 | 14/45 (31,1%) | 0,00819790 |
+
+V5 có 44/45 confidence từ 0,70 và 1/45 dưới ngưỡng. V4 với `none`/128 có 28/45 dưới ngưỡng và không lỗi. V4 với `low`/128 có 26/45 dưới ngưỡng, một kết quả sai schema (2,2%) và 0 timeout. Tất cả 180 lượt có usage trong trace khi tính cả kết quả sai schema. Sổ vẫn giữ dự phòng cho lượt sai schema do wrapper không quyết toán nhánh exception. Một lần khởi động dừng sau một lượt classifier do chọn nhầm kho trace trong runner. Chi phí lượt đó là 0,00013720 USD và đã tính vào tổng. Tổng chi phí từ usage là **0,02723305 USD**. Chi phí đã quyết toán cộng dự phòng còn giữ là **0,02772605 USD**, dưới trần 0,50 USD.
+
+1. Đề xuất ưu tiên dev đầu cuối với v4, ngưỡng 0,60, giữ `không chắc → hard`. Trên riêng PhungAPP dev tuyến Gemini tăng từ 4/15 lên 8/15, với đúng cả 5 nhãn hard. Ưu tiên kiểm thử quality và an toàn ở nhóm ca mới chuyển xuống trước khi cân nhắc ngưỡng 0,50.
+2. Giữ v5 làm phương án thử dev thứ hai. Trong Clean IT Helpdesk dev, v5 hạ 4/10 nhãn hard xuống medium dù đều đạt ngưỡng. Cần xem lại nhóm đó và đo đầu cuối trước khi quyết định. Quy tắc chuyển mọi ca không chắc sang medium làm hạ 12/15 nhãn hard với v4 ở ngưỡng 0,70.
+
+Metadata từ lượt thử nằm trong vùng Git bỏ qua. Không đọc hoặc chạy lại held-out v1/v2. Fingerprint F01 được đối chiếu với cấu hình v18 trước khi bắt đầu. Chưa tạo ứng viên production hay thay đổi policy active. Người giao việc chốt phương án và bộ held-out mới sau khi xem kết quả dev.
+
+Lệnh chạy nền từ worktree chẩn đoán:
+
+```powershell
+../../.venv/Scripts/python.exe -X utf8 -u -m eval.run_phungapp_classifier_diagnosis --env-file ../develop/.env --output-dir data/evaluation/phungapp/classifier-diagnosis-verified-20261130 --budget 0.49
+```

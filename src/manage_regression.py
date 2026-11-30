@@ -66,9 +66,22 @@ PROGRESS_DIR = Path(__file__).resolve().parents[1] / "data" / "evaluation" / "ph
 
 
 def _attempt_progress(attempt: RequestAttempt) -> dict:
-    return attempt.model_dump(mode="json", include={
+    return attempt.model_dump(include={
         "model_id", "attempt_number", "status", "error_code", "latency_ms", "usage", "estimated_cost_usd",
     })
+
+
+def _progress_json(value: object) -> str:
+    """Ghi Decimal thành số JSON ở đúng độ chính xác, kể cả chi phí của attempt."""
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError("Số đo tiến độ phải hữu hạn")
+        return str(value)
+    if isinstance(value, dict):
+        return "{" + ",".join(f"{json.dumps(key)}:{_progress_json(item)}" for key, item in value.items()) + "}"
+    if isinstance(value, (list, tuple)):
+        return "[" + ",".join(map(_progress_json, value)) + "]"
+    return json.dumps(value, allow_nan=False)
 
 
 def write_progress(stream: TextIO, case_id: str, strategy: str, repetition: int, result: CaseResult | None) -> None:
@@ -83,6 +96,7 @@ def write_progress(stream: TextIO, case_id: str, strategy: str, repetition: int,
             outcome=result.outcome,
             safe_error_code=result.safe_error_code,
             actual_model=result.actual_model,
+            routing=result.routing.model_dump(mode="json") if result.routing is not None else None,
             latency_ms=result.latency.value,
             cost_usd=result.cost.value,
             cost_reason=result.cost.reason,
@@ -93,7 +107,7 @@ def write_progress(stream: TextIO, case_id: str, strategy: str, repetition: int,
             attempts=[_attempt_progress(call) for call in result.attempts],
             auxiliary_calls=[_attempt_progress(call) for call in result.auxiliary_calls],
         )
-    stream.write(json.dumps(entry, ensure_ascii=True, default=str) + "\n")
+    stream.write(_progress_json(entry) + "\n")
     stream.flush()
     os.fsync(stream.fileno())
 
@@ -101,11 +115,10 @@ def write_progress(stream: TextIO, case_id: str, strategy: str, repetition: int,
 class CandidateExecutor:
     def __init__(
         self, settings: Settings, config: ActiveRoutingSettings, candidate: PolicyVersion, *,
-        dispatch_interval_ms: int = 0, transient_retry_delay_ms: int = 0,
+        dispatch_interval_ms: int = 0,
     ) -> None:
         self.settings, self.config, self.candidate = settings, config, candidate
         self.dispatch_interval_ms = dispatch_interval_ms
-        self.transient_retry_delay_ms = transient_retry_delay_ms
         self._next_dispatch = 0.0
         self._loop: asyncio.Runner | None = None
         self.classifier_id = classifier_model_identifier(config.classifier_model) if self.uses_classifier else None
@@ -158,7 +171,6 @@ class CandidateExecutor:
                 allowed_external_egress_apps=parse_external_egress_apps(self.config.external_egress_app_ids),
                 confidence_threshold=self.config.confidence_threshold,
                 classifier_timeout_ms=self.config.classifier_timeout_ms,
-                transient_retry_delay_ms=self.transient_retry_delay_ms,
             )
             return await executor.run_case(request)
 
@@ -231,14 +243,8 @@ def prepare_run(args, settings: Settings, config: ActiveRoutingSettings, candida
     repository.put_config("criteria", criteria.version, criteria)
     repository.put_config("rubric", rubric.version, rubric)
     dispatch_interval_ms = getattr(args, "dispatch_interval_ms", 0)
-    transient_retry_delay_ms = getattr(args, "transient_retry_delay_ms", 0)
-    executor = CandidateExecutor(
-        settings, config, candidate, dispatch_interval_ms=dispatch_interval_ms,
-        transient_retry_delay_ms=transient_retry_delay_ms,
-    )
-    dispatch = {}
-    if dispatch_interval_ms or transient_retry_delay_ms:
-        dispatch = {"dispatch_interval_ms": dispatch_interval_ms, "transient_retry_delay_ms": transient_retry_delay_ms}
+    executor = CandidateExecutor(settings, config, candidate, dispatch_interval_ms=dispatch_interval_ms)
+    dispatch = {"dispatch_interval_ms": dispatch_interval_ms, "transient_retry_delay_ms": 0} if dispatch_interval_ms else {}
     bindings = tuple(ModelBinding(model_id=item.id, revision=item.catalog_revision) for item in snapshot.models)
     prices = tuple(price for item in snapshot.models for price in _trace_prices(item))
     if executor.classifier_id:
@@ -313,7 +319,7 @@ def main() -> int:
     parser.add_argument("--replace-approval", action="store_true", help="Use a new dataset version with the same criteria (local only)")
     parser.add_argument("--budget", type=Decimal)
     parser.add_argument("--dispatch-interval-ms", type=int, default=0, help="Pause after each case strategy dispatch")
-    parser.add_argument("--transient-retry-delay-ms", type=int, default=0, help="Must be 0 for held-out regression")
+    parser.add_argument("--transient-retry-delay-ms", type=int, default=0, help="Compatibility flag. Only 0 is accepted.")
     parser.add_argument("--local", action="store_true", help="Run against development PostgreSQL on loopback")
     parser.add_argument("--purge-expired", action="store_true")
     args = parser.parse_args()

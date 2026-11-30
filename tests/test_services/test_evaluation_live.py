@@ -420,6 +420,9 @@ def test_f05_bills_rejected_classifier_output_only_with_reported_usage(reported_
     assert provider.calls == 2 and create.await_count == 1
     assert row.actual_model == "model_fast" and row.quality.value == 1
     assert row.auxiliary_calls[0].status == "error"
+    assert row.routing.classifier_status == "error"
+    assert row.routing.classifier_error_code == "CLASSIFIER_INVALID_SCHEMA"
+    assert row.routing.classifier_predicted_difficulty is None
     assert row.cost_calls == Coverage(available=2 if reported_usage else 1, expected=2)
     assert row.cost.value == (Decimal("0.00015") if reported_usage else None)
 
@@ -458,8 +461,26 @@ def test_f05_classifier_timeout_keeps_request_cost_incomplete():
     assert create.await_count == 1
     assert row.outcome == "success"
     assert (classifier_call.status, classifier_call.error_code, classifier_call.usage) == ("timeout", "ATTEMPT_TIMEOUT", None)
+    assert row.routing.classifier_status == "error"
+    assert row.routing.classifier_error_code == "CLASSIFIER_TIMEOUT"
     assert row.cost_calls == Coverage(available=1, expected=2)
     assert row.cost.value is None and row.cost.reason == "INCOMPLETE_BILLING"
+
+
+@pytest.mark.asyncio
+async def test_f05_retains_raw_label_separately_from_low_confidence_route():
+    executor = IsolatedGatewayExecutor(
+        _base_policy(), {"prov_a": DeterministicProvider()},
+        classifier=CountingClassifier(LLMClassification("conversion", "easy", .59)),
+        confidence_threshold=.70,
+    )
+    outcome = await executor.run_case(_router_request("app_001"))
+
+    assert outcome.routing.model_dump() == {
+        "task_type": "conversion", "difficulty": "hard", "confidence": .59,
+        "difficulty_source": "llm_low_confidence", "classifier_status": "low_confidence",
+        "classifier_predicted_difficulty": "easy", "classifier_error_code": None, "selected_model": "model_strong",
+    }
 
 
 def test_f05_classifier_and_model_calls_both_billed_in_report():
@@ -806,20 +827,8 @@ def test_gateway_trace_preserves_same_attempt_codes_as_f05(failure, output_error
 
 
 @pytest.mark.parametrize("strategy", ["fixed_model", "intelligent_router"])
-@pytest.mark.parametrize(
-    ("failure", "cost_limit", "retry_delay", "expected_attempts", "expected_outcome"),
-    [
-        ("rate_limited", 10.0, 1, 2, "success"),
-        ("server_error", 10.0, 1, 2, "success"),
-        ("connection", 10.0, 1, 2, "success"),
-        ("rate_limited", 0.5, 1, 1, "error"),
-        ("rate_limited", 10.0, 5000, 1, "error"),
-        ("bad_request", 10.0, 1, 1, "error"),
-    ],
-)
-async def test_eval_retries_transient_failure_with_same_budget_for_both_strategies(
-    strategy, failure, cost_limit, retry_delay, expected_attempts, expected_outcome,
-):
+@pytest.mark.parametrize("failure", ["rate_limited", "server_error", "connection", "bad_request"])
+async def test_eval_never_dispatches_the_same_model_twice(strategy, failure):
     class TransientProvider(DeterministicProvider):
         async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
             if self.calls == 0:
@@ -829,10 +838,9 @@ async def test_eval_retries_transient_failure_with_same_budget_for_both_strategi
             return await super().invoke(model_id, payload)
 
     app_id = "app_001"
-    policy = replace(_base_policy(app_id), max_cost_units=cost_limit,
-                     routes={difficulty: ("model_fast",) for difficulty in ("easy", "medium", "hard")})
+    policy = replace(_base_policy(app_id), routes={difficulty: ("model_fast",) for difficulty in ("easy", "medium", "hard")})
     provider = TransientProvider()
-    executor = IsolatedGatewayExecutor(policy, {"prov_a": provider}, transient_retry_delay_ms=retry_delay)
+    executor = IsolatedGatewayExecutor(policy, {"prov_a": provider})
     request = _router_request(app_id)
     if strategy == "fixed_model":
         request = request.model_copy(update={
@@ -846,10 +854,7 @@ async def test_eval_retries_transient_failure_with_same_budget_for_both_strategi
 
     result = await executor.run_case(request)
 
-    assert result.outcome == expected_outcome
-    assert provider.calls == len(result.attempts) == expected_attempts
+    assert result.outcome == "error"
+    assert provider.calls == len(result.attempts) == 1
     assert result.attempts[0].usage is None
-    if expected_attempts == 2:
-        assert result.attempts[0].error_code is not None
-        assert result.attempts[1].model_id == result.attempts[0].model_id
-        assert result.attempts[1].attempt_number == 2
+    assert result.attempts[0].error_code is not None
