@@ -118,9 +118,14 @@ export function DailyLineChart({
     if (!canvas) return;
     const render = () => drawChart(canvas, rows, positions, maximum, active);
     render();
-    const observer = new ResizeObserver(render);
-    observer.observe(canvas);
-    return () => observer.disconnect();
+    const size = new ResizeObserver(render);
+    size.observe(canvas);
+    const theme = new MutationObserver(render);
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      size.disconnect();
+      theme.disconnect();
+    };
   }, [rows, positions, maximum, active]);
 
   if (!point) return <p className={styles.empty}>Không có request trong khoảng đã chọn.</p>;

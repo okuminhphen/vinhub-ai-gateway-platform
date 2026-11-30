@@ -194,7 +194,7 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
       {!policies.production_gate_available && <p role="status" className="mb-4 text-sm text-[var(--muted)]">
         Chưa có nguồn hồi quy production từ F05. Cổng kích hoạt và khôi phục đang đóng.
       </p>}
-      {drifted.length > 0 && <p role="alert" className="mb-4 rounded-md border border-[var(--error)] bg-red-50 px-3 py-2 text-sm text-[var(--error)]">
+      {drifted.length > 0 && <p role="alert" className="mb-4 rounded-md border border-[var(--error)] bg-[var(--error-bg)] px-3 py-2 text-sm text-[var(--error)]">
         Cấu hình đang chạy khác bằng chứng hồi quy của {drifted.map((check) => check.version).join(", ")}.
         Gateway vẫn phục vụ request. Chạy lại hồi quy trên cấu hình hiện tại trước khi kích hoạt hoặc khôi phục.
       </p>}
@@ -209,7 +209,7 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
         { header: "Phạm vi", cell: (row) => row.application_id ? appNames.get(row.application_id) ?? row.application_id : "Toàn hệ thống" },
         { header: "Phiên bản mới nhất", cell: (row) => <code>{row.version}</code> },
         { header: "Trạng thái", cell: (row) => <StatusBadge tone={row.status === "active" ? "green" : "gray"}>{row.status === "active" ? "Đang áp dụng" : "Bản nháp"}</StatusBadge> },
-        { header: "Thao tác", cell: (row) => <div className="flex flex-wrap gap-2">
+        { header: "Thao tác", cell: (row) => <div className="flex gap-2">
           <button className={btnGhost} type="button" onClick={() => inspect(row)}>Kiểm tra</button>
           <button className={btnGhost} type="button" onClick={() => { setReview(undefined); setEdit(row); }}>Sửa</button>
           <button className={btnGhost} disabled={loadingHistory} type="button" onClick={() => void showVersions(row)}>Phiên bản</button>

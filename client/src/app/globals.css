@@ -7,12 +7,45 @@
   --ink: #172822;
   --muted: #4d6259;
   --line: #dce4da;
+  --field-border: #718579;
   --accent: #234c3d;
   --accent-hover: #16392c;
+  --on-accent: #fff;
   --soft: #ebf2e9;
   --review: #fbf3dd;
   --review-edge: #e4cf99;
   --error: #9b2b24;
+  --error-bg: #faece9;
+  --success: #065f46;
+  --success-bg: #d1fae5;
+  --warning: #714d0e;
+  --warning-bg: #fef3c7;
+  --neutral: #374151;
+  --neutral-bg: #e5e7eb;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #101713;
+  --surface: #171f1a;
+  --ink: #e5eee7;
+  --muted: #a7baad;
+  --line: #314239;
+  --field-border: #658274;
+  --accent: #82dfaa;
+  --accent-hover: #a1efbf;
+  --on-accent: #0b2117;
+  --soft: #20362b;
+  --review: #342819;
+  --review-edge: #9c8057;
+  --error: #ffb9b2;
+  --error-bg: #402521;
+  --success: #9ee9bc;
+  --success-bg: #19392b;
+  --warning: #ffda98;
+  --warning-bg: #3e301d;
+  --neutral: #c3d1c7;
+  --neutral-bg: #303c34;
 }
 
 body {
@@ -26,6 +59,8 @@ body {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
+
+input::placeholder, textarea::placeholder { color: var(--muted); }
 
 .workspace {
   height: 100dvh;
@@ -62,7 +97,7 @@ body {
   gap: 3px;
   width: 2rem;
   aspect-ratio: 1;
-  color: var(--surface);
+  color: var(--on-accent);
   background: var(--accent);
   border-radius: 0.5rem;
 }
@@ -183,13 +218,13 @@ body {
   gap: 0.75rem;
   align-items: flex-end;
   padding: 0.5rem;
-  border: 1px solid #a7b6aa;
+  border: 1px solid var(--field-border);
   border-radius: 1rem;
   background: var(--surface);
   box-shadow: 0 5px 18px rgb(23 40 34 / 5%);
 }
 
-.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px #bbd2c3; }
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 
 .composer textarea {
   flex: 1;
@@ -216,9 +251,9 @@ body {
   cursor: pointer;
 }
 
-.button-primary { color: var(--surface); background: var(--accent); }
+.button-primary { color: var(--on-accent); background: var(--accent); }
 .button-primary:hover:not(:disabled) { background: var(--accent-hover); }
-.button-secondary { color: var(--ink); background: var(--surface); border-color: #a7b6aa; }
+.button-secondary { color: var(--ink); background: var(--surface); border-color: var(--field-border); }
 .button-secondary:hover:not(:disabled) { background: var(--soft); }
 .button:disabled { cursor: default; opacity: 0.55; }
 .send-button { flex: none; }
