@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import type { RequestTrace } from "@/lib/observability";
+import type { ModelCall, RequestTrace } from "@/lib/observability";
 import { decimals, formatCost, formatLatency, integer, requestStatus, utcTime } from "../_observability/format";
 import styles from "../_observability/dashboard.module.css";
 import traceStyles from "./requests.module.css";
@@ -51,6 +51,7 @@ export function TraceDetail({
 function TraceTimeline({ trace }: { trace: RequestTrace }) {
   const classification = trace.classification;
   const routing = trace.routing;
+  const auxiliaryCalls = trace.auxiliary_calls ?? [];
   const fields = [
     ["Ứng dụng", trace.application_id],
     ["Thời điểm (UTC)", utcTime.format(new Date(trace.created_at))],
@@ -75,28 +76,42 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       <dl className={traceStyles.metadata}>
         {fields.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
       </dl>
+      {auxiliaryCalls.length > 0 && (
+        <>
+          <h3>Lượt phân loại</h3>
+          <CallList calls={auxiliaryCalls} />
+        </>
+      )}
       <h3>Các lượt gọi model</h3>
-      {trace.attempts.length ? (
-        <ol className={traceStyles.attempts}>
-          {trace.attempts.map((attempt) => (
-            <li key={attempt.attempt_number} value={attempt.attempt_number}>
-              <div className={traceStyles.attemptHeading}>
-                <strong>{attempt.model_id}</strong>
-                <span className={styles.status} data-status={attempt.status}>
-                  {attempt.status === "timeout" ? "Timeout" : requestStatus[attempt.status]}
-                </span>
-              </div>
-              <time dateTime={attempt.dispatched_at}>{utcTime.format(new Date(attempt.dispatched_at))} UTC</time>
-              <dl className={traceStyles.attemptData}>
-                <div><dt>Latency</dt><dd>{formatLatency(attempt.latency_ms)}</dd></div>
-                <div><dt>Token</dt><dd>{tokens(attempt.usage?.total_tokens)}</dd></div>
-                <div><dt>Chi phí</dt><dd>{formatCost(attempt.estimated_cost_usd)}</dd></div>
-              </dl>
-              {attempt.error_code && <code className={traceStyles.errorCode}>{attempt.error_code}</code>}
-            </li>
-          ))}
-        </ol>
-      ) : <p className={traceStyles.noAttempts}>Chưa gửi lượt gọi model.</p>}
+      {trace.attempts.length ? <CallList calls={trace.attempts} /> : (
+        <p className={traceStyles.noAttempts}>
+          {trace.cache === "hit" ? "Phản hồi từ cache. Chi phí model và classifier bằng 0." : "Chưa gửi lượt gọi model."}
+        </p>
+      )}
     </div>
+  );
+}
+
+function CallList({ calls }: { calls: ModelCall[] }) {
+  return (
+    <ol className={traceStyles.attempts}>
+      {calls.map((call) => (
+        <li key={call.attempt_number} value={call.attempt_number}>
+          <div className={traceStyles.attemptHeading}>
+            <strong>{call.model_id}</strong>
+            <span className={styles.status} data-status={call.status}>
+              {call.status === "timeout" ? "Timeout" : requestStatus[call.status]}
+            </span>
+          </div>
+          <time dateTime={call.dispatched_at}>{utcTime.format(new Date(call.dispatched_at))} UTC</time>
+          <dl className={traceStyles.attemptData}>
+            <div><dt>Latency</dt><dd>{formatLatency(call.latency_ms)}</dd></div>
+            <div><dt>Token</dt><dd>{tokens(call.usage?.total_tokens)}</dd></div>
+            <div><dt>Chi phí</dt><dd>{formatCost(call.estimated_cost_usd)}</dd></div>
+          </dl>
+          {call.error_code && <code className={traceStyles.errorCode}>{call.error_code}</code>}
+        </li>
+      ))}
+    </ol>
   );
 }

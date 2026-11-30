@@ -86,6 +86,13 @@ export type StrategySummary = {
   judge_cost_usd: DecimalString | null;
 };
 export type CaseReference = { case_id: string; strategy: EvaluationStrategy; repetition: number; request_id: string };
+export type ParetoExclusion = "INCOMPATIBLE_BENCHMARK" | "MISSING_METRIC" | "INCOMPLETE_COVERAGE" | "EXECUTION_ERROR";
+export type ParetoPoint = {
+  report_id: string; run_id: string; strategy: EvaluationStrategy; configuration: string; snapshot_hash: string;
+  completed_at: string; summary: StrategySummary; status: "frontier" | "dominated" | "excluded";
+  exclusions: ParetoExclusion[]; dominated_by: { report_id: string; strategy: EvaluationStrategy } | null;
+};
+export type ParetoComparison = { report_id: string; application_ids: string[]; points: ParetoPoint[] };
 export type ReportFilters = {
   task_type?: string; difficulty?: Difficulty; model_id?: string; outcome?: CaseOutcome; strategy?: EvaluationStrategy;
 };
@@ -245,6 +252,15 @@ export const getEvaluationDatasets = (token: string, query?: { limit?: number; c
 export const createEvaluationDataset = (token: string, body: DatasetInput, signal?: AbortSignal) => request<DatasetMetadata>(token, `${admin}/datasets`, { method: "POST", body, signal });
 export const publishEvaluationDataset = (token: string, datasetId: string, version: string, signal?: AbortSignal) => request<DatasetMetadata>(token, `${admin}/datasets/${identifier(datasetId)}/versions/${identifier(version)}/publish`, { method: "POST", signal });
 export const startEvaluation = (token: string, submission: EvaluationSubmission, signal?: AbortSignal) => request<RunAccepted>(token, `${admin}/runs`, { method: "POST", bodyJSON: submission.bodyJSON, key: submission.idempotencyKey, signal });
+function paretoPath(reportPath: string, reports: readonly string[]) {
+  const search = new URLSearchParams();
+  reports.forEach((report) => search.append("compare", report));
+  return `${reportPath}/pareto?${search}`;
+}
+export const getEvaluationPareto = (token: string, runId: string, reports: readonly string[], signal?: AbortSignal) =>
+  request<ParetoComparison>(token, paretoPath(`${admin}/runs/${identifier(runId)}`, reports), { signal });
+export const getAppEvaluationPareto = (token: string, appId: string, reportId: string, reports: readonly string[], signal?: AbortSignal) =>
+  request<ParetoComparison>(token, paretoPath(appReport(appId, reportId), reports), { signal });
 export const getEvaluationRun = (token: string, runId: string, query?: ReportQuery, signal?: AbortSignal) => request<EvaluationRunView>(token, `${admin}/runs/${identifier(runId)}`, { query, signal });
 export const getEvaluationCases = (token: string, runId: string, query?: ReportQuery, signal?: AbortSignal) => request<Page<EvaluationCaseView>>(token, `${admin}/runs/${identifier(runId)}/cases`, { query, signal });
 export const getEvaluationCase = (token: string, runId: string, ref: CaseReference, signal?: AbortSignal) => request<EvaluationCaseView>(token, casePath(`${admin}/runs/${identifier(runId)}`, ref.case_id, ref.strategy, ref.repetition), { signal });

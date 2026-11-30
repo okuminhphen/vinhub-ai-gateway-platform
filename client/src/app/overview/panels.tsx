@@ -38,6 +38,22 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
   );
 }
 
+export function CacheMetricsPanel({ summary }: { summary: MetricsSummary }) {
+  const cache = summary.cache;
+  const fields = [["Hit", cache?.hits], ["Miss", cache?.misses], ["Bypass", cache?.bypasses]] as const;
+  return <section className={styles.panel} aria-labelledby="overview-cache">
+    <div className={styles.panelHeading}>
+      <h2 id="overview-cache">Cache Gateway</h2>
+      <span>{cache ? `Tỷ lệ hit ${formatRate(cache.hit_rate)}` : "Chưa có dữ liệu cache từ API"}</span>
+    </div>
+    <dl className={styles.secondaryMetrics}>
+      {fields.map(([label, count]) => <div key={label}>
+        <dt>{label}</dt><dd>{count === undefined ? "N/A" : integer.format(count)}</dd>
+      </div>)}
+    </dl>
+  </section>;
+}
+
 export function ScopeMeasurements({ summary }: { summary: MetricsSummary }) {
   const tokens = (value: number | null) => value === null ? "N/A" : integer.format(value);
   const fields = [

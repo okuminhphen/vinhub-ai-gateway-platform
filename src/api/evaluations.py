@@ -20,6 +20,7 @@ from src.models.evaluation import (
     DatasetVersion,
     EvaluationCase,
     EvaluationModel,
+    ParetoComparison,
     QualityPublicationRequest,
     RegressionCriteria,
     ReportFilters,
@@ -159,6 +160,7 @@ class ReportQuery(ReportFilters):
 
 
 ReportParameters = Annotated[ReportQuery, Query()]
+ParetoReports = Annotated[list[Identifier] | None, Query(max_length=8)]
 
 
 def _filters(query: ReportQuery) -> ReportFilters:
@@ -393,6 +395,13 @@ def revoke_report(report_id: Identifier, application_id: Identifier, admin: Admi
     return Response(status_code=204)
 
 
+@router.get("/runs/{run_id}/pareto")
+def admin_pareto(
+    run_id: Identifier, admin: Admin, sources: Sources, compare: ParetoReports = None,
+) -> ParetoComparison:
+    return _reports(sources).pareto(admin.context, _report_id(sources, run_id), tuple(compare or ()))
+
+
 @router.get("/runs/{run_id}/cases")
 def report_cases(run_id: Identifier, admin: Admin, sources: Sources, query: ReportParameters):
     page = _reports(sources).cases(admin.context, _report_id(sources, run_id), filters=_filters(query), limit=query.limit, cursor=query.cursor)
@@ -415,6 +424,14 @@ def export_report(run_id: Identifier, admin: Admin, sources: Sources, query: Rep
 @app_router.get("/applications/{application_id}/evaluation-reports/{report_id}")
 def app_report(application_id: Identifier, report_id: Identifier, caller: Authenticated, sources: SharedSources, query: ReportParameters):
     return _reports(sources).query(caller.context, report_id, application_id=application_id, filters=_filters(query), group_by=query.group_by)
+
+
+@app_router.get("/applications/{application_id}/evaluation-reports/{report_id}/pareto")
+def app_pareto(
+    application_id: Identifier, report_id: Identifier, caller: Authenticated, sources: SharedSources,
+    compare: ParetoReports = None,
+) -> ParetoComparison:
+    return _reports(sources).pareto(caller.context, report_id, tuple(compare or ()), application_id=application_id)
 
 
 @app_router.get("/applications/{application_id}/evaluation-reports/{report_id}/cases")
