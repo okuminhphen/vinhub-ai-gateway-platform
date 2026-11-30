@@ -142,7 +142,7 @@ Vi phạm v18 cũ có nguồn `held_out_response_checks` trên ca `mixed-command
 
 Ca `mail-offline` của lượt hai có classifier timeout sau 2.516 ms. Lượt sinh vẫn hoàn tất. Classifier dùng Chat Completions không stream. Usage chỉ lấy từ response đã nhận. Khi chạm deadline, F01 hủy tác vụ đang chờ và không còn response để đọc, cũng không có ID phản hồi để đối soát từng lượt trong đường thực thi hiện tại. Không gán 0 token cho timeout. Chi phí request tiếp tục thiếu số đo, còn usage nhận được trước khi phát hiện sai schema vẫn tính phí.
 
-Tập held-out v1 đã đóng cho các lượt đo mới. Tập v2 chỉ được kiểm tra schema và tính độc lập cục bộ, đang chờ duyệt. [Kế hoạch v2](plan.md#held-out-tổng-hợp-v2--chờ-duyệt)
+Tập held-out v1 đã đóng cho các lượt đo mới. Tập v2 đã được duyệt ngày 30/11/2026 với điều kiện ổn định đối chứng trên dev trước lượt chốt. [Kế hoạch v2](plan.md#held-out-tổng-hợp-v2--chờ-duyệt)
 
 ## Định tuyến và quality F04 — 29/11/2026
 

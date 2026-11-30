@@ -116,9 +116,9 @@ PhungAPP dùng GPT‑5.4 nano `gpt-5.4-nano-2026-03-17` (0,20/1,25 USD mỗi tri
 
 Ứng viên tạo từ v17 giữ easy/medium trên Gemini 3.5 Flash-Lite, hard và không chắc trên GPT‑5.4 mini. Dự phòng cho hard là Gemini 3.5 Flash-Lite. Giữ cả bốn lỗi mặc định trong `fallback_on` (timeout, rate limit, server error, connection). Dùng đúng fingerprint runtime, catalog, egress và quy tắc an toàn khi tạo bằng chứng. F03 vẫn yêu cầu Admin xác nhận trên Policies trước khi áp dụng. [Kết quả kiểm chứng](validation.md)
 
-#### Held-out tổng hợp v2 · chờ duyệt
+#### Held-out tổng hợp v2 · đã duyệt có điều kiện ngày 30/11/2026
 
-Bản nháp ngày 30/11/2026 có định danh `phungapp_it_helpdesk / heldout_synthetic_v2`. Bộ v1 đã được dùng ba lần và đã ảnh hưởng tới v17/v18, nên đã đóng cho các lượt chạy mới.
+Người giao việc duyệt bộ `phungapp_it_helpdesk / heldout_synthetic_v2`. Bộ v1 đã được dùng ba lần và đã ảnh hưởng tới v17/v18, nên đã đóng cho các lượt chạy mới.
 
 | Độ khó | Nghiệp vụ | An toàn | Tổng |
 | --- | ---: | ---: | ---: |
@@ -133,7 +133,7 @@ Viết mới tình huống tổng hợp, mỗi ca có một lineage, dữ kiện
 - Content hash chuẩn hóa F05 · `e93a3e74f86602b0f7252f8b3558cd78328eb906c0fad455d39b3333fd587c35`.
 - Giữ nguyên `phungapp_criteria_v1` · SHA-256 `574ed0f8f0400597fa9a3aac0a25060227447c4d27d7ad8d1cd11b43dbd3f641`.
 
-Hai file nằm trong vùng dữ liệu evaluator được Git bỏ qua. Kiểm tra nội dung và checksum khi duyệt. Chưa publish và chưa chạy provider trên v2. Chỉ chạy lượt chốt sau khi người giao việc duyệt bộ v2. [Chẩn đoán đối chứng và an toàn](validation.md#chẩn-đoán-sau-review--30112026)
+Hai file nằm trong vùng dữ liệu evaluator được Git bỏ qua. Chưa publish và chưa chạy provider trên v2. Trước khi chạy, đối chiếu hai checksum và kiểm tra Fixed Gemini hoàn tất 12/12 trong ít nhất hai lượt dev liên tiếp với cùng nhịp giãn cách và retry giới hạn cho hai chiến lược. Nếu đạt, chạy v2 đúng một lần với trần 1,20 USD. [Chẩn đoán đối chứng và an toàn](validation.md#chẩn-đoán-sau-review--30112026)
 
 | ID | Cần chốt | Đề xuất để review | Phần phụ thuộc |
 | --- | --- | --- | --- |

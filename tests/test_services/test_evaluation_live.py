@@ -28,7 +28,7 @@ from src.models.evaluation import (
     RunRequest,
 )
 from src.models.observability import AlertThresholdConfig, ModelPrice, TokenUsage
-from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion
+from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion, RoutingAttempt, RoutingTrace
 from src.services.evaluation_live import (
     IsolatedGatewayExecutor,
     classifier_model_identifier,
@@ -37,6 +37,7 @@ from src.services.evaluation_live import (
 from src.services.evaluation_repository import InMemoryEvaluationRepository
 from src.services.evaluation_runner import EvaluationRunner
 from src.services.evaluation_scoring import RuleScorer
+from src.services.gateway import _to_observability
 from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing, ingest_trace
 from src.services.prompt_classifier import LLMClassification, OpenAIPromptClassifier
 from src.services.prompt_routing import ProviderCallError, ProviderOutputError
@@ -775,3 +776,30 @@ async def test_f05_preserves_fixed_model_attempt_error(failure, usage, expected_
     assert len(result.attempts) == 1
     assert result.attempts[0].error_code == expected_code
     assert result.attempts[0].usage == usage
+
+
+@pytest.mark.parametrize(("failure", "output_error", "expected"), [
+    ("rate_limited", None, "PROVIDER_RATE_LIMITED"),
+    ("server_error", None, "PROVIDER_SERVER_ERROR"),
+    ("connection", None, "PROVIDER_CONNECTION_ERROR"),
+    ("timeout", None, "ATTEMPT_TIMEOUT"),
+    (None, "output_token_limit", "OUTPUT_TOKEN_LIMIT"),
+    (None, "empty_completion", "EMPTY_COMPLETION"),
+    (None, None, None),
+])
+def test_gateway_trace_preserves_same_attempt_codes_as_f05(failure, output_error, expected):
+    outcome = "timeout" if failure == "timeout" else ("error" if expected else "success")
+    attempt = RoutingAttempt(
+        1, "model_fast", "prov_a", 0.0, 10.0, 0.5, outcome,
+        output_error=output_error, failure=failure,
+    )
+    trace = RoutingTrace(
+        request_id="req_codes", app_id="app_001", policy_version="policy_v1", difficulty="easy",
+        difficulty_source="explicit", attempts=(attempt,), skipped=(), cost_units_spent=0.5,
+        final_status="success" if not expected else "provider_error",
+    )
+
+    f04 = _to_observability(trace, datetime(2026, 11, 30, tzinfo=UTC), 0, 10)
+
+    assert f04.attempts[0].error_code == expected
+    assert attempt.error_code == expected
