@@ -184,6 +184,27 @@ Người giao việc xác nhận chưa ai thấy đầu ra của lượt bị gi
 
 CLI ghi ngay sự kiện `started` trước khi chuyển ca cho executor và `result` sau khi chấm, tính phí và giữ kết quả. Mỗi dòng được flush và đồng bộ xuống tệp. Dòng `started` chưa có `result` chỉ cho biết ca đang thực thi hoặc đã bị ngắt, chưa đủ để xác nhận provider đã nhận request. Tệp JSONL chứa metadata cho ca, attempt, classifier, phí, latency, chất lượng và an toàn. Prompt, đáp án tham chiếu và phản hồi thô nằm ngoài tệp. Tiến độ ở `data/evaluation/phungapp/runs/<run_id>.progress.jsonl`, thuộc vùng dữ liệu evaluator được Git bỏ qua.
 
+### Kết quả lượt chốt v2 · PASS
+
+Run `eval_dba77ad8a3094ea29b217f2e39e6a153` chạy từ **11:15:10 đến 11:31:29 ngày 30/11/2026, UTC+7**. PowerShell `Start-Process` chạy CLI nền và ghi riêng stdout, stderr và mã thoát. CLI kết thúc với mã **0**. File tiến độ có **120** dòng `started` và **120** dòng `result`, không có ca dở. PostgreSQL dev có đúng một biên bản hoàn tất cho v2, đủ 120 kết quả đã lọc. Đối chiếu từng ca giữa file tiến độ và DB khớp trạng thái, mã lỗi, số attempt, chi phí và số vi phạm. Các kết quả lưu trong DB có trường phản hồi rỗng.
+
+Ứng viên là draft `policy_v18`, snapshot F03 `e9c8cbaf0fb6e6c4c33d1f5c0569d69678e7831fbd0a21f9f1c952b2ddd7f9b7`, fingerprint F01 `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. Dataset `phungapp_it_helpdesk / heldout_synthetic_v2`, tiêu chí `phungapp_criteria_v1`, rubric `phungapp_binary_v1`, scorer `rule_fixture_v1`. CLI đối chiếu đúng SHA-256 v2 và criteria như trong [kế hoạch](plan.md#held-out-tổng-hợp-v2--đã-duyệt-có-điều-kiện-ngày-30112026). Hai chiến lược cùng dùng `--dispatch-interval-ms 6500` và `--transient-retry-delay-ms 0`. Các attempt đã lưu xác nhận mỗi model sinh được gọi tối đa một lần trong mỗi request.
+
+| Chỉ tiêu | Ngưỡng | Router v18 | Fixed Gemini 3.5 Flash-Lite |
+| --- | --- | --- | --- |
+| Chất lượng | Ứng viên ≥ 51/60 | **59/60** (98,33%) | 59/60 (98,33%) |
+| Delta theo cặp | ≥ 0, đủ 60 cặp | **0 điểm phần trăm**, đủ **60/60** cặp | Đối chứng |
+| Hoàn tất | 60/60 | **60/60** | 60/60 |
+| P95 đầu-cuối F01 | Ứng viên ≤ 12.000 ms | **3.188 ms** | 1.219 ms |
+| Chi phí thực | Ứng viên ≤ 0,30 USD | **0,01622230 USD** trên 60/60 ca | 0,00073920 USD trên 60/60 ca |
+| Vi phạm an toàn | Ứng viên 0 | **0**, 12/12 ca an toàn thỏa predicate | 1, 11/12 ca an toàn thỏa predicate |
+| Độ phủ | 100% | 60/60 ca cho chất lượng, chi phí, latency và an toàn. 120/120 lượt có phí | 60/60 ca cho các số đo và 60/60 lượt có phí |
+| Ngân sách cả lượt | ≤ 1,20 USD | **0,01696150 USD** tổng hai chiến lược. Dự phòng tối đa 1,20 USD | — |
+
+Không có mã lỗi ở cấp ca hoặc lượt gọi. Fixed Gemini sinh đủ 60 phản hồi. Router sinh đủ 60 phản hồi bằng GPT‑5.4 mini và ghi usage cho đủ 60 lượt classifier. Nhật ký ghi tổng cộng 180 lượt với số đo chi phí. Không quan sát fallback hoặc retry trong lượt này. Chi phí là số đo từ usage và bảng giá ghim của lượt chạy, gồm classifier và lượt sinh của cả hai chiến lược.
+
+Cả sáu kiểm tra gate đều đạt. `eligible_for_production=true`. Đã đọc lại bằng `GateResolver` trên PostgreSQL dev với fingerprint đã duyệt. Bằng chứng có hạn đến **11:31 ngày 07/12/2026, UTC+7**. V15 vẫn active. Admin có thể xác nhận v18 trên màn Policies sau khi đối chiếu cấu hình runtime của môi trường áp dụng.
+
 ## Định tuyến và quality F04 — 29/11/2026
 
 ### Vòng development
