@@ -25,7 +25,6 @@
 Liệt kê chỗ doc-vs-code lệch để agent không tin doc stale:
 - **Layout** — [ARCHITECTURE.md](ARCHITECTURE.md) mô tả `src/modules/<feature>/`. Code thật nằm ở `src/api/`, `src/services/`, `src/models/`.
 - **Lưu trữ** — Không có `DATABASE_URL` PostgreSQL thì backend dùng store trong bộ nhớ, dữ liệu mất khi restart, và `/v1` trả `503 NO_ROUTE` (cả `LIVE_DEMO_ENABLED` lẫn active policy đều cần PostgreSQL). Production bắt buộc PostgreSQL.
-- **Template chưa điền** — `WORKLOG.md` và `JOURNAL.md` vẫn là khung trống.
 
 ## 1. Quyết định kỹ thuật (link ADR)
 
