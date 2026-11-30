@@ -248,7 +248,9 @@ export function getMetricsByModel(token: string, filters?: MetricsFilters, signa
 }
 
 export function getRequestHistory(token: string, filters?: HistoryFilters, signal?: AbortSignal) {
-  return request<RequestHistoryPage>("/requests", token, { filters, signal });
+  return request<RequestHistoryPage>("/requests", token, {
+    filters: { ...filters, limit: filters?.limit ?? 25 }, signal,
+  });
 }
 
 export async function getRequestTrace(token: string, requestId: string, signal?: AbortSignal) {
