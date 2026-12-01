@@ -27,6 +27,7 @@ PGR_MIN_GAP = 5
 PGR_SMALL_GAP = "chênh lệch quá nhỏ"
 DOMAINS = ("it-helpdesk", "cskh")
 CLEAN_CLASSIFIERS = ("gpt54_nano_v1", "gpt5_nano_v1", "gpt4o_mini_v1")
+SWEEP = tuple(i / 100 for i in range(50, 96, 5))
 
 Outcomes = dict[str, Outcome]
 Scores = dict[str, float]
@@ -330,18 +331,46 @@ def build_report(limits: DraftThresholds) -> dict:
         "matrices": {},
     }
     for matrix in matrices():
+        stored_labels = {path.stem.removeprefix("labels_"): read_rows(path)
+                         for path in sorted(matrix.source.glob("labels_*.jsonl"))}
         groups = {"all": [c["case_id"] for c in matrix.cases],
                   **{domain: [c["case_id"] for c in matrix.cases if c["domain"] == domain] for domain in DOMAINS}}
         report["matrices"][matrix.key] = {
             "title": matrix.title, "source": matrix.source.as_posix(), "cases": len(matrix.cases),
             "pairs": [
                 {"cheap": cheap, "strong": strong,
+                 "confidence_sweep": confidence_sweep(stored_labels, matrix, groups["all"], cheap, strong),
                  "groups": {g: analyze_group(ids, matrix.arms, cheap, strong, matrix.routers[(cheap, strong)], limits)
                             for g, ids in groups.items()}}
                 for cheap, strong in matrix.pairs
             ],
         }
     return report
+
+
+def confidence_sweep(labels: dict, matrix: Matrix, ids: list[str], cheap: str, strong: str) -> dict:
+    curves = {}
+    for name, rows in labels.items():
+        points = []
+        for threshold in SWEEP:
+            if matrix.key == "clean_dev":
+                arm = clean.evaluate_classifier_at_threshold(rows, matrix.arms, ids, threshold, "2_tiers")
+            else:
+                adjusted = {
+                    cid: row | {"status": "success" if row.get("confidence") is not None
+                                and row["confidence"] >= threshold else "low_confidence"}
+                    if row.get("status") in ("success", "low_confidence") else row
+                    for cid, row in rows.items()
+                }
+                arm = classifier_strategy(adjusted, matrix.arms, ids, cheap, strong)
+            result = measured(arm, ids, strong, [])
+            points.append({"threshold": threshold, "correct": result["correct"], "scored": result["scored_cases"],
+                           "accuracy": result["accuracy"], "total_cost_usd": result["total_cost_usd"],
+                           "cost_cases": result["total_cost_cases"], "cases": len(ids),
+                           "classifier_fallback_rate": result["classifier_fallback_rate"],
+                           "strong_share": result["p_strong"]})
+        curves[name] = points
+    return curves
 
 
 def number(value, digits: int = 2) -> str:
@@ -557,16 +586,27 @@ def render_markdown(report: dict, output_dir: Path) -> str:
 
 def render_svg(matrix: dict) -> str:
     points = []
+    curves = []
     for pair_index, pair in enumerate(matrix["pairs"]):
         for name, row in pair["groups"]["all"]["arms"].items():
             if row["accuracy"] is not None and row["total_cost_cases"]:
                 cost = float(Decimal(row["total_cost_usd"]) * 1000 / row["total_cost_cases"])
                 points.append((pair_index, name, cost, row["accuracy"], row["pareto"]))
+        for name, sweep in pair["confidence_sweep"].items():
+            series = [
+                (point["threshold"], float(Decimal(point["total_cost_usd"]) * 1000 / point["cost_cases"]),
+                 point["accuracy"])
+                for point in sweep if point["cost_cases"] and point["accuracy"] is not None
+            ]
+            if series:
+                curves.append((pair["cheap"], name, series))
 
-    width, height = 1140, max(530, 128 + 23 * len(points))
+    width, height = 1140, max(530, 145 + 23 * (len(points) + len(curves)))
     x0, x1, y0, y1 = 88, 660, 90, height - 100
-    max_cost = max(1., max((point[2] for point in points), default=1.) * 1.08)
-    min_accuracy = max(0., min((point[3] for point in points), default=0.) - .08)
+    coordinates = [(point[2], point[3]) for point in points]
+    coordinates += [(cost, accuracy) for _, _, series in curves for _, cost, accuracy in series]
+    max_cost = max(1., max((cost for cost, _ in coordinates), default=1.) * 1.08)
+    min_accuracy = max(0., min((accuracy for _, accuracy in coordinates), default=0.) - .08)
 
     def x(cost: float) -> float:
         return x0 + cost / max_cost * (x1 - x0)
@@ -608,6 +648,18 @@ def render_svg(matrix: dict) -> str:
             left, right = bases["always_cheap"], bases["always_strong"]
             lines.append(f'<path d="M{left[0]:.2f} {left[1]:.2f}L{right[0]:.2f} {right[1]:.2f}" '
                          f'stroke="{colors[j]}" stroke-dasharray="5 5" fill="none"/>')
+
+    palette = ("#7253a2", "#15756c", "#ae3652", "#956419", "#4967ba", "#47652d")
+    for index, (cheap, name, series) in enumerate(curves):
+        color = palette[index % len(palette)]
+        coords = " ".join(f"{x(cost):.2f},{y(accuracy):.2f}" for _, cost, accuracy in series)
+        title = escape(f"{name} · {cheap}")
+        lines.append(f'<polyline points="{coords}" fill="none" stroke="{color}" stroke-width="2"><title>{title}</title></polyline>')
+        for threshold, cost, accuracy in series:
+            tooltip = escape(f"{name} · {cheap} · confidence {threshold:.2f} · {percent(accuracy)} · {number(cost)} USD")
+            lines.append(f'<circle cx="{x(cost):.2f}" cy="{y(accuracy):.2f}" r="3" fill="{color}">'
+                         f'<title>{tooltip}</title></circle>')
+        lines.append(label(700, 102 + 23 * (len(points) + index), f"Quét {name} · {cheap}", color=color))
 
     # Nhãn số ở vùng đồ thị, tên đầy đủ kèm chi phí và quality trong chú giải.
     # Các điểm trùng vị trí dùng chung nhãn số để vẫn nằm trên đúng tọa độ.

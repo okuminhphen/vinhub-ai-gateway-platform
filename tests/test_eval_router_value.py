@@ -3,11 +3,31 @@ from decimal import Decimal
 import pytest
 
 from eval.outcomes import Outcome
-from eval.run_router_value import DraftThresholds, assess, paired, pareto_front, performance_gain, random_arm
+from eval.run_router_value import (
+    DraftThresholds,
+    Matrix,
+    assess,
+    confidence_sweep,
+    paired,
+    pareto_front,
+    performance_gain,
+    random_arm,
+)
 
 
 def arm(model, statuses, cost):
     return {str(i): Outcome(status, model, Decimal(cost)) for i, status in enumerate(statuses)}
+
+
+def test_sweep_reuses_labels_and_counts_classifier_cost(tmp_path):
+    matrix = Matrix("heldout64", "fixture", tmp_path, [],
+                    {"cheap": arm("cheap", ["wrong"], ".01"), "strong": arm("strong", ["correct"], ".04")}, (), {})
+    labels = {"fixture": {"0": {"confidence": .55, "status": "low_confidence", "difficulty": "easy",
+                                 "task": "general", "cost_usd": ".001"}}}
+    points = confidence_sweep(labels, matrix, ["0"], "cheap", "strong")["fixture"]
+    assert len(points) == 10 and points[-1]["threshold"] == .95
+    assert (points[1]["correct"], Decimal(points[1]["total_cost_usd"])) == (0, Decimal(".011"))
+    assert (points[2]["correct"], Decimal(points[2]["total_cost_usd"])) == (1, Decimal(".041"))
 
 
 def test_random_expectations_and_simulation_on_four_cases():
