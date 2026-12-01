@@ -175,3 +175,8 @@ GPT-OSS 20B gọi qua cùng endpoint Groq và dùng cùng prompt v1 khi đối c
 Đối chiếu GPT-5 nano dùng `OPENAI_API_KEY`, reasoning `minimal` và tối đa 256 token đầu ra để chứa token suy luận. Model này dùng làm mốc chi phí trên dev và dự kiến ngừng ngày 11/12/2026. [Lịch ngừng hỗ trợ của OpenAI](https://developers.openai.com/api/docs/deprecations)
 
 Mỗi lượt live xuất `rubric_review.jsonl` cho phản hồi đang chờ chấm. Reviewer điền `criteria_passed` bằng giá trị boolean. `--rubric-reviews` áp dụng đánh giá khi mã ca, hash phản hồi và hash rubric khớp. Lệnh `--compare-live` ghép bốn cấu hình và ghi `labels.json`. Nhãn model rẻ nhất chỉ có ở ca đủ điểm và chi phí để chọn. Tool call và chuẩn production held-out cần quy trình kiểm chứng riêng.
+
+
+## Benchmark công khai
+
+[Hướng dẫn MATH-500, MMLU-Pro và HumanEval+](public_benchmarks.md) mô tả cách chuẩn bị split từ tệp đã tải, thu ma trận qua F01 và tính báo cáo so sánh Router v2 với các đối chứng.
