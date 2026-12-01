@@ -10,6 +10,10 @@ export const attemptErrorCodes = [
   "PROVIDER_AUTH_ERROR", "PROVIDER_CONTENT_REJECTED",
 ] as const;
 export const attemptStatuses = ["success", "error", "cancelled", "timeout"] as const;
+/** Cùng allowlist với SafetyFlag ở backend. */
+export const safetyFlags = ["prompt_injection"] as const;
+export type SafetyFlag = typeof safetyFlags[number];
+export const safetyFlagLabels: Record<SafetyFlag, string> = { prompt_injection: "Prompt injection" };
 type AttemptStatus = typeof attemptStatuses[number];
 type Coverage = { available: number; total: number };
 
@@ -151,6 +155,7 @@ export type RequestTrace = RequestHistoryItem & {
   auxiliary_calls?: ModelCall[];
   usage: TokenUsage | null;
   pii_masked_count: number | null;
+  safety_flags?: SafetyFlag[];
 };
 
 export type MetricsFilters = {
@@ -168,6 +173,7 @@ export type HistoryFilters = MetricsFilters & {
   error_code?: typeof requestErrorCodes[number];
   attempt_status?: AttemptStatus;
   attempt_error_code?: typeof attemptErrorCodes[number];
+  safety_flag?: SafetyFlag;
   cursor?: string;
   limit?: number;
 };

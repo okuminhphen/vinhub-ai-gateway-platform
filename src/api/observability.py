@@ -37,6 +37,7 @@ from src.models.observability import (
     RequestHistoryPage,
     RequestStatus,
     RequestTrace,
+    SafetyFlag,
 )
 from src.services.observability import (
     InvalidCursorError,
@@ -183,6 +184,7 @@ class HistoryFilters(MetricsFilters):
     error_code: RequestError | None = None
     attempt_status: AttemptStatus | None = None
     attempt_error_code: AttemptError | None = None
+    safety_flag: SafetyFlag | None = None
     limit: int = Field(default=25, ge=1, le=100)
     cursor: str | None = Field(default=None, max_length=512)
 

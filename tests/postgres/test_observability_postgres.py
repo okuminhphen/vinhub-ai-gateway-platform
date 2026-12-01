@@ -32,6 +32,7 @@ from src.services.gateway import Gateway
 from src.services.langfuse_telemetry import LangfuseOtlpHttpSink, LangfuseSettings, LangfuseTelemetryExporter
 from src.services.observability import (
     TraceConflictError,
+    TraceQuery,
     TraceWriteError,
     get_trace,
     ingest_trace,
@@ -1181,6 +1182,44 @@ def test_classifier_calls_round_trip_with_request_cost_and_model_filter(postgres
     with open_postgres(postgres_url) as conn:
         left = conn.execute("SELECT count(*) AS n FROM request_auxiliary_calls").fetchone()
     assert left["n"] == 0
+
+
+def test_safety_flags_round_trip_filter_scope_and_legacy_rows(postgres_url, postgres_catalog):
+    store = PostgresTraceStore(postgres_url)
+    apps = PostgresApplicationStore(postgres_url)
+    eng_a = apps.add_user("flags-a@example.test", "pass-a", "ai_engineer")
+    eng_b = apps.add_user("flags-b@example.test", "pass-b", "ai_engineer")
+    app_a = apps.create_app(eng_a, "Flags A", None)
+    app_b = apps.create_app(eng_b, "Flags B", None)
+    flagged_a = RequestTrace(
+        id="req_pg_flag_a", application_id=app_a.id, created_at=_t(8, 0), status="success",
+        safety_flags=("prompt_injection",),
+    )
+    flagged_b = flagged_a.model_copy(update={"id": "req_pg_flag_b", "application_id": app_b.id})
+    clean = RequestTrace(id="req_pg_clean", application_id=app_a.id, created_at=_t(8, 1), status="success")
+    for trace in (flagged_a, flagged_b, clean):
+        assert store.save(trace) == trace
+    assert store.save(flagged_a) == flagged_a  # replay cùng nội dung
+    with pytest.raises(TraceConflictError):
+        store.save(flagged_a.model_copy(update={"safety_flags": ()}))
+
+    assert store.find({app_a.id}, "req_pg_flag_a").safety_flags == ("prompt_injection",)
+    assert store.find({app_a.id}, "req_pg_clean").safety_flags == ()
+    assert store.find({app_a.id}, "req_pg_flag_b") is None
+    caller = CallerContext(role="ai_engineer", application_ids={app_a.id})
+    page = request_history(store, caller, PostgresVersionedPricing(postgres_url), safety_flag="prompt_injection")
+    assert [row.id for row in page.items] == ["req_pg_flag_a"]
+    everything = store.snapshot(None, TraceQuery(safety_flag="prompt_injection"))
+    assert {trace.id for trace in everything} == {"req_pg_flag_a", "req_pg_flag_b"}
+
+    # Dòng ghi bởi code chưa biết cột mới nhận mảng rỗng.
+    with open_postgres(postgres_url) as conn:
+        conn.execute(
+            "INSERT INTO requests (id, application_id, created_at, status, fallback_used) "
+            "VALUES ('req_pg_legacy', %s, %s, 'success', false)",
+            (app_a.id, _t(8, 2)),
+        )
+    assert store.find(None, "req_pg_legacy").safety_flags == ()
 
 
 def test_summary_compares_routing_with_one_model_on_postgres_prices_in_scope(postgres_url, postgres_catalog):

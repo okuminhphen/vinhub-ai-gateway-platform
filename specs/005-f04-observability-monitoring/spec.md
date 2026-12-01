@@ -27,6 +27,13 @@ Admin đặt ngưỡng chi phí và độ trễ theo phạm vi và cửa sổ đ
 - Một request logic có thể có nhiều lượt gọi model. Metrics request không đếm fallback thành request mới, trong khi lượt có usage tính được vẫn được quy về đúng model và giá hiệu lực.
 - Lượt gọi classifier của F01 là lượt gọi phụ (`auxiliary_calls`) của request. Chi phí và token của request gồm cả lượt này, theo cùng cách F05 tính chi phí eval. Lượt phụ không thuộc chuỗi fallback, không đổi model ưu tiên, model trả kết quả hay tỷ lệ fallback. Giá classifier lấy từ cấu hình F01 (`F01_CLASSIFIER_PRICE_*`, hoặc `LIVE_DEMO_CLASSIFIER_PRICE_*` ở demo local) và được ghi cùng trace. Breakdown theo model có dòng riêng cho model classifier. Model classifier không thuộc catalog F03 nên breakdown provider xếp nó vào nhóm không xác định. Langfuse nhận chi phí classifier qua `cost_details` do Gateway đã tính.
 
+### Cờ an toàn trong trace
+
+- Trace có `safety_flags`, danh sách cờ an toàn của request, mặc định rỗng. Giá trị cho phép là allowlist ở backend, bắt đầu với `prompt_injection`. Giá trị ngoài allowlist bị từ chối trước khi ghi; giá trị lặp được gộp. Trace ghi trước migration 014 có danh sách rỗng.
+- F01 điền giá trị khi phát hiện. F04 lưu trong `requests.safety_flags` và chỉ nhận mã cờ, không nhận nội dung prompt hay đoạn khớp.
+- `GET /api/v1/requests?safety_flag=prompt_injection` lọc lịch sử, áp dụng cùng phạm vi app, bộ lọc và cursor như các bộ lọc khác. Giá trị ngoài allowlist trả 422.
+- Chi tiết trace hiển thị “Cờ an toàn” cạnh “Số mục PII đã che”. Danh sách rỗng hiển thị “Không ghi nhận”, không khẳng định request đã được kiểm tra an toàn.
+
 ### Routing có đáng không
 
 `GET /api/v1/metrics/summary` trả thêm các trường sau, trên cùng bộ lọc và phạm vi app.
