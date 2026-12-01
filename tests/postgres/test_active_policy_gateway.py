@@ -109,6 +109,8 @@ def pilot(postgres_settings, monkeypatch, mock_catalog_verification):
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-openai-f01")
     monkeypatch.setenv("GEMINI_API_KEY", "synthetic-gemini-f01")
     get_settings.cache_clear()
+    # Dùng cấu hình đã nhận key giả cho cả lifespan và Gateway do test tự dựng.
+    settings = get_settings()
     synthetic = SyntheticLLM()
     monkeypatch.setattr("src.main.OpenAIPromptClassifier", lambda *_args, **_kwargs: synthetic)
     monkeypatch.setattr("litellm.acompletion", synthetic.complete)
@@ -137,7 +139,7 @@ def pilot(postgres_settings, monkeypatch, mock_catalog_verification):
                 models[name] = model.json()["id"]
         yield SimpleNamespace(
             client=client, url=url, admin=admin, dashboard=dashboard, app_id=application.id, llm=synthetic,
-            gateway={"Authorization": f"Bearer {key}"}, models=models,
+            gateway={"Authorization": f"Bearer {key}"}, models=models, settings=settings,
         )
 
 
@@ -199,15 +201,16 @@ def trace_for(pilot, response):
     ("development", False, True),
 ])
 def test_draft_preview_is_limited_to_local_app_playground(
-    pilot, postgres_settings, monkeypatch, environment, expired, global_scope,
+    pilot, monkeypatch, environment, expired, global_scope,
 ):
     draft = draft_for(pilot, global_scope=global_scope)
     config = ActiveRoutingSettings(
+        _env_file=None, external_egress_app_ids=pilot.app_id,
         playground_preview_version=draft["version"],
         playground_preview_until=datetime.now(UTC) + timedelta(minutes=-1 if expired else 5),
     )
     gateway = ActivePolicyGateway(
-        postgres_settings.model_copy(update={"app_env": environment}), config,
+        pilot.settings.model_copy(update={"app_env": environment}), config,
         PostgresTraceStore(pilot.url), classifier=pilot.llm,
     )
     with monkeypatch.context() as patch:
@@ -792,14 +795,15 @@ def test_response_cache_respects_bypass_safety_egress_rate_limit_and_admin_scope
     assert previous == len(pilot.llm.calls)
 
 
-def test_loopback_playground_preview_never_uses_cache(pilot, postgres_settings, monkeypatch):
+def test_loopback_playground_preview_never_uses_cache(pilot, monkeypatch):
     draft = draft_for(pilot, response_cache=CACHE_CONFIG)
     configured = ActiveRoutingSettings(
+        _env_file=None, external_egress_app_ids=pilot.app_id,
         playground_preview_version=draft["version"], playground_preview_until=datetime.now(UTC) + timedelta(minutes=5),
     )
     store = MemoryCacheStore()
     gateway = ActivePolicyGateway(
-        postgres_settings.model_copy(update={"app_env": "development"}), configured,
+        pilot.settings.model_copy(update={"app_env": "development"}), configured,
         PostgresTraceStore(pilot.url), classifier=pilot.llm,
         response_cache=ResponseCache(store, Fernet.generate_key().decode()),
     )
