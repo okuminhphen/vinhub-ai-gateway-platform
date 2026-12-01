@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from openai import APITimeoutError
 
@@ -34,7 +35,8 @@ async def test_learned_classifier_redacts_and_returns_usage(tau, difficulty):
 
 
 async def test_embedding_failures_are_available_for_f01_fallback():
-    create = AsyncMock(side_effect=APITimeoutError(request=None))
+    request = httpx.Request("POST", "https://api.openai.com/v1/embeddings")
+    create = AsyncMock(side_effect=APITimeoutError(request=request))
     client = SimpleNamespace(embeddings=SimpleNamespace(create=create))
     router = LearnedRouterClassifier(CosineKNN(((1., 0.),), (1,), 1), .6, client=client)
     with pytest.raises(APITimeoutError):
