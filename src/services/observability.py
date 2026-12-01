@@ -41,6 +41,7 @@ from src.models.observability import (
     RequestHistoryPage,
     RequestStatus,
     RequestTrace,
+    SafetyFlag,
 )
 from src.models.routing import RoutingTrace
 from src.services.observability_access import AppScope, CallerContext, NotFoundError, read_scope
@@ -64,6 +65,7 @@ class TraceQuery:
     error_code: RequestError | None = field(default=None, kw_only=True)
     attempt_status: AttemptStatus | None = field(default=None, kw_only=True)
     attempt_error_code: AttemptError | None = field(default=None, kw_only=True)
+    safety_flag: SafetyFlag | None = field(default=None, kw_only=True)
     start: datetime | None = None
     end: datetime | None = None
     model_id: str | None = None
@@ -170,6 +172,7 @@ class InMemoryTraceStore:
                 and (query.status is None or trace.status == query.status)
                 and (query.fallback_used is None or trace.fallback_used == query.fallback_used)
                 and (query.error_code is None or trace.error_code == query.error_code)
+                and (query.safety_flag is None or query.safety_flag in trace.safety_flags)
                 and _matches_attempt(trace, query)
                 and (query.before is None or (trace.created_at, trace.id) < query.before)
                 and (
@@ -500,6 +503,7 @@ def request_history(
     error_code: RequestError | None = None,
     attempt_status: AttemptStatus | None = None,
     attempt_error_code: AttemptError | None = None,
+    safety_flag: SafetyFlag | None = None,
     cursor: str | None = None,
     limit: int = 25,
 ) -> RequestHistoryPage:
@@ -510,7 +514,7 @@ def request_history(
         TraceQuery(
             start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1,
             fallback_used=fallback_used, error_code=error_code,
-            attempt_status=attempt_status, attempt_error_code=attempt_error_code,
+            attempt_status=attempt_status, attempt_error_code=attempt_error_code, safety_flag=safety_flag,
         ),
     )
     page = rows[:limit]

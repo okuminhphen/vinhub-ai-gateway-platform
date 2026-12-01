@@ -32,6 +32,8 @@ AttemptError = Literal[
     "PROVIDER_RATE_LIMITED", "PROVIDER_SERVER_ERROR", "PROVIDER_CONNECTION_ERROR", "PROVIDER_BAD_REQUEST",
     "PROVIDER_AUTH_ERROR", "PROVIDER_CONTENT_REJECTED",
 ]
+# Allowlist cờ an toàn được phép lưu trong trace. Thêm giá trị mới ở đây và ở nhãn của dashboard.
+SafetyFlag = Literal["prompt_injection"]
 
 
 class TraceMetadata(BaseModel):
@@ -128,6 +130,12 @@ class RequestTrace(TraceMetadata):
     cache: CacheStatus | None = None
     cache_bypass_reason: CacheBypassReason | None = None
     cache_source_request_id: Identifier | None = None
+    safety_flags: tuple[SafetyFlag, ...] = ()
+
+    @field_validator("safety_flags")
+    @classmethod
+    def unique_safety_flags(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(value))
 
     @model_validator(mode="after")
     def check_attempt_sequence(self) -> "RequestTrace":

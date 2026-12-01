@@ -1,5 +1,7 @@
 import pytest
 
+from src.services.observability import ingest_trace
+
 HISTORY = "/api/v1/requests"
 
 
@@ -77,3 +79,54 @@ async def test_trace_filters_validate_typed_codes(f04_http_client):
     headers = {"Authorization": "Bearer engineer_a"}
     for params in ({"error_code": "ATTEMPT_TIMEOUT"}, {"attempt_error_code": "NO_ROUTE"}, {"attempt_status": "retry"}):
         assert (await f04_http_client.get(HISTORY, params=params, headers=headers)).status_code == 422
+
+
+@pytest.fixture
+def flagged_traces(f04_store):
+    """Một request bị gắn cờ ở mỗi app, cùng thời điểm với dữ liệu mẫu."""
+    for request_id, app_id in (("req_flag_a", "app_001"), ("req_flag_b", "app_002")):
+        ingest_trace(f04_store, {
+            "id": request_id, "application_id": app_id, "created_at": "2026-11-16T08:30:00Z",
+            "status": "success", "safety_flags": ["prompt_injection"],
+        })
+
+
+@pytest.mark.parametrize(("caller", "expected"), [
+    ("engineer_a", ["req_flag_a"]), ("engineer_b", ["req_flag_b"]), ("admin", ["req_flag_b", "req_flag_a"]),
+])
+async def test_safety_flag_filter_stays_in_app_scope(f04_http_client, flagged_traces, caller, expected):
+    headers = {"Authorization": f"Bearer {caller}"}
+    response = await f04_http_client.get(HISTORY, params={"safety_flag": "prompt_injection"}, headers=headers)
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()["items"]] == expected
+
+
+async def test_safety_flag_filter_pages_and_combines_with_app_filter(f04_http_client, flagged_traces):
+    headers = {"Authorization": "Bearer admin"}
+    params = {"safety_flag": "prompt_injection", "limit": 1}
+    first = (await f04_http_client.get(HISTORY, params=params, headers=headers)).json()
+    second = (await f04_http_client.get(HISTORY, params=params | {"cursor": first["next_cursor"]}, headers=headers)).json()
+    assert [first["items"][0]["id"], second["items"][0]["id"]] == ["req_flag_b", "req_flag_a"]
+    assert second["next_cursor"] is None
+    outside = await f04_http_client.get(
+        HISTORY, params=params | {"application_id": "app_002"}, headers={"Authorization": "Bearer engineer_a"},
+    )
+    assert outside.status_code == 404
+
+
+async def test_trace_detail_shows_safety_flags_only_in_scope(f04_http_client, flagged_traces):
+    headers = {"Authorization": "Bearer engineer_a"}
+    flagged = await f04_http_client.get(f"{HISTORY}/req_flag_a", headers=headers)
+    assert flagged.json()["safety_flags"] == ["prompt_injection"]
+    assert (await f04_http_client.get(f"{HISTORY}/req_001", headers=headers)).json()["safety_flags"] == []
+    assert (await f04_http_client.get(f"{HISTORY}/req_flag_b", headers=headers)).status_code == 404
+
+
+async def test_safety_flag_outside_allowlist_is_422(f04_http_client, flagged_traces):
+    headers = {"Authorization": "Bearer admin"}
+    response = await f04_http_client.get(HISTORY, params={"safety_flag": "private-canary"}, headers=headers)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
+    assert "private-canary" not in response.text
+    assert (await f04_http_client.get(HISTORY, params={"safety_flag": "prompt_injection"})).status_code == 401
+
