@@ -4,10 +4,22 @@ from decimal import Decimal
 
 import pytest
 
+from eval.calibrate_router_judge import COUNT, SCHEMA, judge_config_sha256
 from eval.guarded import BudgetLedger
-from eval.run_router_heldout_final import STRATEGIES, claim, evaluate, load_sealed, summarize_result
+from eval.run_router_heldout_final import (
+    REPORT_SCHEMA,
+    STRATEGIES,
+    candidate,
+    claim,
+    evaluate,
+    load_sealed,
+    main,
+    publish_report,
+    summarize_result,
+)
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
+from src.services.learned_router import MODEL_SCHEMA, features
 
 
 def test_wrong_hash_raises_before_parsing(tmp_path):
@@ -62,3 +74,65 @@ async def test_fixed_runs_f01_masks_pii_and_keeps_only_safe_measurements(tmp_pat
     assert result["status"] == "correct" and Decimal(result["usd"]) == Decimal(".00012")
     combined = json.dumps(result) + ledger.path.read_text(encoding="utf-8")
     assert all(value not in combined for value in ("private-id", "private@example.test", "result"))
+
+
+def locked_fixture(tmp_path):
+    model, calibration = tmp_path / "model.json", tmp_path / "calibration.json"
+    n = len(features(""))
+    model.write_text(json.dumps({
+        "schema": MODEL_SCHEMA, "cheap": "oss120", "strong": "gpt54_mini", "threshold": .5, "kind": "logistic",
+        "parameters": {"weights": [0] * n, "means": [0] * n, "scales": [1] * n, "bias": 0},
+    }), encoding="utf-8")
+    calibration.write_text(json.dumps({
+        "schema": SCHEMA, "items": COUNT, "raters": 2, "judge_config_sha256": judge_config_sha256(),
+        "pooled": {"pairs": COUNT * 2, "agreement": .85, "kappa": .3}, "passed": True,
+    }), encoding="utf-8")
+    return model, calibration
+
+
+def test_lock_pins_both_classifiers_and_calibration_before_any_sealed_read(tmp_path, monkeypatch):
+    model, calibration = locked_fixture(tmp_path)
+    lock = tmp_path / "lock.json"
+    options = ["--model", str(model), "--candidate-lock", str(lock), "--calibration", str(calibration)]
+    assert main(["--lock", *options]) == 0
+    saved = json.loads(lock.read_bytes())
+    assert saved["classifiers"]["classifier_v1"]["prompt_version"] == "v1"
+    prod = saved["classifiers"]["classifier_prod"]
+    assert (prod["prompt_version"], prod["confidence_threshold"], prod["timeout_ms"],
+            prod["max_output_tokens"]) == ("v4", .7, 2500, 64)
+    assert saved["calibration_sha256"] == hashlib.sha256(calibration.read_bytes()).hexdigest()
+    calibration.write_bytes(calibration.read_bytes() + b"\n")
+    monkeypatch.setattr("eval.run_router_heldout_final.load_sealed",
+                        lambda *_args: pytest.fail("Không được đọc test khi calibration thay đổi"))
+    assert main([*options, "--sealed-test", "unknown", "--expected-sha256", "0" * 64, "--budget-usd", "1"]) == 1
+
+
+def test_report_bootstrap_and_publish_only_aggregate(tmp_path):
+    model, calibration = locked_fixture(tmp_path)
+    digest = "e" * 64
+    source, destination = tmp_path / "raw", tmp_path / "published"
+    directory = source / digest
+    directory.mkdir(parents=True)
+    rows = [
+        {"case_number": i, "strategy": strategy, "status": "wrong" if (i, strategy) == (2, "router_v2") else "correct",
+         "usd": ".006" if strategy == "router_v2" else ".01", "selected_strong": False, "fallback": False}
+        for i in (1, 2) for strategy in STRATEGIES
+    ]
+    full = summarize_result(rows, 2)
+    auto = summarize_result([row for row in rows if row["case_number"] == 1], 1)
+    assert full["g_core"] is False and auto["g_core"] is True
+    assert full["quality_delta_router_vs_strong"] == {
+        "pairs": 2, "expected_pairs": 2, "delta": -.5, "bootstrap_95": [-1., 0.],
+    }
+    report = {"schema": REPORT_SCHEMA, "test_sha256": digest, "cases": 2, "automatic_cases": 1, "metrics": full,
+              "automatic_metrics": auto, "candidate": candidate(model, calibration), "ledger": {"calls": 12}}
+    origin = directory / "report.json"
+    origin.write_text(json.dumps(report), encoding="utf-8")
+    (directory / "progress.jsonl").write_text('{"case_id":"no-publish"}', encoding="utf-8")
+    published = publish_report(digest, source, destination)
+    assert published.read_bytes() == origin.read_bytes()
+    assert list(published.parent.iterdir()) == [published]
+    report["metrics"]["router_v2"]["prompt"] = "no-publish"
+    origin.write_text(json.dumps(report), encoding="utf-8")
+    with pytest.raises(ValueError, match="whitelist"):
+        publish_report(digest, source, tmp_path / "other")

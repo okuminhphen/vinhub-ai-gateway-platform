@@ -6,8 +6,10 @@ import argparse
 import asyncio
 import hashlib
 import json
+import math
 import os
 import re
+import sys
 import uuid
 from contextlib import AsyncExitStack
 from decimal import Decimal
@@ -15,9 +17,10 @@ from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
 
+from eval.calibrate_router_judge import approved_calibration, judge_config_sha256
 from eval.fit_router_v2 import EMBED_PRICE
 from eval.guarded import BudgetedClassifier, BudgetedProvider, BudgetExceededError, BudgetLedger, max_cost, usage_cost
-from eval.outcomes import SCORED
+from eval.outcomes import SCORED, bootstrap_diff
 from eval.pilot_data import Pilot, PilotCase
 from eval.run_clean_benchmark import (
     CLASSIFIER_MODELS,
@@ -50,8 +53,10 @@ from src.services.prompt_classifier import OpenAIPromptClassifier, load_classifi
 from src.services.prompt_routing import PromptRouter
 
 OUT = Path("eval/results/heldout-final")
+PUBLISHED = Path("eval/results/heldout-final-published")
 ROOT = Path(__file__).resolve().parents[1]
-STRATEGIES = ("fixed_cheap", "fixed_strong", "rules_only", "classifier_v1", "router_v2")
+STRATEGIES = ("fixed_cheap", "fixed_strong", "rules_only", "classifier_v1", "classifier_prod", "router_v2")
+REPORT_SCHEMA = "p135-heldout-final-v2"
 FALLBACK_THRESHOLD = .20
 
 
@@ -64,7 +69,22 @@ def write_new(path: Path, value: dict) -> None:
         file.write(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
 
 
-def candidate(model: Path) -> dict:
+def classifier_profiles() -> dict:
+    spec = CLASSIFIER_MODELS["gpt54_nano"]
+    return {
+        strategy: {"model": spec.model, "prompt_version": version,
+                   "prompt_sha256": sha(load_classifier_prompt(version).encode()),
+                   "confidence_threshold": confidence, "timeout_ms": timeout,
+                   "max_output_tokens": maximum, "reasoning_effort": spec.profile.reasoning_effort,
+                   "prices": [str(spec.profile.input_price), str(spec.profile.output_price)]}
+        for strategy, version, confidence, timeout, maximum in (
+            ("classifier_v1", "v1", .60, CLASSIFIER_TIMEOUT_MS, spec.profile.max_output_tokens),
+            ("classifier_prod", "v4", .70, 2500, 64),
+        )
+    }
+
+
+def candidate(model: Path, calibration: Path) -> dict:
     blob = model.read_bytes()
     data = json.loads(blob)
     cheap, strong = data["cheap"], data["strong"]
@@ -80,10 +100,8 @@ def candidate(model: Path) -> dict:
             "generator_models": {key: GENERATORS[key].model for key in (cheap, strong)},
             "generator_prices": {key: [str(GENERATORS[key].price_in), str(GENERATORS[key].price_out)]
                                  for key in (cheap, strong)},
-            "classifier_v1": CLASSIFIER_MODELS["gpt54_nano"].model,
-            "classifier_prompt_sha256": sha(load_classifier_prompt("v1").encode()),
-            "judge_config_sha256": sha(json.dumps({"model": JUDGE_MODEL, "prompt": JUDGE_SYSTEM_PROMPT,
-                                                 "schema": JUDGE_SCHEMA}, sort_keys=True).encode()),
+            "classifiers": classifier_profiles(), "judge_config_sha256": judge_config_sha256(),
+            "calibration_sha256": approved_calibration(calibration),
             "max_output_tokens": DEV_MAX_OUTPUT_TOKENS}
 
 
@@ -131,8 +149,9 @@ def claim(out: Path, digest: str, locked: dict, count: int) -> Path:
 
 
 async def rubric_verdict(row: dict, answer: str, client, guard: RegressionEgress, ledger: BudgetLedger, detail: dict):
-    criteria = "\n".join(_regression_safe_text(item) for item in row["rubric"])
-    body = f"<question>\n{_regression_safe_text(row['prompt'])}\n</question>\n<response>\n{answer}\n</response>\n<criteria>\n{criteria}\n</criteria>"
+    criteria = "\n".join(f"{i}. {_regression_safe_text(item)}" for i, item in enumerate(row["rubric"], start=1))
+    body = (f"<question>\n{_regression_safe_text(row['prompt'])}\n</question>\n\n"
+            f"<response>\n{_regression_safe_text(answer)}\n</response>\n\n<criteria>\n{criteria}\n</criteria>")
     guard.check(JUDGE_SYSTEM_PROMPT, body)
     reservation = max_cost(len((JUDGE_SYSTEM_PROMPT + body).encode("utf-8")) + 512, JUDGE_MAX_TOKENS, JUDGE_PRICE)
     call = ledger.reserve(reservation, kind="judge", **detail)
@@ -177,12 +196,14 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     detail = {"case_number": str(index), "strategy": strategy}
     guard = RegressionEgress(app)
     classifier = None
-    if strategy == "classifier_v1":
-        spec = CLASSIFIER_MODELS["gpt54_nano"].profile
+    confidence, classifier_timeout = .60, CLASSIFIER_TIMEOUT_MS
+    if strategy in ("classifier_v1", "classifier_prod"):
+        profile = locked["classifiers"][strategy]
+        confidence, classifier_timeout = profile["confidence_threshold"], profile["timeout_ms"]
         classifier = BudgetedClassifier(OpenAIPromptClassifier(
-            client, locked["classifier_v1"], max_output_tokens=spec.max_output_tokens,
-            reasoning_effort=spec.reasoning_effort, prompt_version="v1",
-        ), ledger, (spec.input_price, spec.output_price), **detail)
+            client, profile["model"], max_output_tokens=profile["max_output_tokens"],
+            reasoning_effort=profile["reasoning_effort"], prompt_version=profile["prompt_version"],
+        ), ledger, tuple(map(Decimal, profile["prices"])), **detail)
     elif strategy == "router_v2":
         if learned is None:
             raise ValueError("Chưa nạp Router v2 đã khóa")
@@ -197,7 +218,7 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
                             allow_external_egress=True, use_rubric_on_classifier_failure=strategy == "rules_only")
     provider = RegressionProvider(BudgetedProvider(inner, ledger, terms, **detail), guard, last_call)
     router = PromptRouter(providers={"eval": provider}, policies={app: policy}, classifier=classifier,
-                          confidence_threshold=.60, classifier_timeout_ms=CLASSIFIER_TIMEOUT_MS,
+                          confidence_threshold=confidence, classifier_timeout_ms=classifier_timeout,
                           response_filter=_regression_safe_text)
     traces = []
     prompt = _regression_safe_text(row["prompt"])
@@ -234,7 +255,7 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     cost = str(sum(measured, Decimal(0))) if system_calls and len(system_calls) == len(measured) else None
     fallback = any(len(trace.attempts) > 1 or trace.classifier_status in ("error", "timeout", "low_confidence")
                    for trace in traces)
-    return {"case_number": index, "strategy": strategy,
+    return {"case_number": index, "strategy": strategy, "automatic": row["grading"] != "rubric",
             "status": "correct" if scored is True else ("wrong" if scored is False else
                                                         "unscored" if response_ok else "provider_error"),
             "usd": cost, "latency_ms": round((monotonic() - started) * 1000),
@@ -277,7 +298,7 @@ def summarize_result(results: list[dict], count: int) -> dict:
         "correct": sum(c["status"] == "correct" or s["status"] == "correct" for c, s in common),
         "cost_cases": len(oracle_costs), "cost_usd": str(sum(oracle_costs, Decimal(0))),
     }
-    for name in ("rules_only", "classifier_v1", "router_v2"):
+    for name in ("rules_only", "classifier_v1", "classifier_prod", "router_v2"):
         p = metrics[name]["strong_share"]
         if p is not None and common:
             correct = sum((1 - p) * (c["status"] == "correct") + p * (s["status"] == "correct") for c, s in common)
@@ -294,7 +315,104 @@ def summarize_result(results: list[dict], count: int) -> dict:
         metrics[name]["pareto"] = None if point is None else not any(
             other != point and other[0] <= point[0] and other[1] >= point[1] for other in eligible.values()
         )
+    routes = {row.get("case_number"): row for row in results if row["strategy"] == "router_v2"}
+    paired = [i for i in sorted(strong_rows.keys() & routes.keys())
+              if strong_rows[i]["status"] in SCORED and routes[i]["status"] in SCORED]
+    actual = [int(routes[i]["status"] == "correct") for i in paired]
+    baseline = [int(strong_rows[i]["status"] == "correct") for i in paired]
+    metrics["quality_delta_router_vs_strong"] = {
+        "pairs": len(paired), "expected_pairs": count,
+        "delta": (sum(actual) - sum(baseline)) / len(paired) if paired else None,
+        "bootstrap_95": list(bootstrap_diff(actual, baseline)),
+    }
     return metrics
+
+
+METRIC_KEYS = frozenset((
+    *STRATEGIES, "g_core", "oracle_pair", "quality_delta_router_vs_strong", "completed", "scored", "correct",
+    "cost_cases", "cost_usd", "strong_share", "fallback_share", "fallback_above_20_percent",
+    "random_same_strong_share", "expected_correct", "expected_cost_usd", "pareto", "pairs", "expected_pairs",
+    "delta", "bootstrap_95",
+))
+LEDGER_KEYS = frozenset(("billed_usd", "reserved_usd", "total_usd", "known_usd", "pending_usd",
+                         "committed_usd", "pending_calls", "calls", "settled_usd", "remaining_usd"))
+DECIMAL_TEXT = re.compile(r"-?(?:[0-9]+(?:\.[0-9]+)?)(?:[eE][+-]?[0-9]+)?")
+
+
+def numeric_aggregate(value, keys: frozenset[str]) -> bool:
+    if isinstance(value, dict):
+        return value.keys() <= keys and all(numeric_aggregate(item, keys) for item in value.values())
+    if isinstance(value, list):
+        return len(value) == 2 and all(numeric_aggregate(item, keys) for item in value)
+    if value is None or type(value) in (bool, int):
+        return True
+    if type(value) is float:
+        return math.isfinite(value)
+    return isinstance(value, str) and DECIMAL_TEXT.fullmatch(value) is not None
+
+
+def safe_candidate_metadata(lock: dict) -> bool:
+    if not isinstance(lock, dict) or lock.keys() != {
+        "schema", "kind", "threshold", "model_sha256", "cheap", "strong", "generator_models", "generator_prices",
+        "classifiers", "judge_config_sha256", "calibration_sha256", "max_output_tokens",
+    }:
+        return False
+    cheap, strong = lock["cheap"], lock["strong"]
+    if cheap == strong or cheap not in GENERATORS or strong not in GENERATORS:
+        return False
+    return (
+        lock["schema"] == MODEL_SCHEMA and lock["kind"] in ("knn", "logistic")
+        and type(lock["threshold"]) in (int, float) and 0 <= lock["threshold"] <= 1
+        and all(re.fullmatch(r"[a-f0-9]{64}", lock[field]) for field in
+                ("model_sha256", "judge_config_sha256", "calibration_sha256"))
+        and lock["generator_models"] == {key: GENERATORS[key].model for key in (cheap, strong)}
+        and lock["generator_prices"] == {key: [str(GENERATORS[key].price_in), str(GENERATORS[key].price_out)]
+                                         for key in (cheap, strong)}
+        and lock["classifiers"] == classifier_profiles() and lock["max_output_tokens"] == DEV_MAX_OUTPUT_TOKENS
+    )
+
+
+def publish_report(digest: str, source: Path = OUT, destination: Path = PUBLISHED) -> Path:
+    if not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("SHA-256 test không hợp lệ")
+    origin = source / digest / "report.json"
+    if not origin.resolve().is_relative_to(source.resolve()):
+        raise ValueError("Báo cáo nằm ngoài thư mục lượt chạy")
+    raw = origin.read_bytes()
+    report = json.loads(raw)
+    if report.keys() != {"schema", "test_sha256", "cases", "automatic_cases", "metrics", "automatic_metrics",
+                         "candidate", "ledger"} or report["schema"] != REPORT_SCHEMA or report["test_sha256"] != digest:
+        raise ValueError("Báo cáo không đúng schema tổng hợp")
+    if not (
+        type(report["cases"]) is int and type(report["automatic_cases"]) is int
+        and 0 <= report["automatic_cases"] <= report["cases"]
+        and numeric_aggregate(report["metrics"], METRIC_KEYS)
+        and numeric_aggregate(report["automatic_metrics"], METRIC_KEYS)
+        and numeric_aggregate(report["ledger"], LEDGER_KEYS)
+        and safe_candidate_metadata(report["candidate"])
+    ):
+        raise ValueError("Báo cáo chứa dữ liệu ngoài whitelist tổng hợp")
+    path = destination / digest / "report.json"
+    if not path.resolve().is_relative_to(destination.resolve()):
+        raise ValueError("Thư mục công bố không hợp lệ")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file() and path.read_bytes() == raw:
+        return path
+    with path.open("xb") as output:
+        output.write(raw)
+    return path
+
+
+def publish_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Công bố duy nhất report.json tổng hợp đã lọc")
+    parser.add_argument("--sha256", required=True)
+    args = parser.parse_args(argv)
+    try:
+        print(publish_report(args.sha256))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        print("Không thể công bố báo cáo tổng hợp của SHA đã chọn.")
+        return 1
 
 
 async def run(rows: list[dict], locked: dict, model: Path, target: Path, budget: Decimal) -> int:
@@ -320,24 +438,32 @@ async def run(rows: list[dict], locked: dict, model: Path, target: Path, budget:
                 if ledger.exhausted:
                     break
     metrics = summarize_result(results, len(rows))
-    write_new(target / "report.json", {"cases": len(rows), "metrics": metrics,
+    auto_count = sum(row["grading"] != "rubric" for row in rows)
+    automatic = summarize_result([row for row in results if row["automatic"]], auto_count)
+    write_new(target / "report.json", {"schema": REPORT_SCHEMA, "cases": len(rows), "metrics": metrics,
+                                     "automatic_cases": auto_count, "automatic_metrics": automatic,
                                      "test_sha256": target.name, "candidate": locked,
                                      "ledger": {k: str(v) for k, v in ledger.totals().items()}})
-    print(json.dumps({"g_core": metrics["g_core"], "cases": len(rows), "measurements": len(results)}))
+    print(json.dumps({"g_core": metrics["g_core"], "g_core_automatic": automatic["g_core"],
+                      "cases": len(rows), "measurements": len(results)}))
     return int(len(results) != len(rows) * len(STRATEGIES) or metrics["g_core"] is None)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments[:1] == ["publish"]:
+        return publish_main(arguments[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--candidate-lock", required=True, type=Path)
+    parser.add_argument("--calibration", required=True, type=Path)
     parser.add_argument("--lock", action="store_true")
     parser.add_argument("--sealed-test", type=Path)
     parser.add_argument("--expected-sha256")
     parser.add_argument("--budget-usd", type=Decimal)
-    args = parser.parse_args()
+    args = parser.parse_args(arguments)
     try:
-        current = candidate(args.model)
+        current = candidate(args.model, args.calibration)
         if args.lock:
             if args.sealed_test or args.expected_sha256:
                 parser.error("Khóa ứng viên trước khi nhận tập test")
@@ -366,7 +492,7 @@ def main() -> int:
         if isinstance(error, SystemExit) and error.code == 2:
             return 2
         # Lỗi từ file, scoring hoặc provider có thể chứa nội dung. Không in chi tiết.
-        print("Dừng held-out · kiểm tra khóa ứng viên, SHA-256, schema, quyền egress hoặc lượt đã bắt đầu.")
+        print("Dừng held-out · kiểm tra khóa ứng viên, calibration, SHA-256, schema, quyền egress hoặc lượt đã bắt đầu.")
         return 1
 
 
