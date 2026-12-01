@@ -19,6 +19,8 @@ from urllib.parse import urlsplit
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from typing_extensions import TypedDict
 
+from src.models.routing import FALLBACK_ERRORS, FallbackError
+
 Difficulty = Literal["easy", "medium", "hard"]
 DIFFICULTIES: tuple[str, ...] = ("easy", "medium", "hard")
 Role = Literal["ai_engineer", "platform_admin"]
@@ -233,17 +235,36 @@ class PolicyConstraints(BaseModel):
     max_latency_ms: int | None = Field(default=None, gt=0)
 
 
+class ResponseCachePolicy(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    enabled: bool = Field(default=False, strict=True)
+    ttl_seconds: int = Field(default=300, ge=1, le=86_400, strict=True)
+    data_classification: Literal["synthetic", "internal_non_sensitive"] | None = None
+
+    @model_validator(mode="after")
+    def require_data_classification(self) -> ResponseCachePolicy:
+        if self.enabled and self.data_classification is None:
+            raise ValueError("Chọn loại dữ liệu được phép trước khi bật cache")
+        return self
+
+
 class PolicyDraft(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     application_id: str | None = Field(default=None, min_length=1, max_length=128)
     rules: list[RoutingRule] = Field(min_length=1)
     constraints: PolicyConstraints = Field(default_factory=PolicyConstraints)
+    response_cache: ResponseCachePolicy = Field(default_factory=ResponseCachePolicy)
     uncertain_difficulty: Difficulty = "medium"
     on_exhausted: ExhaustedAction = "error"
     global_fallback_models: list[str] = Field(default_factory=list)
+    # Loại lỗi được thử model dự phòng (F01-07). Mặc định là đề xuất chờ nhóm duyệt.
+    fallback_on: tuple[FallbackError, ...] = FALLBACK_ERRORS
 
     @model_validator(mode="after")
     def _unique_routes(self) -> PolicyDraft:
+        if self.response_cache.enabled and self.application_id is None:
+            raise ValueError("Chỉ policy theo ứng dụng mới được bật cache")
         keys = [(r.task_type, r.difficulty) for r in self.rules]
         if len(set(keys)) != len(keys):
             raise ValueError("mỗi cặp (task_type, difficulty) chỉ được khai báo một lần")
@@ -256,9 +277,11 @@ class PolicyUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     rules: list[RoutingRule] | None = Field(default=None, min_length=1)
     constraints: PolicyConstraints | None = None
+    response_cache: ResponseCachePolicy | None = None
     uncertain_difficulty: Difficulty | None = None
     on_exhausted: ExhaustedAction | None = None
     global_fallback_models: list[str] | None = None
+    fallback_on: tuple[FallbackError, ...] | None = None
 
 
 class SnapshotPrice(ModelPrice):
@@ -303,7 +326,10 @@ class PolicySnapshot(BaseModel):
     uncertain_difficulty: Difficulty
     on_exhausted: ExhaustedAction
     global_fallback_models: tuple[str, ...]
+    # Snapshot lưu trước khi có trường này được đọc theo mặc định.
+    fallback_on: tuple[FallbackError, ...] = FALLBACK_ERRORS
     models: tuple[ModelSnapshot, ...]
+    response_cache: ResponseCachePolicy = Field(default_factory=ResponseCachePolicy)
     config_hash: str
 
     @staticmethod
@@ -324,6 +350,7 @@ class PolicyVersion(BaseModel):
     created_by: str
     created_at: datetime
     snapshot: PolicySnapshot
+    activation_id: str | None = Field(default=None, exclude=True)
 
 
 class PolicyMeta(BaseModel):

@@ -2,6 +2,7 @@
 
 import base64
 import json
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Literal
@@ -20,6 +21,7 @@ from src.models.evaluation import (
     DatasetVersion,
     EvaluationCase,
     EvaluationModel,
+    ParetoComparison,
     QualityPublicationRequest,
     RegressionCriteria,
     ReportFilters,
@@ -159,6 +161,7 @@ class ReportQuery(ReportFilters):
 
 
 ReportParameters = Annotated[ReportQuery, Query()]
+ParetoReports = Annotated[list[Identifier] | None, Query(max_length=8)]
 
 
 def _filters(query: ReportQuery) -> ReportFilters:
@@ -279,6 +282,15 @@ def start_run(
     return {"run_id": run.run_id, "status": run.status}
 
 
+@router.post("/runs/{run_id}/resume", status_code=202)
+def resume_run(run_id: Identifier, sources: Sources, background: BackgroundTasks) -> dict:
+    runner = _runner(sources)
+    run = runner.resume(run_id)
+    if sources.auto_work:
+        background.add_task(runner.work, run.run_id)
+    return {"run_id": run.run_id, "status": run.status}
+
+
 def _stored_regression_view(run_id: Identifier) -> dict:
     url = get_settings().database_url
     if not is_postgres(url):
@@ -300,6 +312,7 @@ def _stored_regression_view(run_id: Identifier) -> dict:
         },
         "progress": {"completed_pairs": report.results[0].total_cases, "expected_pairs": report.results[0].total_cases},
         "safe_error_code": None,
+        "resumable": False,
         "report": report.model_dump(mode="json"),
         "regression": evidence.regression.model_dump(mode="json"),
         "evidence": evidence.model_dump(mode="json"),
@@ -323,8 +336,8 @@ def get_run(run_id: Identifier, request: Request, admin: Admin, query: ReportPar
                 pass
         raise
     rows = runner.repository.results(run_id)
-    pairs = {(row.case_id, row.repetition) for row in rows}
-    complete = sum(sum((row.case_id, row.repetition) == pair for row in rows) == 2 for pair in pairs)
+    pair_counts = Counter((row.case_id, row.repetition) for row in rows)
+    complete = sum(count == 2 for count in pair_counts.values())
     return {
         "run_id": run.run_id, "status": run.status, "execution_mode": run.execution_mode,
         "bindings": {
@@ -335,6 +348,7 @@ def get_run(run_id: Identifier, request: Request, admin: Admin, query: ReportPar
         },
         "progress": {"completed_pairs": complete, "expected_pairs": run.expected_pairs},
         "safe_error_code": run.safe_error_code,
+        "resumable": runner.repository.resumable(run.run_id),
         "report": run.report.model_dump(mode="json") if run.report else None,
         "regression": run.report.regression.model_dump(mode="json") if run.report and run.report.regression else None,
         "evidence": evidence.model_dump(mode="json") if evidence else None,
@@ -388,8 +402,16 @@ def share_report(report_id: Identifier, body: ShareBody, admin: Admin, sources: 
 
 @router.delete("/reports/{report_id}/shares/{application_id}", status_code=204)
 def revoke_report(report_id: Identifier, application_id: Identifier, admin: Admin, sources: Sources) -> Response:
+    admin.require_app(application_id)
     _reports(sources).revoke(admin.context, report_id, application_id)
     return Response(status_code=204)
+
+
+@router.get("/runs/{run_id}/pareto")
+def admin_pareto(
+    run_id: Identifier, admin: Admin, sources: Sources, compare: ParetoReports = None,
+) -> ParetoComparison:
+    return _reports(sources).pareto(admin.context, _report_id(sources, run_id), tuple(compare or ()))
 
 
 @router.get("/runs/{run_id}/cases")
@@ -416,6 +438,14 @@ def app_report(application_id: Identifier, report_id: Identifier, caller: Authen
     return _reports(sources).query(caller.context, report_id, application_id=application_id, filters=_filters(query), group_by=query.group_by)
 
 
+@app_router.get("/applications/{application_id}/evaluation-reports/{report_id}/pareto")
+def app_pareto(
+    application_id: Identifier, report_id: Identifier, caller: Authenticated, sources: SharedSources,
+    compare: ParetoReports = None,
+) -> ParetoComparison:
+    return _reports(sources).pareto(caller.context, report_id, tuple(compare or ()), application_id=application_id)
+
+
 @app_router.get("/applications/{application_id}/evaluation-reports/{report_id}/cases")
 def app_cases(application_id: Identifier, report_id: Identifier, caller: Authenticated, sources: SharedSources, query: ReportParameters):
     page = _reports(sources).cases(caller.context, report_id, application_id=application_id, filters=_filters(query), limit=query.limit, cursor=query.cursor)
@@ -437,5 +467,6 @@ def app_export(application_id: Identifier, report_id: Identifier, caller: Authen
 
 @router.post("/reports/{report_id}/quality-publications", status_code=201)
 def publish_quality(report_id: Identifier, body: QualityPublicationRequest, admin: Admin, sources: Sources):
+    admin.require_app(body.application_id)
     return QualityService(sources.datasets.repository, sources.datasets.repository.clock).publish(
         admin.context, report_id, body, actor_id=admin.subject_id)

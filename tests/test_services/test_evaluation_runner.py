@@ -1,10 +1,14 @@
 """Paired execution invariants and memory job recovery."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
+from functools import partial
 from threading import Event
 
 import pytest
 
+from src.manage_regression import write_progress
 from src.models.evaluation import RunRequest
 from src.services.evaluation_repository import EvaluationConflictError, EvaluationValidationError
 from tests.fixtures.f05.runtime import build_runtime, regression_request
@@ -129,6 +133,8 @@ def test_worker_claim_checkpoint_and_unresolved_dispatch():
     row = runtime.repository.results(second.run_id)[0]
     assert row.safe_error_code == "UNRESOLVED_DISPATCH" and row.cost.value is None
     assert len(runtime.executor.calls) == 15
+    fixed, _ = runtime.repository.run(second.run_id).report.results
+    assert fixed.execution_errors == {"UNRESOLVED_DISPATCH": 1}
 
 
 def test_atomic_report_publish_failure_keeps_checkpoints(monkeypatch):
@@ -137,18 +143,22 @@ def test_atomic_report_publish_failure_keeps_checkpoints(monkeypatch):
     def fail(_):
         raise OSError("storage interrupted")
     monkeypatch.setattr(runtime.repository, "before_complete", fail)
-    with pytest.raises(OSError):
-        runtime.runner.work(run.run_id)
-    assert runtime.repository.run(run.run_id).status == "running"
+    assert runtime.runner.work(run.run_id) is False
+    assert runtime.repository.run(run.run_id).status == "failed"
+    assert runtime.repository.resumable(run.run_id)
     assert runtime.repository.run(run.run_id).report is None
     assert len(runtime.repository.results(run.run_id)) == 8
     monkeypatch.setattr(runtime.repository, "before_complete", lambda _: None)
-    runtime.runner.work(run.run_id)
+    assert runtime.runner.work(run.run_id) is False  # failed chỉ chạy lại qua resume
+    runtime.runner.resume(run.run_id)
+    assert runtime.runner.work(run.run_id) is True
     assert runtime.repository.run(run.run_id).status == "completed"
     assert len(runtime.executor.calls) == 8
 
 
-@pytest.mark.parametrize(("outcome", "code"), [("timeout", "GATEWAY_TIMEOUT"), ("cancelled", "CANCELLED")])
+@pytest.mark.parametrize(("outcome", "code"), [
+    ("error", "PROVIDER_ERROR"), ("timeout", "GATEWAY_TIMEOUT"), ("cancelled", "CANCELLED"),
+])
 def test_terminal_request_outcomes_do_not_receive_quality(outcome, code):
     from src.models.evaluation import ExecutionOutcome
 
@@ -183,7 +193,9 @@ def test_input_response_redaction_and_scorer_failure():
     runtime.runner.work(run.run_id)
     assert "person@example.test" not in str(runtime.executor.calls)
     assert "sk-abcdefghijklmnopqrstuv" not in str(runtime.repository.results(run.run_id))
-    assert all(row.quality.reason == "SCORER_ERROR" for row in runtime.repository.results(run.run_id))
+    results = runtime.repository.results(run.run_id)
+    assert {row.quality.reason for row in results if row.outcome == "success"} == {"SCORER_ERROR"}
+    assert {row.quality.reason for row in results if row.outcome != "success"} == {"NO_RESPONSE"}
 
 
 def test_invalid_pair_fails_without_publishing_report(monkeypatch):
@@ -197,3 +209,59 @@ def test_invalid_pair_fails_without_publishing_report(monkeypatch):
     assert runtime.runner.work(run.run_id) is False
     done = runtime.repository.run(run.run_id)
     assert done.status == "failed" and done.report is None and done.safe_error_code == "INVALID_RESULTS"
+    # Kết quả bất biến nên chạy lại cũng hỏng như cũ: không cho resume.
+    assert not runtime.repository.resumable(run.run_id)
+    with pytest.raises(EvaluationConflictError):
+        runtime.runner.resume(run.run_id)
+
+def test_progress_survives_interruption_and_does_not_store_response(tmp_path, monkeypatch):
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(), actor_id="admin")
+    path = tmp_path / f"{run.run_id}.progress.jsonl"
+    execute = runtime.executor.execute
+
+    def interrupted(call):
+        if call.strategy == "fixed_model":
+            return execute(call).model_copy(update={"response": "synthetic-unlogged-response"})
+        entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        assert [entry["event"] for entry in entries] == ["started", "result", "started"]
+        assert entries[1]["attempts"][0]["status"] == "success"
+        assert entries[1]["strategy"] == "fixed_model"
+        assert entries[2]["strategy"] == "intelligent_router"
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runtime.executor, "execute", interrupted)
+    with path.open("x", encoding="utf-8") as stream, pytest.raises(KeyboardInterrupt):
+        runtime.runner.work(run.run_id, progress=partial(write_progress, stream))
+
+    text = path.read_text(encoding="utf-8")
+    assert "synthetic-unlogged-response" not in text
+    assert len(text.splitlines()) == 3
+    assert runtime.repository.run(run.run_id).report is None
+
+
+def test_progress_writes_exact_json_numbers_for_measurements(tmp_path):
+    runtime = build_runtime()
+    run = runtime.runner.submit(request(), actor_id="admin")
+    assert runtime.runner.work(run.run_id)
+    row = runtime.repository.results(run.run_id)[0]
+    cost = Decimal("0.000123456789012345678901234567")
+    quality = Decimal("0.87500000000000000001")
+    row = row.model_copy(update={
+        "cost": row.cost.model_copy(update={"value": cost}),
+        "quality": row.quality.model_copy(update={"value": quality}),
+        "latency": row.latency.model_copy(update={"value": Decimal("123.125")}),
+        "attempts": (row.attempts[0].model_copy(update={"estimated_cost_usd": cost}),),
+    })
+    path = tmp_path / "numbers.jsonl"
+    with path.open("x", encoding="utf-8") as stream:
+        write_progress(stream, row.case_id, row.strategy, row.repetition, row)
+        write_progress(stream, row.case_id, row.strategy, 2, row.model_copy(update={
+            "quality": row.quality.model_copy(update={"value": Decimal(0)}),
+            "cost": row.cost.model_copy(update={"value": None}),
+        }))
+    measured, incomplete = [json.loads(line, parse_float=Decimal) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert measured["latency_ms"] == Decimal("123.125")
+    assert measured["quality"] == quality and measured["cost_usd"] == cost
+    assert measured["attempts"][0]["estimated_cost_usd"] == cost
+    assert incomplete["quality"] == 0 and incomplete["cost_usd"] is None

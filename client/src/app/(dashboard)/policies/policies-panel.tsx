@@ -5,8 +5,24 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Card, DataTable, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { getEvaluationRun, type EvaluationRunView } from "@/lib/evaluations";
 import { getToken, type Application } from "@/lib/f02Api";
-import { f03Api, messageOf, type Activation, type CatalogModel, type PolicyList, type PolicyValidation, type PolicyVersion } from "@/lib/f03Api";
+import { fallbackErrors, f03Api, messageOf, type Activation, type CatalogModel, type PolicyList, type PolicyValidation,
+  type PolicyVersion, type RuntimeCheck } from "@/lib/f03Api";
 import { PolicyEditor } from "./policy-editor";
+
+const unverifiedReasons: Record<Exclude<RuntimeCheck["reason"], null | "FINGERPRINT_MISMATCH">, string> = {
+  RUNTIME_UNAVAILABLE: "backend không chạy chế độ policy active",
+  EVIDENCE_UNAVAILABLE: "không còn đọc được bằng chứng hồi quy",
+  FINGERPRINT_NOT_RECORDED: "bằng chứng không ghi cấu hình runtime",
+};
+
+function RuntimeStatus({ check }: { check?: RuntimeCheck }) {
+  if (!check) return <span className="text-[var(--muted)]">Không kiểm tra</span>;
+  if (check.status === "match") return <StatusBadge tone="green">Khớp bằng chứng</StatusBadge>;
+  if (check.status === "drift") return <StatusBadge tone="red">Lệch bằng chứng</StatusBadge>;
+  return <span className="flex flex-wrap items-center gap-2"><StatusBadge tone="amber">Chưa xác minh</StatusBadge>
+    {check.reason && check.reason !== "FINGERPRINT_MISMATCH" &&
+      <span className="text-xs text-[var(--muted)]">{unverifiedReasons[check.reason]}</span>}</span>;
+}
 
 async function readRegression(policy: PolicyVersion, runId: string, signal?: AbortSignal) {
   const token = getToken();
@@ -100,6 +116,8 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
       <div><h2 className="font-semibold">{policy.name}</h2><code className="text-xs">{policy.version}</code></div>
       <button className={btnGhost} type="button" onClick={close}>Đóng</button>
     </div>
+    <p className="text-sm">Thử model dự phòng khi: {fallbackErrors.filter((item) => policy.fallback_on.includes(item.id))
+      .map((item) => item.label).join(", ") || "không có loại lỗi nào"}.</p>
     <button className={btnGhost} disabled={busy} type="button" onClick={() => void perform(async () => {
       setValidation(await f03Api.validate(policy));
       confirm(false);
@@ -146,6 +164,8 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
   const [error, setError] = useState("");
   const [loadingHistory, setLoadingHistory] = useState(false);
   const appNames = new Map(apps.map((app) => [app.id, app.name]));
+  const runtimeChecks = new Map(policies.runtime_checks.map((check) => [check.application_id, check]));
+  const drifted = policies.runtime_checks.filter((check) => check.status === "drift");
 
   async function showVersions(policy: PolicyVersion) {
     setLoadingHistory(true);
@@ -174,17 +194,22 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
       {!policies.production_gate_available && <p role="status" className="mb-4 text-sm text-[var(--muted)]">
         Chưa có nguồn hồi quy production từ F05. Cổng kích hoạt và khôi phục đang đóng.
       </p>}
+      {drifted.length > 0 && <p role="alert" className="mb-4 rounded-md border border-[var(--error)] bg-[var(--error-bg)] px-3 py-2 text-sm text-[var(--error)]">
+        Cấu hình đang chạy khác bằng chứng hồi quy của {drifted.map((check) => check.version).join(", ")}.
+        Gateway vẫn phục vụ request. Chạy lại hồi quy trên cấu hình hiện tại trước khi kích hoạt hoặc khôi phục.
+      </p>}
       <DataTable rows={policies.active_versions} rowKey={(row) => row.application_id ?? "global"}
         empty="Chưa có phiên bản production được kích hoạt." columns={[
           { header: "Phạm vi đang áp dụng", cell: (row) => row.application_id ? appNames.get(row.application_id) ?? row.application_id : "Toàn hệ thống" },
           { header: "Phiên bản đang áp dụng", cell: (row) => <code>{row.version}</code> },
+          { header: "Cấu hình runtime", cell: (row) => <RuntimeStatus check={runtimeChecks.get(row.application_id)} /> },
         ]} />
       <DataTable rows={policies.items} rowKey={(policy) => policy.id} empty="Chưa có policy." columns={[
         { header: "Policy", cell: (row) => <strong>{row.name}</strong> },
         { header: "Phạm vi", cell: (row) => row.application_id ? appNames.get(row.application_id) ?? row.application_id : "Toàn hệ thống" },
         { header: "Phiên bản mới nhất", cell: (row) => <code>{row.version}</code> },
         { header: "Trạng thái", cell: (row) => <StatusBadge tone={row.status === "active" ? "green" : "gray"}>{row.status === "active" ? "Đang áp dụng" : "Bản nháp"}</StatusBadge> },
-        { header: "Thao tác", cell: (row) => <div className="flex flex-wrap gap-2">
+        { header: "Thao tác", cell: (row) => <div className="flex gap-2">
           <button className={btnGhost} type="button" onClick={() => inspect(row)}>Kiểm tra</button>
           <button className={btnGhost} type="button" onClick={() => { setReview(undefined); setEdit(row); }}>Sửa</button>
           <button className={btnGhost} disabled={loadingHistory} type="button" onClick={() => void showVersions(row)}>Phiên bản</button>

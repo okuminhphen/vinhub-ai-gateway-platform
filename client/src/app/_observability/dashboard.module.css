@@ -106,7 +106,7 @@
   width: 100%;
   min-height: 2.75rem;
   padding: 0.375rem 0.625rem;
-  border: 1px solid #a6b6aa;
+  border: 1px solid var(--field-border);
   border-radius: 0.375rem;
   background: var(--surface);
   color: var(--ink);
@@ -234,9 +234,10 @@
   font-weight: 610;
 }
 
-.status[data-status="success"] { color: var(--accent); background: var(--soft); }
-.status[data-status="error"] { color: var(--error); background: #faece9; }
-.fallback { margin-inline-start: 0.375rem; color: #715210; font-size: 0.75rem; }
+.status[data-status="success"] { color: var(--success); background: var(--success-bg); }
+.status[data-status="error"] { color: var(--error); background: var(--error-bg); }
+.status[data-status="timeout"] { color: var(--warning); background: var(--warning-bg); }
+.fallback { margin-inline-start: 0.375rem; color: var(--warning); font-size: 0.75rem; }
 
 .charts { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
 .chartBreakdowns { display: grid; gap: 1rem; min-width: 0; }
@@ -244,7 +245,7 @@
 .chartField select {
   min-height: 2rem;
   padding: 0.2rem 0.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: 0.375rem;
   background: var(--surface);
   color: var(--ink);
@@ -266,6 +267,8 @@
 .trendTable th, .trendTable td { text-align: start; border-top: 1px solid var(--line); padding: 0.4rem 0.2rem; }
 .trendTable th { font-weight: 650; color: var(--ink); }
 .bars { display: grid; gap: 0.625rem; padding: 0.25rem 1rem 1rem; }
+.barGroup { padding: 0.25rem 1rem; font-size: 0.8125rem; font-weight: 650; }
+.secondaryMetrics .comparisonValue { font-size: 1.125rem; font-weight: 710; overflow-wrap: anywhere; }
 
 .barRow {
   display: grid;
@@ -283,6 +286,7 @@
 .barRow strong { color: var(--ink); }
 .track { height: 0.5rem; background: var(--soft); border-radius: 0.25rem; }
 .track span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.barRow.sharedScaleRow { grid-template-columns: minmax(0, 45%) minmax(1.5rem, 1fr) 3.5rem; }
 
 @media (max-width: 60rem) {
   .shell { grid-template-columns: 8rem minmax(0, 1fr); }

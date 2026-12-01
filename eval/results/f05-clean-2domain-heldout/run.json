@@ -1,0 +1,10 @@
+{
+  "heldout_sealed": false,
+  "unsealed_at": "2026-11-29T12:49:57+07:00",
+  "regression_run_dir": "eval/results/f05-clean-2domain-heldout",
+  "locked_candidate_sha256": "171c9fb7a1233f8af70d66bbdc6d897ef16eba66fdf0fa7e6b7f8b55a9175d23",
+  "egress_apps": [
+    "pilot_cskh",
+    "pilot_it_helpdesk"
+  ]
+}

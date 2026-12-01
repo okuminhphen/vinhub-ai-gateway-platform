@@ -10,7 +10,7 @@ from src.api.errors import ApiError
 from src.config import get_settings
 from src.models.f02 import Application, User
 from src.services.applications import ApplicationStore, AppStore, Permission, bootstrap_env_users, seed_store
-from src.services.auth import verify_token
+from src.services.auth import verify_token_claims
 
 _store: AppStore | None = None
 
@@ -40,9 +40,10 @@ def get_current_user(
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise ApiError(401)
-    user_id = verify_token(token.strip(), get_settings().auth_secret)
-    user = store.get_user(user_id) if user_id else None
-    if user is None:
+    claims = verify_token_claims(token.strip(), get_settings().auth_secret)
+    user = store.get_user(claims[0]) if claims else None
+    # Token đã bị thu hồi (đăng xuất, khoá tài khoản, đổi mật khẩu) trả cùng lỗi với token sai.
+    if user is None or user.status != "active" or claims[1] != user.token_version:
         raise ApiError(401)
     return user
 

@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useEffectEvent, useState } from "react";
 import {
   attemptErrorCodes, attemptStatuses, requestErrorCodes, getRequestHistory, getRequestTrace, ObservabilityHttpError, requestHistoryHref, requestTraceHref,
+  safetyFlagLabels, safetyFlags,
   type RequestLocation, type RequestStatus,
 } from "@/lib/observability";
 import { getToken } from "@/lib/f02Api";
@@ -73,13 +74,14 @@ function RequestTraces() {
   const error_code = readOption(requestErrorCodes, search.get("error_code"));
   const attempt_status = readOption(attemptStatuses, search.get("attempt_status"));
   const attempt_error_code = readOption(attemptErrorCodes, search.get("attempt_error_code"));
+  const safety_flag = readOption(safetyFlags, search.get("safety_flag"));
   const requestId = search.get("request_id") || undefined;
   const filters = { application_id, model_id, from, to, status, cursor, fallback_used, error_code,
-    attempt_status, attempt_error_code };
+    attempt_status, attempt_error_code, safety_flag };
   const location: RequestLocation = filters;
   const validWindow = !from || !to || from < to;
   const history = useRequestData(token && validWindow ? JSON.stringify([token, requestHistoryHref(location)]) : null,
-    (signal) => getRequestHistory(token ?? "", { ...filters, limit: 3 }, signal),
+    (signal) => getRequestHistory(token ?? "", filters, signal),
   );
   const detail = useRequestData(token && requestId ? JSON.stringify([token, requestId]) : null,
     (signal) => getRequestTrace(token ?? "", requestId ?? "", signal),
@@ -143,6 +145,13 @@ function RequestTraces() {
               onChange={(event) => update({ attempt_error_code: readOption(attemptErrorCodes, event.target.value) })}>
               <option value="">Mọi mã lỗi</option>
               {attemptErrorCodes.map((code) => <option key={code}>{code}</option>)}
+            </select>
+          </label>
+          <label className={styles.field}>
+            Cờ an toàn
+            <select value={safety_flag ?? ""} onChange={(event) => update({ safety_flag: readOption(safetyFlags, event.target.value) })}>
+              <option value="">Mọi request</option>
+              {safetyFlags.map((flag) => <option key={flag} value={flag}>{safetyFlagLabels[flag]}</option>)}
             </select>
           </label>
         </FilterFields>

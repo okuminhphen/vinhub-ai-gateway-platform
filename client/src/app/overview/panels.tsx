@@ -1,8 +1,16 @@
 import Link from "next/link";
+import { ApplicationName, ModelName } from "@/components/DisplayNames";
 import { requestHistoryHref, type MetricsFilters, type MetricsSummary, type ModelMetrics, type RequestHistoryItem } from "@/lib/observability";
 import { decimals, formatCost, formatLatency, formatRate, integer } from "../_observability/format";
 import { RequestTable } from "../_observability/request-table";
 import styles from "../_observability/dashboard.module.css";
+
+function classifierLine({ classifier_cost_usd, classifier_cost_coverage: coverage }: MetricsSummary) {
+  if (classifier_cost_usd === undefined) return undefined;
+  const partial = coverage && coverage.available < coverage.total
+    ? ` · ${coverage.available}/${coverage.total} lượt có phí` : "";
+  return `trong đó classifier: ${formatCost(classifier_cost_usd)}${partial}`;
+}
 
 export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; filters: MetricsFilters }) {
   const { coverage } = summary;
@@ -12,6 +20,7 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
       name: "Chi phí ước tính",
       value: formatCost(summary.total_cost_usd),
       detail: `${coverage.cost_attempts.available}/${coverage.cost_attempts.total} lượt có chi phí`,
+      extra: classifierLine(summary),
     },
     {
       name: "P95 latency",
@@ -26,16 +35,33 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
 
   return (
     <dl className={styles.metrics} aria-label="Chỉ số tổng quan">
-      {metrics.map(({ name, value, detail, href, action }) => (
+      {metrics.map(({ name, value, detail, extra, href, action }) => (
         <div key={name} className={styles.metric}>
           <dt>{name}</dt>
           <dd>{value}</dd>
           <dd className={styles.metricDetail}>{detail}</dd>
+          {extra && <dd className={styles.metricDetail}>{extra}</dd>}
           {href && <dd className={styles.metricDetail}><Link className={styles.requestLink} href={href}>{action}</Link></dd>}
         </div>
       ))}
     </dl>
   );
+}
+
+export function CacheMetricsPanel({ summary }: { summary: MetricsSummary }) {
+  const cache = summary.cache;
+  const fields = [["Hit", cache?.hits], ["Miss", cache?.misses], ["Bypass", cache?.bypasses]] as const;
+  return <section className={styles.panel} aria-labelledby="overview-cache">
+    <div className={styles.panelHeading}>
+      <h2 id="overview-cache">Cache Gateway</h2>
+      <span>{cache ? `Tỷ lệ hit ${formatRate(cache.hit_rate)}` : "Chưa có dữ liệu cache từ API"}</span>
+    </div>
+    <dl className={styles.secondaryMetrics}>
+      {fields.map(([label, count]) => <div key={label}>
+        <dt>{label}</dt><dd>{count === undefined ? "N/A" : integer.format(count)}</dd>
+      </div>)}
+    </dl>
+  </section>;
 }
 
 export function ScopeMeasurements({ summary }: { summary: MetricsSummary }) {
@@ -76,6 +102,12 @@ export function RecentRequests({
   );
 }
 
+const qualitySourceLabels = {
+  fixture: "Benchmark F05 (dữ liệu thử)",
+  live: "Benchmark F05",
+  imported_benchmark: "Benchmark F05 (nhập)",
+};
+
 export function ModelBreakdown({ models }: { models: ModelMetrics[] }) {
   return (
     <section className={styles.panel} aria-labelledby="overview-breakdown">
@@ -92,14 +124,17 @@ export function ModelBreakdown({ models }: { models: ModelMetrics[] }) {
             <tbody>
               {models.map((model) => (
                 <tr key={model.model_id}>
-                  <th scope="row">{model.model_id}</th><td>{integer.format(model.total_attempts)}</td>
+                  <th scope="row"><ModelName id={model.model_id} /></th><td>{integer.format(model.total_attempts)}</td>
                   <td>{model.total_tokens === null ? "N/A" : integer.format(model.total_tokens)}</td>
                   <td>{formatCost(model.total_cost_usd)}</td>
                   <td>{formatLatency(model.p50_latency_ms)}</td><td>{formatLatency(model.p95_latency_ms)}</td>
                   <td>{model.quality?.length
                     ? model.quality.map((item) => (
                       <div key={`${item.application_id}/${item.source}`}>
-                        {decimals.format(item.score)} <small>{item.source} · {item.application_id}</small>
+                        {decimals.format(item.score)}{" "}
+                        <small title={item.source}>
+                          {item.source_type ? qualitySourceLabels[item.source_type] : item.source} · <ApplicationName id={item.application_id} />
+                        </small>
                       </div>
                     ))
                     : "N/A"}

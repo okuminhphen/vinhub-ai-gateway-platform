@@ -76,7 +76,7 @@ Kỹ sư AI chỉ được định tuyến request của ứng dụng đã đư�
 - **FR-002 (F01; AIP-01 FR-003)** — Gateway gắn đúng một nhãn cho mỗi prompt hợp lệ. `easy` dành cho thao tác trực tiếp có đầu vào rõ. `medium` dành cho vài bước xác định với phạm vi và kết quả rõ. `hard` dành cho suy luận tổng hợp, so sánh theo nhiều tiêu chí hoặc cân nhắc đánh đổi. Khi phân loại không chắc chắn, dùng nhãn an toàn được policy chỉ định. Giữ nhãn xuyên suốt request.
 - **FR-003 (F01; AIP-01 FR-003)**: Trong phiên bản policy đang áp dụng cho ứng dụng, gateway phải chọn model hợp lệ đầu tiên theo thứ tự dành cho nhãn. Policy quy định thứ tự ưu tiên dựa trên chất lượng kỳ vọng, chi phí và độ trễ, cùng các điều kiện về an toàn, chi phí và thời gian. Nếu lượt ưu tiên thành công đúng hạn, trả kết quả và không gọi model dự phòng.
 - **FR-004 (F01; AIP-01 FR-004)**: Khi hết thời gian chờ của lượt gọi, gateway phải duyệt các model dự phòng theo thứ tự trong cùng policy và cùng nhãn. Trước mỗi lượt, phải kiểm tra quyền sử dụng model, an toàn và cả hai giới hạn chi phí, thời gian còn lại của request, sau khi tính phần đã dùng. Mức chi phí và thời gian cần cho lượt phải nằm trong phần ngân sách còn lại, kể cả khi đúng bằng phần còn lại. Bỏ qua model không hợp lệ hoặc đã thử. Dừng khi có kết quả hợp lệ hoặc không thể tiếp tục.
-- **FR-005 (F01; phần timeout của AIP-01 FR-004)**: Gateway phải trả đúng một kết quả cuối cho mỗi request, kể cả khi model trả lời muộn. Nếu không còn cách định tuyến hợp lệ hoặc đã hết thời hạn request, gateway phải trả lỗi dễ hiểu mà không lộ chi tiết nhạy cảm. Lỗi khác timeout kết thúc lượt xử lý trong lát cắt này.
+- **FR-005 (F01; phần timeout của AIP-01 FR-004)**: Gateway phải trả đúng một kết quả cuối cho mỗi request, kể cả khi model trả lời muộn. Nếu không còn cách định tuyến hợp lệ hoặc đã hết thời hạn request, gateway phải trả lỗi dễ hiểu mà không lộ chi tiết nhạy cảm. Lỗi khác timeout kết thúc lượt xử lý trong lát cắt này; bản tích hợp G1 mở rộng theo [loại lỗi được policy cho phép](#f01-07--fallback-theo-loại-lỗi), lỗi chưa phân loại (như ca T08) vẫn kết thúc request.
 - **FR-006 (F01; AIP-01 FR-005)**: Trước mỗi lần gửi ra nhà cung cấp ngoài, kể cả fallback, gateway phải đảm bảo payload được phép gửi và PII đã được che. Nếu không thể che an toàn hoặc policy không cho gửi ra ngoài, chỉ xét model nội bộ được policy cho phép; nếu không còn model hợp lệ, trả lỗi.
 - **FR-007 (F01; phần trace phục vụ nghiệm thu)**: Gateway phải ghi trace gắn với request, ứng dụng và phiên bản policy, gồm nhãn độ khó đối với request đã định tuyến, thứ tự và kết quả từng lượt gọi, lý do fallback nếu có, và trạng thái cuối. Trace và phản hồi không được chứa key ứng dụng, key nhà cung cấp hoặc PII chưa che.
 
@@ -108,7 +108,7 @@ Kỹ sư AI chỉ được định tuyến request của ứng dụng đã đư�
 | --- | --- | --- |
 | `F01-01` | Điểm gọi nội bộ với ngữ cảnh app đã xác thực | Gateway API tương thích OpenAI và `model=auto` |
 | `F01-02`–`F01-04` | Ba mức `difficulty` và tuyến an toàn theo policy khi không chắc chắn | Small LLM classifier, `task_type`, `confidence` và ngưỡng tin cậy |
-| `F01-05`–`F01-07` | Chọn model theo độ khó, policy và ngân sách. Thử provider giả lập và fallback có giới hạn khi timeout | Tích hợp LiteLLM, dùng thêm task type/trạng thái model và cấu hình retry/fallback cho các lỗi provider được phép |
+| `F01-05`–`F01-07` | Chọn model theo độ khó, policy và ngân sách. Thử provider giả lập và fallback có giới hạn khi timeout | Tích hợp LiteLLM, dùng thêm task type/trạng thái model và [cấu hình fallback theo loại lỗi](#f01-07--fallback-theo-loại-lỗi) |
 | `F01-08`–`F01-09` | Trace nội bộ có nhãn, policy, model, kết quả từng lượt và lý do fallback | Lý do chọn model và metadata đầy đủ qua Gateway API, Playground và Trace |
 | `F01-10` | Kiểm thử quyền egress và che PII ở từng lượt | Chốt loại PII, quy tắc production và kiểm thử với provider tích hợp |
 
@@ -121,13 +121,34 @@ Kỹ sư AI chỉ được định tuyến request của ứng dụng đã đư�
 | `F01-01` | Gateway nhận request tương thích OpenAI Chat Completions qua `POST /v1/chat/completions`. `model=auto` dùng router. Model được chỉ định phải có cấu hình và thuộc quyền của app. `GET /v1/models` liệt kê model được phép cho app đã xác thực qua F02. | Với hai app quyền khác nhau, gọi danh sách rồi thử dùng model ngoài quyền và key bị thu hồi. Các request bị từ chối không gọi provider. |
 | `F01-02`, `F01-03`, `F01-04` | Small LLM classifier trả loại tác vụ, độ khó `easy` / `medium` / `hard` và độ tin cậy. Khi dưới ngưỡng hoặc không có phân loại hợp lệ, router dùng phương án an toàn do policy quy định. | Chạy tập có nhãn và tình huống confidence thấp; trace thể hiện nguồn phân loại và lý do dùng tuyến an toàn. |
 | `F01-05`, `F01-06` | Router dùng phiên bản policy đang hiệu lực, loại tác vụ, độ khó, quyền và ràng buộc chi phí/chất lượng/độ trễ/capability để chọn model đủ điều kiện. Thực thi qua LiteLLM, có ít nhất ba model đã cấu hình gọi được, thuộc nhiều provider. | Dùng cấu hình để các request đi tới ba model; đổi policy giữa hai request rồi xác minh mỗi request giữ snapshot của mình cho tới khi kết thúc. |
-| `F01-07` | Chỉ retry hoặc fallback khi loại lỗi được policy cho phép, theo thứ tự model hợp lệ và trong giới hạn số lần, thời gian, chi phí. Hết phương án trả lỗi có mã request. | Giả lập timeout, lỗi provider được phép fallback, lỗi không được phép và hết ngân sách; xác nhận đúng thứ tự và số lần gọi. |
+| `F01-07` | Chỉ fallback khi [loại lỗi](#f01-07--fallback-theo-loại-lỗi) nằm trong `fallback_on` của policy đang áp dụng, theo thứ tự model hợp lệ và trong giới hạn số lần, thời gian, chi phí. Mỗi lượt kiểm tra lại egress và che PII. Trace ghi mã lỗi từng lượt. Hết phương án trả lỗi có mã request. | Giả lập timeout, HTTP 429, 5xx, lỗi kết nối, lỗi 400/401/403/nội dung, loại lỗi bị bỏ khỏi policy và hết ngân sách; xác nhận đúng thứ tự, số lần gọi, payload đã che và mã lỗi trong trace. |
 | `F01-08`, `F01-09` | Trả nội dung và metadata định tuyến theo quyền gồm mã request, classification, model ưu tiên/thực thi, lý do chọn, trạng thái fallback, độ trễ và chi phí khi đủ dữ liệu. Trace gửi F04 ghi thêm policy version, kết quả từng lượt và lý do chuyển tuyến. Playground F02 hiển thị kết quả từ Gateway và liên kết được tới trace theo mã request. | Dùng một request thành công và một request fallback; so khớp mã request và model giữa API, Playground, history và trace. Kiểm tra cách thể hiện khi thiếu dữ liệu chi phí. |
 | `F01-10` | Che PII và kiểm tra quyền gửi trước mỗi lượt ra provider ngoài, kể cả classifier nếu chạy bên ngoài và model dự phòng. Nếu che thất bại, chặn lượt gửi ra ngoài; trace chỉ chứa dữ liệu được phép. | Gửi dữ liệu PII tổng hợp qua nhiều lượt, kể cả ép lỗi bộ che; kiểm tra payload thực tế mà từng provider nhận và dữ liệu lưu trace. |
+
+### F01-07 — Fallback theo loại lỗi
+
+Danh sách mặc định dưới đây **đã duyệt ngày 29/11/2026**. Policy chọn tập con của bốn loại được phép trong trường [`fallback_on`](../004-f03-model-routing-policy/spec.md#f03-07--loại-lỗi-được-fallback). Mỗi model chỉ được thử một lần trong một request; gateway không gọi lại cùng model.
+
+| Loại lỗi | Nguồn | Mã lỗi của lượt trong trace | Fallback |
+| --- | --- | --- | --- |
+| `timeout` | Hết hạn chờ của lượt, timeout của SDK, HTTP 408 hoặc 504 | `ATTEMPT_TIMEOUT` | Mặc định bật |
+| `rate_limited` | HTTP 429, gồm cả hết quota | `PROVIDER_RATE_LIMITED` | Mặc định bật |
+| `server_error` | HTTP 5xx khác 504 | `PROVIDER_SERVER_ERROR` | Mặc định bật |
+| `connection` | Không kết nối được hoặc đứt kết nối khi gọi provider | `PROVIDER_CONNECTION_ERROR` | Mặc định bật |
+| `bad_request` | HTTP 4xx khác 401, 403, 408, 429 | `PROVIDER_BAD_REQUEST` | Không cấu hình được |
+| `auth` | HTTP 401 hoặc 403 | `PROVIDER_AUTH_ERROR` | Không cấu hình được |
+| `content` | Provider báo vi phạm chính sách nội dung | `PROVIDER_CONTENT_REJECTED` | Không cấu hình được |
+| `unknown` | Lỗi xử lý phản hồi hoặc lỗi chưa phân loại | `PROVIDER_ERROR` | Không cấu hình được |
+
+- Phân loại dựa trên nguyên nhân gốc: lỗi đường truyền, rồi mã HTTP mà provider thực trả. Mã 500 hoặc 422 do thư viện tự gán cho lỗi xử lý nội bộ không được coi là lỗi của provider.
+- Một số provider không báo riêng lỗi nội dung; khi đó lượt được ghi `PROVIDER_BAD_REQUEST` và cũng không fallback. `OUTPUT_TOKEN_LIMIT` và `EMPTY_COMPLETION` tiếp tục kết thúc request.
+- Lượt thất bại có trạng thái `timeout` khi loại là `timeout`, các loại còn lại có trạng thái `error`. `fallback_used` là `true` khi sau lượt thất bại có thêm một lượt khác.
+- Loại lỗi không nằm trong `fallback_on`: `timeout` trả `504 GATEWAY_TIMEOUT`, loại khác trả `502 PROVIDER_ERROR`. Hết model hợp lệ với `model=auto` trả `503 NO_ROUTE`; hết deadline trả `504 GATEWAY_TIMEOUT`. Model chỉ định trực tiếp không chuyển model.
+- HTTP 429 và 503 ghi usage bằng 0. Các lỗi khác để chi phí chưa rõ khi provider không báo usage. Ngân sách dispatch đã hạch toán cho lượt lỗi vẫn được tính.
 
 ### Điều kiện hoàn thành F01
 
 - Gateway API, Playground và Trace đi qua cùng luồng routing. Bài kiểm tra xuyên suốt xác nhận cả luồng thành công và fallback được phép.
 - Trong môi trường development, Playground có thể thử một phiên bản bản nháp theo phạm vi ứng dụng qua loopback khi backend được cấu hình phiên bản và thời điểm hết hạn. Quyền ứng dụng, egress, PII và giới hạn lượt gọi vẫn được kiểm tra. Trace ghi phiên bản đã dùng. Gateway API và trạng thái kích hoạt F03 tiếp tục dùng chính sách đã áp dụng.
 - Bài demo định tuyến thực tới ít nhất ba model đã cấu hình. Các nhánh lỗi, quyền và bảo vệ PII phải kiểm thử được bằng provider giả lập có thể quan sát payload.
-- Schema extension của response tương thích OpenAI, tập model thật, taxonomy và ngưỡng confidence, phạm vi PII và danh sách lỗi có thể retry chốt trong plan tích hợp. Dùng [PRD G1](../../docs/g1/PRD.md#f01-intelligent-auto-routing) và [hợp đồng tích hợp](../001-aip-01-gateway/feature-map.md) khi chốt với F02–F05.
+- Schema extension của response tương thích OpenAI, tập model thật, taxonomy và ngưỡng confidence, phạm vi PII và danh sách lỗi có thể fallback chốt trong plan tích hợp (đang là đề xuất ở mục F01-07). Dùng [PRD G1](../../docs/g1/PRD.md#f01-intelligent-auto-routing) và [hợp đồng tích hợp](../001-aip-01-gateway/feature-map.md) khi chốt với F02–F05.

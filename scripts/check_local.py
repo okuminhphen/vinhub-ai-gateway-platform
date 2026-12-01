@@ -6,7 +6,10 @@ Usage:
     python scripts/check_local.py --only lint,tests
     python scripts/check_local.py --skip frontend
 
-Steps: secrets, lint, docs, tests, eval-gate, frontend.
+Steps: secrets, lint, docs, tests, eval-gate, audit, frontend.
+
+`audit` needs the tools in requirements-security.txt and network access:
+pip-audit on requirements.txt, `npm audit --audit-level=high` in client/ and bandit on src/.
 
 Backend tests and the F05 gate run in a temporary copy of the files git would
 check out, so the developer's `.env` (real keys, the dev database) is never read:
@@ -18,6 +21,7 @@ skipping.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import shutil
@@ -32,7 +36,11 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
-STEPS = ("secrets", "lint", "docs", "tests", "eval-gate", "frontend")
+STEPS = ("secrets", "lint", "docs", "tests", "eval-gate", "audit", "frontend")
+SECURITY_TOOLS = "requirements-security.txt"
+# Lỗ hổng phụ thuộc Python đã xem xét và tạm chấp nhận: ID → lý do và hạn xem lại.
+# Chỉ thêm khi chưa có bản sửa hoặc nâng cấp làm hỏng tính năng; ghi lại trong PR.
+PIP_AUDIT_IGNORED: dict[str, str] = {}
 LINT_PATHS = ("src/", "tests/", "scripts/check_local.py", "scripts/smoke_test.py")
 TEST_DB_ENV = "P135_TEST_POSTGRES_URL"
 # Same values the CI workflow sets for the test job.
@@ -284,6 +292,30 @@ def step_eval_gate(copy: Path, env: dict[str, str]) -> tuple[bool, str]:
         return run(command, cwd=copy, env=env) == 0, "F05 fixture regression --strict"
 
 
+def step_audit() -> tuple[bool, str]:
+    missing = [name for name in ("pip_audit", "bandit") if importlib.util.find_spec(name) is None]
+    if missing:
+        return False, f"missing {', '.join(missing)}: pip install -r {SECURITY_TOOLS}"
+    failed = []
+    pip_audit = [sys.executable, "-m", "pip_audit", "-r", "requirements.txt", "--progress-spinner", "off"]
+    for vulnerability in PIP_AUDIT_IGNORED:
+        pip_audit += ["--ignore-vuln", vulnerability]
+    if run(pip_audit) != 0:
+        failed.append("pip-audit")
+    npm = shutil.which("npm.cmd" if WINDOWS else "npm")
+    if not npm:
+        failed.append("npm not found")
+    elif run([npm, "audit", "--audit-level=high"], cwd=ROOT / "client") != 0:
+        failed.append("npm audit")
+    bandit = [sys.executable, "-m", "bandit", "-c", "bandit.yaml", "-r", "src", "-q",
+              "--severity-level", "medium", "--confidence-level", "medium"]
+    if run(bandit) != 0:
+        failed.append("bandit")
+    if failed:
+        return False, f"{', '.join(failed)} reported findings"
+    return True, "pip-audit, npm audit (high), bandit (medium)"
+
+
 def step_frontend() -> tuple[bool, str]:
     npm = shutil.which("npm.cmd" if WINDOWS else "npm")
     if not npm:
@@ -356,6 +388,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "docs": step_docs,
             "tests": lambda: step_tests(copy, test_env),
             "eval-gate": lambda: step_eval_gate(copy, test_env),
+            "audit": step_audit,
             "frontend": step_frontend,
         }
         for name in steps:

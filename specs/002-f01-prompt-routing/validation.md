@@ -55,3 +55,111 @@ Mốc đối chiếu `c77ec4d`. Hai ca PostgreSQL tái hiện lỗi trên mã c�
 | Kiểm tra schema capability trong Docker Python 3.11, `--network none` | Đạt |
 
 Nghiệm thu provider thật và tích hợp evidence production của F05 vẫn thuộc bước sau.
+
+## T024–T027 — So sánh ba cách định tuyến
+
+Lượt nghiên cứu ngày 25/11/2026 ở nhánh `feature/f01-router-comparison`, tách từ `develop` tại `2621e5c`. Các lệnh bên dưới là lệnh lịch sử. Bản tích hợp tách từ `origin/develop` chạy rule offline theo mặc định và yêu cầu cờ live, app được phép egress và ngân sách cho hai chế độ gọi OpenAI. Báo cáo JSON của từng lượt nằm trong `eval/results/router-comparison/` và bị Git bỏ qua. [R06](research.md#r06--so-sánh-rule-embedding-và-llm-routing) · [Cách chạy hiện tại](../../eval/README.md#so-sánh-phương-pháp-chọn-classifier)
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `python -m pytest tests/test_services/test_embedding_classifier.py tests/test_services/test_router_comparison.py -v` | 32 đạt, gồm kiểm tra 5 phần không chung mẫu câu hay nội dung |
+| `python -m eval.run_router_comparison accuracy` với `OPENAI_API_KEY` | 259 câu × 3 lượt cho Embedding và LLM, 1 lượt cho Rule. 0/777 lượt gọi lỗi ở mỗi cách. Embed kho 636 câu mẫu tốn 0,00105 USD. |
+| `python -m eval.run_router_comparison load` với `OPENAI_API_KEY` | 3 lượt × 100 request ở mức 1, 10, 25, 50 và 100. Không có 429. LLM có 1–2/300 request vượt hạn 4 giây ở mức 25 trở lên. Lượt chạy trước bị mất kết nối tới OpenAI (`APIConnectionError`) nên đã bỏ và chạy lại. |
+| `python -m ruff check src/ tests/ eval/run_router_comparison.py` | Đạt |
+| `python -m pytest tests/ -q` với `APP_ENV=test`, `LIVE_DEMO_ENABLED=false`, `OPENAI_API_KEY=test-key` và `DATABASE_URL` SQLite như CI | 629 đạt, 54 bỏ qua, 6 lỗi. Cả 6 lỗi ở `test_litellm_provider.py` vì venv local chưa cài gói `litellm`. |
+
+Lần đo đầu chỉ loại câu mẫu cùng lineage với bộ C. Câu mẫu vẫn chung mẫu câu với bộ B nên embedding đạt 80/80 ở B. Runner hiện dùng kiểm định chéo 5 phần theo mẫu câu và kết quả cũ đã bị thay trong R06.
+
+Tìm láng giềng bằng vòng lặp Python mất khoảng 38 ms mỗi request và chặn event loop khi tải cao. Bản hiện tại dùng `math.sumprod`; với kho 636 câu, thông lượng embedding vẫn dừng quanh 70 req/s. Độ trễ mạng dao động giữa các lượt, nên runner chạy xen kẽ các cách và mức tải rồi lấy trung vị.
+
+Chưa chạy end-to-end qua `run_routing_eval.py` vì máy chưa có PostgreSQL, policy F03 và app F02 của pilot. Chất lượng câu trả lời lấy từ ma trận đã chấm thay cho bước này.
+
+## F01-07 — Fallback theo loại lỗi (2026-11-29)
+
+Nhánh `feature/f01-fallback-on-errors` từ `origin/develop` tại `821f0ad`. Phần này thay quy tắc timeout-only ghi ở mốc T023. [Bảng loại lỗi](spec.md#f01-07--fallback-theo-loại-lỗi) là đề xuất chờ nhóm duyệt.
+
+- **Phân loại qua lớp HTTP của LiteLLM.** Với OpenAI, Gemini và Groq, transport giả lập và chặn DNS trả HTTP 400, 401, 403, 404, 408, 422, 429, 500, 502, 503, 504, 529, lỗi kết nối, đứt đường truyền, hết giờ và lỗi xử lý nội bộ. Quan sát trên `litellm==1.110.2`: lỗi kết nối của OpenAI và Groq đi ra dưới dạng `InternalServerError` mã 500, Gemini 502 đi ra dưới dạng `APIConnectionError`, nên phân loại dùng nguyên nhân gốc.
+- **Kết nối bị từ chối thật.** Trỏ tạm endpoint của ba hãng về một cổng đóng trên `127.0.0.1`, cả ba được phân loại `connection`.
+- **Router và API.** Ca tự động kiểm tra loại được phép, loại bị cấm, loại bị bỏ khỏi policy, che PII ở từng lượt, bộ che lỗi, ngân sách, deadline, model chỉ định và mã lỗi trong trace.
+- **PostgreSQL.** Policy lưu `fallback_on` trong JSONB điều khiển Gateway active; bản ghi bỏ trường được đọc theo mặc định.
+- Chưa gọi provider thật.
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ `p135_test` (PostgreSQL 17 trong Docker), Python 3.13 | secrets, lint, docs, tests (857 đạt), eval-gate và frontend (lint, build, `test:evaluations`) đạt |
+
+## 30/11/2026 — Chẩn đoán classifier cho F01/F05
+
+Chạy GPT-5.4 nano `gpt-5.4-nano-2026-03-17` qua F01 với egress theo app, che PII, timeout classifier 2.500 ms, không retry và giá 0,20/1,25 USD mỗi triệu token vào/ra. Dùng 15 ca `dev_phungapp_v4` đã công bố và 30 ca IT Helpdesk từ `eval/datasets/clean_v1/dev.jsonl`. Mỗi nguồn có số lượng cân bằng theo ba nhãn, tổng cộng 15 ca mỗi nhãn. Chỉ classifier gọi provider thật. Model tạo câu trả lời được giả lập để lấy quyết định định tuyến, vì vậy chưa đo quality, an toàn, độ trễ hoặc chi phí đầu cuối. Đọc tuyến từ snapshot v18 chỉ để mô phỏng. Các tham số thử và prompt v5 chỉ thuộc runner dev.
+
+### V4 với cấu hình đã duyệt
+
+Ma trận nhãn gốc × dự đoán thô tại 64 token, reasoning `none`. Các dòng lần lượt có 15 ca.
+
+| Nhãn gốc | Dự đoán easy | Dự đoán medium | Dự đoán hard | Thiếu nhãn |
+| --- | ---: | ---: | ---: | ---: |
+| easy | 9 | 3 | 3 | 0 |
+| medium | 3 | 10 | 2 | 0 |
+| hard | 0 | 0 | 15 | 0 |
+
+| Nguồn | < 0,50 | 0,50 đến < 0,60 | 0,60 đến < 0,70 | ≥ 0,70 | Chuyển về hard do dưới ngưỡng | Lỗi/timeout/sai schema |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PhungAPP dev | 0 | 2 | 5 | 8 | 7/15 | 0/0/0 |
+| Clean IT Helpdesk dev | 3 | 8 | 11 | 8 | 22/30 | 0/0/0 |
+| Gộp | 3 | 10 | 16 | 16 | 29/45 | 0/0/0 |
+
+Nhãn sau áp ngưỡng 0,70 chỉ đúng 1/15 ca medium và 7/15 ca easy. Ba phần tư ca dev rơi vào tuyến mạnh (33/45). Cấu hình v4 giữ đúng cả 15 nhãn hard, nhưng confidence thấp ở nhiều ca có nhãn dễ hoặc vừa. Cơ chế `không chắc → hard` khuếch đại lệch phân bố trên dev. Lượt đo cũ thiếu metadata classifier theo ca nên chưa thể quy kết nguyên nhân của kết quả 60/60 được báo cáo trước đó.
+
+### Các phương án thử trên dev
+
+Độ chính xác theo từng nhãn là nhãn hiệu lực sau ngưỡng, trên 15 ca mỗi nhãn. Cột Gemini dùng lựa chọn tuyến đầu của snapshot đã ghim. Ngưỡng và nhãn khi không chắc được tính lại từ cùng đầu ra classifier đã ghi, nên không phát sinh cuộc gọi thêm.
+
+| Prompt / reasoning / token đầu ra | Ngưỡng · khi không chắc | Đúng easy / medium / hard | Đúng tổng | Tuyến Gemini | Chi phí classifier lượt gốc (USD) |
+| --- | --- | --- | ---: | ---: | ---: |
+| v4 / none / 64 | 0,70 · hard | 7 / 1 / 15 | 23/45 | 12/45 (26,7%) | 0,00649915 |
+| v4 / none / 64 | 0,60 · hard | 8 / 10 / 15 | 33/45 | 22/45 (48,9%) | 0,00649915 |
+| v4 / none / 64 | 0,50 · hard | 9 / 10 / 15 | 34/45 | 25/45 (55,6%) | 0,00649915 |
+| v4 / none / 64 | 0,70 · medium | 7 / 12 / 3 | 22/45 | 41/45 (91,1%) | 0,00649915 |
+| v5 / none / 64 | 0,70 · hard | 13 / 11 / 11 | 35/45 | 33/45 (73,3%) | 0,00589340 |
+| v4 / none / 128 | 0,70 · hard | 7 / 1 / 15 | 23/45 | 10/45 (22,2%) | 0,00650540 |
+| v4 / low / 128 | 0,70 · hard | 10 / 1 / 15 | 26/45 | 14/45 (31,1%) | 0,00819790 |
+
+V5 có 44/45 confidence từ 0,70 và 1/45 dưới ngưỡng. V4 với `none`/128 có 28/45 dưới ngưỡng và không lỗi. V4 với `low`/128 có 26/45 dưới ngưỡng, một kết quả sai schema (2,2%) và 0 timeout. Tất cả 180 lượt có usage trong trace khi tính cả kết quả sai schema. Sổ vẫn giữ dự phòng cho lượt sai schema do wrapper không quyết toán nhánh exception. Một lần khởi động dừng sau một lượt classifier do chọn nhầm kho trace trong runner. Chi phí lượt đó là 0,00013720 USD và đã tính vào tổng. Tổng chi phí từ usage là **0,02723305 USD**. Chi phí đã quyết toán cộng dự phòng còn giữ là **0,02772605 USD**, dưới trần 0,50 USD.
+
+1. Đề xuất ưu tiên dev đầu cuối với v4, ngưỡng 0,60, giữ `không chắc → hard`. Trên riêng PhungAPP dev tuyến Gemini tăng từ 4/15 lên 8/15, với đúng cả 5 nhãn hard. Ưu tiên kiểm thử quality và an toàn ở nhóm ca mới chuyển xuống trước khi cân nhắc ngưỡng 0,50.
+2. Giữ v5 làm phương án thử dev thứ hai. Trong Clean IT Helpdesk dev, v5 hạ 4/10 nhãn hard xuống medium dù đều đạt ngưỡng. Cần xem lại nhóm đó và đo đầu cuối trước khi quyết định. Quy tắc chuyển mọi ca không chắc sang medium làm hạ 12/15 nhãn hard với v4 ở ngưỡng 0,70.
+
+Metadata từ lượt thử nằm trong vùng Git bỏ qua. Không đọc hoặc chạy lại held-out v1/v2. Fingerprint F01 được đối chiếu với cấu hình v18 trước khi bắt đầu. Chưa tạo ứng viên production hay thay đổi policy active. Người giao việc chốt phương án và bộ held-out mới sau khi xem kết quả dev.
+
+Lệnh chạy nền từ worktree chẩn đoán:
+
+```powershell
+../../.venv/Scripts/python.exe -X utf8 -u -m eval.run_phungapp_classifier_diagnosis --env-file ../develop/.env --output-dir data/evaluation/phungapp/classifier-diagnosis-verified-20261130 --budget 0.49
+```
+
+## F01 · Chẩn đoán classifier nano qua Gateway dev ngày 01/12/2026
+
+Dùng backend dev đã rebuild từ `f45d9e0` và PhungAPP `policy_v18`. Endpoint Playground gọi qua F01 với egress đã duyệt, bypass cache, giãn cách 2,5 giây sau mỗi lần xử lý. Dùng 10 prompt tổng hợp, sau đó đo hai ca riêng để tách thời gian khởi tạo và kết nối. Không đọc hoặc chạy held-out. Trước lượt, API báo `runtime_check.status=match`. Giữ v4, ngưỡng 0,70, timeout classifier 2.500 ms và fingerprint `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`.
+
+| Số đo qua backend chính | Kết quả |
+| --- | --- |
+| Hoàn tất | 10/10 HTTP 200. GPT-5.4 mini 7/10, Gemini 3.5 Flash-Lite 3/10. |
+| Classifier | 9/10 nhận được kết quả. 1/10 `ATTEMPT_TIMEOUT` ở 2.503 ms. 0 sai schema quan sát. |
+| Độ trễ classifier | Min 1.040 ms, p50 1.246 ms, p95 2.503 ms theo nearest rank. Trên 9 kết quả ok, min/p50/max là 1.040/1.230/1.748 ms. |
+| Độ trễ Gateway | Min 1.945 ms, p50 3.078 ms, p95 5.117 ms theo nearest rank. |
+| Chuyển hard | 1 do timeout, 6 có confidence dưới 0,70. Điểm của 6 ca là 0,45, 0,55, 0,55, 0,62, 0,58 và 0,66. |
+| Chi phí | 0,00902780 USD đã có usage và giá. Sổ cộng thêm 0,00099560 USD dự phòng cho classifier timeout, tổng 0,01002340 USD. Chi phí của riêng request timeout vẫn là `null`. |
+
+Trace timeout `req_f9b099a5b8084a268fcc8008cdc2b159` được đọc lại trực tiếp trên DB sau lỗi truy vấn cột metadata của script quan sát. Lượt đó chỉ dispatch một lần. Hai trace kích hoạt trước đó timeout ở 2.532 ms. Run v2 báo classifier chậm nhất 2.437 ms và bộ dev 45 ca trước đó có 0 timeout dưới cùng giới hạn. Các quần thể và thời điểm đo khác nhau nên chỉ dùng như mốc đối chiếu. [Biên bản v18](../../docs/g1/acceptance.md)
+
+Chạy hai ca đo kết nối trong một tiến trình ASGI riêng, cùng image Docker, mã Gateway và fingerprint. Dùng trace callback của HTTP client để đo các mốc, chỉ giữ thông tin thời gian. Client khởi tạo một lần 304,1 ms trong lifespan, trước khi nhận request. Ca đầu TCP 187,9 ms, TLS 90,7 ms, nhận đủ header lúc 1.723,4 ms kể từ lúc dựng request transport. Ca kế tiếp dùng lại kết nối, nhận đủ header lúc 1.547,5 ms. Hai ca đều HTTP 200, cộng 0,00089420 USD. Cả đợt có 12 request, 0,00992200 USD phần chi phí đã biết và 0,01091760 USD gồm dự phòng, dưới trần 0,05 USD. Hai ca đo kết nối `req_7ae29f7e08cd4b539dda4657d38e56ce` và `req_5654bd95927c4a91ae921346fd12839d`.
+
+**Khác biệt Gateway và CLI.** Gateway giữ `AsyncOpenAI` cho suốt lifespan. CLI `CandidateExecutor` mở client mới cho mỗi ca và đóng khi ca kết thúc. Cả hai đặt `max_retries=0` và dùng deadline classifier; prewarm SDK trước lượt CLI giúp tách chi phí import. Phép đo quan sát tiền khởi tạo một lần và dùng lại TCP/TLS trong Gateway, nên chưa có cơ sở làm thêm PR tái sử dụng client cho Gateway. TCP/TLS của lượt lạnh có thể đóng góp độ trễ. Độ chờ header lớn hơn chi phí kết nối trong hai ca đo. Dữ liệu chưa tách được thời gian mạng và thời gian xử lý của provider đối với ba trace timeout.
+
+**Phương án cho đợt gộp.** Ưu tiên thử dev đầu cuối v4 với ngưỡng 0,60 và `không chắc → hard`. Thử đối chứng hai timeout 2.500 và 3.000 ms trên cùng bộ dev, đo chênh p95, coverage usage và quality/an toàn của các ca mới sang Gemini. Giá trị 3.000 ms là phép thử, không phải quyết định triển khai. Nếu chênh lệch không rõ, giữ 2.500 ms. Bất kỳ đổi timeout hoặc ngưỡng nào đều đổi fingerprint. Người giao việc đã chốt gom với PII sau khi Claude review đạt cả hai phần. Chi phí request tiếp tục để `null` khi thiếu classifier. UX xử lý riêng theo phương án tách từng lượt đã chọn.
+
+## 01/12/2026 — Tích hợp công cụ nghiên cứu R06
+
+Cherry-pick `50b4a18` của devouring-blade vào `research/f01-router-comparison`. Hai chế độ `accuracy` và `load` chạy rule offline mặc định. Kiểm thử embedding và LLM dùng provider giả lập. Lượt tích hợp không gọi provider thật.
+
+Đối chiếu mã nguồn với `origin/develop` và tìm tham chiếu trong `src/` xác nhận runtime không import classifier embedding hoặc runner. Tính lại fingerprint từ cấu hình dev được duyệt cho kết quả `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. API đọc policy đang chạy của PhungAPP trả `policy_v18` và `runtime_check.status=match` (Khớp bằng chứng). [Cách chạy và quy tắc egress](../../eval/README.md#so-sánh-phương-pháp-chọn-classifier)

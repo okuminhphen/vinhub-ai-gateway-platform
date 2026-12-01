@@ -7,6 +7,7 @@ import type {
   RubricVersion,
 } from "@/lib/evaluations";
 import type { PolicyVersion } from "@/lib/f03Api";
+import { ModelName, PolicyName, useDisplayNames } from "@/components/DisplayNames";
 import dashboard from "../_observability/dashboard.module.css";
 import { runStatus } from "./evaluation-format";
 import styles from "./evaluation.module.css";
@@ -91,6 +92,7 @@ export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, on
   onSubmit: () => void;
   live?: LiveSetupState;
 }) {
+  const names = useDisplayNames();
   const split = kind === "benchmark" ? "development" : "held_out";
   const available = datasets.filter((item) => item.kind === split && item.status === "published");
   const liveReady = !live || Boolean(
@@ -132,7 +134,10 @@ export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, on
             Model baseline (Fixed Model)
             <select value={live.baselineModelId} onChange={(event) => live.onBaseline(event.target.value)}>
               {live.baselineModels.length === 0 && <option value="">Chưa có model khả dụng</option>}
-              {live.baselineModels.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              {live.baselineModels.map((item) => {
+                const name = names.model(item.id);
+                return <option key={item.id} value={item.id}>{name === item.id ? item.label : name}</option>;
+              })}
             </select>
           </label>
           <label className={`${dashboard.field} ${styles.field}`}>
@@ -150,8 +155,8 @@ export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, on
             </select>
           </label>}
         </> : <dl className={styles.versions}>
-          <div><dt>Baseline</dt><dd>{fixtureVersions.baseline_model_id}</dd></div>
-          <div><dt>Candidate</dt><dd>{fixtureVersions.policy_id} · {fixtureVersions.policy_version}</dd></div>
+          <div><dt>Baseline</dt><dd><ModelName id={fixtureVersions.baseline_model_id} /></dd></div>
+          <div><dt>Candidate</dt><dd><PolicyName version={fixtureVersions.policy_version} /></dd></div>
           <div><dt>Rubric</dt><dd>{fixtureVersions.rubric_version}</dd></div>
           {kind === "regression" && <div><dt>Tiêu chí</dt><dd>criteria_fixture_v1</dd></div>}
         </dl>}

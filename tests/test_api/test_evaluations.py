@@ -120,6 +120,46 @@ def test_run_submission_lifecycle_idempotency_and_auth(evaluation_api):
     assert other.json()["run_id"] != run_id
 
 
+def test_running_progress_counts_complete_pairs_in_one_pass(evaluation_api, monkeypatch):
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    class MeasuredRows(tuple):
+        traversals = 0
+
+        def __iter__(self):
+            self.traversals += 1
+            return super().__iter__()
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    authenticate(app)
+    path = "/api/v1/admin/evaluations/runs"
+    response = client.post(path, json=benchmark_request(repetitions=2).model_dump(mode="json"))
+    assert response.status_code == 202
+    run_id = response.json()["run_id"]
+    repository = runtime.runner.repository
+    assert repository.claim(run_id)
+    run = repository.run(run_id)
+    first, second = run.dataset.cases[:2]
+    for case, strategy, repetition in (
+        (first, "fixed_model", 1),
+        (first, "intelligent_router", 1),
+        (first, "intelligent_router", 2),
+        (second, "fixed_model", 1),
+    ):
+        repository.save_result(runtime.runner._execute(run, case, strategy, repetition))
+    rows = MeasuredRows(repository.results(run_id))
+    monkeypatch.setattr(repository, "results", lambda _: rows)
+
+    progress = client.get(f"{path}/{run_id}")
+
+    assert progress.status_code == 200
+    assert progress.json()["status"] == "running"
+    assert progress.json()["progress"] == {"completed_pairs": 1, "expected_pairs": 8}
+    assert rows.traversals == 1
+
+
 def test_preview_auth_does_not_enable_main_auth():
     from src.main import app
     from tests.fixtures.f05.preview import create_preview
@@ -274,7 +314,11 @@ def test_admin_report_filters_cases_cursor_and_heldout_export(evaluation_api):
     runtime.runner.work(run.run_id)
     view = client.get(root + run.run_id, params={"outcome": "error"})
     assert view.status_code == 200, view.text
-    assert view.json()["analysis"]["results"][1]["total_cases"] == 1
+    error_result = view.json()["analysis"]["results"][1]
+    assert error_result["total_cases"] == 1 and error_result["zero_score_cases"] is None
+    unfiltered = client.get(root + run.run_id)
+    assert unfiltered.status_code == 200, unfiltered.text
+    assert unfiltered.json()["analysis"]["results"][1]["zero_score_cases"] == 1
     first = client.get(root + run.run_id + "/cases", params={"limit": 1}).json()
     assert len(first["items"]) == 1 and first["next_cursor"]
     second = client.get(root + run.run_id + "/cases", params={"limit": 1, "cursor": first["next_cursor"]}).json()
@@ -425,3 +469,142 @@ def test_f02_admin_revocation_removes_report_case_and_export_access(f02_evaluati
         assert client.get(root_a + segment, headers=engineer_a).status_code == 404
         assert client.get(root_a + segment, headers=admin).status_code == 200
     assert client.get(root_b, headers=engineer_b).status_code == 200
+
+
+@pytest.fixture
+def pareto_reports(evaluation_api):
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    reports = []
+    for repetitions in (1, 1, 2):
+        request = benchmark_request().model_copy(update={"repetitions": repetitions})
+        run = runtime.runner.submit(request, actor_id="fixture_admin")
+        assert runtime.runner.work(run.run_id)
+        reports.append(runtime.repository.run(run.run_id).report)
+    return app, client, reports
+
+
+def test_pareto_admin_comparison_accepts_ties_and_labels_incompatible_report(pareto_reports):
+    app, client, (anchor, equal, other) = pareto_reports
+    url = f"/api/v1/admin/evaluations/runs/{anchor.run_id}/pareto"
+    assert client.get(url).status_code == 401
+    authenticate(app, "ai_engineer")
+    assert client.get(url).status_code == 403
+    authenticate(app)
+    response = client.get(url, params=[("compare", equal.report_id), ("compare", other.report_id)])
+    assert response.status_code == 200, response.text
+    points = response.json()["points"]
+    assert {point["report_id"] for point in points} == {anchor.report_id, equal.report_id, other.report_id}
+    statuses = {
+        report.report_id: [point["status"] for point in points if point["report_id"] == report.report_id]
+        for report in (anchor, equal)
+    }
+    assert statuses[anchor.report_id] == statuses[equal.report_id]
+    assert any(point["status"] == "frontier" for point in points)
+    assert all("INCOMPATIBLE_BENCHMARK" in point["exclusions"] for point in points
+               if point["report_id"] == other.report_id)
+    assert all("response" not in point and "case_ids" not in point for point in points)
+
+
+def test_pareto_engineer_scope_and_revocation_apply_to_every_selected_report(pareto_reports):
+    app, client, (anchor, equal, _) = pareto_reports
+    authenticate(app)
+    routes = {r.report_id: f"/api/v1/admin/evaluations/reports/{r.report_id}/shares" for r in (anchor, equal)}
+    assert client.post(routes[anchor.report_id], json={"application_id": "app_001"}).status_code == 201
+    assert client.post(routes[equal.report_id], json={"application_id": "app_002"}).status_code == 201
+
+    def engineer():
+        app.dependency_overrides[get_caller] = lambda: EvaluationIdentity(
+            "engineer_a", CallerContext(role="ai_engineer", application_ids={"app_001"})
+        )
+
+    path = f"/api/v1/applications/app_001/evaluation-reports/{anchor.report_id}/pareto"
+    engineer()
+    local = client.get(path, params={"compare": equal.report_id})
+    assert local.status_code == 200
+    assert equal.report_id not in local.text and "app_002" not in local.text
+    assert all(p["summary"]["total_cases"] == 2 for p in local.json()["points"])
+    assert client.get(path.replace("app_001", "app_002")).status_code == 404
+
+    authenticate(app)
+    assert client.post(routes[equal.report_id], json={"application_id": "app_001"}).status_code == 201
+    engineer()
+    assert equal.report_id in client.get(path, params={"compare": equal.report_id}).text
+    authenticate(app)
+    assert client.delete(routes[equal.report_id] + "/app_001").status_code == 204
+    assert client.delete(routes[anchor.report_id] + "/app_001").status_code == 204
+    engineer()
+    assert client.get(path).status_code == 404
+
+
+def test_pareto_rejects_regression_anchor_and_bounds_comparison(pareto_reports):
+    from tests.fixtures.f05.runtime import regression_request
+
+    app, client, (anchor, _, _) = pareto_reports
+    authenticate(app)
+    runtime = app.state.evaluation_sources.runner
+    run = runtime.submit(regression_request(), actor_id="fixture_admin")
+    assert runtime.work(run.run_id)
+    assert client.get(f"/api/v1/admin/evaluations/runs/{run.run_id}/pareto").status_code == 400
+    url = f"/api/v1/admin/evaluations/runs/{anchor.run_id}/pareto"
+    assert client.get(url, params=[("compare", f"report_{i}") for i in range(9)]).status_code == 422
+
+
+@pytest.fixture
+def resumable_run(evaluation_api):
+    """Run mà worker đã chết: có claim, chưa xong."""
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner, auto_work=True)
+    run = runtime.runner.submit(benchmark_request(), actor_id="fixture_admin")
+    assert runtime.repository.claim(run.run_id)
+    return app, client, runtime, f"/api/v1/admin/evaluations/runs/{run.run_id}"
+
+
+def test_resume_is_admin_only(resumable_run):
+    app, client, runtime, path = resumable_run
+    runtime.clock.advance(120_001)
+    assert client.post(path + "/resume").status_code == 401
+    authenticate(app, "ai_engineer")
+    denied = client.post(path + "/resume")
+    assert denied.status_code == 403 and denied.json()["error"]["code"] == "FORBIDDEN"
+    assert not runtime.executor.calls
+
+
+def test_resume_rejects_live_claim_then_finishes_a_stale_run(resumable_run):
+    app, client, runtime, path = resumable_run
+    authenticate(app)
+    assert client.get(path).json()["resumable"] is False
+    busy = client.post(path + "/resume")
+    assert busy.status_code == 409 and busy.json()["error"]["code"] == "CONFLICT"
+    assert not runtime.executor.calls
+
+    runtime.clock.advance(120_001)
+    assert client.get(path).json()["resumable"] is True
+    accepted = client.post(path + "/resume")
+    assert accepted.status_code == 202
+    assert accepted.json() == {"run_id": path.rsplit("/", 1)[1], "status": "running"}
+    done = client.get(path).json()  # TestClient chạy background task trước khi trả response
+    assert done["status"] == "completed" and done["resumable"] is False
+    assert len(runtime.executor.calls) == 8
+
+    assert client.post(path + "/resume").status_code == 409
+    assert len(runtime.executor.calls) == 8
+    assert client.post("/api/v1/admin/evaluations/runs/unknown/resume").status_code == 404
+
+
+@pytest.mark.parametrize(("infrastructure", "status"), [(True, 202), (False, 409)])
+def test_resume_only_reopens_infrastructure_failures(resumable_run, infrastructure, status):
+    app, client, runtime, path = resumable_run
+    authenticate(app)
+    run_id = path.rsplit("/", 1)[1]
+    runtime.repository.fail(run_id, resumable=infrastructure)
+    runtime.repository.release(run_id)
+    assert client.get(path).json()["resumable"] is infrastructure
+    assert client.post(path + "/resume").status_code == status
+    assert client.get(path).json()["status"] == ("completed" if infrastructure else "failed")

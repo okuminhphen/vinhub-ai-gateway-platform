@@ -1,4 +1,4 @@
-"""Dịch vụ F01 — định tuyến prompt theo độ khó, policy và fallback khi timeout.
+"""Dịch vụ F01 — định tuyến prompt theo độ khó, policy và fallback theo loại lỗi.
 
 Vì sao tồn tại: prototype chọn model theo vai trò tác vụ agent (`get_llm`),
 còn F01 chọn theo độ khó của prompt và policy của ứng dụng. Điểm gọi này
@@ -21,12 +21,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from openai import APITimeoutError
+
 from src.models.f02 import ChatMessage
 from src.models.observability import TokenUsage
 from src.models.routing import (
     PUBLIC_ERROR_MESSAGES,
     AttemptOutcome,
     CallerContext,
+    ClassifierErrorCode,
     ClassifierStatus,
     Difficulty,
     FinalStatus,
@@ -35,6 +38,7 @@ from src.models.routing import (
     PendingAttempt,
     PolicySnapshot,
     ProviderCompletion,
+    ProviderErrorKind,
     ProviderOutputCode,
     RequestBudget,
     RoutingRequest,
@@ -43,7 +47,7 @@ from src.models.routing import (
     SkippedCandidate,
     SkipReason,
 )
-from src.services.prompt_classifier import LLMClassification, PromptClassifier
+from src.services.prompt_classifier import ClassifierOutputError, LLMClassification, PromptClassifier
 
 logger = logging.getLogger(__name__)
 
@@ -138,10 +142,23 @@ class RoutingConfigError(ValueError):
 
 
 class ProviderTimeoutError(Exception):
-    """Adapter tự phân loại lỗi là timeout — được phép kích hoạt fallback."""
+    """Adapter tự phân loại lỗi là timeout."""
 
     def __init__(self, message: str = "", usage: TokenUsage | None = None):
         super().__init__(message)
+        self.usage = usage
+
+
+class ProviderCallError(Exception):
+    """Lỗi gọi provider mà adapter đã phân loại; không giữ nội dung lỗi gốc.
+
+    status_code là mã HTTP của lỗi gốc khi có, để bên gọi nhận biết 429 hoặc 401.
+    """
+
+    def __init__(self, kind: ProviderErrorKind, *, status_code: int | None = None, usage: TokenUsage | None = None):
+        super().__init__(kind)
+        self.kind = kind
+        self.status_code = status_code
         self.usage = usage
 
 
@@ -153,7 +170,11 @@ class ProviderOutputError(Exception):
 
 
 class ModelProvider(Protocol):
-    """Adapter của một nhà cung cấp. Lỗi khác ProviderTimeoutError là lỗi cuối."""
+    """Adapter của một nhà cung cấp.
+
+    Timeout báo bằng ProviderTimeoutError, lỗi gọi khác bằng ProviderCallError.
+    Ngoại lệ chưa phân loại được coi là "unknown" và kết thúc request.
+    """
 
     async def invoke(self, model_id: str, payload: str) -> str | ProviderCompletion: ...
 
@@ -240,6 +261,14 @@ def _phone(match: re.Match[str]) -> str | None:
 
 
 _VALIDATED_PII = ((_CARD_RE, _card), (_CITIZEN_ID_RE, _citizen_id), (_PHONE_RE, _phone))
+# Mọi mẫu che dữ liệu theo thứ tự áp dụng; `safety_rules` đưa vào fingerprint cổng hồi quy.
+PII_RULE_PATTERNS = (
+    ("secret", _SECRET_RE),
+    ("email", _EMAIL_RE),
+    ("card", _CARD_RE),
+    ("citizen_id", _CITIZEN_ID_RE),
+    ("phone", _PHONE_RE),
+)
 
 
 def count_pii_redactions(text: str) -> tuple[str, int]:
@@ -309,6 +338,11 @@ def sanitize_response(text: str) -> str:
     return cleaned
 
 
+def _attempt_failure_code(outcome: AttemptOutcome) -> Literal["request_deadline", "provider_error"]:
+    """Mã lỗi cuối khi lượt vừa gọi là lý do kết thúc request."""
+    return "request_deadline" if outcome == "timeout" else "provider_error"
+
+
 def validate_policy_adapters(policy: PolicySnapshot, providers: Mapping[str, ModelProvider]) -> None:
     """Từ chối policy tham chiếu model mà provider chưa có adapter."""
     missing = sorted({m.model_id for m in policy.models if m.provider_id not in providers})
@@ -352,6 +386,8 @@ class _TraceBuilder:
         classifier_status: ClassifierStatus | None = None,
         classifier_model: str | None = None,
         classifier_usage: TokenUsage | None = None,
+        classifier_predicted_difficulty: Difficulty | None = None,
+        classifier_error_code: ClassifierErrorCode | None = None,
         decision_at_ms: float | None = None,
         selected_route: tuple[str, ...] = (),
         pii_masked_count: int | None = None,
@@ -367,6 +403,8 @@ class _TraceBuilder:
         self.classifier_status = classifier_status
         self.classifier_model = classifier_model
         self.classifier_usage = classifier_usage
+        self.classifier_predicted_difficulty = classifier_predicted_difficulty
+        self.classifier_error_code = classifier_error_code
         self.decision_at_ms = decision_at_ms
         self.selected_route = selected_route
         self.pii_masked_count = pii_masked_count
@@ -404,6 +442,8 @@ class _TraceBuilder:
             classifier_status=self.classifier_status,
             classifier_model=self.classifier_model,
             classifier_usage=self.classifier_usage,
+            classifier_predicted_difficulty=self.classifier_predicted_difficulty,
+            classifier_error_code=self.classifier_error_code,
             decision_at_ms=self.decision_at_ms,
             selected_route=self.selected_route,
             pii_masked_count=self.pii_masked_count,
@@ -423,6 +463,8 @@ class _Decision:
     classifier_status: ClassifierStatus | None = None
     classifier_model: str | None = None
     classifier_usage: TokenUsage | None = None
+    classifier_predicted_difficulty: Difficulty | None = None
+    classifier_error_code: ClassifierErrorCode | None = None
 
 
 class PromptRouter:
@@ -514,6 +556,8 @@ class PromptRouter:
             classifier_status=decision.classifier_status,
             classifier_model=decision.classifier_model,
             classifier_usage=decision.classifier_usage,
+            classifier_predicted_difficulty=decision.classifier_predicted_difficulty,
+            classifier_error_code=decision.classifier_error_code,
             decision_at_ms=decision_at_ms,
             selected_route=route,
             pii_masked_count=pii_count,
@@ -541,7 +585,7 @@ class PromptRouter:
         """
         started_ms = self._clock.now_ms()
         model_name = getattr(self._classifier, "model", None)
-        llm, status = await self._run_classifier(prompt, policy, budget)
+        llm, status, usage, error_code = await self._run_classifier(prompt, policy, budget)
         ended_ms = self._clock.now_ms()
         if llm is not None:
             if llm.confidence >= self._confidence_threshold:
@@ -553,8 +597,9 @@ class PromptRouter:
                     classifier_started_ms=started_ms,
                     classifier_ended_ms=ended_ms,
                     classifier_status="success",
+                    classifier_predicted_difficulty=llm.difficulty,
                     classifier_model=model_name,
-                    classifier_usage=llm.usage,
+                    classifier_usage=usage,
                 )
             return _Decision(
                 policy.uncertain_difficulty,
@@ -564,8 +609,9 @@ class PromptRouter:
                 classifier_started_ms=started_ms,
                 classifier_ended_ms=ended_ms,
                 classifier_status="low_confidence",
+                classifier_predicted_difficulty=llm.difficulty,
                 classifier_model=model_name,
-                classifier_usage=llm.usage,
+                classifier_usage=usage,
             )
         if not policy.use_rubric_on_classifier_failure:
             return _Decision(
@@ -574,7 +620,9 @@ class PromptRouter:
                 classifier_started_ms=started_ms,
                 classifier_ended_ms=ended_ms,
                 classifier_status=status,
+                classifier_error_code=error_code,
                 classifier_model=model_name,
+                classifier_usage=usage,
             )
         rubric = classify_prompt(prompt)
         source = "rubric" if rubric.difficulty else "policy_uncertain"
@@ -584,22 +632,24 @@ class PromptRouter:
             classifier_started_ms=started_ms,
             classifier_ended_ms=ended_ms,
             classifier_status=status,
+            classifier_error_code=error_code,
             classifier_model=model_name,
+            classifier_usage=usage,
         )
 
     async def _run_classifier(
         self, prompt: str, policy: PolicySnapshot, budget: RequestBudget
-    ) -> tuple[LLMClassification | None, ClassifierStatus]:
+    ) -> tuple[LLMClassification | None, ClassifierStatus, TokenUsage | None, ClassifierErrorCode | None]:
         if (self._classifier is None or not policy.allow_external_egress or not policy.models
                 or policy.classifier_cost_units > budget.remaining_cost):
-            return None, "skipped"
+            return None, "skipped", None, None
         redacted = redact_pii(prompt)
         if contains_pii(redacted):
-            return None, "skipped"
+            return None, "skipped", None, None
         now = self._clock.now_ms()
         wait_ms = min(self._classifier_timeout_ms, budget.remaining_ms(now))
         if wait_ms <= 0:
-            return None, "skipped"
+            return None, "skipped", None, None
         budget.cost_spent += policy.classifier_cost_units
         task = asyncio.ensure_future(self._classifier.classify(redacted))
         try:
@@ -610,24 +660,28 @@ class PromptRouter:
         if not done:
             task.cancel()
             logger.info("f01 classifier_timeout wait_ms=%d", wait_ms)
-            return None, "timeout"
+            return None, "timeout", None, "CLASSIFIER_TIMEOUT"
         if task.cancelled():
-            return None, "error"
+            return None, "error", None, "CLASSIFIER_PROVIDER_ERROR"
         error = task.exception()
         if error is not None:
             # Không ghi nội dung lỗi: có thể chứa dữ liệu của provider.
             logger.warning("f01 classifier_failed type=%s", type(error).__name__)
-            return None, "error"
+            if isinstance(error, ClassifierOutputError):
+                return None, "error", error.usage, "CLASSIFIER_INVALID_SCHEMA"
+            if isinstance(error, (APITimeoutError, TimeoutError)):
+                return None, "error", None, "CLASSIFIER_TIMEOUT"
+            return None, "error", None, "CLASSIFIER_PROVIDER_ERROR"
         result = task.result()
         if not isinstance(result, LLMClassification):
             logger.warning("f01 classifier_invalid_result")
-            return None, "error"
+            return None, "error", None, "CLASSIFIER_INVALID_SCHEMA"
         usage = result.usage
         logger.info(
             "f01 classifier task_type=%s difficulty=%s confidence=%.2f tokens=%s",
             result.task_type, result.difficulty, result.confidence, usage.total_tokens if usage else None,
         )  # fmt: skip
-        return result, "success"
+        return result, "success", usage, None
 
     def read_trace(self, caller: CallerContext, app_id: str, request_id: str) -> RoutingTrace:
         """Đọc trace metadata theo quyền của ứng dụng (FR-001, FR-007).
@@ -721,19 +775,22 @@ class PromptRouter:
 
             tried.add(model_id)
             outcome, answer = await self._dispatch(candidate, payload, trace, budget)
+            attempt = trace.attempts[-1].closed
             if outcome == "success":
                 return self._publish(request, answer, budget)
-            if outcome == "error":
-                code = trace.attempts[-1].closed.output_error or "provider_error"
-                return RoutingResult.fail(request.request_id, code)
-            # Timeout của lượt: chỉ fallback khi request còn hạn (deadline thắng khi trùng mốc).
+            if attempt.output_error:
+                return RoutingResult.fail(request.request_id, attempt.output_error)
+            # F01-07: chỉ loại lỗi policy cho phép mới được thử model tiếp theo.
+            if attempt.failure not in policy.fallback_on:
+                return RoutingResult.fail(request.request_id, _attempt_failure_code(outcome))
+            # Chỉ fallback khi request còn hạn (deadline thắng khi trùng mốc).
             if budget.expired(self._clock.now_ms()):
                 return RoutingResult.fail(request.request_id, "request_deadline")
 
         if budget.expired(self._clock.now_ms()):
             return RoutingResult.fail(request.request_id, "request_deadline")
         if trace.source == "explicit" and trace.attempts:
-            return RoutingResult.fail(request.request_id, "request_deadline")
+            return RoutingResult.fail(request.request_id, _attempt_failure_code(trace.attempts[-1].closed.outcome))
         return RoutingResult.fail(request.request_id, "no_route")
 
     def _publish(self, request: RoutingRequest, answer: ProviderCompletion, budget: RequestBudget) -> RoutingResult:
@@ -747,7 +804,9 @@ class PromptRouter:
             return RoutingResult.fail(request.request_id, "request_deadline")
         if cleaned is None:
             return RoutingResult.fail(request.request_id, "provider_error")
-        return RoutingResult.ok(request.request_id, cleaned, answer.finish_reason)
+        return RoutingResult.ok(
+            request.request_id, cleaned, answer.finish_reason, response_filtered=cleaned != answer.content,
+        )
 
     async def _dispatch(
         self, candidate: ModelCandidate, payload: str, trace: _TraceBuilder, budget: RequestBudget
@@ -773,29 +832,36 @@ class PromptRouter:
 
         if not done:
             task.cancel()
-            attempt.close("timeout", self._clock.now_ms())
+            attempt.close("timeout", self._clock.now_ms(), failure="timeout")
             return "timeout", None
         if task.cancelled():
             # Adapter cancellation is a provider failure. Caller cancellation is handled above.
-            attempt.close("error", self._clock.now_ms())
+            attempt.close("error", self._clock.now_ms(), failure="unknown")
             return "error", None
         error = task.exception()
         if isinstance(error, ProviderTimeoutError):
-            attempt.close("timeout", self._clock.now_ms(), error.usage)
+            attempt.close("timeout", self._clock.now_ms(), error.usage, failure="timeout")
             return "timeout", None
         if isinstance(error, ProviderOutputError):
             attempt.close("error", self._clock.now_ms(), error.usage, output_error=error.code)
             return "error", None
+        if isinstance(error, ProviderCallError):
+            logger.warning(
+                "f01 model=%s provider_error kind=%s status=%s", candidate.model_id, error.kind, error.status_code,
+            )
+            outcome: AttemptOutcome = "timeout" if error.kind == "timeout" else "error"
+            attempt.close(outcome, self._clock.now_ms(), error.usage, failure=error.kind)
+            return outcome, None
         if error is not None:
             # Không ghi nội dung lỗi thô: có thể chứa key hoặc dữ liệu của provider.
             logger.warning("f01 model=%s provider_error type=%s", candidate.model_id, type(error).__name__)
-            attempt.close("error", self._clock.now_ms())
+            attempt.close("error", self._clock.now_ms(), failure="unknown")
             return "error", None
         value = task.result()
         completion = ProviderCompletion(value) if isinstance(value, str) else value
         if not isinstance(completion, ProviderCompletion):
             logger.warning("f01 model=%s invalid_provider_response", candidate.model_id)
-            attempt.close("error", self._clock.now_ms())
+            attempt.close("error", self._clock.now_ms(), failure="unknown")
             return "error", None
         attempt.close("success", self._clock.now_ms(), completion.usage)
         return "success", completion

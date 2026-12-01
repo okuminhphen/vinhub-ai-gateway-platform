@@ -3,11 +3,14 @@
 import json
 import socket
 from importlib import import_module
+from importlib.metadata import version
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import httpx2
 import pytest
+from packaging.requirements import Requirement
 
 from src.services.litellm_provider import (
     GEMINI_ENDPOINT,
@@ -17,7 +20,7 @@ from src.services.litellm_provider import (
     official_vendor,
 )
 from src.services.prompt_classifier import classifier_reasoning_effort
-from src.services.prompt_routing import ProviderOutputError
+from src.services.prompt_routing import ProviderCallError, ProviderOutputError, ProviderTimeoutError
 
 
 @pytest.mark.parametrize(("endpoint", "secret_ref", "model", "vendor"), [
@@ -217,28 +220,6 @@ def test_catalog_verifier_sets_reasoning_effort_for_gpt54_and_qwen(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("exc_attr", ["RateLimitError", "ServiceUnavailableError"])
-async def test_litellm_rate_limit_and_503_trigger_fallback_timeout(monkeypatch, exc_attr):
-    import litellm
-
-    from src.services.prompt_routing import ProviderTimeoutError
-
-    exc_cls = getattr(litellm, exc_attr)
-
-    async def complete(**_options):
-        raise exc_cls(message="transient", llm_provider="groq", model="qwen/qwen3.8-27b")
-
-    monkeypatch.setattr("litellm.acompletion", complete)
-    binding = ModelBinding("groq", "qwen/qwen3.8-27b", "synthetic-secret", 512, 10, 2048)
-    adapter = LiteLLMProvider({"m1": binding})
-    payload = json.dumps({"messages": [{"role": "user", "content": "Hi"}], "temperature": 0})
-    with pytest.raises(ProviderTimeoutError) as failure:
-        await adapter.invoke("m1", payload)
-    assert failure.value.usage is not None
-    assert failure.value.usage.total_tokens == 0
-
-
-@pytest.mark.asyncio
 async def test_litellm_network_timeout_preserves_unknown_usage(monkeypatch):
     from src.services.prompt_routing import ProviderTimeoutError
 
@@ -252,3 +233,113 @@ async def test_litellm_network_timeout_preserves_unknown_usage(monkeypatch):
     with pytest.raises(ProviderTimeoutError) as failure:
         await adapter.invoke("m1", payload)
     assert failure.value.usage is None
+
+
+_VENDOR_MODELS = {"openai": "gpt-5-mini", "gemini": "gemini-3.5-flash-lite", "groq": "qwen/qwen3.8-27b"}
+
+
+def _fake_transport(monkeypatch, behaviour):
+    """Cho LiteLLM chạy tới lớp HTTP với phản hồi giả; chặn mọi truy cập mạng thật."""
+    sdk = import_module("litellm.main")
+    monkeypatch.setattr(sdk, "_get_encoding", lambda: SimpleNamespace(encode=lambda text, **_: list(text.encode())))
+
+    def deny_dns(*_args, **_kwargs):
+        raise AssertionError("The SDK transport test must not use real network access")
+
+    monkeypatch.setattr(socket, "getaddrinfo", deny_dns)
+
+    def transport(module):
+        async def send(_client, request, **_kwargs):
+            return behaviour(module, request)
+
+        return send
+
+    for module in (httpx, httpx2):
+        monkeypatch.setattr(module.AsyncClient, "send", transport(module))
+
+
+async def _failure(vendor):
+    model = _VENDOR_MODELS[vendor]
+    adapter = LiteLLMProvider({"m1": ModelBinding(vendor, model, "synthetic-secret", 256, 8, 2048)})
+    payload = json.dumps({"messages": [{"role": "user", "content": "Question"}]})
+    with pytest.raises(Exception) as failure:  # noqa: PT011 — mỗi ca tự kiểm lớp lỗi
+        await adapter.invoke("m1", payload)
+    return failure.value
+
+
+def _status_reply(status, message="synthetic upstream detail", code="synthetic", error_type="synthetic"):
+    def behaviour(module, request):
+        body = {"error": {"message": message, "code": code, "type": error_type}}
+        return module.Response(status, request=request, json=body)
+
+    return behaviour
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("vendor", sorted(_VENDOR_MODELS))
+@pytest.mark.parametrize(("status", "kind"), [
+    (429, "rate_limited"), (500, "server_error"), (502, "server_error"), (503, "server_error"),
+    (529, "server_error"), (400, "bad_request"), (401, "auth"), (403, "auth"), (404, "bad_request"),
+    (422, "bad_request"),
+])
+async def test_provider_http_status_maps_to_public_error_kind(monkeypatch, vendor, status, kind):
+    _fake_transport(monkeypatch, _status_reply(status))
+    error = await _failure(vendor)
+    assert isinstance(error, ProviderCallError)
+    assert (error.kind, error.status_code) == (kind, status)
+    # Lượt bị từ chối trước khi sinh nội dung có usage bằng 0; lỗi khác để chưa rõ.
+    assert (error.usage.total_tokens == 0) if status in (429, 503) else (error.usage is None)
+    assert "synthetic" not in str(error) and error.__cause__ is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("vendor", sorted(_VENDOR_MODELS))
+@pytest.mark.parametrize("failure", ["ConnectError", "ReadError", "RemoteProtocolError"])
+async def test_transport_failure_is_a_connection_error(monkeypatch, vendor, failure):
+    def behaviour(module, request):
+        raise getattr(module, failure)("synthetic transport failure", request=request)
+
+    _fake_transport(monkeypatch, behaviour)
+    error = await _failure(vendor)
+    assert isinstance(error, ProviderCallError)
+    # LiteLLM gắn mã 500 cho lỗi này; không được coi là phản hồi 5xx của provider.
+    assert (error.kind, error.status_code, error.usage) == ("connection", None, None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("vendor", sorted(_VENDOR_MODELS))
+@pytest.mark.parametrize("failure", [408, 504, "ReadTimeout"])
+async def test_provider_timeouts_stay_timeouts(monkeypatch, vendor, failure):
+    def behaviour(module, request):
+        if failure == "ReadTimeout":
+            raise module.ReadTimeout("synthetic timeout", request=request)
+        return _status_reply(failure)(module, request)
+
+    _fake_transport(monkeypatch, behaviour)
+    error = await _failure(vendor)
+    assert isinstance(error, ProviderTimeoutError) and error.usage is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("vendor", sorted(_VENDOR_MODELS))
+async def test_local_processing_failure_is_not_given_a_retryable_kind(monkeypatch, vendor):
+    def behaviour(_module, _request):
+        raise KeyError("synthetic programming error")
+
+    _fake_transport(monkeypatch, behaviour)
+    error = await _failure(vendor)
+    assert not isinstance(error, ProviderCallError | ProviderTimeoutError)
+
+
+@pytest.mark.asyncio
+async def test_content_policy_rejection_is_a_content_error(monkeypatch):
+    message = "Your request was rejected as a result of our safety system. content_policy_violation"
+    _fake_transport(monkeypatch, _status_reply(400, message, "content_policy_violation", "invalid_request_error"))
+    error = await _failure("groq")
+    assert isinstance(error, ProviderCallError) and error.kind == "content"
+
+def test_httpx2_is_a_direct_runtime_requirement():
+    lines = (Path(__file__).resolve().parents[2] / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    direct = [Requirement(line.partition("#")[0].strip()) for line in lines if line.strip().startswith("httpx2")]
+    assert len(direct) == 1 and direct[0].marker is None
+    assert version("httpx2") in direct[0].specifier

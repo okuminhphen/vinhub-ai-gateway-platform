@@ -23,6 +23,7 @@ from src.models.observability import (
 )
 from src.models.policy import Model, Provider
 from src.services.catalog import catalog_revision
+from src.services.evaluation_quality import observation_matches_policy
 from src.services.observability import (
     _SYSTEM_CALLER,
     TraceConflictError,
@@ -44,12 +45,14 @@ _INSERT_REQUEST = """
         id, application_id, created_at, status, task_type, difficulty, confidence,
         selected_model_id, actual_model_id, policy_version_id, routing_reason, fallback_models,
         fallback_used, pii_masked_count, latency_ms, cost_usd, error_code,
-        prompt_tokens, completion_tokens, total_tokens
+        prompt_tokens, completion_tokens, total_tokens, cache, cache_bypass_reason, cache_source_request_id,
+        safety_flags
     ) VALUES (
         %(id)s, %(application_id)s, %(created_at)s, %(status)s, %(task_type)s, %(difficulty)s, %(confidence)s,
         %(selected_model)s, %(actual_model)s, %(policy_version)s, %(reason)s, %(fallback_models)s,
         %(fallback_used)s, %(pii_masked_count)s, %(latency_ms)s, %(estimated_cost_usd)s, %(error_code)s,
-        %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s
+        %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s,
+        %(cache)s, %(cache_bypass_reason)s, %(cache_source_request_id)s, %(safety_flags)s::text[]
     ) ON CONFLICT (id) DO NOTHING RETURNING id
 """
 _INSERT_ATTEMPT = """
@@ -59,6 +62,15 @@ _INSERT_ATTEMPT = """
     ) VALUES (
         %(request_id)s, %(attempt_number)s, %(model_id)s, %(dispatched_at)s, %(status)s, %(latency_ms)s,
         %(error_code)s, %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s, %(estimated_cost_usd)s, %(model_price_id)s
+    )
+"""
+_INSERT_AUXILIARY_CALL = """
+    INSERT INTO request_auxiliary_calls (
+        request_id, attempt_number, model_id, dispatched_at, status, latency_ms, error_code,
+        prompt_tokens, completion_tokens, total_tokens, cost_usd
+    ) VALUES (
+        %(request_id)s, %(attempt_number)s, %(model_id)s, %(dispatched_at)s, %(status)s, %(latency_ms)s,
+        %(error_code)s, %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s, %(estimated_cost_usd)s
     )
 """
 _SELECT = sql.SQL("""
@@ -74,7 +86,13 @@ _SELECT = sql.SQL("""
             ORDER BY a.attempt_number
         )
         FROM request_attempts a WHERE a.request_id = r.id
-    ), '[]'::jsonb) AS attempts
+    ), '[]'::jsonb) AS attempts, COALESCE((
+        SELECT jsonb_agg(
+            to_jsonb(x) || jsonb_build_object('estimated_cost_usd', x.cost_usd::text)
+            ORDER BY x.attempt_number
+        )
+        FROM request_auxiliary_calls x WHERE x.request_id = r.id
+    ), '[]'::jsonb) AS auxiliary_calls
     FROM scoped_requests r ORDER BY r.created_at DESC, r.id DESC
 """)
 _TOKEN_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
@@ -104,6 +122,7 @@ def _decode_trace(row: DictRow) -> RequestTrace:
         "usage": _read_usage(row),
         "estimated_cost_usd": row["cost_usd"],
         "attempts": [{**attempt, "usage": _read_usage(attempt)} for attempt in row["attempts"]],
+        "auxiliary_calls": [{**call, "usage": _read_usage(call)} for call in row["auxiliary_calls"]],
     })
 
 
@@ -125,6 +144,8 @@ class PostgresTraceStore:
         routing["fallback_models"] = Jsonb(routing["fallback_models"]) if "fallback_models" in routing else None
         usage = payload.pop("usage") or dict.fromkeys(_TOKEN_FIELDS)
         attempts = payload.pop("attempts")
+        auxiliary_calls = payload.pop("auxiliary_calls")
+        payload["safety_flags"] = list(payload["safety_flags"])  # psycopg đổi list thành mảng, tuple thành record
         try:
             with open_postgres(self._url) as conn:
                 inserted = conn.execute(_INSERT_REQUEST, payload | classification | routing | usage).fetchone()
@@ -139,6 +160,12 @@ class PostgresTraceStore:
                         [dict(attempt, request_id=trace.id) | (attempt["usage"] or dict.fromkeys(_TOKEN_FIELDS))
                          for attempt in attempts],
                     )
+                    if auxiliary_calls:
+                        cursor.executemany(
+                            _INSERT_AUXILIARY_CALL,
+                            [dict(call, request_id=trace.id) | (call["usage"] or dict.fromkeys(_TOKEN_FIELDS))
+                             for call in auxiliary_calls],
+                        )
         except Error:
             # Do not expose SQL diagnostics, connection settings or invalid metadata to callers.
             raise TraceWriteError("Could not commit request and attempts") from None
@@ -189,6 +216,7 @@ class PostgresTraceStore:
             (query.status, "r.status = %s"),
             (query.fallback_used, "r.fallback_used = %s"),
             (query.error_code, "r.error_code = %s"),
+            (query.safety_flag, "r.safety_flags @> ARRAY[%s]::text[]"),
         )
         for value, predicate in filters:
             if value is not None:
@@ -204,7 +232,14 @@ class PostgresTraceStore:
             if value is not None:
                 attempt_predicates.append(sql.SQL(predicate))
                 params.append(value)
-        if attempt_predicates:
+        if query.model_id is not None and len(attempt_predicates) == 1:
+            predicates.append(sql.SQL(
+                "(EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND a.model_id = %s)"
+                " OR EXISTS (SELECT 1 FROM request_auxiliary_calls x WHERE x.request_id = r.id AND x.model_id = %s)"
+                " OR (r.cache = 'hit' AND r.actual_model_id = %s))"
+            ))
+            params.extend((query.model_id, query.model_id))
+        elif attempt_predicates:
             predicates.append(sql.SQL(
                 "EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND {})"
             ).format(sql.SQL(" AND ").join(attempt_predicates)))
@@ -763,7 +798,8 @@ class PostgresQualityStore:
             ).fetchone()
             if saved is None:
                 raise NotFoundError("Active quality observation not found")
-        return QualityScore(application_id=application_id, model_id=model_id, score=score, source=source)
+        return QualityScore(application_id=application_id, model_id=model_id, score=score, source=source,
+                            source_type=source_type)
 
     def revoke_observation(self, source: str, now: datetime | None = None) -> bool:
         revoked_at = now.astimezone(UTC) if now is not None else _utc_now(self._clock)
@@ -783,41 +819,38 @@ class PostgresQualityStore:
     ) -> tuple[QualityScore, ...]:
         """Return latest F05 quality score per (app, model) matching share grant, F03 revision, coverage & TTL."""
         at = now.astimezone(UTC) if now is not None else _utc_now(self._clock)
-        predicates = [
-            sql.SQL("o.revoked_at IS NULL"),
-            sql.SQL("s.revoked_at IS NULL"),
-            sql.SQL("o.score IS NOT NULL"),
-            sql.SQL("o.dataset_split = 'development'"),
-            sql.SQL("o.evaluated_at <= o.published_at"),
-            sql.SQL("o.published_at <= %s"),
-            sql.SQL("o.valid_until > %s"),
-            sql.SQL("o.coverage_expected > 0"),
-            sql.SQL("o.coverage_available >= o.min_samples"),
-            sql.SQL("(o.coverage_available::numeric / o.coverage_expected::numeric) >= o.minimum_coverage"),
-        ]
-        params: list[object] = [at, at]
+        params: list[object] = [at]
+        api_scope = sql.SQL("") if scope is None else sql.SQL("AND q.application_id = ANY(%s::text[])")
         if scope is not None:
-            predicates.append(sql.SQL("o.application_id = ANY(%s::text[])"))
             params.append(sorted(scope))
-        if allowed_source_types is not None:
-            predicates.append(sql.SQL("o.source_type = ANY(%s::text[])"))
-            params.append(list(allowed_source_types))
-        where = sql.SQL(" AND ").join(predicates)
         query = sql.SQL("""
-            SELECT o.application_id, o.model_id, o.model_revision, o.model_configuration_hash,
-                   o.score, o.source, o.evaluated_at, o.published_at,
+            WITH observations(application_id, model_id, model_revision, model_configuration_hash,
+                              score, source, source_type, evaluated_at, published_at, observation, publication_policy) AS (
+                SELECT q.application_id, q.payload->>'model_id', q.payload->>'model_revision',
+                       q.payload->>'model_configuration_hash', (q.payload->>'score')::double precision,
+                       q.payload->>'source', q.payload->>'source_type', (q.payload->>'evaluated_at')::timestamptz,
+                       (q.payload->>'published_at')::timestamptz, q.payload, c.payload
+                FROM f05_quality_observations q
+                JOIN f05_report_grants g USING (report_id, application_id)
+                JOIN f05_runs r ON r.run_id = q.payload->>'run_id' AND r.status = 'completed'
+                JOIN f05_configs c ON c.kind = 'quality_policy' AND c.status = 'approved'
+                   AND c.version = q.payload->>'publication_policy_version'
+                WHERE q.grant_id = g.payload->>'grant_id' AND g.payload->>'revoked_at' IS NULL
+                  AND q.payload->>'source_type' = 'live'
+                  AND r.payload->'request'->>'kind' = 'benchmark'
+                  AND r.payload->'dataset'->>'kind' = 'development'
+                  AND r.payload->>'execution_mode' = 'live'
+                  AND (q.payload->>'valid_until')::timestamptz > %s
+                  {api_scope}
+            )
+            SELECT o.*,
                    m.provider_id, m.model_name, m.enabled, m.context_limit, m.capabilities, m.created_at AS model_created_at,
                    to_jsonb(p) AS provider
-            FROM f04_quality_observations o
-            JOIN f05_report_shares s
-              ON s.grant_id = o.grant_id
-             AND s.report_id = o.report_id
-             AND s.application_id = o.application_id
+            FROM observations o
             JOIN models m ON m.id = o.model_id
             JOIN providers p ON p.id = m.provider_id
-            WHERE {where}
             ORDER BY o.application_id, o.model_id, o.evaluated_at DESC, o.published_at DESC, o.source DESC
-        """).format(where=where)
+        """).format(api_scope=api_scope)
         with open_postgres(self._url) as conn:
             rows = conn.execute(query, params).fetchall()
 
@@ -825,6 +858,14 @@ class PostgresQualityStore:
         for row in rows:
             key = (row["application_id"], row["model_id"])
             if key in chosen:
+                continue
+            if allowed_source_types is not None and row["source_type"] not in allowed_source_types:
+                continue
+            if not observation_matches_policy(
+                QualityObservation.model_validate(row["observation"]),
+                QualityPublicationPolicy.model_validate(row["publication_policy"]),
+                at,
+            ):
                 continue
             provider = Provider.model_validate(row["provider"])
             model = Model.model_validate({
@@ -846,5 +887,6 @@ class PostgresQualityStore:
                 model_id=row["model_id"],
                 score=float(row["score"]),
                 source=row["source"],
+                source_type=row["source_type"],
             )
         return tuple(chosen[key] for key in sorted(chosen))

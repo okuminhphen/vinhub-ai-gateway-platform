@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { RoutingDecisionPanel } from "@/components/RoutingDecisionPanel";
+import { useDisplayNames } from "@/components/DisplayNames";
 import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Completion } from "@/lib/f02Api";
@@ -37,6 +38,7 @@ export default function PlaygroundPage() {
 }
 
 function Playground() {
+  const names = useDisplayNames();
   const requestedAppId = useSearchParams().get("application_id");
   const [apps, setApps] = useState<Application[] | null>(null);
   const [appLoadError, setAppLoadError] = useState("");
@@ -44,6 +46,8 @@ function Playground() {
   const [run, setRun] = useState<{ appId: string; completion: Completion } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [modelRead, setModelRead] = useState<{ appId: string; items: string[]; error?: string } | null>(null);
+  const [selection, setSelection] = useState<{ appId: string; id: string } | null>(null);
   const inFlight = useRef(false);
 
   useEffect(() => {
@@ -67,6 +71,21 @@ function Playground() {
     ? apps?.find((item) => item.status === "active") ?? apps?.[0]
     : apps?.find((item) => item.id === requestedAppId);
   const invalidApp = apps !== null && requestedAppId !== null && !app;
+  const activeAppId = app?.status === "active" ? app.id : undefined;
+  useEffect(() => {
+    if (!activeAppId) return;
+    let live = true;
+    f02Api.playgroundModels(activeAppId).then(({ items }) => {
+      if (live) setModelRead({ appId: activeAppId, items });
+    }).catch((err) => {
+      if (live) setModelRead({ appId: activeAppId, items: [], error: msg(err) });
+    });
+    return () => { live = false; };
+  }, [activeAppId]);
+
+  const models = modelRead?.appId === activeAppId ? modelRead : null;
+  const model = selection && selection.appId === activeAppId && models?.items.includes(selection.id)
+    ? selection.id : "auto";
   const text = prompt.trim();
   const canSend = app?.status === "active" && text.length > 0 && text.length <= MAX_PROMPT && !loading;
   const result = run && run.appId === app?.id ? run.completion : null;
@@ -75,6 +94,8 @@ function Playground() {
     const url = new URL(window.location.href);
     url.searchParams.set("application_id", appId);
     window.history.replaceState(null, "", url);
+    setSelection(null);
+    setModelRead(null);
     setRun(null);
     setError("");
   }
@@ -87,7 +108,7 @@ function Playground() {
     setError("");
     setRun(null);
     try {
-      const completion = await f02Api.playground(app.id, [{ role: "user", content: text }]);
+      const completion = await f02Api.playground(app.id, [{ role: "user", content: text }], model);
       setRun({ appId: app.id, completion });
     } catch (err) {
       setError(msg(err));
@@ -105,7 +126,7 @@ function Playground() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">API Playground</h1>
-          <p className="text-sm text-[var(--muted)]">Thử Auto Routing bằng danh tính ứng dụng của bạn.</p>
+          <p className="text-sm text-[var(--muted)]">Gửi yêu cầu bằng danh tính ứng dụng của bạn.</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-sm">
@@ -126,13 +147,31 @@ function Playground() {
               ))}
             </select>
           </label>
-          <span className="rounded-md bg-[var(--soft)] px-3 py-2 text-sm font-medium" title="Backend đặt model=auto">
-            Routing mode: AUTO
-          </span>
+          <label className="min-w-0 max-w-full text-sm">
+            Model
+            <select
+              className={`${input} mt-1 max-w-full min-w-48`}
+              value={model}
+              onChange={(event) => {
+                if (activeAppId) setSelection({ appId: activeAppId, id: event.target.value });
+                setRun(null);
+                setError("");
+              }}
+              disabled={!activeAppId || loading || models === null}
+              aria-describedby={activeAppId && models === null ? "playground-model-status" : undefined}
+            >
+              <option value="auto">Auto routing</option>
+              {(models?.items ?? []).map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
+            </select>
+          </label>
         </div>
       </div>
 
       <ErrorNote message={appLoadError} />
+      <ErrorNote message={models?.error ? `Không tải được danh sách model. ${models.error}` : ""} />
+      {activeAppId && models === null && (
+        <p id="playground-model-status" className="text-sm text-[var(--muted)]" role="status">Đang tải model của ứng dụng…</p>
+      )}
       {apps?.length === 0 && !invalidApp && (
         <Card>
           <p className="text-sm">Bạn chưa có application nào. Hãy tạo một application ở trang Applications &amp; Keys trước.</p>

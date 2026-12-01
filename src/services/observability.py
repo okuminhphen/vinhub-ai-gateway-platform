@@ -1,5 +1,6 @@
 """Trace ingestion and scoped reads for F04."""
 
+import re
 from base64 import b64decode, urlsafe_b64encode
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
@@ -20,6 +21,9 @@ from src.models.observability import (
     AttemptCoverage,
     AttemptError,
     AttemptStatus,
+    CacheLatency,
+    CacheMetrics,
+    CostComparison,
     DailyMetrics,
     DailyRequests,
     MeasurementCoverage,
@@ -38,7 +42,11 @@ from src.models.observability import (
     RequestHistoryPage,
     RequestStatus,
     RequestTrace,
+    RoutingDistributionEntry,
+    SafetyFlag,
+    TokenUsage,
 )
+from src.models.routing import RoutingTrace
 from src.services.observability_access import AppScope, CallerContext, NotFoundError, read_scope
 
 
@@ -60,6 +68,7 @@ class TraceQuery:
     error_code: RequestError | None = field(default=None, kw_only=True)
     attempt_status: AttemptStatus | None = field(default=None, kw_only=True)
     attempt_error_code: AttemptError | None = field(default=None, kw_only=True)
+    safety_flag: SafetyFlag | None = field(default=None, kw_only=True)
     start: datetime | None = None
     end: datetime | None = None
     model_id: str | None = None
@@ -83,9 +92,45 @@ class TraceStore(Protocol):
         ...
 
 
+def classifier_model_identifier(model_name: str) -> str:
+    """Convert a classifier model name into a valid F04/F05 Identifier."""
+    sanitized = re.sub(r"[^A-Za-z0-9_-]", "-", model_name.strip())
+    sanitized = sanitized.lstrip("_-") or "classifier"
+    return f"classifier-{sanitized}"[:128]
+
+
+_CLASSIFIER_CALL_STATUS: dict[str, AttemptStatus] = {
+    "success": "success", "low_confidence": "success", "timeout": "timeout", "error": "error",
+}
+
+
+def classifier_call(
+    trace: RoutingTrace, *, created_at: datetime, started_ms: float, model_id: str | None = None,
+) -> RequestAttempt | None:
+    """Lượt gọi classifier của F01 dưới dạng lượt gọi phụ; None khi classifier không được gọi."""
+    status = _CLASSIFIER_CALL_STATUS.get(trace.classifier_status or "")
+    if status is None:
+        return None
+    start = trace.classifier_started_ms if trace.classifier_started_ms is not None else started_ms
+    end = trace.classifier_ended_ms if trace.classifier_ended_ms is not None else start
+    return RequestAttempt(
+        model_id=model_id or classifier_model_identifier(trace.classifier_model or "classifier"),
+        attempt_number=1,
+        dispatched_at=created_at + timedelta(milliseconds=max(0.0, start - started_ms)),
+        status=status,
+        latency_ms=max(0, int(end - start)),
+        usage=trace.classifier_usage,
+        error_code={"timeout": "ATTEMPT_TIMEOUT", "error": "PROVIDER_ERROR"}.get(status),
+    )
+
+
 def _matches_attempt(trace: RequestTrace, query: TraceQuery) -> bool:
-    if query.model_id is None and query.attempt_status is None and query.attempt_error_code is None:
-        return True
+    if query.attempt_status is None and query.attempt_error_code is None:
+        if query.model_id is None:
+            return True
+        if trace.cache == "hit":
+            return bool(trace.routing and trace.routing.actual_model == query.model_id)
+        return any(call.model_id == query.model_id for call in trace.billable_calls)
     return any(
         (query.model_id is None or attempt.model_id == query.model_id)
         and (query.attempt_status is None or attempt.status == query.attempt_status)
@@ -130,6 +175,7 @@ class InMemoryTraceStore:
                 and (query.status is None or trace.status == query.status)
                 and (query.fallback_used is None or trace.fallback_used == query.fallback_used)
                 and (query.error_code is None or trace.error_code == query.error_code)
+                and (query.safety_flag is None or query.safety_flag in trace.safety_flags)
                 and _matches_attempt(trace, query)
                 and (query.before is None or (trace.created_at, trace.id) < query.before)
                 and (
@@ -186,26 +232,42 @@ class VersionedPricing:
     def resolve(self) -> "VersionedPricing":
         return self
 
+    def price_usage(self, model_id: str, usage: TokenUsage, dispatched_at: datetime) -> Decimal | None:
+        """Giá của một lượng token nếu gửi cho model_id tại thời điểm đó; None khi thiếu giá hiệu lực."""
+        probe = RequestAttempt(
+            model_id=model_id, attempt_number=1, dispatched_at=dispatched_at, status="success", usage=usage,
+        )
+        # Bỏ qua chi phí đã ghi: đây là lượt giả định, luôn tính từ bảng giá.
+        return self._price_attempt(probe).estimated_cost_usd
+
     def price_trace(self, trace: RequestTrace) -> RequestTrace:
+        if trace.cache == "hit":
+            return trace
         attempts = tuple(self._price_attempt(attempt) for attempt in trace.attempts)
-        actual_model = trace.routing.actual_model if trace.routing is not None else None
-        winning_attempt = None
-        if trace.status == "success":
-            winning_attempt = next(
-                (
-                    attempt
-                    for attempt in reversed(attempts)
-                    if attempt.status == "success" and attempt.model_id == actual_model
-                ),
-                None,
-            )
+        auxiliary_calls = tuple(self._price_attempt(call) for call in trace.auxiliary_calls)
+        winning_attempt = _answer_attempt(trace, attempts)
         return trace.model_copy(
             update={
                 "attempts": attempts,
+                "auxiliary_calls": auxiliary_calls,
                 "usage": winning_attempt.usage if winning_attempt else None,
-                "estimated_cost_usd": _complete_cost(attempts),
+                "estimated_cost_usd": _complete_cost(attempts + auxiliary_calls),
             }
         )
+
+
+def _answer_attempt(trace: RequestTrace, attempts: tuple[RequestAttempt, ...]) -> RequestAttempt | None:
+    """Lượt sinh đã trả câu trả lời của request thành công."""
+    if trace.status != "success" or trace.routing is None:
+        return None
+    return next(
+        (
+            attempt
+            for attempt in reversed(attempts)
+            if attempt.status == "success" and attempt.model_id == trace.routing.actual_model
+        ),
+        None,
+    )
 
 
 def _complete_cost(attempts: tuple[RequestAttempt, ...]) -> Decimal | None:
@@ -229,17 +291,20 @@ def _filtered_traces(
 
 
 def _attempts_for(trace: RequestTrace, model_id: str | None) -> tuple[RequestAttempt, ...]:
-    return trace.attempts if model_id is None else tuple(a for a in trace.attempts if a.model_id == model_id)
+    calls = trace.billable_calls
+    return calls if model_id is None else tuple(call for call in calls if call.model_id == model_id)
 
 
 def _measurements(
     groups: list[tuple[RequestAttempt, ...]],
     latency_samples: list[int | None],
+    *, cache_hits: int = 0,
 ) -> MetricsMeasurements:
     attempts = [attempt for group in groups for attempt in group]
     usage = [attempt.usage for attempt in attempts if attempt.usage is not None]
     costs = [attempt.estimated_cost_usd for attempt in attempts if attempt.estimated_cost_usd is not None]
     complete_costs = [cost for group in groups if (cost := _complete_cost(group)) is not None]
+    complete_costs.extend([Decimal(0)] * cache_hits)
     latencies = sorted(value for value in latency_samples if value is not None)
     count = len(latencies)
     return MetricsMeasurements(
@@ -248,7 +313,7 @@ def _measurements(
         prompt_tokens=sum(u.prompt_tokens for u in usage) if usage else None,
         completion_tokens=sum(u.completion_tokens for u in usage) if usage else None,
         total_tokens=sum(u.total_tokens for u in usage) if usage else None,
-        total_cost_usd=sum(costs, Decimal(0)) if costs else None,
+        total_cost_usd=sum(costs, Decimal(0)) if costs or cache_hits else None,
         average_cost_usd=sum(complete_costs, Decimal(0)) / len(complete_costs) if complete_costs else None,
         average_latency_ms=sum(latencies) / count if count else None,
         p50_latency_ms=latencies[(50 * count - 1) // 100] if count else None,
@@ -273,7 +338,10 @@ def _daily_metrics(
         days[trace.created_at.date()].append((trace, attempts))
     result = []
     for day, rows in sorted(days.items()):
-        data = _measurements([attempts for _, attempts in rows], [trace.latency_ms for trace, _ in rows])
+        data = _measurements(
+            [attempts for _, attempts in rows], [trace.latency_ms for trace, _ in rows],
+            cache_hits=sum(trace.cache == "hit" for trace, _ in rows),
+        )
         result.append(DailyMetrics(
             date=day,
             total_requests=data.total_requests,
@@ -309,6 +377,96 @@ def _provider_metrics(
     return sorted(result, key=lambda item: (-item.total_attempts, item.provider_id or ""))
 
 
+def _cache_metrics(traces: tuple[RequestTrace, ...]) -> CacheMetrics:
+    counts = Counter(trace.cache for trace in traces)
+    latencies = {status: [] for status in ("hit", "miss")}
+    for trace in traces:
+        if trace.cache in latencies and trace.latency_ms is not None:
+            latencies[trace.cache].append(trace.latency_ms)
+
+    def percentiles(samples: list[int]) -> CacheLatency:
+        samples.sort()
+        count = len(samples)
+        return CacheLatency(
+            p50_latency_ms=samples[(50 * count - 1) // 100] if count else None,
+            p95_latency_ms=samples[(95 * count - 1) // 100] if count else None,
+        )
+
+    eligible = counts["hit"] + counts["miss"]
+    return CacheMetrics(
+        hits=counts["hit"], misses=counts["miss"], bypasses=counts["bypass"],
+        hit_rate=counts["hit"] / eligible if eligible else None,
+        hit_latency=percentiles(latencies["hit"]), miss_latency=percentiles(latencies["miss"]),
+    )
+
+
+def _routing_distribution(traces: tuple[RequestTrace, ...]) -> list[RoutingDistributionEntry]:
+    counts = Counter(
+        (
+            trace.classification.difficulty if trace.classification else None,
+            trace.routing.actual_model if trace.routing else None,
+        )
+        for trace in traces
+    )
+    order = {"easy": 0, "medium": 1, "hard": 2, None: 3}
+    return [
+        RoutingDistributionEntry(difficulty=difficulty, model_id=model_id, request_count=count)
+        for (difficulty, model_id), count in sorted(
+            counts.items(), key=lambda item: (order[item[0][0]], item[0][1] is None, item[0][1] or ""),
+        )
+    ]
+
+
+def _cost_comparison(
+    traces: tuple[RequestTrace, ...], pricing: VersionedPricing, compare_model_id: str | None,
+) -> CostComparison:
+    """So chi phí thật của routing với "luôn dùng một model" trên cùng request.
+
+    ``traces`` đã được định giá. Cache hit bị loại vì không có token. Mỗi request cần chi phí thật đầy đủ
+    (mọi lượt sinh, fallback và classifier) và usage của lượt trả lời; ước tính định giá usage đó bằng
+    model được so, tại thời điểm dispatch của lượt trả lời.
+    """
+    eligible = [trace for trace in traces if trace.cache != "hit"]
+    samples = [
+        (trace.estimated_cost_usd, answer.usage, answer.dispatched_at)
+        for trace in eligible
+        if trace.estimated_cost_usd is not None
+        and (answer := _answer_attempt(trace, trace.attempts)) is not None
+        and answer.usage is not None
+    ]
+    candidates = sorted(
+        {attempt.model_id for trace in traces for attempt in trace.attempts}
+        | {trace.routing.actual_model for trace in traces if trace.routing and trace.routing.actual_model}
+    )
+
+    def priced(model_id: str) -> list[tuple[Decimal, Decimal, int]]:
+        return [
+            (actual, estimate, usage.total_tokens)
+            for actual, usage, dispatched_at in samples
+            if (estimate := pricing.price_usage(model_id, usage, dispatched_at)) is not None
+        ]
+
+    model_id = compare_model_id
+    if model_id is None:
+        # Mặc định: model đắt nhất theo giá hiệu lực bình quân mỗi token trên các request so được.
+        unit_costs: dict[str, Decimal] = {}
+        for candidate in candidates:
+            candidate_rows = priced(candidate)
+            tokens = sum(count for _, _, count in candidate_rows)
+            if tokens:
+                unit_costs[candidate] = sum(estimate for _, estimate, _ in candidate_rows) / tokens
+        model_id = max(unit_costs, key=unit_costs.__getitem__) if unit_costs else None
+    rows = priced(model_id) if model_id is not None else []
+    return CostComparison(
+        model_id=model_id,
+        is_default=compare_model_id is None,
+        candidate_model_ids=candidates,
+        estimated_cost_usd=sum((estimate for _, estimate, _ in rows), Decimal(0)) if rows else None,
+        actual_cost_usd=sum((actual for actual, _, _ in rows), Decimal(0)) if rows else None,
+        coverage=MeasurementCoverage(available=len(rows), total=len(eligible)),
+    )
+
+
 def metrics_summary(
     store: TraceStore,
     caller: CallerContext | None,
@@ -320,11 +478,20 @@ def metrics_summary(
     end: datetime | None = None,
     recorded_before: datetime | None = None,
     provider_lookup: ProviderLookup | None = None,
+    compare_model_id: str | None = None,
 ) -> MetricsSummary:
     resolved_pricing = pricing.resolve()
     traces = _filtered_traces(store, caller, application_id, model_id, start, end, recorded_before=recorded_before)
-    groups = [_attempts_for(resolved_pricing.price_trace(trace), model_id) for trace in traces]
-    measurements = _measurements(groups, [trace.latency_ms for trace in traces])
+    priced = tuple(resolved_pricing.price_trace(trace) for trace in traces)
+    groups = [_attempts_for(trace, model_id) for trace in priced]
+    classifier_calls = [
+        call for trace in priced for call in trace.auxiliary_calls if model_id is None or call.model_id == model_id
+    ]
+    classifier_costs = [call.estimated_cost_usd for call in classifier_calls if call.estimated_cost_usd is not None]
+    # 0 chỉ khi chắc chắn không có lượt classifier; có lượt mà thiếu giá, hoặc không có request, là N/A.
+    classifier_cost = sum(classifier_costs, Decimal(0)) if classifier_costs or (traces and not classifier_calls) else None
+    cache_metrics = _cache_metrics(traces)
+    measurements = _measurements(groups, [trace.latency_ms for trace in traces], cache_hits=cache_metrics.hits)
     counts = Counter(trace.status for trace in traces)
     fallback_count = sum(trace.fallback_used for trace in traces)
     count = len(traces)
@@ -332,6 +499,11 @@ def metrics_summary(
     daily = _daily_metrics(traces, groups)
     return MetricsSummary(
         **measurements.model_dump(),
+        classifier_cost_usd=classifier_cost,
+        classifier_cost_coverage=MeasurementCoverage(available=len(classifier_costs), total=len(classifier_calls)),
+        routing_distribution=_routing_distribution(traces),
+        cost_comparison=_cost_comparison(priced, resolved_pricing, compare_model_id),
+        cache=cache_metrics,
         successful_requests=counts["success"],
         error_count=counts["error"],
         cancelled_count=counts["cancelled"],
@@ -425,6 +597,7 @@ def request_history(
     error_code: RequestError | None = None,
     attempt_status: AttemptStatus | None = None,
     attempt_error_code: AttemptError | None = None,
+    safety_flag: SafetyFlag | None = None,
     cursor: str | None = None,
     limit: int = 25,
 ) -> RequestHistoryPage:
@@ -435,7 +608,7 @@ def request_history(
         TraceQuery(
             start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1,
             fallback_used=fallback_used, error_code=error_code,
-            attempt_status=attempt_status, attempt_error_code=attempt_error_code,
+            attempt_status=attempt_status, attempt_error_code=attempt_error_code, safety_flag=safety_flag,
         ),
     )
     page = rows[:limit]

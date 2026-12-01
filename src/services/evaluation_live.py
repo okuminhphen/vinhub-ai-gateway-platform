@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -16,12 +16,15 @@ from src.models.evaluation import (
     ExecutionOutcome,
     ExecutionRequest,
     Report,
+    RoutingMeasurement,
     content_hash,
 )
 from src.models.f02 import ChatMessage
 from src.models.observability import QualityScore, RequestAttempt
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot
+from src.services.evaluation_quality import scored_responses
+from src.services.observability import classifier_call, classifier_model_identifier  # noqa: F401 (re-export)
 from src.services.postgres_observability import PostgresQualityStore
 from src.services.prompt_classifier import PromptClassifier
 from src.services.prompt_routing import (
@@ -37,13 +40,6 @@ from src.services.prompt_routing import (
 def parse_external_egress_apps(raw: str) -> frozenset[str]:
     """Parse F01_EXTERNAL_EGRESS_APP_IDS using the exact same rule as ActivePolicyGateway."""
     return frozenset(value.strip() for value in raw.split(",") if value.strip())
-
-
-def classifier_model_identifier(model_name: str) -> str:
-    """Convert a classifier model name into a valid F04/F05 Identifier."""
-    sanitized = re.sub(r"[^A-Za-z0-9_-]", "-", model_name.strip())
-    sanitized = sanitized.lstrip("_-") or "classifier"
-    return f"classifier-{sanitized}"[:128]
 
 
 class IsolatedGatewayExecutor:
@@ -99,20 +95,13 @@ class IsolatedGatewayExecutor:
         allow_egress = policy.allow_external_egress and (
             self._allowed_egress_apps is None or request.application_id in self._allowed_egress_apps
         )
-        return PolicySnapshot(
-            version=policy.version,
+        # Giữ mọi trường của policy ứng viên (kể cả fallback_on), chỉ đổi phạm vi lượt eval.
+        # Dựng lại từng trường từng làm rơi fallback_on, khiến hồi quy đo hành vi khác production.
+        return replace(
+            policy,
             app_id=request.application_id,
-            models=policy.models,
-            routes=policy.routes,
-            task_routes=policy.task_routes,
-            uncertain_difficulty=policy.uncertain_difficulty,
             max_latency_ms=min(policy.max_latency_ms, request.settings.timeout_ms),
-            max_cost_units=policy.max_cost_units,
-            blocked_models=policy.blocked_models,
-            unsafe_models=policy.unsafe_models,
             allow_external_egress=allow_egress,
-            use_rubric_on_classifier_failure=policy.use_rubric_on_classifier_failure,
-            classifier_cost_units=policy.classifier_cost_units,
         )
 
     async def run_case(self, request: ExecutionRequest) -> ExecutionOutcome:
@@ -160,7 +149,21 @@ class IsolatedGatewayExecutor:
 
         attempts: tuple[RequestAttempt, ...] = ()
         auxiliary_calls: tuple[RequestAttempt, ...] = ()
+        routing = None
         if trace is not None:
+            routing = RoutingMeasurement(
+                task_type=trace.task_type,
+                difficulty=None if trace.difficulty_source == "explicit" else trace.difficulty,
+                confidence=trace.confidence,
+                difficulty_source=trace.difficulty_source,
+                classifier_status={
+                    "success": "ok", "low_confidence": "low_confidence",
+                    "error": "error", "timeout": "error", "skipped": "skipped",
+                }.get(trace.classifier_status),
+                classifier_error_code=trace.classifier_error_code,
+                classifier_predicted_difficulty=trace.classifier_predicted_difficulty,
+                selected_model=next(iter(trace.selected_route), None),
+            )
             attempts = tuple(
                 RequestAttempt(
                     model_id=attempt.model_id,
@@ -169,47 +172,21 @@ class IsolatedGatewayExecutor:
                     status=attempt.outcome,
                     latency_ms=max(0, int(attempt.ended_ms - attempt.started_ms)),
                     usage=attempt.usage,
-                    error_code=(
-                        "ATTEMPT_TIMEOUT"
-                        if attempt.outcome == "timeout"
-                        else ("PROVIDER_ERROR" if attempt.outcome == "error" else None)
-                    ),
+                    error_code=attempt.error_code,
                 )
                 for attempt in trace.attempts
             )
-            if trace.classifier_status in ("success", "low_confidence", "timeout", "error"):
-                cls_id = self._classifier_model_id or classifier_model_identifier(
-                    trace.classifier_model or "classifier"
-                )
-                cls_start = trace.classifier_started_ms if trace.classifier_started_ms is not None else started_ms
-                cls_end = trace.classifier_ended_ms if trace.classifier_ended_ms is not None else cls_start
-                cls_status = (
-                    "timeout"
-                    if trace.classifier_status == "timeout"
-                    else ("error" if trace.classifier_status == "error" else "success")
-                )
-                cls_error = (
-                    "ATTEMPT_TIMEOUT"
-                    if cls_status == "timeout"
-                    else ("PROVIDER_ERROR" if cls_status == "error" else None)
-                )
-                auxiliary_calls = (
-                    RequestAttempt(
-                        model_id=cls_id,
-                        attempt_number=1,
-                        dispatched_at=created_at + timedelta(milliseconds=max(0.0, cls_start - started_ms)),
-                        status=cls_status,
-                        latency_ms=max(0, int(cls_end - cls_start)),
-                        usage=trace.classifier_usage,
-                        error_code=cls_error,
-                    ),
-                )
+            call = classifier_call(
+                trace, created_at=created_at, started_ms=started_ms, model_id=self._classifier_model_id,
+            )
+            auxiliary_calls = (call,) if call is not None else ()
 
         billing_complete = trace is not None
         if result.status == "success":
             actual_model = attempts[-1].model_id if attempts else baseline_model_id
             return ExecutionOutcome(
                 outcome="success",
+                routing=routing,
                 response=result.answer,
                 actual_model=actual_model,
                 attempts=attempts,
@@ -221,9 +198,19 @@ class IsolatedGatewayExecutor:
                 safety_source="f01_egress_guard",
             )
 
+        if not attempts and not auxiliary_calls:
+            denied_egress = not policy.allow_external_egress and (
+                not policy.models or trace is not None and any(item.reason == "egress_denied" for item in trace.skipped)
+            )
+            return ExecutionOutcome(
+                outcome="error", billing_complete=True, routing=routing,
+                latency_ms=elapsed_ms, latency_source=self._latency_source,
+                safe_error_code="EGRESS_DENIED" if denied_egress else "NOT_DISPATCHED",
+            )
         if result.error_code == "request_deadline":
             return ExecutionOutcome(
                 outcome="timeout",
+                routing=routing,
                 attempts=attempts,
                 auxiliary_calls=auxiliary_calls,
                 billing_complete=billing_complete,
@@ -233,6 +220,7 @@ class IsolatedGatewayExecutor:
             )
         return ExecutionOutcome(
             outcome="error",
+            routing=routing,
             attempts=attempts,
             auxiliary_calls=auxiliary_calls,
             billing_complete=billing_complete,
@@ -262,6 +250,8 @@ def publish_benchmark_quality(
     Only completed, successful responses with non-null quality scores are aggregated
     per actual winning model; failed/timed-out attempts never inherit fallback quality.
     """
+    if report.kind != "benchmark" or application_id not in report.scope:
+        raise ValueError("Quality requires a development benchmark for this app")
     selected_by_model: dict[str, list[CaseResult]] = defaultdict(list)
     for row in results:
         if (
@@ -281,23 +271,15 @@ def publish_benchmark_quality(
         binding = next((item for item in snapshot.model_revisions if item.model_id == model_id), None)
         if binding is None:
             raise ValueError(f"Model {model_id} is not bound in run snapshot")
-        if any(
-            row.actual_model_revision != binding.revision
-            or row.rubric_hash != report.rubric_hash
-            or row.scorer_version != report.rubric.scorer_version
-            or row.quality.source != report.rubric.scorer_version
-            for row in rows
-        ):
-            raise ValueError(f"Case scoring or model revision mismatch for {model_id}")
+        scored = scored_responses(rows, run_id=report.run_id, binding=binding, rubric=report.rubric)
         cfg_hash = binding.configuration_hash
         if cfg_hash is None:
             if report.execution_mode != "fixture":
                 raise ValueError(f"Model binding configuration_hash is required for {model_id}")
             cfg_hash = content_hash({"model_id": binding.model_id, "revision": binding.revision})
-        scored = [float(row.quality.value) for row in rows if row.quality.value is not None]
         if not scored:
             continue
-        score = sum(scored) / len(scored)
+        score = float(sum(scored, Decimal(0)) / len(scored))
         source = f"f05_{report.run_id[:16]}_{grant_id[-8:]}_{strategy}_{model_id}"[:120]
         published.append(
             quality_store.save_observation(

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from hashlib import sha256
 from typing import Annotated
 
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.config import Settings
@@ -22,12 +23,14 @@ from src.services.catalog import catalog_revision
 from src.services.gateway import Gateway, RequestRouting
 from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound, official_vendor
-from src.services.observability import TraceStore, VersionedPricing
+from src.services.observability import TraceStore, VersionedPricing, classifier_model_identifier
 from src.services.playground import RoutingError
 from src.services.postgres_policy_store import read_active_snapshot, read_playground_preview
 from src.services.prompt_classifier import ClassifierPromptVersion, PromptClassifier, load_classifier_prompt
 from src.services.prompt_routing import redact_pii
 from src.services.provider_credentials import resolve_provider_key
+from src.services.response_cache import MAX_ENTRIES_PER_APP, MAX_ENTRY_BYTES, RULES_VERSION, ResponseCache
+from src.services.safety_rules import safety_rules_fingerprint
 
 _PRICE_SCALE = Decimal(1_000_000)
 # Integer nanodollars keep budget comparisons exact, with reservations rounded upward.
@@ -47,6 +50,9 @@ def classifier_reasoning_effort(model: str) -> str | None:
 class ActiveRoutingSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="F01_", env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
+    response_cache_key: SecretStr | None = None
+    response_cache_redis_url: SecretStr | None = None
+    response_cache_timeout_ms: int = Field(default=50, ge=5, le=500)
     external_egress_app_ids: str = ""
     playground_preview_version: str = ""
     playground_preview_until: AwareDatetime | None = None
@@ -86,7 +92,10 @@ class ActiveRoutingSettings(BaseSettings):
         return _reserve(maximum / _PRICE_SCALE)
 
     def fingerprint(self, *, classifier_available: bool, environment: str) -> str:
-        exclude = {"playground_preview_version", "playground_preview_until"}
+        exclude = {
+            "playground_preview_version", "playground_preview_until",
+            "response_cache_key", "response_cache_redis_url", "response_cache_timeout_ms",
+        }
         if not self.classifier_provider_id:
             exclude.add("classifier_provider_id")
         if self.generator_reasoning_effort is None:
@@ -96,7 +105,15 @@ class ActiveRoutingSettings(BaseSettings):
             "environment": environment,
             "classifier_available": classifier_available,
             "classifier_prompt": load_classifier_prompt(self.classifier_prompt_version) if classifier_available else None,
+            "safety_rules": safety_rules_fingerprint(),
         }
+        if self.response_cache_key and self.response_cache_redis_url:
+            payload["response_cache"] = {
+                "rules_version": RULES_VERSION,
+                "timeout_ms": self.response_cache_timeout_ms,
+                "max_entry_bytes": MAX_ENTRY_BYTES,
+                "max_entries_per_app": MAX_ENTRIES_PER_APP,
+            }
         return sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
@@ -180,11 +197,13 @@ class ActivePolicyGateway(Gateway):
     def __init__(
         self, settings: Settings, config: ActiveRoutingSettings, traces: TraceStore,
         *, classifier: PromptClassifier | None = None, telemetry: TelemetryExporter | None = None,
+        response_cache: ResponseCache | None = None,
     ):
         super().__init__(
             {}, {}, traces, VersionedPricing((), use_recorded_cost=True), classifier=classifier,
             confidence_threshold=config.confidence_threshold, classifier_timeout_ms=config.classifier_timeout_ms,
-            telemetry=telemetry,
+            telemetry=telemetry, response_cache=response_cache,
+            classifier_model_id=classifier_model_identifier(config.classifier_model) if classifier else None,
         )
         self._database_url = settings.database_url
         self._config = config
@@ -216,10 +235,15 @@ class ActivePolicyGateway(Gateway):
                 and config.playground_preview_version and config.playground_preview_until
                 and at < config.playground_preview_until):
             record = read_playground_preview(self._database_url, app_id, config.playground_preview_version)
+        preview = record is not None
         record = record or self._read_snapshot(app_id)
         if record is None:
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
-        return self.bind_snapshot(record, app_id, messages, at)
+        routing = self.bind_snapshot(record, app_id, messages, at)
+        return replace(
+            routing, cache_policy=record.snapshot if record.snapshot.application_id == app_id else None,
+            activation_id=record.activation_id, preview=preview,
+        )
 
     def bind_snapshot(
         self, record: PolicyVersion, app_id: str, messages: list[ChatMessage], at: datetime,
@@ -274,6 +298,12 @@ class ActivePolicyGateway(Gateway):
                     ),
                 )
                 prices.extend(_trace_prices(selected))
+        if self.classifier_model_id:
+            # Giá classifier lấy từ F01_CLASSIFIER_PRICE_*, giống bảng giá F05 dùng cho lượt gọi phụ.
+            prices.append(TracePrice(
+                model_id=self.classifier_model_id, effective_from=at,
+                input_usd_per_million=config.classifier_price_in, output_usd_per_million=config.classifier_price_out,
+            ))
 
         global_fallback = snapshot.global_fallback_models if snapshot.on_exhausted == "global_fallback" else ()
         task_routes = {
@@ -289,6 +319,9 @@ class ActivePolicyGateway(Gateway):
             task_routes=task_routes, uncertain_difficulty=snapshot.uncertain_difficulty,
             max_latency_ms=request_ms, max_cost_units=int(cost_limit * _COST_SCALE), allow_external_egress=allow_egress,
             classifier_cost_units=self._classifier_cost, use_rubric_on_classifier_failure=False,
+            fallback_on=frozenset(snapshot.fallback_on),
         )
         adapter = LiteLLMProvider(bindings)
-        return RequestRouting(policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices))
+        return RequestRouting(
+            policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices), policy_name=snapshot.name,
+        )

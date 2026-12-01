@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { DailyMetrics, MetricsSummary, ProviderMetrics } from "@/lib/observability";
+import { useDisplayNames } from "@/components/DisplayNames";
+import type { DailyMetrics, MetricsSummary, ProviderMetrics, RoutingDistributionEntry } from "@/lib/observability";
 import { formatCost, formatLatency, formatRate, integer } from "../_observability/format";
 import styles from "../_observability/dashboard.module.css";
 import { chartDates } from "./utc-days";
@@ -7,13 +8,15 @@ import { DailyLineChart } from "./daily-line-chart";
 
 type ChartRow = { id: string; label: string; amount: number | null; display: string; coverage?: string };
 
-function Bars({ rows, label }: { rows: ChartRow[]; label: string }) {
+function Bars({ rows, label, scale }: { rows: ChartRow[]; label: string; scale?: number }) {
+  // Nhiều nhóm chung một thang thì cột nhãn và số phải rộng bằng nhau để độ dài thanh so được.
+  const rowClass = scale === undefined ? styles.barRow : `${styles.barRow} ${styles.sharedScaleRow}`;
   if (!rows.length) return <p className={styles.empty}>Không có request trong khoảng đã chọn.</p>;
-  const maximum = rows.reduce((max, { amount }) => Math.max(max, amount ?? 0), 0);
+  const maximum = scale ?? rows.reduce((max, { amount }) => Math.max(max, amount ?? 0), 0);
   return (
     <ul className={styles.bars} aria-label={label}>
       {rows.map(({ id, label, amount, display, coverage }) => (
-        <li key={id} className={styles.barRow}>
+        <li key={id} className={rowClass}>
           <span className={styles.barLabel}>{label}</span>
           <span className={styles.track} aria-hidden="true">
             {amount !== null && maximum > 0 && <span style={{ width: `${amount / maximum * 100}%` }} />}
@@ -86,7 +89,43 @@ function ProviderBreakdown({ rows }: { rows: ProviderMetrics[] }) {
   );
 }
 
+const difficulties = [
+  { id: "easy", label: "Dễ" }, { id: "medium", label: "Trung bình" }, { id: "hard", label: "Khó" },
+  { id: null, label: "Chưa phân loại" },
+] as const;
+
+function RoutingDistribution({ rows }: { rows: RoutingDistributionEntry[] }) {
+  const names = useDisplayNames();
+  // Cùng một thang cho mọi nhóm để độ dài thanh so được giữa các độ khó.
+  const scale = rows.reduce((max, row) => Math.max(max, row.request_count), 0);
+  return (
+    <section className={styles.panel} aria-labelledby="overview-routing">
+      <div className={styles.panelHeading}>
+        <h2 id="overview-routing">Phân bố độ khó → model</h2><span>Số request theo model trả kết quả</span>
+      </div>
+      {!rows.length && <p className={styles.empty}>Không có request trong khoảng đã chọn.</p>}
+      {difficulties.map(({ id, label }) => {
+        const group = rows.filter((row) => row.difficulty === id);
+        if (!group.length) return null;
+        const total = group.reduce((sum, row) => sum + row.request_count, 0);
+        return (
+          <div key={id ?? "none"}>
+            <h3 className={styles.barGroup}>{label} · {integer.format(total)} request</h3>
+            <Bars scale={scale} label={`Model trả kết quả cho request độ khó ${label}`} rows={group.map((row) => ({
+              id: row.model_id === null ? "none" : "model:" + row.model_id,
+              label: row.model_id ? names.model(row.model_id) : "Chưa có kết quả",
+              amount: row.request_count,
+              display: integer.format(row.request_count),
+            }))} />
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; from: string; to: string }) {
+  const names = useDisplayNames();
   const [metric, setMetric] = useState<(typeof metrics)[number]>(metrics[0]);
   const observed = summary.daily_metrics.map((day) => day.date);
   const dates = chartDates(from, to, observed);
@@ -117,12 +156,13 @@ export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; 
         />
       </section>
       <div className={styles.chartBreakdowns}>
+        {summary.routing_distribution && <RoutingDistribution rows={summary.routing_distribution} />}
         <ProviderBreakdown rows={summary.provider_breakdown} />
         <section className={styles.panel} aria-labelledby="overview-models">
           <div className={styles.panelHeading}><h2 id="overview-models">Model trả kết quả</h2></div>
           <Bars label="Số request theo model trả kết quả" rows={summary.model_distribution.map((row) => ({
             id: row.model_id === null ? "none" : "model:" + row.model_id,
-            label: row.model_id ?? "Chưa có kết quả",
+            label: row.model_id ? names.model(row.model_id) : "Chưa có kết quả",
             amount: row.request_count,
             display: integer.format(row.request_count),
           }))} />

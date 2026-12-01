@@ -78,12 +78,22 @@ export type StrategySummary = {
   strategy: EvaluationStrategy; quality_score: number | null; total_cost_usd: DecimalString | null;
   average_latency_ms: number | null; p50_latency_ms: number | null; p95_latency_ms: number | null;
   success_rate: number | null; total_cases: number; successful_cases: number; failed_cases: number;
+  zero_score_cases?: number | null;
+  execution_errors?: Record<string, number> | null;
+  routing_distribution_by_difficulty?: { difficulty: "easy" | "medium" | "hard"; model_id: string; count: number }[] | null;
   routing_distribution: { model_id: string; count: number }[];
   source: { execution: ExecutionMode; quality: string; latency: string };
   coverage: { quality: Coverage; cost: Coverage; latency: Coverage; cost_calls: Coverage };
   judge_cost_usd: DecimalString | null;
 };
 export type CaseReference = { case_id: string; strategy: EvaluationStrategy; repetition: number; request_id: string };
+export type ParetoExclusion = "INCOMPATIBLE_BENCHMARK" | "MISSING_METRIC" | "INCOMPLETE_COVERAGE" | "EXECUTION_ERROR";
+export type ParetoPoint = {
+  report_id: string; run_id: string; strategy: EvaluationStrategy; configuration: string; snapshot_hash: string;
+  completed_at: string; summary: StrategySummary; status: "frontier" | "dominated" | "excluded";
+  exclusions: ParetoExclusion[]; dominated_by: { report_id: string; strategy: EvaluationStrategy } | null;
+};
+export type ParetoComparison = { report_id: string; application_ids: string[]; points: ParetoPoint[] };
 export type ReportFilters = {
   task_type?: string; difficulty?: Difficulty; model_id?: string; outcome?: CaseOutcome; strategy?: EvaluationStrategy;
 };
@@ -127,6 +137,8 @@ type RunCommon = {
   bindings: { dataset_id: string; dataset_version: string; dataset_hash: string; baseline_snapshot_hash: string;
     candidate_snapshot_hash: string; rubric_hash: string; execution_settings: ExecutionSettings; scope: string[] };
   progress: { completed_pairs: number; expected_pairs: number };
+  /** Server cho phép chạy tiếp lúc này: run failed do lỗi hạ tầng, hoặc không còn worker giữ claim. */
+  resumable: boolean;
 };
 export type EvaluationRunView = RunCommon & (
   | { status: "pending" | "running"; safe_error_code: null; report: null; regression: null; evidence: null; analysis: null }
@@ -148,6 +160,13 @@ export type EvaluationCaseView = CaseReference & {
   quality: Measurement; cost: Measurement; latency: Measurement; cost_calls: Coverage; price_snapshot_hash: string;
   judge_cost_usd: DecimalString | null; safety_violations: number | null; safety_source: string | null;
   safe_error_code: string | null; task_type: string | null; difficulty: Difficulty | null;
+  routing?: {
+    task_type: string | null; difficulty: Difficulty | null; confidence: number | null;
+    difficulty_source: "llm" | "llm_low_confidence" | "rubric" | "policy_uncertain" | "explicit";
+    classifier_status: "ok" | "low_confidence" | "error" | "skipped" | null;
+    classifier_error_code: "CLASSIFIER_TIMEOUT" | "CLASSIFIER_INVALID_SCHEMA" | "CLASSIFIER_PROVIDER_ERROR" | null;
+    classifier_predicted_difficulty: Difficulty | null; selected_model: string | null;
+  } | null;
 };
 export type EvaluationExport = { report: ReportProjection; cases: EvaluationCaseView[] };
 export type ReportGrant = { grant_id: string; report_id: string; application_id: string; shared_at: string; shared_by: string; revoked_at: string | null };
@@ -161,6 +180,17 @@ export type QualityObservation = {
   evaluated_at: string; published_at: string; valid_until: string; published_by: string;
   publication_policy_version: string; publication_policy_hash: string;
 };
+
+/** Quá khoảng này mà trạng thái và số cặp không đổi thì trang ngừng tự hỏi lại. */
+export const STALL_AFTER_MS = 10 * 60_000;
+export type ProgressMark = { signature: string; since: number };
+
+/** Giữ mốc cũ khi chưa có tiến độ mới; đổi trạng thái hoặc số cặp hoàn tất thì tính lại từ `now`. */
+export function markProgress(previous: ProgressMark | undefined, view: Pick<EvaluationRunView, "status" | "progress">, now: number): ProgressMark {
+  const signature = `${view.status}:${view.progress.completed_pairs}`;
+  return previous?.signature === signature ? previous : { signature, since: now };
+}
+export const isStalled = (mark: ProgressMark, now: number) => now - mark.since >= STALL_AFTER_MS;
 
 export class EvaluationHttpError extends Error {
   constructor(readonly status: number, readonly code?: string, readonly requestId?: string) {
@@ -178,10 +208,19 @@ function identifier(value: string) {
   return encodeURIComponent(value);
 }
 
+/** getRandomValues dùng được cả khi dashboard chạy qua HTTP. */
+function newIdempotencyKey(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /** Create once per user submission. Reuse the same instance for every retry. */
 export class EvaluationSubmission {
   readonly bodyJSON: string;
-  constructor(body: EvaluationRunInput, readonly idempotencyKey: string = crypto.randomUUID()) {
+  constructor(body: EvaluationRunInput, readonly idempotencyKey: string = newIdempotencyKey()) {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(idempotencyKey)) throw new Error("Invalid idempotency key");
     this.bodyJSON = JSON.stringify(body);
     Object.freeze(this);
@@ -243,6 +282,16 @@ export const getEvaluationDatasets = (token: string, query?: { limit?: number; c
 export const createEvaluationDataset = (token: string, body: DatasetInput, signal?: AbortSignal) => request<DatasetMetadata>(token, `${admin}/datasets`, { method: "POST", body, signal });
 export const publishEvaluationDataset = (token: string, datasetId: string, version: string, signal?: AbortSignal) => request<DatasetMetadata>(token, `${admin}/datasets/${identifier(datasetId)}/versions/${identifier(version)}/publish`, { method: "POST", signal });
 export const startEvaluation = (token: string, submission: EvaluationSubmission, signal?: AbortSignal) => request<RunAccepted>(token, `${admin}/runs`, { method: "POST", bodyJSON: submission.bodyJSON, key: submission.idempotencyKey, signal });
+export const resumeEvaluationRun = (token: string, runId: string, signal?: AbortSignal) => request<RunAccepted>(token, `${admin}/runs/${identifier(runId)}/resume`, { method: "POST", signal });
+function paretoPath(reportPath: string, reports: readonly string[]) {
+  const search = new URLSearchParams();
+  reports.forEach((report) => search.append("compare", report));
+  return `${reportPath}/pareto?${search}`;
+}
+export const getEvaluationPareto = (token: string, runId: string, reports: readonly string[], signal?: AbortSignal) =>
+  request<ParetoComparison>(token, paretoPath(`${admin}/runs/${identifier(runId)}`, reports), { signal });
+export const getAppEvaluationPareto = (token: string, appId: string, reportId: string, reports: readonly string[], signal?: AbortSignal) =>
+  request<ParetoComparison>(token, paretoPath(appReport(appId, reportId), reports), { signal });
 export const getEvaluationRun = (token: string, runId: string, query?: ReportQuery, signal?: AbortSignal) => request<EvaluationRunView>(token, `${admin}/runs/${identifier(runId)}`, { query, signal });
 export const getEvaluationCases = (token: string, runId: string, query?: ReportQuery, signal?: AbortSignal) => request<Page<EvaluationCaseView>>(token, `${admin}/runs/${identifier(runId)}/cases`, { query, signal });
 export const getEvaluationCase = (token: string, runId: string, ref: CaseReference, signal?: AbortSignal) => request<EvaluationCaseView>(token, casePath(`${admin}/runs/${identifier(runId)}`, ref.case_id, ref.strategy, ref.repetition), { signal });

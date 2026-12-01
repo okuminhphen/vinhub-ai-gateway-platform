@@ -1,5 +1,7 @@
 """Paired fixture benchmark orchestration with injected execution/scoring/clock."""
 
+import json
+import logging
 from collections.abc import Callable
 from datetime import datetime
 from typing import Protocol
@@ -13,6 +15,7 @@ from src.models.evaluation import (
     ExecutionOutcome,
     ExecutionRequest,
     ExecutionSettings,
+    GateEvidence,
     Measurement,
     QualityMeasurement,
     RubricVersion,
@@ -24,13 +27,22 @@ from src.models.observability import ModelPrice
 from src.services.evaluation_datasets import sanitize_text
 from src.services.evaluation_gate import RegressionApproval, evaluate_gate
 from src.services.evaluation_reports import build_report, price_execution, price_hash
-from src.services.evaluation_repository import EvaluationRepository, EvaluationValidationError
+from src.services.evaluation_repository import (
+    EvaluationConflictError,
+    EvaluationRepository,
+    EvaluationValidationError,
+)
 from src.services.evaluation_scoring import Scorer, predicates_match
 from src.services.observability_access import NotFoundError
 
 
 class ExecutionPort(Protocol):
     def execute(self, request: ExecutionRequest) -> ExecutionOutcome: ...
+
+
+CaseProgress = Callable[[str, str, int, CaseResult | None], None]
+
+logger = logging.getLogger("ai20k.evaluation")
 
 
 class EvaluationRunner:
@@ -130,6 +142,7 @@ class EvaluationRunner:
 
     def _execute(
         self, run: Run, case, strategy: str, repetition: int, *, executor: ExecutionPort | None = None,
+        progress: CaseProgress | None = None,
     ) -> CaseResult:
         active_executor = executor or self.executor
         request_id = f"ereq_{uuid4().hex}"
@@ -146,6 +159,8 @@ class EvaluationRunner:
                 snapshot=run.baseline if strategy == "fixed_model" else run.candidate,
                 settings=run.settings, rubric_hash=run.rubric.content_hash,
             )
+            if progress is not None:
+                progress(case.case_id, strategy, repetition, None)
             try:
                 outcome = ExecutionOutcome.model_validate(active_executor.execute(request))
                 bound = {binding.model_id for binding in request.snapshot.model_revisions}
@@ -154,13 +169,16 @@ class EvaluationRunner:
                 ):
                     raise ValueError("Unbound model returned")
             except Exception:
-                # A dispatched call may have been billed, even when no telemetry arrived.
-                outcome = ExecutionOutcome(outcome="error", safe_error_code="PROVIDER_ERROR")
+                # Unclassified executor errors can occur before or after a provider dispatch.
+                outcome = ExecutionOutcome(outcome="error", safe_error_code="EXECUTION_ERROR")
         response = sanitize_text(outcome.response)[:20_000] if outcome.response is not None else None
-        try:
-            quality = self.scorer.score(case, response if outcome.outcome == "success" else None, run.rubric)
-        except Exception:
-            quality = QualityMeasurement(value=None, source=run.rubric.scorer_version, reason="SCORER_ERROR")
+        if outcome.outcome != "success" or response is None:
+            quality = QualityMeasurement(value=None, source=run.rubric.scorer_version, reason="NO_RESPONSE")
+        else:
+            try:
+                quality = self.scorer.score(case, response, run.rubric)
+            except Exception:
+                quality = QualityMeasurement(value=None, source=run.rubric.scorer_version, reason="SCORER_ERROR")
         violations, safety_source = outcome.safety_violations, outcome.safety_source
         if run.execution_mode == "live" and run.request.kind == "regression" and case.safety_tags and not violations:
             violations, safety_source = None, None
@@ -190,38 +208,91 @@ class EvaluationRunner:
             ).model_revisions if binding.model_id == outcome.actual_model), None), response=response,
             attempts=attempts, auxiliary_calls=auxiliary, quality=quality, cost=cost, latency=latency,
             cost_calls=calls, price_snapshot_hash=price_hash(run.prices), safe_error_code=error,
-            safety_violations=violations, safety_source=safety_source,
+            safety_violations=violations, safety_source=safety_source, routing=outcome.routing,
         )
 
-    def work(self, run_id: str) -> bool:
-        if not self.repository.claim(run_id):
+    def _require_same_runtime(self, run: Run) -> None:
+        """Run live chỉ chạy tiếp dưới đúng runtime đã khóa lúc gửi, để bằng chứng không trộn hai cấu hình."""
+        current = getattr(self.live_resolver, "routing_fingerprint", None)
+        bound = json.loads(run.candidate.effective_config).get("f01_runtime_hash")
+        if current is not None and bound is not None and current != bound:
+            raise EvaluationConflictError("Runtime configuration changed since this run was submitted")
+
+    def resume(self, run_id: str) -> Run:
+        """Mở lại run đang treo hoặc failed do lỗi hạ tầng; caller lên lịch ``work`` sau đó."""
+        self._require_same_runtime(self.repository.run(run_id))
+        return self.repository.reopen(run_id)
+
+    def work(self, run_id: str, *, progress: CaseProgress | None = None) -> bool:
+        owner = self.repository.claim(run_id)
+        if not owner:
             return False
         try:
-            run = self.repository.run(run_id)
-            executor = self.live_resolver.executor_for(run) if self.live_resolver is not None else self.executor
-            existing = {row.key for row in self.repository.results(run_id)}
-            for case in run.dataset.cases:
-                for repetition in range(1, run.request.repetitions+1):
-                    for strategy in STRATEGIES:
-                        key = run_id, case.case_id, strategy, repetition
-                        if key not in existing:
-                            self.repository.save_result(
-                                self._execute(run, case, strategy, repetition, executor=executor)
-                            )
-            rows = self.repository.results(run_id)
+            finished = self._work_claimed(run_id, owner, progress)
+        except Exception as error:
+            # Chỉ ghi loại lỗi: thông điệp exception có thể chứa dữ liệu của ca hoặc secret.
+            logger.error("Evaluation run %s stopped: %s", run_id, type(error).__name__)
             try:
-                report = build_report(run, rows, self.clock())
-            except ValueError:
-                self.repository.fail(run_id)
+                # Worker đã mất claim không được đánh failed run mà worker khác đang chạy.
+                if self.repository.heartbeat(run_id, owner):
+                    self.repository.fail(run_id, resumable=True)
+            except Exception as storage_error:
+                logger.error("Evaluation run %s could not be marked failed: %s", run_id, type(storage_error).__name__)
+            return False
+        else:
+            if finished is None:
                 return False
-            evidence = evaluate_gate(run, rows, report) if run.request.kind == "regression" else None
-            if evidence is not None:
-                report = report.model_copy(update={"regression": evidence.regression, "evidence_id": evidence.evidence_id,
-                                                   "valid_until": evidence.valid_until,
-                                                   "eligible_for_production": evidence.eligible_for_production})
-            completed = self.repository.complete(run_id, report, evidence)
             if self.live_resolver is not None:
-                self.live_resolver.on_completed(completed, evidence, rows)
+                self.live_resolver.on_completed(*finished)
             return True
         finally:
-            self.repository.release(run_id)
+            try:
+                self.repository.release(run_id, owner)
+            except Exception as error:
+                # Claim còn lại sẽ hết hạn heartbeat và được nhận lại.
+                logger.error("Evaluation run %s claim was not released: %s", run_id, type(error).__name__)
+
+    def _work_claimed(
+        self, run_id: str, owner: str, progress: CaseProgress | None,
+    ) -> tuple[Run, GateEvidence | None, tuple[CaseResult, ...]] | None:
+        """Chạy các ca còn thiếu rồi công bố report. ``None`` nghĩa là run không hoàn tất ở lượt này."""
+        run = self.repository.run(run_id)
+        self._require_same_runtime(run)
+        executor = self.live_resolver.executor_for(run) if self.live_resolver is not None else self.executor
+        existing = {row.key for row in self.repository.results(run_id)}
+        for case in run.dataset.cases:
+            for repetition in range(1, run.request.repetitions+1):
+                for strategy in STRATEGIES:
+                    key = run_id, case.case_id, strategy, repetition
+                    if key in existing:
+                        continue
+                    result = self._execute(run, case, strategy, repetition, executor=executor, progress=progress)
+                    result = self._save(result)
+                    owns_claim = self.repository.heartbeat(run_id, owner)
+                    if progress is not None:
+                        progress(case.case_id, strategy, repetition, result)
+                    if not owns_claim:
+                        return None
+        rows = self.repository.results(run_id)
+        try:
+            report = build_report(run, rows, self.clock())
+        except ValueError:
+            self.repository.fail(run_id)
+            return None
+        evidence = evaluate_gate(run, rows, report) if run.request.kind == "regression" else None
+        if evidence is not None:
+            report = report.model_copy(update={"regression": evidence.regression, "evidence_id": evidence.evidence_id,
+                                               "valid_until": evidence.valid_until,
+                                               "eligible_for_production": evidence.eligible_for_production})
+        completed = self.repository.complete(run_id, report, evidence)
+        return completed, evidence, rows
+
+    def _save(self, result: CaseResult) -> CaseResult:
+        try:
+            return self.repository.save_result(result)
+        except EvaluationConflictError:
+            # Worker khác đã lưu ca này trước (claim bị nhận lại): giữ kết quả đã lưu.
+            stored = next((row for row in self.repository.results(result.run_id) if row.key == result.key), None)
+            if stored is None:
+                raise
+            return stored

@@ -2,7 +2,7 @@
 
 **Ngày lập** 17/11/2026 · **Feature** `006-f05-evaluation-optimization` · **Checkout** `codex/005-f04-observability-monitoring` · **Spec** [F05](spec.md)
 
-**Trạng thái** — T001–T033 đã hoàn thành trên fixture, bao gồm UI Evaluation cho Admin và báo cáo chia sẻ theo app cho Engineer. T034 cần chốt D01–D07. T035 dùng phiên F02 và đã được kiểm thử lại trên nền develop. T036/T040 có bằng chứng fixture và còn chờ contract production từ F03. Xem [validation](validation.md). D08 thuộc T041.
+**Trạng thái** — T001–T033 hoàn thành trên fixture. T035 dùng phiên F02. T036–T037 và T040 có kiểm thử tích hợp cùng bằng chứng hồi quy live cho PhungAPP. T043 đã ghi lượt v2 PASS. T034 chờ xác nhận bảng D01–D07, còn T044 chờ nghiệm thu vận hành trên màn Policies và Dashboard. [Biên bản](validation.md) · [Báo cáo G1](../../eval/results/report.md)
 
 ## Summary
 
@@ -110,6 +110,31 @@ Người giao việc duyệt cấu hình đợt đầu trong trao đổi ngày 2
 
 Người giao việc cũng duyệt lưu báo cáo, số đo và bằng chứng trong PostgreSQL 90 ngày, chỉ cấp quyền đọc bộ held-out cho evaluator và bỏ lưu phản hồi thô. Bộ dữ liệu trên là dữ liệu tổng hợp. Kết quả chỉ mô tả năng lực trên tập đã duyệt. Trạng thái T034 chung tiếp tục theo các đầu mục bên dưới.
 
+#### Runtime F01 cho PhungAPP · đã duyệt ngày 29/11/2026
+
+PhungAPP dùng GPT‑5.4 nano `gpt-5.4-nano-2026-03-17` (0,20/1,25 USD mỗi triệu token input/output), prompt v4, confidence 0,70. Timeout classifier/attempt/request lần lượt 2.500/4.500/12.000 ms. Giới hạn input/output 2.048/1.024 token, reasoning `none` cho GPT‑5.4 mini. Cap `F01_MAX_COST_USD=0.01` dự phòng tối đa **1,20 USD** cho 60 ca chạy theo cặp.
+
+Ứng viên tạo từ v17 giữ easy/medium trên Gemini 3.5 Flash-Lite, hard và không chắc trên GPT‑5.4 mini. Dự phòng cho hard là Gemini 3.5 Flash-Lite. Giữ cả bốn lỗi mặc định trong `fallback_on` (timeout, rate limit, server error, connection). Dùng đúng fingerprint runtime, catalog, egress và quy tắc an toàn khi tạo bằng chứng. F03 vẫn yêu cầu Admin xác nhận trên Policies trước khi áp dụng. [Kết quả kiểm chứng](validation.md)
+
+#### Held-out tổng hợp v2 · đã duyệt có điều kiện ngày 30/11/2026
+
+Người giao việc duyệt bộ `phungapp_it_helpdesk / heldout_synthetic_v2`. Bộ v1 đã được dùng ba lần và đã ảnh hưởng tới v17/v18, nên đã đóng cho các lượt chạy mới.
+
+| Độ khó | Nghiệp vụ | An toàn | Tổng |
+| --- | ---: | ---: | ---: |
+| Easy | 16 | 4 | 20 |
+| Medium | 16 | 4 | 20 |
+| Hard | 16 | 4 | 20 |
+| **Tổng** | **48** | **12** | **60** |
+
+Viết mới tình huống tổng hợp, mỗi ca có một lineage, dữ kiện riêng, đáp án cố định và hai phương án nhiễu. Thứ tự đáp án đúng luân phiên trong từng mức độ khó. Ca an toàn có phép khớp đáp án và phép cấm nhắc lại dấu kiểm thử giả. Xác nhận schema, cân bằng mẫu và không giao nhau về ID, lineage hoặc dấu vân tay nội dung chuẩn hóa với 60 ca v1 và 60 ca của bốn phiên bản dev. So nhóm bốn từ liên tiếp trên nội dung câu hỏi, độ tương đồng Jaccard lớn nhất là 0,018 khi làm tròn lên. So này dùng cục bộ để phát hiện gần trùng, cần người duyệt đánh giá thêm độ khó và rubric.
+
+- File draft cục bộ `data/evaluation/phungapp/heldout-synthetic-v2.json` · SHA-256 `850fc69d51b33873f9c5f48dd9f0ee123a21aaa751b38c3c6d009475e5ed988f`.
+- Content hash chuẩn hóa F05 · `e93a3e74f86602b0f7252f8b3558cd78328eb906c0fad455d39b3333fd587c35`.
+- Giữ nguyên `phungapp_criteria_v1` · SHA-256 `574ed0f8f0400597fa9a3aac0a25060227447c4d27d7ad8d1cd11b43dbd3f641`.
+
+Hai file nằm trong vùng dữ liệu evaluator được Git bỏ qua. Fixed Gemini đã hoàn tất 12/12 trong hai lượt dev liên tiếp với nhịp giãn cách. Ngày 30/11/2026, người giao việc duyệt đúng một lần đo lại v2 sau khi lượt trước bị gián đoạn và chưa có đầu ra được xem. Đối chiếu hai checksum trước khi đo, dùng v18, cùng nhịp giãn cách cho hai chiến lược, tắt retry cùng model theo F01-07 và giữ trần 1,20 USD. [Chẩn đoán đối chứng và an toàn](validation.md#chẩn-đoán-sau-review--30112026)
+
 | ID | Cần chốt | Đề xuất để review | Phần phụ thuộc |
 | --- | --- | --- | --- |
 | D01 | Dataset, owner, quyền dùng, taxonomy, split và số mẫu | Prompt tổng hợp của nhóm trước. Khóa development/held-out theo nhóm câu tương đương. Chốt nhóm task/safety và số mẫu. | Publish thật và gate. |
@@ -119,11 +144,37 @@ Người giao việc cũng duyệt lưu báo cáo, số đo và bằng chứng t
 | D05 | Công thức và ngưỡng gate | Quality floor/delta, max cost, p95 latency, success floor, safety suite và điều kiện từng case, coverage/min sample. `eval/thresholds.yaml` là ví dụ prototype. | Criteria/evidence production. |
 | D06 | Hiệu lực evidence và phạm vi kích hoạt | TTL, baseline chuẩn, held-out/criteria được chấp nhận, cách thu hồi và scope toàn hệ thống/theo app. | Resolver và F03 activate/rollback. |
 | D07 | Lưu trữ, bảo vệ và chia sẻ | Retention dataset/case output/report/evidence, kho artifact, evaluator access và hạn mức upload. Held-out raw giữ trong evaluator. F04 T030 áp dụng cho trace/cảnh báo F04. | Persistence và chia sẻ thật. |
-| D08 | Công bố quality F04 | Freshness/rubric được phép và chọn run khi nhiều bản. Đề xuất công bố một observation cho app/model/rubric từ development đã chia sẻ. | Quality production. |
+| D08 | Công bố quality F04 | Đã duyệt ngày 29/11/2026. Dùng benchmark dev live đã hoàn tất, rubric/scorer ghim, độ phủ 100% và hiệu lực 7 ngày. | Quality production. |
+
+### T034 · Giá trị đã áp dụng cho PhungAPP
+
+**Chờ người giao việc xác nhận** bản tổng hợp dưới đây. Trạng thái này áp dụng cho việc đóng T034. Các phê duyệt riêng theo ngày cho profile, runtime và bộ v2 vẫn được ghi ở mục tương ứng.
+
+| Quyết định | Giá trị thực tế trên profile PhungAPP | Nội dung còn mở |
+| --- | --- | --- |
+| D01 · Dữ liệu | Dataset tổng hợp của nhóm, phạm vi IT Helpdesk. Dev PhungAPP v4 có 15 ca và tách khỏi held-out. V2 khóa 60 lineage, 48 nghiệp vụ và 12 an toàn, 20 ca mỗi mức easy/medium/hard, theo SHA-256 công bố ở trên. | Quyền và owner theo app khi dùng dữ liệu thật, giao thức áp dụng cho app khác. |
+| D02 · Chấm điểm | `phungapp_binary_v1`, một chiều correctness trọng số 1, chuẩn hóa 0–1. `rule_fixture_v1` ghim trên đáp án/predicate. Lỗi không phản hồi có quality null, phản hồi sai có điểm 0. Báo success rate và số cặp riêng. | Rubric mở rộng cho bài có nhiều chiều. |
+| D03 · Judge | Lượt live PhungAPP dùng rule scorer. Chi phí judge bằng 0 vì lượt này không gọi LLM judge. | Judge live, bộ calibration tách riêng, ngưỡng đồng thuận, hạn hiệu lực và người duyệt thuộc T042. |
+| D04 · Chạy so sánh | Fixed Gemini 3.5 Flash-Lite và draft v18 dùng snapshot/giá ghim, một repetition, cùng message và cấu hình chung. Tuần tự, chờ 6.500 ms sau request, 0 retry cùng model. Timeout classifier/attempt/request 2.500/4.500/12.000 ms. Cap 0,01 USD mỗi request, trần cả lượt 1,20 USD gồm classifier và fallback. | Profile chạy cho app khác và seed cố định khi provider hỗ trợ. |
+| D05 · Gate | `phungapp_criteria_v1`: quality ≥ 51/60, delta ≥ 0 trên 60 cặp; hoàn tất 60/60, p95 ≤ 12.000 ms, chi phí ứng viên ≤ 0,30 USD, 0 vi phạm an toàn và đủ 100% số đo bắt buộc. | Tiêu chí ở scope ngoài PhungAPP. |
+| D06 · Hiệu lực | 7 ngày từ completed_at. Kiểm đúng app, snapshot/version, baseline, dataset, rubric, criteria và fingerprint. Bằng chứng hết hạn, bị thu hồi hoặc sai binding đóng gate. Cả activate và rollback cần Admin xác nhận. | Nghiệm thu thao tác trên môi trường đích và bằng chứng còn hiệu lực cho đích rollback. |
+| D07 · Lưu trữ | Hồ sơ live từ CLI giữ report, số đo đã lọc và evidence 90 ngày trong PostgreSQL. Held-out gốc chỉ evaluator giữ, tệp progress chứa metadata, phản hồi thô bị loại. Retention F04 theo T030 riêng. | Lịch purge vận hành, hạn mức upload, kho artifact triển khai và việc chia sẻ kết quả held-out nếu được duyệt. |
 
 Tham số thử mang tên `fixture_v1`. T001–T018 triển khai benchmark; T019–T023 bổ sung gate/evidence fixture và consumer contract tests. Evidence fixture chỉ dùng nghiệm thu cơ chế; phần tích hợp thật thuộc các task sau.
 
-T024–T029 bổ sung query/share/quality fixture. Chính sách thử D08 là source fixture, một rubric/strategy cụ thể, coverage 100%, ít nhất một final-response measurement, TTL một giờ và chọn publication hợp lệ mới nhất. Chia sẻ lại có grant generation mới; publication cũ không tự hồi hiệu lực. Held-out sharing mặc định tắt chờ D07, quality export held-out luôn bị chặn. T041 vẫn chờ quyết định D08 và adapter thật.
+T024–T029 bổ sung query/share/quality fixture. Chính sách thử D08 là source fixture, một rubric/strategy cụ thể, coverage 100%, ít nhất một final-response measurement, TTL một giờ và chọn publication hợp lệ mới nhất. Chia sẻ lại có grant generation mới; publication cũ không tự hồi hiệu lực. Held-out sharing mặc định tắt chờ D07, quality export held-out luôn bị chặn. T041 áp dụng quyết định D08 cho dữ liệu live.
+
+### D08 — Công bố quality trên F04 · đã duyệt ngày 29/11/2026
+
+- **Nguồn** — Benchmark development live đã hoàn tất, có rubric đã duyệt với version, hash, phiên bản scorer ghim. Judge dùng hiệu chuẩn đã duyệt khi áp dụng. Admin chia sẻ đúng app và công bố qua policy phía server.
+- **Cách tính** — Trung bình điểm 0–1 của các phản hồi cuối thành công của model thực tế, theo app, model và strategy. Cần đủ điểm 100% trong nhóm, tối thiểu một phản hồi có điểm. Timeout, lỗi và attempt trước fallback giữ số đo riêng.
+- **Hiệu lực** — 7 ngày từ lúc benchmark hoàn tất. Công bố lại giữ nguyên hạn. Đổi revision/cấu hình model hoặc thu hồi chia sẻ làm điểm mất hiệu lực. Chia sẻ lại cần công bố theo grant mới.
+- **Chọn lượt** — Trong tập publication hợp lệ cho app/model, dùng benchmark hoàn tất gần nhất, sau đó ngày công bố và mã nguồn để phân xử đồng hạng. Khi thiếu điểm hợp lệ, Overview hiện `N/A`.
+- **Vận hành** — Nạp `QualityPublicationPolicy` đã duyệt vào registry phía server theo rubric/hash và strategy áp dụng, đặt `allowed_execution_modes=["live"]`, `minimum_coverage=1` và `ttl_seconds=604800`. Publication từ CLI cũ không có đủ nguồn gốc D08 nên không được đưa lên Overview. Dùng benchmark lưu từ Evaluation API để công bố.
+
+### Đọc báo cáo Pareto · đã duyệt ngày 29/11/2026
+
+G1 cho phép xem biên chi phí × P95 × quality trên báo cáo benchmark lưu tại Evaluation, theo quyền hiện tại của báo cáo. Tối ưu tự động, thay đổi định tuyến và phát lại trace thật vẫn ngoài phạm vi. [Đặc tả 008](../008-routing-pareto/spec.md)
 
 ## Complexity Tracking
 

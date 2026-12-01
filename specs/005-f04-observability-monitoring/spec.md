@@ -25,6 +25,25 @@ Admin đặt ngưỡng chi phí và độ trễ theo phạm vi và cửa sổ đ
 - Phân biệt cửa sổ không có request, giá trị đo được bằng 0 và request có dữ liệu thiếu. Hiển thị `N/A` khi thiếu giá, usage, latency hoặc nguồn chất lượng tương ứng. Nếu chỉ tổng hợp được một phần, thể hiện phạm vi dữ liệu tính được.
 - Trace mặc định chỉ lưu metadata cần thiết. Trace không lưu key, provider credentials hoặc PII chưa che. Nếu chính sách cho phép lưu nội dung prompt/response, dữ liệu phải được che trước khi ghi lưu trữ.
 - Một request logic có thể có nhiều lượt gọi model. Metrics request không đếm fallback thành request mới, trong khi lượt có usage tính được vẫn được quy về đúng model và giá hiệu lực.
+- Lượt gọi classifier của F01 là lượt gọi phụ (`auxiliary_calls`) của request. Chi phí và token của request gồm cả lượt này, theo cùng cách F05 tính chi phí eval. Lượt phụ không thuộc chuỗi fallback, không đổi model ưu tiên, model trả kết quả hay tỷ lệ fallback. Giá classifier lấy từ cấu hình F01 (`F01_CLASSIFIER_PRICE_*`, hoặc `LIVE_DEMO_CLASSIFIER_PRICE_*` ở demo local) và được ghi cùng trace. Breakdown theo model có dòng riêng cho model classifier. Model classifier không thuộc catalog F03 nên breakdown provider xếp nó vào nhóm không xác định. Langfuse nhận chi phí classifier qua `cost_details` do Gateway đã tính.
+
+### Cờ an toàn trong trace
+
+- Trace có `safety_flags`, danh sách cờ an toàn của request, mặc định rỗng. Giá trị cho phép là allowlist ở backend, bắt đầu với `prompt_injection`. Giá trị ngoài allowlist bị từ chối trước khi ghi; giá trị lặp được gộp. Trace ghi trước migration 014 có danh sách rỗng.
+- F01 điền giá trị khi phát hiện. F04 lưu trong `requests.safety_flags` và chỉ nhận mã cờ, không nhận nội dung prompt hay đoạn khớp.
+- `GET /api/v1/requests?safety_flag=prompt_injection` lọc lịch sử, áp dụng cùng phạm vi app, bộ lọc và cursor như các bộ lọc khác. Giá trị ngoài allowlist trả 422.
+- Chi tiết trace hiển thị “Cờ an toàn” cạnh “Số mục PII đã che”. Danh sách rỗng hiển thị “Không ghi nhận”, không khẳng định request đã được kiểm tra an toàn.
+
+### Routing có đáng không
+
+`GET /api/v1/metrics/summary` trả thêm các trường sau, trên cùng bộ lọc và phạm vi app.
+
+- `classifier_cost_usd` — tổng phí các lượt gọi phụ (`auxiliary_calls`), là một phần của `total_cost_usd`; `classifier_cost_coverage` ghi số lượt có phí trên tổng. Giá trị 0 chỉ khi có request và không có lượt phụ nào. Có lượt mà thiếu hết giá, hoặc cửa sổ rỗng, trả null.
+- `routing_distribution` — số request theo cặp (`difficulty`, model trả kết quả); thiếu phân loại hoặc chưa có kết quả giữ null.
+- `cost_comparison` — so chi phí thật của routing với “luôn dùng một model”. Tham số tùy chọn `compare_model_id` chọn model; bỏ trống thì lấy model đắt nhất (giá hiệu lực bình quân mỗi token trên các request so được) trong số model sinh xuất hiện trong bộ lọc, và `is_default` true. `candidate_model_ids` liệt kê các model đó.
+- Request so được là request không phải cache hit, thành công, có usage của lượt trả lời, có đủ chi phí mọi lượt gọi, và model được so có giá hiệu lực tại thời điểm dispatch lượt trả lời. `estimated_cost_usd` = token thật của lượt trả lời × giá đó, không gồm classifier hay fallback. `actual_cost_usd` = toàn bộ chi phí của đúng các request đó, gồm classifier và fallback. `coverage` ghi số request so được trên số request không qua cache. Không có request so được thì cả hai tổng là null, không phải 0.
+- `estimated` và `ignores_output_token_difference` luôn true: đây là ước tính, chưa tính việc model khác sinh số token đầu ra khác.
+- Overview hiển thị ô “So với luôn dùng <model>” (chọn được model), dòng “trong đó classifier” dưới ô chi phí và biểu đồ phân bố độ khó → model.
 
 ## Requirements
 

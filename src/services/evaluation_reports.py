@@ -17,10 +17,15 @@ from src.models.evaluation import (
     CaseReference,
     CaseResult,
     Coverage,
+    DifficultyModelCount,
     ExecutionOutcome,
     Measurement,
     MetricSource,
     ModelCount,
+    ParetoComparison,
+    ParetoExclusion,
+    ParetoPoint,
+    ParetoReference,
     Report,
     ReportFilters,
     ReportGroup,
@@ -73,6 +78,10 @@ def _summary(run: Run, strategy: str, rows: tuple[CaseResult, ...]) -> StrategyS
         costs = [row.cost.value for row in rows if row.cost.value is not None]
     successful = sum(row.outcome == "success" for row in rows)
     distribution = Counter(row.actual_model for row in rows if row.outcome == "success" and row.actual_model is not None)
+    by_difficulty = Counter(
+        (row.routing.difficulty, row.routing.selected_model) for row in rows
+        if row.routing is not None and row.routing.difficulty is not None and row.routing.selected_model is not None
+    )
     judge = [row.judge_cost_usd for row in rows if row.judge_cost_usd is not None]
     n = len(rows)
     return StrategySummary(
@@ -82,7 +91,13 @@ def _summary(run: Run, strategy: str, rows: tuple[CaseResult, ...]) -> StrategyS
         p50_latency_ms=latency[ceil(.5 * len(latency))-1] if latency else None,
         p95_latency_ms=latency[ceil(.95 * len(latency))-1] if latency else None,
         success_rate=successful / n if n else None, total_cases=n, successful_cases=successful, failed_cases=n-successful,
+        zero_score_cases=sum(score == 0 for score in quality) if quality else None,
+        execution_errors=dict(Counter(row.safe_error_code for row in rows if row.safe_error_code is not None)),
         routing_distribution=tuple(ModelCount(model_id=model, count=count) for model, count in sorted(distribution.items())),
+        routing_distribution_by_difficulty=tuple(
+            DifficultyModelCount(difficulty=difficulty, model_id=model, count=count)
+            for (difficulty, model), count in sorted(by_difficulty.items())
+        ) if any(row.routing is not None and row.routing.difficulty is not None for row in rows) else None,
         source=MetricSource(execution=run.execution_mode, quality=run.rubric.version,
                             latency="mixed" if len({row.latency.source for row in rows}) > 1 else rows[0].latency.source if rows else "not_measured"),
         coverage=SummaryCoverage(
@@ -191,6 +206,60 @@ def _insights(groups: tuple[ReportGroup, ...], rows: tuple[CaseResult, ...]) -> 
     return tuple(result)
 
 
+def _pareto_conditions(run: Run, app_ids: tuple[str, ...]) -> tuple:
+    return (
+        app_ids, run.dataset.kind, run.dataset.dataset_id, run.dataset.version, run.dataset.content_hash,
+        run.rubric.version, run.rubric.content_hash, run.rubric.scorer_version, run.execution_mode,
+        run.request.execution_profile, run.settings, run.request.repetitions, run.report.price_snapshot_hash,
+    )
+
+
+def _pareto_source(summary: StrategySummary, rows: tuple[CaseResult, ...]) -> tuple:
+    costs = tuple(sorted({row.cost.source for row in rows if row.strategy == summary.strategy}))
+    return summary.source.execution, summary.source.quality, summary.source.latency, costs
+
+
+def _pareto_exclusions(summary: StrategySummary, compatible: bool) -> tuple[ParetoExclusion, ...]:
+    exclusions: list[ParetoExclusion] = []
+    if not compatible:
+        exclusions.append("INCOMPATIBLE_BENCHMARK")
+    if any(value is None for value in (summary.total_cost_usd, summary.p95_latency_ms, summary.quality_score)):
+        exclusions.append("MISSING_METRIC")
+    counts = (summary.coverage.cost, summary.coverage.latency, summary.coverage.quality)
+    calls = summary.coverage.cost_calls
+    if (
+        summary.total_cases == 0
+        or any(metric.available != summary.total_cases or metric.expected != summary.total_cases for metric in counts)
+        or calls.available != calls.expected
+    ):
+        exclusions.append("INCOMPLETE_COVERAGE")
+    if summary.failed_cases or summary.execution_errors:
+        exclusions.append("EXECUTION_ERROR")
+    return tuple(exclusions)
+
+
+def _pareto_vector(point: ParetoPoint) -> tuple[Decimal, int, float]:
+    row = point.summary
+    assert row.total_cost_usd is not None and row.p95_latency_ms is not None and row.quality_score is not None
+    return row.total_cost_usd, row.p95_latency_ms, -row.quality_score
+
+
+def mark_dominated(points: tuple[ParetoPoint, ...]) -> tuple[ParetoPoint, ...]:
+    eligible = [(point, _pareto_vector(point)) for point in points if point.status == "frontier"]
+    dominated = {}
+    for point, vector in eligible:
+        dominating_point = next((other for other, comparison in eligible
+                          if comparison != vector and all(a <= b for a, b in zip(comparison, vector, strict=True))), None)
+        if dominating_point is not None:
+            dominated[point.report_id, point.strategy] = ParetoReference(
+                report_id=dominating_point.report_id, strategy=dominating_point.strategy,
+            )
+    return tuple(
+        point.model_copy(update={"status": "dominated", "dominated_by": by})
+        if (by := dominated.get((point.report_id, point.strategy))) else point for point in points
+    )
+
+
 class ReportService:
     def __init__(self, repository: EvaluationRepository, clock: Callable[[], datetime], *, allow_heldout_share: bool = False):
         self.repository, self.clock = repository, clock
@@ -201,6 +270,49 @@ class ReportService:
         if application_id is None:
             require_admin(caller)
         return self.repository.report_record(report_id, application_id, require_share=caller.role != "platform_admin")
+
+    def pareto(
+        self, caller: CallerContext, report_id: str, compare: tuple[str, ...], *, application_id: str | None = None,
+    ) -> ParetoComparison:
+        anchor, anchor_rows = self._access(caller, report_id, application_id)
+        if anchor.request.kind != "benchmark":
+            raise EvaluationValidationError("Pareto requires a benchmark report")
+
+        def scope(run: Run) -> tuple[str, ...]:
+            return (application_id,) if application_id else tuple(sorted(run.scope))
+
+        app_ids = scope(anchor)
+        anchor_conditions = _pareto_conditions(anchor, app_ids)
+        anchor_sources = [_pareto_source(_summary(anchor, strategy, anchor_rows), anchor_rows) for strategy in STRATEGIES]
+        source = next((item for item in anchor_sources if item[2] not in {"mixed", "not_measured"}), None)
+
+        candidates = [(anchor, anchor_rows)]
+        for candidate_id in dict.fromkeys(compare):
+            if candidate_id == report_id:
+                continue
+            try:
+                candidate, rows = self._access(caller, candidate_id, application_id)
+            except NotFoundError:
+                continue
+            if candidate.request.kind == "benchmark":
+                candidates.append((candidate, rows))
+
+        points = []
+        for run, rows in candidates:
+            report = run.report
+            conditions_match = _pareto_conditions(run, scope(run)) == anchor_conditions
+            for strategy in STRATEGIES:
+                summary = _summary(run, strategy, rows)
+                compatible = conditions_match and source is not None and _pareto_source(summary, rows) == source
+                exclusions = _pareto_exclusions(summary, compatible)
+                fixed = strategy == "fixed_model"
+                points.append(ParetoPoint(
+                    report_id=report.report_id, run_id=run.run_id, strategy=strategy, completed_at=run.completed_at,
+                    configuration=run.baseline.baseline_model_id if fixed else run.candidate.policy_version,
+                    snapshot_hash=report.baseline_snapshot_hash if fixed else report.candidate_snapshot_hash,
+                    summary=summary, status="excluded" if exclusions else "frontier", exclusions=exclusions,
+                ))
+        return ParetoComparison(report_id=report_id, application_ids=app_ids, points=mark_dominated(tuple(points)))
 
     def share(self, caller, report_id, application_id, *, actor_id):
         require_admin(caller)

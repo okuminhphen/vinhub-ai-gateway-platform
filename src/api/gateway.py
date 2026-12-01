@@ -17,7 +17,7 @@ from src.models.f02 import CallerContext, PlaygroundRequest
 from src.services.applications import ApplicationStore
 from src.services.gateway import Gateway
 from src.services.playground import RoutingError
-from src.services.rate_limit import SlidingWindowRateLimiter
+from src.services.rate_limit import create_rate_limiter
 
 
 class GatewayRoute(APIRoute):
@@ -31,7 +31,8 @@ class GatewayRoute(APIRoute):
             except RequestValidationError:
                 response = _error(422, "SCHEMA_VALIDATION_ERROR", "Request schema is invalid")
             except (ApiError, RoutingError) as error:
-                response = _error(error.status, error.code, error.message)
+                cache_metadata = error.cache_metadata if isinstance(error, RoutingError) else None
+                response = _error(error.status, error.code, error.message, cache_metadata)
                 if retry_after := getattr(error, "retry_after", None):
                     response.headers["Retry-After"] = str(retry_after)
             except OperationalError:
@@ -42,11 +43,18 @@ class GatewayRoute(APIRoute):
         return route
 
 
-def _error(status: int, code: str, message: str) -> JSONResponse:
+def _error(
+    status: int, code: str, message: str, cache_metadata: dict[str, str | None] | None = None,
+) -> JSONResponse:
     error_type = "server_error" if status >= 500 else "invalid_request_error"
     if status == 429:
         error_type = "rate_limit_error"
-    return JSONResponse({"error": {"message": message, "type": error_type, "code": code}}, status_code=status)
+    body = {"error": {"message": message, "type": error_type, "code": code}}
+    headers = {}
+    if cache_metadata and (cache_status := cache_metadata.get("cache")):
+        body["gateway_metadata"] = cache_metadata
+        headers["x-gateway-cache"] = cache_status
+    return JSONResponse(body, status_code=status, headers=headers)
 
 
 class CompletionRequest(PlaygroundRequest):
@@ -74,12 +82,15 @@ class RateLimitExceededError(ApiError):
         self.retry_after = retry_after
 
 
-def enforce_rate_limit(request: Request, caller: CallerContext) -> None:
+async def enforce_rate_limit(request: Request, caller: CallerContext) -> None:
     limiter = getattr(request.app.state, "gateway_rate_limiter", None)
-    if limiter is None:
-        limiter = SlidingWindowRateLimiter(get_settings().gateway_rate_limit_per_minute)
+    if limiter is None:  # app chạy không qua lifespan
+        settings = get_settings()
+        limiter = create_rate_limiter(
+            settings.gateway_rate_limit_per_minute, settings.redis_url, environment=settings.app_env,
+        )
         request.app.state.gateway_rate_limiter = limiter
-    retry_after = limiter.acquire(caller.application_id)
+    retry_after = await limiter.check(caller.application_id)
     if retry_after is not None:
         raise RateLimitExceededError(retry_after)
 
@@ -110,9 +121,11 @@ async def models(request: Request, caller: Caller):
 
 @router.post("/v1/chat/completions")
 async def completions(request: Request, body: CompletionRequest, caller: Caller):
-    enforce_rate_limit(request, caller)
+    await enforce_rate_limit(request, caller)
     if body.stream:
         raise ApiError(400, "STREAM_NOT_SUPPORTED", "Streaming is not supported")
+    if request.headers.get("X-Gateway-Cache", "").strip().lower() == "bypass":
+        caller = caller.model_copy(update={"bypass_response_cache": True})
     result = await get_gateway(request).route(
         caller,
         body.messages,
@@ -124,6 +137,7 @@ async def completions(request: Request, body: CompletionRequest, caller: Caller)
         result,
         headers={
             "x-routed-model": result["model"],
+            "x-gateway-cache": result["gateway_metadata"].get("cache") or "bypass",
             "x-fallback-used": str(result["gateway_metadata"]["fallback_used"]).lower(),
         },
     )

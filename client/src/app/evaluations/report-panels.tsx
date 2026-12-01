@@ -1,4 +1,5 @@
 import type { CaseReference, EvaluationReport, GateEvidence, GateCheck, ReportProjection, StrategySummary } from "@/lib/evaluations";
+import { ModelName, PolicyName } from "@/components/DisplayNames";
 import dashboard from "../_observability/dashboard.module.css";
 import { formatCost, formatLatency, formatRate, utcTime } from "../_observability/format";
 import { formatQuality, gateStatus, strategyName } from "./evaluation-format";
@@ -9,8 +10,8 @@ export function ReportVersions({ report }: { report: EvaluationReport }) {
     <div className={dashboard.panelHeading}><h2>Phiên bản của báo cáo</h2><span>{utcTime.format(new Date(report.completed_at))} UTC</span></div>
     <dl className={`${styles.body} ${styles.versions}`}>
       <div><dt>Dataset</dt><dd>{report.dataset_id}/{report.dataset_version}</dd></div>
-      <div><dt>Baseline</dt><dd>{report.baseline.baseline_model_id}</dd></div>
-      <div><dt>Candidate</dt><dd>{report.policy_version}</dd></div>
+      <div><dt>Baseline</dt><dd><ModelName id={report.baseline.baseline_model_id} /></dd></div>
+      <div><dt>Candidate</dt><dd><PolicyName version={report.policy_version} /></dd></div>
       <div><dt>Rubric</dt><dd>{report.rubric_version}</dd></div>
       {report.criteria_version && <div><dt>Tiêu chí</dt><dd>{report.criteria_version}</dd></div>}
       <div><dt>Nguồn</dt><dd>{report.execution_mode === "fixture" ? "Dữ liệu mẫu (fixture)" : report.execution_mode}</dd></div>
@@ -58,6 +59,18 @@ const metrics = [
   { label: "Chi phí", value: (row: StrategySummary) => formatCost(row.total_cost_usd), meta: (row: StrategySummary) => `${row.coverage.cost.available}/${row.coverage.cost.expected} cặp · ${row.coverage.cost_calls.available}/${row.coverage.cost_calls.expected} lượt gọi` },
   { label: "Latency p95", value: (row: StrategySummary) => formatLatency(row.p95_latency_ms), meta: (row: StrategySummary) => `${row.coverage.latency.available}/${row.coverage.latency.expected} · ${row.source.latency}` },
   { label: "Tỷ lệ thành công", value: (row: StrategySummary) => formatRate(row.success_rate), meta: (row: StrategySummary) => `${row.successful_cases}/${row.total_cases} cặp` },
+  {
+    label: "Ca chấm 0 điểm",
+    value: (row: StrategySummary) => row.zero_score_cases == null ? "N/A" : String(row.zero_score_cases),
+    meta: (row: StrategySummary) => `Trong ${row.coverage.quality.available} ca đã chấm`,
+  },
+  {
+    label: "Lỗi thực thi",
+    value: (row: StrategySummary) => row.execution_errors
+      ? String(Object.values(row.execution_errors).reduce((sum, count) => sum + count, 0)) : "N/A",
+    meta: (row: StrategySummary) => Object.entries(row.execution_errors ?? {})
+      .map(([code, count]) => `${code} × ${count}`).join(" · "),
+  },
 ];
 
 export function ComparisonPanel({ projection }: { projection: ReportProjection }) {
@@ -83,7 +96,10 @@ export function GroupsPanel({ projection, onCase }: { projection: ReportProjecti
         <tbody>{projection.groups.map((group) => {
           const row = group.response_metrics;
           return <tr key={JSON.stringify([group.group_by, group.value, group.strategy])}>
-            <th scope="row">{group.value ?? "Không có nhãn"}<br /><small>{strategyName[group.strategy]}</small></th>
+            <th scope="row">
+              {group.group_by === "actual_model" ? <ModelName id={group.value} fallback="Không có nhãn" /> : (group.value ?? "Không có nhãn")}
+              <br /><small>{strategyName[group.strategy]}</small>
+            </th>
             <td>{row.total_cases}</td><td>{formatQuality(row.quality_score)}<br /><small>{row.coverage.quality.available}/{row.coverage.quality.expected}</small></td>
             <td>{formatCost(group.attempt_cost_usd)}<br /><small>{group.attempt_cost_coverage.available}/{group.attempt_cost_coverage.expected}</small></td>
             <td>{formatLatency(row.p95_latency_ms)}<br /><small>{row.coverage.latency.available}/{row.coverage.latency.expected}</small></td>
@@ -97,7 +113,9 @@ export function GroupsPanel({ projection, onCase }: { projection: ReportProjecti
         const ref = insight.case_refs[0];
         const label = insight.kind === "highest_measured_cost" ? "Chi phí cao nhất" : insight.kind === "highest_measured_latency" ? "p95 cao nhất" : "Quality thấp nhất";
         return <li key={JSON.stringify([insight.strategy, insight.kind, insight.group_value])}>
-          {label} · {insight.group_value ?? "Không có nhãn"} · {strategyName[insight.strategy]} · {insight.coverage.available}/{insight.coverage.expected}
+          {label} · {projection.groups.some((group) => group.group_by === "actual_model" && group.value === insight.group_value)
+            ? <ModelName id={insight.group_value} fallback="Không có nhãn" /> : (insight.group_value ?? "Không có nhãn")}
+          {" · "}{strategyName[insight.strategy]} · {insight.coverage.available}/{insight.coverage.expected}
           {ref && <> · <button className={`${dashboard.textButton} ${styles.caseLink}`} type="button" onClick={() => onCase(ref)}>{ref.case_id}</button></>}
         </li>;
       })}</ul>

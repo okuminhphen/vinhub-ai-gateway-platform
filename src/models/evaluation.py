@@ -18,6 +18,7 @@ from pydantic import (
 )
 
 from src.models.observability import Identifier, ModelPrice, RequestAttempt, Usd
+from src.models.routing import ClassifierErrorCode, Difficulty, DifficultySource
 
 
 def _canonical_value(value: object) -> object:
@@ -332,6 +333,23 @@ class ExecutionRequest(EvaluationModel):
     rubric_hash: str
 
 
+ExecutionErrorCode = Literal[
+    "PROVIDER_ERROR", "GATEWAY_TIMEOUT", "CANCELLED", "UNRESOLVED_DISPATCH", "INVALID_EXECUTION",
+    "EGRESS_DENIED", "NOT_DISPATCHED", "EXECUTION_ERROR",
+]
+
+
+class RoutingMeasurement(EvaluationModel):
+    task_type: Identifier | None = None
+    difficulty: Difficulty | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
+    difficulty_source: DifficultySource
+    classifier_status: Literal["ok", "low_confidence", "error", "skipped"] | None = None
+    classifier_error_code: ClassifierErrorCode | None = None
+    classifier_predicted_difficulty: Difficulty | None = None
+    selected_model: Identifier | None = None
+
+
 class ExecutionOutcome(EvaluationModel):
     outcome: Literal["success", "error", "timeout", "cancelled"]
     response: str | None = None
@@ -343,7 +361,8 @@ class ExecutionOutcome(EvaluationModel):
     latency_source: Literal["fixture", "gateway", "imported"] = "fixture"
     safety_violations: Count | None = None
     safety_source: Identifier | None = None
-    safe_error_code: Literal["PROVIDER_ERROR", "GATEWAY_TIMEOUT", "CANCELLED", "UNRESOLVED_DISPATCH", "INVALID_EXECUTION"] | None = None
+    safe_error_code: ExecutionErrorCode | None = None
+    routing: RoutingMeasurement | None = None
 
 
 class CaseResult(EvaluationModel):
@@ -371,7 +390,8 @@ class CaseResult(EvaluationModel):
     judge_cost_usd: Usd | None = None
     safety_violations: Count | None = None
     safety_source: Identifier | None = None
-    safe_error_code: Literal["PROVIDER_ERROR", "GATEWAY_TIMEOUT", "CANCELLED", "UNRESOLVED_DISPATCH", "INVALID_EXECUTION"] | None = None
+    safe_error_code: ExecutionErrorCode | None = None
+    routing: RoutingMeasurement | None = None
 
     @property
     def key(self) -> tuple[str, str, str, int]:
@@ -396,6 +416,10 @@ class ModelCount(EvaluationModel):
     count: Count
 
 
+class DifficultyModelCount(ModelCount):
+    difficulty: Difficulty
+
+
 class StrategySummary(EvaluationModel):
     strategy: Strategy
     quality_score: float | None = Field(ge=0, le=1, allow_inf_nan=False)
@@ -410,7 +434,10 @@ class StrategySummary(EvaluationModel):
     routing_distribution: tuple[ModelCount, ...]
     source: MetricSource
     coverage: SummaryCoverage
+    zero_score_cases: Count | None = None
+    execution_errors: dict[ExecutionErrorCode, Count] | None = None
     judge_cost_usd: Usd | None = None
+    routing_distribution_by_difficulty: tuple[DifficultyModelCount, ...] | None = None
 
 
 GateStatus = Literal["pass", "fail", "insufficient_data"]
@@ -505,6 +532,31 @@ class GateBinding(EvaluationModel):
         if len(set(value)) != len(value):
             raise ValueError("Scope must be unique")
         return tuple(sorted(value))
+
+
+class ParetoReference(EvaluationModel):
+    report_id: Identifier
+    strategy: Strategy
+
+
+ParetoExclusion = Literal["INCOMPATIBLE_BENCHMARK", "MISSING_METRIC", "INCOMPLETE_COVERAGE", "EXECUTION_ERROR"]
+
+
+class ParetoPoint(ParetoReference):
+    run_id: Identifier
+    snapshot_hash: str
+    configuration: Identifier
+    completed_at: AwareDatetime
+    summary: StrategySummary
+    status: Literal["frontier", "dominated", "excluded"]
+    exclusions: tuple[ParetoExclusion, ...] = ()
+    dominated_by: ParetoReference | None = None
+
+
+class ParetoComparison(EvaluationModel):
+    report_id: Identifier
+    application_ids: tuple[Identifier, ...]
+    points: tuple[ParetoPoint, ...]
 
 
 class GateEvidence(EvaluationModel):

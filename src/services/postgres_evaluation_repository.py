@@ -25,6 +25,7 @@ from src.models.evaluation import (
     Run,
 )
 from src.services.evaluation_repository import (
+    CLAIM_STALE_AFTER,
     EvaluationConflictError,
     EvaluationValidationError,
 )
@@ -320,27 +321,85 @@ class PostgresEvaluationRepository:
             ).fetchall()
             return tuple(Run.model_validate(row["payload"]) for row in rows)
 
-    def claim(self, run_id: str) -> bool:
+    def claim(self, run_id: str) -> str | None:
+        owner = uuid4().hex
         with open_postgres(self._url) as conn:
             run = self._run_in(conn, run_id, for_update=True)
             if run.status in {"completed", "failed"}:
-                return False
+                return None
+            # Heartbeat dùng giờ của database để nhiều tiến trình so cùng một đồng hồ.
             claimed = conn.execute(
-                "INSERT INTO f05_run_claims (run_id) VALUES (%s) ON CONFLICT (run_id) DO NOTHING RETURNING run_id",
-                (run_id,),
+                """
+                INSERT INTO f05_run_claims (run_id, owner) VALUES (%s, %s)
+                ON CONFLICT (run_id) DO UPDATE
+                SET owner = EXCLUDED.owner, claimed_at = statement_timestamp(), heartbeat_at = statement_timestamp()
+                WHERE f05_run_claims.heartbeat_at < statement_timestamp() - %s
+                RETURNING run_id
+                """,
+                (run_id, owner, CLAIM_STALE_AFTER),
             ).fetchone()
             if claimed is None:
-                return False
+                return None
             updated = run.model_copy(update={"status": "running", "started_at": run.started_at or self.clock()})
             conn.execute(
                 "UPDATE f05_runs SET status = 'running', payload = %s WHERE run_id = %s",
                 (_dump(updated), run_id),
             )
-            return True
+            return owner
 
-    def release(self, run_id: str) -> None:
+    def heartbeat(self, run_id: str, owner: str) -> bool:
         with open_postgres(self._url) as conn:
-            conn.execute("DELETE FROM f05_run_claims WHERE run_id = %s", (run_id,))
+            row = conn.execute(
+                """
+                UPDATE f05_run_claims SET heartbeat_at = statement_timestamp()
+                WHERE run_id = %s AND owner = %s RETURNING run_id
+                """,
+                (run_id, owner),
+            ).fetchone()
+            return row is not None
+
+    def release(self, run_id: str, owner: str | None = None) -> None:
+        with open_postgres(self._url) as conn:
+            if owner is None:
+                conn.execute("DELETE FROM f05_run_claims WHERE run_id = %s", (run_id,))
+            else:
+                conn.execute("DELETE FROM f05_run_claims WHERE run_id = %s AND owner = %s", (run_id, owner))
+
+    def _resumable_in(self, conn, run_id: str) -> bool:
+        row = conn.execute(
+            """
+            SELECT r.status, r.resumable, EXISTS (
+                SELECT 1 FROM f05_run_claims c
+                WHERE c.run_id = r.run_id AND c.heartbeat_at >= statement_timestamp() - %s
+            ) AS claim_is_live
+            FROM f05_runs r WHERE r.run_id = %s
+            """,
+            (CLAIM_STALE_AFTER, run_id),
+        ).fetchone()
+        if row is None:
+            raise NotFoundError
+        if row["status"] == "completed":
+            return False
+        if row["status"] == "failed":
+            return row["resumable"]
+        return not row["claim_is_live"]
+
+    def resumable(self, run_id: str) -> bool:
+        with open_postgres(self._url) as conn:
+            return self._resumable_in(conn, run_id)
+
+    def reopen(self, run_id: str) -> Run:
+        with open_postgres(self._url) as conn:
+            run = self._run_in(conn, run_id, for_update=True)
+            if not self._resumable_in(conn, run_id):
+                raise EvaluationConflictError("Run cannot be resumed")
+            if run.status == "failed":
+                run = run.model_copy(update={"status": "pending", "safe_error_code": None})
+                conn.execute(
+                    "UPDATE f05_runs SET status = 'pending', resumable = false, payload = %s WHERE run_id = %s",
+                    (_dump(run), run_id),
+                )
+            return run
 
     def mark_dispatch(self, run_id: str, case_id: str, strategy: str, repetition: int) -> bool:
         with open_postgres(self._url) as conn:
@@ -488,14 +547,14 @@ class PostgresEvaluationRepository:
             )
             return revoked
 
-    def fail(self, run_id: str) -> None:
+    def fail(self, run_id: str, *, resumable: bool = False) -> None:
         with open_postgres(self._url) as conn:
             run = self._run_in(conn, run_id, for_update=True)
             if run.status not in {"completed", "failed"}:
                 failed = run.model_copy(update={"status": "failed", "safe_error_code": "INVALID_RESULTS"})
                 conn.execute(
-                    "UPDATE f05_runs SET status = 'failed', payload = %s WHERE run_id = %s",
-                    (_dump(failed), run_id),
+                    "UPDATE f05_runs SET status = 'failed', resumable = %s, payload = %s WHERE run_id = %s",
+                    (resumable, _dump(failed), run_id),
                 )
 
     # ---- report grants & projections ----
@@ -612,14 +671,18 @@ class PostgresEvaluationRepository:
 
     def publish_quality(self, observation: QualityObservation) -> QualityObservation:
         with open_postgres(self._url) as conn:
-            run, _ = self._report_record_in(conn, observation.report_id, observation.application_id, require_share=True)
             grant_row = conn.execute(
-                "SELECT payload FROM f05_report_grants WHERE report_id = %s AND application_id = %s",
+                "SELECT payload FROM f05_report_grants WHERE report_id = %s AND application_id = %s FOR UPDATE",
                 (observation.report_id, observation.application_id),
             ).fetchone()
+            if grant_row is None:
+                raise NotFoundError
             grant = ReportGrant.model_validate(grant_row["payload"])
+            run, _ = self._report_record_in(conn, observation.report_id, observation.application_id, require_share=True)
             if (
-                run.dataset.kind != "development"
+                run.request.kind != "benchmark"
+                or run.dataset.kind != "development"
+                or run.execution_mode != "live"
                 or run.status != "completed"
                 or run.run_id != observation.run_id
                 or grant.grant_id != observation.grant_id

@@ -35,9 +35,10 @@ _MESSAGES = {
 class ApiError(Exception):
     def __init__(
         self, status: int, code: str | None = None, message: str | None = None, details=None,
-        *, request_id: str | None = None,
+        *, request_id: str | None = None, headers: dict[str, str] | None = None,
     ):
         self.status = status
+        self.headers = headers or {}
         self.code = code or CODE_BY_STATUS.get(status, "INTERNAL_ERROR")
         self.message = message or _MESSAGES.get(self.code, "Request failed")
         self.details = details
@@ -48,19 +49,25 @@ def new_request_id() -> str:
     return f"req_{uuid.uuid4().hex}"
 
 
-def error_response(status: int, code: str, message: str, details=None, request_id: str | None = None):
+def error_response(
+    status: int, code: str, message: str, details=None, request_id: str | None = None,
+    *, cache_metadata: dict[str, str | None] | None = None,
+):
     rid = request_id or new_request_id()
-    return JSONResponse(
-        status_code=status,
-        content={"error": {"code": code, "message": message, "details": details}, "request_id": rid},
-        headers={"x-request-id": rid},
-    )
+    content = {"error": {"code": code, "message": message, "details": details}, "request_id": rid}
+    headers = {"x-request-id": rid}
+    if cache_metadata and (cache_status := cache_metadata.get("cache")):
+        content["gateway_metadata"] = cache_metadata
+        headers["x-gateway-cache"] = cache_status
+    return JSONResponse(status_code=status, content=content, headers=headers)
 
 
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError):
-        return error_response(exc.status, exc.code, exc.message, exc.details, exc.request_id)
+        response = error_response(exc.status, exc.code, exc.message, exc.details, exc.request_id)
+        response.headers.update(exc.headers)
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):

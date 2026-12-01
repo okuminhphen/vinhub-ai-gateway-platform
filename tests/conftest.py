@@ -150,6 +150,25 @@ async def fake_generate(state, partial: bool = False) -> FinalAnswer:
     )
 
 
+@pytest.fixture(autouse=True)
+def login_throttling_off(monkeypatch):
+    """Test dùng chung app nên bộ đếm đăng nhập cộng dồn giữa các test. Tắt mặc định;
+    test của LoginGuard tự đặt ngưỡng và tạo guard riêng."""
+    from src.config import get_settings
+    from src.main import app as main_app
+
+    settings = get_settings()
+    # Most TestClients run separate event loops. Redis tests opt in to their isolated URL.
+    monkeypatch.setenv("REDIS_URL", "")
+    monkeypatch.setattr(settings, "redis_url", "")
+    for name in ("auth_login_per_ip_per_minute", "auth_login_per_email_per_minute", "auth_lockout_failures"):
+        # Fixtures PostgreSQL clear the settings cache and some tests spawn a backend.
+        monkeypatch.setenv(name.upper(), "0")
+        monkeypatch.setattr(settings, name, 0)
+    if getattr(main_app.state, "login_guard", None) is not None:
+        monkeypatch.delattr(main_app.state, "login_guard")
+
+
 @pytest.fixture
 def mock_catalog_verification(monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_catalog_verifier, successful_verifier)
@@ -247,7 +266,8 @@ class ProviderScenario:
     - timeout: không trả trong hạn; nếu `late_ms` có giá trị thì vẫn phát
       phản hồi muộn tại mốc đó (kể cả sau tín hiệu hủy).
     - timeout_error: adapter tự báo ProviderTimeoutError sau `latency_ms`.
-    - error: lỗi khác timeout sau `latency_ms`, kèm chuỗi lỗi chứa bí mật mẫu.
+    - error: lỗi chưa phân loại sau `latency_ms`, kèm chuỗi lỗi chứa bí mật mẫu.
+    - call_error: adapter báo ProviderCallError loại `failure` sau `latency_ms`.
     """
 
     kind: str = "ok"
@@ -255,6 +275,7 @@ class ProviderScenario:
     answer: str | None = None
     late_ms: float | None = None
     error_message: str = "upstream 500: api_key=sk-test-SECRET-123"
+    failure: str | None = None
 
 
 @dataclass
@@ -311,6 +332,11 @@ class ProviderSpy:
         if scenario.kind == "timeout_error":
             await self._clock.sleep_ms(scenario.latency_ms)
             raise ProviderTimeoutError("adapter timeout")
+        if scenario.kind == "call_error":
+            from src.services.prompt_routing import ProviderCallError
+
+            await self._clock.sleep_ms(scenario.latency_ms)
+            raise ProviderCallError(scenario.failure)
         if scenario.kind == "error":
             await self._clock.sleep_ms(scenario.latency_ms)
             raise RuntimeError(scenario.error_message)

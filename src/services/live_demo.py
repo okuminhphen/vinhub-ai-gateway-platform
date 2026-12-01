@@ -51,6 +51,9 @@ class LiveDemoSettings(BaseSettings):
     # Small LLM classifier (F01-02 → F01-04). Để trống thì router dùng rubric.
     classifier_model: str = ""
     classifier_timeout_ms: int = Field(default=3000, gt=0, le=5000)
+    # USD / 1M token của classifier, để chi phí request trên F04 gồm cả lượt phân loại.
+    classifier_price_in: Decimal = Field(default=Decimal(0), ge=0, allow_inf_nan=False)
+    classifier_price_out: Decimal = Field(default=Decimal(0), ge=0, allow_inf_nan=False)
     confidence_threshold: float = Field(default=0.6, ge=0, le=1)
     # Chỉ cho demo: prompt có FAULT_TAG làm lượt đầu báo timeout giả lập để minh hoạ fallback.
     fault_injection: bool = False
@@ -106,6 +109,8 @@ def validate_demo(settings: Settings, config: LiveDemoSettings) -> None:
         raise ValueError("Confirm both model prices in USD per million tokens")
     if config.hard_model and (config.hard_price_in <= 0 or config.hard_price_out <= 0):
         raise ValueError("Confirm both hard model prices in USD per million tokens")
+    if config.classifier_model and (config.classifier_price_in <= 0 or config.classifier_price_out <= 0):
+        raise ValueError("Confirm both classifier prices in USD per million tokens")
 
 
 def validate_input(config: LiveDemoSettings, messages: list[dict]) -> None:

@@ -26,7 +26,8 @@ function run(args, options = {}) {
   const result = spawnSync(process.execPath, args, { cwd: client, stdio: "inherit", windowsHide: true, ...options });
   if (result.status !== 0) process.exit(result.status || 1);
 }
-const flags = ["--target", "ES2022", "--module", "commonjs", "--moduleResolution", "node", "--lib", "ES2022,DOM", "--strict", "--skipLibCheck", "--types", "node"];
+const flags = ["--target", "ES2022", "--module", "commonjs", "--moduleResolution", "node", "--lib", "ES2022,DOM", "--strict", "--jsx", "react-jsx", "--skipLibCheck", "--types", "node"];
 run(["node_modules/typescript/bin/tsc", ...flags, "--noEmit", path.join(output, "fixtures.ts")]);
-run(["node_modules/typescript/bin/tsc", ...flags, "--rootDir", "src", "--outDir", path.join(output, "compiled"), "src/lib/evaluations.ts"]);
-run(["--test", "tests/evaluations.test.mjs"], { env: { ...process.env, F05_CONTRACT_DIR: output } });
+run(["node_modules/typescript/bin/tsc", ...flags, "--rootDir", "src", "--outDir", path.join(output, "compiled"),
+  "src/lib/evaluations.ts", "src/lib/observability.ts", "src/components/RequestCost.tsx"]);
+run(["--test", "tests/evaluations.test.mjs", "tests/observability.test.mjs", "tests/request-cost.test.mjs"], { env: { ...process.env, F05_CONTRACT_DIR: output } });

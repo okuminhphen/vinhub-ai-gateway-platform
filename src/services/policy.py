@@ -20,6 +20,7 @@ from src.models.policy import (
     ValidationIssue,
     ValidationResult,
 )
+from src.models.routing import FALLBACK_ERRORS
 from src.services.catalog import (
     MODEL_CHAT_UNSUPPORTED,
     MODEL_NOT_VERIFIED,
@@ -29,11 +30,13 @@ from src.services.catalog import (
     CatalogService,
     catalog_revision,
 )
-from src.services.policy_store import PolicyStore, not_found, require_admin
+from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
 
 ROUTE_MISSING = "ROUTE_MISSING"
 NO_FALLBACK_AVAILABLE = "NO_FALLBACK_AVAILABLE"
 GLOBAL_FALLBACK_UNAVAILABLE = "GLOBAL_FALLBACK_UNAVAILABLE"
+FALLBACK_ERRORS_EMPTY = "FALLBACK_ERRORS_EMPTY"
+DUPLICATE_FALLBACK_ERROR = "DUPLICATE_FALLBACK_ERROR"
 
 _CAPABILITY_ISSUES = {
     MODEL_OUTPUT_TOKEN_LIMIT_INVALID: ("max_output_tokens", "capabilities.max_output_tokens phải là số nguyên dương."),
@@ -69,10 +72,14 @@ class PolicyService:
                 application_id=latest.application_id,
                 rules=list(latest.rules),
                 constraints=latest.constraints,
+                response_cache=latest.response_cache,
                 uncertain_difficulty=latest.uncertain_difficulty,
                 on_exhausted=latest.on_exhausted,
                 global_fallback_models=list(latest.global_fallback_models),
+                fallback_on=latest.fallback_on,
             )
+            if patch.response_cache is not None and patch.response_cache.enabled and latest.application_id is None:
+                raise PolicyError(422, "SCHEMA_VALIDATION_ERROR", "Chỉ policy theo ứng dụng mới được bật cache.")
             merged = PolicyDraft.model_validate(
                 {**base.model_dump(), **patch.model_dump(exclude_none=True)}
             )
@@ -106,9 +113,11 @@ class PolicyService:
             application_id=snapshot.application_id,
             rules=list(snapshot.rules),
             constraints=snapshot.constraints,
+            response_cache=snapshot.response_cache,
             uncertain_difficulty=snapshot.uncertain_difficulty,
             on_exhausted=snapshot.on_exhausted,
             global_fallback_models=list(snapshot.global_fallback_models),
+            fallback_on=snapshot.fallback_on,
         )
         current = self._build_snapshot(snapshot.version, draft)
         return current.models == snapshot.models
@@ -157,6 +166,17 @@ class PolicyService:
             issues.append(ValidationIssue(
                 code="QUALITY_SOURCE_UNAVAILABLE", path="constraints.quality_floor",
                 message="Chưa có nguồn chất lượng F05 đáng tin cậy để áp dụng ngưỡng này.",
+            ))
+
+        if not snapshot.fallback_on:
+            issues.append(ValidationIssue(
+                code=FALLBACK_ERRORS_EMPTY, path="fallback_on",
+                message="Chọn ít nhất một loại lỗi được thử model dự phòng.",
+            ))
+        if len(set(snapshot.fallback_on)) != len(snapshot.fallback_on):
+            issues.append(ValidationIssue(
+                code=DUPLICATE_FALLBACK_ERROR, path="fallback_on",
+                message="Danh sách loại lỗi được fallback chứa mục trùng lặp.",
             ))
 
         usable_global = [
@@ -297,9 +317,12 @@ class PolicyService:
             "name": draft.name,
             "rules": tuple(draft.rules),
             "constraints": draft.constraints,
+            "response_cache": draft.response_cache,
             "uncertain_difficulty": draft.uncertain_difficulty,
             "on_exhausted": draft.on_exhausted,
             "global_fallback_models": tuple(draft.global_fallback_models),
+            # Thứ tự khai báo không đổi hành vi nên chuẩn hoá để giữ cùng config_hash.
+            "fallback_on": tuple(sorted(draft.fallback_on, key=FALLBACK_ERRORS.index)),
             "models": tuple(models),
         }
         unsigned = PolicySnapshot.model_construct(config_hash="", **body)

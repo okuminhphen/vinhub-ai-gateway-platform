@@ -16,7 +16,7 @@ python eval/run_eval.py
 python eval/run_eval.py --strict
 ```
 
-Output hiện tại là `eval/results/report.md`, được ghi lại sau mỗi lần chạy. `--threshold` mặc định 0.8. `--strict` trả exit 1 khi pass rate dưới threshold. `make eval` và `make eval-strict` gọi cùng script.
+Runner template ghi `data/evaluation/template/report.md` trong vùng Git bỏ qua. `--threshold` mặc định 0.8. `--strict` trả exit 1 khi pass rate dưới threshold. `make eval` và `make eval-strict` gọi cùng script. [Báo cáo F05 cho G1](results/report.md) lưu bằng chứng định tuyến P-135.
 
 `judge.py` đọc JSONL có id/query/response, trả raw judge output trong `judge_output.json`. Phiên bản prototype hiện gọi model mặc định của `get_llm()`. Tích hợp judge F05 có task riêng để dùng rubric/structured output và calibration.
 
@@ -125,6 +125,21 @@ python eval/run_routing_eval.py @combinedArgs --baseline-model-id gemini-3.6-fla
 ```
 
 Runner gọi `qwen/qwen3.8-27b` với structured output và tắt reasoning cho bước gắn nhãn. Chi phí classifier trong báo cáo là ước tính theo giá niêm yết và token usage, gồm cả khi tài khoản dùng hạn mức miễn phí. [Model và giá Groq](https://console.groq.com/docs/model/qwen/qwen3.8-27b)
+
+### So sánh phương pháp chọn classifier
+
+Nghiên cứu F01 ngày 25/11/2026 đối chiếu rule, embedding và LLM trên 259 câu. Nhánh LLM dùng `gpt-4o-mini`, prompt v1 và ngưỡng 0,60. Nhãn tham chiếu chưa được người kiểm tra lại. Production hiện dùng GPT-5.4 nano, prompt v4 và ngưỡng 0,70. [Báo cáo so sánh](../specs/002-f01-prompt-routing/comparison-report.md) · [Phương pháp R06](../specs/002-f01-prompt-routing/research.md#r06--so-sánh-rule-embedding-và-llm-routing)
+
+Hai lệnh mặc định chạy rule offline. Chế độ `accuracy` đọc ma trận pilot có sẵn để tính chất lượng. Chế độ `load` dùng generator giả lập.
+
+```powershell
+python -m eval.run_router_comparison accuracy
+python -m eval.run_router_comparison load --concurrency 10,25,50
+```
+
+Để chạy tay `--modes embedding,llm`, thêm `--live --app-id <app-id> --budget-usd <trần-USD>`. App phải đang hoạt động trong PostgreSQL và nằm trong `F01_EXTERNAL_EGRESS_APP_IDS`. Dùng app được phép gửi dữ liệu nghiên cứu tổng hợp và kiểm tra đơn giá áp dụng cho tài khoản OpenAI trước khi chạy. Khi đổi model embedding, cung cấp `--embedding-price`. Khi ghim `--llm-model`, cung cấp cả `--llm-price-in` và `--llm-price-out`. Đơn giá tính theo USD trên một triệu token.
+
+Runner che PII trên câu mẫu và câu chấm trước khi gửi. Mỗi lượt gọi giữ chi phí tối đa trong sổ trước khi gửi, kể cả dựng chỉ mục và tải đồng thời. Lượt thiếu usage giữ khoản dự phòng. SDK tắt retry. Khi hết ngân sách, runner dừng và giữ sổ tại `eval/results/router-comparison/`, thư mục bị Git bỏ qua.
 
 ### Thử classifier và phiên bản prompt
 

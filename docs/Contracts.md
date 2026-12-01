@@ -6,7 +6,7 @@
 
 | Phạm vi | Giao diện | Trạng thái trong repo |
 |---|---|---|
-| Prototype chat và duyệt hành động | `/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status` | API hiện có, theo [spec kỹ thuật chung](team-spec.md#3-hợp-đồng-api-của-prototype) |
+| Prototype chat và duyệt hành động | `/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status` | Chỉ ngoài production, cần access token. Xem mục 3.1 |
 | F01 với provider giả lập | Điểm gọi Python `route_prompt` | Theo [hợp đồng F01](../specs/002-f01-prompt-routing/contracts/f01-routing.md). Chỉ timeout của attempt kích hoạt fallback trong mốc này |
 | Gateway G1 | `/v1/chat/completions`, `/v1/models` và Management API dưới `/api/v1` | Giao diện mục tiêu. Bản tích hợp đầu dùng JSON non-streaming |
 
@@ -82,7 +82,8 @@ Tài nguyên thuộc app không tồn tại hoặc nằm ngoài phạm vi ngư�
 
 | Method | Endpoint | Vai trò | Kết quả |
 |---|---|---|---|
-| POST | `/api/v1/auth/login` | Public | Luồng lấy access token, schema cụ thể theo plan F02 |
+| POST | `/api/v1/auth/login` | Public | `{"email","password"}` → `{"access_token","token_type":"bearer","expires_in"}`. Có giới hạn tần suất và khoá tạm |
+| POST | `/api/v1/auth/logout` | Cả hai | Thu hồi mọi access token của user, trả `204` |
 | GET | `/api/v1/auth/me` | Cả hai | User và role |
 | GET | `/api/v1/applications` | Engineer/Admin | Danh sách app theo quyền |
 | POST | `/api/v1/applications` | Engineer/Admin | Tạo app, trả `201` |
@@ -91,9 +92,20 @@ Tài nguyên thuộc app không tồn tại hoặc nằm ngoài phạm vi ngư�
 | GET | `/api/v1/applications/{id}/keys` | Có quyền quản lý app hoặc Admin | Danh sách metadata keys |
 | POST | `/api/v1/applications/{id}/keys` | Có quyền quản lý app hoặc Admin | Tạo key, hiện plaintext **một lần** |
 | DELETE | `/api/v1/keys/{id}` | Có quyền quản lý app hoặc Admin | Thu hồi key, trả `204` |
+| GET | `/api/v1/admin/audit-events` | Admin | Nhật ký audit F02, mới nhất trước, phân trang bằng cursor |
 | POST | `/api/v1/applications/{app_id}/playground` | Engineer có quyền trên app hoặc Admin | Thử Auto Routing bằng danh tính app, trả `200` với kết quả F01 |
 
 Người tạo app có quyền quản lý app. Quyền đọc, quyền quản lý và quyền sử dụng Playground được kiểm tra theo quyền đã cấp. Với endpoint thu hồi key, backend tra app của key trước khi kiểm tra quyền. App tồn tại trong phạm vi nhưng đã tắt trả `409 CONFLICT` ở Playground.
+
+**Phiên đăng nhập:**
+
+- Access token mang `token_version` của user lúc cấp. Đăng xuất, khoá tài khoản (`status=disabled`) hoặc đổi mật khẩu làm tăng `token_version`, nên mọi token cũ của user trả `401 UNAUTHORIZED` ngay, kể cả token chưa hết hạn. Đăng xuất thu hồi phiên trên mọi thiết bị.
+- Email sai, mật khẩu sai và tài khoản bị khoá trả cùng một lỗi `401 UNAUTHORIZED`. Backend luôn chạy hàm băm mật khẩu để thời gian phản hồi không cho biết email có tồn tại hay không.
+- `POST /api/v1/auth/login` giới hạn số lượt mỗi phút theo IP (`AUTH_LOGIN_PER_IP_PER_MINUTE`, mặc định 20) và theo email (`AUTH_LOGIN_PER_EMAIL_PER_MINUTE`, mặc định 10). Sau `AUTH_LOCKOUT_FAILURES` lần sai liên tiếp (mặc định 5) trong `AUTH_LOCKOUT_MINUTES` phút (mặc định 15), email bị khoá tạm đến khi lần sai cũ nhất ra khỏi cửa sổ. Đăng nhập đúng xoá bộ đếm lần sai. Vượt giới hạn hoặc đang khoá trả `429 RATE_LIMIT_EXCEEDED` với `Retry-After`, áp dụng như nhau cho email có và không tồn tại. Bộ đếm dùng Redis khi có `REDIS_URL`, Redis lỗi thì tạm đếm trong bộ nhớ. IP lấy từ kết nối TCP; chỉ đặt `AUTH_TRUST_FORWARDED_FOR=true` khi backend đứng sau reverse proxy ghi đè `X-Forwarded-For`.
+- Response dưới `/api/v1/auth/` có `Cache-Control: no-store`. Mọi response của backend có `X-Content-Type-Options: nosniff`.
+- Dashboard giữ access token trong `sessionStorage` và gửi qua header `Authorization`. CORS không bật credentials và chỉ cho method `GET`, `POST`, `PATCH`, `DELETE` cùng header `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Gateway-Cache`. Production từ chối khởi động khi `CORS_ORIGINS` rỗng, có `*` hoặc có origin `http://` không phải loopback.
+
+**Chat prototype** (`/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status`) gọi agent LangGraph trực tiếp, không đi qua Gateway, nên trả `404 NOT_FOUND` ở production. Ở môi trường khác, mọi route cần access token. `session_id` do server cấp ở response đầu tiên và gắn với user tạo ra nó; gửi `session_id` không do server cấp hoặc của user khác trả `404 NOT_FOUND`. Lỗi agent trả `500 INTERNAL_ERROR` theo envelope chung, không chứa nội dung exception.
 
 **POST `/api/v1/applications`**
 
@@ -116,8 +128,10 @@ Response `201`:
 
 Request:
 ```json
-{"name":"Development Key"}
+{"name":"Development Key","expires_at":"2027-03-01T00:00:00Z"}
 ```
+`expires_at` tuỳ chọn, ISO 8601 có múi giờ (thiếu múi giờ trả `422`), phải ở tương lai (không thì `400 VALIDATION_ERROR`). Bỏ trống là key không hết hạn.
+
 Response `201` (**chỉ endpoint tạo key có field `key`**):
 ```json
 {
@@ -125,23 +139,46 @@ Response `201` (**chỉ endpoint tạo key có field `key`**):
   "name":"Development Key",
   "key":"gw_example_secret",
   "prefix":"gw_exam",
-  "created_at":"2026-11-16T08:00:00Z"
+  "created_at":"2026-11-16T08:00:00Z",
+  "expires_at":"2027-03-01T00:00:00Z"
 }
 ```
 
-GET danh sách key chỉ trả `{id, name, prefix, created_at, revoked_at}`; tuyệt đối không trả lại `key`.
+GET danh sách key chỉ trả `{id, name, prefix, created_at, revoked_at, expires_at}`; tuyệt đối không trả lại `key`. Từ thời điểm `expires_at`, Gateway từ chối key với `401 UNAUTHORIZED` như key sai, trước khi đọc cache hay gọi provider.
+
+**GET `/api/v1/admin/audit-events`**
+
+Chỉ Platform Admin (Engineer trả `403 FORBIDDEN`). Query `limit` (1–200, mặc định 50) và `cursor` (lấy từ `next_cursor` của trang trước; cursor sai trả `400`). Response:
+```json
+{
+  "items":[{
+    "id":"aud_001","occurred_at":"2026-12-01T03:00:00Z","actor_id":"usr_001","actor_label":"engineer@example.org",
+    "action":"api_key.revoke","target_type":"api_key","target_id":"key_001","application_id":"app_001",
+    "details":{"name":"Development Key"}
+  }],
+  "next_cursor":null
+}
+```
+`action` gồm `application.create`, `application.update` (`details.fields` là các trường đổi), `application.disable`, `application.enable`, `api_key.create` (`details` có tên và `expires_at`), `api_key.revoke`, `user.disable`, `user.enable`, `user.revoke_sessions`. Thao tác từ CLI vận hành có `actor_id = null` và `actor_label = "cli:manage_user"`. Sự kiện không chứa key, tiền tố key, mật khẩu hay secret. Thu hồi lại key đã thu hồi không ghi thêm sự kiện. Chưa có API đổi quyền thành viên app nên chưa có sự kiện `application_member.*`; bảng đã chấp nhận `target_type = "application_member"` cho thao tác đó.
+
+**GET `/api/v1/applications/{app_id}/playground/models` — F02-06**
+
+Dùng access token và quyền Playground trên app. Trả `{"items":["model_001"]}` gồm các ID khả dụng theo policy đang kích hoạt của app, cùng tập model cụ thể với `/v1/models`. Giao diện tự thêm lựa chọn Auto routing. App ngoài quyền trả `404 NOT_FOUND`. App đã tắt trả `409 CONFLICT`.
 
 **POST `/api/v1/applications/{app_id}/playground` — F02-06**
 
+`gateway_metadata.call_costs` của Playground có hai mảng `generation` và `classifier` theo thứ tự gọi. Mỗi phần tử có `status` và `estimated_cost_usd` dạng chuỗi thập phân hoặc `null`. Lượt chưa gọi vắng mặt, ví dụ chọn model thủ công thì mảng classifier rỗng. Tổng `estimated_cost_usd` của request vẫn `null` khi thiếu bất kỳ phần chi phí bắt buộc nào. Trace dùng `attempts` và `auxiliary_calls` để hiển thị cùng số đo. API Gateway công khai giữ nguyên envelope.
+
 ```json
 {
+  "model": "auto",
   "messages": [{"role": "user", "content": "Phân tích một yêu cầu hỗ trợ nội bộ"}]
 }
 ```
 
-- Body chỉ nhận `messages` và `temperature` tùy chọn, dùng cùng quy tắc validate với Gateway. Chế độ `auto` và non-streaming do backend đặt.
+- Body nhận `messages`, `temperature` tùy chọn và `model` mặc định `auto`. Chọn model cụ thể bỏ qua classifier, giữ egress, che PII, ngân sách, rate limit và cache của Gateway. Model ngoài policy đang kích hoạt trả `403 FORBIDDEN` trước khi gọi classifier hoặc provider.
 - FE gửi access token của người dùng. Backend kiểm tra quyền trên `app_id`, dựng `CallerContext` và gọi trực tiếp cùng dịch vụ `route_prompt` mà Gateway dùng. FE không cần gửi hay lưu Gateway key cho luồng này.
-- `200` dùng đúng schema completion của mục 3.2. FE đọc `gateway_metadata.request_id` và mở `GET /api/v1/requests/{request_id}` bằng access token. Lỗi theo Management API ở mục 2.1. FE giữ prompt khi request lỗi để người dùng có thể thử lại.
+- `200` dùng schema completion của mục 3.2 và bổ sung `gateway_metadata.policy_name` khi có tên policy. Khi chọn model cụ thể, `gateway_metadata.difficulty_source` và `routing.difficulty_source` trong trace là `explicit`. FE đọc `gateway_metadata.request_id` và mở `GET /api/v1/requests/{request_id}` bằng access token. Lỗi theo Management API ở mục 2.1. FE giữ prompt khi request lỗi để người dùng có thể thử lại.
 
 ### 3.2. F01 — Gateway / Intelligent Auto Routing
 
@@ -194,7 +231,10 @@ Content-Type: application/json
     "fallback_used":true,
     "latency_ms":11620,
     "estimated_cost_usd":"0.0051",
-    "safety_flags":[]
+    "safety_flags":[],
+    "cache":"miss",
+    "cache_bypass_reason":null,
+    "cache_source_request_id":null
   }
 }
 ```
@@ -202,14 +242,17 @@ Content-Type: application/json
 **Quy định:**
 
 - Request yêu cầu `model` và `messages`. Bản đầu nhận `role` là `system`, `user` hoặc `assistant` và `content` là chuỗi. `temperature` tùy chọn trong `[0, 2]`. Khi bỏ `stream`, backend mặc định `false`. `stream: true` trả `400 STREAM_NOT_SUPPORTED`. Thiếu trường bắt buộc, trường ngoài tập hỗ trợ, enum hoặc kiểu sai trả `422 SCHEMA_VALIDATION_ERROR`. Body đúng schema nhưng không có message `user` chứa văn bản khác khoảng trắng trả `400 VALIDATION_ERROR`.
+- Gateway chỉ thử model dự phòng khi loại lỗi của lượt nằm trong `fallback_on` của policy: `timeout`, `rate_limited` (429), `server_error` (5xx) hoặc `connection` (mặc định cả bốn, đã duyệt ngày 29/11/2026). Lỗi 400, 401, 403, lỗi nội dung, phản hồi rỗng và lỗi chưa phân loại kết thúc request. Mỗi lượt ghi `error_code` là `ATTEMPT_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `PROVIDER_SERVER_ERROR`, `PROVIDER_CONNECTION_ERROR`, `PROVIDER_BAD_REQUEST`, `PROVIDER_AUTH_ERROR`, `PROVIDER_CONTENT_REJECTED`, `PROVIDER_ERROR`, `OUTPUT_TOKEN_LIMIT` hoặc `EMPTY_COMPLETION`; lượt thành công là `null`. Mã lỗi cấp request giữ nguyên tập cũ. [Quy tắc F01-07](../specs/002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
 - Ví dụ là một ca fallback thành công. `selected_model` là lựa chọn ban đầu. `actual_model` là model tạo kết quả cuối và bằng `model` ở cấp completion. `fallback_used` cho biết đã gọi model khác sau khi gọi model được chọn ban đầu. Retry trên cùng model không tính là fallback.
 - Mọi trường trong `gateway_metadata` của ví dụ đều có mặt. Trường phân loại có thể là `null` nếu không phân loại, chẳng hạn model được chỉ định trực tiếp. `usage` ở cấp completion là token của attempt trả kết quả và có thể là `null` nếu provider không báo. `estimated_cost_usd` là ước tính trên mọi attempt tính được theo usage và bảng giá, trả `null` khi chưa đủ dữ liệu để tính tổng. Ngân sách dispatch của router là số đo riêng. `latency_ms` là độ trễ toàn request.
 - Khi dùng rubric cục bộ, Gateway và trace giữ nhãn độ khó thực tế và trả `null` ở trường confidence vì rubric chưa được hiệu chuẩn để sinh điểm.
 - Bộ lọc che key Gateway do F02 cấp nếu key xuất hiện trong tin nhắn gửi ra provider hoặc trong phản hồi model.
 - Bộ che PII thay email bằng `[EMAIL]`, bí mật bằng `[SECRET]`, số điện thoại Việt Nam (di động `0[35789]`, cố định `02`, kể cả dạng `+84` và cách nhóm) bằng `[PHONE]`, CCCD 12 số có mã tỉnh `001`–`096` bằng `[ID_NUMBER]` và số thẻ 13–19 chữ số qua kiểm tra Luhn bằng `[CARD]`. `pii_masked_count` trong trace đếm mọi mục đã che.
 - `safety_flags` liệt kê tín hiệu an toàn của request, hiện chỉ có `prompt_injection` khi tin nhắn `user` khớp mẫu injection đã biết (tiếng Anh và tiếng Việt). Gateway chỉ ghi nhận: request vẫn được định tuyến, backend ghi log mã mẫu khớp mà không ghi nội dung prompt. Mảng rỗng khi không có tín hiệu.
-- `POST /v1/chat/completions` giới hạn số request mỗi ứng dụng trong cửa sổ trượt 60 giây theo `GATEWAY_RATE_LIMIT_PER_MINUTE` (mặc định 60, `0` để tắt). Vượt giới hạn trả `429 RATE_LIMIT_EXCEEDED` với header `Retry-After` tính bằng giây và không gọi provider. Request bị từ chối không tính vào giới hạn. Bộ đếm nằm trong bộ nhớ của một tiến trình backend.
+- `POST /v1/chat/completions` giới hạn số request mỗi ứng dụng trong cửa sổ trượt 60 giây theo `GATEWAY_RATE_LIMIT_PER_MINUTE` (mặc định 60, `0` để tắt). Vượt giới hạn trả `429 RATE_LIMIT_EXCEEDED` với header `Retry-After` tính bằng giây và không gọi provider. Request bị từ chối không tính vào giới hạn. Khi backend có `REDIS_URL`, các tiến trình dùng chung bộ đếm trong Redis (khoá theo `APP_ENV` và ID ứng dụng, tự hết hạn sau một cửa sổ). Không có `REDIS_URL` thì mỗi tiến trình đếm trong bộ nhớ. Redis không trả lời trong 250 ms thì tiến trình đó tạm đếm trong bộ nhớ và thử lại Redis sau 5 giây; trong lúc đó giới hạn tính riêng từng tiến trình và request vẫn được phục vụ. Khi Redis lỗi, tạm đếm trong bộ nhớ thay vì từ chối request (đã duyệt ngày 29/11/2026).
 - `gateway_metadata` là phần mở rộng của AIP-01. Gateway công bố `x-request-id`, `x-routed-model` và `x-fallback-used` trên response thành công. `request_id` là cùng một mã trong body, header, history và trace. Trace dùng Management API và nằm trong phạm vi quyền app của người gọi.
+- Gateway và Playground dùng chung cache F01 và giới hạn số request theo app. Cache tắt mặc định. Khi policy theo app bật cache, các request giống hệt có thể nhận cùng câu trả lời trong TTL, kể cả khi `temperature > 0` hoặc bỏ trống. Gửi header `X-Gateway-Cache: bypass` để bỏ qua đọc và ghi. Giá trị khác không thể ép bật cache.
+- Response thành công và lỗi đã lưu trace trả header `X-Gateway-Cache` và `gateway_metadata.cache` cùng giá trị `hit`, `miss` hoặc `bypass`. Với `bypass`, `cache_bypass_reason` là `disabled`, `egress_denied`, `preview`, `client`, `safety`, `pii`, `safety_check` hoặc `store_unavailable`. Với `hit`, `usage` là `null`, chi phí là 0, `cache_source_request_id` trỏ tới trace có usage gốc và cache hit có mã request riêng. Khi Redis không đọc được, F01 chuyển sang đường gọi provider. Khi Redis không ghi được sau một lượt miss đã có trace, lượt đó giữ trạng thái miss và vẫn trả phản hồi.
 - Với model chỉ định trực tiếp, backend vẫn kiểm tra quyền app, model allowlist và policy. Chế độ này không tự chuyển sang model khác. `auto` mới đi theo tuyến fallback của policy.
 - `GET /v1/models` trả `{ "object": "list", "data": [{ "id": "auto", "object": "model", "created": 1794816000, "owned_by": "gateway" }] }`. Danh sách là dữ liệu đã lọc cho app của Gateway key. `created` dùng Unix giây.
 
@@ -230,6 +273,7 @@ Content-Type: application/json
 | GET | `/api/v1/admin/routing-policies/{id}/versions/{version}/snapshot` | Admin | Đọc snapshot ứng viên chính xác |
 | GET | `/api/v1/admin/routing-policies/activations` | Admin | Lịch sử kích hoạt và khôi phục |
 | GET | `/api/v1/admin/f03/audit` | Admin | Sự kiện audit gần nhất |
+| DELETE | `/api/v1/admin/applications/{app_id}/response-cache` | Admin | Xóa cache của app và ghi audit |
 | GET | `/api/v1/routing-policy/active?application_id={id}` | Engineer/Admin | Snapshot đang áp dụng theo quyền app |
 | GET | `/api/v1/models` | Engineer/Admin | Thông tin public của model khả dụng |
 
@@ -262,6 +306,8 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
 
 `application_id` trong draft chọn scope app. Giá trị `null` chọn scope toàn hệ thống. Validate yêu cầu đủ ba tuyến `default` và báo lỗi theo `issues[].path` nếu cấu hình ngưỡng chất lượng khi chưa có nguồn đáng tin cậy. [Hợp đồng bàn giao F03](../specs/004-f03-model-routing-policy/contracts/integration.md)
 
+**Trạng thái cấu hình runtime.** `GET /api/v1/admin/routing-policies` trả thêm `runtime_drift_mode` (`warn` hoặc `off`) và `runtime_checks[]`, mỗi phần tử cho một scope đang có policy active: `{application_id, version, evaluation_run_id, status, reason}`. `status` là `match`, `drift` hoặc `unverified`; `reason` là `FINGERPRINT_MISMATCH`, `RUNTIME_UNAVAILABLE`, `EVIDENCE_UNAVAILABLE`, `FINGERPRINT_NOT_RECORDED` hoặc `null`. `GET /api/v1/routing-policy/active` trả thêm `runtime_check: {status, reason}` cạnh `active` (`null` khi tắt báo cáo; response `{"active": null}` không đổi). Trạng thái chỉ để báo cáo: Gateway không chặn request, còn activate và rollback vẫn trả `409` với `SNAPSHOT_MISMATCH` khi bằng chứng không khớp cấu hình đang chạy. Nhóm chốt chỉ cảnh báo, không chặn traffic (đã duyệt ngày 29/11/2026).
+
 **Policy create request:**
 ```json
 {
@@ -271,9 +317,16 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
     {"difficulty":"medium","primary_model":"model_balanced","fallback_models":["model_strong"]},
     {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
   ],
-  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"}
+  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"},
+  "fallback_on":["timeout","rate_limited","server_error","connection"]
 }
 ```
+
+`response_cache` tùy chọn khi tạo, bỏ trống khi PATCH thì kế thừa. Cấu hình gồm `enabled` (mặc định `false`), `ttl_seconds` (số nguyên từ 1 đến 86.400, mặc định 300) và `data_classification` (`synthetic`, `internal_non_sensitive` hoặc `null`). Bật cache yêu cầu policy theo app và một trong hai loại dữ liệu được phép. Trường này nằm trong snapshot và `config_hash`, nên bật, tắt, sửa TTL hoặc sửa loại dữ liệu đều qua bằng chứng F05 và xác nhận Admin trước khi có hiệu lực. Mỗi lần kích hoạt hay khôi phục có vùng key riêng.
+
+Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, kể cả khi app chưa có mục lưu, và ghi `response_cache.purge` vào audit. App ngoài phạm vi hoặc thiếu trả `404`. Kho không khả dụng trả `503`. Xóa không thay đổi policy.
+
+`fallback_on` tùy chọn khi tạo (bỏ trống dùng mặc định) và khi PATCH (bỏ trống kế thừa). Giá trị ngoài bốn loại trên trả `422`. Validate báo `FALLBACK_ERRORS_EMPTY` hoặc `DUPLICATE_FALLBACK_ERROR` tại `fallback_on`.
 
 **Policy response:**
 ```json
@@ -282,12 +335,14 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
   "version":"policy_v1",
   "name":"Default Routing Policy",
   "status":"draft",
+  "response_cache":{"enabled":false,"ttl_seconds":300,"data_classification":null},
   "rules":[
     {"difficulty":"easy","primary_model":"model_fast","fallback_models":["model_balanced"]},
     {"difficulty":"medium","primary_model":"model_balanced","fallback_models":["model_strong"]},
     {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
   ],
-  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"}
+  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"},
+  "fallback_on":["timeout","rate_limited","server_error","connection"]
 }
 ```
 
@@ -317,15 +372,27 @@ Response:
   "average_latency_ms":1200,
   "p95_latency_ms":2600,
   "fallback_count":35,
-  "error_count":50
+  "error_count":50,
+  "cache":{
+    "hits":150,
+    "misses":50,
+    "bypasses":2250,
+    "hit_rate":0.75,
+    "hit_latency":{"p50_latency_ms":8,"p95_latency_ms":24},
+    "miss_latency":{"p50_latency_ms":780,"p95_latency_ms":1300}
+  }
 }
 ```
 
 Các bộ lọc `from` và `to` là mốc UTC nửa mở `[from, to)`. Để trống một mốc giữ đầu cửa sổ tương ứng mở. Overview chủ động gửi bảy ngày UTC gồm hôm nay làm mặc định cho các truy vấn liên quan.
 
+Summary đếm cache hit trong `total_requests` và `successful_requests`. Cache hit có chi phí 0 và không tạo attempt. `cache.hit_rate` là `hits / (hits + misses)` hoặc `null` khi không có lượt đủ điều kiện. `hit_latency` và `miss_latency` trả P50/P95 theo mẫu độ trễ cấp request, hoặc `null` khi thiếu mẫu. `bypasses` đếm riêng và trace cũ chưa có trạng thái vẫn được tính vào tổng request.
+
 Summary giữ `daily_requests` và bổ sung `daily_metrics`. Mỗi phần tử mang `date` (UTC), `total_requests`, `total_cost_usd`, `total_tokens`, `error_rate`, `p95_latency_ms` và `coverage` cùng cấu trúc KPI. Danh sách chỉ chứa ngày có request trong phạm vi đã lọc. Ngày vắng có 0 request và các số đo khác là `null`. Chi phí và token cộng theo attempt có số đo. P95 dùng mẫu latency cấp request trong ngày, áp dụng cùng cách tính KPI.
 
-`provider_breakdown` gồm `provider_id`, `provider_name`, `total_attempts`, `total_tokens`, `total_cost_usd` và `coverage`. Một attempt đóng góp cho provider của model đã gọi, kể cả khi lỗi hoặc fallback. Provider coverage gồm `tokens` và `cost_attempts`. Hai trường provider có thể là `null` nếu thiếu mapping. Breakdown model trả kết quả giữ ý nghĩa hiện tại.
+`provider_breakdown` gồm `provider_id`, `provider_name`, `total_attempts`, `total_tokens`, `total_cost_usd` và `coverage`. Một attempt đóng góp cho provider của model đã gọi, kể cả khi lỗi hoặc fallback. Provider coverage gồm `tokens` và `cost_attempts`. Hai trường provider có thể là `null` nếu thiếu mapping.
+
+`GET /api/v1/metrics/by-model` trả `quality: null` khi không có nguồn hợp lệ và Overview hiển thị `N/A`. Mỗi điểm có `application_id`, `model_id`, `score`, mã quan sát `source` và `source_type` gồm `live`, `fixture`, `imported_benchmark` hoặc `null`. F04 chỉ đọc điểm trong các app có quyền và thuộc nhóm model của cửa sổ trace được chọn.
 
 Lịch sử hỗ trợ `fallback_used`, `error_code` ở cấp request và `attempt_status`, `attempt_error_code` ở cấp lượt gọi. Khi có `model_id` cùng bộ lọc lượt gọi, cùng một attempt phải thỏa tất cả điều kiện. Áp dụng các bộ lọc trước khi phân trang và trong phạm vi app được quyền đọc.
 
@@ -362,6 +429,8 @@ Response:
 - `id` bằng `gateway_metadata.request_id` và `x-request-id` của lượt gọi tương ứng. `status` là `success`, `error` hoặc `cancelled`. `routing.actual_model`, `usage`, `classification` hoặc `routing` có thể là `null` nếu bước tương ứng chưa hoàn tất. Khi thất bại, `error_code` là mã công khai của kết quả cuối. Các attempt được xếp theo `attempt_number`, chỉ gồm lượt đã dispatch. `ATTEMPT_TIMEOUT` là lỗi một lượt, `GATEWAY_TIMEOUT` là lỗi deadline toàn request. `SIMULATED_TIMEOUT` chỉ có ở demo local khi bật fault injection và đánh dấu lượt timeout do demo tạo ra, không phải lỗi của provider.
 - `classification` lấy từ Small LLM classifier khi có. `routing.reason` cho biết nguồn nhãn: `Small LLM classification` khi confidence đạt ngưỡng, `Low classifier confidence; policy safe route` khi dưới ngưỡng và router dùng nhãn an toàn của policy, `Difficulty-based routing` khi classifier lỗi hoặc không chạy và router dùng rubric cục bộ, `Policy default for uncertain prompt` khi rubric cũng không đủ căn cứ. Với hai nguồn rubric, `task_type` là `general` và `confidence` là `null`.
 - `usage` cấp trace là usage của attempt trả kết quả, giống Gateway. Số liệu monitoring tổng hợp token và chi phí từ các attempt có dữ liệu của đúng model. Đếm request logic một lần, kể cả khi có nhiều attempt. Dữ liệu thiếu hiển thị `N/A` ở FE. `latency_ms` cấp request bao gồm phân loại, gọi model và hoàn tất phản hồi.
+- Trace có `auxiliary_calls` cho lượt classifier đã gửi, với schema số đo giống attempt. Lượt phụ có số thứ tự riêng, không xuất hiện trong chuỗi fallback. Token trả về client và `usage` cấp trace vẫn là usage của lượt sinh phản hồi. Chi phí cấp request và metrics cộng các lượt sinh và lượt phụ có giá và usage. Request thiếu số đo ở một lượt giữ chi phí cấp request là `null`.
+- Lịch sử và trace có `cache`, `cache_bypass_reason`, `cache_source_request_id`. Với hit, `attempts` và `auxiliary_calls` đều rỗng, `usage` là `null`, chi phí 0, và `routing` giữ model cùng policy đã tạo phản hồi nguồn. Dùng API trace thông thường để mở mã nguồn trong cùng phạm vi quyền. Trace cũ có các trường cache là `null`. Khi chỉ lọc theo `model_id`, cache hit khớp model đã sinh phản hồi.
 - Trace mặc định chỉ chứa metadata đã lọc. API trace không trả prompt, câu trả lời, key hoặc lỗi provider thô. Backend trả `404` khi trace ngoài quyền. Với request đã được nhận vào router và kết thúc khi caller còn kết nối, ghi trace trước khi trả kết quả cuối để Playground có thể mở ngay.
 - Request và toàn bộ attempt commit cùng nhau. Khi kho trace không commit được, Gateway và Playground trả `503 SERVICE_UNAVAILABLE` cùng mã tương quan. `latency_ms` của request và attempt dùng `null` khi thiếu số đo.
 - Cảnh báo tối thiểu cần có chỉ số, giá trị đo, ngưỡng, thời gian và phạm vi (`application_id` hoặc toàn hệ thống). Quy tắc tạo cảnh báo, cửa sổ và schema quản lý chi tiết thuộc plan [F04](../specs/005-f04-observability-monitoring/spec.md). Chỉ cảnh báo khi có dữ liệu và giá trị vượt ngưỡng.
@@ -416,6 +485,8 @@ Response:
 ```
 
 `kind` là `benchmark` hoặc `regression`. Chỉ regression dùng phiên bản held-out và bộ tiêu chí đã chốt mới có thể cấp bằng chứng kích hoạt. `status` của run là `pending | running | completed | failed`. `regression.status` là `pass | fail | insufficient_data`; thiếu số đo bắt buộc không thể trả `pass`. `valid_until` lấy từ quy định hiệu lực của bộ tiêu chí. Hai chiến lược chạy trên cùng tập request và cùng cách chấm. Held-out không dùng để tune policy. Engineer chỉ xem bản đã chia sẻ cho đúng app và nhận `404` khi ngoài phạm vi. Schema chia sẻ và báo cáo theo nhóm/case hoàn thiện trong plan [F05](../specs/006-f05-evaluation-optimization/spec.md).
+
+Admin chia sẻ báo cáo benchmark development đã hoàn tất qua `POST /api/v1/admin/evaluations/reports/{report_id}/shares` với `application_id`, rồi công bố qua `POST /api/v1/admin/evaluations/reports/{report_id}/quality-publications` với `application_id`, `model_id`, `strategy`, `rubric_version` và `publication_policy_version`. Máy chủ tính điểm từ dữ liệu benchmark và chỉ dùng policy công bố đã duyệt. Thu hồi grant làm mất quyền đọc quality từ publication tương ứng. Sau khi chia sẻ lại, cần công bố dưới grant mới. [Đề xuất D08](../specs/006-f05-evaluation-optimization/plan.md#d08--công-bố-quality-trên-f04--chờ-duyệt)
 
 ## 4. AI Service Contracts (Backend ↔ AI Core)
 

@@ -56,7 +56,10 @@ def test_publication_idempotency_provenance_scope_and_final_model_only():
     policy = runtime.repository.config("quality_policy", "quality_router_fixture_v1")
     projected = service.resolve_quality(ENGINEER_A, {"app_001", "app_002"}, bindings(), policy, runtime.clock())
     assert len(projected) == 1
-    assert projected[0].model_dump() == {"application_id": "app_001", "model_id": "model_balanced", "score": .5, "source": observation.source}
+    assert projected[0].model_dump() == {
+        "application_id": "app_001", "model_id": "model_balanced", "score": .5,
+        "source": observation.source, "source_type": "fixture",
+    }
     with pytest.raises(NotFoundError):
         service.publish(ADMIN, run.report.report_id, publish_request(model_id="model_strong"), actor_id="fixture_admin")
     with pytest.raises(NotFoundError):

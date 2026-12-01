@@ -109,7 +109,28 @@ async def test_reasoning_classifier_omits_temperature():
     assert kwargs["max_completion_tokens"] == 512
 
 
+async def test_v4_classifier_uses_selected_prompt_and_keeps_schema():
+    client = _client(_raw(task_type="reasoning", difficulty="hard", confidence=0.55))
+    classifier = OpenAIPromptClassifier(client, "small-model", prompt_version="v4")
+    result = await classifier.classify("Chọn bước kiểm tra trước khi reset thiết bị.")
+    sent = client.chat.completions.create.await_args.kwargs
+    assert sent["messages"][0]["content"] == load_classifier_prompt("v4")
+    assert sent["messages"][0]["content"] != load_classifier_prompt("v1")
+    assert sent["response_format"]["json_schema"]["strict"] is True
+    assert (result.difficulty, result.confidence) == ("hard", 0.55)
+
+
+def test_v4_changes_f01_routing_fingerprint():
+    from src.services.active_gateway import ActiveRoutingSettings
+
+    config = ActiveRoutingSettings(classifier_prompt_version="v1")
+    v4 = config.model_copy(update={"classifier_prompt_version": "v4"})
+    settings = {"classifier_available": True, "environment": "development"}
+    assert config.fingerprint(**settings) != v4.fingerprint(**settings)
+
+
 async def test_openai_classifier_raises_on_invalid_output():
     classifier = OpenAIPromptClassifier(_client('{"difficulty": "easy"}'), "small-model")
-    with pytest.raises(ClassifierOutputError):
+    with pytest.raises(ClassifierOutputError) as error:
         await classifier.classify("Convert 2 hours to minutes")
+    assert error.value.usage.total_tokens == 135

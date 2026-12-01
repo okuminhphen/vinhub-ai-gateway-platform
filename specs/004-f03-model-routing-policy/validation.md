@@ -71,3 +71,26 @@ Ngày 2026-11-23, kiểm tra trên worktree từ `develop` tại `8dcb8b5`. Hai 
 - HTTP fixture xác nhận ID chính xác, phân trang Gemini, bỏ model chỉ dùng embedding, bỏ ID trùng/không hợp lệ và không trả metadata upstream hoặc key. Ca lưu model dùng phản hồi sinh văn bản fixture.
 - Endpoint thật trả 99 ID từ OpenAI và 49 ID Gemini có `generateContent`. Kiểm tra đọc danh sách không ghi vào DB local. Quyền gọi từng model và quota được kiểm tra ở bước gọi thử sau khi Admin chọn. [OpenAI Models](https://developers.openai.com/api/reference/resources/models/methods/list) · [Gemini Models](https://aistudio.google.com/api-reference/models/list-models)
 - Admin duyệt preview Models trong Edge. `npm run lint` và `npm run build` đều đạt.
+
+## F01-07 · Cấu hình loại lỗi được fallback
+
+Ngày 2026-11-29, nhánh `feature/f01-fallback-on-errors` từ `develop` tại `821f0ad`. Ca service, API và PostgreSQL kiểm tra mặc định, PATCH kế thừa, chuẩn hoá thứ tự, `config_hash`, `422` cho loại không hỗ trợ, `FALLBACK_ERRORS_EMPTY`, `DUPLICATE_FALLBACK_ERROR`, chặn kích hoạt và đọc phiên bản lưu trước khi có trường. `python scripts/check_local.py` với PostgreSQL test đạt (857 ca, frontend lint và build). Màn Policies đã thử trên backend demo local và được người giao việc duyệt ngày 2026-11-29; chưa thử ở viewport di động. [Yêu cầu](spec.md#f03-07--loại-lỗi-được-fallback)
+
+## Cổng hồi quy cho cấu hình runtime (F03-09, F03-10)
+
+Ngày 2026-11-29, nhánh `feature/f03-gate-covers-runtime-config` từ `develop` tại `821f0ad`. [Yêu cầu](spec.md#f03-09-f03-10--cổng-hồi-quy-cho-cấu-hình-runtime)
+
+- Bằng chứng ghi qua `src.manage_regression` với executor giả lập trên PostgreSQL test: runtime khớp cho `match`; đổi cấu hình F01 cho `drift`, kích hoạt bị từ chối và log khởi động nêu scope, policy, lượt hồi quy; bằng chứng quá hạn lưu giữ cho `unverified`.
+- Khởi động lại backend khi bằng chứng lệch: request Gateway vẫn thành công theo policy active.
+- Quy tắc an toàn: test ghim `SAFETY_RULES_VERSION` với regex và mã nguồn hàm chặn; đổi mẫu, cờ hoặc version làm fingerprint đổi.
+- `python scripts/check_local.py` với `P135_TEST_POSTGRES_URL` trỏ PostgreSQL 17 thử nghiệm: secrets, lint, docs, tests (785 đạt), eval-gate, frontend đạt.
+- Màn Policies đã xem trên backend demo local với bằng chứng giả lập lệch và được người giao việc duyệt ngày 2026-11-29; chưa thử ở viewport di động.
+
+## T017 · Kích hoạt và khôi phục ngày 30/11/2026
+
+- **Live dev.** Gate F03 đọc bằng chứng v15 bằng giao dịch PostgreSQL chỉ đọc. Dưới fingerprint đã duyệt cho v18, preflight trả 409 `CONFLICT`, lý do `SNAPSHOT_MISMATCH`. Active trước và sau đều là `policy_v15`. Admin sau đó đã áp dụng v18 lúc 21:52:40 ngày 30/11/2026 (UTC+7). [Endpoint, run và fingerprint](../../docs/g1/acceptance.md#live-dev--chặn-khôi-phục-v15-khi-sai-fingerprint)
+- **Fixture.** Dashboard chạy trên PostgreSQL `p135_acceptance`. Admin áp dụng A, áp dụng B rồi khôi phục A. Audit `policy.rollback` mang ID `audit_32a21add89a8492fbf5365ba96733a95`. Ba trace Playground khớp phiên bản sau mỗi lần đổi. Thiếu bằng chứng, FAIL, quá hạn và thiếu xác nhận đều trả 409, giữ B active. [Run, audit, request ID và ảnh](../../docs/g1/acceptance.md#kích-hoạt-và-khôi-phục--fixture)
+
+### T017 · Xác nhận kích hoạt dev ngày 30/11/2026
+
+Active chuyển `policy_v15` → `policy_v18` lúc 21:52:40 (UTC+7). Admin `usr_7599e0ba9f6249c8949cd4521126e64a` xác nhận lượt `eval_dba77ad8a3094ea29b217f2e39e6a153`. Audit `audit_6bb47e016f5d43e59724eab4ace40628`, action `policy.activate`. Hai trace `req_b24e2ba4dbd84019a460ae4520660730` và `req_faf64b562be04acaafc3d6cb0e061a6b` ghi v18. Backend theo biên bản triển khai là develop `f45d9e0` với fingerprint F01 đã duyệt `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. Cả hai classifier nano timeout 2.532 ms, confidence trống, dùng tuyến hard và chi phí request để `null`. Hồ sơ được đối chiếu trên DB dev chỉ đọc ngày 01/12. [Chi tiết nghiệm thu](../../docs/g1/acceptance.md#kích-hoạt-v18-trên-dev--đã-xác-minh)

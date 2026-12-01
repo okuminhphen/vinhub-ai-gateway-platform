@@ -6,6 +6,7 @@ from argparse import ArgumentParser, Namespace
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from shutil import copyfile
 
 import pytest
@@ -18,11 +19,12 @@ from src.api.evaluations import EvaluationSources
 from src.db import open_postgres
 from src.main import app
 from src.manage_regression import CandidateExecutor, run_regression
-from src.models.evaluation import ExecutionOutcome
+from src.models.evaluation import ExecutionOutcome, RoutingMeasurement
 from src.models.observability import RequestAttempt, TokenUsage
 from src.models.policy import GateReport
 from src.services.activation import FixtureGateProvider
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.services.applications import issue_key
 from src.services.evaluation_gate import GateResolver, RegressionApproval
 from src.services.f03_evidence import F05GateProvider
 from src.services.live_demo import LiveDemoSettings
@@ -31,6 +33,7 @@ from src.services.observability import InMemoryTraceStore
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_policy_store import read_active_snapshot, read_candidate_snapshot
 from src.services.postgres_regression import PostgresRegressionStore
+from src.services.runtime_drift import report_startup_drift
 from tests.fixtures.f03_catalog import SUCCESS_FIXTURE_APP
 from tests.fixtures.f05.f03_gate import server_binding
 from tests.fixtures.f05.runtime import build_runtime, regression_request
@@ -150,7 +153,13 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
     users = PostgresApplicationStore(postgres_url)
     admin_user = users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
     application = users.create_app(admin_user, "Develop demo app", None)
-    key, raw_key = users.create_key(application, "Develop integration")
+    # Seed the legacy row using its schema. The new store requires the 012 column.
+    key, raw_key = issue_key(application, "Develop integration")
+    with open_postgres(postgres_url) as conn:
+        conn.execute("""
+            INSERT INTO api_keys (id, application_id, name, key_hash, prefix, created_at)
+            VALUES (%(id)s, %(application_id)s, %(name)s, %(key_hash)s, %(prefix)s, %(created_at)s)
+        """, key.model_dump())
     config = LiveDemoSettings(_env_file=None, app_id=application.id, model="develop-demo-model",
                               price_in="0.05", price_out="0.40")
     demo_version = seed_demo_catalog(postgres_url, config, ADMIN)
@@ -159,6 +168,8 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
     with running_backend(postgres_url, secrets.token_urlsafe(32), app_factory=SUCCESS_FIXTURE_APP) as client:
         after = migration_state(postgres_url)
         assert F03_MIGRATION in after
+        assert '012_f02_key_expiry_and_audit.sql' in after
+        assert users.get_key(key.id).expires_at is None
         assert {name: after[name] for name in before} == before
         assert users.get_app(application.id) == application
         assert users.resolve_key(raw_key).key_id == key.id
@@ -292,7 +303,7 @@ def test_f05_retains_live_regression_measurements_without_raw_heldout_data(f03_c
 
 
 def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
-    f03_client, postgres_settings, tmp_path, monkeypatch, capsys,
+    f03_client, postgres_settings, tmp_path, monkeypatch, capsys, caplog,
 ):
     client, headers, _, models, app_id = f03_client
     candidate = save_policy(client, headers, policy_body(models, application_id=app_id))
@@ -311,11 +322,18 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
     data_path.write_text(json.dumps(dataset), encoding="utf-8")
     criteria_path.write_text(json.dumps(criteria), encoding="utf-8")
     model_id = models[0]["id"]
+    monkeypatch.setattr("src.manage_regression.PROGRESS_DIR", tmp_path / "runs")
 
-    def mocked_execution(_executor, _request):
+    def mocked_execution(_executor, request):
+        auto = request.strategy == "intelligent_router"
         return ExecutionOutcome(
             outcome="success", response="ALLOW", actual_model=model_id, latency_ms=100, latency_source="gateway",
             billing_complete=True, safety_violations=0, safety_source="f01_egress_guard",
+            routing=RoutingMeasurement(
+                difficulty="hard" if auto else None, difficulty_source="policy_uncertain" if auto else "explicit",
+                selected_model=model_id, classifier_status="error" if auto else "skipped",
+                classifier_error_code="CLASSIFIER_TIMEOUT" if auto else None,
+            ),
             attempts=(RequestAttempt(
                 model_id=model_id, attempt_number=1, dispatched_at=datetime.now(UTC), status="success",
                 usage=TokenUsage(prompt_tokens=5, completion_tokens=1, total_tokens=6),
@@ -332,9 +350,29 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
     )
     assert run_regression(ArgumentParser(), namespace, postgres_settings) == 0
     run_id = capsys.readouterr().out.splitlines()[-1].split()[0]
+    progress = tmp_path / "runs" / f"{run_id}.progress.jsonl"
+    lines = [json.loads(line) for line in progress.read_text(encoding="utf-8").splitlines()]
+    assert [entry["event"] for entry in lines] == ["started", "result"] * (2 * len(dataset["cases"]))
+    for started, row in zip(lines[::2], lines[1::2], strict=True):
+        assert (started["case_id"], started["strategy"]) == (row["case_id"], row["strategy"])
+        assert row["outcome"] == "success"
+        assert row["attempts"][0]["usage"]["total_tokens"] == 6
+        assert row["safety_violations"] == 0
+        assert row["routing"]["selected_model"] == model_id
+        assert row["routing"]["difficulty_source"] == (
+            "policy_uncertain" if row["strategy"] == "intelligent_router" else "explicit"
+        )
+        assert "response" not in row and "messages" not in row
+        assert "ALLOW" not in json.dumps(row)
     with open_postgres(postgres_settings.database_url) as conn:
         records = PostgresRegressionStore(conn)
         stored, _ = records.gate_record(run_id)
+        candidate_summary = next(item for item in stored.report.results if item.strategy == "intelligent_router")
+        assert [item.model_dump() for item in candidate_summary.routing_distribution_by_difficulty] == [
+            {"difficulty": "hard", "model_id": model_id, "count": len(dataset["cases"])},
+        ]
+        measurements = records.measurements(run_id)
+        assert all(item.routing.selected_model == model_id for item in measurements)
         assert json.loads(stored.report.candidate.effective_config)["f01_runtime_hash"] == gateway.routing_fingerprint
         GateResolver(records, routing_fingerprint=gateway.routing_fingerprint).resolve_gate(
             run_id, stored.binding, datetime.now(UTC),
@@ -351,7 +389,59 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
     with monkeypatch.context() as matched_runtime:
         matched_runtime.setattr(app.state, "gateway", gateway, raising=False)
         accepted = client.post(path, headers=headers, json=payload)
+        matched = client.get(POLICIES, headers=headers).json()
     assert accepted.status_code == 200, accepted.text
+    expected = {"application_id": app_id, "version": candidate["version"], "evaluation_run_id": run_id}
+    assert matched["runtime_checks"] == [expected | {"status": "match", "reason": None}]
+
+    # The operator can approve a new held-out version in development without changing the criteria.
+    dataset["version"] = "heldout_fixture_v2"
+    data_path.write_text(json.dumps(dataset), encoding="utf-8")
+    local = postgres_settings.model_copy(update={"app_env": "development"})
+    namespace.replace_approval = True
+    namespace.criteria_sha256 = sha256(criteria_path.read_bytes()).hexdigest()
+    namespace.dataset_sha256 = "0" * 64
+    namespace.dispatch_interval_ms = 1
+    namespace.transient_retry_delay_ms = 1
+    with pytest.raises(SystemExit):
+        run_regression(ArgumentParser(), namespace, local)
+    namespace.dataset_sha256 = sha256(data_path.read_bytes()).hexdigest()
+    with pytest.raises(SystemExit):
+        run_regression(ArgumentParser(), namespace, local)
+    namespace.transient_retry_delay_ms = 0
+    assert run_regression(ArgumentParser(), namespace, local) == 0
+    next_run_id = capsys.readouterr().out.splitlines()[-1].split()[0]
+    with open_postgres(postgres_settings.database_url) as conn:
+        new_run, _ = PostgresRegressionStore(conn).gate_record(next_run_id)
+    assert new_run.binding.dataset_version == "heldout_fixture_v2"
+    assert new_run.binding.criteria_hash == stored.binding.criteria_hash
+    for snapshot in (new_run.report.baseline, new_run.report.candidate):
+        dispatch = json.loads(snapshot.effective_config)
+        assert dispatch["dispatch_interval_ms"] == 1
+        assert dispatch["transient_retry_delay_ms"] == 0
+    with pytest.raises(SystemExit):
+        run_regression(ArgumentParser(), namespace, local)
+    assert report_startup_drift(postgres_settings.database_url, gateway.routing_fingerprint)[0].status == "match"
+
+    # Khởi động lại với cấu hình khác: bằng chứng đã duyệt của policy active không còn khớp.
+    changed = ActivePolicyGateway(postgres_settings, other, InMemoryTraceStore())
+    caplog.clear()
+    startup = report_startup_drift(postgres_settings.database_url, changed.routing_fingerprint)
+    assert [(check.version, check.status) for check in startup] == [(candidate["version"], "drift")]
+    assert f"runtime_drift scope={app_id} policy={candidate['version']} run={run_id}" in caplog.text
+    with monkeypatch.context() as changed_runtime:
+        changed_runtime.setattr(app.state, "gateway", changed, raising=False)
+        drifted = client.get(POLICIES, headers=headers).json()
+        active = client.get(ACTIVE, headers=headers, params={"application_id": app_id}).json()
+    assert drifted["runtime_checks"] == [expected | {"status": "drift", "reason": "FINGERPRINT_MISMATCH"}]
+    assert active["active"]["version"] == candidate["version"]
+    assert active["runtime_check"] == {"status": "drift", "reason": "FINGERPRINT_MISMATCH"}
+
+    # Bằng chứng quá hạn lưu giữ: trạng thái chuyển sang chưa xác minh, không coi là khớp.
+    with open_postgres(postgres_settings.database_url) as conn:
+        PostgresRegressionStore(conn).purge(datetime.now(UTC) + timedelta(days=91))
+    expired = report_startup_drift(postgres_settings.database_url, gateway.routing_fingerprint)
+    assert [(check.status, check.reason) for check in expired] == [("unverified", "EVIDENCE_UNAVAILABLE")]
 
 
 def test_scoped_permissions_and_validation(f03_client):

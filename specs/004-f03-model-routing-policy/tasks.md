@@ -36,12 +36,12 @@
 
 - [x] T013 [US3] Sau khi chốt scope ở T011, tạo migration mới trong `migrations/` cho active/lịch sử/audit. Ghi thiết kế ràng buộc một active theo scope trong `docs/Database_Design.md`. Giữ FK tới snapshot và dùng metadata audit đã lọc.
 - [x] T014 [P] [US3] Kiểm tra restart, đồng thời, giữ active khi evidence sai và rollback giao dịch khi audit lỗi qua PostgreSQL. Kiểm tra report đã thu hồi và từ chối fixture trong resolver production qua test tích hợp F05.
-- [ ] T015 [US3] Nối kho evidence production và profile đã duyệt của F05 vào `F05GateProvider`. Dựng expected binding và giữ kiểm tra revoke trong giao dịch đổi active. F03 đã kiểm tra đường ghi với fixture.
-- [ ] T016 [US3] Nối Run Regression với F05 production khi có profile. Màn Policies đã hiển thị trạng thái cổng đóng và lịch sử, và chỉ Admin truy cập được.
+- [x] T015 [US3] Nối kho evidence production và profile PhungAPP vào `F05GateProvider`. Test PostgreSQL kiểm expected binding, tính hợp lệ của evidence và thay đổi active trong giao dịch. Bằng chứng v18 live đã đọc lại bằng `GateResolver` trên PostgreSQL development với đúng fingerprint. [Test F03](../../tests/postgres/test_f03_catalog.py) · [Kết quả v2](../006-f05-evaluation-optimization/validation.md) · [PR #36](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/pull/36)
+- [ ] T016 [US3] **Một phần đã kiểm chứng.** Màn Policies nối Run Regression sang Evaluation, API có đường production gate và hiển thị được evidence lưu ngoài API. Lượt v18 live hoàn tất qua `src.manage_regression`. Còn chờ biên bản thao tác Run Regression từ Policies qua API trên profile live. [Test API và PostgreSQL](../../tests/postgres/test_evaluation_postgres.py) · [Hồ sơ nghiệm thu](../../docs/g1/acceptance.md)
 
 ## Phase cuối — Nghiệm thu
 
-- [ ] T017 Hoàn tất nghiệm thu live với F05 T043–T044 và consumer F01 T023.
+- [ ] T017 Hoàn tất nghiệm thu live với F05 T044 và F01 T023. T043 đã có v18 PASS. Admin xác nhận v18 trên màn Policies và kiểm điều kiện quay về v15 theo [runbook](../../docs/g1/acceptance.md).
 - [x] T018 Nghiệm thu độc lập F03 bằng UI, migration mới/nâng cấp, snapshot consumer và toàn bộ suite. Ghi lệnh, kết quả và phụ thuộc production trong `validation.md` và `contracts/integration.md`.
 
 ## Phase bổ sung — F03-11 Xác minh catalog

@@ -30,6 +30,7 @@ def test_success_returns_completion_with_gateway_metadata(client, eng_a, port):
     meta = data["gateway_metadata"]
     assert data["object"] == "chat.completion" and data["choices"][0]["message"]["role"] == "assistant"
     assert meta["fallback_used"] is False and meta["selected_model"] == meta["actual_model"]
+    assert meta["difficulty_source"] is None
     assert r.headers["x-request-id"] == meta["request_id"] and port.calls == 1
 
 
@@ -56,8 +57,27 @@ def test_requires_authentication(client, eng_a, port):
 def test_disabled_app_is_409_with_zero_routing_calls(client, eng_a, port):
     app = _app(client, eng_a)
     client.patch(f"/api/v1/applications/{app['id']}", headers=eng_a, json={"status": "disabled"})
-    r = client.post(_url(app["id"]), headers=eng_a, json=BODY)
+    r = client.post(_url(app["id"]), headers=eng_a, json={**BODY, "model": "model_strong"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "CONFLICT" and port.calls == 0
+    assert client.get(_url(app["id"]) + "/models", headers=eng_a).status_code == 409
+
+
+def test_playground_lists_and_accepts_a_model_in_scope(client, eng_a, port):
+    path = _url(_app(client, eng_a)["id"])
+    listing = client.get(path + "/models", headers=eng_a)
+    assert listing.status_code == 200
+    assert "model_balanced" in listing.json()["items"]
+    assert port.calls == 0
+    response = client.post(path, headers=eng_a, json={**BODY, "model": "model_balanced"})
+    assert response.status_code == 200 and port.calls == 1
+    meta = response.json()["gateway_metadata"]
+    assert meta["actual_model"] == meta["selected_model"] == "model_balanced"
+    assert meta["difficulty_source"] == "explicit" and meta["classification_confidence"] is None
+
+
+def test_playground_lists_no_models_for_app_outside_scope(client, eng_a, eng_b, port):
+    path = _url(_app(client, eng_b)["id"])
+    assert client.get(path + "/models", headers=eng_a).status_code == 404 and port.calls == 0
 
 
 def test_admin_can_use_any_app_playground(client, admin, eng_b, port):
@@ -72,7 +92,8 @@ def test_admin_can_use_any_app_playground(client, admin, eng_b, port):
         ({"messages": [{"role": "system", "content": "be nice"}]}, 400),
         ({"messages": []}, 422),
         ({"messages": [{"role": "user", "content": "hi"}], "stream": True}, 422),
-        ({"messages": [{"role": "user", "content": "hi"}], "model": "gpt-x"}, 422),
+        ({"messages": [{"role": "user", "content": "hi"}], "model": "gpt-x"}, 403),
+        ({"messages": [{"role": "user", "content": "hi"}], "model": ""}, 422),
         ({"messages": [{"role": "bot", "content": "hi"}]}, 422),
         ({"messages": [{"role": "user", "content": "hi"}], "temperature": 3}, 422),
     ],
@@ -85,7 +106,7 @@ def test_invalid_bodies_rejected_without_routing(client, eng_a, port, body, stat
 
 def test_routing_error_maps_to_management_envelope_without_leaking_prompt(client, eng_a):
     class Failing:
-        async def route(self, ctx, messages, temperature):
+        async def route(self, ctx, messages, temperature, *, model="auto"):
             raise RoutingError(502, "PROVIDER_ERROR", "Provider unavailable")
 
     fastapi_app.dependency_overrides[get_routing_port] = lambda: Failing()
@@ -103,7 +124,7 @@ def test_caller_context_uses_authenticated_identity_not_body(client, eng_a):
     seen = {}
 
     class Capture:
-        async def route(self, ctx, messages, temperature):
+        async def route(self, ctx, messages, temperature, *, model="auto"):
             seen["ctx"] = ctx
             return await FakeRoutingPort().route(ctx, messages, temperature)
 

@@ -1,0 +1,55 @@
+{
+  "version": "clean_v1",
+  "seed": 20261128,
+  "domains": [
+    "it-helpdesk",
+    "cskh"
+  ],
+  "heldout_sealed": false,
+  "counts": {
+    "dev": {
+      "total": 60,
+      "by_domain_difficulty": {
+        "it-helpdesk:easy": 10,
+        "it-helpdesk:medium": 10,
+        "it-helpdesk:hard": 10,
+        "cskh:easy": 10,
+        "cskh:medium": 10,
+        "cskh:hard": 10
+      },
+      "by_grading": {
+        "reference": 18,
+        "json": 22,
+        "rubric": 20
+      },
+      "by_source": {
+        "routing_supplement_dev": 38,
+        "routing_pilot_dev": 22
+      }
+    },
+    "heldout": {
+      "total": 36,
+      "by_domain_difficulty": {
+        "it-helpdesk:easy": 6,
+        "it-helpdesk:medium": 6,
+        "it-helpdesk:hard": 6,
+        "cskh:easy": 6,
+        "cskh:medium": 6,
+        "cskh:hard": 6
+      },
+      "by_grading": {
+        "json": 8,
+        "reference": 9,
+        "rubric": 19
+      },
+      "by_source": {
+        "clean_v1_synthetic_heldout": 22,
+        "routing_supplement_heldout": 14
+      }
+    }
+  },
+  "sha256": {
+    "dev.jsonl": "1cc8e3180469fe576a52616c6d947793c958b0f5cf93f5775c45aad179be9610",
+    "heldout.jsonl": "2fced24e37b7ab6d5d5f12578c1d3f5dc72ff3fd6273fde997571b16b4152865"
+  }
+}

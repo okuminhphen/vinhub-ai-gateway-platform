@@ -6,8 +6,14 @@ export const requestErrorCodes = [
 ] as const;
 export const attemptErrorCodes = [
   "PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "SIMULATED_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",
+  "PROVIDER_RATE_LIMITED", "PROVIDER_SERVER_ERROR", "PROVIDER_CONNECTION_ERROR", "PROVIDER_BAD_REQUEST",
+  "PROVIDER_AUTH_ERROR", "PROVIDER_CONTENT_REJECTED",
 ] as const;
 export const attemptStatuses = ["success", "error", "cancelled", "timeout"] as const;
+/** Cùng allowlist với SafetyFlag ở backend. */
+export const safetyFlags = ["prompt_injection"] as const;
+export type SafetyFlag = typeof safetyFlags[number];
+export const safetyFlagLabels: Record<SafetyFlag, string> = { prompt_injection: "Prompt injection" };
 type AttemptStatus = typeof attemptStatuses[number];
 type Coverage = { available: number; total: number };
 
@@ -40,7 +46,31 @@ export type ProviderMetrics = Pick<Measurements, "total_attempts" | "total_token
   coverage: Pick<Measurements["coverage"], "tokens" | "cost_attempts">;
 };
 
+export type CacheLatency = { p50_latency_ms: number | null; p95_latency_ms: number | null };
+export type CacheMetrics = {
+  hits: number; misses: number; bypasses: number; hit_rate: number | null;
+  hit_latency: CacheLatency; miss_latency: CacheLatency;
+};
+export type Difficulty = "easy" | "medium" | "hard";
+export type RoutingDistributionEntry = { difficulty: Difficulty | null; model_id: string | null; request_count: number };
+export type CostComparison = {
+  model_id: string | null;
+  is_default: boolean;
+  candidate_model_ids: string[];
+  /** Hai tổng tiền tính trên cùng các request trong coverage.available. */
+  estimated_cost_usd: string | null;
+  actual_cost_usd: string | null;
+  coverage: Coverage;
+  estimated: true;
+  ignores_output_token_difference: true;
+};
+
 export type MetricsSummary = Measurements & {
+  classifier_cost_usd?: string | null;
+  classifier_cost_coverage?: Coverage;
+  routing_distribution?: RoutingDistributionEntry[];
+  cost_comparison?: CostComparison;
+  cache?: CacheMetrics;
   successful_requests: number;
   error_count: number;
   cancelled_count: number;
@@ -61,13 +91,20 @@ export type ModelMetrics = Measurements & {
   timeout_count: number;
   cancelled_count: number;
   error_rate: number | null;
-  quality: { application_id: string; model_id: string; score: number; source: string }[] | null;
+  quality: {
+    application_id: string;
+    model_id: string;
+    score: number;
+    source: string;
+    source_type?: "fixture" | "live" | "imported_benchmark" | null;
+  }[] | null;
 };
 
 type RoutingMetadata = {
   selected_model: string;
   actual_model: string | null;
   policy_version: string;
+  difficulty_source?: "explicit" | null;
   reason: string | null;
   fallback_models: string[];
 };
@@ -95,24 +132,30 @@ export type RequestHistoryPage = {
   next_cursor: string | null;
 };
 
+export type ModelCall = {
+  model_id: string;
+  attempt_number: number;
+  dispatched_at: string;
+  status: AttemptStatus;
+  latency_ms: number | null;
+  usage: TokenUsage | null;
+  estimated_cost_usd: string | null;
+  error_code: string | null;
+};
+
 export type RequestTrace = RequestHistoryItem & {
+  cache?: "hit" | "miss" | "bypass" | null;
   classification: {
     task_type: string;
     difficulty: "easy" | "medium" | "hard";
     confidence: number | null;
   } | null;
-  attempts: {
-    model_id: string;
-    attempt_number: number;
-    dispatched_at: string;
-    status: AttemptStatus;
-    latency_ms: number | null;
-    usage: TokenUsage | null;
-    estimated_cost_usd: string | null;
-    error_code: string | null;
-  }[];
+  attempts: ModelCall[];
+  /** Lượt gọi LLM phụ (classifier): tính vào chi phí request, không thuộc chuỗi fallback. */
+  auxiliary_calls?: ModelCall[];
   usage: TokenUsage | null;
   pii_masked_count: number | null;
+  safety_flags?: SafetyFlag[];
 };
 
 export type MetricsFilters = {
@@ -122,12 +165,15 @@ export type MetricsFilters = {
   model_id?: string;
 };
 
+export type SummaryFilters = MetricsFilters & { compare_model_id?: string };
+
 export type HistoryFilters = MetricsFilters & {
   status?: RequestStatus;
   fallback_used?: boolean;
   error_code?: typeof requestErrorCodes[number];
   attempt_status?: AttemptStatus;
   attempt_error_code?: typeof attemptErrorCodes[number];
+  safety_flag?: SafetyFlag;
   cursor?: string;
   limit?: number;
 };
@@ -194,7 +240,7 @@ export function requestTraceHref(requestId: string, filters: Omit<RequestLocatio
   return requestHistoryHref({ ...filters, request_id: requestId });
 }
 
-type RequestOptions = { filters?: HistoryFilters; signal?: AbortSignal } & (
+type RequestOptions = { filters?: HistoryFilters | SummaryFilters; signal?: AbortSignal } & (
   | { method?: "GET"; body?: never }
   | { method: "POST" | "PATCH"; body: AlertThresholdInput | AlertThresholdPatch }
 );
@@ -220,7 +266,7 @@ async function request<T>(path: string, token: string, options: RequestOptions =
   return response.json() as Promise<T>;
 }
 
-export function getMetricsSummary(token: string, filters?: MetricsFilters, signal?: AbortSignal) {
+export function getMetricsSummary(token: string, filters?: SummaryFilters, signal?: AbortSignal) {
   return request<MetricsSummary>("/metrics/summary", token, { filters, signal });
 }
 
@@ -229,7 +275,9 @@ export function getMetricsByModel(token: string, filters?: MetricsFilters, signa
 }
 
 export function getRequestHistory(token: string, filters?: HistoryFilters, signal?: AbortSignal) {
-  return request<RequestHistoryPage>("/requests", token, { filters, signal });
+  return request<RequestHistoryPage>("/requests", token, {
+    filters: { ...filters, limit: filters?.limit ?? 25 }, signal,
+  });
 }
 
 export async function getRequestTrace(token: string, requestId: string, signal?: AbortSignal) {

@@ -17,7 +17,7 @@ Backend FastAPI cung cấp `auth`, `applications`, `keys`, `playground` dưới 
 | Phân quyền app | Bảng `application_members` (`can_read`, `can_manage`, `can_use_playground`). Người tạo app nhận đủ ba quyền cùng giao dịch. Admin toàn quyền. |
 | Lưu trữ | Lớp repository có interface. Bản đầu in-memory + seed fixture, thay bằng PostgreSQL khi BE chốt migration. |
 | Gateway key | `gw_` + 32 byte ngẫu nhiên base64url. Lưu `sha256`, `prefix` = 7 ký tự đầu. Thu hồi = set `revoked_at`. |
-| Playground | `POST /api/v1/applications/{app_id}/playground`, body `messages` + `temperature`, `model=auto` do BE đặt. App `disabled` trả `409`. |
+| Playground | `GET /api/v1/applications/{app_id}/playground/models` lấy model được phép theo policy đang kích hoạt. `POST /api/v1/applications/{app_id}/playground` nhận `messages`, `temperature` và `model` mặc định `auto`. Chọn model thủ công bỏ qua classifier. App `disabled` trả `409`. |
 
 ## Technical Context
 

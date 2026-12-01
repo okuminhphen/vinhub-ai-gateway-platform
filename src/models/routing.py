@@ -17,7 +17,7 @@ from types import MappingProxyType
 from typing import Literal, get_args
 
 from src.models.f02 import ChatMessage
-from src.models.observability import TokenUsage
+from src.models.observability import AttemptError, TokenUsage
 
 Difficulty = Literal["easy", "medium", "hard"]
 DIFFICULTIES: tuple[Difficulty, ...] = get_args(Difficulty)
@@ -29,6 +29,25 @@ ErrorCode = Literal[
     "output_token_limit", "empty_completion",
 ]
 ProviderOutputCode = Literal["output_token_limit", "empty_completion"]
+# Loại lỗi công khai của một lượt gọi. Policy chỉ được cho phép fallback với nhóm FallbackError;
+# lỗi request, xác thực, nội dung và lỗi chưa phân loại luôn kết thúc request.
+FallbackError = Literal["timeout", "rate_limited", "server_error", "connection"]
+FALLBACK_ERRORS: tuple[FallbackError, ...] = get_args(FallbackError)
+ProviderErrorKind = Literal[FallbackError, "bad_request", "auth", "content", "unknown"]
+
+# Preserve only the F01 classifications already allowed as public trace metadata.
+_ATTEMPT_ERRORS: Mapping[ProviderErrorKind | ProviderOutputCode, AttemptError] = MappingProxyType({
+    "timeout": "ATTEMPT_TIMEOUT",
+    "rate_limited": "PROVIDER_RATE_LIMITED",
+    "server_error": "PROVIDER_SERVER_ERROR",
+    "connection": "PROVIDER_CONNECTION_ERROR",
+    "bad_request": "PROVIDER_BAD_REQUEST",
+    "auth": "PROVIDER_AUTH_ERROR",
+    "content": "PROVIDER_CONTENT_REJECTED",
+    "unknown": "PROVIDER_ERROR",
+    "output_token_limit": "OUTPUT_TOKEN_LIMIT",
+    "empty_completion": "EMPTY_COMPLETION",
+})
 
 # Thông báo công khai — không chứa chi tiết nội bộ, key hay nội dung lỗi thô.
 PUBLIC_ERROR_MESSAGES: Mapping[ErrorCode, str] = MappingProxyType(
@@ -131,6 +150,8 @@ class PolicySnapshot:
     task_routes: Mapping[tuple[str, Difficulty], tuple[str, ...]] = field(default_factory=dict)
     use_rubric_on_classifier_failure: bool = True
     classifier_cost_units: float = 0.0
+    # Loại lỗi được thử model tiếp theo (F01-07).
+    fallback_on: frozenset[FallbackError] = frozenset(FALLBACK_ERRORS)
     _by_id: Mapping[str, ModelCandidate] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -170,12 +191,15 @@ class PolicySnapshot:
                 raise ValueError("Tuyến theo tác vụ không hợp lệ")
         if self.classifier_cost_units < 0:
             raise ValueError("Chi phí dự kiến của classifier phải không âm")
+        if not set(self.fallback_on) <= set(FALLBACK_ERRORS):
+            raise ValueError(f"fallback_on chỉ nhận các loại lỗi {FALLBACK_ERRORS}")
 
         object.__setattr__(self, "task_routes", MappingProxyType(task_routes))
         object.__setattr__(self, "models", tuple(self.models))
         object.__setattr__(self, "routes", MappingProxyType(routes))
         object.__setattr__(self, "blocked_models", frozenset(self.blocked_models))
         object.__setattr__(self, "unsafe_models", frozenset(self.unsafe_models))
+        object.__setattr__(self, "fallback_on", frozenset(self.fallback_on))
         object.__setattr__(self, "_by_id", MappingProxyType(by_id))
 
     def model(self, model_id: str) -> ModelCandidate:
@@ -257,6 +281,12 @@ class RoutingAttempt:
     outcome: AttemptOutcome
     usage: TokenUsage | None = None
     output_error: ProviderOutputCode | None = None
+    failure: ProviderErrorKind | None = None
+
+    @property
+    def error_code(self) -> AttemptError | None:
+        kind = self.output_error or self.failure
+        return _ATTEMPT_ERRORS.get(kind) if kind is not None else None
 
 
 @dataclass(frozen=True)
@@ -279,13 +309,13 @@ class PendingAttempt:
 
     def close(
         self, outcome: AttemptOutcome, ended_ms: float, usage: TokenUsage | None = None,
-        *, output_error: ProviderOutputCode | None = None,
+        *, output_error: ProviderOutputCode | None = None, failure: ProviderErrorKind | None = None,
     ) -> RoutingAttempt:
         if self.closed is not None:
             raise RuntimeError(f"lượt {self.seq} ({self.model_id}) đã đóng")
         self.closed = RoutingAttempt(
             self.seq, self.model_id, self.provider_id, self.started_ms, ended_ms, self.cost_units,
-            outcome, usage, output_error,
+            outcome, usage, output_error, failure,
         )
         return self.closed
 
@@ -327,6 +357,7 @@ class SkippedCandidate:
 
 
 ClassifierStatus = Literal["success", "low_confidence", "timeout", "error", "skipped"]
+ClassifierErrorCode = Literal["CLASSIFIER_TIMEOUT", "CLASSIFIER_INVALID_SCHEMA", "CLASSIFIER_PROVIDER_ERROR"]
 
 
 @dataclass(frozen=True)
@@ -358,11 +389,17 @@ class RoutingTrace:
     decision_at_ms: float | None = None
     selected_route: tuple[str, ...] = ()
     pii_masked_count: int | None = None
+    classifier_predicted_difficulty: Difficulty | None = None
+    classifier_error_code: ClassifierErrorCode | None = None
 
     @property
     def fallback_reasons(self) -> tuple[str, ...]:
-        """Lý do chuyển tuyến: lượt timeout dẫn tới một lượt sau đó."""
-        return tuple(f"{a.model_id}:{a.outcome}" for a in self.attempts[:-1] if a.outcome == "timeout")
+        """Lý do chuyển tuyến: lượt timeout hoặc lỗi dẫn tới một lượt sau đó."""
+        return tuple(
+            f"{a.model_id}:{a.failure or a.outcome}"
+            for a in self.attempts[:-1]
+            if a.outcome in ("timeout", "error")
+        )
 
     @property
     def fallback_used(self) -> bool:
@@ -383,6 +420,8 @@ class RoutingResult:
     error_message: str | None = None
     finish_reason: Literal["stop", "length", "content_filter"] | None = None
 
+    response_filtered: bool = False
+
     def __post_init__(self) -> None:
         if self.status == "success":
             if self.answer is None or self.error_code is not None or self.error_message is not None:
@@ -397,9 +436,13 @@ class RoutingResult:
 
     @classmethod
     def ok(
-        cls, request_id: str, answer: str, finish_reason: Literal["stop", "length", "content_filter"] = "stop"
+        cls, request_id: str, answer: str, finish_reason: Literal["stop", "length", "content_filter"] = "stop",
+        *, response_filtered: bool = False,
     ) -> RoutingResult:
-        return cls(request_id=request_id, status="success", answer=answer, finish_reason=finish_reason)
+        return cls(
+            request_id=request_id, status="success", answer=answer, finish_reason=finish_reason,
+            response_filtered=response_filtered,
+        )
 
     @classmethod
     def fail(cls, request_id: str, code: ErrorCode) -> RoutingResult:

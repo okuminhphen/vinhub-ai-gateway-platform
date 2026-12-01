@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { ApplicationName, useDisplayNames } from "@/components/DisplayNames";
 import {
   createAlertThreshold, getAlertThresholds, ObservabilityHttpError, updateAlertThreshold,
   type AlertMetric, type AlertThreshold, type AlertThresholdInput, type AlertThresholdPatch,
@@ -16,6 +17,7 @@ function ThresholdForm({
   save: (values: AlertThresholdInput) => Promise<boolean>;
   cancel: () => void;
 }) {
+  const names = useDisplayNames();
   const [metric, setMetric] = useState<AlertMetric>(editing?.metric ?? "total_cost_usd");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -36,7 +38,7 @@ function ThresholdForm({
       <fieldset className={alertStyles.ruleForm} disabled={busy}>
         <legend>{editing ? "Sửa ngưỡng" : "Thêm ngưỡng"}</legend>
         {editing ? (
-          <p className={alertStyles.ruleScope}>{alertLabels[editing.metric]} · {editing.application_id ?? "Toàn hệ thống"}</p>
+          <p className={alertStyles.ruleScope}>{alertLabels[editing.metric]} · <ApplicationName id={editing.application_id} /></p>
         ) : (
           <>
             <label className={styles.field}>
@@ -52,7 +54,7 @@ function ThresholdForm({
               Phạm vi ngưỡng
               <select name="scope">
                 <option value="">Toàn hệ thống</option>
-                {apps.map((app) => <option key={app} value={app}>{app}</option>)}
+                {apps.map((app) => <option key={app} value={app}>{names.app(app)}</option>)}
               </select>
             </label>
           </>
@@ -77,6 +79,7 @@ function ThresholdForm({
 }
 
 export function ThresholdPanel({ token, apps }: { token: string; apps: readonly string[] }) {
+  const names = useDisplayNames();
   const [rules, setRules] = useState<AlertThreshold[]>();
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -154,12 +157,12 @@ export function ThresholdPanel({ token, apps }: { token: string; apps: readonly 
                   </thead>
                   <tbody>
                     {rules.map((rule) => {
-                      const scope = rule.application_id ?? "Toàn hệ thống";
+                      const scope = rule.application_id ? names.app(rule.application_id) : "Toàn hệ thống";
                       const label = `${alertLabels[rule.metric]} · ${scope}`;
                       return (
                         <tr key={rule.id}>
                           <th scope="row">{alertLabels[rule.metric]}</th>
-                          <td>{scope}</td><td>{alertValue(rule.threshold, rule.unit)}</td>
+                          <td><ApplicationName id={rule.application_id} /></td><td>{alertValue(rule.threshold, rule.unit)}</td>
                           <td>{rule.window_hours} giờ</td><td>{rule.enabled ? "Đang bật" : "Đã tắt"}</td>
                           <td>v{rule.version}</td>
                           <td>

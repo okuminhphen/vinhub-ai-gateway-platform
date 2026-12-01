@@ -32,6 +32,7 @@ from src.services.evaluation_repository import EvaluationValidationError
 from src.services.evaluation_runner import ExecutionPort
 from src.services.manage_regression_support import build_candidate_executor
 from src.services.policy import PolicyService
+from src.services.postgres_observability import model_catalog_binding
 from src.services.postgres_policy_store import policy_transaction, read_candidate_snapshot
 from src.services.postgres_regression import PostgresRegressionStore
 
@@ -141,12 +142,24 @@ class LiveEvaluationResolver:
             ).fetchall()
             if {row["id"] for row in active_rows} != set(scope):
                 raise EvaluationValidationError("All scoped applications must be active")
+            quality_bindings = {}
+            if request.kind == "benchmark":
+                for item in snapshot.models:
+                    binding = model_catalog_binding(store.conn, item.id)
+                    if binding is None:
+                        raise EvaluationValidationError("Benchmark model is missing from the catalog")
+                    quality_bindings[item.id] = ModelBinding(
+                        model_id=item.id, revision=binding[0], configuration_hash=binding[1],
+                    )
 
         baseline_model = next((item for item in snapshot.models if item.id == request.baseline_model_id), None)
         if baseline_model is None or any(item.catalog_revision is None for item in snapshot.models):
             raise EvaluationValidationError("Baseline and router models must be pinned in the policy snapshot")
 
-        bindings = tuple(ModelBinding(model_id=item.id, revision=item.catalog_revision) for item in snapshot.models)
+        bindings = tuple(
+            quality_bindings.get(item.id) or ModelBinding(model_id=item.id, revision=item.catalog_revision)
+            for item in snapshot.models
+        )
         prices = tuple(price for item in snapshot.models for price in _trace_prices(item))
         if self.uses_classifier:
             classifier_id = classifier_model_identifier(self.config.classifier_model)

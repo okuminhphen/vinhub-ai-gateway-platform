@@ -249,23 +249,11 @@ def _offset_time(base: datetime, started_ms: float, point_ms: float | None, fall
     return (base + timedelta(milliseconds=delta_ms)).astimezone(UTC)
 
 
-def build_langfuse_payload(
-    trace: RequestTrace,
-    routing_trace: RoutingTrace,
-    *,
-    started_ms: float,
-    environment: str = "staging",
-) -> LangfuseTracePayload:
-    """Build a strictly allowlisted, metadata-only Langfuse OTLP trace with ordered spans."""
-    created_at = trace.created_at.astimezone(UTC)
+def _routing_observations(
+    trace: RequestTrace, routing_trace: RoutingTrace, *, created_at: datetime, started_ms: float,
+    environment: str, tags: tuple[str, ...],
+) -> tuple[list[LangfuseObservation], datetime]:
     observations: list[LangfuseObservation] = []
-
-    tags = (
-        f"env:{environment}",
-        f"app:{trace.application_id}",
-        f"status:{trace.status}",
-        *(("fallback",) if trace.fallback_used else ()),
-    )
     shared_child_meta: dict[str, Any] = {
         "gateway_request_id": trace.id,
         "application_id": trace.application_id,
@@ -287,6 +275,9 @@ def build_langfuse_payload(
         "classifier_model": routing_trace.classifier_model,
     }
     cls_usage = routing_trace.classifier_usage.model_dump() if routing_trace.classifier_usage else None
+    # Chi phí classifier do Gateway tính khi ghi trace F04; Langfuse nhận đúng số đó, không tự định giá.
+    cls_cost = next((call.estimated_cost_usd for call in trace.auxiliary_calls), None)
+    cls_meta["estimated_cost_usd"] = str(cls_cost) if cls_cost is not None else None
     cls_level: Literal["DEFAULT", "WARNING", "ERROR"] = (
         "WARNING" if routing_trace.classifier_status in ("timeout", "error", "low_confidence") else "DEFAULT"
     )
@@ -301,6 +292,7 @@ def build_langfuse_payload(
             level=cls_level,
             status_message=routing_trace.classifier_status,
             usage=cls_usage,
+            cost_details={"total": float(cls_cost)} if cls_cost is not None else None,
             metadata=cls_meta,
         )
     )
@@ -377,6 +369,32 @@ def build_langfuse_payload(
             )
         )
 
+    return observations, last_end
+
+
+def build_langfuse_payload(
+    trace: RequestTrace,
+    routing_trace: RoutingTrace | None,
+    *,
+    started_ms: float,
+    environment: str = "staging",
+) -> LangfuseTracePayload:
+    """Build a strictly allowlisted, metadata-only Langfuse OTLP trace with ordered spans."""
+    created_at = trace.created_at.astimezone(UTC)
+    tags = (
+        f"env:{environment}",
+        f"app:{trace.application_id}",
+        f"status:{trace.status}",
+        *(("fallback",) if trace.fallback_used else ()),
+    )
+    if routing_trace is None:
+        if trace.cache != "hit":
+            raise ValueError("Only a cache hit may omit the routing trace")
+        observations, last_end = [], created_at
+    else:
+        observations, last_end = _routing_observations(
+            trace, routing_trace, created_at=created_at, started_ms=started_ms, environment=environment, tags=tags,
+        )
     trace_end = (
         max(last_end, created_at + timedelta(milliseconds=trace.latency_ms))
         if trace.latency_ms is not None
@@ -385,7 +403,9 @@ def build_langfuse_payload(
     trace_metadata = sanitize_metadata_value({
         "gateway_request_id": trace.id,
         "application_id": trace.application_id,
-        "policy_version": trace.routing.policy_version if trace.routing else routing_trace.policy_version,
+        "policy_version": (
+            trace.routing.policy_version if trace.routing else (routing_trace.policy_version if routing_trace else None)
+        ),
         "status": trace.status,
         "selected_model": trace.routing.selected_model if trace.routing else None,
         "actual_model": trace.routing.actual_model if trace.routing else None,
@@ -396,6 +416,9 @@ def build_langfuse_payload(
         "latency_ms": trace.latency_ms,
         "estimated_cost_usd": str(trace.estimated_cost_usd) if trace.estimated_cost_usd is not None else None,
         "attempt_count": len(trace.attempts),
+        "cache": trace.cache,
+        "cache_bypass_reason": trace.cache_bypass_reason,
+        "cache_source_request_id": trace.cache_source_request_id,
         "environment": environment,
     })
     return LangfuseTracePayload(
@@ -487,7 +510,7 @@ class TelemetryExporter(Protocol):
     def emit(
         self,
         trace: RequestTrace,
-        routing_trace: RoutingTrace,
+        routing_trace: RoutingTrace | None,
         *,
         started_ms: float,
     ) -> None: ...
@@ -542,7 +565,7 @@ class LangfuseTelemetryExporter:
     def emit(
         self,
         trace: RequestTrace,
-        routing_trace: RoutingTrace,
+        routing_trace: RoutingTrace | None,
         *,
         started_ms: float,
     ) -> None:
