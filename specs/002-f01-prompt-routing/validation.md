@@ -56,6 +56,24 @@ Mốc đối chiếu `c77ec4d`. Hai ca PostgreSQL tái hiện lỗi trên mã c�
 
 Nghiệm thu provider thật và tích hợp evidence production của F05 vẫn thuộc bước sau.
 
+## T024–T027 — So sánh ba cách định tuyến
+
+Lượt nghiên cứu ngày 25/11/2026 ở nhánh `feature/f01-router-comparison`, tách từ `develop` tại `2621e5c`. Các lệnh bên dưới là lệnh lịch sử. Bản tích hợp tách từ `origin/develop` chạy rule offline theo mặc định và yêu cầu cờ live, app được phép egress và ngân sách cho hai chế độ gọi OpenAI. Báo cáo JSON của từng lượt nằm trong `eval/results/router-comparison/` và bị Git bỏ qua. [R06](research.md#r06--so-sánh-rule-embedding-và-llm-routing) · [Cách chạy hiện tại](../../eval/README.md#so-sánh-phương-pháp-chọn-classifier)
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `python -m pytest tests/test_services/test_embedding_classifier.py tests/test_services/test_router_comparison.py -v` | 32 đạt, gồm kiểm tra 5 phần không chung mẫu câu hay nội dung |
+| `python -m eval.run_router_comparison accuracy` với `OPENAI_API_KEY` | 259 câu × 3 lượt cho Embedding và LLM, 1 lượt cho Rule. 0/777 lượt gọi lỗi ở mỗi cách. Embed kho 636 câu mẫu tốn 0,00105 USD. |
+| `python -m eval.run_router_comparison load` với `OPENAI_API_KEY` | 3 lượt × 100 request ở mức 1, 10, 25, 50 và 100. Không có 429. LLM có 1–2/300 request vượt hạn 4 giây ở mức 25 trở lên. Lượt chạy trước bị mất kết nối tới OpenAI (`APIConnectionError`) nên đã bỏ và chạy lại. |
+| `python -m ruff check src/ tests/ eval/run_router_comparison.py` | Đạt |
+| `python -m pytest tests/ -q` với `APP_ENV=test`, `LIVE_DEMO_ENABLED=false`, `OPENAI_API_KEY=test-key` và `DATABASE_URL` SQLite như CI | 629 đạt, 54 bỏ qua, 6 lỗi. Cả 6 lỗi ở `test_litellm_provider.py` vì venv local chưa cài gói `litellm`. |
+
+Lần đo đầu chỉ loại câu mẫu cùng lineage với bộ C. Câu mẫu vẫn chung mẫu câu với bộ B nên embedding đạt 80/80 ở B. Runner hiện dùng kiểm định chéo 5 phần theo mẫu câu và kết quả cũ đã bị thay trong R06.
+
+Tìm láng giềng bằng vòng lặp Python mất khoảng 38 ms mỗi request và chặn event loop khi tải cao. Bản hiện tại dùng `math.sumprod`; với kho 636 câu, thông lượng embedding vẫn dừng quanh 70 req/s. Độ trễ mạng dao động giữa các lượt, nên runner chạy xen kẽ các cách và mức tải rồi lấy trung vị.
+
+Chưa chạy end-to-end qua `run_routing_eval.py` vì máy chưa có PostgreSQL, policy F03 và app F02 của pilot. Chất lượng câu trả lời lấy từ ma trận đã chấm thay cho bước này.
+
 ## F01-07 — Fallback theo loại lỗi (2026-11-29)
 
 Nhánh `feature/f01-fallback-on-errors` từ `origin/develop` tại `821f0ad`. Phần này thay quy tắc timeout-only ghi ở mốc T023. [Bảng loại lỗi](spec.md#f01-07--fallback-theo-loại-lỗi) là đề xuất chờ nhóm duyệt.
@@ -166,3 +184,9 @@ Phép đo trên prompt dev chạy bộ lọc cục bộ. Thêm 5 ca dương và 
 IP và MAC giữ mặc định. Có thể đề xuất bật chọn lọc theo app cho dữ liệu hạ tầng dễ định danh. Giai đoạn 2 đề xuất NER chạy local với nhận diện tên, địa chỉ, bệnh án và vị trí được đánh giá trên bộ gắn nhãn tiếng Việt. Có thể thử Presidio với recognizer tuỳ biến hoặc mô hình PhoBERT/underthesea chạy nội bộ.
 
 Tăng `SAFETY_RULES_VERSION` lên `safety-2` sẽ làm v18 lệch fingerprint nếu deploy riêng. PR này chờ Claude review. Quyết định ngày 01/12/2026 yêu cầu gom PII với cấu hình classifier trong `feature/f01-batch-v3`. Đợt gộp chỉ bắt đầu sau khi Phần 4 và Phần 6 được Claude review đạt. Giữ runtime dev v18 trong khi chờ bằng chứng mới.
+
+## 01/12/2026 — Tích hợp công cụ nghiên cứu R06
+
+Cherry-pick `50b4a18` của devouring-blade vào `research/f01-router-comparison`. Hai chế độ `accuracy` và `load` chạy rule offline mặc định. Kiểm thử embedding và LLM dùng provider giả lập. Lượt tích hợp không gọi provider thật.
+
+Đối chiếu mã nguồn với `origin/develop` và tìm tham chiếu trong `src/` xác nhận runtime không import classifier embedding hoặc runner. Tính lại fingerprint từ cấu hình dev được duyệt cho kết quả `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. API đọc policy đang chạy của PhungAPP trả `policy_v18` và `runtime_check.status=match` (Khớp bằng chứng). [Cách chạy và quy tắc egress](../../eval/README.md#so-sánh-phương-pháp-chọn-classifier)

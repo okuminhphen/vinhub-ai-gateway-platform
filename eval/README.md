@@ -126,6 +126,21 @@ python eval/run_routing_eval.py @combinedArgs --baseline-model-id gemini-3.6-fla
 
 Runner gọi `qwen/qwen3.8-27b` với structured output và tắt reasoning cho bước gắn nhãn. Chi phí classifier trong báo cáo là ước tính theo giá niêm yết và token usage, gồm cả khi tài khoản dùng hạn mức miễn phí. [Model và giá Groq](https://console.groq.com/docs/model/qwen/qwen3.8-27b)
 
+### So sánh phương pháp chọn classifier
+
+Nghiên cứu F01 ngày 25/11/2026 đối chiếu rule, embedding và LLM trên 259 câu. Nhánh LLM dùng `gpt-4o-mini`, prompt v1 và ngưỡng 0,60. Nhãn tham chiếu chưa được người kiểm tra lại. Production hiện dùng GPT-5.4 nano, prompt v4 và ngưỡng 0,70. [Báo cáo so sánh](../specs/002-f01-prompt-routing/comparison-report.md) · [Phương pháp R06](../specs/002-f01-prompt-routing/research.md#r06--so-sánh-rule-embedding-và-llm-routing)
+
+Hai lệnh mặc định chạy rule offline. Chế độ `accuracy` đọc ma trận pilot có sẵn để tính chất lượng. Chế độ `load` dùng generator giả lập.
+
+```powershell
+python -m eval.run_router_comparison accuracy
+python -m eval.run_router_comparison load --concurrency 10,25,50
+```
+
+Để chạy tay `--modes embedding,llm`, thêm `--live --app-id <app-id> --budget-usd <trần-USD>`. App phải đang hoạt động trong PostgreSQL và nằm trong `F01_EXTERNAL_EGRESS_APP_IDS`. Dùng app được phép gửi dữ liệu nghiên cứu tổng hợp và kiểm tra đơn giá áp dụng cho tài khoản OpenAI trước khi chạy. Khi đổi model embedding, cung cấp `--embedding-price`. Khi ghim `--llm-model`, cung cấp cả `--llm-price-in` và `--llm-price-out`. Đơn giá tính theo USD trên một triệu token.
+
+Runner che PII trên câu mẫu và câu chấm trước khi gửi. Mỗi lượt gọi giữ chi phí tối đa trong sổ trước khi gửi, kể cả dựng chỉ mục và tải đồng thời. Lượt thiếu usage giữ khoản dự phòng. SDK tắt retry. Khi hết ngân sách, runner dừng và giữ sổ tại `eval/results/router-comparison/`, thư mục bị Git bỏ qua.
+
 ### Thử classifier và phiên bản prompt
 
 Tập `routing_supplement/classifier.jsonl` có 131 ca development dùng để đối chiếu nhãn. Lệnh dưới đây gọi Groq qua F01 trong fixture riêng, lưu nhãn, latency, usage và hash của prompt/dataset. Lượt này chỉ đo classifier, bước sinh câu trả lời dùng fixture cục bộ. Cấp egress trong phiên shell dành cho eval.

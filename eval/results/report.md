@@ -8,6 +8,10 @@ Cập nhật ngày 30/11/2026. Phạm vi bằng chứng live là PhungAPP – IT
 
 Mỗi ca chấm một cặp trên cùng message, điều kiện sinh, giới hạn thời gian, giá và model revisions ghim. Hai chiến lược đi qua F01 với egress theo app và che PII. Lượt v2 chạy tuần tự, giãn 6.500 ms sau mỗi request, ngoài latency đo. Mỗi model sinh được thử một lần trong một request. Fallback sang model khác theo policy. Rubric `phungapp_binary_v1` ghim `rule_fixture_v1` để chấm nhị phân bằng đáp án/predicate trên **phản hồi provider thật**. Tên scorer có chữ fixture, chế độ thực thi của v2 là `live`. Quality của ca lỗi không có phản hồi để trống, câu có phản hồi nhưng sai giữ 0. Delta tính trên các cặp có đủ điểm hai bên và báo độ phủ riêng. [Profile và tiêu chí](../../specs/006-f05-evaluation-optimization/plan.md)
 
+### Phương pháp chọn classifier
+
+Nghiên cứu F01 ngày 25/11/2026 đối chiếu rule, embedding và `gpt-4o-mini` với prompt v1 và ngưỡng 0,60. LLM đúng nhãn 185/259, rule 110/259, embedding 103/259. Nhãn chưa được người kiểm tra lại. Các số đo này thuộc bộ nghiên cứu riêng. Phép đo F05 của v18 dùng GPT-5.4 nano, prompt v4 và ngưỡng 0,70. [Báo cáo so sánh và giới hạn](../../specs/002-f01-prompt-routing/comparison-report.md)
+
 ## 2. Bộ dữ liệu và tính toàn vẹn
 
 | Bộ dữ liệu | Quy mô và phân bố | Định danh toàn vẹn |
