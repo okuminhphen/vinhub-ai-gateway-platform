@@ -46,9 +46,9 @@ Các quyết định dưới đây áp dụng cho lát cắt nghiệm thu tại 
 
 **Câu hỏi** — Cách gắn nhãn nào cho tỷ lệ chọn tuyến đạt cao nhất với chi phí và độ trễ thấp nhất, kể cả khi nhiều request đến cùng lúc.
 
-**Cách đo** — Ba cách chạy qua cùng `PromptRouter` và cùng policy thử: `easy`/`medium` đi model rẻ, `hard`, confidence dưới 0,6 hoặc lỗi classifier đi model mạnh. Rule là rubric từ khóa hiện có. Embedding dùng OpenAI `text-embedding-3-small` với k láng giềng trên câu mẫu dev. LLM dùng classifier F01 hiện tại. Chất lượng tuyến lấy từ ma trận trả lời đã chấm của 48 ca xác nhận nên không cần gọi lại model trả lời.
+**Cách đo** — Ba cách chạy qua cùng `PromptRouter` và policy nghiên cứu. `easy`/`medium` đi model rẻ. `hard`, confidence dưới 0,60 hoặc lỗi classifier đi model mạnh. Rule là rubric từ khóa. Embedding dùng OpenAI `text-embedding-3-small` với k láng giềng trên câu mẫu dev. LLM dùng `gpt-4o-mini` với prompt v1. Chất lượng tuyến lấy từ ma trận trả lời đã chấm của 48 ca xác nhận.
 
-**Kết quả** — [Báo cáo dễ đọc](comparison-report.md). Chạy ngày 25/11/2026 bằng `python -m eval.run_router_comparison accuracy` và `load`. Embedding dùng `text-embedding-3-small`, vector 512 chiều, k = 7. LLM dùng `gpt-4o-mini`, prompt v1. Embedding và LLM chạy 3 lượt; số đo nhãn lấy từ lượt đầu. [Số liệu và lệnh](validation.md#t024t027--so-sánh-ba-cách-định-tuyến)
+**Kết quả** — Lượt đo ngày 25/11/2026 dùng `gpt-4o-mini` với prompt v1 và ngưỡng 0,60. Cấu hình production hiện tại dùng GPT-5.4 nano, prompt v4 và ngưỡng 0,70. Embedding dùng vector 512 chiều và k = 7. Embedding và LLM chạy 3 lượt, lấy tỷ lệ đúng nhãn từ lượt đầu. Nhãn tham chiếu chưa được người kiểm tra lại. [Báo cáo](comparison-report.md) · [Biên bản lượt đo](validation.md#t024t027--so-sánh-ba-cách-định-tuyến)
 
 **Dữ liệu chấm** — 259 câu, đưa vào repo ở commit `14b6e55`.
 
@@ -88,7 +88,7 @@ Trên bộ C, luôn dùng model rẻ đạt 38 câu với 0,0115 USD, luôn dùn
 - LLM gắn nhãn tốt nhất trên dữ liệu độc lập và gần như không gửi thừa lên model mạnh ở bộ A. Ở bộ B, LLM gửi 26/32 câu `hard` theo nhãn mẫu câu xuống model rẻ; nhãn này dựa trên số tool cần gọi chứ không dựa trên câu chữ.
 - Rule và Embedding hiếm khi gửi thiếu nhưng gửi thừa 47–69% câu easy/medium lên model mạnh, vì nhiều câu không chắc đi tuyến an toàn.
 - Ba cách cho chất lượng câu trả lời ngang nhau trên 48 câu. Tổng phí của LLM không thấp hơn dù chỉ gửi 11/48 câu lên model mạnh, vì 11 câu đó là câu khó có câu trả lời dài và bước gắn nhãn tốn khoảng 50 lần embedding.
-- LLM không bao giờ báo confidence dưới 0,6 nên ngưỡng hiện tại không có tác dụng. LLM đổi nhãn ở 31/259 câu giữa các lượt dù temperature 0.
+- Trong lượt đo này, LLM không báo confidence dưới 0,60. LLM đổi nhãn ở 31/259 câu giữa các lượt dù temperature 0.
 - Thông lượng embedding dừng quanh 70 req/s vì phép so với 636 câu mẫu chạy trong event loop bằng Python thuần.
 
 **Đề xuất** — Giữ LLM classifier làm mặc định. Chưa dùng Embedding thay thế. Bước tiếp: có người rà nhãn bộ B và C, đo trên bộ lớn hơn, hiệu chỉnh ngưỡng confidence của LLM, và xem lại vì sao nhãn LLM đổi giữa các lượt.

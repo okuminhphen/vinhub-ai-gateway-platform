@@ -58,7 +58,7 @@ Nghiệm thu provider thật và tích hợp evidence production của F05 vẫn
 
 ## T024–T027 — So sánh ba cách định tuyến
 
-Nhánh `feature/f01-router-comparison` bắt đầu từ `develop` tại `2621e5c`. Kết quả và nhận xét nằm ở [R06](research.md#r06--so-sánh-rule-embedding-và-llm-routing). Báo cáo JSON của từng lượt chạy nằm trong `eval/results/router-comparison/`, không đưa vào Git.
+Lượt nghiên cứu ngày 25/11/2026 ở nhánh `feature/f01-router-comparison`, tách từ `develop` tại `2621e5c`. Các lệnh bên dưới là lệnh lịch sử. Bản tích hợp tách từ `origin/develop` chạy rule offline theo mặc định và yêu cầu cờ live, app được phép egress và ngân sách cho hai chế độ gọi OpenAI. Báo cáo JSON của từng lượt nằm trong `eval/results/router-comparison/` và bị Git bỏ qua. [R06](research.md#r06--so-sánh-rule-embedding-và-llm-routing) · [Cách chạy hiện tại](../../eval/README.md#so-sánh-phương-pháp-chọn-classifier)
 
 | Lệnh | Kết quả |
 | --- | --- |
@@ -157,3 +157,9 @@ Chạy hai ca đo kết nối trong một tiến trình ASGI riêng, cùng image
 **Khác biệt Gateway và CLI.** Gateway giữ `AsyncOpenAI` cho suốt lifespan. CLI `CandidateExecutor` mở client mới cho mỗi ca và đóng khi ca kết thúc. Cả hai đặt `max_retries=0` và dùng deadline classifier; prewarm SDK trước lượt CLI giúp tách chi phí import. Phép đo quan sát tiền khởi tạo một lần và dùng lại TCP/TLS trong Gateway, nên chưa có cơ sở làm thêm PR tái sử dụng client cho Gateway. TCP/TLS của lượt lạnh có thể đóng góp độ trễ. Độ chờ header lớn hơn chi phí kết nối trong hai ca đo. Dữ liệu chưa tách được thời gian mạng và thời gian xử lý của provider đối với ba trace timeout.
 
 **Phương án cho đợt gộp.** Ưu tiên thử dev đầu cuối v4 với ngưỡng 0,60 và `không chắc → hard`. Thử đối chứng hai timeout 2.500 và 3.000 ms trên cùng bộ dev, đo chênh p95, coverage usage và quality/an toàn của các ca mới sang Gemini. Giá trị 3.000 ms là phép thử, không phải quyết định triển khai. Nếu chênh lệch không rõ, giữ 2.500 ms. Bất kỳ đổi timeout hoặc ngưỡng nào đều đổi fingerprint. Người giao việc đã chốt gom với PII sau khi Claude review đạt cả hai phần. Chi phí request tiếp tục để `null` khi thiếu classifier. UX xử lý riêng theo phương án tách từng lượt đã chọn.
+
+## 01/12/2026 — Tích hợp công cụ nghiên cứu R06
+
+Cherry-pick `50b4a18` của devouring-blade vào `research/f01-router-comparison`. Hai chế độ `accuracy` và `load` chạy rule offline mặc định. Kiểm thử embedding và LLM dùng provider giả lập. Lượt tích hợp không gọi provider thật.
+
+Đối chiếu mã nguồn với `origin/develop` và tìm tham chiếu trong `src/` xác nhận runtime không import classifier embedding hoặc runner. Tính lại fingerprint từ cấu hình dev được duyệt cho kết quả `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. API đọc policy đang chạy của PhungAPP trả `policy_v18` và `runtime_check.status=match` (Khớp bằng chứng). [Cách chạy và quy tắc egress](../../eval/README.md#so-sánh-phương-pháp-chọn-classifier)
