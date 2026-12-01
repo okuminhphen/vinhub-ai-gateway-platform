@@ -7,6 +7,7 @@ import {
   EvaluationSubmission,
   getEvaluationDatasets,
   getEvaluationOptions,
+  resumeEvaluationRun,
   startEvaluation,
   type DatasetMetadata,
   type EvaluationKind,
@@ -21,7 +22,6 @@ import { f03Api, type CatalogModel, type PolicyVersion } from "@/lib/f03Api";
 import { g1DemoEnabled } from "@/lib/g1-demo";
 import dashboard from "../_observability/dashboard.module.css";
 import { CompletedRun } from "./completed-run";
-import { runStatus } from "./evaluation-format";
 import styles from "./evaluation.module.css";
 import {
   createFixtureInput,
@@ -33,6 +33,7 @@ import {
   type HistoryEntry,
   type LiveSetupState,
 } from "./run-setup";
+import { RunProgress } from "./run-progress";
 import { errorMessage, useRun } from "./use-run-history";
 
 const defaultQuery: ReportQuery = { group_by: "task_type" };
@@ -165,6 +166,7 @@ function EvaluationWorkspace({
   const [refresh, setRefresh] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
+  const [resume, setResume] = useState<{ runId: string; pending: boolean; error?: string }>();
   const operation = useRef<{ submission: EvaluationSubmission; kind: EvaluationKind } | null>(null);
   const submissionInFlight = useRef(false);
 
@@ -276,6 +278,20 @@ function EvaluationWorkspace({
     }
   }
 
+  async function resumeRun(runId: string) {
+    setResume({ runId, pending: true });
+    try {
+      await resumeEvaluationRun(token, runId, AbortSignal.timeout(15_000));
+      setResume(undefined);
+    } catch (error) {
+      setResume({ runId, pending: false, error: error instanceof EvaluationHttpError && error.status === 409
+        ? "Chưa thể chạy tiếp: lượt này vẫn đang được xử lý, đã hoàn tất, hoặc cấu hình runtime đã đổi."
+        : errorMessage(error) });
+    }
+    // Đọc lại trạng thái và bắt đầu tự hỏi lại từ đầu.
+    setRefresh((value) => value + 1);
+  }
+
   const liveSetup: LiveSetupState | undefined = liveOptions ? {
     executionProfile: liveOptions.execution_profile,
     policies,
@@ -314,20 +330,10 @@ function EvaluationWorkspace({
       </div>}
       {view && (view.status === "completed"
         ? <CompletedRun key={view.run_id} token={token} view={view} query={query} onQuery={setQuery} loading={!read} />
-        : <RunProgress view={view} />)}
+        : <RunProgress view={view} stalled={read?.stalled === true}
+            resuming={resume?.runId === view.run_id && resume.pending}
+            resumeError={resume?.runId === view.run_id ? resume.error : undefined}
+            onResume={() => void resumeRun(view.run_id)} />)}
     </div>
   </div>;
-}
-
-function RunProgress({ view }: { view: Exclude<EvaluationRunView, { status: "completed" }> }) {
-  const { completed_pairs, expected_pairs } = view.progress;
-  return <section className={dashboard.panel} aria-label="Trạng thái lượt chạy">
-    <div className={dashboard.panelHeading}><h2>{runStatus[view.status]}</h2></div>
-    <div className={styles.body}>
-      <p className={styles.muted}>{view.bindings.dataset_id}/{view.bindings.dataset_version}</p>
-      <p role="status">{completed_pairs}/{expected_pairs} cặp hoàn tất</p>
-      {view.status === "failed" ? <p role="alert">Lượt đánh giá dừng vì kết quả không hợp lệ. Bạn có thể chạy lại từ cấu hình. <code>{view.safe_error_code}</code></p>
-        : <progress className={styles.progress} max={expected_pairs || 1} value={completed_pairs} aria-label="Tiến độ đánh giá" />}
-    </div>
-  </section>;
 }
