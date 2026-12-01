@@ -517,4 +517,5 @@ def test_legacy_approved_evaluation_config_keeps_content_hash(postgres_url, f05_
     legacy = loaded.model_dump(mode="python", exclude={"approved_by"}, exclude_computed_fields=True)
     assert isinstance(loaded, config_model)
     assert loaded.approved_by is None and loaded.content_hash == content_hash(legacy)
+    assert "approved_by" not in loaded.model_dump(mode="json")
     assert repo.approve_config(kind, version, approved_by="new-admin").approved_by is None
