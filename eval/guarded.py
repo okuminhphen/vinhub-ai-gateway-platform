@@ -58,8 +58,8 @@ class BudgetLedger:
     Khoản không được quyết toán vẫn tính đủ mức dự phòng. Khóa file cho phép hai tiến trình dùng chung sổ.
     """
 
-    def __init__(self, path: Path, limit: Decimal) -> None:
-        if limit <= 0:
+    def __init__(self, path: Path, limit: Decimal | None) -> None:
+        if limit is not None and limit <= 0:
             raise ValueError("Trần ngân sách phải dương")
         self.path = path
         self.exhausted = False
@@ -67,8 +67,12 @@ class BudgetLedger:
         with self._locked():
             approved = self._approved_limit()
             if approved is None:
+                if limit is None:
+                    raise BudgetStateError("Cần trần đã ghi khi mở sổ ngân sách hiện có")
                 self._append({"event": "limit", "amount": str(limit)})
                 approved = limit
+        if limit is None:
+            limit = approved
         if limit > approved:
             raise BudgetStateError(
                 f"{path} được mở với trần {approved} USD; resume không được nâng lên {limit} USD")
@@ -165,7 +169,7 @@ class BudgetLedger:
                 self.exhausted = True
 
 
-def open_ledger(directory: Path, limit: Decimal) -> BudgetLedger:
+def open_ledger(directory: Path, limit: Decimal | None) -> BudgetLedger:
     """Mở sổ của một thư mục kết quả. Có dòng đã gọi mà không có sổ thì dừng."""
     path = directory / "budget_ledger.jsonl"
     if not path.exists():
