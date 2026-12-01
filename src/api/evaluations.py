@@ -357,11 +357,13 @@ def get_run(run_id: Identifier, request: Request, admin: Admin, query: ReportPar
 
 
 class RubricCreate(RubricVersion):
+    approved_by: None = None
     status: Literal["draft"] = "draft"
     approved_at: None = None
 
 
 class CriteriaCreate(RegressionCriteria):
+    approved_by: None = None
     status: Literal["draft"] = "draft"
     approved_at: None = None
 
@@ -373,9 +375,12 @@ def create_rubric(body: RubricCreate, sources: Sources) -> dict:
     return config.model_dump(mode="json")
 
 
+class ApproveConfigBody(EvaluationModel):
+    """Người duyệt được lấy từ phiên đăng nhập."""
+
 @router.post("/rubrics/{version}/approve")
-def approve_rubric(version: Identifier, sources: Sources) -> dict:
-    return sources.datasets.repository.approve_config("rubric", version).model_dump(mode="json")
+def approve_rubric(version: Identifier, sources: Sources, admin: Admin, body: ApproveConfigBody | None = None) -> dict:
+    return sources.datasets.repository.approve_config("rubric", version, approved_by=admin.subject_id).model_dump(mode="json")
 
 
 @router.post("/criteria", status_code=201)
@@ -386,8 +391,9 @@ def create_criteria(body: CriteriaCreate, sources: Sources) -> dict:
 
 
 @router.post("/criteria/{version}/approve")
-def approve_criteria(version: Identifier, sources: Sources) -> dict:
-    return sources.datasets.repository.approve_config("criteria", version).model_dump(mode="json")
+def approve_criteria(version: Identifier, sources: Sources, admin: Admin, body: ApproveConfigBody | None = None) -> dict:
+    approved = sources.datasets.repository.approve_config("criteria", version, approved_by=admin.subject_id)
+    return approved.model_dump(mode="json")
 
 
 class ShareBody(EvaluationModel):

@@ -356,7 +356,7 @@ def test_live_regression_via_postgres_repo_unlocks_f03_activation(f03_client, po
     activated = client.post(
         f"{POLICIES}/{draft['id']}/activate",
         headers=admin,
-        json={"version": draft["version"], "evaluation_run_id": run.run_id, "confirm": True},
+        json={"version": draft["version"], "evaluation_run_id": run.run_id, "confirm": True, "reason": "Xác nhận cấu hình fixture"},
     )
     assert activated.status_code == 200, activated.text
     assert read_active_snapshot(postgres_url, app_id).version == draft["version"]
@@ -497,3 +497,25 @@ def test_postgres_migration_013_makes_old_claims_reclaimable(postgres_url, monke
     assert row == {"kept": True, "owner": None, "resumable": False}
     repo = PostgresEvaluationRepository(postgres_url)
     assert repo.resumable("eval_stuck")
+
+
+@pytest.mark.parametrize(("kind", "config_model"), [("rubric", RubricVersion), ("criteria", RegressionCriteria)])
+def test_legacy_approved_evaluation_config_keeps_content_hash(postgres_url, f05_samples, kind, config_model):
+    from psycopg.types.json import Jsonb
+
+    from src.db import migrate
+    from src.models.evaluation import content_hash
+
+    migrate(postgres_url)
+    payload = f05_samples["configs"][kind]
+    version = payload["version"]
+    with open_postgres(postgres_url) as conn:
+        conn.execute("INSERT INTO f05_configs (kind, version, status, payload) VALUES (%s, %s, 'approved', %s)",
+                     (kind, version, Jsonb(payload)))
+    repo = PostgresEvaluationRepository(postgres_url)
+    loaded = repo.config(kind, version)
+    legacy = loaded.model_dump(mode="python", exclude={"approved_by"}, exclude_computed_fields=True)
+    assert isinstance(loaded, config_model)
+    assert loaded.approved_by is None and loaded.content_hash == content_hash(legacy)
+    assert "approved_by" not in loaded.model_dump(mode="json")
+    assert repo.approve_config(kind, version, approved_by="new-admin").approved_by is None

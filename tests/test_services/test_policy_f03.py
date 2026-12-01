@@ -84,7 +84,7 @@ class Env:
     def activate(self, actor, version, run_id=None, confirm=True):
         return self.activation.activate(
             actor, version.policy_id,
-            ActivateRequest(version=version.version, evaluation_run_id=run_id or f"eval_{version.version}", confirm=confirm),
+            ActivateRequest(version=version.version, evaluation_run_id=run_id or f"eval_{version.version}", confirm=confirm, reason="Xác nhận cấu hình fixture"),
         )
 
 
@@ -228,7 +228,7 @@ def test_activation_rejections(env):
     pid = v.policy_id
 
     with pytest.raises(PolicyError) as e:  # ngoài quyền
-        env.activation.activate(ENGINEER, pid, ActivateRequest(version=v.version, evaluation_run_id="x", confirm=True))
+        env.activation.activate(ENGINEER, pid, ActivateRequest(version=v.version, evaluation_run_id="x", confirm=True, reason="Xác nhận cấu hình fixture"))
     assert e.value.status == 403
 
     with pytest.raises(PolicyError) as e:  # thiếu bằng chứng
@@ -281,7 +281,7 @@ def test_evidence_for_other_version_or_edited_config_is_rejected(env):
     with pytest.raises(PolicyError) as e:  # sửa sau khi chạy gate → báo cáo v1 không dùng cho v2
         env.activation.activate(
             ADMIN, v1.policy_id,
-            ActivateRequest(version=v2.version, evaluation_run_id=f"eval_{v1.version}", confirm=True),
+            ActivateRequest(version=v2.version, evaluation_run_id=f"eval_{v1.version}", confirm=True, reason="Xác nhận cấu hình fixture"),
         )
     assert reason(e) == "EVIDENCE_VERSION_MISMATCH"
 

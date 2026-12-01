@@ -222,7 +222,7 @@ def test_production_gate_reads_configured_f05_source_in_policy_transaction(f03_c
 
     current_approval = approval
     path = f"{POLICIES}/{version.policy_id}/activate"
-    payload = {"version": version.version, "evaluation_run_id": "eval_missing", "confirm": True}
+    payload = {"version": version.version, "evaluation_run_id": "eval_missing", "confirm": True, "reason": "Xác nhận cấu hình fixture"}
     assert not client.get(POLICIES, headers=admin).json()["production_gate_available"]
     assert client.post(path, headers=admin, json=payload).status_code == 409
     monkeypatch.setattr(app.state, "evaluation_sources", EvaluationSources(
@@ -284,7 +284,7 @@ def test_f05_retains_live_regression_measurements_without_raw_heldout_data(f03_c
     reports = "/api/v1/admin/evaluations/runs"
     assert client.get(f"{reports}/{run.run_id}", headers=admin).json()["evidence"]["eligible_for_production"]
     activation = client.post(f"{POLICIES}/{version.policy_id}/activate", headers=admin, json={
-        "version": version.version, "evaluation_run_id": run.run_id, "confirm": True,
+        "version": version.version, "evaluation_run_id": run.run_id, "confirm": True, "reason": "Xác nhận cấu hình fixture",
     })
     assert activation.status_code == 200, activation.text
     with open_postgres(postgres_url) as conn:
@@ -378,7 +378,7 @@ def test_f05_operator_command_persists_evidence_for_the_same_gateway_runtime(
             run_id, stored.binding, datetime.now(UTC),
         )
     path = f"{POLICIES}/{candidate['id']}/activate"
-    payload = {"version": candidate["version"], "evaluation_run_id": run_id, "confirm": True}
+    payload = {"version": candidate["version"], "evaluation_run_id": run_id, "confirm": True, "reason": "Xác nhận cấu hình fixture"}
     with monkeypatch.context() as changed_runtime:
         other = config.model_copy(update={"request_timeout_ms": 19000})
         changed_runtime.setattr(
@@ -536,7 +536,7 @@ def gate_report(policy, suffix, **fields):
 
 def submit(client, headers, policy, run_id, *, route="activate", confirm=True):
     return client.post(f"{POLICIES}/{policy['id']}/{route}", headers=headers, json={
-        "version": policy["version"], "evaluation_run_id": run_id, "confirm": confirm,
+        "version": policy["version"], "evaluation_run_id": run_id, "confirm": confirm, "reason": "Xác nhận cấu hình fixture",
     })
 
 
@@ -601,7 +601,7 @@ def test_evidence_gate_nominal_and_rejected_transitions(f03_client, postgres_url
         assert response.status_code == 409 and response.json()["error"]["details"]["reason"] == reason
         assert read_active_snapshot(postgres_url, app_id) == held
     unconfirmed = client.post(f"{POLICIES}/{newer['id']}/activate", headers=admin, json={
-        "version": newer["version"], "evaluation_run_id": latest.evaluation_run_id,
+        "version": newer["version"], "evaluation_run_id": latest.evaluation_run_id, "reason": "Xác nhận cấu hình fixture",
     })
     assert unconfirmed.status_code == 409 and unconfirmed.json()["error"]["details"]["reason"] == "CONFIRMATION_REQUIRED"
     assert read_active_snapshot(postgres_url, app_id) == held
@@ -621,7 +621,9 @@ def test_evidence_gate_nominal_and_rejected_transitions(f03_client, postgres_url
         restarted_admin = login(restarted, ADMIN)
         history = restarted.get(POLICIES + "/activations", headers=restarted_admin).json()["items"]
         assert history[-1] == result.json()
-        assert restarted.get(AUDIT, headers=restarted_admin).json()["items"][0]["action"] == "policy.rollback"
+        audit = restarted.get(AUDIT, headers=restarted_admin).json()["items"][0]
+        assert audit["action"] == "policy.rollback"
+        assert history[-1]["reason"] == audit["after"]["reason"] == "Xác nhận cấu hình fixture"
 
 
 def test_concurrent_activation_and_atomic_audit_failure(f03_client, postgres_url, monkeypatch):
@@ -656,3 +658,36 @@ def test_concurrent_activation_and_atomic_audit_failure(f03_client, postgres_url
         submit(client, admin, other, report.evaluation_run_id)
     assert read_active_snapshot(postgres_url, app_id) == active
     assert client.get(history_url, headers=admin).json()["items"] == history
+
+
+def test_second_approver_rejects_only_the_recorded_criteria_approver(f03_client, postgres_url, monkeypatch, f05_samples):
+    from src.models.evaluation import RegressionCriteria
+    from src.services.postgres_evaluation_repository import PostgresEvaluationRepository
+
+    client, admin, _, models, app_id = f03_client
+    users = PostgresApplicationStore(postgres_url)
+    first_admin = users.find_user_by_email(ADMIN)
+    users.add_user("second-approver@example.test", "synthetic-test-pass", "platform_admin")
+    other_admin = login(client, "second-approver@example.test")
+    criteria = RegressionCriteria.model_validate({
+        **f05_samples["configs"]["criteria"], "version": "criteria_1", "status": "draft", "approved_at": None,
+    })
+    repo = PostgresEvaluationRepository(postgres_url)
+    repo.put_config("criteria", criteria.version, criteria)
+    assert repo.approve_config("criteria", criteria.version, approved_by=first_admin.id).approved_by == first_admin.id
+    assert repo.config("criteria", criteria.version).approved_by == first_admin.id
+
+    policy = save_policy(client, admin, policy_body(models, application_id=app_id))
+    report = gate_report(policy, "second-admin")
+    gate = FixtureGateProvider([report])
+    monkeypatch.setitem(app.dependency_overrides, get_policy_gate, lambda: lambda _store: gate)
+    monkeypatch.setenv("F03_REQUIRE_SECOND_APPROVER", "true")
+    endpoint = f"{POLICIES}/{policy['id']}/activate"
+    base = {"version": policy["version"], "evaluation_run_id": report.evaluation_run_id, "confirm": True}
+    for body in (base, {**base, "reason": "  quá ngắn  "}):
+        assert client.post(endpoint, headers=admin, json=body).status_code == 422
+    blocked = submit(client, admin, policy, report.evaluation_run_id)
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["details"]["reason"] == "SECOND_APPROVER_REQUIRED"
+    assert read_active_snapshot(postgres_url, app_id) is None
+    assert submit(client, other_admin, policy, report.evaluation_run_id).is_success

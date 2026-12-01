@@ -199,12 +199,13 @@ class RubricVersion(EvaluationModel):
     scorer_version: Identifier
     calibration_ref: Identifier | None = None
     approved_at: AwareDatetime | None = None
+    approved_by: Identifier | None = Field(default=None, exclude_if=lambda value: value is None)
     dimensions: tuple[RubricDimension, ...] = Field(min_length=1)
 
     @computed_field
     @property
     def content_hash(self) -> str:
-        return content_hash(self)
+        return content_hash(self.model_dump(mode="python", exclude={"approved_by"}, exclude_computed_fields=True))
 
 
 class CriterionCheck(EvaluationModel):
@@ -218,6 +219,7 @@ class RegressionCriteria(EvaluationModel):
     version: Identifier
     status: Literal["draft", "approved", "retired"] = "draft"
     approved_at: AwareDatetime | None = None
+    approved_by: Identifier | None = Field(default=None, exclude_if=lambda value: value is None)
     min_samples: int = Field(gt=0, strict=True)
     ttl_seconds: int = Field(gt=0, strict=True)
     required_checks: tuple[CriterionCheck, ...]
@@ -235,7 +237,7 @@ class RegressionCriteria(EvaluationModel):
     @computed_field
     @property
     def content_hash(self) -> str:
-        return content_hash(self)
+        return content_hash(self.model_dump(mode="python", exclude={"approved_by"}, exclude_computed_fields=True))
 
 
 Strategy = Literal["fixed_model", "intelligent_router"]

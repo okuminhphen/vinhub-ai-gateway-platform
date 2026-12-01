@@ -55,11 +55,15 @@ export type PolicyInput = {
   };
 };
 
-export type PolicyVersion = PolicyInput & { id: string; version: string; status: "draft" | "active"; config_hash: string };
+export type PolicyStatus = "draft" | "evaluating" | "passed" | "failed" | "expired" | "active" | "superseded";
+export type PolicyVersion = PolicyInput & {
+  id: string; version: string; status: PolicyStatus; config_hash: string;
+  latest_evaluation_run_id: string | null; criteria_approved_by: string | null;
+};
 export type PolicyValidation = { valid: boolean; issues: { code: string; path: string; message: string }[] };
 export type Activation = {
   id: string; action: "activate" | "rollback"; policy_id: string; application_id: string | null;
-  version: string; previous_version: string | null; actor_id: string; evaluation_run_id: string; created_at: string;
+  version: string; previous_version: string | null; actor_id: string; evaluation_run_id: string; created_at: string; reason: string | null;
 };
 type List<T> = { items: T[] };
 export type RuntimeCheck = {
@@ -102,8 +106,9 @@ export const f03Api = {
   validate: (policy: PolicyVersion) => requestApi<PolicyValidation>(
     "POST", idPath(policyPath, policy.id) + "/validate?version=" + encodeURIComponent(policy.version),
   ),
-  activate: (policy: PolicyVersion, runId: string) => requestApi<Activation>(
-    "POST", idPath(policyPath, policy.id) + "/activate", { version: policy.version, evaluation_run_id: runId, confirm: true },
+  activate: (policy: PolicyVersion, runId: string, reason: string, action: Activation["action"]) => requestApi<Activation>(
+    "POST", idPath(policyPath, policy.id) + "/" + action,
+    { version: policy.version, evaluation_run_id: runId, confirm: true, reason },
   ),
   history: () => requestApi<List<Activation>>("GET", policyPath + "/activations"),
 };

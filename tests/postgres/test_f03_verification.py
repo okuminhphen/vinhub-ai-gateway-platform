@@ -169,7 +169,7 @@ def test_verify_catalog_then_validate_and_require_production_gate(postgres_setti
         assert client.post(path + "/validate", headers=admin).json() == {"valid": True, "issues": []}
         candidate_hash = policy.json()["config_hash"]
         blocked = client.post(path + "/activate", headers=admin, json={
-            "version": policy.json()["version"], "evaluation_run_id": "missing", "confirm": True,
+            "version": policy.json()["version"], "evaluation_run_id": "missing", "confirm": True, "reason": "Xác nhận cấu hình fixture",
         })
         assert blocked.status_code == 409 and blocked.json()["error"]["details"]["reason"] == "EVIDENCE_MISSING"
 

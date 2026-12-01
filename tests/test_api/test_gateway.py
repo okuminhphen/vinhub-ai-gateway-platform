@@ -205,7 +205,7 @@ def test_gateway_uses_new_f03_policy_only_after_f05_evidence_and_admin_confirmat
             json={
                 "version": candidate["version"],
                 "evaluation_run_id": run_id,
-                "confirm": confirm,
+                "confirm": confirm, "reason": "Xác nhận cấu hình fixture",
             },
         )
 

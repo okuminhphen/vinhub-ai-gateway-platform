@@ -345,7 +345,13 @@ Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, k
 }
 ```
 
-**Policy activation và rollback:** `POST /api/v1/admin/routing-policies/{id}/activate` và `/rollback` nhận `{ "version": "policy_v1", "evaluation_run_id": "eval_001", "confirm": true }`. `version` định danh snapshot bất biến, gồm policy và cấu hình ảnh hưởng kết quả. BE chỉ đổi policy active khi Admin đã xác nhận và F05 có bằng chứng `pass` còn hiệu lực cho đúng snapshot, dataset held-out và bộ tiêu chí. Dùng `409 CONFLICT` nếu bằng chứng thiếu, cũ, khác phiên bản hoặc chưa đạt. Khôi phục dùng cùng luồng với version đã lưu. Ghi người xác nhận, version cũ/mới và thời điểm trong audit. Request đang xử lý giữ snapshot đã chụp.
+**Trạng thái phiên bản policy.** API liệt kê policy và phiên bản trả `status` theo vòng đời. `draft` là chưa có lượt hồi quy, `evaluating` là đang chờ hoặc đang chạy, `passed` là hồi quy đạt còn hiệu lực, `failed` là lượt thất bại hoặc không đạt, `expired` là bằng chứng đạt đã hết hạn hoặc bị thu hồi. Phiên bản đang áp dụng là `active`, phiên bản từng được áp dụng và đã bị thay thế là `superseded`. Hai trạng thái này được ưu tiên khi hiển thị. `latest_evaluation_run_id` là mã lượt hồi quy gần nhất hoặc `null`. `criteria_approved_by` là ID người duyệt bộ tiêu chí của lượt đó hoặc `null` khi chưa ghi nhận.
+
+**Kích hoạt và khôi phục policy.** `POST /api/v1/admin/routing-policies/{id}/activate` và `/rollback` nhận `{ "version": "policy_v1", "evaluation_run_id": "eval_001", "confirm": true, "reason": "Đã kiểm tra bộ hồi quy và xác nhận áp dụng." }`. `version` là snapshot bất biến gồm policy và cấu hình ảnh hưởng kết quả. `reason` bắt buộc dài 10–500 ký tự sau khi bỏ khoảng trắng đầu cuối. Lỗi validation trả `422`.
+
+Backend chỉ đổi policy active sau khi Admin xác nhận và F05 có bằng chứng `pass` còn hiệu lực cho đúng snapshot, dataset held-out và bộ tiêu chí. Thiếu bằng chứng, bằng chứng hết hạn, sai cấu hình hoặc không đạt trả `409 CONFLICT` với lý do trong `error.details.reason`. Khi `F03_REQUIRE_SECOND_APPROVER=true`, Admin đã duyệt bộ tiêu chí của lượt hồi quy không được xác nhận kích hoạt hoặc khôi phục bằng lượt đó. Trường hợp này trả `409 CONFLICT` với `error.details.reason=SECOND_APPROVER_REQUIRED`. Bằng chứng cũ chưa có người duyệt vẫn qua các kiểm tra hiện hành.
+
+Khôi phục dùng cùng cổng với phiên bản cũ đã lưu. Backend ghi lý do, người xác nhận, lượt hồi quy, phiên bản cũ/mới và thời điểm trong cùng giao dịch cập nhật phiên bản active và audit. Request đang xử lý giữ snapshot đã chụp.
 
 ### 3.4. F04 — Monitoring & Trace
 
