@@ -567,7 +567,8 @@ def test_legacy_non_chat_model_is_rejected_until_chat_config_is_fixed(pilot):
     (None, "rate_limit", 200, [("error", "PROVIDER_RATE_LIMITED"), ("success", None)]),
     (["timeout"], "rate_limit", 502, [("error", "PROVIDER_RATE_LIMITED")]),
     (["rate_limited"], "timeout", 504, [("timeout", "ATTEMPT_TIMEOUT")]),
-    (None, "unauthorized", 502, [("error", "PROVIDER_AUTH_ERROR")]),
+    (None, "unauthorized", 200, [("error", "PROVIDER_AUTH_ERROR"), ("success", None)]),
+    (["timeout"], "unauthorized", 502, [("error", "PROVIDER_AUTH_ERROR")]),
 ])
 def test_stored_fallback_errors_drive_the_active_gateway(pilot, fallback_on, failure, status, attempts):
     draft = draft_for(pilot)
