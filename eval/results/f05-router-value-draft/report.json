@@ -20,6 +20,232 @@
         {
           "cheap": "oss120",
           "strong": "mini54",
+          "confidence_sweep": {
+            "nano54": [
+              {
+                "threshold": 0.5,
+                "correct": 41,
+                "scored": 64,
+                "accuracy": 0.640625,
+                "total_cost_usd": "0.01445980",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.09375
+              },
+              {
+                "threshold": 0.55,
+                "correct": 41,
+                "scored": 64,
+                "accuracy": 0.640625,
+                "total_cost_usd": "0.01445980",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.09375
+              },
+              {
+                "threshold": 0.6,
+                "correct": 42,
+                "scored": 64,
+                "accuracy": 0.65625,
+                "total_cost_usd": "0.01636585",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.109375
+              },
+              {
+                "threshold": 0.65,
+                "correct": 46,
+                "scored": 64,
+                "accuracy": 0.71875,
+                "total_cost_usd": "0.02286220",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.3125
+              },
+              {
+                "threshold": 0.7,
+                "correct": 46,
+                "scored": 64,
+                "accuracy": 0.71875,
+                "total_cost_usd": "0.02584480",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.40625
+              },
+              {
+                "threshold": 0.75,
+                "correct": 52,
+                "scored": 64,
+                "accuracy": 0.8125,
+                "total_cost_usd": "0.03243790",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.6875
+              },
+              {
+                "threshold": 0.8,
+                "correct": 53,
+                "scored": 64,
+                "accuracy": 0.828125,
+                "total_cost_usd": "0.03432955",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.765625
+              },
+              {
+                "threshold": 0.85,
+                "correct": 53,
+                "scored": 64,
+                "accuracy": 0.828125,
+                "total_cost_usd": "0.03457495",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.796875
+              },
+              {
+                "threshold": 0.9,
+                "correct": 53,
+                "scored": 64,
+                "accuracy": 0.828125,
+                "total_cost_usd": "0.03477160",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.8125
+              },
+              {
+                "threshold": 0.95,
+                "correct": 55,
+                "scored": 64,
+                "accuracy": 0.859375,
+                "total_cost_usd": "0.03650920",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.96875
+              }
+            ],
+            "qwen": [
+              {
+                "threshold": 0.5,
+                "correct": 42,
+                "scored": 64,
+                "accuracy": 0.65625,
+                "total_cost_usd": "0.03332130",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.0625
+              },
+              {
+                "threshold": 0.55,
+                "correct": 42,
+                "scored": 64,
+                "accuracy": 0.65625,
+                "total_cost_usd": "0.03379155",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.078125
+              },
+              {
+                "threshold": 0.6,
+                "correct": 42,
+                "scored": 64,
+                "accuracy": 0.65625,
+                "total_cost_usd": "0.03379155",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.078125
+              },
+              {
+                "threshold": 0.65,
+                "correct": 42,
+                "scored": 64,
+                "accuracy": 0.65625,
+                "total_cost_usd": "0.03420750",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.09375
+              },
+              {
+                "threshold": 0.7,
+                "correct": 43,
+                "scored": 64,
+                "accuracy": 0.671875,
+                "total_cost_usd": "0.03511410",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.125
+              },
+              {
+                "threshold": 0.75,
+                "correct": 43,
+                "scored": 64,
+                "accuracy": 0.671875,
+                "total_cost_usd": "0.03511410",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.125
+              },
+              {
+                "threshold": 0.8,
+                "correct": 45,
+                "scored": 64,
+                "accuracy": 0.703125,
+                "total_cost_usd": "0.03561000",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.15625
+              },
+              {
+                "threshold": 0.85,
+                "correct": 46,
+                "scored": 64,
+                "accuracy": 0.71875,
+                "total_cost_usd": "0.03672045",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.203125
+              },
+              {
+                "threshold": 0.9,
+                "correct": 46,
+                "scored": 64,
+                "accuracy": 0.71875,
+                "total_cost_usd": "0.03772710",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.25
+              },
+              {
+                "threshold": 0.95,
+                "correct": 50,
+                "scored": 64,
+                "accuracy": 0.78125,
+                "total_cost_usd": "0.04678470",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.625
+              }
+            ]
+          },
           "groups": {
             "all": {
               "cases": 64,
@@ -2315,6 +2541,232 @@
         {
           "cheap": "oss20",
           "strong": "mini54",
+          "confidence_sweep": {
+            "nano54": [
+              {
+                "threshold": 0.5,
+                "correct": 39,
+                "scored": 64,
+                "accuracy": 0.609375,
+                "total_cost_usd": "0.012197575",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.09375
+              },
+              {
+                "threshold": 0.55,
+                "correct": 39,
+                "scored": 64,
+                "accuracy": 0.609375,
+                "total_cost_usd": "0.012197575",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.09375
+              },
+              {
+                "threshold": 0.6,
+                "correct": 40,
+                "scored": 64,
+                "accuracy": 0.625,
+                "total_cost_usd": "0.014176375",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.109375
+              },
+              {
+                "threshold": 0.65,
+                "correct": 43,
+                "scored": 64,
+                "accuracy": 0.671875,
+                "total_cost_usd": "0.021190375",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.3125
+              },
+              {
+                "threshold": 0.7,
+                "correct": 46,
+                "scored": 64,
+                "accuracy": 0.71875,
+                "total_cost_usd": "0.024432850",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.40625
+              },
+              {
+                "threshold": 0.75,
+                "correct": 51,
+                "scored": 64,
+                "accuracy": 0.796875,
+                "total_cost_usd": "0.031991875",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.6875
+              },
+              {
+                "threshold": 0.8,
+                "correct": 52,
+                "scored": 64,
+                "accuracy": 0.8125,
+                "total_cost_usd": "0.034057150",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.765625
+              },
+              {
+                "threshold": 0.85,
+                "correct": 53,
+                "scored": 64,
+                "accuracy": 0.828125,
+                "total_cost_usd": "0.034333225",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.796875
+              },
+              {
+                "threshold": 0.9,
+                "correct": 53,
+                "scored": 64,
+                "accuracy": 0.828125,
+                "total_cost_usd": "0.034551625",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.8125
+              },
+              {
+                "threshold": 0.95,
+                "correct": 55,
+                "scored": 64,
+                "accuracy": 0.859375,
+                "total_cost_usd": "0.036477550",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.96875
+              }
+            ],
+            "qwen": [
+              {
+                "threshold": 0.5,
+                "correct": 40,
+                "scored": 64,
+                "accuracy": 0.625,
+                "total_cost_usd": "0.031263975",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.0625
+              },
+              {
+                "threshold": 0.55,
+                "correct": 40,
+                "scored": 64,
+                "accuracy": 0.625,
+                "total_cost_usd": "0.031798650",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.078125
+              },
+              {
+                "threshold": 0.6,
+                "correct": 40,
+                "scored": 64,
+                "accuracy": 0.625,
+                "total_cost_usd": "0.031798650",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.078125
+              },
+              {
+                "threshold": 0.65,
+                "correct": 40,
+                "scored": 64,
+                "accuracy": 0.625,
+                "total_cost_usd": "0.032256675",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.09375
+              },
+              {
+                "threshold": 0.7,
+                "correct": 41,
+                "scored": 64,
+                "accuracy": 0.640625,
+                "total_cost_usd": "0.033215325",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.125
+              },
+              {
+                "threshold": 0.75,
+                "correct": 41,
+                "scored": 64,
+                "accuracy": 0.640625,
+                "total_cost_usd": "0.033215325",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.125
+              },
+              {
+                "threshold": 0.8,
+                "correct": 43,
+                "scored": 64,
+                "accuracy": 0.671875,
+                "total_cost_usd": "0.033767400",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.15625
+              },
+              {
+                "threshold": 0.85,
+                "correct": 43,
+                "scored": 64,
+                "accuracy": 0.671875,
+                "total_cost_usd": "0.035010750",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.203125
+              },
+              {
+                "threshold": 0.9,
+                "correct": 44,
+                "scored": 64,
+                "accuracy": 0.6875,
+                "total_cost_usd": "0.036148875",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.25
+              },
+              {
+                "threshold": 0.95,
+                "correct": 48,
+                "scored": 64,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.046043250",
+                "cost_cases": 64,
+                "cases": 64,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.625
+              }
+            ]
+          },
           "groups": {
             "all": {
               "cases": 64,
@@ -4617,6 +5069,680 @@
         {
           "cheap": "gemini_flash_lite",
           "strong": "gpt54_mini",
+          "confidence_sweep": {
+            "gpt4o_mini_v1": [
+              {
+                "threshold": 0.5,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.07281610",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.25
+              },
+              {
+                "threshold": 0.55,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.07281610",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.25
+              },
+              {
+                "threshold": 0.6,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.07281610",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.25
+              },
+              {
+                "threshold": 0.65,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.07281610",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.25
+              },
+              {
+                "threshold": 0.7,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.07281610",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.25
+              },
+              {
+                "threshold": 0.75,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.09830210",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.48333333333333334
+              },
+              {
+                "threshold": 0.8,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.09830210",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.48333333333333334
+              },
+              {
+                "threshold": 0.85,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.09854735",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.5166666666666667
+              },
+              {
+                "threshold": 0.9,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.09854735",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.5166666666666667
+              },
+              {
+                "threshold": 0.95,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10286130",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              }
+            ],
+            "gpt4o_mini_v2": [
+              {
+                "threshold": 0.5,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.06326825",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.16666666666666666
+              },
+              {
+                "threshold": 0.55,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.06326825",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.16666666666666666
+              },
+              {
+                "threshold": 0.6,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.06326825",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.16666666666666666
+              },
+              {
+                "threshold": 0.65,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.06326825",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.16666666666666666
+              },
+              {
+                "threshold": 0.7,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.06326825",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.16666666666666666
+              },
+              {
+                "threshold": 0.75,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.09600245",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.55
+              },
+              {
+                "threshold": 0.8,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.09600245",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.55
+              },
+              {
+                "threshold": 0.85,
+                "correct": 43,
+                "scored": 60,
+                "accuracy": 0.7166666666666667,
+                "total_cost_usd": "0.10116535",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.65
+              },
+              {
+                "threshold": 0.9,
+                "correct": 43,
+                "scored": 60,
+                "accuracy": 0.7166666666666667,
+                "total_cost_usd": "0.10116535",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.65
+              },
+              {
+                "threshold": 0.95,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10436790",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              }
+            ],
+            "gpt54_nano_v1": [
+              {
+                "threshold": 0.5,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.06049240",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.18333333333333332
+              },
+              {
+                "threshold": 0.55,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.06064335",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.2
+              },
+              {
+                "threshold": 0.6,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.06087665",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.23333333333333334
+              },
+              {
+                "threshold": 0.65,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.07421320",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.4
+              },
+              {
+                "threshold": 0.7,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.08086890",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.4666666666666667
+              },
+              {
+                "threshold": 0.75,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.09923395",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.6333333333333333
+              },
+              {
+                "threshold": 0.8,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10239580",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.6666666666666666
+              },
+              {
+                "threshold": 0.85,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10245605",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.6833333333333333
+              },
+              {
+                "threshold": 0.9,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10292730",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.7666666666666667
+              },
+              {
+                "threshold": 0.95,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.10525445",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.9666666666666667
+              }
+            ],
+            "gpt54_nano_v2": [
+              {
+                "threshold": 0.5,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.06814260",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.2
+              },
+              {
+                "threshold": 0.55,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.06835350",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.23333333333333334
+              },
+              {
+                "threshold": 0.6,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.06869570",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.2833333333333333
+              },
+              {
+                "threshold": 0.65,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.08660425",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.35
+              },
+              {
+                "threshold": 0.7,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.08948835",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.38333333333333336
+              },
+              {
+                "threshold": 0.75,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.09953435",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.55
+              },
+              {
+                "threshold": 0.8,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.10198820",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.6333333333333333
+              },
+              {
+                "threshold": 0.85,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10457225",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.7166666666666667
+              },
+              {
+                "threshold": 0.9,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10472985",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.7333333333333333
+              },
+              {
+                "threshold": 0.95,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.10663350",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.9
+              }
+            ],
+            "gpt5_nano_v1": [
+              {
+                "threshold": 0.5,
+                "correct": 44,
+                "scored": 60,
+                "accuracy": 0.7333333333333333,
+                "total_cost_usd": "0.05120235",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.3
+              },
+              {
+                "threshold": 0.55,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.06390085",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.38333333333333336
+              },
+              {
+                "threshold": 0.6,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.08279660",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.6333333333333333
+              },
+              {
+                "threshold": 0.65,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.09779340",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.8333333333333334
+              },
+              {
+                "threshold": 0.7,
+                "correct": 47,
+                "scored": 60,
+                "accuracy": 0.7833333333333333,
+                "total_cost_usd": "0.10007275",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.9666666666666667
+              },
+              {
+                "threshold": 0.75,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10035550",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              },
+              {
+                "threshold": 0.8,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10035550",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              },
+              {
+                "threshold": 0.85,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10035550",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              },
+              {
+                "threshold": 0.9,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10035550",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              },
+              {
+                "threshold": 0.95,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10035550",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              }
+            ],
+            "gpt5_nano_v2": [
+              {
+                "threshold": 0.5,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.06449785",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.36666666666666664
+              },
+              {
+                "threshold": 0.55,
+                "correct": 45,
+                "scored": 60,
+                "accuracy": 0.75,
+                "total_cost_usd": "0.06709955",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.45
+              },
+              {
+                "threshold": 0.6,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.09858330",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.8333333333333334
+              },
+              {
+                "threshold": 0.65,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.09930010",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.95
+              },
+              {
+                "threshold": 0.7,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10043750",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 0.9833333333333333
+              },
+              {
+                "threshold": 0.75,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10085350",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              },
+              {
+                "threshold": 0.8,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10085350",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              },
+              {
+                "threshold": 0.85,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10085350",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              },
+              {
+                "threshold": 0.9,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10085350",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              },
+              {
+                "threshold": 0.95,
+                "correct": 46,
+                "scored": 60,
+                "accuracy": 0.7666666666666667,
+                "total_cost_usd": "0.10085350",
+                "cost_cases": 60,
+                "cases": 60,
+                "classifier_fallback_rate": 0.0,
+                "strong_share": 1.0
+              }
+            ]
+          },
           "groups": {
             "all": {
               "cases": 60,
