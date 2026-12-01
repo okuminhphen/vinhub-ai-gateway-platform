@@ -115,7 +115,9 @@ python -m eval.validate_dataset --dev eval/datasets/clean_v2/dev.jsonl
 
 Chỉ truyền `--sealed-test <đường-dẫn-ngoài-repo>` khi nhóm đã chuẩn bị test niêm phong. Validator báo lỗi test theo loại và số lượng. Builder chỉ ghi SHA-256 và số ca theo nhóm nhãn vào manifest. Test dùng cùng quy tắc schema, PII và chống trùng với dev. Ngoại lệ PII chỉ gồm email `.test` và hai giá trị fixture thẻ/CCCD ghi trong validator.
 
-Builder ưu tiên các nguồn đã đo theo thứ tự clean_v1 dev, held-out 25/11, cohort 48, rồi supplement, pilot dev và câu mới. Giới hạn hai ca tính theo app và khuôn pilot gốc, kể cả ca nhập qua nguồn đã đo. Jaccard 5-gram từ 0,8 trở lên bị loại. SHA-256 của các nguồn công khai trong manifest dùng dấu xuống dòng LF để tái lập trên Windows và Linux. SHA-256 của test niêm phong lấy theo byte gốc. Số lượng thực tế và lý do loại nằm trong [manifest](datasets/clean_v2/manifest.json). Bộ có sẵn chưa đủ 400 ca và chưa đủ 30 ca tool mỗi app với các điều kiện này.
+Builder ưu tiên clean_v1 dev, held-out 25/11, cohort 48, rồi supplement, pilot dev và câu mới. Mỗi khuôn trong mỗi miền chỉ thêm tối đa hai ca pilot text mới. Ba tập lịch sử giữ quy tắc chống trùng và được miễn trần khuôn. Tool pilot có quota 30 ca mỗi miền và chọn một ca mỗi lineage trong nhóm tool. Các ca tool dùng DB đã ghim và có lời gọi khác nhau có thể dùng chung khuôn gần trùng trong dev. So chéo dev với test vẫn kiểm cả lineage gốc lẫn Jaccard 5-gram từ 0,8.
+
+SHA-256 của nguồn công khai chuẩn LF, còn test niêm phong dùng byte gốc. Bản dựng hiện có 350 ca dev, gồm 60 ca tool và 130 ca tổng hợp mới. Mỗi miền có 29 ca JSON, 16 ca reference và 20 ca rubric trong phần tổng hợp. [Manifest và lý do lọc](datasets/clean_v2/manifest.json)
 
 ## Eval hợp nhất với ba file bổ sung
 

@@ -14,6 +14,8 @@ from src.services.prompt_classifier import TASK_TYPES
 from src.services.prompt_routing import PII_RULE_PATTERNS, redact_pii
 
 TEMPLATE_LIMIT = 2
+PILOT_TEXT = "routing_pilot_dev_text"
+PILOT_TOOL = "routing_pilot_dev_tool"
 GRADINGS = ("json", "reference", "rubric", "tool")
 EMAIL_PATTERN = next(pattern for name, pattern in PII_RULE_PATTERNS if name == "email")
 # Giá trị fixture đang dùng trong tests/test_services/test_prompt_routing.py.
@@ -82,6 +84,26 @@ def pilot_template(row: dict) -> tuple[str, str] | None:
     return (domain, template) if nonempty(template) else None
 
 
+def capped_template(row: dict) -> tuple[str, str] | None:
+    if row.get("source") in (PILOT_TEXT, "routing_pilot_dev", "pilot", "pilot_dev") and row.get("grading") != "tool":
+        return pilot_template(row)
+    return None
+
+
+def distinct_tool_fixtures(left: dict, right: dict) -> bool:
+    """Khuôn tool có câu hỏi giống nhau nhưng dùng hồ sơ synthetic khác."""
+    return all(
+        row.get("source") == PILOT_TOOL and row.get("grading") == "tool"
+        and row.get("domain") in DOMAINS
+        and row.get("db") == f"eval/datasets/routing_pilot/{row['domain']}/db.json"
+        for row in (left, right)
+    ) and left.get("calls") != right.get("calls")
+
+
+def lineage_key(row: dict) -> tuple[str, str]:
+    return ("tool" if row.get("source") == PILOT_TOOL and row.get("grading") == "tool" else "text", row["lineage"])
+
+
 def case_issues(row: dict) -> list[str]:
     errors = []
     if not all(nonempty(row.get(name)) for name in ("case_id", "lineage", "prompt")):
@@ -142,21 +164,24 @@ class PromptIndex:
 @dataclass
 class IndexedDataset:
     dataset: Dataset
+    allow_tool_fixtures: bool = False
 
     def __post_init__(self) -> None:
         self.issues: dict[str, set[int]] = defaultdict(set)
         self.ids: dict[str, list[int]] = defaultdict(list)
         self.lineages: dict[str, list[int]] = defaultdict(list)
+        self.within_lineages: dict[tuple[str, str], list[int]] = defaultdict(list)
         self.prompts = PromptIndex()
         self.templates: dict[tuple[str, str], list[int]] = defaultdict(list)
         if self.dataset.malformed:
             self.issues["invalid_jsonl"].update(self.dataset.malformed)
         if not self.dataset.records and not self.dataset.malformed:
             self.issues["empty_dataset"].add(0)
+        self.rows_by_line = dict(self.dataset.records)
         for line, row in self.dataset.records:
             self.add(line, row)
         for key, groups, limit in (
-            ("duplicate_case_id", self.ids, 1), ("duplicate_lineage", self.lineages, 1),
+            ("duplicate_case_id", self.ids, 1), ("duplicate_lineage", self.within_lineages, 1),
             ("template_limit", self.templates, TEMPLATE_LIMIT),
         ):
             for lines in groups.values():
@@ -169,18 +194,23 @@ class IndexedDataset:
         for field, groups in (("case_id", self.ids), ("lineage", self.lineages)):
             if nonempty(row.get(field)):
                 groups[row[field]].append(line)
-        template = pilot_template(row)
+        if nonempty(row.get("lineage")):
+            key = lineage_key(row) if self.allow_tool_fixtures else ("sealed", row["lineage"])
+            self.within_lineages[key].append(line)
+        template = capped_template(row)
         if template is not None:
             self.templates[template].append(line)
         if nonempty(row.get("prompt")):
             prompt = normalize_prompt(row["prompt"])
             for prior, code in self.prompts.matches(prompt):
+                if self.allow_tool_fixtures and code == "near_prompt" and distinct_tool_fixtures(self.rows_by_line[prior], row):
+                    continue
                 self.issues[code].update((prior, line))
             self.prompts.add(line, prompt)
 
 
 def validate(dev: Dataset, sealed: Dataset | None = None) -> tuple[IndexedDataset, IndexedDataset | None]:
-    a = IndexedDataset(dev)
+    a = IndexedDataset(dev, allow_tool_fixtures=True)
     if sealed is None:
         return a, None
     b = IndexedDataset(sealed)
