@@ -96,7 +96,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.8411709747742137,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "always_strong": {
                   "cases": 64,
@@ -138,7 +139,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.0,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "rules_only": {
                   "cases": 64,
@@ -181,7 +183,8 @@
                   "pgr": 0.21428571428571427,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.3752050243953078,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "nano54": {
                   "cases": 64,
@@ -224,7 +227,8 @@
                   "pgr": 0.07142857142857142,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.43368801688639746,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "qwen": {
                   "cases": 64,
@@ -267,7 +271,8 @@
                   "pgr": 0.07142857142857142,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": -0.1692982456140351,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_pair": {
                   "cases": 64,
@@ -310,7 +315,8 @@
                   "pgr": 1.0714285714285714,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.5611595556939687,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_all": {
                   "cases": 64,
@@ -354,7 +360,8 @@
                   "pgr": 1.0714285714285714,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.6769049102045054,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.515625": {
                   "cases": 64,
@@ -384,7 +391,8 @@
                   "strong_only_caught": 7.734375,
                   "strong_only_scored": 15,
                   "cost_saving_vs_strong": 0.4074421909062597,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "random@0.109375": {
                   "cases": 64,
@@ -414,7 +422,8 @@
                   "strong_only_caught": 1.640625,
                   "strong_only_scored": 15,
                   "cost_saving_vs_strong": 0.749167899408284,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.078125": {
                   "cases": 64,
@@ -444,7 +453,8 @@
                   "strong_only_caught": 1.171875,
                   "strong_only_scored": 15,
                   "cost_saving_vs_strong": 0.7754544923699782,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 }
               },
               "paired": {
@@ -842,7 +852,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.8176632339461908,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "always_strong": {
                   "cases": 32,
@@ -884,7 +895,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.0,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "rules_only": {
                   "cases": 32,
@@ -927,7 +939,8 @@
                   "pgr": 0.14285714285714285,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.3503315900145576,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "nano54": {
                   "cases": 32,
@@ -970,7 +983,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.4453766107726317,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "qwen": {
                   "cases": 32,
@@ -1013,7 +1027,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": -0.28219837889326216,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_pair": {
                   "cases": 32,
@@ -1056,7 +1071,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.5676928883377366,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_all": {
                   "cases": 32,
@@ -1100,7 +1116,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.7333692780503586,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.562500": {
                   "cases": 32,
@@ -1130,7 +1147,8 @@
                   "strong_only_caught": 3.9375,
                   "strong_only_scored": 7,
                   "cost_saving_vs_strong": 0.35772766485145846,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "random@0.125000": {
                   "cases": 32,
@@ -1160,7 +1178,8 @@
                   "strong_only_caught": 0.875,
                   "strong_only_scored": 7,
                   "cost_saving_vs_strong": 0.7154553297029169,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "random@0.093750": {
                   "cases": 32,
@@ -1190,7 +1209,8 @@
                   "strong_only_caught": 0.65625,
                   "strong_only_scored": 7,
                   "cost_saving_vs_strong": 0.7410073057637354,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 }
               },
               "paired": {
@@ -1588,7 +1608,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.8629872404303227,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "always_strong": {
                   "cases": 32,
@@ -1630,7 +1651,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.0,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "rules_only": {
                   "cases": 32,
@@ -1673,7 +1695,8 @@
                   "pgr": 0.2857142857142857,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.39828871653740305,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "nano54": {
                   "cases": 32,
@@ -1716,7 +1739,8 @@
                   "pgr": 0.14285714285714285,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.4228404636810942,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "qwen": {
                   "cases": 32,
@@ -1759,7 +1783,8 @@
                   "pgr": 0.14285714285714285,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": -0.06452172462680343,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_pair": {
                   "cases": 32,
@@ -1802,7 +1827,8 @@
                   "pgr": 1.1428571428571428,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.5550963222416813,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_all": {
                   "cases": 32,
@@ -1846,7 +1872,8 @@
                   "pgr": 1.1428571428571428,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.6245033775331499,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.468750": {
                   "cases": 32,
@@ -1876,7 +1903,8 @@
                   "strong_only_caught": 3.75,
                   "strong_only_scored": 8,
                   "cost_saving_vs_strong": 0.45846197147860895,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "random@0.093750": {
                   "cases": 32,
@@ -1906,7 +1934,8 @@
                   "strong_only_caught": 0.75,
                   "strong_only_scored": 8,
                   "cost_saving_vs_strong": 0.78208218663998,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.062500": {
                   "cases": 32,
@@ -1936,7 +1965,8 @@
                   "strong_only_caught": 0.5,
                   "strong_only_scored": 8,
                   "cost_saving_vs_strong": 0.8090505379034276,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 }
               },
               "paired": {
@@ -2340,7 +2370,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.9266998858091976,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "always_strong": {
                   "cases": 64,
@@ -2382,7 +2413,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.0,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "rules_only": {
                   "cases": 64,
@@ -2425,7 +2457,8 @@
                   "pgr": 0.3125,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.41425049309664697,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "nano54": {
                   "cases": 64,
@@ -2468,7 +2501,8 @@
                   "pgr": 0.0625,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.5094510190664037,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "qwen": {
                   "cases": 64,
@@ -2511,7 +2545,8 @@
                   "pgr": 0.0625,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": -0.10033738191632928,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_pair": {
                   "cases": 64,
@@ -2554,7 +2589,8 @@
                   "pgr": 1.0625,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.5888638015156233,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_all": {
                   "cases": 64,
@@ -2598,7 +2634,8 @@
                   "pgr": 1.0625,
                   "pgr_cases": 64,
                   "cost_saving_vs_strong": 0.6769049102045054,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.515625": {
                   "cases": 64,
@@ -2628,7 +2665,8 @@
                   "strong_only_caught": 8.765625,
                   "strong_only_scored": 17,
                   "cost_saving_vs_strong": 0.44887025718883006,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "random@0.109375": {
                   "cases": 64,
@@ -2658,7 +2696,8 @@
                   "strong_only_caught": 1.859375,
                   "strong_only_scored": 17,
                   "cost_saving_vs_strong": 0.8253420857988165,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.078125": {
                   "cases": 64,
@@ -2688,7 +2727,8 @@
                   "strong_only_caught": 1.328125,
                   "strong_only_scored": 17,
                   "cost_saving_vs_strong": 0.854301457230354,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 }
               },
               "paired": {
@@ -3086,7 +3126,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.9175877500404378,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "always_strong": {
                   "cases": 32,
@@ -3128,7 +3169,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.0,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "rules_only": {
                   "cases": 32,
@@ -3171,7 +3213,8 @@
                   "pgr": 0.3333333333333333,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.3910821157060441,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "nano54": {
                   "cases": 32,
@@ -3214,7 +3257,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.5360435649970345,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "qwen": {
                   "cases": 32,
@@ -3257,7 +3301,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": -0.2099764562103485,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_pair": {
                   "cases": 32,
@@ -3300,7 +3345,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.6922197659998922,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_all": {
                   "cases": 32,
@@ -3344,7 +3390,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.7333692780503586,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.562500": {
                   "cases": 32,
@@ -3374,7 +3421,8 @@
                   "strong_only_caught": 3.375,
                   "strong_only_scored": 6,
                   "cost_saving_vs_strong": 0.40144464064269153,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "random@0.125000": {
                   "cases": 32,
@@ -3404,7 +3452,8 @@
                   "strong_only_caught": 0.75,
                   "strong_only_scored": 6,
                   "cost_saving_vs_strong": 0.8028892812853831,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.093750": {
                   "cases": 32,
@@ -3434,7 +3483,8 @@
                   "strong_only_caught": 0.5625,
                   "strong_only_scored": 6,
                   "cost_saving_vs_strong": 0.8315638984741468,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 }
               },
               "paired": {
@@ -3832,7 +3882,8 @@
                   "pgr": 0.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.9351563672754566,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "always_strong": {
                   "cases": 32,
@@ -3874,7 +3925,8 @@
                   "pgr": 1.0,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.0,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "rules_only": {
                   "cases": 32,
@@ -3917,7 +3969,8 @@
                   "pgr": 0.3,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.4357518138603953,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "nano54": {
                   "cases": 32,
@@ -3960,7 +4013,8 @@
                   "pgr": 0.1,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.48477191226753397,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "qwen": {
                   "cases": 32,
@@ -4003,7 +4057,8 @@
                   "pgr": 0.1,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.0014127262113251605,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_pair": {
                   "cases": 32,
@@ -4046,7 +4101,8 @@
                   "pgr": 1.1,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.49294470853139855,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "oracle_all": {
                   "cases": 32,
@@ -4090,7 +4146,8 @@
                   "pgr": 1.1,
                   "pgr_cases": 32,
                   "cost_saving_vs_strong": 0.6245033775331499,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.468750": {
                   "cases": 32,
@@ -4120,7 +4177,8 @@
                   "strong_only_caught": 5.15625,
                   "strong_only_scored": 11,
                   "cost_saving_vs_strong": 0.49680182011508633,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": null
                 },
                 "random@0.093750": {
                   "cases": 32,
@@ -4150,7 +4208,8 @@
                   "strong_only_caught": 1.03125,
                   "strong_only_scored": 11,
                   "cost_saving_vs_strong": 0.8474854578433826,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 },
                 "random@0.062500": {
                   "cases": 32,
@@ -4180,7 +4239,8 @@
                   "strong_only_caught": 0.6875,
                   "strong_only_scored": 11,
                   "cost_saving_vs_strong": 0.8767090943207405,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": null
                 }
               },
               "paired": {
@@ -4588,10 +4648,11 @@
                   "calls": 60,
                   "strong_only_caught": 0,
                   "strong_only_scored": 6,
-                  "pgr": 0.0,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.8964199433416236,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "always_strong": {
                   "cases": 60,
@@ -4630,10 +4691,11 @@
                   "calls": 60,
                   "strong_only_caught": 6,
                   "strong_only_scored": 6,
-                  "pgr": 1.0,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.0,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "rules_only": {
                   "cases": 60,
@@ -4673,10 +4735,11 @@
                   "calls": 60,
                   "strong_only_caught": 6,
                   "strong_only_scored": 6,
-                  "pgr": 1.6666666666666667,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.14062466622926806,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt54_nano_v1@0.60": {
                   "cases": 60,
@@ -4716,10 +4779,11 @@
                   "calls": 60,
                   "strong_only_caught": 2,
                   "strong_only_scored": 6,
-                  "pgr": 0.3333333333333333,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.38075903914717446,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt54_nano_v1@0.70": {
                   "cases": 60,
@@ -4759,10 +4823,11 @@
                   "calls": 60,
                   "strong_only_caught": 2,
                   "strong_only_scored": 6,
-                  "pgr": 0.3333333333333333,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.17739666458139428,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt5_nano_v1@0.60": {
                   "cases": 60,
@@ -4802,10 +4867,11 @@
                   "calls": 60,
                   "strong_only_caught": 4,
                   "strong_only_scored": 6,
-                  "pgr": 0.6666666666666666,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.1577879837450475,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt5_nano_v1@0.70": {
                   "cases": 60,
@@ -4845,10 +4911,11 @@
                   "calls": 60,
                   "strong_only_caught": 6,
                   "strong_only_scored": 6,
-                  "pgr": 1.3333333333333333,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": -0.01794605756368981,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt4o_mini_v1@0.60": {
                   "cases": 60,
@@ -4888,10 +4955,11 @@
                   "calls": 60,
                   "strong_only_caught": 2,
                   "strong_only_scored": 6,
-                  "pgr": 0.3333333333333333,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.2593102325841611,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt4o_mini_v1@0.70": {
                   "cases": 60,
@@ -4931,10 +4999,11 @@
                   "calls": 60,
                   "strong_only_caught": 2,
                   "strong_only_scored": 6,
-                  "pgr": 0.3333333333333333,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.2593102325841611,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "oracle_pair": {
                   "cases": 60,
@@ -4974,10 +5043,11 @@
                   "calls": 60,
                   "strong_only_caught": 6,
                   "strong_only_scored": 6,
-                  "pgr": 2.0,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.7190690530320369,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "oracle_all": {
                   "cases": 60,
@@ -5018,10 +5088,11 @@
                   "calls": 60,
                   "strong_only_caught": 6,
                   "strong_only_scored": 6,
-                  "pgr": 2.0,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "cost_saving_vs_strong": 0.7808073564340825,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.516667": {
                   "cases": 60,
@@ -5046,12 +5117,13 @@
                   "calls": 60,
                   "matched_router_strong_calls": 31,
                   "matched_router_calls": 60,
-                  "pgr": 0.5166666666666668,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "strong_only_caught": 3.1000000000000005,
                   "strong_only_scored": 6,
                   "cost_saving_vs_strong": 0.43326963928178475,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.233333": {
                   "cases": 60,
@@ -5076,12 +5148,13 @@
                   "calls": 60,
                   "matched_router_strong_calls": 14,
                   "matched_router_calls": 60,
-                  "pgr": 0.2333333333333334,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "strong_only_caught": 1.4,
                   "strong_only_scored": 6,
                   "cost_saving_vs_strong": 0.6872552898952448,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.466667": {
                   "cases": 60,
@@ -5106,12 +5179,13 @@
                   "calls": 60,
                   "matched_router_strong_calls": 28,
                   "matched_router_calls": 60,
-                  "pgr": 0.4666666666666666,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "strong_only_caught": 2.8,
                   "strong_only_scored": 6,
                   "cost_saving_vs_strong": 0.4780906364488659,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.633333": {
                   "cases": 60,
@@ -5136,12 +5210,13 @@
                   "calls": 60,
                   "matched_router_strong_calls": 38,
                   "matched_router_calls": 60,
-                  "pgr": 0.6333333333333333,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "strong_only_caught": 3.8,
                   "strong_only_scored": 6,
                   "cost_saving_vs_strong": 0.3286873125585953,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.966667": {
                   "cases": 60,
@@ -5166,12 +5241,13 @@
                   "calls": 60,
                   "matched_router_strong_calls": 58,
                   "matched_router_calls": 60,
-                  "pgr": 0.9666666666666667,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "strong_only_caught": 5.8,
                   "strong_only_scored": 6,
                   "cost_saving_vs_strong": 0.02988066477805412,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.250000": {
                   "cases": 60,
@@ -5196,12 +5272,13 @@
                   "calls": 60,
                   "matched_router_strong_calls": 15,
                   "matched_router_calls": 60,
-                  "pgr": 0.25,
+                  "pgr": null,
                   "pgr_cases": 60,
                   "strong_only_caught": 1.5,
                   "strong_only_scored": 6,
                   "cost_saving_vs_strong": 0.6723149575062177,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 }
               },
               "paired": {
@@ -5836,10 +5913,11 @@
                   "calls": 30,
                   "strong_only_caught": 0,
                   "strong_only_scored": 3,
-                  "pgr": 0.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.8996293042132129,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "always_strong": {
                   "cases": 30,
@@ -5878,10 +5956,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 1.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.0,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "rules_only": {
                   "cases": 30,
@@ -5921,10 +6000,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 1.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.1637421028408853,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt54_nano_v1@0.60": {
                   "cases": 30,
@@ -5964,10 +6044,11 @@
                   "calls": 30,
                   "strong_only_caught": 1,
                   "strong_only_scored": 3,
-                  "pgr": 0.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.2230919208401322,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt54_nano_v1@0.70": {
                   "cases": 30,
@@ -6007,10 +6088,11 @@
                   "calls": 30,
                   "strong_only_caught": 1,
                   "strong_only_scored": 3,
-                  "pgr": 0.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.21252332538387514,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt5_nano_v1@0.60": {
                   "cases": 30,
@@ -6050,10 +6132,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 1.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.03633906531107485,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt5_nano_v1@0.70": {
                   "cases": 30,
@@ -6093,10 +6176,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 1.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": -0.01496757457846952,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt4o_mini_v1@0.60": {
                   "cases": 30,
@@ -6136,10 +6220,11 @@
                   "calls": 30,
                   "strong_only_caught": 1,
                   "strong_only_scored": 3,
-                  "pgr": 0.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.20240994100665244,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt4o_mini_v1@0.70": {
                   "cases": 30,
@@ -6179,10 +6264,11 @@
                   "calls": 30,
                   "strong_only_caught": 1,
                   "strong_only_scored": 3,
-                  "pgr": 0.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.20240994100665244,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "oracle_pair": {
                   "cases": 30,
@@ -6222,10 +6308,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 1.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.7154545834902305,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "oracle_all": {
                   "cases": 30,
@@ -6266,10 +6353,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 1.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.8159424291870633,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.633333": {
                   "cases": 30,
@@ -6294,12 +6382,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 19,
                   "matched_router_calls": 30,
-                  "pgr": 0.6333333333333333,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 1.9,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.32986407821151137,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.333333": {
                   "cases": 30,
@@ -6324,12 +6413,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 10,
                   "matched_router_calls": 30,
-                  "pgr": 0.33333333333333326,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 1.0,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.5997528694754752,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.500000": {
                   "cases": 30,
@@ -6354,12 +6444,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 15,
                   "matched_router_calls": 30,
-                  "pgr": 0.5,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 1.5,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.4498146521066064,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.700000": {
                   "cases": 30,
@@ -6384,12 +6475,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 21,
                   "matched_router_calls": 30,
-                  "pgr": 0.7,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 2.0999999999999996,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.26988879126396387,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.966667": {
                   "cases": 30,
@@ -6414,12 +6506,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 29,
                   "matched_router_calls": 30,
-                  "pgr": 0.9666666666666667,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 2.9,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.02998764347377376,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.300000": {
                   "cases": 30,
@@ -6444,12 +6537,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 9,
                   "matched_router_calls": 30,
-                  "pgr": 0.29999999999999993,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 0.8999999999999999,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.6297405129492489,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 }
               },
               "paired": {
@@ -7084,10 +7178,11 @@
                   "calls": 30,
                   "strong_only_caught": 0,
                   "strong_only_scored": 3,
-                  "pgr": 0.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.8914462081128748,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "always_strong": {
                   "cases": 30,
@@ -7126,10 +7221,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 1.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.0,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "rules_only": {
                   "cases": 30,
@@ -7169,10 +7265,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 2.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.1047982155825293,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt54_nano_v1@0.60": {
                   "cases": 30,
@@ -7212,10 +7309,11 @@
                   "calls": 30,
                   "strong_only_caught": 1,
                   "strong_only_scored": 3,
-                  "pgr": 0.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.6251050420168067,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt54_nano_v1@0.70": {
                   "cases": 30,
@@ -7255,10 +7353,11 @@
                   "calls": 30,
                   "strong_only_caught": 1,
                   "strong_only_scored": 3,
-                  "pgr": 0.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.12295881315489159,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt5_nano_v1@0.60": {
                   "cases": 30,
@@ -7298,10 +7397,11 @@
                   "calls": 30,
                   "strong_only_caught": 1,
                   "strong_only_scored": 3,
-                  "pgr": -1.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.3460045129162776,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt5_nano_v1@0.70": {
                   "cases": 30,
@@ -7341,10 +7441,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 1.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": -0.02256198775806619,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt4o_mini_v1@0.60": {
                   "cases": 30,
@@ -7384,10 +7485,11 @@
                   "calls": 30,
                   "strong_only_caught": 1,
                   "strong_only_scored": 3,
-                  "pgr": 0.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.3474919597468617,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "gpt4o_mini_v1@0.70": {
                   "cases": 30,
@@ -7427,10 +7529,11 @@
                   "calls": 30,
                   "strong_only_caught": 1,
                   "strong_only_scored": 3,
-                  "pgr": 0.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.3474919597468617,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "oracle_pair": {
                   "cases": 30,
@@ -7470,10 +7573,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 3.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.7246706089843344,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "oracle_all": {
                   "cases": 30,
@@ -7514,10 +7618,11 @@
                   "calls": 30,
                   "strong_only_caught": 3,
                   "strong_only_scored": 3,
-                  "pgr": 3.0,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "cost_saving_vs_strong": 0.7263564685133312,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.400000": {
                   "cases": 30,
@@ -7542,12 +7647,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 12,
                   "matched_router_calls": 30,
-                  "pgr": 0.4,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 1.2000000000000002,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.5348677248677248,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.133333": {
                   "cases": 30,
@@ -7572,12 +7678,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 4,
                   "matched_router_calls": 30,
-                  "pgr": 0.1333333333333334,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 0.4,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.7725867136978248,
-                  "pareto": true
+                  "pareto": true,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.433333": {
                   "cases": 30,
@@ -7602,12 +7709,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 13,
                   "matched_router_calls": 30,
-                  "pgr": 0.43333333333333335,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 1.3,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.5051528512639624,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.566667": {
                   "cases": 30,
@@ -7632,12 +7740,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 17,
                   "matched_router_calls": 30,
-                  "pgr": 0.5666666666666667,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 1.7,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.3862933568489124,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.966667": {
                   "cases": 30,
@@ -7662,12 +7771,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 29,
                   "matched_router_calls": 30,
-                  "pgr": 0.9666666666666667,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 2.9,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.029714873603762494,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 },
                 "random@0.200000": {
                   "cases": 30,
@@ -7692,12 +7802,13 @@
                   "calls": 30,
                   "matched_router_strong_calls": 6,
                   "matched_router_calls": 30,
-                  "pgr": 0.20000000000000012,
+                  "pgr": null,
                   "pgr_cases": 30,
                   "strong_only_caught": 0.6000000000000001,
                   "strong_only_scored": 3,
                   "cost_saving_vs_strong": 0.7131569664902998,
-                  "pareto": false
+                  "pareto": false,
+                  "pgr_note": "chênh lệch quá nhỏ"
                 }
               },
               "paired": {
