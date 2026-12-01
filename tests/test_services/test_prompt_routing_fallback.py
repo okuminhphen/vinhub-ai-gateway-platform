@@ -3,6 +3,7 @@
 import pytest
 
 from src.models.routing import FALLBACK_ERRORS
+from src.services.prompt_routing import ProviderCircuitBreaker
 from tests.conftest import F01_APP
 
 EASY = "Chuyển 2 giờ thành phút"
@@ -152,3 +153,15 @@ async def test_classified_error_log_carries_no_provider_detail(routing_env, capl
     _fail(routing_env, "A1", "auth")
     await _route(routing_env)
     assert "kind=auth" in caplog.text and "SECRET" not in caplog.text
+
+
+async def test_simulated_timeout_skips_dispatch_and_does_not_reserve_cost(routing_env):
+    breaker = ProviderCircuitBreaker(routing_env.clock.now_ms, failures=1)
+    router = routing_env.make_router(circuit_breaker=breaker)
+    result, trace = await _route(routing_env, router=router, simulated_timeout_ms=0)
+    assert breaker.acquire("provider-a") is not None
+    assert result.answer == "answer-from-B1" and routing_env.log.order == ["B1"]
+    simulated, actual = trace.attempts
+    assert (simulated.error_code, simulated.cost_units) == ("SIMULATED_TIMEOUT", 0)
+    assert simulated.usage.total_tokens == 0
+    assert trace.cost_units_spent == actual.cost_units

@@ -56,6 +56,7 @@ class ActiveRoutingSettings(BaseSettings):
     circuit_failures: int = Field(default=5, ge=1)
     circuit_open_seconds: int = Field(default=30, ge=1)
     external_egress_app_ids: str = ""
+    fault_injection_app_ids: str = ""
     response_pii_filter: Literal["off", "mask", "block"] = "mask"
     response_pii_filter_overrides: str = ""
     playground_preview_version: str = ""
@@ -115,6 +116,8 @@ class ActiveRoutingSettings(BaseSettings):
             "playground_preview_version", "playground_preview_until",
             "response_cache_key", "response_cache_redis_url", "response_cache_timeout_ms",
         }
+        if not self.fault_injection_app_ids.strip():
+            exclude.add("fault_injection_app_ids")
         if self.response_pii_filter == "mask":
             exclude.add("response_pii_filter")
         if not self.response_pii_filter_overrides:
@@ -230,6 +233,9 @@ class ActivePolicyGateway(Gateway):
         )
         self.circuit_breaker = ProviderCircuitBreaker(
             lambda: self.clock.now_ms(), failures=config.circuit_failures, open_seconds=config.circuit_open_seconds,
+        )
+        self.fault_injection_app_ids = frozenset(
+            app_id.strip() for app_id in config.fault_injection_app_ids.split(",") if app_id.strip()
         )
         self._database_url = settings.database_url
         self._config = config

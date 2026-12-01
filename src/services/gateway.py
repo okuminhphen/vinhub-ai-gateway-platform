@@ -24,6 +24,7 @@ from src.models.policy import PolicySnapshot as F03PolicySnapshot
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
 from src.services.langfuse_telemetry import TelemetryExporter
+from src.services.live_demo import FAULT_TAG
 from src.services.observability import (
     TraceConflictError,
     TraceStore,
@@ -106,6 +107,7 @@ class Gateway:
         self.response_cache = response_cache
         self.routing_fingerprint = ''
         self.clock = MonotonicClock()
+        self.fault_injection_app_ids: frozenset[str] = frozenset()
         self.circuit_breaker: ProviderCircuitBreaker | None = None
 
     @staticmethod
@@ -137,6 +139,17 @@ class Gateway:
     async def models(self, caller: CallerContext) -> tuple[str, ...]:
         return self._available_models(await self._resolve(caller, [], datetime.now(UTC)))
 
+    def _fault_delay_ms(self, caller: CallerContext) -> int | None:
+        return 0 if caller.application_id in self.fault_injection_app_ids else None
+
+    @staticmethod
+    def _strip_fault_tag(messages: list[ChatMessage]) -> list[ChatMessage]:
+        return [
+            message.model_copy(update={"content": message.content.replace(FAULT_TAG, "").strip()})
+            if FAULT_TAG in message.content else message
+            for message in messages
+        ]
+
     async def route(
         self,
         caller: CallerContext,
@@ -146,6 +159,9 @@ class Gateway:
         model: str = "auto",
         request_id: str | None = None,
     ) -> dict:
+        has_fault_tag = any(FAULT_TAG in message.content for message in messages if message.role == "user")
+        simulated_timeout_ms = self._fault_delay_ms(caller) if has_fault_tag else None
+        messages = self._strip_fault_tag(messages)
         prompt = next((msg.content for msg in reversed(messages) if msg.role == "user" and msg.content.strip()), None)
         if prompt is None:
             raise RoutingError(400, "VALIDATION_ERROR", "At least one non-empty user message is required")
@@ -178,6 +194,8 @@ class Gateway:
             )
         safety_flags: tuple[SafetyFlag, ...] = (PROMPT_INJECTION_FLAG,) if injection_patterns else ()
         bypass = self._cache_bypass(routing, caller, messages)
+        if simulated_timeout_ms is not None and bypass is None:
+            bypass = "client"
         cache = self.response_cache
         snapshot = routing.cache_policy
         ttl = snapshot.response_cache.ttl_seconds if snapshot is not None else 300
@@ -213,6 +231,7 @@ class Gateway:
                 model_id=None if model == "auto" else model,
                 request_id=request_id,
                 started_ms=started_ms,
+                simulated_timeout_ms=simulated_timeout_ms,
             )
         except asyncio.CancelledError:
             try:

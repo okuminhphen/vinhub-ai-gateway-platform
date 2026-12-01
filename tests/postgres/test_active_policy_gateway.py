@@ -956,6 +956,39 @@ def test_response_cache_q9_benchmark(cache_pilot, monkeypatch, capsys):
         pilot.client.portal.call(redis.close)
 
 
+@pytest.mark.parametrize("allowlist", ["matching", "other_app", "empty"])
+def test_online_simulated_timeout_is_scoped_and_costs_nothing(pilot, postgres_settings, monkeypatch, allowlist):
+    activate_fixture(pilot.url, draft_for(pilot))
+    app_ids = {"matching": pilot.app_id, "other_app": "unrelated-app", "empty": ""}
+    config = ActiveRoutingSettings(
+        external_egress_app_ids=pilot.app_id, fault_injection_app_ids=app_ids[allowlist],
+    )
+    settings = postgres_settings.model_copy(update={
+        "openai_api_key": "synthetic-openai-f01", "gemini_api_key": "synthetic-gemini-f01",
+    })
+    replacement = ActivePolicyGateway(settings, config, PostgresTraceStore(pilot.url), classifier=pilot.llm)
+    monkeypatch.setattr(app.state, "gateway", replacement)
+
+    response = send(pilot, "[simulate-timeout] " + EASY)
+
+    assert response.status_code == 200, response.text
+    assert all("simulate-timeout" not in msg["content"] for call in pilot.llm.calls for msg in call["messages"])
+    assert all("simulate-timeout" not in text for text in pilot.llm.classifier_inputs)
+    trace = trace_for(pilot, response)
+    if allowlist == "matching":
+        simulated, actual = trace["attempts"]
+        assert simulated["status"] == "timeout" and simulated["error_code"] == "SIMULATED_TIMEOUT"
+        assert Decimal(simulated["estimated_cost_usd"]) == 0
+        assert simulated["usage"]["total_tokens"] == 0
+        assert actual["status"] == "success" and trace["fallback_used"]
+        assert pilot.llm.calls[0]["model"] == "gemini/gemini-3.5-flash-lite"
+    else:
+        attempt, = trace["attempts"]
+        assert attempt["status"] == "success" and not trace["fallback_used"]
+        assert pilot.llm.calls[0]["model"] == "openai/gpt-5-nano"
+    assert len(pilot.llm.calls) == 1
+
+
 @pytest.mark.parametrize(("mode", "status"), [("mask", 200), ("off", 200), ("block", 502)])
 def test_response_mode_blocks_cache_from_writing_model_pii(pilot, postgres_settings, monkeypatch, mode, status):
     draft = draft_for(pilot, response_cache=CACHE_CONFIG)
@@ -982,3 +1015,47 @@ def test_response_mode_blocks_cache_from_writing_model_pii(pilot, postgres_setti
         text = response.json()["choices"][0]["message"]["content"]
         assert text == ("Hotline [PHONE]" if mode == "mask" else "Hotline 0912 345 678")
     assert not any(entries for _, entries in store.apps.values())
+
+
+def test_simulated_timeout_fallback_restores_request_pii_without_counting_the_fault(pilot, monkeypatch):
+    activate_fixture(pilot.url, draft_for(pilot))
+    routing = ActivePolicyGateway(
+        pilot.settings,
+        ActiveRoutingSettings(
+            _env_file=None, external_egress_app_ids=pilot.app_id,
+            fault_injection_app_ids=pilot.app_id, circuit_failures=1,
+        ),
+        PostgresTraceStore(pilot.url),
+        classifier=pilot.llm,
+    )
+    monkeypatch.setattr(app.state, "gateway", routing)
+    acquire = Mock(wraps=routing.circuit_breaker.acquire)
+    finish = Mock(wraps=routing.circuit_breaker.finish)
+    monkeypatch.setattr(routing.circuit_breaker, "acquire", acquire)
+    monkeypatch.setattr(routing.circuit_breaker, "finish", finish)
+
+    async def echo(**options):
+        reply = await pilot.llm.complete(**options)
+        reply.choices[0].message.content = options["messages"][-1]["content"]
+        return reply
+
+    monkeypatch.setattr("litellm.acompletion", echo)
+    question = f"{EASY} Liên hệ customer@example.test."
+    response = send(pilot, "[simulate-timeout] " + question)
+
+    assert response.status_code == 200, response.text
+    call, = pilot.llm.calls
+    assert call["model"] == "gemini/gemini-3.5-flash-lite"
+    payload = call["messages"][-1]["content"]
+    assert "customer@example.test" not in payload and "[simulate-timeout]" not in payload
+    assert "[EMAIL_1_" in payload
+    assert response.json()["choices"][0]["message"]["content"] == question
+    assert acquire.call_count == finish.call_count == 1
+    assert finish.call_args.args[2:] == ("success", None)
+
+    trace = trace_for(pilot, response)
+    simulated, actual = trace["attempts"]
+    assert simulated["status"] == "timeout" and simulated["error_code"] == "SIMULATED_TIMEOUT"
+    assert Decimal(simulated["estimated_cost_usd"]) == 0
+    assert simulated["usage"]["total_tokens"] == 0
+    assert actual["status"] == "success" and trace["fallback_used"]

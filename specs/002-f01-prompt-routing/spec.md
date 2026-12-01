@@ -157,6 +157,10 @@ Gateway thay PII bằng token đánh số theo loại, ví dụ `[EMAIL_1_<mã-r
 
 Gateway dùng chung trạng thái theo `provider_id` trong mỗi tiến trình. Sau 5 lỗi liên tiếp trong nhóm timeout, lỗi máy chủ hoặc lỗi kết nối, Gateway bỏ qua provider 30 giây và ghi `provider_circuit_open` cho model bị bỏ qua. Lượt bị bỏ qua không tiêu ngân sách lượt gọi. Hết thời gian mở, chỉ một request được thử một lượt. Thành công đóng circuit, lỗi thuộc nhóm đếm mở lại circuit. Các provider khác tiếp tục xử lý bình thường. Đổi ngưỡng hoặc thời gian qua `F01_CIRCUIT_FAILURES` và `F01_CIRCUIT_OPEN_SECONDS`. Fingerprint đưa cấu hình này vào bằng chứng hồi quy.
 
+#### Mô phỏng timeout online
+
+`F01_FAULT_INJECTION_APP_IDS` mặc định rỗng. Với app được liệt kê, thẻ `[simulate-timeout]` trong message người dùng làm lượt sinh hợp lệ đầu tiên kết thúc với `SIMULATED_TIMEOUT`. Lượt mô phỏng có usage và chi phí 0, bỏ qua cache và tuân theo policy fallback. Gateway bỏ thẻ khỏi mọi message trước bước phân loại và gửi provider, kể cả khi app không bật mô phỏng. Chế độ demo local dùng cùng đường xử lý và giữ thời gian chờ đã cấu hình.
+
 ## Điều kiện hoàn thành F01
 
 - Gateway API, Playground và Trace đi qua cùng luồng routing. Bài kiểm tra xuyên suốt xác nhận cả luồng thành công và fallback được phép.
