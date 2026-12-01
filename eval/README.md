@@ -90,7 +90,7 @@ Chạy offline từ thư mục gốc, dùng hai ma trận Held-out 64 và Clean 
 python -m eval.run_router_value
 ```
 
-Đầu ra gồm `report.json`, `REPORT.md` và hai SVG trong `eval/results/f05-router-value-draft/`. Dùng `--output-dir` để ghi sang thư mục khác. Các ngưỡng A/B/C chờ mentor duyệt và có thể chỉnh qua `--strong-margin`, `--min-cost-savings`, `--min-cheap-delta`, `--min-random-delta` theo tỷ lệ từ 0 đến 1 (delta có thể âm). [Báo cáo nháp](results/f05-router-value-draft/REPORT.md)
+Đầu ra gồm `report.json`, `REPORT.md` và hai SVG trong `eval/results/f05-router-value-draft/`. Dùng `--output-dir` để ghi sang thư mục khác. G-Core khóa mức chênh lệch −5 điểm phần trăm và trần chi phí 70% của Fixed-strong. Hai luận điểm phụ B/C có cờ `--min-cheap-delta` và `--min-random-delta` theo tỷ lệ. [Báo cáo nháp](results/f05-router-value-draft/REPORT.md)
 
 ### Bộ benchmark `clean_v2`
 

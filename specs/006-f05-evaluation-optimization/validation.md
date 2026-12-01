@@ -1,5 +1,11 @@
 # F05 — Validation
 
+## Ngưỡng chốt trước ngày 01/12/2026
+
+**G-Core** áp dụng cho held-out mới. Chất lượng phải ít nhất bằng Fixed-strong trừ 5 điểm phần trăm và tổng chi phí, kể cả phí router, không vượt 70% Fixed-strong. So chất lượng trên cùng các ca, báo coverage và khoảng tin cậy theo cặp. Ca thiếu chất lượng hoặc chi phí khiến phép đo cổng thiếu dữ liệu.
+
+Báo Fixed-cheap, Rules-only, Classifier v1, đối chứng random cùng tỷ lệ gọi model mạnh, và vị trí trên biên Pareto so với oracle. Ghi tỷ lệ fallback và tách riêng nếu vượt 20%. Hai ma trận lịch sử dùng kiểm tra phương pháp. Hold-out mới chờ Người 4 bàn giao đường dẫn và SHA-256 ngày 04/12.
+
 ## Điều tra policy_v11 và thử draft mới trên dev — 29/11/2026
 
 Đọc 120 dòng đo đã lọc của biên bản PostgreSQL `eval_7afbbaf46446403b83f4da71c1cd7211` trên máy development. Cổng hồi quy `policy_v11` tiếp tục **chưa đạt**. [Ngưỡng đã duyệt](plan.md#phungapp---it-helpdesk--policy_v11)
