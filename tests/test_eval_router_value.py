@@ -28,10 +28,10 @@ def test_random_expectations_and_simulation_on_four_cases():
 @pytest.mark.parametrize(
     ("lo_strong", "saving", "lo_cheap", "lo_random", "expected"),
     [
-        (-.03, .40, .01, .01, {"A": True, "B": True, "C": True}),
-        (-.04, .50, 0, -.01, {"A": False, "B": False, "C": False}),
-        (0, .39, .02, 0, {"A": False, "B": True, "C": False}),
-        (0, None, None, .02, {"A": None, "B": None, "C": True}),
+        (-.05, .30, .01, .01, {"G-Core": True, "B": True, "C": True}),
+        (-.051, .50, 0, -.01, {"G-Core": False, "B": False, "C": False}),
+        (0, .299, .02, 0, {"G-Core": False, "B": True, "C": False}),
+        (0, None, None, .02, {"G-Core": None, "B": None, "C": True}),
     ],
 )
 def test_draft_claim_boundaries(lo_strong, saving, lo_cheap, lo_random, expected):

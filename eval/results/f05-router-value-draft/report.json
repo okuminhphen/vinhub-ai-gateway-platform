@@ -1,9 +1,9 @@
 {
   "schema": "f05-router-value-draft-v1",
-  "status": "ngưỡng nháp, chờ mentor duyệt",
+  "status": "ngưỡng chốt trước ngày 01/12/2026",
   "thresholds": {
-    "strong_margin": 0.03,
-    "min_cost_savings": 0.4,
+    "strong_margin": 0.05,
+    "min_cost_savings": 0.3,
     "min_cheap_delta": 0,
     "min_random_delta": 0
   },
@@ -82,6 +82,7 @@
                   "p50_ms": 635,
                   "p95_ms": 20849,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.640625,
                   "wilson95": [
                     0.518208506097791,
@@ -125,6 +126,7 @@
                   "p50_ms": 1037,
                   "p95_ms": 1458,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.859375,
                   "wilson95": [
                     0.7538371825842297,
@@ -169,6 +171,7 @@
                   "p50_ms": 773,
                   "p95_ms": 2744,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6875,
                   "wilson95": [
                     0.5660766429725185,
@@ -213,6 +216,7 @@
                   "p50_ms": 1546,
                   "p95_ms": 21677,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.65625,
                   "wilson95": [
                     0.5340364020991819,
@@ -257,6 +261,7 @@
                   "p50_ms": 1097,
                   "p95_ms": 21108,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.65625,
                   "wilson95": [
                     0.5340364020991819,
@@ -301,6 +306,7 @@
                   "p50_ms": 678,
                   "p95_ms": 2556,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7722543817887005,
@@ -346,6 +352,7 @@
                   "p50_ms": 605,
                   "p95_ms": 2556,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7722543817887005,
@@ -759,19 +766,19 @@
               "claims": {
                 "rules_only": {
                   "random_reference": "random@0.515625",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "nano54": {
                   "random_reference": "random@0.109375",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "qwen": {
                   "random_reference": "random@0.078125",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 }
@@ -838,6 +845,7 @@
                   "p50_ms": 627,
                   "p95_ms": 20910,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.65625,
                   "wilson95": [
                     0.4831108797896222,
@@ -881,6 +889,7 @@
                   "p50_ms": 1013,
                   "p95_ms": 1458,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -925,6 +934,7 @@
                   "p50_ms": 792,
                   "p95_ms": 20849,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6875,
                   "wilson95": [
                     0.5143332169904459,
@@ -969,6 +979,7 @@
                   "p50_ms": 1552,
                   "p95_ms": 21885,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.65625,
                   "wilson95": [
                     0.4831108797896222,
@@ -1013,6 +1024,7 @@
                   "p50_ms": 1108,
                   "p95_ms": 21283,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.65625,
                   "wilson95": [
                     0.4831108797896222,
@@ -1057,6 +1069,7 @@
                   "p50_ms": 653,
                   "p95_ms": 20849,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -1102,6 +1115,7 @@
                   "p50_ms": 594,
                   "p95_ms": 20781,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -1515,19 +1529,19 @@
               "claims": {
                 "rules_only": {
                   "random_reference": "random@0.562500",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "nano54": {
                   "random_reference": "random@0.125000",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "qwen": {
                   "random_reference": "random@0.093750",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 }
@@ -1594,6 +1608,7 @@
                   "p50_ms": 635,
                   "p95_ms": 983,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.625,
                   "wilson95": [
                     0.4525440735307745,
@@ -1637,6 +1652,7 @@
                   "p50_ms": 1046,
                   "p95_ms": 1841,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.84375,
                   "wilson95": [
                     0.682458504024696,
@@ -1681,6 +1697,7 @@
                   "p50_ms": 765,
                   "p95_ms": 2556,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6875,
                   "wilson95": [
                     0.5143332169904459,
@@ -1725,6 +1742,7 @@
                   "p50_ms": 1524,
                   "p95_ms": 3317,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.65625,
                   "wilson95": [
                     0.4831108797896222,
@@ -1769,6 +1787,7 @@
                   "p50_ms": 1090,
                   "p95_ms": 3536,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.65625,
                   "wilson95": [
                     0.4831108797896222,
@@ -1813,6 +1832,7 @@
                   "p50_ms": 699,
                   "p95_ms": 1237,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -1858,6 +1878,7 @@
                   "p50_ms": 605,
                   "p95_ms": 2556,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -2271,19 +2292,19 @@
               "claims": {
                 "rules_only": {
                   "random_reference": "random@0.468750",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "nano54": {
                   "random_reference": "random@0.093750",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "qwen": {
                   "random_reference": "random@0.062500",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 }
@@ -2356,6 +2377,7 @@
                   "p50_ms": 577,
                   "p95_ms": 20697,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.609375,
                   "wilson95": [
                     0.4869191788027247,
@@ -2399,6 +2421,7 @@
                   "p50_ms": 1037,
                   "p95_ms": 1458,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.859375,
                   "wilson95": [
                     0.7538371825842297,
@@ -2443,6 +2466,7 @@
                   "p50_ms": 711,
                   "p95_ms": 1841,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6875,
                   "wilson95": [
                     0.5660766429725185,
@@ -2487,6 +2511,7 @@
                   "p50_ms": 1486,
                   "p95_ms": 3317,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.625,
                   "wilson95": [
                     0.502503786840045,
@@ -2531,6 +2556,7 @@
                   "p50_ms": 974,
                   "p95_ms": 3331,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.625,
                   "wilson95": [
                     0.502503786840045,
@@ -2575,6 +2601,7 @@
                   "p50_ms": 610,
                   "p95_ms": 2556,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7722543817887005,
@@ -2620,6 +2647,7 @@
                   "p50_ms": 605,
                   "p95_ms": 2556,
                   "latency_cases": 64,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7722543817887005,
@@ -3033,19 +3061,19 @@
               "claims": {
                 "rules_only": {
                   "random_reference": "random@0.515625",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "nano54": {
                   "random_reference": "random@0.109375",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "qwen": {
                   "random_reference": "random@0.078125",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 }
@@ -3112,6 +3140,7 @@
                   "p50_ms": 589,
                   "p95_ms": 20844,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6875,
                   "wilson95": [
                     0.5143332169904459,
@@ -3155,6 +3184,7 @@
                   "p50_ms": 1013,
                   "p95_ms": 1458,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -3199,6 +3229,7 @@
                   "p50_ms": 769,
                   "p95_ms": 2744,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.75,
                   "wilson95": [
                     0.5789344100575552,
@@ -3243,6 +3274,7 @@
                   "p50_ms": 1537,
                   "p95_ms": 21644,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6875,
                   "wilson95": [
                     0.5143332169904459,
@@ -3287,6 +3319,7 @@
                   "p50_ms": 974,
                   "p95_ms": 21298,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6875,
                   "wilson95": [
                     0.5143332169904459,
@@ -3331,6 +3364,7 @@
                   "p50_ms": 606,
                   "p95_ms": 20781,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -3376,6 +3410,7 @@
                   "p50_ms": 594,
                   "p95_ms": 20781,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -3789,19 +3824,19 @@
               "claims": {
                 "rules_only": {
                   "random_reference": "random@0.562500",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "nano54": {
                   "random_reference": "random@0.125000",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "qwen": {
                   "random_reference": "random@0.093750",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 }
@@ -3868,6 +3903,7 @@
                   "p50_ms": 562,
                   "p95_ms": 750,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.53125,
                   "wilson95": [
                     0.3644951711897464,
@@ -3911,6 +3947,7 @@
                   "p50_ms": 1046,
                   "p95_ms": 1841,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.84375,
                   "wilson95": [
                     0.682458504024696,
@@ -3955,6 +3992,7 @@
                   "p50_ms": 681,
                   "p95_ms": 1841,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.625,
                   "wilson95": [
                     0.4525440735307745,
@@ -3999,6 +4037,7 @@
                   "p50_ms": 1465,
                   "p95_ms": 3317,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.5625,
                   "wilson95": [
                     0.3932559113685198,
@@ -4043,6 +4082,7 @@
                   "p50_ms": 970,
                   "p95_ms": 3251,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.5625,
                   "wilson95": [
                     0.3932559113685198,
@@ -4087,6 +4127,7 @@
                   "p50_ms": 628,
                   "p95_ms": 2556,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -4132,6 +4173,7 @@
                   "p50_ms": 605,
                   "p95_ms": 2556,
                   "latency_cases": 32,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.875,
                   "wilson95": [
                     0.7193169451834978,
@@ -4545,19 +4587,19 @@
               "claims": {
                 "rules_only": {
                   "random_reference": "random@0.468750",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "nano54": {
                   "random_reference": "random@0.093750",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "qwen": {
                   "random_reference": "random@0.062500",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 }
@@ -4637,6 +4679,7 @@
                   "p50_ms": 766,
                   "p95_ms": 5266,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7166666666666667,
                   "wilson95": [
                     0.5923271483560882,
@@ -4680,6 +4723,7 @@
                   "p50_ms": 1000,
                   "p95_ms": 8750,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7666666666666667,
                   "wilson95": [
                     0.6456372962239805,
@@ -4724,6 +4768,7 @@
                   "p50_ms": 797,
                   "p95_ms": 8750,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8,
                   "wilson95": [
                     0.6821819419437211,
@@ -4768,6 +4813,7 @@
                   "p50_ms": 1796,
                   "p95_ms": 9860,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7333333333333333,
                   "wilson95": [
                     0.6099128690331636,
@@ -4812,6 +4858,7 @@
                   "p50_ms": 1875,
                   "p95_ms": 9781,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7333333333333333,
                   "wilson95": [
                     0.6099128690331636,
@@ -4856,6 +4903,7 @@
                   "p50_ms": 1969,
                   "p95_ms": 9813,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.75,
                   "wilson95": [
                     0.6276792992295218,
@@ -4900,6 +4948,7 @@
                   "p50_ms": 2047,
                   "p95_ms": 9827,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7833333333333333,
                   "wilson95": [
                     0.6637997242680521,
@@ -4944,6 +4993,7 @@
                   "p50_ms": 1859,
                   "p95_ms": 9891,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7333333333333333,
                   "wilson95": [
                     0.6099128690331636,
@@ -4988,6 +5038,7 @@
                   "p50_ms": 1859,
                   "p95_ms": 9891,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7333333333333333,
                   "wilson95": [
                     0.6099128690331636,
@@ -5032,6 +5083,7 @@
                   "p50_ms": 781,
                   "p95_ms": 7172,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8166666666666667,
                   "wilson95": [
                     0.7008024625353194,
@@ -5077,6 +5129,7 @@
                   "p50_ms": 766,
                   "p95_ms": 6687,
                   "latency_cases": 60,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8166666666666667,
                   "wilson95": [
                     0.7008024625353194,
@@ -5799,43 +5852,43 @@
               "claims": {
                 "rules_only": {
                   "random_reference": "random@0.516667",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": true
                 },
                 "gpt54_nano_v1@0.60": {
                   "random_reference": "random@0.233333",
-                  "A": false,
+                  "G-Core": true,
                   "B": false,
                   "C": false
                 },
                 "gpt54_nano_v1@0.70": {
                   "random_reference": "random@0.466667",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt5_nano_v1@0.60": {
                   "random_reference": "random@0.633333",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt5_nano_v1@0.70": {
                   "random_reference": "random@0.966667",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt4o_mini_v1@0.60": {
                   "random_reference": "random@0.250000",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt4o_mini_v1@0.70": {
                   "random_reference": "random@0.250000",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 }
@@ -5902,6 +5955,7 @@
                   "p50_ms": 765,
                   "p95_ms": 5266,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7666666666666667,
                   "wilson95": [
                     0.5907167384187784,
@@ -5945,6 +5999,7 @@
                   "p50_ms": 875,
                   "p95_ms": 8829,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8333333333333334,
                   "wilson95": [
                     0.6643564949358398,
@@ -5989,6 +6044,7 @@
                   "p50_ms": 782,
                   "p95_ms": 8829,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8666666666666667,
                   "wilson95": [
                     0.703186733179637,
@@ -6033,6 +6089,7 @@
                   "p50_ms": 1827,
                   "p95_ms": 9953,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8,
                   "wilson95": [
                     0.6269430358685175,
@@ -6077,6 +6134,7 @@
                   "p50_ms": 1828,
                   "p95_ms": 9953,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8,
                   "wilson95": [
                     0.6269430358685175,
@@ -6121,6 +6179,7 @@
                   "p50_ms": 1937,
                   "p95_ms": 10063,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8666666666666667,
                   "wilson95": [
                     0.703186733179637,
@@ -6165,6 +6224,7 @@
                   "p50_ms": 1953,
                   "p95_ms": 10063,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8666666666666667,
                   "wilson95": [
                     0.703186733179637,
@@ -6209,6 +6269,7 @@
                   "p50_ms": 1845,
                   "p95_ms": 10000,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8,
                   "wilson95": [
                     0.6269430358685175,
@@ -6253,6 +6314,7 @@
                   "p50_ms": 1845,
                   "p95_ms": 10000,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8,
                   "wilson95": [
                     0.6269430358685175,
@@ -6297,6 +6359,7 @@
                   "p50_ms": 765,
                   "p95_ms": 6687,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8666666666666667,
                   "wilson95": [
                     0.703186733179637,
@@ -6342,6 +6405,7 @@
                   "p50_ms": 765,
                   "p95_ms": 5516,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.8666666666666667,
                   "wilson95": [
                     0.703186733179637,
@@ -7064,43 +7128,43 @@
               "claims": {
                 "rules_only": {
                   "random_reference": "random@0.633333",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": true
                 },
                 "gpt54_nano_v1@0.60": {
                   "random_reference": "random@0.333333",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt54_nano_v1@0.70": {
                   "random_reference": "random@0.500000",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt5_nano_v1@0.60": {
                   "random_reference": "random@0.700000",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": true
                 },
                 "gpt5_nano_v1@0.70": {
                   "random_reference": "random@0.966667",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": true
                 },
                 "gpt4o_mini_v1@0.60": {
                   "random_reference": "random@0.300000",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt4o_mini_v1@0.70": {
                   "random_reference": "random@0.300000",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 }
@@ -7167,6 +7231,7 @@
                   "p50_ms": 766,
                   "p95_ms": 7172,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6666666666666666,
                   "wilson95": [
                     0.4878005164454384,
@@ -7210,6 +7275,7 @@
                   "p50_ms": 1062,
                   "p95_ms": 8578,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7,
                   "wilson95": [
                     0.5212421254128504,
@@ -7254,6 +7320,7 @@
                   "p50_ms": 797,
                   "p95_ms": 8578,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7333333333333333,
                   "wilson95": [
                     0.555520383048111,
@@ -7298,6 +7365,7 @@
                   "p50_ms": 1766,
                   "p95_ms": 9860,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6666666666666666,
                   "wilson95": [
                     0.4878005164454384,
@@ -7342,6 +7410,7 @@
                   "p50_ms": 1892,
                   "p95_ms": 9625,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6666666666666666,
                   "wilson95": [
                     0.4878005164454384,
@@ -7386,6 +7455,7 @@
                   "p50_ms": 2000,
                   "p95_ms": 8703,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6333333333333333,
                   "wilson95": [
                     0.4551356365479487,
@@ -7430,6 +7500,7 @@
                   "p50_ms": 2079,
                   "p95_ms": 9593,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7,
                   "wilson95": [
                     0.5212421254128504,
@@ -7474,6 +7545,7 @@
                   "p50_ms": 1859,
                   "p95_ms": 9719,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6666666666666666,
                   "wilson95": [
                     0.4878005164454384,
@@ -7518,6 +7590,7 @@
                   "p50_ms": 1859,
                   "p95_ms": 9719,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.6666666666666666,
                   "wilson95": [
                     0.4878005164454384,
@@ -7562,6 +7635,7 @@
                   "p50_ms": 781,
                   "p95_ms": 8766,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7666666666666667,
                   "wilson95": [
                     0.5907167384187784,
@@ -7607,6 +7681,7 @@
                   "p50_ms": 766,
                   "p95_ms": 8766,
                   "latency_cases": 30,
+                  "classifier_fallback_rate": 0.0,
                   "accuracy": 0.7666666666666667,
                   "wilson95": [
                     0.5907167384187784,
@@ -8329,43 +8404,43 @@
               "claims": {
                 "rules_only": {
                   "random_reference": "random@0.400000",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt54_nano_v1@0.60": {
                   "random_reference": "random@0.133333",
-                  "A": false,
+                  "G-Core": true,
                   "B": false,
                   "C": false
                 },
                 "gpt54_nano_v1@0.70": {
                   "random_reference": "random@0.433333",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt5_nano_v1@0.60": {
                   "random_reference": "random@0.566667",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt5_nano_v1@0.70": {
                   "random_reference": "random@0.966667",
-                  "A": false,
+                  "G-Core": false,
                   "B": false,
                   "C": false
                 },
                 "gpt4o_mini_v1@0.60": {
                   "random_reference": "random@0.200000",
-                  "A": false,
+                  "G-Core": true,
                   "B": false,
                   "C": false
                 },
                 "gpt4o_mini_v1@0.70": {
                   "random_reference": "random@0.200000",
-                  "A": false,
+                  "G-Core": true,
                   "B": false,
                   "C": false
                 }

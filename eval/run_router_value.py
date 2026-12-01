@@ -34,8 +34,8 @@ Scores = dict[str, float]
 
 @dataclass(frozen=True)
 class DraftThresholds:
-    strong_margin: float = .03
-    min_cost_savings: float = .40
+    strong_margin: float = .05
+    min_cost_savings: float = .30
     min_cheap_delta: float = 0
     min_random_delta: float = 0
 
@@ -101,14 +101,14 @@ def gain_on_common_scores(a: Scores, cheap: Scores, strong: Scores, ids: list[st
 
 
 def assess(
-    strong_lower: float | None, saving: float | None, cheap_lower: float | None, random_lower: float | None,
+    strong_delta: float | None, saving: float | None, cheap_lower: float | None, random_lower: float | None,
     limits: DraftThresholds,
 ) -> dict[str, bool | None]:
-    a = None if strong_lower is None or saving is None else (
-        strong_lower >= -limits.strong_margin and saving >= limits.min_cost_savings
+    core = None if strong_delta is None or saving is None else (
+        strong_delta >= -limits.strong_margin and saving >= limits.min_cost_savings
     )
     return {
-        "A": a,
+        "G-Core": core,
         "B": None if cheap_lower is None else cheap_lower > limits.min_cheap_delta,
         "C": None if random_lower is None else random_lower > limits.min_random_delta,
     }
@@ -204,6 +204,7 @@ def measured(arm: Outcomes, ids: list[str], strong: str, only: list[str]) -> dic
     calls = sum(result["to_model"].values())
     strong_calls = result["to_model"].get(strong, 0)
     result.update(
+        classifier_fallback_rate=result["classifier_fallback_cases"] / calls if calls else None,
         accuracy=correct / n if n else None,
         wilson95=wilson(correct, n),
         cost_per_correct_usd=float(Decimal(result["total_cost_usd"]) / correct)
@@ -250,10 +251,13 @@ def analyze_group(
             if reference_name not in random_refs:
                 random_refs[reference_name] = random_arm(cheap, strong, ids, summary["strong_calls"], summary["calls"])
             vs["random"] = paired(arm, random_refs[reference_name].probabilities, ids)
-        strong_lower = vs["strong"]["bootstrap95"][0]
+        strong_pair = vs["strong"]
+        strong_delta = None
+        if ids and strong_pair["scored_pairs"] == len(ids):
+            strong_delta = (strong_pair["left_only"] - strong_pair["right_only"]) / len(ids)
         cheap_lower = vs["cheap"]["bootstrap95"][0]
         random_lower = vs["random"]["bootstrap95"][0] if reference_name else None
-        claims[name] = {"random_reference": reference_name, **assess(strong_lower, saving, cheap_lower, random_lower, limits)}
+        claims[name] = {"random_reference": reference_name, **assess(strong_delta, saving, cheap_lower, random_lower, limits)}
 
     for name, reference in random_refs.items():
         summary = reference.summary
@@ -321,7 +325,7 @@ def matrices() -> list[Matrix]:
 
 def build_report(limits: DraftThresholds) -> dict:
     report = {
-        "schema": REPORT_SCHEMA, "status": "ngưỡng nháp, chờ mentor duyệt",
+        "schema": REPORT_SCHEMA, "status": "ngưỡng chốt trước ngày 01/12/2026",
         "thresholds": asdict(limits), "simulation": {"seed": SEED, "rounds": ROUNDS},
         "matrices": {},
     }
@@ -411,14 +415,19 @@ def render_group(domain: str, group: dict) -> list[str]:
         )
     output += [
         "",
-        "| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |",
-        "| --- | --- | ---: | --- | --- | --- |",
+        "| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |",
+        "| --- | --- | ---: | ---: | --- | --- | --- |",
     ]
     for arm, claims in group["claims"].items():
-        saving = group["arms"][arm]["cost_saving_vs_strong"]
+        row = group["arms"][arm]
+        saving = row["cost_saving_vs_strong"]
+        rate = row["classifier_fallback_rate"]
+        fallback = percent(rate)
+        if rate is not None and rate > .20:
+            fallback += f" · {row['classifier_fallback_cases']}/{row['calls']} ca (>20%)"
         output.append(
             f"| `{arm}` | `{claims['random_reference'] or '—'}` | {percent(saving)} | "
-            f"{mark(claims['A'])} | {mark(claims['B'])} | {mark(claims['C'])} |"
+            f"{fallback} | {mark(claims['G-Core'])} | {mark(claims['B'])} | {mark(claims['C'])} |"
         )
     return [*output, ""]
 
@@ -444,7 +453,7 @@ def matrix_conclusion(matrix: dict) -> list[str]:
         frontier_text = ", ".join(f"`{name}`" for name in frontier) if frontier else "chưa xác định"
         router_note = "" if set(frontier) & results.keys() else " Không có router nào trên biên."
         lines.append(f"- **Biên Pareto {pair['cheap']} / {pair['strong']}** gồm {frontier_text}.{router_note}")
-        for claim in ("A", "B", "C"):
+        for claim in ("G-Core", "B", "C"):
             passing = [f"`{name}`" for name, checks in results.items() if checks[claim] is True]
             statuses = "đạt ở " + ", ".join(passing) if passing else "chưa có router đạt"
             missing = sum(checks[claim] is None for checks in results.values())
@@ -460,10 +469,10 @@ def compare_matrix_claims(matrices: dict) -> list[str]:
         verdicts[matrix["title"]] = {
             claim: True if any(row[claim] is True for row in checks) else
             (False if checks and all(row[claim] is False for row in checks) else None)
-            for claim in ("A", "B", "C")
+            for claim in ("G-Core", "B", "C")
         }
     differences = []
-    for claim in ("A", "B", "C"):
+    for claim in ("G-Core", "B", "C"):
         passing = [name for name, checks in verdicts.items() if checks[claim] is True]
         failing = [name for name, checks in verdicts.items() if checks[claim] is False]
         if passing and failing:
@@ -487,13 +496,20 @@ def render_markdown(report: dict, output_dir: Path) -> str:
     lines = [
         "# Router có đáng hơn always-cheap hoặc always-strong?",
         "",
-        "**Bản nháp. Ngưỡng nháp, chờ mentor duyệt.** Phát lại nhãn và điểm từ hai ma trận đã lưu. "
+        "**Đối chiếu lịch sử.** Phát lại nhãn và điểm từ hai ma trận đã lưu. "
         "Phí router cộng phí sinh và phí classifier có usage. Kết quả không phải bằng chứng hồi quy production.",
+        "",
+        "## Ngưỡng chốt trước ngày 01/12/2026",
+        "",
+        "- **G-Core** Trên held-out mới, chất lượng ≥ Fixed-strong − 5 điểm phần trăm và tổng chi phí "
+        "kể cả phí router ≤ 70% Fixed-strong. Chênh lệch chất lượng dùng ước lượng điểm trên đủ cặp chấm được. "
+        "Phép so chi phí cần đủ số đo cả hai nhánh.",
+        "- Kèm Fixed-cheap, Rules-only, Classifier v1, random cùng tỷ lệ chọn strong, Pareto với oracle "
+        "và tỷ lệ fallback. Bảng tách riêng tỷ lệ fallback classifier trên 20%. Ma trận replay không có "
+        "chuỗi fallback của generator.",
         "",
         "## Phương pháp",
         "",
-        f"- **A** Cận dưới của delta so với strong ≥ {number(-limits['strong_margin'] * 100)} điểm phần trăm và "
-        f"tiết kiệm chi phí ≥ {percent(limits['min_cost_savings'])}. Phép so phí cần đủ phí cả hai nhánh.",
         f"- **B** Cận dưới của delta so với cheap > {percent(limits['min_cheap_delta'])}.",
         f"- **C** Cận dưới của delta so với random cùng p > {percent(limits['min_random_delta'])}.",
         "- Held-out dùng trạng thái nhãn và quy tắc runner ngày 25/11. Clean dev dùng policy `2_tiers`, "
@@ -632,15 +648,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
     defaults = DraftThresholds()
-    parser.add_argument("--strong-margin", type=float, default=defaults.strong_margin)
-    parser.add_argument("--min-cost-savings", type=float, default=defaults.min_cost_savings)
     parser.add_argument("--min-cheap-delta", type=float, default=defaults.min_cheap_delta)
     parser.add_argument("--min-random-delta", type=float, default=defaults.min_random_delta)
     args = parser.parse_args(argv)
-    limits = DraftThresholds(args.strong_margin, args.min_cost_savings, args.min_cheap_delta, args.min_random_delta)
-    if not (0 <= limits.strong_margin <= 1 and 0 <= limits.min_cost_savings <= 1
-            and -1 <= limits.min_cheap_delta <= 1 and -1 <= limits.min_random_delta <= 1):
-        parser.error("Margin và tiết kiệm thuộc [0, 1], delta thuộc [−1, 1]")
+    limits = DraftThresholds(min_cheap_delta=args.min_cheap_delta, min_random_delta=args.min_random_delta)
+    if not (-1 <= limits.min_cheap_delta <= 1 and -1 <= limits.min_random_delta <= 1):
+        parser.error("Delta thuộc [−1, 1]")
     out = args.output_dir
     try:
         prepare_output(out)

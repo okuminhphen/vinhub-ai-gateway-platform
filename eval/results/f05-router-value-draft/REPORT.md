@@ -1,10 +1,14 @@
 # Router có đáng hơn always-cheap hoặc always-strong?
 
-**Bản nháp. Ngưỡng nháp, chờ mentor duyệt.** Phát lại nhãn và điểm từ hai ma trận đã lưu. Phí router cộng phí sinh và phí classifier có usage. Kết quả không phải bằng chứng hồi quy production.
+**Đối chiếu lịch sử.** Phát lại nhãn và điểm từ hai ma trận đã lưu. Phí router cộng phí sinh và phí classifier có usage. Kết quả không phải bằng chứng hồi quy production.
+
+## Ngưỡng chốt trước ngày 01/12/2026
+
+- **G-Core** Trên held-out mới, chất lượng ≥ Fixed-strong − 5 điểm phần trăm và tổng chi phí kể cả phí router ≤ 70% Fixed-strong. Chênh lệch chất lượng dùng ước lượng điểm trên đủ cặp chấm được. Phép so chi phí cần đủ số đo cả hai nhánh.
+- Kèm Fixed-cheap, Rules-only, Classifier v1, random cùng tỷ lệ chọn strong, Pareto với oracle và tỷ lệ fallback. Bảng tách riêng tỷ lệ fallback classifier trên 20%. Ma trận replay không có chuỗi fallback của generator.
 
 ## Phương pháp
 
-- **A** Cận dưới của delta so với strong ≥ -3 điểm phần trăm và tiết kiệm chi phí ≥ 40%. Phép so phí cần đủ phí cả hai nhánh.
 - **B** Cận dưới của delta so với cheap > 0%.
 - **C** Cận dưới của delta so với random cùng p > 0%.
 - Held-out dùng trạng thái nhãn và quy tắc runner ngày 25/11. Clean dev dùng policy `2_tiers`, thử ngưỡng 0,60 và 0,70 cho classifier. Rules-only dùng cùng hai tuyến, đưa nhãn chưa xác định về strong.
@@ -21,12 +25,12 @@
 
 - **oss120 / mini54** Always-cheap 41/64, always-strong 55/64. Cao nhất trong các router là `rules_only` (44/64).
 - **Biên Pareto oss120 / mini54** gồm `always_cheap`, `oracle_all`, `random@0.109375`, `random@0.078125`. Không có router nào trên biên.
-- **oss120 / mini54 · A** chưa có router đạt.
+- **oss120 / mini54 · G-Core** chưa có router đạt.
 - **oss120 / mini54 · B** chưa có router đạt.
 - **oss120 / mini54 · C** chưa có router đạt.
 - **oss20 / mini54** Always-cheap 39/64, always-strong 55/64. Cao nhất trong các router là `rules_only` (44/64).
 - **Biên Pareto oss20 / mini54** gồm `always_cheap`, `oracle_all`, `random@0.109375`, `random@0.078125`. Không có router nào trên biên.
-- **oss20 / mini54 · A** chưa có router đạt.
+- **oss20 / mini54 · G-Core** chưa có router đạt.
 - **oss20 / mini54 · B** chưa có router đạt.
 - **oss20 / mini54 · C** chưa có router đạt.
 
@@ -64,11 +68,11 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 | `random@0.109375` | 2.39 [1.2, 3.59] · 64/64 | -19.48 [-29.22, -9.74] · 64/64 | — |
 | `random@0.078125` | 1.71 [0.85, 2.56] · 64/64 | -20.17 [-30.25, -10.08] · 64/64 | — |
 
-| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |
-| --- | --- | ---: | --- | --- | --- |
-| `rules_only` | `random@0.515625` | 37.52% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `nano54` | `random@0.109375` | 43.37% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `qwen` | `random@0.078125` | -16.93% | Chưa đạt | Chưa đạt | Chưa đạt |
+| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `rules_only` | `random@0.515625` | 37.52% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `nano54` | `random@0.109375` | 43.37% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `qwen` | `random@0.078125` | -16.93% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
 
 #### it-helpdesk · 32 ca
 
@@ -102,11 +106,11 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 | `random@0.125000` | 2.73 [1.17, 4.69] · 32/32 | -19.14 [-32.81, -8.2] · 32/32 | — |
 | `random@0.093750` | 2.05 [0.88, 3.52] · 32/32 | -19.82 [-33.98, -8.5] · 32/32 | — |
 
-| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |
-| --- | --- | ---: | --- | --- | --- |
-| `rules_only` | `random@0.562500` | 35.03% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `nano54` | `random@0.125000` | 44.54% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `qwen` | `random@0.093750` | -28.22% | Chưa đạt | Chưa đạt | Chưa đạt |
+| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `rules_only` | `random@0.562500` | 35.03% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `nano54` | `random@0.125000` | 44.54% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `qwen` | `random@0.093750` | -28.22% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
 
 #### cskh · 32 ca
 
@@ -140,11 +144,11 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 | `random@0.093750` | 2.05 [0.59, 3.52] · 32/32 | -19.82 [-33.98, -5.66] · 32/32 | — |
 | `random@0.062500` | 1.37 [0.39, 2.34] · 32/32 | -20.51 [-35.16, -5.86] · 32/32 | — |
 
-| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |
-| --- | --- | ---: | --- | --- | --- |
-| `rules_only` | `random@0.468750` | 39.83% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `nano54` | `random@0.093750` | 42.28% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `qwen` | `random@0.062500` | -6.45% | Chưa đạt | Chưa đạt | Chưa đạt |
+| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `rules_only` | `random@0.468750` | 39.83% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `nano54` | `random@0.093750` | 42.28% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `qwen` | `random@0.062500` | -6.45% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
 
 ### Cheap `oss20` · Strong `mini54`
 
@@ -180,11 +184,11 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 | `random@0.109375` | 2.73 [1.54, 3.93] · 64/64 | -22.27 [-32.01, -12.52] · 64/64 | — |
 | `random@0.078125` | 1.95 [1.1, 2.81] · 64/64 | -23.05 [-33.13, -12.96] · 64/64 | — |
 
-| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |
-| --- | --- | ---: | --- | --- | --- |
-| `rules_only` | `random@0.515625` | 41.43% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `nano54` | `random@0.109375` | 50.95% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `qwen` | `random@0.078125` | -10.03% | Chưa đạt | Chưa đạt | Chưa đạt |
+| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `rules_only` | `random@0.515625` | 41.43% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `nano54` | `random@0.109375` | 50.95% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `qwen` | `random@0.078125` | -10.03% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
 
 #### it-helpdesk · 32 ca
 
@@ -218,11 +222,11 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 | `random@0.125000` | 2.34 [0.78, 4.3] · 32/32 | -16.41 [-30.08, -5.47] · 32/32 | — |
 | `random@0.093750` | 1.76 [0.59, 3.22] · 32/32 | -16.99 [-31.15, -5.66] · 32/32 | — |
 
-| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |
-| --- | --- | ---: | --- | --- | --- |
-| `rules_only` | `random@0.562500` | 39.11% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `nano54` | `random@0.125000` | 53.6% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `qwen` | `random@0.093750` | -21% | Chưa đạt | Chưa đạt | Chưa đạt |
+| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `rules_only` | `random@0.562500` | 39.11% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `nano54` | `random@0.125000` | 53.6% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `qwen` | `random@0.093750` | -21% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
 
 #### cskh · 32 ca
 
@@ -256,11 +260,11 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 | `random@0.093750` | 2.93 [1.17, 4.69] · 32/32 | -28.32 [-45.31, -11.33] · 32/32 | — |
 | `random@0.062500` | 1.95 [0.78, 3.12] · 32/32 | -29.3 [-46.88, -11.72] · 32/32 | — |
 
-| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |
-| --- | --- | ---: | --- | --- | --- |
-| `rules_only` | `random@0.468750` | 43.58% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `nano54` | `random@0.093750` | 48.48% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `qwen` | `random@0.062500` | 0.14% | Chưa đạt | Chưa đạt | Chưa đạt |
+| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `rules_only` | `random@0.468750` | 43.58% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `nano54` | `random@0.093750` | 48.48% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `qwen` | `random@0.062500` | 0.14% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
 
 ## Clean v1 dev · 60 ca
 
@@ -270,7 +274,7 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 
 - **gemini_flash_lite / gpt54_mini** Always-cheap 43/60, always-strong 46/60. Cao nhất trong các router là `rules_only` (48/60).
 - **Biên Pareto gemini_flash_lite / gpt54_mini** gồm `always_cheap`, `oracle_all`. Không có router nào trên biên.
-- **gemini_flash_lite / gpt54_mini · A** chưa có router đạt.
+- **gemini_flash_lite / gpt54_mini · G-Core** đạt ở `gpt54_nano_v1@0.60`.
 - **gemini_flash_lite / gpt54_mini · B** chưa có router đạt.
 - **gemini_flash_lite / gpt54_mini · C** đạt ở `rules_only`.
 
@@ -322,15 +326,15 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 | `random@0.966667` | 4.83 [-4.83, 14.5] · 60/60 | -0.17 [-0.5, 0.17] · 60/60 | — |
 | `random@0.250000` | 1.25 [-1.25, 3.75] · 60/60 | -3.75 [-11.25, 3.75] · 60/60 | — |
 
-| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |
-| --- | --- | ---: | --- | --- | --- |
-| `rules_only` | `random@0.516667` | 14.06% | Chưa đạt | Chưa đạt | Đạt |
-| `gpt54_nano_v1@0.60` | `random@0.233333` | 38.08% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt54_nano_v1@0.70` | `random@0.466667` | 17.74% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt5_nano_v1@0.60` | `random@0.633333` | 15.78% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt5_nano_v1@0.70` | `random@0.966667` | -1.79% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt4o_mini_v1@0.60` | `random@0.250000` | 25.93% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt4o_mini_v1@0.70` | `random@0.250000` | 25.93% | Chưa đạt | Chưa đạt | Chưa đạt |
+| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `rules_only` | `random@0.516667` | 14.06% | 0% | Chưa đạt | Chưa đạt | Đạt |
+| `gpt54_nano_v1@0.60` | `random@0.233333` | 38.08% | 0% | Đạt | Chưa đạt | Chưa đạt |
+| `gpt54_nano_v1@0.70` | `random@0.466667` | 17.74% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt5_nano_v1@0.60` | `random@0.633333` | 15.78% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt5_nano_v1@0.70` | `random@0.966667` | -1.79% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt4o_mini_v1@0.60` | `random@0.250000` | 25.93% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt4o_mini_v1@0.70` | `random@0.250000` | 25.93% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
 
 #### it-helpdesk · 30 ca
 
@@ -378,15 +382,15 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 | `random@0.966667` | 6.44 [-6.44, 19.33] · 30/30 | -0.22 [-0.67, 0.22] · 30/30 | — |
 | `random@0.300000` | 2 [-2, 6] · 30/30 | -4.67 [-14, 4.67] · 30/30 | — |
 
-| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |
-| --- | --- | ---: | --- | --- | --- |
-| `rules_only` | `random@0.633333` | 16.37% | Chưa đạt | Chưa đạt | Đạt |
-| `gpt54_nano_v1@0.60` | `random@0.333333` | 22.31% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt54_nano_v1@0.70` | `random@0.500000` | 21.25% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt5_nano_v1@0.60` | `random@0.700000` | 3.63% | Chưa đạt | Chưa đạt | Đạt |
-| `gpt5_nano_v1@0.70` | `random@0.966667` | -1.5% | Chưa đạt | Chưa đạt | Đạt |
-| `gpt4o_mini_v1@0.60` | `random@0.300000` | 20.24% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt4o_mini_v1@0.70` | `random@0.300000` | 20.24% | Chưa đạt | Chưa đạt | Chưa đạt |
+| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `rules_only` | `random@0.633333` | 16.37% | 0% | Chưa đạt | Chưa đạt | Đạt |
+| `gpt54_nano_v1@0.60` | `random@0.333333` | 22.31% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt54_nano_v1@0.70` | `random@0.500000` | 21.25% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt5_nano_v1@0.60` | `random@0.700000` | 3.63% | 0% | Chưa đạt | Chưa đạt | Đạt |
+| `gpt5_nano_v1@0.70` | `random@0.966667` | -1.5% | 0% | Chưa đạt | Chưa đạt | Đạt |
+| `gpt4o_mini_v1@0.60` | `random@0.300000` | 20.24% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt4o_mini_v1@0.70` | `random@0.300000` | 20.24% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
 
 #### cskh · 30 ca
 
@@ -434,20 +438,21 @@ Delta tính theo điểm phần trăm. Mỗi ô ghi ước lượng [bootstrap 9
 | `random@0.966667` | 3.22 [-9.67, 16.11] · 30/30 | -0.11 [-0.56, 0.33] · 30/30 | — |
 | `random@0.200000` | 0.67 [-2, 3.33] · 30/30 | -2.67 [-13.33, 8] · 30/30 | — |
 
-| Router | Đối chứng random | Tiết kiệm vs strong | A | B | C |
-| --- | --- | ---: | --- | --- | --- |
-| `rules_only` | `random@0.400000` | 10.48% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt54_nano_v1@0.60` | `random@0.133333` | 62.51% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt54_nano_v1@0.70` | `random@0.433333` | 12.3% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt5_nano_v1@0.60` | `random@0.566667` | 34.6% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt5_nano_v1@0.70` | `random@0.966667` | -2.26% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt4o_mini_v1@0.60` | `random@0.200000` | 34.75% | Chưa đạt | Chưa đạt | Chưa đạt |
-| `gpt4o_mini_v1@0.70` | `random@0.200000` | 34.75% | Chưa đạt | Chưa đạt | Chưa đạt |
+| Router | Đối chứng random | Tiết kiệm vs strong | Fallback classifier | G-Core | B | C |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `rules_only` | `random@0.400000` | 10.48% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt54_nano_v1@0.60` | `random@0.133333` | 62.51% | 0% | Đạt | Chưa đạt | Chưa đạt |
+| `gpt54_nano_v1@0.70` | `random@0.433333` | 12.3% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt5_nano_v1@0.60` | `random@0.566667` | 34.6% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt5_nano_v1@0.70` | `random@0.966667` | -2.26% | 0% | Chưa đạt | Chưa đạt | Chưa đạt |
+| `gpt4o_mini_v1@0.60` | `random@0.200000` | 34.75% | 0% | Đạt | Chưa đạt | Chưa đạt |
+| `gpt4o_mini_v1@0.70` | `random@0.200000` | 34.75% | 0% | Đạt | Chưa đạt | Chưa đạt |
 
 ## Đối chiếu kết quả giữa hai ma trận
 
 Dựa trên kết quả gộp, một luận điểm được xem là đạt ở ma trận nếu có ít nhất một router đạt.
 
+- **G-Core** Có router đạt trên Clean v1 dev · 60 ca. Chưa có router đạt trên Held-out 25/11 · 64 ca.
 - **C** Có router đạt trên Clean v1 dev · 60 ca. Chưa có router đạt trên Held-out 25/11 · 64 ca.
 
 ## Giới hạn
