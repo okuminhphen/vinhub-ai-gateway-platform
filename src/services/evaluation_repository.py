@@ -1,9 +1,10 @@
 """Atomic in-memory storage for evaluation versions and fixture jobs."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import RLock
 from typing import Protocol
+from uuid import uuid4
 
 from src.models.evaluation import (
     CalibrationApproval,
@@ -19,6 +20,9 @@ from src.models.evaluation import (
     Run,
 )
 from src.services.observability_access import NotFoundError
+
+# Claim không có heartbeat quá khoảng này được coi là bỏ dở và worker khác nhận lại.
+CLAIM_STALE_AFTER = timedelta(minutes=2)
 
 
 class EvaluationConflictError(ValueError):
@@ -43,8 +47,11 @@ class EvaluationRepository(Protocol):
     def create_run(self, run: Run, key: str | None, body_hash: str) -> Run: ...
     def run(self, run_id: str) -> Run: ...
     def runs(self, limit: int = 25) -> tuple[Run, ...]: ...
-    def claim(self, run_id: str) -> bool: ...
-    def release(self, run_id: str) -> None: ...
+    def claim(self, run_id: str) -> str | None: ...
+    def heartbeat(self, run_id: str, owner: str) -> bool: ...
+    def release(self, run_id: str, owner: str | None = None) -> None: ...
+    def resumable(self, run_id: str) -> bool: ...
+    def reopen(self, run_id: str) -> Run: ...
     def mark_dispatch(self, run_id: str, case_id: str, strategy: str, repetition: int) -> bool: ...
     def save_result(self, result: CaseResult) -> CaseResult: ...
     def results(self, run_id: str) -> tuple[CaseResult, ...]: ...
@@ -52,7 +59,7 @@ class EvaluationRepository(Protocol):
     def evidence(self, run_id: str) -> GateEvidence | None: ...
     def gate_record(self, run_id: str) -> tuple[Run, GateEvidence | None]: ...
     def revoke_evidence(self, run_id: str, now: datetime) -> GateEvidence: ...
-    def fail(self, run_id: str) -> None: ...
+    def fail(self, run_id: str, *, resumable: bool = False) -> None: ...
     def report_record(self, report_id: str, application_id: str | None = None, require_share: bool = False) -> tuple[Run, tuple[CaseResult, ...]]: ...
     def share_report(self, report_id: str, application_id: str, actor_id: str, now: datetime) -> ReportGrant: ...
     def revoke_report(self, report_id: str, application_id: str, now: datetime) -> None: ...
@@ -70,7 +77,8 @@ class InMemoryEvaluationRepository:
         self.clock = clock
         self._runs: dict[str, Run] = {}
         self._idempotency: dict[tuple[str, str, str], tuple[str, str]] = {}
-        self._claimed: set[str] = set()
+        self._claims: dict[str, tuple[str, datetime]] = {}  # run_id -> (owner, heartbeat_at)
+        self._resumable: set[str] = set()
         self._dispatches: set[tuple[str, str, str, int]] = set()
         self._results: dict[tuple[str, str, str, int], CaseResult] = {}
         self._evidence: dict[str, GateEvidence] = {}
@@ -196,18 +204,53 @@ class InMemoryEvaluationRepository:
             ordered = sorted(self._runs.values(), key=lambda r: (r.created_at, r.run_id), reverse=True)
             return tuple(ordered[:limit])
 
-    def claim(self, run_id: str) -> bool:
+    def _claim_is_live(self, run_id: str) -> bool:
+        claim = self._claims.get(run_id)
+        return claim is not None and self.clock() - claim[1] <= CLAIM_STALE_AFTER
+
+    def claim(self, run_id: str) -> str | None:
         with self._lock:
             run = self.run(run_id)
-            if run.status in {"completed", "failed"} or run_id in self._claimed:
-                return False
-            self._claimed.add(run_id)
+            if run.status in {"completed", "failed"} or self._claim_is_live(run_id):
+                return None
+            owner = uuid4().hex
+            self._claims[run_id] = (owner, self.clock())
             self._runs[run_id] = run.model_copy(update={"status": "running", "started_at": run.started_at or self.clock()})
+            return owner
+
+    def heartbeat(self, run_id: str, owner: str) -> bool:
+        with self._lock:
+            claim = self._claims.get(run_id)
+            if claim is None or claim[0] != owner:
+                return False
+            self._claims[run_id] = (owner, self.clock())
             return True
 
-    def release(self, run_id: str) -> None:
+    def release(self, run_id: str, owner: str | None = None) -> None:
         with self._lock:
-            self._claimed.discard(run_id)
+            claim = self._claims.get(run_id)
+            if claim is not None and owner in (None, claim[0]):
+                del self._claims[run_id]
+
+    def resumable(self, run_id: str) -> bool:
+        with self._lock:
+            status = self.run(run_id).status
+            if status == "completed":
+                return False
+            if status == "failed":
+                return run_id in self._resumable
+            return not self._claim_is_live(run_id)
+
+    def reopen(self, run_id: str) -> Run:
+        with self._lock:
+            if not self.resumable(run_id):
+                raise EvaluationConflictError("Run cannot be resumed")
+            run = self.run(run_id)
+            if run.status == "failed":
+                run = run.model_copy(update={"status": "pending", "safe_error_code": None})
+                self._runs[run_id] = run
+                self._resumable.discard(run_id)
+            return run
 
     def mark_dispatch(self, run_id: str, case_id: str, strategy: str, repetition: int) -> bool:
         key = run_id, case_id, strategy, repetition
@@ -290,11 +333,13 @@ class InMemoryEvaluationRepository:
             self._evidence[run_id] = revoked
             return revoked
 
-    def fail(self, run_id: str) -> None:
+    def fail(self, run_id: str, *, resumable: bool = False) -> None:
         with self._lock:
             run = self.run(run_id)
             if run.status not in {"completed", "failed"}:
                 self._runs[run_id] = run.model_copy(update={"status": "failed", "safe_error_code": "INVALID_RESULTS"})
+                if resumable:
+                    self._resumable.add(run_id)
 
     def report_record(
         self, report_id: str, application_id: str | None = None, require_share: bool = False,

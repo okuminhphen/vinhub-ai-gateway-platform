@@ -366,3 +366,134 @@ def test_live_regression_via_postgres_repo_unlocks_f03_activation(f03_client, po
     with open_postgres(postgres_url) as conn:
         _, revoked_ev = PostgresRegressionStore(conn).gate_record(run.run_id)
         assert revoked_ev.revoked_at is not None
+
+
+def _benchmark_runtime(postgres_url):
+    """Runner fixture lưu trên PostgreSQL, không gọi provider."""
+    from src.db import migrate
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    migrate(postgres_url)
+    memory = build_runtime()
+    repo = PostgresEvaluationRepository(postgres_url, clock=memory.clock)
+    for dataset in memory.repository.datasets():
+        draft = dataset.model_copy(update={"status": "draft", "published_at": None})
+        repo.put_dataset(draft)
+        repo.publish_dataset(dataset.dataset_id, dataset.version)
+    for kind in ("rubric", "criteria"):
+        for config in memory.repository.configs(kind):
+            repo.put_config(kind, config.version, config)
+    source = memory.runner
+    runner = EvaluationRunner(
+        repo, memory.executor, source.scorer, baseline=source.baseline, candidate=source.candidate,
+        rubric=source.rubric, prices=source.prices, scope=source.scope, clock=memory.clock,
+    )
+    run = runner.submit(benchmark_request(), actor_id="fixture_admin")
+    return repo, runner, memory.executor, run
+
+
+def _age_claim(postgres_url, run_id, seconds):
+    with open_postgres(postgres_url) as conn:
+        conn.execute(
+            "UPDATE f05_run_claims SET heartbeat_at = statement_timestamp() - make_interval(secs => %s) "
+            "WHERE run_id = %s",
+            (seconds, run_id),
+        )
+
+
+def test_postgres_stale_claim_is_reclaimed_and_saved_results_are_kept(postgres_url):
+    repo, runner, executor, run = _benchmark_runtime(postgres_url)
+    first = repo.claim(run.run_id)
+    case = run.dataset.cases[0]
+    saved = repo.save_result(runner._execute(run, case, "fixed_model", 1))
+    assert repo.mark_dispatch(run.run_id, case.case_id, "intelligent_router", 1)
+
+    _age_claim(postgres_url, run.run_id, 90)
+    assert repo.claim(run.run_id) is None
+    assert not repo.resumable(run.run_id)
+    with pytest.raises(EvaluationConflictError):
+        runner.resume(run.run_id)
+    assert repo.heartbeat(run.run_id, first)
+
+    _age_claim(postgres_url, run.run_id, 121)
+    assert repo.resumable(run.run_id)
+    assert runner.resume(run.run_id).status == "running"
+    assert runner.work(run.run_id) is True
+    assert repo.heartbeat(run.run_id, first) is False
+    rows = repo.results(run.run_id)
+    assert len(rows) == 8 and saved in rows
+    # 1 ca đã lưu + 1 ca đã dispatch không có kết quả: executor chỉ nhận 6 ca mới.
+    assert len(executor.calls) == 7
+    assert [row.safe_error_code for row in rows].count("UNRESOLVED_DISPATCH") == 1
+    assert repo.run(run.run_id).status == "completed"
+    with open_postgres(postgres_url) as conn:
+        assert conn.execute("SELECT count(*) AS n FROM f05_run_claims").fetchone()["n"] == 0
+
+
+def test_postgres_claim_release_is_fenced_by_owner(postgres_url):
+    repo, _, _, run = _benchmark_runtime(postgres_url)
+    first = repo.claim(run.run_id)
+    _age_claim(postgres_url, run.run_id, 121)
+    second = repo.claim(run.run_id)
+    assert second and second != first
+    repo.release(run.run_id, first)
+    assert repo.heartbeat(run.run_id, second)
+    repo.release(run.run_id, second)
+    assert repo.heartbeat(run.run_id, second) is False
+
+
+def test_postgres_infrastructure_failure_is_resumable_and_invalid_results_are_not(postgres_url, monkeypatch):
+    repo, runner, executor, run = _benchmark_runtime(postgres_url)
+
+    def broken(_report):
+        raise OSError("commit interrupted")
+
+    monkeypatch.setattr(repo, "before_complete", broken)
+    assert runner.work(run.run_id) is False
+    assert repo.run(run.run_id).status == "failed" and repo.resumable(run.run_id)
+    monkeypatch.setattr(repo, "before_complete", lambda _: None)
+    assert runner.resume(run.run_id).status == "pending"
+    assert runner.work(run.run_id) is True
+    assert len(executor.calls) == 8
+
+    from tests.fixtures.f05.runtime import benchmark_request
+
+    other = runner.submit(benchmark_request(), actor_id="fixture_admin")
+    repo.fail(other.run_id)
+    assert not repo.resumable(other.run_id)
+    with pytest.raises(EvaluationConflictError):
+        runner.resume(other.run_id)
+
+
+def test_postgres_migration_013_makes_old_claims_reclaimable(postgres_url, monkeypatch, tmp_path):
+    """Claim kẹt từ trước migration lấy heartbeat_at = claimed_at nên được nhận lại ngay."""
+    import shutil
+
+    import src.db as db
+
+    older = tmp_path / "migrations"
+    older.mkdir()
+    for file in sorted(db.MIGRATIONS.glob("*.sql")):
+        if file.name < "013":
+            shutil.copy(file, older / file.name)
+    current = db.MIGRATIONS
+    monkeypatch.setattr(db, "MIGRATIONS", older)
+    db.migrate(postgres_url)
+    with open_postgres(postgres_url) as conn:
+        conn.execute(
+            "INSERT INTO f05_runs (run_id, actor_id, status, payload, created_at) "
+            "VALUES ('eval_stuck', 'admin', 'running', '{}', now())"
+        )
+        conn.execute(
+            "INSERT INTO f05_run_claims (run_id, claimed_at) VALUES ('eval_stuck', now() - interval '1 day')"
+        )
+    monkeypatch.setattr(db, "MIGRATIONS", current)
+    db.migrate(postgres_url)
+    with open_postgres(postgres_url) as conn:
+        row = conn.execute(
+            "SELECT c.heartbeat_at = c.claimed_at AS kept, c.owner, r.resumable FROM f05_run_claims c "
+            "JOIN f05_runs r USING (run_id) WHERE c.run_id = 'eval_stuck'"
+        ).fetchone()
+    assert row == {"kept": True, "owner": None, "resumable": False}
+    repo = PostgresEvaluationRepository(postgres_url)
+    assert repo.resumable("eval_stuck")
