@@ -158,6 +158,33 @@ Chạy hai ca đo kết nối trong một tiến trình ASGI riêng, cùng image
 
 **Phương án cho đợt gộp.** Ưu tiên thử dev đầu cuối v4 với ngưỡng 0,60 và `không chắc → hard`. Thử đối chứng hai timeout 2.500 và 3.000 ms trên cùng bộ dev, đo chênh p95, coverage usage và quality/an toàn của các ca mới sang Gemini. Giá trị 3.000 ms là phép thử, không phải quyết định triển khai. Nếu chênh lệch không rõ, giữ 2.500 ms. Bất kỳ đổi timeout hoặc ngưỡng nào đều đổi fingerprint. Người giao việc đã chốt gom với PII sau khi Claude review đạt cả hai phần. Chi phí request tiếp tục để `null` khi thiếu classifier. UX xử lý riêng theo phương án tách từng lượt đã chọn.
 
+## F01-10 · Mở rộng che PII tiếng Việt ngày 01/12/2026
+
+Bộ chung che egress classifier, lượt sinh chính, lượt dự phòng và F05, rồi kiểm và che lại phản hồi trước khi công bố. Với dữ liệu có nhãn, nhận cả tiếng Việt có dấu và không dấu. Nhãn phải ở cùng dòng, gần giá trị. Dạng nhãn đứng trước hoặc theo sau trong ngoặc được giữ lại, còn giá trị được thay bằng marker.
+
+| Loại | Quy tắc và marker |
+| --- | --- |
+| Số tài khoản ngân hàng | 6–19 chữ số có ngữ cảnh STK, số tài khoản hoặc tên ngân hàng phổ biến. `[BANK_ACCOUNT]`. |
+| BHYT và BHXH | BHYT mẫu cũ gồm 2 chữ, 1 chữ số mức hưởng 1–5, 2 số tỉnh và 10 số mã BHXH. Thẻ mẫu mới ghi mã BHXH 10 số, cần nhãn BHXH hoặc BHYT. `[INSURANCE_ID]`. |
+| Mã số thuế | MST, mã số thuế, ma so thue, tax code hoặc tax id gần chuỗi 10 số hoặc 10 số gạch nối 3 số. Giữ nhãn và thay giá trị bằng `[TAX_ID]`. |
+| Hộ chiếu và CMND | Hộ chiếu Việt Nam 1 chữ + 7 số cần nhãn trong bản này vì trùng mã hàng. CMND 9 số cần nhãn CMND/CMT. `[PASSPORT]` và `[ID_NUMBER]`. |
+| Biển số và ngày sinh | Biển số dạng một chữ có hoặc không có số sê-ri và dấu chấm. Ngày sinh cần nhãn, theo D/M/YYYY, D-M-YYYY hoặc YYYY-MM-DD, kiểm ngày hợp lịch. `[PLATE]` và `[DOB]`. |
+
+Đối chiếu căn cứ pháp lý và định dạng với tài liệu chính thức. Mã số thuế cá nhân dùng số định danh 12 số từ 01/07/2025 và tiếp tục qua quy tắc CCCD hiện tại. [Hướng dẫn của Chính phủ về mã số thuế cá nhân](https://xaydungchinhsach.chinhphu.vn/quy-dinh-moi-tu-1-7-2025-su-dung-so-dinh-danh-ca-nhan-thay-cho-ma-so-thue-119241228125210708.htm) · [Luật 91/2025/QH15](https://vanban.chinhphu.vn/?docid=214590&pageid=27160&typegroupid=3) · [Nghị định 356/2025/NĐ-CP](https://vanban.chinhphu.vn/?docid=216387&pageid=27160) · [BHXH Việt Nam về BHYT 15 ký tự](https://baohiemxahoi.gov.vn/gioithieu/pages/gioi-thieu-chung.aspx?CateID=0&ItemID=12753) · [BHXH Việt Nam về thẻ mẫu mới](https://khanhhoa.baohiemxahoi.gov.vn/content/tintuc/Lists/News/Attachments/4846/22167_CV%20Thong%20bao%20trien%20khai%20mau%20the%20bhyt%20moi.pdf)
+
+| Mẫu dev | Mục che trước | Mục che sau | Ca che nhầm quan sát |
+| --- | ---: | ---: | ---: |
+| 15 ca `dev_phungapp_v4` từ phiên bản dev đã publish | 0 | 0 | 0/15 |
+| 30 ca IT Helpdesk trong Clean v1 dev | 0 | 0 | 0/30 |
+| 24 ca dương tính PII tổng hợp đã gắn nhãn | 0 | 24 | 0/24 |
+| 14 ca âm tính tổng hợp gồm mã đơn/ticket, HTTP, cổng, phiên bản, ngày nghiệp vụ và MST sai định dạng | 0 | 0 | 0/14 |
+
+Phép đo trên prompt dev chạy bộ lọc cục bộ. Thêm 5 ca dương và 4 ca âm của MST theo review ngày 01/12. Ở bộ cũ, 1 trong 24 ca dương bị gắn nhãn thẻ thay vì MST, nên cột trước chỉ đếm marker PII mới đúng nhãn. Ca tích hợp dùng classifier/provider giả lập để kiểm payload, fallback và phản hồi. Chi phí provider 0 USD, quality live sẽ đo ở đợt hồi quy gộp. Hai tập dev ban đầu không có PII loại mới, nên độ phủ dương tính dùng bộ tổng hợp riêng. Không mở hoặc chạy lại held-out v1/v2.
+
+IP và MAC giữ mặc định. Có thể đề xuất bật chọn lọc theo app cho dữ liệu hạ tầng dễ định danh. Giai đoạn 2 đề xuất NER chạy local với nhận diện tên, địa chỉ, bệnh án và vị trí được đánh giá trên bộ gắn nhãn tiếng Việt. Có thể thử Presidio với recognizer tuỳ biến hoặc mô hình PhoBERT/underthesea chạy nội bộ.
+
+Tăng `SAFETY_RULES_VERSION` lên `safety-2` sẽ làm v18 lệch fingerprint nếu deploy riêng. PR này chờ Claude review. Quyết định ngày 01/12/2026 yêu cầu gom PII với cấu hình classifier trong `feature/f01-batch-v3`. Đợt gộp chỉ bắt đầu sau khi Phần 4 và Phần 6 được Claude review đạt. Giữ runtime dev v18 trong khi chờ bằng chứng mới.
+
 ## 01/12/2026 — Tích hợp công cụ nghiên cứu R06
 
 Cherry-pick `50b4a18` của devouring-blade vào `research/f01-router-comparison`. Hai chế độ `accuracy` và `load` chạy rule offline mặc định. Kiểm thử embedding và LLM dùng provider giả lập. Lượt tích hợp không gọi provider thật.

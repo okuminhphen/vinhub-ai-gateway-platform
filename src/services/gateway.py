@@ -18,6 +18,7 @@ from src.models.observability import (
     RequestAttempt,
     RequestTrace,
     RoutingMetadata,
+    SafetyFlag,
 )
 from src.models.policy import PolicySnapshot as F03PolicySnapshot
 from src.models.routing import CallerContext as RouterCaller
@@ -41,6 +42,7 @@ from src.services.prompt_routing import (
     PolicySource,
     PromptRouter,
     ProviderCircuitBreaker,
+    contains_pii,
     redact_pii,
 )
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
@@ -190,7 +192,7 @@ class Gateway:
                 "f01 request=%s app=%s prompt_injection_suspected patterns=%s",
                 request_id, policy.app_id, ",".join(injection_patterns),
             )
-        safety_flags = [PROMPT_INJECTION_FLAG] if injection_patterns else []
+        safety_flags: tuple[SafetyFlag, ...] = (PROMPT_INJECTION_FLAG,) if injection_patterns else ()
         bypass = self._cache_bypass(routing, caller, messages)
         if simulated_timeout_ms is not None and bypass is None:
             bypass = "client"
@@ -212,12 +214,12 @@ class Gateway:
                         id=request_id, application_id=policy.app_id, created_at=created_at, status="success",
                         routing=entry.routing, classification=entry.classification, estimated_cost_usd=Decimal(0),
                         latency_ms=int(self.clock.now_ms() - started_ms),
-                        cache="hit", cache_source_request_id=entry.source_request_id,
+                        cache="hit", cache_source_request_id=entry.source_request_id, safety_flags=safety_flags,
                     )
                     saved = await self._save_trace(hit)
                     self._emit_trace(saved, None, started_ms)
                     return self._completion(
-                        entry.answer, "stop", saved, [], dashboard=dashboard, policy_name=routing.policy_name,
+                        entry.answer, "stop", saved, dashboard=dashboard, policy_name=routing.policy_name,
                     )
         try:
             result = await router.route_prompt(
@@ -233,12 +235,12 @@ class Gateway:
             )
         except asyncio.CancelledError:
             try:
-                await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass)
+                await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags)
             except RoutingError:
                 pass  # Preserve cancellation even if trace storage failed.
             raise
 
-        trace = await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass)
+        trace = await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags)
         if result.error_code:
             status, code = _ERRORS[result.error_code]
             raise RoutingError(
@@ -250,7 +252,7 @@ class Gateway:
         if (
             lookup is not None and cache is not None and snapshot is not None and result.finish_reason == "stop"
             and result.answer and result.answer.strip() and not result.response_filtered and not trace.pii_masked_count
-            and not trace.fallback_used and len(trace.attempts) == 1 and trace.routing
+            and not contains_pii(result.answer) and not trace.fallback_used and len(trace.attempts) == 1 and trace.routing
         ):
             # A removed primary can make the first actual dispatch a configured fallback.
             classification = trace.classification
@@ -272,7 +274,7 @@ class Gateway:
                 except STORE_ERRORS:
                     pass  # The already persisted miss and its provider response stay valid.
         return self._completion(
-            result.answer, result.finish_reason, trace, safety_flags,
+            result.answer, result.finish_reason, trace,
             dashboard=dashboard, policy_name=routing.policy_name,
         )
 
@@ -308,7 +310,7 @@ class Gateway:
 
     async def _record_trace(
         self, router: PromptRouter, request_id: str, created_at: datetime, started_ms: float, pricing: VersionedPricing,
-        bypass: CacheBypassReason | None,
+        bypass: CacheBypassReason | None, safety_flags: tuple[SafetyFlag, ...],
     ) -> RequestTrace | None:
         trace = router.traces.get(request_id)
         if trace is None:
@@ -317,7 +319,9 @@ class Gateway:
             trace, created_at, started_ms, int(self.clock.now_ms() - started_ms),
             classifier_model_id=self.classifier_model_id,
         )
-        record = record.model_copy(update={"cache": "bypass" if bypass else "miss", "cache_bypass_reason": bypass})
+        record = record.model_copy(update={
+            "cache": "bypass" if bypass else "miss", "cache_bypass_reason": bypass, "safety_flags": safety_flags,
+        })
         saved = await self._save_trace(pricing.price_trace(self._annotate(record)))
         self._emit_trace(saved, trace, started_ms)
         return saved
@@ -344,7 +348,7 @@ class Gateway:
 
     @staticmethod
     def _completion(
-        answer: str, finish_reason: str, trace: RequestTrace, safety_flags: list[str], *,
+        answer: str, finish_reason: str, trace: RequestTrace, *,
         dashboard: bool = False, policy_name: str | None = None,
     ) -> dict:
         classification, routing = trace.classification, trace.routing
@@ -387,7 +391,7 @@ class Gateway:
                 "fallback_used": trace.fallback_used,
                 "latency_ms": trace.latency_ms,
                 "estimated_cost_usd": str(trace.estimated_cost_usd) if trace.estimated_cost_usd is not None else None,
-                "safety_flags": safety_flags,
+                "safety_flags": list(trace.safety_flags),
                 **Gateway._cache_metadata(trace),
             },
         }

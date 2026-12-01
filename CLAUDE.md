@@ -23,7 +23,7 @@ docker compose -f infrastructure.yml up -d --wait    # PostgreSQL + Redis local 
 .\.venv\Scripts\python.exe scripts/check_local.py --only lint,tests
 .\.venv\Scripts\python.exe -m pytest tests/ -v       # = make test
 .\.venv\Scripts\python.exe -m src.manage_user --help # tạo tài khoản F02 (không truyền mật khẩu qua tham số)
-.\.venv\Scripts\python.exe eval/run_eval.py          # make eval gọi python3, có thể lỗi trên Windows
+make eval-strict                                   # hồi quy F05 offline bằng fixture
 ```
 
 Chạy `scripts/check_local.py` trước khi push. Các bước và tùy chọn xem [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -40,13 +40,9 @@ Chạy `scripts/check_local.py` trước khi push. Các bước và tùy chọn 
 - **Chi phí classifier (F04/F05)** — F01 ghi usage đã nhận vào trace kể cả khi schema sai. F04 và F05 dùng lượt phụ để tính phí classifier theo cấu hình runtime. Lượt phụ đứng ngoài chuỗi fallback. Thiếu usage thì chi phí request chưa đo.
 - **Pareto (F05)** — Evaluation so sánh chi phí × p95 × quality từ báo cáo benchmark tương thích theo quyền đọc. Trace F04 chỉ có metadata, nên chưa phát lại được nội dung request.
 - **Schema** — Đổi schema PostgreSQL thì thêm file migration mới trong `migrations/`, không sửa file đã có.
-- **Agent graph (chat prototype)** — `src/agents/graph.py` chạy ReAct loop: guardrail → reason → act
-  (HITL interrupt cho risky tools) → assess → finalize (escape hatch max-iterations). Pipeline thay thế
-  safety → retrieve → synthesize → validate nằm trong `nodes/`. Đừng thêm node mà không cập nhật state schema.
 - **Prompts** — Nằm ở `prompts/*.md` (file ngoài, `{{placeholder}}`), gồm cả prompt classifier. KHÔNG nhúng
   prompt dài trong Python string.
-- **Safety guardrail** — DANGER_KEYWORDS ở `src/agents/nodes/safety_node.py` cho agent; phát hiện prompt injection
-  của Gateway ở `src/services/prompt_safety.py`.
+- **Safety guardrail** — Gateway nhận diện prompt injection trong `src/services/prompt_safety.py` và che PII trước khi gửi dữ liệu ra ngoài.
 - **Logging hooks** — `.claude/.cursor/.codex/.gemini/.github` tự ghi prompt vào
   `.ai-log/`. KHÔNG disable, KHÔNG bypass `--no-verify`.
 
@@ -63,7 +59,6 @@ src/
     admin_policy.py       # F03: providers, models, routing-policies, activate
     observability.py      # F04: metrics, requests (trace), alert-thresholds, alerts
     evaluations.py        # F05: datasets, runs, rubrics, criteria, reports
-    routes.py             # chat prototype: /chat, /chat/resume, /status
     deps.py, errors.py    # user hiện tại, quyền theo app, error contract
   services/
     gateway.py, active_gateway.py, live_gateway.py, prompt_routing.py,
@@ -75,22 +70,18 @@ src/
     evaluation_*.py, live_evaluation.py                                         # F05: benchmark, gate, D08, Pareto
     postgres_*.py         # store PostgreSQL tương ứng với store in-memory
   models/                 # Pydantic theo tính năng
-  agents/                 # LangGraph của chat prototype (graph, nodes, tools)
 migrations/               # SQL migration đánh số, chạy theo thứ tự
   009_f01_response_cache.sql    # trạng thái và nguồn cache của trace
   010_f04_auxiliary_calls.sql   # lưu lượt phụ và chi phí classifier
 client/src/
   app/(dashboard)/        # overview, requests, playground, applications, models, policies, evaluations
   lib/                    # api.ts, f02Api.ts, f03Api.ts, observability.ts, evaluations.ts
-prompts/                  # system prompt, safeguards, citation rules, prompt classifier
+prompts/                  # các phiên bản prompt classifier
 eval/                     # runner eval, benchmark routing, handoff/ và results/
-tests/                    # test_api, test_services, test_f02, test_agents, postgres/, fixtures/
+tests/                    # test_api, test_services, test_f02, postgres/, fixtures/
 ```
 
 ## Quyết định kỹ thuật (ADR ngắn)
 
-- **Mock-first LLM** — Fixture test cho phép kiểm tra graph khi chưa cấu hình provider.
+- **Mock-first LLM** — Provider giả lập cho phép kiểm tra Gateway và F05 khi chạy offline.
 - **External prompt files**: tách prompt khỏi code → mentor review được, diff rõ.
-- **Defence-in-depth safety**: guardrail ở cả prompt (safeguards.md) LẪN code
-  (safety_node) → chống jailbreak bỏ qua 1 lớp.
-- **Retry loop trong graph**: dùng conditional edge thay vì try/except đệ quy.

@@ -101,7 +101,7 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
       constraints: {
         max_cost_per_request_usd: text("budget") || null,
         max_latency_ms: text("latency") ? Number(text("latency")) : null,
-        quality_floor: text("quality") ? Number(text("quality")) : null,
+        quality_floor: existing?.constraints.quality_floor ?? null,
       },
     };
     setBusy(true);
@@ -199,12 +199,11 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
               {item.label}
             </label>)}
           </div>
-          <p className="text-xs text-[var(--muted)]">Lỗi request (400), xác thực (401, 403) và lỗi nội dung luôn kết thúc request.</p>
+          <p className="text-xs text-[var(--muted)]">HTTP 401/403 từ provider chỉ thử model dự phòng khi được chọn ở trên. Lỗi request (400) và lỗi nội dung kết thúc request.</p>
         </fieldset>
         <div className={groupFields}>
           <label className={label}>Trần chi phí (USD/request)<input className={input} name="budget" type="number" min="0" step="any" defaultValue={existing?.constraints.max_cost_per_request_usd ?? ""} /></label>
           <label className={label}>Giới hạn độ trễ (ms)<input className={input} name="latency" type="number" min="1" step="1" defaultValue={existing?.constraints.max_latency_ms ?? ""} /></label>
-          <label className={label}>Ngưỡng chất lượng (0–1)<input className={input} name="quality" type="number" min="0" max="1" step="any" defaultValue={existing?.constraints.quality_floor ?? ""} /></label>
           <label className={label}>Độ khó khi classifier thiếu tín hiệu<select className={input} name="uncertain_difficulty" defaultValue={existing?.uncertain_difficulty ?? "medium"}>
             {difficulties.map((difficulty) => <option key={difficulty} value={difficulty}>{difficulty}</option>)}
           </select></label>

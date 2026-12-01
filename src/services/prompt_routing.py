@@ -17,8 +17,10 @@ import re
 import time
 import unicodedata
 import uuid
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from datetime import date
 from typing import Literal, Protocol
 
 from openai import APITimeoutError
@@ -281,6 +283,84 @@ _CITIZEN_ID_RE = re.compile(r"(?<!\d)0\d{11}(?!\d)")
 _PHONE_RE = re.compile(r"(?<![\w+])(?:\+84|84|0)(?:[ .-]?\d){9,10}(?![\d])")
 
 
+
+# Nhãn gần giá trị, giữ nguyên nhãn khi che. Giới hạn trong cùng dòng để
+# một nhãn ở dòng trước không che nhầm mã đơn hoặc số liệu ở dòng sau.
+_LABEL_GAP = (
+    r"[ \t]*(?:(?:của[ \t]+tôi|cua[ \t]+toi)[ \t]+)?"
+    r"(?:(?:số|so|no\.?|number)[ \t]+)?(?:(?:là|la)\b[ \t]*)?[:#=]?[ \t]*"
+)
+
+
+def _labelled_pattern(label: str, value: str) -> re.Pattern[str]:
+    label = rf"(?:{label})"
+    return re.compile(
+        rf"(?i)(?:\b{label}\b{_LABEL_GAP}(?P<value>{value})"
+        rf"|(?P<before_label>{value})[ \t]*\({label}\))"
+    )
+
+
+_BANK_ACCOUNT_RE = _labelled_pattern(
+    r"STK|(?:số[ \t]+)?tài[ \t]+khoản(?:[ \t]+ngân[ \t]+hàng)?"
+    r"|(?:so[ \t]+)?tai[ \t]+khoan(?:[ \t]+ngan[ \t]+hang)?"
+    r"|bank[ \t]+account|account[ \t]+(?:number|no)|acct?[ \t]+no"
+    r"|Vietcombank|VCB|VietinBank|BIDV|Agribank|Techcombank|MBBank|MB[ \t]+Bank|ACB|VPBank|TPBank|Sacombank",
+    r"(?<![\w.-])[0-9](?:[ .-]?[0-9]){5,18}(?![\w]|[.-][0-9])",
+)
+# BHYT mẫu cũ có 15 ký tự, gồm mã đối tượng, mức hưởng 1–5, mã tỉnh
+# và mã BHXH. Thẻ mẫu mới ghi mã BHXH 10 số, cần nhãn khi che.
+_HEALTH_INSURANCE_RE = re.compile(r"(?i)(?<![\w-])[A-Z]{2}[ -]?[1-5][ -]?[0-9]{2}[ -]?[0-9]{10}(?![\w-])")
+_SOCIAL_INSURANCE_RE = _labelled_pattern(
+    r"BHXH|BHYT|bảo[ \t]+hiểm[ \t]+xã[ \t]+hội|bao[ \t]+hiem[ \t]+xa[ \t]+hoi"
+    r"|bảo[ \t]+hiểm[ \t]+y[ \t]+tế|bao[ \t]+hiem[ \t]+y[ \t]+te",
+    r"(?<![\w.-])[0-9]{10}(?![\w]|[.-][0-9])",
+)
+_PASSPORT_RE = _labelled_pattern(
+    r"hộ[ \t]+chiếu|ho[ \t]+chieu|passport", r"(?<![\w-])[A-Z][0-9]{7}(?![\w-])",
+)
+_TAX_ID_RE = _labelled_pattern(
+    r"MST|mã[ \t]+số[ \t]+thuế|ma[ \t]+so[ \t]+thue|tax[ \t]+(?:code|id)",
+    r"(?<![\w.-])[0-9]{10}(?:-[0-9]{3})?(?![\w-]|\.[0-9])",
+)
+_LEGACY_ID_RE = _labelled_pattern(
+    r"CMND|CMT(?:ND)?|chứng[ \t]+minh(?:[ \t]+nhân[ \t]+dân|[ \t]+thư)"
+    r"|chung[ \t]+minh(?:[ \t]+nhan[ \t]+dan|[ \t]+thu)",
+    r"(?<![\w.-])[0-9]{9}(?![\w]|[.-][0-9])",
+)
+_PLATE_RE = re.compile(r"(?i)(?<![\w-])[0-9]{2}[A-Z][0-9]?[ -][0-9]{3}\.?[0-9]{2}(?![\w-]|\.[0-9])")
+_DATE_OF_BIRTH_RE = _labelled_pattern(
+    r"ngày[ \t]+sinh|ngay[ \t]+sinh|sinh[ \t]+ngày|sinh[ \t]+ngay|DOB|date[ \t]+of[ \t]+birth",
+    r"(?<![\w/.-])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}"
+    r"|[0-9]{1,2}-[0-9]{1,2}-[0-9]{4})(?![\w/-]|\.[0-9])",
+)
+
+
+def _mask_labelled_value(match: re.Match[str], marker: str) -> str:
+    value_group = "value" if match["value"] is not None else "before_label"
+    start, end = match.span(value_group)
+    offset = match.start()
+    return match.group()[:start - offset] + marker + match.group()[end - offset:]
+
+
+def _labelled(marker: str) -> Callable[[re.Match[str]], str]:
+    def mask(match: re.Match[str]) -> str:
+        return _mask_labelled_value(match, marker)
+
+    return mask
+
+
+def _date_of_birth(match: re.Match[str]) -> str | None:
+    value = match["value"] or match["before_label"]
+    first, month, last = value.replace("/", "-").split("-")
+    year, day = (first, last) if len(first) == 4 else (last, first)
+    try:
+        date(int(year), int(month), int(day))
+    except ValueError:
+        return None
+    return _mask_labelled_value(match, "[DOB]")
+
+
+
 def _luhn_valid(digits: str) -> bool:
     total = 0
     for index, char in enumerate(reversed(digits)):
@@ -308,11 +388,31 @@ def _phone(match: re.Match[str]) -> str | None:
     return "[PHONE]" if mobile or landline else None
 
 
-_VALIDATED_PII = ((_CARD_RE, _card), (_CITIZEN_ID_RE, _citizen_id), (_PHONE_RE, _phone))
+_VALIDATED_PII = (
+    (_BANK_ACCOUNT_RE, _labelled("[BANK_ACCOUNT]")),
+    (_HEALTH_INSURANCE_RE, lambda _: "[INSURANCE_ID]"),
+    (_SOCIAL_INSURANCE_RE, _labelled("[INSURANCE_ID]")),
+    (_PASSPORT_RE, _labelled("[PASSPORT]")),
+    (_TAX_ID_RE, _labelled("[TAX_ID]")),
+    (_LEGACY_ID_RE, _labelled("[ID_NUMBER]")),
+    (_PLATE_RE, lambda _: "[PLATE]"),
+    (_DATE_OF_BIRTH_RE, _date_of_birth),
+    (_CARD_RE, _card),
+    (_CITIZEN_ID_RE, _citizen_id),
+    (_PHONE_RE, _phone),
+)
 # Mọi mẫu che dữ liệu theo thứ tự áp dụng; `safety_rules` đưa vào fingerprint cổng hồi quy.
 PII_RULE_PATTERNS = (
     ("secret", _SECRET_RE),
     ("email", _EMAIL_RE),
+    ("bank_account", _BANK_ACCOUNT_RE),
+    ("health_insurance", _HEALTH_INSURANCE_RE),
+    ("social_insurance", _SOCIAL_INSURANCE_RE),
+    ("passport", _PASSPORT_RE),
+    ("tax_id", _TAX_ID_RE),
+    ("legacy_id", _LEGACY_ID_RE),
+    ("plate", _PLATE_RE),
+    ("date_of_birth", _DATE_OF_BIRTH_RE),
     ("card", _CARD_RE),
     ("citizen_id", _CITIZEN_ID_RE),
     ("phone", _PHONE_RE),
@@ -321,8 +421,21 @@ PII_RULE_PATTERNS = (
 
 def count_pii_redactions(text: str) -> tuple[str, int]:
     """Che PII tổng hợp và bí mật nhận diện được, trả về bản đã che cùng số mục đã che."""
+    return _mask_pii(text)
+
+
+_MARKER_TYPE = re.compile(r"\[([A-Z_]+)\]")
+_REQUEST_TOKEN = re.compile(r"\[([A-Z_]+_\d+_[a-p]{16})\]")
+_NONCE_ALPHABET = str.maketrans("0123456789abcdef", "abcdefghijklmnop")
+
+
+def _mask_pii(
+    text: str, number: Callable[[re.Match[str], str], str] | None = None,
+) -> tuple[str, int]:
     redacted, count = _SECRET_RE.subn("[SECRET]", text)
-    redacted, email_count = _EMAIL_RE.subn("[EMAIL]", redacted)
+    redacted, email_count = _EMAIL_RE.subn(
+        (lambda match: number(match, "[EMAIL]")) if number else "[EMAIL]", redacted,
+    )
     count += email_count
     for pattern, marker_for in _VALIDATED_PII:
         hits = 0
@@ -333,11 +446,64 @@ def count_pii_redactions(text: str) -> tuple[str, int]:
             if marker is None:
                 return match.group()
             hits += 1
-            return marker
+            return number(match, marker) if number else marker
 
         redacted = pattern.sub(replace, redacted)
         count += hits
     return redacted, count
+
+
+class RequestPII:
+    """Ánh xạ chỉ tồn tại trong một request. Không chứa secret có thể khôi phục."""
+
+    def __init__(self) -> None:
+        # Giữ 16 ký tự ngẫu nhiên mà không tạo chuỗi số bị nhận nhầm là PII.
+        self._nonce = uuid.uuid4().hex[:16].translate(_NONCE_ALPHABET)
+        self._counts: Counter[str] = Counter()
+        self._tokens: dict[tuple[str, str], str] = {}
+        self._values: dict[str, str] = {}
+
+    def _number(self, match: re.Match[str], marker: str) -> str:
+        tag = _MARKER_TYPE.search(marker)
+        if tag is None:
+            raise UnsafeContentError("không chọn được mã che PII")
+        kind = tag[1]
+        groups = match.groupdict()
+        original = groups.get("value") or groups.get("before_label") or match.group()
+        key = (kind, original)
+        token = self._tokens.get(key)
+        if token is None:
+            self._counts[kind] += 1
+            token = f"[{kind}_{self._counts[kind]}_{self._nonce}]"
+            self._tokens[key] = token
+            self._values[token] = original
+        return marker[:tag.start()] + token + marker[tag.end():]
+
+    def mask(self, text: str) -> tuple[str, int]:
+        return _mask_pii(text, self._number)
+
+    def publish(self, text: str, mode: Literal["off", "mask", "block"]) -> str:
+        # Chỉ thay token đầy đủ thuộc request. Các đoạn được khôi phục được giữ
+        # riêng để bộ lọc chỉ xét nội dung phát sinh từ model.
+        parts = []
+        start = 0
+        for match in _REQUEST_TOKEN.finditer(text):
+            original = self._values.get(match.group())
+            if original is None:
+                continue
+            parts.extend((_filter_generated_pii(text[start:match.start()], mode), original))
+            start = match.end()
+        parts.append(_filter_generated_pii(text[start:], mode))
+        return "".join(parts)
+
+
+def _filter_generated_pii(text: str, mode: Literal["off", "mask", "block"]) -> str:
+    text = _SECRET_RE.sub("[SECRET]", text)
+    if mode == "off":
+        return text
+    if mode == "block" and contains_pii(text):
+        raise UnsafeContentError("phản hồi chứa PII do model sinh")
+    return sanitize_response(text)
 
 
 def contains_pii(text: str) -> bool:
@@ -581,7 +747,21 @@ class PromptRouter:
             logger.error("f01 request=%s app=%s policy=%s config_error", request_id, app_id, policy.version)
             return RoutingResult.fail(request_id, "no_route")
 
-        request = RoutingRequest(request_id, app_id, prompt, messages, temperature)
+        pii = RequestPII() if policy.numbered_pii else None
+        if pii is not None:
+            masked_prompt, count = pii.mask(prompt)
+            masked_messages, pii_count = [], 0
+            for message in messages:
+                content, masked_count = pii.mask(message.content)
+                pii_count += masked_count
+                masked_messages.append(message.model_copy(update={"content": content}))
+            request = RoutingRequest(request_id, app_id, masked_prompt, tuple(masked_messages), temperature)
+            if not messages:
+                pii_count = count
+        else:
+            request = RoutingRequest(request_id, app_id, prompt, messages, temperature)
+            texts = (message.content for message in messages) if messages else (prompt,)
+            pii_count = sum(count_pii_redactions(text)[1] for text in texts)
         if model_id is not None and model_id not in {model.model_id for model in policy.models}:
             return RoutingResult.fail(request_id, "access_denied")
         # Deadline tính từ trước bước phân loại: thời gian của classifier thuộc ngân sách request.
@@ -592,8 +772,6 @@ class PromptRouter:
         else:
             decision, route = _Decision(policy.uncertain_difficulty, "explicit", classifier_status="skipped"), (model_id,)
         decision_at_ms = self._clock.now_ms()
-        pii_texts = [message.content for message in messages] if messages else [prompt]
-        pii_count = sum(count_pii_redactions(text)[1] for text in pii_texts)
         difficulty = decision.difficulty
         trace = _TraceBuilder(
             request,
@@ -615,7 +793,9 @@ class PromptRouter:
         )
 
         try:
-            result = await self._run(request, policy, route, trace, budget, simulated_timeout_ms)
+            result = await self._run(
+                request, policy, route, trace, budget, pii=pii, simulated_timeout_ms=simulated_timeout_ms,
+            )
         except asyncio.CancelledError:
             self.traces.save(trace.build("cancelled", budget))
             logger.info("f01 request=%s app=%s cancelled_by_caller", request_id, app_id)
@@ -795,6 +975,8 @@ class PromptRouter:
         route: tuple[str, ...],
         trace: _TraceBuilder,
         budget: RequestBudget,
+        *,
+        pii: RequestPII | None = None,
         simulated_timeout_ms: int | None = None,
     ) -> RoutingResult:
         tried: set[str] = set()
@@ -848,7 +1030,7 @@ class PromptRouter:
             if breaker:
                 breaker.finish(candidate.provider_id, generation, outcome, attempt.failure)
             if outcome == "success":
-                return self._publish(request, answer, budget)
+                return self._publish(request, answer, budget, pii, policy.response_pii_filter)
             if attempt.output_error:
                 return RoutingResult.fail(request.request_id, attempt.output_error)
             # F01-07: chỉ loại lỗi policy cho phép mới được thử model tiếp theo.
@@ -864,10 +1046,13 @@ class PromptRouter:
             return RoutingResult.fail(request.request_id, _attempt_failure_code(trace.attempts[-1].closed.outcome))
         return RoutingResult.fail(request.request_id, "no_route")
 
-    def _publish(self, request: RoutingRequest, answer: ProviderCompletion, budget: RequestBudget) -> RoutingResult:
+    def _publish(
+        self, request: RoutingRequest, answer: ProviderCompletion, budget: RequestBudget,
+        pii: RequestPII | None, mode: Literal["off", "mask", "block"],
+    ) -> RoutingResult:
         """Lọc phản hồi rồi kiểm tra deadline lần cuối trước khi công bố."""
         try:
-            cleaned = self._response_filter(answer.content)
+            cleaned = pii.publish(answer.content, mode) if pii else self._response_filter(answer.content)
         except Exception as exc:  # noqa: BLE001 — không công bố nội dung chưa lọc được
             logger.warning("f01 request=%s response_filter_failed type=%s", request.request_id, type(exc).__name__)
             cleaned = None

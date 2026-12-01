@@ -328,6 +328,8 @@ def generate_node(state: AgentState) -> AgentState:
 
 
 # Xây dựng graph
+
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../Contracts.md).
 graph = StateGraph(AgentState)
 
 # Thêm nodes

@@ -91,7 +91,16 @@ Chạy dashboard và backend từ thư mục gốc:
 
 Trên macOS hoặc Linux, chạy `make run` hoặc `python scripts/run_dev.py` trong venv. Dashboard mở ở `http://localhost:3000`, API docs ở `http://localhost:8000/docs` và health check ở `http://localhost:8000/health`.
 
-Để chạy riêng backend trong container, khởi động hạ tầng trước rồi chạy `docker compose up -d --build --wait`. Backend trong container kết nối PostgreSQL và Redis qua tên service. Công cụ chạy trên máy host dùng địa chỉ localhost.
+Để chạy stack trong container, khởi động hạ tầng trước rồi chạy `docker compose up -d --build --wait`. Stack gồm Gateway, dashboard và tiến trình F04 riêng. Chạy `docker compose up -d --build --wait backend` để chỉ khởi động Gateway. Frontend dùng `NEXT_PUBLIC_API_BASE_URL` tại lúc build và mặc định gọi `http://localhost:8000` từ trình duyệt.
+
+### Live URL
+
+| Dịch vụ | URL |
+| --- | --- |
+| Dashboard | |
+| Gateway | |
+
+`render.yaml` khai báo Gateway, dashboard Next.js, PostgreSQL và hai cron F04 dùng chung DB. Cron cảnh báo chạy mỗi 5 phút. Cron retention chạy hằng ngày lúc 02:00 giờ Việt Nam. Cấu hình `NEXT_PUBLIC_API_BASE_URL` trỏ tới Gateway HTTPS trước lúc build dashboard và `CORS_ORIGINS` trỏ tới origin dashboard. Điền giá trị cấu hình và secret được yêu cầu trong Render. Đặt URL Gateway ở GitHub Actions secret `P135_BACKEND_URL` rồi chạy workflow **Smoke online** để kiểm tra `/health`.
 
 ### Dev dùng bằng chứng policy_v18
 
@@ -158,6 +167,7 @@ Khi request thành công, xem model thực thi và `gateway_metadata.request_id`
 
 - Chạy `python scripts/check_local.py` từ thư mục gốc để dùng cùng bộ kiểm tra với CI. Xem các tùy chọn chạy từng bước trong [hướng dẫn đóng góp](CONTRIBUTING.md).
 - Job backend CI có PostgreSQL test riêng. Khi chạy local, đặt `P135_TEST_POSTGRES_URL` hoặc dùng `python scripts/check_local.py --infra` để chuẩn bị hạ tầng. Các ca PostgreSQL được bỏ qua nếu thiếu URL test.
+- `make eval-strict` chạy hồi quy F05 bằng fixture và ghi báo cáo vào `data/evaluation/fixture/`.
 - Xem [hướng dẫn eval fixture và live](eval/README.md) cùng [hồ sơ benchmark đã lưu](eval/handoff/README.md#kết-quả-đã-có).
 - [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md) ghi 5 ca chạy qua Playground và Gateway API. Mỗi ca có thao tác, kết quả mong đợi, output thực tế và nguồn đối chiếu.
 
@@ -167,7 +177,6 @@ Khi request thành công, xem model thực thi và `gateway_metadata.request_id`
 | --- | --- |
 | `client/` | Dashboard Next.js |
 | `src/api/`, `src/services/`, `src/models/` | Endpoint, logic nghiệp vụ và kiểu dữ liệu Gateway |
-| `src/agents/` | Agent LangGraph của prototype chat |
 | `migrations/`, `tests/`, `eval/` | Migration, kiểm thử và đánh giá |
 | `docs/`, `specs/` | Tài liệu hệ thống và đặc tả tính năng |
 

@@ -6,6 +6,8 @@ weight: 4
 
 # Context Management — chống agent drift
 
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../../Contracts.md).
+
 ## Vấn đề
 
 AI agent (Claude Code, Cursor, Codex...) mỗi session đọc lại codebase. Không có

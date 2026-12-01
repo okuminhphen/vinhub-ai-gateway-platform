@@ -94,3 +94,10 @@ Ngày 2026-11-29, nhánh `feature/f03-gate-covers-runtime-config` từ `develop`
 ### T017 · Xác nhận kích hoạt dev ngày 30/11/2026
 
 Active chuyển `policy_v15` → `policy_v18` lúc 21:52:40 (UTC+7). Admin `usr_7599e0ba9f6249c8949cd4521126e64a` xác nhận lượt `eval_dba77ad8a3094ea29b217f2e39e6a153`. Audit `audit_6bb47e016f5d43e59724eab4ace40628`, action `policy.activate`. Hai trace `req_b24e2ba4dbd84019a460ae4520660730` và `req_faf64b562be04acaafc3d6cb0e061a6b` ghi v18. Backend theo biên bản triển khai là develop `f45d9e0` với fingerprint F01 đã duyệt `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. Cả hai classifier nano timeout 2.532 ms, confidence trống, dùng tuyến hard và chi phí request để `null`. Hồ sơ được đối chiếu trên DB dev chỉ đọc ngày 01/12. [Chi tiết nghiệm thu](../../docs/g1/acceptance.md#kích-hoạt-v18-trên-dev--đã-xác-minh)
+
+
+## 01/12/2026 — Duyệt giao diện Policies
+
+Người giao việc đã duyệt bản xem thử luồng xác nhận trên desktop và mobile. Preview dùng API fixture với dữ liệu tổng hợp. Đã kiểm tra trạng thái hồi quy, mã lượt gần nhất, người duyệt, trường lý do và điều kiện mở nút xác nhận. Kích hoạt trong preview chạy qua API fixture.
+
+[Trạng thái desktop](evidence/hitl-desktop-status.png) · [Xác nhận desktop](evidence/hitl-desktop-confirm.png) · [Trạng thái mobile](evidence/hitl-mobile-status.png) · [Xác nhận mobile](evidence/hitl-mobile-confirm.png)

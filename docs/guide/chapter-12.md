@@ -18,6 +18,8 @@ Ví dụ vòng đời Docker cơ bản:
 
 ```bash
 # Build image từ Dockerfile
+
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../Contracts.md).
 docker build -t my-agent-api:latest .
 
 # Chạy container từ image

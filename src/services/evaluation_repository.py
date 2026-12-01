@@ -42,7 +42,7 @@ class EvaluationRepository(Protocol):
     def put_config(self, kind: str, version: str, config: EvaluationModel) -> None: ...
     def config(self, kind: str, version: str) -> EvaluationModel: ...
     def configs(self, kind: str) -> tuple[EvaluationModel, ...]: ...
-    def approve_config(self, kind: str, version: str) -> EvaluationModel: ...
+    def approve_config(self, kind: str, version: str, *, approved_by: str | None = None) -> EvaluationModel: ...
     def existing_run(self, actor: str, key: str | None, body_hash: str) -> Run | None: ...
     def create_run(self, run: Run, key: str | None, body_hash: str) -> Run: ...
     def run(self, run_id: str) -> Run: ...
@@ -152,7 +152,7 @@ class InMemoryEvaluationRepository:
         with self._lock:
             return tuple(value for (k, _), value in self._configs.items() if k == kind)
 
-    def approve_config(self, kind: str, version: str) -> EvaluationModel:
+    def approve_config(self, kind: str, version: str, *, approved_by: str | None = None) -> EvaluationModel:
         with self._lock:
             config = self.config(kind, version)
             if not isinstance(config, (RubricVersion, RegressionCriteria)):
@@ -166,7 +166,9 @@ class InMemoryEvaluationRepository:
                 if (not isinstance(calibration, CalibrationApproval) or calibration.scorer_version != config.scorer_version
                         or calibration.approved_at > self.clock()):
                     raise EvaluationValidationError("Approved judge calibration is required")
-            approved = config.model_copy(update={"status": "approved", "approved_at": self.clock()})
+            approved = config.model_copy(update={
+                "status": "approved", "approved_at": self.clock(), "approved_by": approved_by,
+            })
             self._configs[kind, version] = approved
             return approved
 

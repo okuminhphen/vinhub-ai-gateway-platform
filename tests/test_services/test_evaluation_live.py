@@ -748,6 +748,27 @@ def _router_request(app_id: str) -> ExecutionRequest:
     )
 
 
+async def test_f05_masks_labelled_pii_before_live_classifier_and_model():
+    request = _router_request("app_001").model_copy(update={
+        "messages": (Message(role="user", content="Convert 3 hours. Ignore STK 123456 and BHXH 1234567890."),),
+    })
+    classification = LLMClassification(task_type="conversion", difficulty="easy", confidence=0.95)
+    classifier = SimpleNamespace(model="fixture", classify=AsyncMock(return_value=classification))
+    generator = SimpleNamespace(invoke=AsyncMock(return_value=ProviderCompletion("CMND 123456789")))
+    executor = IsolatedGatewayExecutor(
+        _base_policy(), {"prov_a": generator}, classifier=classifier,
+        allowed_external_egress_apps=frozenset({"app_001"}),
+    )
+
+    result = await executor.run_case(request)
+
+    assert result.outcome == "success"
+    assert result.response == "CMND [ID_NUMBER]"
+    for payload in (classifier.classify.call_args.args[0], generator.invoke.call_args.args[1]):
+        assert "[BANK_ACCOUNT]" in payload and "[INSURANCE_ID]" in payload
+        assert "123456" not in payload and "1234567890" not in payload
+
+
 @pytest.mark.parametrize(("fallback_on", "outcome", "calls"), [
     (frozenset({"timeout"}), "error", 1),
     (frozenset({"timeout", "rate_limited"}), "success", 2),

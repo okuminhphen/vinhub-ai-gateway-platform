@@ -16,7 +16,16 @@ from decimal import Decimal
 from typing import Annotated, Literal, NotRequired
 from urllib.parse import urlsplit
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from typing_extensions import TypedDict
 
 from src.models.routing import FALLBACK_ERRORS, FallbackError
@@ -375,6 +384,9 @@ class ValidationResult(BaseModel):
 # ── Bằng chứng F05 · kích hoạt · audit ────────────────────────────────────
 
 
+PolicyStatus = Literal["draft", "evaluating", "passed", "failed", "expired", "active", "superseded"]
+
+
 class GateReport(BaseModel):
     """Báo cáo hồi quy F05 — hình dạng đề xuất, chốt với người phụ trách F05."""
 
@@ -394,6 +406,7 @@ class ActivateRequest(BaseModel):
     version: str
     evaluation_run_id: str
     confirm: bool = Field(default=False, strict=True)
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
 
 
 class ActivationRecord(BaseModel):
@@ -406,6 +419,7 @@ class ActivationRecord(BaseModel):
     actor_id: str
     evaluation_run_id: str
     created_at: datetime
+    reason: str | None = None
 
 
 class AuditLog(BaseModel):

@@ -6,6 +6,8 @@ weight: 1
 
 # Prompt Engineering
 
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../../Contracts.md).
+
 ## Bài học từ cohort
 
 3/12 đội (002 DevCoach, 004 MeeA, 007 Activation Engine) viết prompt theo cấu trúc

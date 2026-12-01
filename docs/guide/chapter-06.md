@@ -17,6 +17,8 @@ Trước khi xây RAG, xây **intent router**: phân loại câu hỏi rồi rou
 
 ```python
 # intent_router.py — 6 intents, mỗi intent một pipeline
+
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../Contracts.md).
 INTENT_PIPELINES = {
     "factual":      rag_simple,        # "Học bổng X trị giá bao nhiêu?" → 1 lượt retrieve
     "comparison":   rag_multi_doc,     # "So sánh học bổng A và B?" → retrieve nhiều nguồn
