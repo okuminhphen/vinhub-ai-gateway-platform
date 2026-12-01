@@ -31,6 +31,7 @@ export const fallbackErrors = [
   { id: "rate_limited", label: "HTTP 429" },
   { id: "server_error", label: "HTTP 5xx" },
   { id: "connection", label: "Lỗi kết nối" },
+  { id: "auth", label: "HTTP 401/403" },
 ] as const;
 export type FallbackError = (typeof fallbackErrors)[number]["id"];
 export type ResponseCachePolicy = {

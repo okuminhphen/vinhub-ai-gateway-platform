@@ -324,6 +324,7 @@ def test_gateway_masks_phone_citizen_id_and_card_before_each_dispatch(pilot):
     ("rate_limited", "PROVIDER_RATE_LIMITED"),
     ("server_error", "PROVIDER_SERVER_ERROR"),
     ("connection", "PROVIDER_CONNECTION_ERROR"),
+    ("auth", "PROVIDER_AUTH_ERROR"),
 ])
 def test_gateway_falls_back_on_retryable_error_and_traces_each_attempt(pilot, monkeypatch, kind, attempt_error):
     client, provider, dashboard, _, _, gateway = pilot
@@ -354,7 +355,6 @@ def test_gateway_falls_back_on_retryable_error_and_traces_each_attempt(pilot, mo
 
 @pytest.mark.parametrize(("kind", "attempt_error"), [
     ("bad_request", "PROVIDER_BAD_REQUEST"),
-    ("auth", "PROVIDER_AUTH_ERROR"),
     ("content", "PROVIDER_CONTENT_REJECTED"),
 ])
 def test_gateway_does_not_fall_back_on_terminal_error(pilot, monkeypatch, kind, attempt_error):

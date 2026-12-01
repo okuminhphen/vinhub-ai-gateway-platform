@@ -199,7 +199,7 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
               {item.label}
             </label>)}
           </div>
-          <p className="text-xs text-[var(--muted)]">Lỗi request (400), xác thực (401, 403) và lỗi nội dung luôn kết thúc request.</p>
+          <p className="text-xs text-[var(--muted)]">HTTP 401/403 từ provider chỉ thử model dự phòng khi được chọn ở trên. Lỗi request (400) và lỗi nội dung kết thúc request.</p>
         </fieldset>
         <div className={groupFields}>
           <label className={label}>Trần chi phí (USD/request)<input className={input} name="budget" type="number" min="0" step="any" defaultValue={existing?.constraints.max_cost_per_request_usd ?? ""} /></label>

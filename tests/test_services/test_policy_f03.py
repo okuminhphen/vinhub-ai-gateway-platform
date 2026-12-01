@@ -369,7 +369,7 @@ def test_concurrent_activations_leave_one_consistent_state(env):
 
 def test_fallback_errors_default_persist_across_versions_and_change_the_hash(env):
     v1 = env.policies.create_policy(ADMIN, env.draft())
-    assert v1.snapshot.fallback_on == ("timeout", "rate_limited", "server_error", "connection")
+    assert v1.snapshot.fallback_on == ("timeout", "rate_limited", "server_error", "connection", "auth")
 
     v2 = env.policies.update_policy(ADMIN, v1.policy_id, PolicyUpdate(fallback_on=("connection", "timeout")))
     assert v2.snapshot.fallback_on == ("timeout", "connection")
@@ -395,7 +395,7 @@ def test_validate_reports_unusable_fallback_error_list(env, fallback_on, code):
     assert [(issue.code, issue.path) for issue in result.issues] == [(code, "fallback_on")]
 
 
-@pytest.mark.parametrize("kind", ["auth", "bad_request", "content", "unknown"])
+@pytest.mark.parametrize("kind", ["bad_request", "content", "unknown"])
 def test_terminal_error_kinds_cannot_be_configured(env, kind):
     with pytest.raises(ValueError, match="fallback_on"):
         PolicyDraft.model_validate(env.draft().model_dump() | {"fallback_on": [kind]})

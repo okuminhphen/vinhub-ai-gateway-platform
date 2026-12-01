@@ -240,7 +240,7 @@ Content-Type: application/json
 **Quy định:**
 
 - Request yêu cầu `model` và `messages`. Bản đầu nhận `role` là `system`, `user` hoặc `assistant` và `content` là chuỗi. `temperature` tùy chọn trong `[0, 2]`. Khi bỏ `stream`, backend mặc định `false`. `stream: true` trả `400 STREAM_NOT_SUPPORTED`. Thiếu trường bắt buộc, trường ngoài tập hỗ trợ, enum hoặc kiểu sai trả `422 SCHEMA_VALIDATION_ERROR`. Body đúng schema nhưng không có message `user` chứa văn bản khác khoảng trắng trả `400 VALIDATION_ERROR`.
-- Gateway chỉ thử model dự phòng khi loại lỗi của lượt nằm trong `fallback_on` của policy: `timeout`, `rate_limited` (429), `server_error` (5xx) hoặc `connection` (mặc định cả bốn, đã duyệt ngày 29/11/2026). Lỗi 400, 401, 403, lỗi nội dung, phản hồi rỗng và lỗi chưa phân loại kết thúc request. Mỗi lượt ghi `error_code` là `ATTEMPT_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `PROVIDER_SERVER_ERROR`, `PROVIDER_CONNECTION_ERROR`, `PROVIDER_BAD_REQUEST`, `PROVIDER_AUTH_ERROR`, `PROVIDER_CONTENT_REJECTED`, `PROVIDER_ERROR`, `OUTPUT_TOKEN_LIMIT` hoặc `EMPTY_COMPLETION`; lượt thành công là `null`. Mã lỗi cấp request giữ nguyên tập cũ. [Quy tắc F01-07](../specs/002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
+- Gateway chỉ thử model dự phòng khi loại lỗi của lượt nằm trong `fallback_on` của policy: `timeout`, `rate_limited` (429), `server_error` (5xx được phân loại lỗi máy chủ), `connection` hoặc `auth` (401/403 từ provider). Policy mới mặc định bật cả năm loại. Lỗi 400, lỗi nội dung, phản hồi rỗng và lỗi chưa phân loại kết thúc request. Mỗi lượt ghi `error_code` là `ATTEMPT_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `PROVIDER_SERVER_ERROR`, `PROVIDER_CONNECTION_ERROR`, `PROVIDER_BAD_REQUEST`, `PROVIDER_AUTH_ERROR`, `PROVIDER_CONTENT_REJECTED`, `PROVIDER_ERROR`, `OUTPUT_TOKEN_LIMIT` hoặc `EMPTY_COMPLETION`; lượt thành công là `null`. Mã lỗi cấp request giữ nguyên tập cũ. [Quy tắc F01-07](../specs/002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
 - Ví dụ là một ca fallback thành công. `selected_model` là lựa chọn ban đầu. `actual_model` là model tạo kết quả cuối và bằng `model` ở cấp completion. `fallback_used` cho biết đã gọi model khác sau khi gọi model được chọn ban đầu. Retry trên cùng model không tính là fallback.
 - Mọi trường trong `gateway_metadata` của ví dụ đều có mặt. Trường phân loại có thể là `null` nếu không phân loại, chẳng hạn model được chỉ định trực tiếp. `usage` ở cấp completion là token của attempt trả kết quả và có thể là `null` nếu provider không báo. `estimated_cost_usd` là ước tính trên mọi attempt tính được theo usage và bảng giá, trả `null` khi chưa đủ dữ liệu để tính tổng. Ngân sách dispatch của router là số đo riêng. `latency_ms` là độ trễ toàn request.
 - Khi dùng rubric cục bộ, Gateway và trace giữ nhãn độ khó thực tế và trả `null` ở trường confidence vì rubric chưa được hiệu chuẩn để sinh điểm.
@@ -317,7 +317,7 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
     {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
   ],
   "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"},
-  "fallback_on":["timeout","rate_limited","server_error","connection"]
+  "fallback_on":["timeout","rate_limited","server_error","connection","auth"]
 }
 ```
 
@@ -325,7 +325,7 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
 
 Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, kể cả khi app chưa có mục lưu, và ghi `response_cache.purge` vào audit. App ngoài phạm vi hoặc thiếu trả `404`. Kho không khả dụng trả `503`. Xóa không thay đổi policy.
 
-`fallback_on` tùy chọn khi tạo (bỏ trống dùng mặc định) và khi PATCH (bỏ trống kế thừa). Giá trị ngoài bốn loại trên trả `422`. Validate báo `FALLBACK_ERRORS_EMPTY` hoặc `DUPLICATE_FALLBACK_ERROR` tại `fallback_on`.
+`fallback_on` tùy chọn khi tạo (bỏ trống dùng cả năm loại, gồm `auth`) và khi PATCH (bỏ trống kế thừa giá trị đã lưu). Giá trị ngoài năm loại trên trả `422`. Validate báo `FALLBACK_ERRORS_EMPTY` hoặc `DUPLICATE_FALLBACK_ERROR` tại `fallback_on`.
 
 **Policy response:**
 ```json
@@ -341,7 +341,7 @@ Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, k
     {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
   ],
   "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"},
-  "fallback_on":["timeout","rate_limited","server_error","connection"]
+  "fallback_on":["timeout","rate_limited","server_error","connection","auth"]
 }
 ```
 

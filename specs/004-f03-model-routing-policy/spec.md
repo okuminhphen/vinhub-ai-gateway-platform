@@ -52,10 +52,10 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 
 ### F03-07 — Loại lỗi được fallback
 
-- Policy draft và snapshot có `fallback_on`: tập con của `timeout`, `rate_limited` (HTTP 429), `server_error` (HTTP 5xx) và `connection`. Mặc định gồm cả bốn loại, **đã duyệt ngày 29/11/2026**. Lỗi 400, 401, 403, lỗi nội dung và lỗi chưa phân loại không cấu hình được; API trả `422` khi gửi giá trị ngoài danh sách. [Hành vi F01-07](../002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
+- Policy draft và snapshot có `fallback_on`: tập con của `timeout`, `rate_limited` (HTTP 429), `server_error` (HTTP 5xx), `connection` và `auth` (HTTP 401/403 từ provider). Policy mới mặc định bật cả năm loại. Danh sách đã lưu trong snapshot tiếp tục có hiệu lực. Lỗi 400, lỗi nội dung và lỗi chưa phân loại không cấu hình được. API trả `422` khi gửi giá trị ngoài danh sách. [Hành vi F01-07](../002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
 - Validate báo `FALLBACK_ERRORS_EMPTY` khi danh sách rỗng và `DUPLICATE_FALLBACK_ERROR` khi trùng, cùng `path=fallback_on`. Yêu cầu có ít nhất một loại (đã duyệt ngày 29/11/2026).
 - `fallback_on` thuộc `config_hash`, nên đổi giá trị tạo cấu hình mới và cần bằng chứng hồi quy mới. Thứ tự khai báo được chuẩn hoá. PATCH bỏ trống trường này thì kế thừa phiên bản mới nhất.
-- Trường lưu trong `snapshot_config` JSONB, không cần migration. Phiên bản lưu trước thay đổi này, kể cả policy đang active, được đọc theo mặc định và giữ nguyên `config_hash`. So với trước, policy cũ thêm fallback cho HTTP 500, 502 và lỗi kết nối ngay khi triển khai; nhóm chấp nhận điểm này (đã duyệt ngày 29/11/2026).
+- Trường lưu trong `snapshot_config` JSONB, không cần migration. Snapshot cũ thiếu trường này được đọc theo mặc định và giữ nguyên `config_hash` đã lưu.
 - Màn Policies cho Admin chọn loại lỗi khi tạo hoặc sửa, và hiển thị lựa chọn khi kiểm tra một phiên bản.
 
 ### F03-09, F03-10 — Cổng hồi quy cho cấu hình runtime
