@@ -306,17 +306,18 @@
   "sha256": {
     "dev.jsonl": "faa6fe640c3f79c18aab1e8c4b20802bbafbe27145486993f63a5c2a523ab834"
   },
+  "source_sha256_line_endings": "lf",
   "source_sha256": {
     "eval/datasets/clean_v1/dev.jsonl": "1cc8e3180469fe576a52616c6d947793c958b0f5cf93f5775c45aad179be9610",
-    "eval/datasets/routing_pilot/cskh/db.json": "bb473a0ec1d6bed774a5e5422ec605c1a2be5ce7f382b9b332fa4670b3aeea6b",
-    "eval/datasets/routing_pilot/cskh/dev.jsonl": "ac80878e669f7e76246045ebf8341e13b9d7c6a225501054514167313e5a9e9d",
-    "eval/datasets/routing_pilot/cskh/test.jsonl": "acbb3869feb39f9039cd1b42ba08d655ba5e3842e8988d57cfb57ef76a7468b1",
-    "eval/datasets/routing_pilot/it-helpdesk/db.json": "fd6bc6829f95909cd893732fea938d653fb250daed05282e9b4d86d1f093dab6",
-    "eval/datasets/routing_pilot/it-helpdesk/dev.jsonl": "82183147a7f1caa8798814469645bbd8bfe8a83c4bd725af17a83288468d3465",
-    "eval/datasets/routing_pilot/it-helpdesk/test.jsonl": "5c4d70443a1b6503b392f37f295841e0b6252e202d7e106851ee733fdb60e0a1",
-    "eval/datasets/routing_supplement/answers.jsonl": "a47851efe4b3806f2c51f989d66989f015a3549232e8cc621ac4b509453a1675",
-    "eval/handoff/evidence/pilot-cohort-48.json": "4b435597442677066a139dc0d92aa1f0b1e5af18b05c9db4702494fa473ad5c1",
-    "eval/results/f05-heldout-e2e/answers_mini54.jsonl": "c203b1a1e692a782e299055bbcd16d2d228e5f4bd4ab727be7505d9ce5eac849",
-    "eval/results/f05-heldout-e2e/manifest.json": "3e40e14bd9c6a3be60ce3c506b427871f146993943a9007ae29bf62d80812c2d"
+    "eval/datasets/routing_pilot/cskh/db.json": "ba7f20c703727b3131d911ed4f509eb9d4bfe306d9f24b222f5552ea84fb0397",
+    "eval/datasets/routing_pilot/cskh/dev.jsonl": "3c4c20f71d0944e5357b33d636299d21774cdb48387e135b9504ef3aef760e31",
+    "eval/datasets/routing_pilot/cskh/test.jsonl": "807181a93e7bed1ae1d397ce8cbb7d19e1a1963203750599167411b614f11c2f",
+    "eval/datasets/routing_pilot/it-helpdesk/db.json": "473d0fcba42ed0f51108e9ebcc20afcf39423d3ae5d24b7bc8a6749fda3b0341",
+    "eval/datasets/routing_pilot/it-helpdesk/dev.jsonl": "83c4648a51d7c2cd4deb33df292d763810387b283b82e15ccc7983c5f3952849",
+    "eval/datasets/routing_pilot/it-helpdesk/test.jsonl": "11be69c4c761dbbd9084b5ebcb4203be5c4871a1bfbd959b0052c90edc80b98a",
+    "eval/datasets/routing_supplement/answers.jsonl": "c7e5bcef94531280fdbc343f311ffdb9597e6359b51495aa6a7834bbe2ba508c",
+    "eval/handoff/evidence/pilot-cohort-48.json": "ed7072c764fcebec950203118b56f1f4a01330da5b33ad7eef5788265211d63c",
+    "eval/results/f05-heldout-e2e/answers_mini54.jsonl": "8ed8618fdcce1dcf136d1a40348370e776b833ccf98a5d0b4715f19001209a73",
+    "eval/results/f05-heldout-e2e/manifest.json": "d8aa88e651cc3b8e0d762bfcb8f61568f0c300aa227577103375cc08b79e5d39"
   }
 }

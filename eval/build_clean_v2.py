@@ -50,7 +50,7 @@ def read_public_sources(out: Path) -> tuple[list[dict], dict[str, str]]:
     checksums = {}
 
     def data_at(path: Path, source_key: str | None = None) -> list[dict]:
-        dataset = read_dataset(path)
+        dataset = read_dataset(path, canonical_eol=True)
         if dataset.malformed:
             raise ValueError(f"Nguồn dev không phải JSONL hợp lệ: {path.name} ({len(dataset.malformed)} dòng)")
         checksums[source_key or path.relative_to(ROOT.parent).as_posix()] = dataset.sha256
@@ -58,7 +58,7 @@ def read_public_sources(out: Path) -> tuple[list[dict], dict[str, str]]:
 
     def json_at(path: Path, *, parse: bool = True):
         payload = path.read_bytes()
-        checksums[path.relative_to(ROOT.parent).as_posix()] = sha256_bytes(payload)
+        checksums[path.relative_to(ROOT.parent).as_posix()] = sha256_bytes(payload.replace(b"\r\n", b"\n"))
         return json.loads(payload) if parse else None
 
     heldout_ids = list(dict.fromkeys(row["case_id"] for row in data_at(answers_path)))
@@ -216,6 +216,7 @@ def build_dataset(
         "selection": selection,
         "input_hashes": {row["case_id"]: row["input_hash"] for row in selected},
         "sha256": {"dev.jsonl": sha256_bytes(dev_bytes), **({"sealed_test": sealed.sha256} if sealed else {})},
+        "source_sha256_line_endings": "lf",
         "source_sha256": dict(sorted((source_sha256 or {}).items())),
     }
     out.mkdir(parents=True, exist_ok=True)

@@ -28,10 +28,10 @@ class Dataset:
     sha256: str | None = None
 
 
-def read_dataset(path: Path) -> Dataset:
+def read_dataset(path: Path, *, canonical_eol: bool = False) -> Dataset:
     """Một lần đọc cho cả kiểm tra và checksum. Lỗi parse chỉ giữ số dòng."""
     raw = path.read_bytes()
-    checksum = sha256_bytes(raw)
+    checksum = sha256_bytes(raw.replace(b"\r\n", b"\n") if canonical_eol else raw)
     try:
         lines = raw.decode("utf-8-sig").splitlines()
     except UnicodeDecodeError:

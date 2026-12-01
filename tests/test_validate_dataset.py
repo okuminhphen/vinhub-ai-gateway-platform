@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from eval.validate_dataset import main
+from eval.build_clean_suite import sha256_bytes
+from eval.validate_dataset import main, read_dataset
 
 
 def case(case_id, prompt, **overrides):
@@ -83,3 +84,11 @@ def test_cross_split_shared_id_is_reported_without_printing_sealed_id(tmp_path, 
     output = capsys.readouterr().out
     assert "cross_case_id" in output and "dòng 1" in output
     assert "shared-private-id" not in output
+
+
+def test_public_source_checksum_can_normalize_line_endings_but_sealed_preserves_bytes(tmp_path):
+    path = tmp_path / "cases.jsonl"
+    raw = b'{"case_id":"sample"}\r\n'
+    path.write_bytes(raw)
+    assert read_dataset(path, canonical_eol=True).sha256 == sha256_bytes(raw.replace(b"\r\n", b"\n"))
+    assert read_dataset(path).sha256 == sha256_bytes(raw)
