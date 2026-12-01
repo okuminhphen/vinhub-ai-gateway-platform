@@ -146,7 +146,11 @@ Danh sách mặc định dưới đây **đã duyệt ngày 29/11/2026**. Policy
 - Loại lỗi không nằm trong `fallback_on`: `timeout` trả `504 GATEWAY_TIMEOUT`, loại khác trả `502 PROVIDER_ERROR`. Hết model hợp lệ với `model=auto` trả `503 NO_ROUTE`; hết deadline trả `504 GATEWAY_TIMEOUT`. Model chỉ định trực tiếp không chuyển model.
 - HTTP 429 và 503 ghi usage bằng 0. Các lỗi khác để chi phí chưa rõ khi provider không báo usage. Ngân sách dispatch đã hạch toán cho lượt lỗi vẫn được tính.
 
-### Điều kiện hoàn thành F01
+#### Circuit breaker theo provider
+
+Gateway dùng chung trạng thái theo `provider_id` trong mỗi tiến trình. Sau 5 lỗi liên tiếp trong nhóm timeout, lỗi máy chủ hoặc lỗi kết nối, Gateway bỏ qua provider 30 giây và ghi `provider_circuit_open` cho model bị bỏ qua. Lượt bị bỏ qua không tiêu ngân sách lượt gọi. Hết thời gian mở, chỉ một request được thử một lượt. Thành công đóng circuit, lỗi thuộc nhóm đếm mở lại circuit. Các provider khác tiếp tục xử lý bình thường. Đổi ngưỡng hoặc thời gian qua `F01_CIRCUIT_FAILURES` và `F01_CIRCUIT_OPEN_SECONDS`. Fingerprint đưa cấu hình này vào bằng chứng hồi quy.
+
+## Điều kiện hoàn thành F01
 
 - Gateway API, Playground và Trace đi qua cùng luồng routing. Bài kiểm tra xuyên suốt xác nhận cả luồng thành công và fallback được phép.
 - Trong môi trường development, Playground có thể thử một phiên bản bản nháp theo phạm vi ứng dụng qua loopback khi backend được cấu hình phiên bản và thời điểm hết hạn. Quyền ứng dụng, egress, PII và giới hạn lượt gọi vẫn được kiểm tra. Trace ghi phiên bản đã dùng. Gateway API và trạng thái kích hoạt F03 tiếp tục dùng chính sách đã áp dụng.

@@ -189,6 +189,54 @@ class Clock(Protocol):
         ...
 
 
+@dataclass
+class _ProviderCircuit:
+    generation: int = 0
+    failures: int = 0
+    opened_until_ms: float | None = None
+    probe_in_flight: bool = False
+
+
+class ProviderCircuitBreaker:
+    """Circuit breaker theo provider trong một event loop, chia sẻ giữa các request."""
+
+    _FAILURES = frozenset({"timeout", "server_error", "connection"})
+
+    def __init__(self, clock: Callable[[], float], failures: int = 5, open_seconds: float = 30):
+        self._clock = clock
+        self._failure_threshold = failures
+        self._open_ms = open_seconds * 1000
+        self._providers: dict[str, _ProviderCircuit] = {}
+
+    def acquire(self, provider_id: str) -> int | None:
+        state = self._providers.setdefault(provider_id, _ProviderCircuit())
+        if state.opened_until_ms is not None:
+            if self._clock() < state.opened_until_ms or state.probe_in_flight:
+                return None
+            state.probe_in_flight = True
+        return state.generation
+
+    def finish(
+        self, provider_id: str, generation: int, outcome: AttemptOutcome, failure: ProviderErrorKind | None,
+    ) -> None:
+        state = self._providers[provider_id]
+        if state.generation != generation:
+            return  # Lượt cũ hoàn tất sau khi circuit đã đổi trạng thái.
+        state.probe_in_flight = False
+        if outcome == "cancelled":
+            return
+        if failure in self._FAILURES:
+            state.failures += 1
+            if state.failures >= self._failure_threshold:
+                state.generation += 1
+                state.opened_until_ms = self._clock() + self._open_ms
+        elif outcome == "success" or state.opened_until_ms is None:
+            state.failures = 0
+            if state.opened_until_ms is not None:
+                state.generation += 1
+                state.opened_until_ms = None
+
+
 class PolicySource(Protocol):
     """Nguồn policy đang áp dụng theo ứng dụng. dict cũng thoả giao diện này."""
 
@@ -483,12 +531,14 @@ class PromptRouter:
         classifier: PromptClassifier | None = None,
         confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
         classifier_timeout_ms: float = DEFAULT_CLASSIFIER_TIMEOUT_MS,
+        circuit_breaker: ProviderCircuitBreaker | None = None,
     ) -> None:
         if not 0 <= confidence_threshold <= 1:
             raise ValueError("confidence_threshold phải nằm trong 0..1")
         if classifier_timeout_ms <= 0:
             raise ValueError("classifier_timeout_ms phải dương")
         self._classifier = classifier
+        self._circuit_breaker = circuit_breaker
         self._confidence_threshold = confidence_threshold
         self._classifier_timeout_ms = classifier_timeout_ms
         self._providers = dict(providers)
@@ -773,9 +823,24 @@ class PromptRouter:
                 trace.skip(model_id, reason, self._clock.now_ms())
                 continue
 
+            breaker = self._circuit_breaker
+            generation = breaker.acquire(candidate.provider_id) if breaker else 0
+            if generation is None:
+                trace.skip(model_id, "provider_circuit_open", self._clock.now_ms())
+                continue
             tried.add(model_id)
-            outcome, answer = await self._dispatch(candidate, payload, trace, budget)
+            try:
+                outcome, answer = await self._dispatch(candidate, payload, trace, budget)
+            except BaseException:
+                if breaker:
+                    breaker.finish(candidate.provider_id, generation, "cancelled", None)
+                raise
             attempt = trace.attempts[-1].closed
+            if breaker:
+                if attempt.error_code == "SIMULATED_TIMEOUT":
+                    breaker.finish(candidate.provider_id, generation, "cancelled", None)
+                else:
+                    breaker.finish(candidate.provider_id, generation, outcome, attempt.failure)
             if outcome == "success":
                 return self._publish(request, answer, budget)
             if attempt.output_error:

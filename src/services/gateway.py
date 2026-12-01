@@ -39,6 +39,7 @@ from src.services.prompt_routing import (
     MonotonicClock,
     PolicySource,
     PromptRouter,
+    ProviderCircuitBreaker,
     redact_pii,
 )
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
@@ -103,6 +104,7 @@ class Gateway:
         self.response_cache = response_cache
         self.routing_fingerprint = ''
         self.clock = MonotonicClock()
+        self.circuit_breaker: ProviderCircuitBreaker | None = None
 
     @staticmethod
     def _available_models(routing: RequestRouting) -> tuple[str, ...]:
@@ -162,6 +164,7 @@ class Gateway:
             classifier=self.classifier,
             confidence_threshold=self.confidence_threshold,
             classifier_timeout_ms=self.classifier_timeout_ms,
+            circuit_breaker=self.circuit_breaker,
         )
         request_id = request_id or f"req_{uuid4().hex}"
         # Chỉ ghi nhận: request vẫn được định tuyến. Log mã mẫu, không log nội dung prompt.
