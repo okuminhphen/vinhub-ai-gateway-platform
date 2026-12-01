@@ -36,6 +36,46 @@ class PostgresPolicyStore(PolicyStore):
         """, (limit,))
         return [AuditLog.model_validate(row["event"]) for row in rows]
 
+    def latest_regression(self, versions: list[str]) -> dict[str, dict]:
+        if not versions:
+            return {}
+        rows = self.conn.execute("""
+            SELECT DISTINCT ON (version) version, run_id, run_status, gate_status,
+                valid_until, revoked_at, approved_by
+            FROM (
+                SELECT runs.payload #>> '{request,policy_version}' AS version, runs.run_id,
+                    runs.status AS run_status, evidence.payload #>> '{regression,status}' AS gate_status,
+                    (evidence.payload->>'valid_until')::timestamptz AS valid_until,
+                    (evidence.payload->>'revoked_at')::timestamptz AS revoked_at,
+                    configs.approved_by, runs.created_at
+                FROM f05_runs runs
+                LEFT JOIN f05_gate_evidence evidence USING (run_id)
+                LEFT JOIN f05_configs configs ON configs.kind = 'criteria'
+                    AND configs.version = runs.payload #>> '{request,criteria_version}'
+                WHERE runs.payload #>> '{request,kind}' = 'regression'
+                    AND runs.payload #>> '{request,policy_version}' = ANY(%s)
+                UNION ALL
+                SELECT records.policy_version AS version, records.run_id, 'completed' AS run_status,
+                    records.evidence #>> '{regression,status}' AS gate_status,
+                    (records.evidence->>'valid_until')::timestamptz,
+                    (records.evidence->>'revoked_at')::timestamptz,
+                    configs.approved_by, (records.evidence->>'started_at')::timestamptz
+                FROM f05_regression_records records
+                LEFT JOIN f05_configs configs ON configs.kind = 'criteria'
+                    AND configs.version = records.evidence #>> '{binding,criteria_version}'
+                WHERE records.policy_version = ANY(%s) AND records.retain_until > statement_timestamp()
+            ) AS runs
+            ORDER BY version, created_at DESC, run_id DESC, gate_status NULLS LAST
+        """, (versions, versions)).fetchall()
+        return {row["version"]: row for row in rows}
+
+    def criteria_approver(self, version: str) -> str | None:
+        row = self.conn.execute(
+            "SELECT approved_by FROM f05_configs WHERE kind = 'criteria' AND version = %s FOR SHARE",
+            (version,),
+        ).fetchone()
+        return row["approved_by"] if row else None
+
     def next_id(self, prefix: str) -> str:
         return f"{prefix}_{uuid4().hex}"
 
@@ -208,9 +248,9 @@ def _write_history(conn, store, activation_count) -> None:
         """, (scope, record.application_id, record.version))
         conn.execute("""
             INSERT INTO f03_activations
-                (id, action, policy_id, application_id, version, previous_version, actor_id, evaluation_run_id, created_at)
+                (id, action, policy_id, application_id, version, previous_version, actor_id, evaluation_run_id, created_at, reason)
             VALUES (%(id)s, %(action)s, %(policy_id)s, %(application_id)s, %(version)s,
-                    %(previous_version)s, %(actor_id)s, %(evaluation_run_id)s, %(created_at)s)
+                    %(previous_version)s, %(actor_id)s, %(evaluation_run_id)s, %(created_at)s, %(reason)s)
         """, record.model_dump())
     for row in store.audit:
         conn.execute("""

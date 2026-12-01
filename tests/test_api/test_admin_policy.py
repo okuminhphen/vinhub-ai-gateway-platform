@@ -151,7 +151,7 @@ async def test_create_validate_activate_flow(client, services, auth_headers):
     check = await client.post(f"/api/v1/admin/routing-policies/{policy['id']}/validate", headers=admin)
     assert check.json() == {"valid": True, "issues": []}
 
-    act_body = {"version": policy["version"], "evaluation_run_id": "eval_1", "confirm": True}
+    act_body = {"version": policy["version"], "evaluation_run_id": "eval_1", "confirm": True, "reason": "Xác nhận cấu hình fixture"}
     r = await client.post(f"/api/v1/admin/routing-policies/{policy['id']}/activate", json=act_body, headers=admin)
     assert r.status_code == 409  # chưa có bằng chứng F05
     assert r.json()["error"]["details"]["reason"] == "EVIDENCE_MISSING"
@@ -287,7 +287,7 @@ async def test_policy_api_reports_empty_fallback_errors_and_blocks_activation(cl
         valid_until=datetime.now(UTC) + timedelta(hours=1),
     ))
     activation = await client.post(path + "/activate", headers=admin, json={
-        "version": policy["version"], "evaluation_run_id": "eval_empty", "confirm": True,
+        "version": policy["version"], "evaluation_run_id": "eval_empty", "confirm": True, "reason": "Xác nhận cấu hình fixture",
     })
     assert activation.status_code == 400
     assert activation.json()["error"]["details"]["issues"][0]["code"] == "FALLBACK_ERRORS_EMPTY"

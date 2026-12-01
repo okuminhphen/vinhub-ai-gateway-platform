@@ -25,7 +25,7 @@ def preview(postgres_settings):
 
 def change(client, sample, version, run_id, *, action="activate", confirm=True):
     return client.post(f"/api/v1/admin/routing-policies/{sample.policy_id}/{action}", json={
-        "version": version, "evaluation_run_id": run_id, "confirm": confirm,
+        "version": version, "evaluation_run_id": run_id, "confirm": confirm, "reason": "Xác nhận cấu hình fixture",
     })
 
 
@@ -56,7 +56,7 @@ def test_activation_and_explicit_rollback_record_trace_and_audit(preview):
     audit = client.get("/api/v1/admin/f03/audit").json()["items"]
     rollback = next(row for row in audit if row["action"] == "policy.rollback")
     assert rollback["before"] == {"active_version": sample.version_b}
-    assert rollback["after"] == {"active_version": sample.version_a, "evaluation_run_id": sample.pass_a}
+    assert rollback["after"] == {"active_version": sample.version_a, "evaluation_run_id": sample.pass_a, "reason": "Xác nhận cấu hình fixture"}
 
 
 @pytest.mark.parametrize(("run_field", "confirm", "reason"), [

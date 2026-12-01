@@ -66,6 +66,13 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 - **Quyết định (đã duyệt ngày 29/11/2026):** khi phát hiện lệch chỉ cảnh báo, không chặn traffic.
 - Đưa quy tắc an toàn vào fingerprint làm mọi bằng chứng hồi quy ghi trước thay đổi này hết khớp. Policy đang active tiếp tục phục vụ và hiện `drift` cho tới khi có lượt hồi quy mới và Admin kích hoạt.
 
+### F03-09, F03-10 — Xác nhận và lịch sử
+
+- Kích hoạt và khôi phục đều bắt buộc có lý do dài 10–500 ký tự sau khi bỏ khoảng trắng đầu cuối. Lý do và audit được ghi cùng giao dịch cập nhật phiên bản active.
+- Duyệt rubric hoặc tiêu chí lấy người duyệt từ phiên Admin phía server. Với `F03_REQUIRE_SECOND_APPROVER=true`, người đã duyệt bộ tiêu chí không thể xác nhận kích hoạt hoặc khôi phục bằng bộ đó. Dữ liệu cũ có người duyệt rỗng, hiển thị “Chưa ghi nhận” và giữ nguyên hiệu lực bằng chứng.
+- Màn Policies hiển thị trạng thái và mã lượt hồi quy gần nhất. Phiên bản đang chạy là `active`, phiên bản từng chạy đã được thay thế là `superseded`. Phiên bản chưa chạy hồi quy là `draft`, lượt đang chờ hoặc đang chạy là `evaluating`, lượt hoàn tất đạt và còn hiệu lực là `passed`, lượt lỗi hoặc trượt là `failed`, và bằng chứng đạt đã hết hạn hoặc bị thu hồi là `expired`.
+- Cổng kích hoạt luôn kiểm bằng chứng lại trên server. Điều kiện chất lượng được đặt trong tiêu chí hồi quy F05. Trình chỉnh policy giữ nguyên giá trị quality floor của các phiên bản cũ khi lưu.
+
 ## Success Criteria
 
 - Admin quản lý được catalog và policy có ba mức. Bộ nghiệm thu có ca model tắt hoặc cấu hình lỗi bị loại khi chọn ứng viên và ca validate policy không khả dụng.

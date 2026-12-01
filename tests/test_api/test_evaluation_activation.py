@@ -60,7 +60,7 @@ def test_f02_admin_reads_f05_report_and_f03_requires_valid_evidence_and_confirma
 
         def activation(version, run_id, confirm):
             return client.post(activate, headers=headers, json={
-                "version": version, "evaluation_run_id": run_id, "confirm": confirm,
+                "version": version, "evaluation_run_id": run_id, "confirm": confirm, "reason": "Xác nhận cấu hình fixture",
             })
 
         def rejected(version, run_id, reason, *, confirm=True):

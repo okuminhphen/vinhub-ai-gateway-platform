@@ -10,6 +10,7 @@ nên provider rỗng → mọi kích hoạt bị từ chối `EVIDENCE_MISSING` 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Protocol
 
@@ -19,6 +20,7 @@ from src.models.policy import (
     Actor,
     GateReport,
     PolicySnapshot,
+    PolicyStatus,
     PolicyVersion,
 )
 from src.services.policy import PolicyService
@@ -56,14 +58,33 @@ class FixtureGateProvider:
         return report.model_copy(deep=True) if report else None
 
 
+def policy_status(version: str, active: str | None, activated: bool, latest: dict | None, now: datetime) -> PolicyStatus:
+    if version == active:
+        return "active"
+    if activated:
+        return "superseded"
+    if latest is None:
+        return "draft"
+    if latest["run_status"] in {"pending", "running"}:
+        return "evaluating"
+    if latest["gate_status"] != "pass":
+        return "failed"
+    if latest["revoked_at"] or latest["valid_until"] is None or latest["valid_until"] <= now:
+        return "expired"
+    return "passed"
+
+
 class ActivationService:
     def __init__(
         self,
         store: PolicyStore,
         policies: PolicyService,
         gate: GateEvidenceProvider | None = None,
+        *,
+        criteria_approver: Callable[[str], str | None] | None = None,
     ):
         self.store = store
+        self.criteria_approver = criteria_approver
         self.policies = policies
         self.gate = gate if gate is not None else UnconfiguredGateProvider()
 
@@ -100,7 +121,9 @@ class ActivationService:
             action = "rollback" if prev_seq is not None and target.seq < prev_seq else "activate"
             if rollback and action != "rollback":
                 raise conflict("NOT_A_PREVIOUS_VERSION", "Chọn phiên bản cũ hơn policy active trong cùng phạm vi.")
-            self._check_evidence(target, req.evaluation_run_id)
+            report = self._check_evidence(target, req.evaluation_run_id)
+            if self.criteria_approver and report.criteria_version and self.criteria_approver(report.criteria_version) == actor.id:
+                raise conflict("SECOND_APPROVER_REQUIRED", "Admin xác nhận phải khác người đã duyệt bộ tiêu chí.")
             record = ActivationRecord(
                 id=self.store.next_id("activation"),
                 action=action,
@@ -111,6 +134,7 @@ class ActivationService:
                 actor_id=actor.id,
                 evaluation_run_id=req.evaluation_run_id,
                 created_at=self.store.now(),
+                reason=req.reason,
             )
             self.store.set_active(scope, target.version)
             self.store.activations.append(record)
@@ -120,11 +144,12 @@ class ActivationService:
                 after={
                     "active_version": target.version,
                     "evaluation_run_id": req.evaluation_run_id,
+                    "reason": req.reason,
                 },
             )
             return record.model_copy(deep=True)
 
-    def _check_evidence(self, target: PolicyVersion, run_id: str) -> None:
+    def _check_evidence(self, target: PolicyVersion, run_id: str) -> GateReport:
         def fail(reason: str, message: str) -> PolicyError:
             return conflict(reason, message, evaluation_run_id=run_id)
 
@@ -148,6 +173,7 @@ class ActivationService:
             raise fail("EVIDENCE_FAILED", "Hồi quy không đạt (FAIL).")
         if report.status != "pass":
             raise fail("EVIDENCE_INSUFFICIENT", "Hồi quy thiếu dữ liệu (insufficient_data).")
+        return report
 
     # ── điểm đọc cho F01 / F05 ──
     def get_active_snapshot(self, application_id: str | None = None) -> PolicySnapshot | None:

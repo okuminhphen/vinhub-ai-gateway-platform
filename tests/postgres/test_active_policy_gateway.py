@@ -92,7 +92,7 @@ def activate_fixture(url, draft):
         services = PolicyServices(store=store, gate=FixtureGateProvider([evidence]))
         return services.activation.activate(
             Actor(id=draft["created_by"], role="platform_admin"), draft["id"],
-            ActivateRequest(version=draft["version"], evaluation_run_id=evidence.evaluation_run_id, confirm=True),
+            ActivateRequest(version=draft["version"], evaluation_run_id=evidence.evaluation_run_id, confirm=True, reason="Xác nhận cấu hình fixture"),
         )
 
 
@@ -459,7 +459,7 @@ def test_future_price_update_keeps_active_playground_binding_and_price(pilot):
     assert new_model.price_at(later).id != old_model.price_at(later).id
     assert proposed.snapshot.config_hash != pinned.snapshot.config_hash
     denied = pilot.client.post(f"/api/v1/admin/routing-policies/{revised['id']}/activate", headers=pilot.admin, json={
-        "version": revised["version"], "evaluation_run_id": "eval_missing", "confirm": True,
+        "version": revised["version"], "evaluation_run_id": "eval_missing", "confirm": True, "reason": "Xác nhận cấu hình fixture",
     })
     assert denied.status_code == 409
     assert denied.json()["error"]["details"]["reason"] == "EVIDENCE_MISSING"
@@ -481,7 +481,7 @@ def test_legacy_output_token_limit_is_reported_before_activation(pilot):
     assert issues[0]["path"] == f"models[{mini}].capabilities.max_output_tokens"
     assert mini in issues[0]["message"] and "max_output_tokens" in issues[0]["message"]
     denied = pilot.client.post(path + "/activate", headers=pilot.admin, json={
-        "version": draft["version"], "evaluation_run_id": "eval_missing", "confirm": True,
+        "version": draft["version"], "evaluation_run_id": "eval_missing", "confirm": True, "reason": "Xác nhận cấu hình fixture",
     })
     assert denied.status_code == 400
     assert denied.json()["error"]["details"]["issues"] == issues
