@@ -1,5 +1,7 @@
 # [Tên Dự Án]
 
+> Tài liệu lịch sử của prototype. Hợp đồng Gateway hiện tại nằm trong [Contracts](docs/Contracts.md).
+
 > Tóm tắt 1 câu: [Vấn đề] → [Giải pháp AI] cho [Target User]
 
 ## Vấn đề (Problem)

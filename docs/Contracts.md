@@ -6,7 +6,6 @@
 
 | Phạm vi | Giao diện | Trạng thái trong repo |
 |---|---|---|
-| Prototype chat và duyệt hành động | `/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status` | Chỉ ngoài production, cần access token. Xem mục 3.1 |
 | F01 với provider giả lập | Điểm gọi Python `route_prompt` | Theo [hợp đồng F01](../specs/002-f01-prompt-routing/contracts/f01-routing.md). Chỉ timeout của attempt kích hoạt fallback trong mốc này |
 | Gateway G1 | `/v1/chat/completions`, `/v1/models` và Management API dưới `/api/v1` | Giao diện mục tiêu. Bản tích hợp đầu dùng JSON non-streaming |
 
@@ -105,7 +104,6 @@ Người tạo app có quyền quản lý app. Quyền đọc, quyền quản l�
 - Response dưới `/api/v1/auth/` có `Cache-Control: no-store`. Mọi response của backend có `X-Content-Type-Options: nosniff`.
 - Dashboard giữ access token trong `sessionStorage` và gửi qua header `Authorization`. CORS không bật credentials và chỉ cho method `GET`, `POST`, `PATCH`, `DELETE` cùng header `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Gateway-Cache`. Production từ chối khởi động khi `CORS_ORIGINS` rỗng, có `*` hoặc có origin `http://` không phải loopback.
 
-**Chat prototype** (`/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status`) gọi agent LangGraph trực tiếp, không đi qua Gateway, nên trả `404 NOT_FOUND` ở production. Ở môi trường khác, mọi route cần access token. `session_id` do server cấp ở response đầu tiên và gắn với user tạo ra nó; gửi `session_id` không do server cấp hoặc của user khác trả `404 NOT_FOUND`. Lỗi agent trả `500 INTERNAL_ERROR` theo envelope chung, không chứa nội dung exception.
 
 **POST `/api/v1/applications`**
 

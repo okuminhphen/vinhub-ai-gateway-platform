@@ -68,6 +68,18 @@ class PostgresApplicationStore:
             """, (status, user_id)).fetchone()
         return User.model_validate(row) if row else None
 
+    def change_password(self, user_id: str, password: str, event: AuditEvent) -> bool:
+        password_hash = hash_password(password)
+        with open_postgres(self._url) as conn:
+            result = conn.execute(
+                "UPDATE users SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
+                (password_hash, user_id),
+            )
+            if result.rowcount == 0:
+                return False
+            self._insert_audit(conn, event)
+        return True
+
     def revoke_sessions(self, user_id: str) -> User | None:
         """Tăng token_version: mọi access token đã cấp cho user hết hiệu lực."""
         with open_postgres(self._url) as conn:
@@ -198,12 +210,16 @@ class PostgresApplicationStore:
 
     def record_audit(self, event: AuditEvent) -> None:
         with open_postgres(self._url) as conn:
-            conn.execute("""
-                INSERT INTO f02_audit_events
-                    (id, occurred_at, actor_id, actor_label, action, target_type, target_id, application_id, details)
-                VALUES (%(id)s, %(occurred_at)s, %(actor_id)s, %(actor_label)s, %(action)s, %(target_type)s,
-                        %(target_id)s, %(application_id)s, %(details)s)
-            """, {**event.model_dump(), "details": Jsonb(event.details)})
+            self._insert_audit(conn, event)
+
+    @staticmethod
+    def _insert_audit(conn, event: AuditEvent) -> None:
+        conn.execute("""
+            INSERT INTO f02_audit_events
+                (id, occurred_at, actor_id, actor_label, action, target_type, target_id, application_id, details)
+            VALUES (%(id)s, %(occurred_at)s, %(actor_id)s, %(actor_label)s, %(action)s, %(target_type)s,
+                    %(target_id)s, %(application_id)s, %(details)s)
+        """, {**event.model_dump(), "details": Jsonb(event.details)})
 
     def list_audit(self, limit: int, before: tuple[datetime, str] | None = None) -> list[AuditEvent]:
         with open_postgres(self._url) as conn:

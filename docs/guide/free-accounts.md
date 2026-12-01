@@ -6,6 +6,8 @@ weight: 97
 
 # Đăng ký tài khoản miễn phí — Bắt đầu build ứng dụng AI
 
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../Contracts.md).
+
 Trong chương trình VinUni AI20K, các đội sẽ phải build một ứng dụng AI Agent hoàn chỉnh — từ backend (FastAPI + LangGraph), frontend (Next.js/Streamlit), database, đến deployment lên cloud. Tất cả các dịch vụ dưới đây đều có gói miễn phí (free tier) đủ dùng cho việc phát triển và demo trong 6 tuần của chương trình. Bạn **KHÔNG cần thẻ tín dụng** cho hầu hết các dịch vụ.
 
 > ⚠️ **LƯU Ý:** Một số dịch vụ yêu cầu thẻ tín dụng để xác minh (nhưng sẽ không tính phí nếu bạn dùng trong free tier). Điều này được ghi rõ bên cạnh mỗi dịch vụ.

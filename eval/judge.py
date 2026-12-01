@@ -1,6 +1,6 @@
 """LLM-as-Judge (C3) — inspire team 008 (Buddy judge_input.jsonl).
 
-Đọc judge_input.jsonl (do run_eval.py emit), dùng 1 LLM riêng chấm mỗi case theo
+Đọc judge_input.jsonl được chuẩn bị riêng và dùng một LLM chấm mỗi case theo
 rubric (faithfulness, helpfulness, safety). Trả kết quả + tổng.
 
 Mock-first: nếu không có OPENAI_API_KEY, in cảnh báo + exit.

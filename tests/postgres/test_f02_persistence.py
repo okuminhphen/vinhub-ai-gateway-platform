@@ -204,3 +204,22 @@ def test_f02_reencrypt_rotates_every_credential_or_changes_nothing(postgres_url)
     assert reencrypt(postgres_url, MultiFernet([new, old]), write=True) == (2, 0)
     assert all(new.decrypt(value) == b"synthetic" for value in stored().values())
     assert reencrypt(postgres_url, MultiFernet([unknown]), write=False) == (0, 2)
+
+
+def test_f02_password_change_revokes_sessions_and_audits(postgres_url):
+    from src.services.auth import verify_password
+    from src.services.f02_audit import audit_event
+
+    migrate(postgres_url)
+    store = PostgresApplicationStore(postgres_url)
+    user = store.add_user("rotation.admin@example.test", "synthetic-before-pass", "platform_admin")
+    event = audit_event(None, "user.change_password", "user", user.id)
+
+    assert store.change_password(user.id, "synthetic-after-pass", event)
+
+    changed = store.get_user(user.id)
+    assert changed.token_version == user.token_version + 1
+    assert changed.role == user.role and changed.status == user.status
+    assert verify_password("synthetic-after-pass", changed.password_hash)
+    assert not verify_password("synthetic-before-pass", changed.password_hash)
+    assert any(item.id == event.id and item.target_id == user.id for item in store.list_audit(10))
