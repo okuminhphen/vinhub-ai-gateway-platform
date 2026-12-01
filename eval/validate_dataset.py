@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -226,20 +227,27 @@ def validate(dev: Dataset, sealed: Dataset | None = None) -> tuple[IndexedDatase
     return a, b
 
 
+def print_summary(line: str) -> None:
+    try:
+        print(line)
+    except UnicodeEncodeError:
+        print(line.encode("ascii", errors="backslashreplace").decode("ascii"))
+
+
 def print_validation(dev: IndexedDataset, sealed: IndexedDataset | None = None) -> bool:
     sealed_ids = sealed.ids if sealed is not None else {}
     dev_ids = {
         line: redact_pii(row["case_id"]) for line, row in dev.dataset.records
         if nonempty(row.get("case_id")) and row["case_id"] not in sealed_ids
     }
-    print(f"Dev · {len(dev.dataset.records)} ca · {sum(map(len, dev.issues.values()))} lỗi theo loại")
+    print_summary(f"Dev · {len(dev.dataset.records)} ca · {sum(map(len, dev.issues.values()))} lỗi theo loại")
     for code, lines in sorted(dev.issues.items()):
         names = [dev_ids.get(line, f"dòng {line}" if line else "tập rỗng") for line in sorted(lines)]
-        print(f"  {code} ({len(lines)}) {json.dumps(names, ensure_ascii=False)}")
+        print_summary(f"  {code} ({len(lines)}) {json.dumps(names, ensure_ascii=False)}")
     if sealed is not None:
-        print(f"Test niêm phong · {len(sealed.dataset.records)} ca · {sum(map(len, sealed.issues.values()))} lỗi theo loại")
+        print_summary(f"Test niêm phong · {len(sealed.dataset.records)} ca · {sum(map(len, sealed.issues.values()))} lỗi theo loại")
         for code, lines in sorted(sealed.issues.items()):
-            print(f"  {code} ({len(lines)})")
+            print_summary(f"  {code} ({len(lines)})")
     return not dev.issues and (sealed is None or not sealed.issues)
 
 
@@ -252,6 +260,11 @@ def sealed_counts(dataset: Dataset) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError, ValueError):
+        # Streams injected by callers and some Windows consoles cannot reconfigure.
+        pass
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dev", required=True, type=Path)
     parser.add_argument("--sealed-test", type=Path)
@@ -262,12 +275,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         dev = read_dataset(args.dev)
     except OSError:
-        print("Dev · lỗi đọc tệp (1)")
+        print_summary("Dev · lỗi đọc tệp (1)")
         return 1
     try:
         sealed = read_dataset(args.sealed_test) if args.sealed_test is not None else None
     except OSError:
-        print("Test niêm phong · lỗi đọc tệp (1)")
+        print_summary("Test niêm phong · lỗi đọc tệp (1)")
         return 1
     return 0 if print_validation(*validate(dev, sealed)) else 1
 
