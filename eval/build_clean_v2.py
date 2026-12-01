@@ -21,10 +21,15 @@ from eval.build_clean_suite import (
     sha256_bytes,
 )
 from eval.validate_dataset import (
+    PILOT_TEXT,
+    PILOT_TOOL,
     TEMPLATE_LIMIT,
     Dataset,
     PromptIndex,
+    capped_template,
     case_issues,
+    distinct_tool_fixtures,
+    lineage_key,
     pilot_template,
     print_validation,
     read_dataset,
@@ -34,11 +39,9 @@ from eval.validate_dataset import (
 
 OUT = DATASETS / "clean_v2"
 NEW_CASES = "new_dev_cases.jsonl"
-DEV_TARGET = 400
+DEV_TARGET = 350
 TEST_TARGET = (150, 200)
 TOOL_TARGET = 30
-PILOT_TEXT = "routing_pilot_dev_text"
-PILOT_TOOL = "routing_pilot_dev_tool"
 
 
 def read_public_sources(out: Path) -> tuple[list[dict], dict[str, str]]:
@@ -119,7 +122,8 @@ def read_public_sources(out: Path) -> tuple[list[dict], dict[str, str]]:
     new_path = out / NEW_CASES
     new = []
     if new_path.exists():
-        new = [row | {"source": "new_dev"} for row in data_at(new_path, f"eval/datasets/clean_v2/{NEW_CASES}")]
+        new = [row | {"source": "codex_synthetic_v2"}
+               for row in data_at(new_path, f"eval/datasets/clean_v2/{NEW_CASES}")]
     return [*base, *heldout, *cohort_rows, *supp_dev, *text, *tools, *new], checksums
 
 
@@ -134,11 +138,12 @@ def select_cases(rows: list[dict]) -> tuple[list[dict], dict]:
     for row in rows:
         source = row["source"]
         counts_in[source] += 1
-        identity, lineage = row["case_id"], row["lineage"]
+        identity, lineage = row["case_id"], lineage_key(row)
         normalized = normalize_prompt(row["prompt"])
-        template = pilot_template(row)
+        template = capped_template(row)
         domain = row["domain"]
-        matches = {code for _, code in prompts.matches(normalized)}
+        matches = {code for i, code in prompts.matches(normalized)
+                   if code == "duplicate_prompt" or not distinct_tool_fixtures(row, selected[i])}
         reason = next((code for code, blocked in (
             ("duplicate_case_id", identity in ids),
             ("duplicate_lineage", lineage in lineages),
@@ -204,14 +209,20 @@ def build_dataset(
     dev_bytes = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in selected).encode("utf-8")
     templates = Counter(":".join(key) for row in selected if (key := pilot_template(row)) is not None)
     tools = Counter(row["domain"] for row in selected if row["source"] == PILOT_TOOL)
-    new = selection.get("new_dev", {"input": 0, "selected": 0})
+    new = selection.get("codex_synthetic_v2", {"input": 0, "selected": 0})
     manifest = {
         "version": "clean_v2", "seed": SEED, "domains": list(DOMAINS), "test_sealed": sealed is not None,
         "test_size_in_target": TEST_TARGET[0] <= len(sealed.records) <= TEST_TARGET[1] if sealed else None,
         "new_dev_cases": new["selected"], "new_dev_input_cases": new["input"],
         "targets": {"dev_cases": DEV_TARGET, "test_cases": list(TEST_TARGET), "tool_per_domain": TOOL_TARGET},
         "counts": {"dev": dev_counts(selected), "test": sealed_counts(sealed) if sealed is not None else None},
-        "templates": {"limit": TEMPLATE_LIMIT, "total": len(templates), "by_domain_template": dict(sorted(templates.items()))},
+        "templates": {
+            "limit": TEMPLATE_LIMIT, "limit_source": PILOT_TEXT, "total": len(templates),
+            "by_domain_template": dict(sorted(templates.items())),
+            "capped_by_domain_template": dict(sorted(Counter(
+                ":".join(key) for row in selected if (key := capped_template(row)) is not None
+            ).items())),
+        },
         "pilot_tool_cases": {domain: tools[domain] for domain in DOMAINS},
         "selection": selection,
         "input_hashes": {row["case_id"]: row["input_hash"] for row in selected},

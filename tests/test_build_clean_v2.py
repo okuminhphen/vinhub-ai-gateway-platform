@@ -19,21 +19,23 @@ def test_build_keeps_first_lineage_and_reports_rejections(tmp_path):
     assert manifest["new_dev_cases"] == 0
 
 
-def test_build_caps_pilot_templates_and_preserves_tool_references(tmp_path):
+def test_build_keeps_tool_variants_in_their_own_lineages_and_exempts_historical_templates(tmp_path):
     rows = [
-        case("a_lookup", "lịch sử ticket vpn", source="routing_pilot_dev_tool", grading="tool",
-             calls=[{"name": "lookup", "arguments": {"key": "vpn"}}], db="fixture/it/db.json"),
-        case("b_lookup", "kiểm tra sự cố dns", source="routing_pilot_dev_tool", grading="tool",
-             calls=[{"name": "lookup", "arguments": {"key": "dns"}}], db="fixture/it/db.json"),
-        case("c_lookup", "lịch sử cấp thiết bị", source="routing_pilot_dev_tool", grading="tool",
-             calls=[{"name": "lookup", "arguments": {"key": "device"}}], db="fixture/it/db.json"),
+        case(f"{key}_lookup", "Đọc trạng thái và lịch sử xử lý của hồ sơ hỗ trợ nội bộ mã " + key,
+             source="routing_pilot_dev_tool", grading="tool", lineage=key,
+             calls=[{"name": "lookup", "arguments": {"key": key}}],
+             db="eval/datasets/routing_pilot/it-helpdesk/db.json")
+        for key in ("vpn", "dns", "device")
     ]
+    rows += [case(f"{key}_text", prompt, source="clean_v1_dev", lineage=key, pilot_template="lookup")
+             for key, prompt in (("vpn", "Mô tả đường dây điện"), ("dns", "Kiểm thời hạn hợp đồng"),
+                                 ("device", "Tóm tắt lịch nghỉ lễ"))]
     manifest = build_dataset(rows, tmp_path)
     built = [json.loads(line) for line in (tmp_path / "dev.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert [row["calls"] for row in built] == [row["calls"] for row in rows[:2]]
-    assert [row["db"] for row in built] == ["fixture/it/db.json"] * 2
-    assert manifest["templates"]["by_domain_template"] == {"it-helpdesk:lookup": 2}
-    assert manifest["selection"]["routing_pilot_dev_tool"]["excluded"] == {"template_limit": 1}
+    assert [row["calls"] for row in built[:3]] == [row["calls"] for row in rows[:3]]
+    assert manifest["pilot_tool_cases"]["it-helpdesk"] == 3
+    assert manifest["templates"]["by_domain_template"] == {"it-helpdesk:lookup": 6}
+    assert not manifest["templates"]["capped_by_domain_template"]
 
 
 def test_build_only_writes_aggregate_metadata_from_sealed_test(tmp_path, capsys):

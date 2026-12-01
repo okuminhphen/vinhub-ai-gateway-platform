@@ -1,4 +1,6 @@
+import io
 import json
+import sys
 
 import pytest
 
@@ -92,3 +94,20 @@ def test_public_source_checksum_can_normalize_line_endings_but_sealed_preserves_
     path.write_bytes(raw)
     assert read_dataset(path, canonical_eol=True).sha256 == sha256_bytes(raw.replace(b"\r\n", b"\n"))
     assert read_dataset(path).sha256 == sha256_bytes(raw)
+
+
+@pytest.mark.parametrize(("grading", "expected"), [("reference", 0), ("unknown", 1)])
+def test_legacy_console_keeps_validation_exit_status(tmp_path, monkeypatch, grading, expected):
+    class LegacyConsole(io.TextIOWrapper):
+        def reconfigure(self, **kwargs):
+            assert kwargs == {"encoding": "utf-8"}
+            raise OSError("legacy stream")
+
+    path = tmp_path / "dev.jsonl"
+    write_jsonl(path, [case("ca-ổ-lỗi", "Kiểm tra một yêu cầu helpdesk độc lập.", grading=grading)])
+    buffer = io.BytesIO()
+    with LegacyConsole(buffer, encoding="cp1252", write_through=True) as console:
+        with monkeypatch.context() as patch:
+            patch.setattr(sys, "stdout", console)
+            assert main(["--dev", str(path)]) == expected
+        assert b"Dev" in buffer.getvalue()
