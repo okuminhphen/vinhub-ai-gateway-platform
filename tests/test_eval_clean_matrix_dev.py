@@ -1,13 +1,17 @@
 import json
 from decimal import Decimal
+from types import SimpleNamespace
 
-from eval.guarded import BudgetLedger
+import pytest
+
+from eval.guarded import BudgetExceededError, BudgetLedger
 from eval.outcomes import read_rows
 from eval.pilot_data import Pilot
 from eval.run_clean_benchmark import (
     GENERATORS,
     build_generator_arms,
     generator_diagnostics,
+    judge_dev_arms,
     repeat_cases,
     run_generator_arm,
 )
@@ -67,3 +71,35 @@ async def test_dev_tool_through_f01_keeps_verdict_and_adds_usage(tmp_path, monke
     assert stored["answer_pass"] is True
     assert stored["calls"] == len(fixture.calls) + 1
     assert stored["prompt_tokens"] == 50 * stored["calls"]
+
+
+@pytest.mark.parametrize("legacy_judge_charge", [Decimal("0"), Decimal("0.4")])
+async def test_dev_judge_caps_total_across_generators(tmp_path, monkeypatch, legacy_judge_charge):
+    keys = ("gemini_flash_lite", "gpt54_mini")
+    for key in keys:
+        directory = tmp_path / key
+        directory.mkdir()
+        (directory / f"answers_{key}.jsonl").write_text("{}\n", encoding="utf-8")
+        ledger = BudgetLedger(directory / "budget_ledger.jsonl", Decimal("1.20"))
+        generation = ledger.reserve(Decimal("0.2"), kind="generator")
+        ledger.settle(generation, Decimal("0.2"))
+        if key == keys[0] and legacy_judge_charge:
+            ledger.reserve(legacy_judge_charge, kind="judge")
+
+    attempted = []
+
+    async def fake_judge(cases, out, ledger, *, arm_keys):
+        try:
+            call = ledger.reserve(Decimal("0.65"), kind="judge")
+        except BudgetExceededError:
+            return "budget_stopped"
+        attempted.append(arm_keys[0])
+        ledger.settle(call, Decimal("0.65"))
+        return "completed"
+
+    monkeypatch.setattr("eval.run_clean_benchmark.run_judge", fake_judge)
+    args = SimpleNamespace(generators=keys, output_dir=tmp_path, budget_usd=Decimal("1.20"))
+    assert await judge_dev_arms(args, []) == 1
+    assert attempted == [keys[0]]
+    ledger = BudgetLedger(tmp_path / "judge" / "budget_ledger.jsonl", Decimal("1.20") - legacy_judge_charge)
+    assert ledger.totals()["settled_usd"] == Decimal("0.65")
