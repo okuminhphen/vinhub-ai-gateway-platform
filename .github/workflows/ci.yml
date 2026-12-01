@@ -57,7 +57,30 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Secrets, lint, docs, tests (incl. PostgreSQL) and F05 regression gate
-        run: python scripts/check_local.py --skip frontend
+        run: python scripts/check_local.py --skip audit,frontend
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install audit tools
+        run: pip install -r requirements-security.txt
+
+      # pip-audit on requirements.txt, npm audit (high and above) on client/package-lock.json, bandit on src/.
+      - name: Dependency and code audit
+        run: python scripts/check_local.py --only audit
 
   frontend:
     runs-on: ubuntu-latest

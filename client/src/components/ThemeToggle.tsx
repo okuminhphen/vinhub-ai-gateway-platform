@@ -66,12 +66,15 @@ export function ThemeToggle() {
   }
 
   return (
-    <select aria-label="Giao diện"
-      className="min-h-9 shrink-0 rounded-md border border-[var(--field-border)] bg-[var(--surface)] px-2 text-sm text-[var(--ink)]"
-      value={preference} onChange={(event) => selectTheme(event.target.value)}>
-      <option value="system">Theo hệ thống</option>
-      <option value="light">Sáng</option>
-      <option value="dark">Tối</option>
-    </select>
+    <label className="inline-flex shrink-0 items-center gap-2 text-sm text-[var(--ink)]">
+      <span>Giao diện</span>
+      <select aria-label="Giao diện"
+        className="min-h-9 shrink-0 rounded-md border border-[var(--field-border)] bg-[var(--surface)] px-2 text-sm text-[var(--ink)]"
+        value={preference} onChange={(event) => selectTheme(event.target.value)}>
+        <option value="system">Theo hệ thống</option>
+        <option value="light">Sáng</option>
+        <option value="dark">Tối</option>
+      </select>
+    </label>
   );
 }

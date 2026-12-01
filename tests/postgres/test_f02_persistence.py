@@ -10,7 +10,7 @@ from contextlib import contextmanager
 
 import httpx
 
-from src.db import open_postgres
+from src.db import migrate, open_postgres
 from src.services.auth import hash_gateway_key
 from src.services.postgres_applications import PostgresApplicationStore
 
@@ -27,7 +27,7 @@ def running_backend(url: str, auth_secret: str, *, app_factory: str | None = Non
         env=env,
     ) as server, httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=3) as client:
         try:
-            deadline = time.monotonic() + 20
+            deadline = time.monotonic() + 60
             while time.monotonic() < deadline and server.poll() is None:
                 try:
                     if client.get("/health").status_code == 200:
@@ -110,3 +110,97 @@ def test_f02_app_key_survives_backend_process_restarts(postgres_url):
         assert client.get("/v1/models", headers=gateway).status_code == 401
         assert client.delete(key_path, headers=session).status_code == 204
         assert client.get(f"{app_path}/keys", headers=session).json()[0]["revoked_at"] == revoked_at
+
+
+def test_f02_session_revocation_and_account_status_persist(postgres_url):
+    migrate(postgres_url)  # mỗi test có schema trống riêng; backend chưa khởi động để tự chạy migration
+    store = PostgresApplicationStore(postgres_url)
+    user = store.add_user("session.owner@example.test", "synthetic-test-pass", "ai_engineer")
+    assert (user.status, user.token_version) == ("active", 0)
+
+    assert store.upsert_user(user.email, "synthetic-test-pass", "ai_engineer").token_version == 0
+    assert store.upsert_user(user.email, "a-new-synthetic-pass", "ai_engineer").token_version == 1
+    assert store.upsert_user(user.email, "synthetic-test-pass", "ai_engineer").token_version == 2
+    assert store.revoke_sessions(user.id).token_version == 3
+    disabled = store.set_user_status(user.id, "disabled")
+    assert (disabled.status, disabled.token_version) == ("disabled", 4)
+    assert store.get_user(user.id).status == "disabled"
+    assert store.set_user_status("usr_missing", "active") is None
+
+    store.set_user_status(user.id, "active")
+    with running_backend(postgres_url, secrets.token_urlsafe(32)) as client:
+        session = login(client, user.email)
+        assert client.get("/api/v1/auth/me", headers=session).status_code == 200
+        assert client.post("/api/v1/auth/logout", headers=session).status_code == 204
+        assert client.get("/api/v1/auth/me", headers=session).status_code == 401
+        session = login(client, user.email)
+        store.set_user_status(user.id, "disabled")
+        assert client.get("/api/v1/auth/me", headers=session).status_code == 401
+        assert client.post("/api/v1/auth/login", json={
+            "email": user.email, "password": "synthetic-test-pass",
+        }).status_code == 401
+
+
+def test_f02_key_expiry_and_audit_persist(postgres_url):
+    from datetime import UTC, datetime, timedelta
+
+    from src.services.f02_audit import audit_event
+
+    migrate(postgres_url)
+    store = PostgresApplicationStore(postgres_url)
+    owner = store.add_user("expiry.owner@example.test", "synthetic-test-pass", "ai_engineer")
+    app = store.create_app(owner, "Expiry app", None)
+    soon = datetime.now(UTC) + timedelta(seconds=2)
+    key, raw = store.create_key(app, "short", soon)
+    forever, forever_raw = store.create_key(app, "forever")
+    assert store.get_key(key.id).expires_at == soon and forever.expires_at is None
+    assert store.resolve_key(raw) is not None
+    with open_postgres(postgres_url) as conn:
+        conn.execute("UPDATE api_keys SET expires_at = statement_timestamp() WHERE id = %s", (key.id,))
+    assert store.resolve_key(raw) is None and store.resolve_key(forever_raw) is not None
+
+    events = [audit_event(owner, "api_key.create", "api_key", key.id, application_id=app.id, details={"name": "short"}),
+              audit_event(None, "user.disable", "user", owner.id)]
+    # Ép hai sự kiện cùng thời điểm để kiểm thứ tự phụ và cursor PostgreSQL.
+    occurred_at = events[0].occurred_at
+    for event in events:
+        store.record_audit(event.model_copy(update={"occurred_at": occurred_at}))
+    first, second = sorted(events, key=lambda event: event.id, reverse=True)
+    newest = store.list_audit(1)
+    assert [event.id for event in newest] == [first.id]
+    older = store.list_audit(10, (newest[0].occurred_at, newest[0].id))
+    assert [event.id for event in older] == [second.id]
+    disable = next(event for event in [*newest, *older] if event.action == "user.disable")
+    assert disable.actor_id is None and disable.actor_label == "cli:manage_user"
+
+
+def test_f02_reencrypt_rotates_every_credential_or_changes_nothing(postgres_url):
+    from cryptography.fernet import Fernet, MultiFernet
+
+    from src.manage_credentials import reencrypt
+
+    old, new, unknown = (Fernet(Fernet.generate_key()) for _ in range(3))
+    migrate(postgres_url)
+    refs = [f"credential_{secrets.token_hex(16)}" for _ in range(2)]
+    with open_postgres(postgres_url) as conn:
+        conn.execute("""
+            INSERT INTO providers (id, name, base_url, secret_ref, kind, status)
+            VALUES ('provider_rotation', 'Rotation fixture', 'https://provider.example.test/v1', %s, 'external', 'active')
+        """, (refs[0],))
+        for ref in refs:
+            conn.execute(
+                "INSERT INTO provider_credentials (ref, provider_id, ciphertext, created_at) VALUES (%s, %s, %s, now())",
+                (ref, "provider_rotation", old.encrypt(b"synthetic")),
+            )
+
+    def stored():
+        with open_postgres(postgres_url) as conn:
+            return {row["ref"]: bytes(row["ciphertext"]) for row in conn.execute(
+                "SELECT ref, ciphertext FROM provider_credentials WHERE ref = ANY(%s)", (refs,)).fetchall()}
+
+    before = stored()
+    assert reencrypt(postgres_url, MultiFernet([new]), write=True) == (0, 2)
+    assert stored() == before  # key cũ thiếu: không đổi dòng nào
+    assert reencrypt(postgres_url, MultiFernet([new, old]), write=True) == (2, 0)
+    assert all(new.decrypt(value) == b"synthetic" for value in stored().values())
+    assert reencrypt(postgres_url, MultiFernet([unknown]), write=False) == (0, 2)

@@ -87,7 +87,7 @@ def test_ci_environment_drops_project_settings_and_sets_ci_values():
 def test_select_steps_keeps_order_and_rejects_unknown():
     assert check_local.select_steps(None, None) == list(check_local.STEPS)
     assert check_local.select_steps("tests,lint", None) == ["lint", "tests"]
-    assert check_local.select_steps(None, "frontend,docs") == ["secrets", "lint", "tests", "eval-gate"]
+    assert check_local.select_steps(None, "frontend,docs") == ["secrets", "lint", "tests", "eval-gate", "audit"]
     with pytest.raises(SystemExit):
         check_local.select_steps("lnit", None)
 
@@ -119,6 +119,30 @@ def test_git_files_list_tracked_and_new_files_but_not_ignored_env(tmp_path, monk
     subprocess.run(["git", "add", ".gitignore", "tracked.py"], cwd=tmp_path, check=True)
     monkeypatch.setattr(check_local, "ROOT", tmp_path)
     assert check_local.git_files() == [".gitignore", "new.py", "tracked.py"]
+
+
+def test_audit_fails_with_install_hint_when_tools_are_missing(monkeypatch):
+    monkeypatch.setattr(check_local.importlib.util, "find_spec", lambda name: None)
+    ok, detail = check_local.step_audit()
+    assert not ok and "pip_audit" in detail and check_local.SECURITY_TOOLS in detail
+
+
+def test_audit_runs_all_three_tools_and_reports_each_failure(monkeypatch):
+    commands = []
+    monkeypatch.setattr(check_local.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(check_local.shutil, "which", lambda name: "npm")
+    monkeypatch.setattr(check_local, "PIP_AUDIT_IGNORED", {"GHSA-test": "no fix yet"})
+
+    def fake_run(command, **_kwargs):
+        commands.append(command)
+        return 1 if "bandit" in command else 0
+
+    monkeypatch.setattr(check_local, "run", fake_run)
+    ok, detail = check_local.step_audit()
+    assert not ok and detail == "bandit reported findings"
+    assert ["--ignore-vuln", "GHSA-test"] == commands[0][-2:]
+    assert commands[1] == ["npm", "audit", "--audit-level=high"]
+    assert "src" in commands[2] and "bandit.yaml" in commands[2]
 
 
 def test_main_reports_failure_and_summary(monkeypatch, capsys):

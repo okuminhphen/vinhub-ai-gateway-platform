@@ -1,9 +1,14 @@
-"""Resolve F03 credentials from a verified provider binding."""
+"""Resolve F03 credentials from a verified provider binding.
+
+`PROVIDER_CREDENTIAL_ENCRYPTION_KEY` nhận một hoặc nhiều Fernet key, cách nhau bằng dấu phẩy.
+Key đầu tiên mã hoá dữ liệu mới; mọi key trong danh sách đều giải mã được (MultiFernet). Xoay khoá:
+thêm key mới vào đầu danh sách, chạy `python -m src.manage_credentials re-encrypt`, rồi bỏ key cũ.
+"""
 
 import re
 from uuid import uuid4
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 from src.config import Settings, get_settings
 from src.db import is_postgres, open_postgres
@@ -15,14 +20,21 @@ def managed_reference(ref: str) -> bool:
     return re.fullmatch(r"credential_[0-9a-f]{32}", ref) is not None
 
 
-def _cipher(settings: Settings) -> Fernet | None:
+def credential_cipher(settings: Settings) -> MultiFernet | None:
+    """None khi chưa cấu hình hoặc có key không hợp lệ: không mã hoá bằng cấu hình sai."""
+    keys = [key.strip() for key in settings.provider_credential_encryption_key.split(",") if key.strip()]
+    if not keys:
+        return None
     try:
-        return Fernet(settings.provider_credential_encryption_key.strip().encode("ascii"))
-    except ValueError:
+        return MultiFernet([Fernet(key.encode("ascii")) for key in keys])
+    except (ValueError, UnicodeError):
         return None
 
 
-def new_credential() -> tuple[str, Fernet]:
+_cipher = credential_cipher
+
+
+def new_credential() -> tuple[str, MultiFernet]:
     settings = get_settings()
     cipher = _cipher(settings)
     if not is_postgres(settings.database_url) or cipher is None:
@@ -31,7 +43,7 @@ def new_credential() -> tuple[str, Fernet]:
     return f"credential_{uuid4().hex}", cipher
 
 
-def seal_key(provider: Provider, key: str, cipher: Fernet) -> bytes:
+def seal_key(provider: Provider, key: str, cipher: Fernet | MultiFernet) -> bytes:
     return cipher.encrypt((provider.id + ":" + provider.secret_ref + ":" + key).encode("utf-8"))
 
 

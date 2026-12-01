@@ -14,11 +14,20 @@ from src.api.errors import error_response, install_error_handlers
 from src.api.evaluations import EvaluationSources
 from src.api.evaluations import app_router as evaluation_app_router
 from src.api.evaluations import router as evaluations_router
+from src.api.f02_audit import router as f02_audit_router
 from src.api.f02_routes import router as f02_router
 from src.api.gateway import router as gateway_router
 from src.api.observability import ObservabilitySources
 from src.api.observability import router as observability_router
 from src.api.routes import router
+from src.api.security import (
+    CORS_ALLOW_HEADERS,
+    CORS_ALLOW_METHODS,
+    CORS_EXPOSE_HEADERS,
+    SecurityHeadersMiddleware,
+    parse_cors_origins,
+    validate_cors_origins,
+)
 from src.config import get_settings
 from src.db import is_postgres, migrate
 from src.services.active_gateway import (
@@ -74,6 +83,7 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("Production requires a PostgreSQL DATABASE_URL")
         if len(settings.auth_secret) < 32 or settings.auth_secret == "change-me-to-a-long-random-string":
             raise RuntimeError("Production requires a private AUTH_SECRET of at least 32 characters")
+        validate_cors_origins(parse_cors_origins(settings.cors_origins), settings.app_env)
     installed_observability = False
     live_config = LiveDemoSettings()
     if live_config.enabled:
@@ -105,6 +115,14 @@ async def lifespan(app: FastAPI):
             resources.callback(delattr, app.state, "application_store")
         telemetry = LangfuseTelemetryExporter.from_settings()
         resources.callback(telemetry.close)
+
+        async def close_login_guard() -> None:
+            guard = getattr(app.state, "login_guard", None)
+            if guard is not None:
+                del app.state.login_guard
+                await guard.aclose()
+
+        resources.push_async_callback(close_login_guard)
         if getattr(app.state, "gateway_rate_limiter", None) is None:
             rate_limiter = create_rate_limiter(
                 settings.gateway_rate_limit_per_minute, settings.redis_url, environment=settings.app_env,
@@ -248,18 +266,22 @@ app = FastAPI(
 )
 
 settings = get_settings()
+app.add_middleware(SecurityHeadersMiddleware)
+# Dashboard gửi access token qua header Authorization, không dùng cookie, nên không bật credentials.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins.split(","),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["X-Gateway-Cache"],
+    allow_origins=parse_cors_origins(settings.cors_origins),
+    allow_credentials=False,
+    allow_methods=CORS_ALLOW_METHODS,
+    allow_headers=CORS_ALLOW_HEADERS,
+    expose_headers=CORS_EXPOSE_HEADERS,
 )
 
 install_error_handlers(app)
+# Chat prototype trả 404 ở production (xem src/api/routes.py).
 app.include_router(router, prefix="/api/v1")
 app.include_router(f02_router, prefix="/api/v1")
+app.include_router(f02_audit_router, prefix="/api/v1")
 app.include_router(policy_router, prefix="/api/v1")
 app.add_exception_handler(PolicyError, policy_error_handler)
 app.include_router(observability_router, prefix="/api/v1")

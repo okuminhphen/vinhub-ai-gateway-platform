@@ -93,6 +93,22 @@ Trên macOS hoặc Linux, chạy `make run` hoặc `python scripts/run_dev.py` t
 
 Để chạy riêng backend trong container, khởi động hạ tầng trước rồi chạy `docker compose up -d --build --wait`. Backend trong container kết nối PostgreSQL và Redis qua tên service. Công cụ chạy trên máy host dùng địa chỉ localhost.
 
+### Dev dùng bằng chứng policy_v18
+
+Dùng checkout từ `origin/develop` chứa migration 009/010 trở lên. Sao chép cấu hình dev được cấp vào `.env` của checkout này. Giữ DSN development, danh sách app được phép egress và `F01_CLASSIFIER_PROVIDER_ID` theo catalog hiện có. Giữ cùng volume/mount dữ liệu dev khi chuyển checkout. Dùng `APP_ENV=development` và `LIVE_DEMO_ENABLED=false`.
+
+| Tham số F01 | Giá trị đã duyệt |
+| --- | --- |
+| `F01_MAX_COST_USD` | `0.01` |
+| `F01_CLASSIFIER_MODEL` | `gpt-5.4-nano-2026-03-17` |
+| `F01_CLASSIFIER_PRICE_IN` / `F01_CLASSIFIER_PRICE_OUT` | `0.20` / `1.25` USD mỗi triệu token |
+| `F01_CLASSIFIER_PROMPT_VERSION` / `F01_CONFIDENCE_THRESHOLD` | `v4` / `0.70` |
+| `F01_CLASSIFIER_TIMEOUT_MS` / `F01_ATTEMPT_TIMEOUT_MS` / `F01_REQUEST_TIMEOUT_MS` | `2500` / `4500` / `12000` |
+| `F01_MAX_INPUT_TOKENS` / `F01_DEFAULT_OUTPUT_TOKENS` / `F01_MAX_OUTPUT_TOKENS` | `2048` / `256` / `1024` |
+| `F01_GENERATOR_REASONING_EFFORT` | `none` |
+
+Dùng `docker compose up -d --build --wait backend` để lấy mã và migration của checkout. Sau khi `GET /health` trả 200, mở **Policies** và kiểm active `policy_v18`, trạng thái **Khớp bằng chứng**. API `GET /api/v1/routing-policy/active?application_id=<app_id>` với phiên có quyền trả `runtime_check.status=match`. Fingerprint đã duyệt bắt đầu bằng `43849fc7` và được ghi đầy đủ trong [biên bản dev](docs/g1/acceptance.md#live-dev--chặn-khôi-phục-v15-khi-sai-fingerprint). Run v18 có hiệu lực đến 11:31 ngày 07/12/2026 (UTC+7). Đổi tham số F01, prompt hoặc quy tắc an toàn cần bằng chứng hồi quy mới.
+
 ## Thử Gateway
 
 ### Playground

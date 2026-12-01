@@ -88,5 +88,9 @@ Ngày 2026-11-29, nhánh `feature/f03-gate-covers-runtime-config` từ `develop`
 
 ## T017 · Kích hoạt và khôi phục ngày 30/11/2026
 
-- **Live dev.** Gate F03 đọc bằng chứng v15 bằng giao dịch PostgreSQL chỉ đọc. Dưới fingerprint đã duyệt cho v18, preflight trả 409 `CONFLICT`, lý do `SNAPSHOT_MISMATCH`. Active trước và sau đều là `policy_v15`. Chờ Admin tự áp dụng v18 trên Policies trước 11:31 ngày 07/12/2026 (UTC+7). [Endpoint, run và fingerprint](../../docs/g1/acceptance.md#live-dev--chặn-khôi-phục-v15-khi-sai-fingerprint)
+- **Live dev.** Gate F03 đọc bằng chứng v15 bằng giao dịch PostgreSQL chỉ đọc. Dưới fingerprint đã duyệt cho v18, preflight trả 409 `CONFLICT`, lý do `SNAPSHOT_MISMATCH`. Active trước và sau đều là `policy_v15`. Admin sau đó đã áp dụng v18 lúc 21:52:40 ngày 30/11/2026 (UTC+7). [Endpoint, run và fingerprint](../../docs/g1/acceptance.md#live-dev--chặn-khôi-phục-v15-khi-sai-fingerprint)
 - **Fixture.** Dashboard chạy trên PostgreSQL `p135_acceptance`. Admin áp dụng A, áp dụng B rồi khôi phục A. Audit `policy.rollback` mang ID `audit_32a21add89a8492fbf5365ba96733a95`. Ba trace Playground khớp phiên bản sau mỗi lần đổi. Thiếu bằng chứng, FAIL, quá hạn và thiếu xác nhận đều trả 409, giữ B active. [Run, audit, request ID và ảnh](../../docs/g1/acceptance.md#kích-hoạt-và-khôi-phục--fixture)
+
+### T017 · Xác nhận kích hoạt dev ngày 30/11/2026
+
+Active chuyển `policy_v15` → `policy_v18` lúc 21:52:40 (UTC+7). Admin `usr_7599e0ba9f6249c8949cd4521126e64a` xác nhận lượt `eval_dba77ad8a3094ea29b217f2e39e6a153`. Audit `audit_6bb47e016f5d43e59724eab4ace40628`, action `policy.activate`. Hai trace `req_b24e2ba4dbd84019a460ae4520660730` và `req_faf64b562be04acaafc3d6cb0e061a6b` ghi v18. Backend theo biên bản triển khai là develop `f45d9e0` với fingerprint F01 đã duyệt `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. Cả hai classifier nano timeout 2.532 ms, confidence trống, dùng tuyến hard và chi phí request để `null`. Hồ sơ được đối chiếu trên DB dev chỉ đọc ngày 01/12. [Chi tiết nghiệm thu](../../docs/g1/acceptance.md#kích-hoạt-v18-trên-dev--đã-xác-minh)
