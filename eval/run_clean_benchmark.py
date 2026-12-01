@@ -20,6 +20,7 @@ import errno
 import hashlib
 import json
 import os
+import random
 import re
 import uuid
 from collections import Counter, defaultdict
@@ -57,16 +58,29 @@ from eval.outcomes import (
     read_rows,
     summarize,
 )
-from eval.pilot_data import score_answer
+from eval.pilot_data import Pilot, PilotCase, score_answer
 from eval.routing_suite import _safe_text, read_jsonl, score_reference
 from eval.run_classifier_eval import ClassifierCapture, ClassifierProfile, LocalCompletion
+from eval.run_pilot import run_tool_case
 from src.config import get_settings
 from src.models.f02 import ChatMessage
 from src.models.observability import TokenUsage
-from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
-from src.services.litellm_provider import OPENAI_ENDPOINT, LiteLLMProvider, ModelBinding
+from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
+from src.services.litellm_provider import (
+    OPENAI_ENDPOINT,
+    LiteLLMProvider,
+    ModelBinding,
+    classify_error,
+    input_token_bound,
+)
 from src.services.prompt_classifier import ClassifierPromptVersion, OpenAIPromptClassifier, load_classifier_prompt
-from src.services.prompt_routing import PromptRouter, classify_prompt
+from src.services.prompt_routing import (
+    PromptRouter,
+    ProviderCallError,
+    ProviderOutputError,
+    ProviderTimeoutError,
+    classify_prompt,
+)
 
 DEFAULT_DATASET = Path("eval/datasets/clean_v1/dev.jsonl")
 DEFAULT_OUT = Path("eval/results/f05-clean-2domain-dev")
@@ -83,7 +97,9 @@ DEV_CLASSIFIER_KEY = "gpt54_nano"
 DEV_PROMPT_VERSION: ClassifierPromptVersion = "v1"
 
 MAX_INPUT_TOKENS = 8192
-MAX_OUTPUT_TOKENS = 1536
+MAX_OUTPUT_TOKENS = 1536  # Khóa lượt hồi quy lịch sử.
+DEV_MAX_OUTPUT_TOKENS = 2048
+REPEAT_SEED = 20261201
 GENERATOR_TIMEOUT_MS = 45_000
 CLASSIFIER_TIMEOUT_MS = 4000
 THRESHOLDS = (0.60, 0.70, 0.80, 0.90)
@@ -105,7 +121,12 @@ class GeneratorArm:
     pause_s: float
 
 
+# Giá Standard USD/1M token, kiểm ngày 01/12/2026.
+# https://developers.openai.com/api/docs/models/gpt-6-luna
+# https://console.groq.com/docs/model/openai/gpt-oss-120b
 GENERATORS: dict[str, GeneratorArm] = {
+    "gpt6_luna": GeneratorArm("gpt6_luna", "openai", "gpt-6-luna", "none", Decimal(".10"), Decimal(".50"), .7),
+    "oss120": GeneratorArm("oss120", "groq", "openai/gpt-oss-120b", "low", Decimal(".15"), Decimal(".60"), 5.),
     "gemini_flash_lite": GeneratorArm(
         "gemini_flash_lite", "gemini", "gemini-3.5-flash-lite", None, Decimal("0.10"), Decimal("0.40"), 4.2
     ),
@@ -227,18 +248,94 @@ def score_deterministic(case: dict, response: str | None) -> bool | None:
     return None
 
 
-def _model_binding(arm: GeneratorArm) -> ModelBinding:
+def _model_binding(arm: GeneratorArm, output_cap: int = MAX_OUTPUT_TOKENS) -> ModelBinding:
     key = getattr(get_settings(), f"{arm.vendor}_api_key").strip()
     if not key:
         raise SystemExit(f"Missing {arm.vendor.upper()}_API_KEY in settings/.env")
     return ModelBinding(
-        arm.vendor, arm.model, key, MAX_OUTPUT_TOKENS, GENERATOR_TIMEOUT_MS / 1000, MAX_INPUT_TOKENS,
+        arm.vendor, arm.model, key, output_cap, GENERATOR_TIMEOUT_MS / 1000, MAX_INPUT_TOKENS,
         reasoning_effort=arm.reasoning_effort,
     )
 
 
 def _live_provider(arm: GeneratorArm) -> LiteLLMProvider:
-    return LiteLLMProvider({arm.key: _model_binding(arm)})
+    binding = _model_binding(arm, DEV_MAX_OUTPUT_TOKENS)
+    if arm.key == "gpt6_luna":
+        return LunaProvider(binding)
+    return LiteLLMProvider({arm.key: binding})
+
+
+class LunaProvider:
+    """Adapter riêng của eval để gửi đúng max_completion_tokens cho Luna."""
+
+    def __init__(self, binding: ModelBinding):
+        self.binding = binding
+
+    async def invoke(self, _model_id: str, payload: str) -> ProviderCompletion:
+        messages = json.loads(payload)["messages"]
+        binding = self.binding
+        if input_token_bound(messages) > binding.max_input_tokens:
+            raise ValueError("Prepared input exceeds the token reservation")
+        try:
+            async with AsyncOpenAI(
+                api_key=binding.api_key, base_url=OPENAI_ENDPOINT, timeout=binding.timeout_seconds,
+                max_retries=0, http_client=httpx.AsyncClient(trust_env=False, follow_redirects=False),
+            ) as client:
+                result = await client.chat.completions.create(
+                    model=binding.model_name, messages=messages, reasoning_effort="none",
+                    max_completion_tokens=binding.max_output_tokens,
+                )
+        except Exception as error:
+            kind, status = classify_error(error)
+            if kind == "timeout":
+                raise ProviderTimeoutError from None
+            raise ProviderCallError(kind, status_code=status) from None
+        usage = TokenUsage(prompt_tokens=result.usage.prompt_tokens, completion_tokens=result.usage.completion_tokens,
+                           total_tokens=result.usage.total_tokens) if result.usage is not None else None
+        choice = result.choices[0] if result.choices else None
+        reason = choice.finish_reason if choice else None
+        answer = choice.message.content if choice else None
+        if not answer or not answer.strip():
+            raise ProviderOutputError("output_token_limit" if reason == "length" else "empty_completion", usage)
+        if reason not in ("stop", "length", "content_filter"):
+            raise ProviderOutputError("empty_completion", usage)
+        return ProviderCompletion(answer, usage, reason)
+
+
+async def run_dev_tool(case: dict, app_id: str, router: PromptRouter, model: str, budgeted) -> dict:
+    domain = case["domain"]
+    pilot = Pilot(domain)
+    fixture_path = Path("eval/datasets/routing_pilot") / domain / "db.json"
+    if pilot.app_id != app_id or Path(case["db"]).resolve() != fixture_path.resolve():
+        raise ValueError("Ca tool không trỏ tới fixture cùng app")
+    prompt = case["prompt"]
+    fixture = PilotCase(case["case_id"], case["lineage"], "fixture", case["task_type"], case["difficulty"],
+                        prompt, case["answer"], tuple(case["calls"]))
+    request_ids, attempts, reasons = [], [], []
+
+    async def turn(messages):
+        result = await router.route_prompt(CallerContext("clean_eval", "ai_engineer", frozenset({app_id})),
+                                           app_id, prompt, messages=messages, model_id=model)
+        trace = router.traces.get(result.request_id)
+        request_ids.append(result.request_id)
+        if trace:
+            attempts.extend(trace.attempts)
+        reasons.append("length" if result.error_code == "OUTPUT_TOKEN_LIMIT" else result.finish_reason)
+        return result.answer if result.status == "success" else None
+
+    verdict = (await run_tool_case(pilot, fixture, turn))["outcome"]
+    complete = len(attempts) == budgeted.dispatched and all(attempt.usage is not None for attempt in attempts)
+    return {
+        "case_id": case["case_id"], "app_id": app_id, "arm": model, "request_id": request_ids[0],
+        "outcome": "egress_denied" if not attempts and app_id not in egress_apps() else
+        ("provider_error" if verdict == "provider_error" else "success"),
+        "error": budgeted.last_error, "finish_reason": "length" if "length" in reasons else reasons[-1],
+        "answer_pass": None if verdict == "provider_error" else verdict == "pass",
+        "tool_status": verdict, "calls": budgeted.dispatched,
+        "prompt_tokens": sum(attempt.usage.prompt_tokens for attempt in attempts) if complete and attempts else None,
+        "completion_tokens": sum(attempt.usage.completion_tokens for attempt in attempts) if complete and attempts else None,
+        "latency_ms": round(sum(attempt.ended_ms - attempt.started_ms for attempt in attempts)),
+    }
 
 
 async def run_generator_arm(
@@ -250,10 +347,11 @@ async def run_generator_arm(
     retry_errors: bool = False,
     retry_wait: float = 15.0,
     provider=None,
+    repetition: int | None = None,
 ) -> str:
     """Chạy một model trả lời cố định qua PromptRouter + BudgetedProvider."""
     out.mkdir(parents=True, exist_ok=True)
-    path = out / f"answers_{arm.key}.jsonl"
+    path = out / f"answers_{arm.key}.jsonl" if repetition is None else out / f"repeat_{repetition}.jsonl"
     existing = read_rows(path)
     done = {
         cid
@@ -276,7 +374,7 @@ async def run_generator_arm(
         budgeted = BudgetedProvider(
             provider,
             ledger,
-            lambda _m, p=price: (p, MAX_OUTPUT_TOKENS),
+            lambda _m, p=price: (p, DEV_MAX_OUTPUT_TOKENS),
             case_id=case["case_id"],
             app_id=app_id,
         )
@@ -292,6 +390,14 @@ async def run_generator_arm(
             allow_external_egress=app_id in allowed,
         )
         router = PromptRouter(providers={"eval": budgeted}, policies={app_id: policy})
+        if case["grading"] == "tool":
+            row = await run_dev_tool(case, app_id, router, arm.key, budgeted)
+            append_row(path, row)
+            if ledger.exhausted:
+                return "budget_stopped"
+            if budgeted.dispatched:
+                await asyncio.sleep(arm.pause_s)
+            continue
         caller = CallerContext("clean_eval", "ai_engineer", frozenset({app_id}))
         waited = 0.0
         result = trace = error_code = None
@@ -363,6 +469,7 @@ async def run_generator_arm(
             "request_id": result.request_id,
             "outcome": outcome,
             "error": error,
+            "finish_reason": "length" if error == "output_token_limit" else result.finish_reason,
             "response_sha256": resp_sha,
             "rubric_sha256": rub_sha,
             "answer_pass": answer_pass,
@@ -654,13 +761,81 @@ def _row_cost(arm: GeneratorArm, row: dict) -> Decimal | None:
     return (Decimal(pt) * arm.price_in + Decimal(ct) * arm.price_out) / Decimal(1_000_000)
 
 
+def arm_dir(out: Path, key: str) -> Path:
+    directory = out / key
+    return directory if directory.is_dir() else out
+
+
+def generator_keys(out: Path) -> tuple[str, ...]:
+    return GENERATOR_ORDER + tuple(key for key in GENERATORS if key not in GENERATOR_ORDER and
+                                   (arm_dir(out, key) / f"answers_{key}.jsonl").is_file())
+
+
+def repeat_cases(cases: list[dict], count: int) -> list[dict]:
+    eligible = sorted((row for row in cases if row["grading"] in ("json", "reference")),
+                      key=lambda row: row["case_id"])
+    if count > len(eligible):
+        raise ValueError("Số ca lặp vượt số ca JSON/reference chấm được")
+    return random.Random(REPEAT_SEED).sample(eligible, count)
+
+
+def generator_diagnostics(out: Path) -> dict:
+    results = {}
+    for key in generator_keys(out):
+        directory = arm_dir(out, key)
+        rows = read_rows(directory / f"answers_{key}.jsonl")
+        repeats = [read_rows(path) for path in sorted(directory.glob("repeat_*.jsonl"))] if directory != out else []
+        available = set().union(*repeats)
+        scores = [[run.get(case_id, {}).get("answer_pass") for run in repeats] for case_id in available]
+        comparable = [values for values in scores if len(values) > 1 and all(type(v) is bool for v in values)]
+        changed = sum(len(set(values)) > 1 for values in comparable)
+        lengths = sum(row.get("finish_reason") == "length" or row.get("error") == "output_token_limit"
+                      for row in rows.values())
+        results[key] = {"length": lengths, "rows": len(rows), "repeat_runs": len(repeats),
+                        "repeat_cases": len(available), "repeat_comparable": len(comparable), "changed": changed,
+                        "change_rate": changed / len(comparable) if comparable else None}
+    return results
+
+
+async def run_dev_arms(args, cases: list[dict]) -> int:
+    subset = repeat_cases(cases, args.repeat_subset)
+    status = 0
+    for key in args.generators or GENERATOR_ORDER:
+        directory = args.output_dir / key
+        ledger = open_ledger(directory, args.budget_usd)
+        outcome = await run_generator_arm(GENERATORS[key], cases, directory, ledger, retry_errors=args.retry_errors)
+        if outcome == "completed" and subset:
+            for index in range(1, args.repeats + 1):
+                outcome = await run_generator_arm(GENERATORS[key], subset, directory, ledger,
+                                                  retry_errors=args.retry_errors, repetition=index)
+                if outcome != "completed":
+                    break
+        status |= int(outcome != "completed")
+        print(json.dumps({"model": key, "status": outcome, "ledger": {k: str(v) for k, v in ledger.totals().items()}}))
+    return status
+
+
+async def judge_dev_arms(args, cases: list[dict]) -> int:
+    status = 0
+    for key in args.generators or generator_keys(args.output_dir):
+        directory = arm_dir(args.output_dir, key)
+        if not (directory / f"answers_{key}.jsonl").is_file():
+            continue
+        ledger = open_ledger(directory, args.budget_usd)
+        outcome = await run_judge(cases, directory, ledger, arm_keys=(key,))
+        status |= int(outcome != "completed")
+    return status
+
+
 def build_generator_arms(cases: list[dict], out: Path) -> dict[str, dict[str, Outcome]]:
     reviews = load_judge_reviews(out)
     by_id = {c["case_id"]: c for c in cases}
     arms: dict[str, dict[str, Outcome]] = {}
-    for arm_key in GENERATOR_ORDER:
+    for arm_key in generator_keys(out):
         arm = GENERATORS[arm_key]
-        rows = read_rows(out / f"answers_{arm_key}.jsonl")
+        directory = arm_dir(out, arm_key)
+        rows = read_rows(directory / f"answers_{arm_key}.jsonl")
+        arm_reviews = reviews | (load_judge_reviews(directory) if directory != out else {})
         arms[arm_key] = {}
         for cid, case in by_id.items():
             row = rows.get(cid)
@@ -674,7 +849,7 @@ def build_generator_arms(cases: list[dict], out: Path) -> dict[str, dict[str, Ou
             elif case["grading"] == "rubric":
                 resp_sha = row.get("response_sha256")
                 rub_sha = rubric_hash(case["rubric"])
-                rev = reviews.get((cid, resp_sha, rub_sha)) if resp_sha else None
+                rev = arm_reviews.get((cid, resp_sha, rub_sha)) if resp_sha else None
                 if rev is not None:
                     status = "correct" if rev["verdict"] else "wrong"
                 elif row.get("answer_pass") is not None:
@@ -750,11 +925,11 @@ def evaluate_classifier_at_threshold(
 def _oracle_outcomes(arms: dict[str, dict[str, Outcome]], ids: list[str]) -> dict[str, Outcome]:
     oracle: dict[str, Outcome] = {}
     for cid in ids:
-        correct_arms = [arms[k][cid] for k in GENERATOR_ORDER if arms[k][cid].status == "correct"]
+        correct_arms = [rows[cid] for rows in arms.values() if rows[cid].status == "correct"]
         if correct_arms:
             best = min(
                 correct_arms,
-                key=lambda o: (o.generator_cost if o.generator_cost is not None else Decimal("999"), GENERATOR_ORDER.index(o.model)),
+                key=lambda o: (o.generator_cost if o.generator_cost is not None else Decimal("999"), list(arms).index(o.model)),
             )
             oracle[cid] = best
         else:
@@ -864,6 +1039,7 @@ def compute_report(
         "fixed_gpt54_mini": arms["gpt54_mini"],
         "oracle_cheapest_correct": oracle,
         "rules_only": rules_outcomes,
+        **{f"fixed_{key}": arm for key, arm in arms.items() if key not in GENERATOR_ORDER},
     }
 
     label_files: dict[str, dict[str, dict]] = {}
@@ -931,6 +1107,7 @@ def compute_report(
             }
 
     report = {
+        "dev_generator_diagnostics": generator_diagnostics(out),
         "dataset_cases": len(ids),
         "determinable_3arm_cases": len(determinable),
         "strong_only": {
@@ -1568,6 +1745,8 @@ def render_markdown_report(report: dict) -> str:
         ("fixed_gemini_flash_lite", "Gemini 3.5 Flash-Lite"),
         ("fixed_qwen3_27b", "Qwen 3.8 27B (Groq)"),
         ("fixed_gpt54_mini", "GPT-5.4 mini"),
+        ("fixed_gpt6_luna", "GPT-6 Luna"),
+        ("fixed_oss120", "GPT-OSS 120B"),
         ("oracle_cheapest_correct", "Oracle (rẻ nhất đúng)"),
     ]:
         if key not in s:
@@ -1585,6 +1764,16 @@ def render_markdown_report(report: dict) -> str:
             f"| {r['provider_error']} | {cost_str} | {lat} |"
         )
 
+    lines.extend([
+        "",
+        "## Cắt đầu ra và độ ổn định",
+        "",
+        "| Model | Lượt cắt đầu ra / số lượt chính | Lượt lặp | Ca đổi điểm / đủ điểm lặp | Tỷ lệ |",
+        "| --- | --- | ---: | --- | ---: |",
+    ])
+    for key, row in report.get("dev_generator_diagnostics", {}).items():
+        lines.append(f"| {key} | {row['length']}/{row['rows']} | {row['repeat_runs']} | "
+                     f"{row['changed']}/{row['repeat_comparable']} | {_pct(row['change_rate'])} |")
     lines.extend([
         "",
         "## Bước 2 — So sánh các Classifier trên ma trận Bước 1 (ngưỡng `0.60`)",
@@ -1660,13 +1849,8 @@ def render_markdown_report(report: dict) -> str:
 
 
 async def _run_all(args, cases: list[dict], ledger: BudgetLedger) -> int:
-    selected_gens = [GENERATORS[k] for k in (args.generators or GENERATOR_ORDER)]
-    for arm in selected_gens:
-        await run_generator_arm(arm, cases, args.output_dir, ledger, retry_errors=args.retry_errors)
-        if ledger.exhausted:
-            break
-    if not ledger.exhausted:
-        await run_judge(cases, args.output_dir, ledger)
+    answers_status = await run_dev_arms(args, cases)
+    judge_status = await judge_dev_arms(args, cases)
     if not ledger.exhausted:
         for spec_key, pver in CLASSIFIER_ARMS:
             if f"{spec_key}_{pver}" not in args.classifiers:
@@ -1678,7 +1862,7 @@ async def _run_all(args, cases: list[dict], ledger: BudgetLedger) -> int:
                 break
     report = compute_report(cases, args.output_dir)
     print(json.dumps({"ledger": {k: str(v) for k, v in ledger.totals().items()}, "cases": report["dataset_cases"]}, indent=2))
-    return 0
+    return int(bool(answers_status or judge_status))
 
 
 def _sync_dotenv_provider_keys(dotenv_path: Path = Path(".env")) -> None:
@@ -1712,8 +1896,11 @@ def main(argv=None) -> int:
         p.add_argument("--use-os-env", action="store_true")
         if name in ("answers", "label", "all"):
             p.add_argument("--retry-errors", action="store_true")
+        if name in ("answers", "judge", "all"):
+            p.add_argument("--generators", nargs="+", choices=GENERATORS)
         if name in ("answers", "all"):
-            p.add_argument("--generators", nargs="+", choices=GENERATOR_ORDER)
+            p.add_argument("--repeat-subset", type=int, default=0)
+            p.add_argument("--repeats", type=int, default=1)
         if name in ("label", "all"):
             p.add_argument(
                 "--classifiers", nargs="+",
@@ -1737,6 +1924,10 @@ def main(argv=None) -> int:
         parser.error("Dùng heldout-regression --unseal-heldout cho tập heldout.")
     cases = load_dataset(args.dataset)
 
+    if args.cmd in ("answers", "all") and (
+        args.repeat_subset < 0 or args.repeats < 1 or (args.repeats > 1) != (args.repeat_subset > 0)
+    ):
+        parser.error("Cần --repeat-subset dương cùng --repeats ít nhất 2")
     if args.cmd == "compute":
         manifest = None
         if args.lock_candidate:
@@ -1758,16 +1949,11 @@ def main(argv=None) -> int:
         }, indent=2))
         return 0
 
-    ledger = open_ledger(args.output_dir, args.budget_usd)
     if args.cmd == "answers":
-        for k in (args.generators or GENERATOR_ORDER):
-            asyncio.run(run_generator_arm(GENERATORS[k], cases, args.output_dir, ledger, retry_errors=args.retry_errors))
-        print(json.dumps({k: str(v) for k, v in ledger.totals().items()}))
-        return 0
+        return asyncio.run(run_dev_arms(args, cases))
     if args.cmd == "judge":
-        asyncio.run(run_judge(cases, args.output_dir, ledger))
-        print(json.dumps({k: str(v) for k, v in ledger.totals().items()}))
-        return 0
+        return asyncio.run(judge_dev_arms(args, cases))
+    ledger = open_ledger(args.output_dir, args.budget_usd)
     if args.cmd == "label":
         for spec_key, pver in CLASSIFIER_ARMS:
             if f"{spec_key}_{pver}" not in args.classifiers:
