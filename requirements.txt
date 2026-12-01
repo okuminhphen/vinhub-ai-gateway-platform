@@ -2,7 +2,7 @@
 fastapi>=0.141.0
 uvicorn[standard]>=0.34.0
 pydantic>=2.13.0
-pydantic-settings>=2.7.0
+pydantic-settings>=2.16.3
 python-dotenv>=1.0.0
 
 # AI / LangChain (pin floor theo phiên bản đã verify 2026-09 — xem cost-management.md về chọn model)
