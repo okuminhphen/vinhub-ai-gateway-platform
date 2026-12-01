@@ -17,6 +17,7 @@ import re
 import time
 import unicodedata
 import uuid
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -372,8 +373,21 @@ PII_RULE_PATTERNS = (
 
 def count_pii_redactions(text: str) -> tuple[str, int]:
     """Che PII tổng hợp và bí mật nhận diện được, trả về bản đã che cùng số mục đã che."""
+    return _mask_pii(text)
+
+
+_MARKER_TYPE = re.compile(r"\[([A-Z_]+)\]")
+_REQUEST_TOKEN = re.compile(r"\[([A-Z_]+_\d+_[a-p]{16})\]")
+_NONCE_ALPHABET = str.maketrans("0123456789abcdef", "abcdefghijklmnop")
+
+
+def _mask_pii(
+    text: str, number: Callable[[re.Match[str], str], str] | None = None,
+) -> tuple[str, int]:
     redacted, count = _SECRET_RE.subn("[SECRET]", text)
-    redacted, email_count = _EMAIL_RE.subn("[EMAIL]", redacted)
+    redacted, email_count = _EMAIL_RE.subn(
+        (lambda match: number(match, "[EMAIL]")) if number else "[EMAIL]", redacted,
+    )
     count += email_count
     for pattern, marker_for in _VALIDATED_PII:
         hits = 0
@@ -384,11 +398,64 @@ def count_pii_redactions(text: str) -> tuple[str, int]:
             if marker is None:
                 return match.group()
             hits += 1
-            return marker
+            return number(match, marker) if number else marker
 
         redacted = pattern.sub(replace, redacted)
         count += hits
     return redacted, count
+
+
+class RequestPII:
+    """Ánh xạ chỉ tồn tại trong một request. Không chứa secret có thể khôi phục."""
+
+    def __init__(self) -> None:
+        # Giữ 16 ký tự ngẫu nhiên mà không tạo chuỗi số bị nhận nhầm là PII.
+        self._nonce = uuid.uuid4().hex[:16].translate(_NONCE_ALPHABET)
+        self._counts: Counter[str] = Counter()
+        self._tokens: dict[tuple[str, str], str] = {}
+        self._values: dict[str, str] = {}
+
+    def _number(self, match: re.Match[str], marker: str) -> str:
+        tag = _MARKER_TYPE.search(marker)
+        if tag is None:
+            raise UnsafeContentError("không chọn được mã che PII")
+        kind = tag[1]
+        groups = match.groupdict()
+        original = groups.get("value") or groups.get("before_label") or match.group()
+        key = (kind, original)
+        token = self._tokens.get(key)
+        if token is None:
+            self._counts[kind] += 1
+            token = f"[{kind}_{self._counts[kind]}_{self._nonce}]"
+            self._tokens[key] = token
+            self._values[token] = original
+        return marker[:tag.start()] + token + marker[tag.end():]
+
+    def mask(self, text: str) -> tuple[str, int]:
+        return _mask_pii(text, self._number)
+
+    def publish(self, text: str, mode: Literal["off", "mask", "block"]) -> str:
+        # Chỉ thay token đầy đủ thuộc request. Các đoạn được khôi phục được giữ
+        # riêng để bộ lọc chỉ xét nội dung phát sinh từ model.
+        parts = []
+        start = 0
+        for match in _REQUEST_TOKEN.finditer(text):
+            original = self._values.get(match.group())
+            if original is None:
+                continue
+            parts.extend((_filter_generated_pii(text[start:match.start()], mode), original))
+            start = match.end()
+        parts.append(_filter_generated_pii(text[start:], mode))
+        return "".join(parts)
+
+
+def _filter_generated_pii(text: str, mode: Literal["off", "mask", "block"]) -> str:
+    text = _SECRET_RE.sub("[SECRET]", text)
+    if mode == "off":
+        return text
+    if mode == "block" and contains_pii(text):
+        raise UnsafeContentError("phản hồi chứa PII do model sinh")
+    return sanitize_response(text)
 
 
 def contains_pii(text: str) -> bool:
@@ -629,7 +696,21 @@ class PromptRouter:
             logger.error("f01 request=%s app=%s policy=%s config_error", request_id, app_id, policy.version)
             return RoutingResult.fail(request_id, "no_route")
 
-        request = RoutingRequest(request_id, app_id, prompt, messages, temperature)
+        pii = RequestPII() if policy.numbered_pii else None
+        if pii is not None:
+            masked_prompt, count = pii.mask(prompt)
+            masked_messages, pii_count = [], 0
+            for message in messages:
+                content, masked_count = pii.mask(message.content)
+                pii_count += masked_count
+                masked_messages.append(message.model_copy(update={"content": content}))
+            request = RoutingRequest(request_id, app_id, masked_prompt, tuple(masked_messages), temperature)
+            if not messages:
+                pii_count = count
+        else:
+            request = RoutingRequest(request_id, app_id, prompt, messages, temperature)
+            texts = (message.content for message in messages) if messages else (prompt,)
+            pii_count = sum(count_pii_redactions(text)[1] for text in texts)
         if model_id is not None and model_id not in {model.model_id for model in policy.models}:
             return RoutingResult.fail(request_id, "access_denied")
         # Deadline tính từ trước bước phân loại: thời gian của classifier thuộc ngân sách request.
@@ -640,8 +721,6 @@ class PromptRouter:
         else:
             decision, route = _Decision(policy.uncertain_difficulty, "explicit", classifier_status="skipped"), (model_id,)
         decision_at_ms = self._clock.now_ms()
-        pii_texts = [message.content for message in messages] if messages else [prompt]
-        pii_count = sum(count_pii_redactions(text)[1] for text in pii_texts)
         difficulty = decision.difficulty
         trace = _TraceBuilder(
             request,
@@ -663,7 +742,7 @@ class PromptRouter:
         )
 
         try:
-            result = await self._run(request, policy, route, trace, budget)
+            result = await self._run(request, policy, route, trace, budget, pii)
         except asyncio.CancelledError:
             self.traces.save(trace.build("cancelled", budget))
             logger.info("f01 request=%s app=%s cancelled_by_caller", request_id, app_id)
@@ -843,6 +922,7 @@ class PromptRouter:
         route: tuple[str, ...],
         trace: _TraceBuilder,
         budget: RequestBudget,
+        pii: RequestPII | None = None,
     ) -> RoutingResult:
         tried: set[str] = set()
         internal_only = False
@@ -876,7 +956,7 @@ class PromptRouter:
             outcome, answer = await self._dispatch(candidate, payload, trace, budget)
             attempt = trace.attempts[-1].closed
             if outcome == "success":
-                return self._publish(request, answer, budget)
+                return self._publish(request, answer, budget, pii, policy.response_pii_filter)
             if attempt.output_error:
                 return RoutingResult.fail(request.request_id, attempt.output_error)
             # F01-07: chỉ loại lỗi policy cho phép mới được thử model tiếp theo.
@@ -892,10 +972,13 @@ class PromptRouter:
             return RoutingResult.fail(request.request_id, _attempt_failure_code(trace.attempts[-1].closed.outcome))
         return RoutingResult.fail(request.request_id, "no_route")
 
-    def _publish(self, request: RoutingRequest, answer: ProviderCompletion, budget: RequestBudget) -> RoutingResult:
+    def _publish(
+        self, request: RoutingRequest, answer: ProviderCompletion, budget: RequestBudget,
+        pii: RequestPII | None, mode: Literal["off", "mask", "block"],
+    ) -> RoutingResult:
         """Lọc phản hồi rồi kiểm tra deadline lần cuối trước khi công bố."""
         try:
-            cleaned = self._response_filter(answer.content)
+            cleaned = pii.publish(answer.content, mode) if pii else self._response_filter(answer.content)
         except Exception as exc:  # noqa: BLE001 — không công bố nội dung chưa lọc được
             logger.warning("f01 request=%s response_filter_failed type=%s", request.request_id, type(exc).__name__)
             cleaned = None

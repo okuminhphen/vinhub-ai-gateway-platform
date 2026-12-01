@@ -1,5 +1,7 @@
 """Wire the app-scoped development catalog into the normal F01/F02 Gateway."""
 
+from dataclasses import replace
+
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import RequestTrace, TokenUsage
 from src.services.gateway import Gateway
@@ -14,6 +16,9 @@ class LocalDemoGateway(Gateway):
             kwargs.setdefault("classifier_model_id", classifier_model_identifier(config.classifier_model))
         super().__init__(*args, **kwargs)
         self.config = config
+
+    def _policy(self, caller: CallerContext):
+        return replace(super()._policy(caller), numbered_pii=True)
 
     async def route(
         self, caller: CallerContext, messages: list[ChatMessage], temperature: float | None,
