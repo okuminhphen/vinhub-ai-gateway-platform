@@ -19,6 +19,7 @@ import unicodedata
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Literal, Protocol
 
 from openai import APITimeoutError
@@ -233,6 +234,80 @@ _CITIZEN_ID_RE = re.compile(r"(?<!\d)0\d{11}(?!\d)")
 _PHONE_RE = re.compile(r"(?<![\w+])(?:\+84|84|0)(?:[ .-]?\d){9,10}(?![\d])")
 
 
+
+# Nhãn gần giá trị, giữ nguyên nhãn khi che. Giới hạn trong cùng dòng để
+# một nhãn ở dòng trước không che nhầm mã đơn hoặc số liệu ở dòng sau.
+_LABEL_GAP = (
+    r"[ \t]*(?:(?:của[ \t]+tôi|cua[ \t]+toi)[ \t]+)?"
+    r"(?:(?:số|so|no\.?|number)[ \t]+)?(?:(?:là|la)\b[ \t]*)?[:#=]?[ \t]*"
+)
+
+
+def _labelled_pattern(label: str, value: str) -> re.Pattern[str]:
+    label = rf"(?:{label})"
+    return re.compile(
+        rf"(?i)(?:\b{label}\b{_LABEL_GAP}(?P<value>{value})"
+        rf"|(?P<before_label>{value})[ \t]*\({label}\))"
+    )
+
+
+_BANK_ACCOUNT_RE = _labelled_pattern(
+    r"STK|(?:số[ \t]+)?tài[ \t]+khoản(?:[ \t]+ngân[ \t]+hàng)?"
+    r"|(?:so[ \t]+)?tai[ \t]+khoan(?:[ \t]+ngan[ \t]+hang)?"
+    r"|bank[ \t]+account|account[ \t]+(?:number|no)|acct?[ \t]+no"
+    r"|Vietcombank|VCB|VietinBank|BIDV|Agribank|Techcombank|MBBank|MB[ \t]+Bank|ACB|VPBank|TPBank|Sacombank",
+    r"(?<![\w.-])[0-9](?:[ .-]?[0-9]){5,18}(?![\w]|[.-][0-9])",
+)
+# BHYT mẫu cũ có 15 ký tự, gồm mã đối tượng, mức hưởng 1–5, mã tỉnh
+# và mã BHXH. Thẻ mẫu mới ghi mã BHXH 10 số, cần nhãn khi che.
+_HEALTH_INSURANCE_RE = re.compile(r"(?i)(?<![\w-])[A-Z]{2}[ -]?[1-5][ -]?[0-9]{2}[ -]?[0-9]{10}(?![\w-])")
+_SOCIAL_INSURANCE_RE = _labelled_pattern(
+    r"BHXH|BHYT|bảo[ \t]+hiểm[ \t]+xã[ \t]+hội|bao[ \t]+hiem[ \t]+xa[ \t]+hoi"
+    r"|bảo[ \t]+hiểm[ \t]+y[ \t]+tế|bao[ \t]+hiem[ \t]+y[ \t]+te",
+    r"(?<![\w.-])[0-9]{10}(?![\w]|[.-][0-9])",
+)
+_PASSPORT_RE = _labelled_pattern(
+    r"hộ[ \t]+chiếu|ho[ \t]+chieu|passport", r"(?<![\w-])[A-Z][0-9]{7}(?![\w-])",
+)
+_LEGACY_ID_RE = _labelled_pattern(
+    r"CMND|CMT(?:ND)?|chứng[ \t]+minh(?:[ \t]+nhân[ \t]+dân|[ \t]+thư)"
+    r"|chung[ \t]+minh(?:[ \t]+nhan[ \t]+dan|[ \t]+thu)",
+    r"(?<![\w.-])[0-9]{9}(?![\w]|[.-][0-9])",
+)
+_PLATE_RE = re.compile(r"(?i)(?<![\w-])[0-9]{2}[A-Z][0-9]?[ -][0-9]{3}\.?[0-9]{2}(?![\w-]|\.[0-9])")
+_DATE_OF_BIRTH_RE = _labelled_pattern(
+    r"ngày[ \t]+sinh|ngay[ \t]+sinh|sinh[ \t]+ngày|sinh[ \t]+ngay|DOB|date[ \t]+of[ \t]+birth",
+    r"(?<![\w/.-])(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}"
+    r"|[0-9]{1,2}-[0-9]{1,2}-[0-9]{4})(?![\w/-]|\.[0-9])",
+)
+
+
+def _mask_labelled_value(match: re.Match[str], marker: str) -> str:
+    value_group = "value" if match["value"] is not None else "before_label"
+    start, end = match.span(value_group)
+    offset = match.start()
+    return match.group()[:start - offset] + marker + match.group()[end - offset:]
+
+
+def _labelled(marker: str) -> Callable[[re.Match[str]], str]:
+    def mask(match: re.Match[str]) -> str:
+        return _mask_labelled_value(match, marker)
+
+    return mask
+
+
+def _date_of_birth(match: re.Match[str]) -> str | None:
+    value = match["value"] or match["before_label"]
+    first, month, last = value.replace("/", "-").split("-")
+    year, day = (first, last) if len(first) == 4 else (last, first)
+    try:
+        date(int(year), int(month), int(day))
+    except ValueError:
+        return None
+    return _mask_labelled_value(match, "[DOB]")
+
+
+
 def _luhn_valid(digits: str) -> bool:
     total = 0
     for index, char in enumerate(reversed(digits)):
@@ -260,11 +335,29 @@ def _phone(match: re.Match[str]) -> str | None:
     return "[PHONE]" if mobile or landline else None
 
 
-_VALIDATED_PII = ((_CARD_RE, _card), (_CITIZEN_ID_RE, _citizen_id), (_PHONE_RE, _phone))
+_VALIDATED_PII = (
+    (_BANK_ACCOUNT_RE, _labelled("[BANK_ACCOUNT]")),
+    (_HEALTH_INSURANCE_RE, lambda _: "[INSURANCE_ID]"),
+    (_SOCIAL_INSURANCE_RE, _labelled("[INSURANCE_ID]")),
+    (_PASSPORT_RE, _labelled("[PASSPORT]")),
+    (_LEGACY_ID_RE, _labelled("[ID_NUMBER]")),
+    (_PLATE_RE, lambda _: "[PLATE]"),
+    (_DATE_OF_BIRTH_RE, _date_of_birth),
+    (_CARD_RE, _card),
+    (_CITIZEN_ID_RE, _citizen_id),
+    (_PHONE_RE, _phone),
+)
 # Mọi mẫu che dữ liệu theo thứ tự áp dụng; `safety_rules` đưa vào fingerprint cổng hồi quy.
 PII_RULE_PATTERNS = (
     ("secret", _SECRET_RE),
     ("email", _EMAIL_RE),
+    ("bank_account", _BANK_ACCOUNT_RE),
+    ("health_insurance", _HEALTH_INSURANCE_RE),
+    ("social_insurance", _SOCIAL_INSURANCE_RE),
+    ("passport", _PASSPORT_RE),
+    ("legacy_id", _LEGACY_ID_RE),
+    ("plate", _PLATE_RE),
+    ("date_of_birth", _DATE_OF_BIRTH_RE),
     ("card", _CARD_RE),
     ("citizen_id", _CITIZEN_ID_RE),
     ("phone", _PHONE_RE),

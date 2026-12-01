@@ -118,3 +118,29 @@ Lệnh chạy nền từ worktree chẩn đoán:
 ```powershell
 ../../.venv/Scripts/python.exe -X utf8 -u -m eval.run_phungapp_classifier_diagnosis --env-file ../develop/.env --output-dir data/evaluation/phungapp/classifier-diagnosis-verified-20261130 --budget 0.49
 ```
+
+## F01-10 · Mở rộng che PII tiếng Việt ngày 01/12/2026
+
+Bộ chung che egress classifier, lượt sinh chính, lượt dự phòng và F05, rồi kiểm và che lại phản hồi trước khi công bố. Với dữ liệu có nhãn, nhận cả tiếng Việt có dấu và không dấu. Nhãn phải ở cùng dòng, gần giá trị. Dạng nhãn đứng trước hoặc theo sau trong ngoặc được giữ lại, còn giá trị được thay bằng marker.
+
+| Loại | Quy tắc và marker |
+| --- | --- |
+| Số tài khoản ngân hàng | 6–19 chữ số có ngữ cảnh STK, số tài khoản hoặc tên ngân hàng phổ biến. `[BANK_ACCOUNT]`. |
+| BHYT và BHXH | BHYT mẫu cũ gồm 2 chữ, 1 chữ số mức hưởng 1–5, 2 số tỉnh và 10 số mã BHXH. Thẻ mẫu mới ghi mã BHXH 10 số, cần nhãn BHXH hoặc BHYT. `[INSURANCE_ID]`. |
+| Hộ chiếu và CMND | Hộ chiếu Việt Nam 1 chữ + 7 số cần nhãn trong bản này vì trùng mã hàng. CMND 9 số cần nhãn CMND/CMT. `[PASSPORT]` và `[ID_NUMBER]`. |
+| Biển số và ngày sinh | Biển số dạng một chữ có hoặc không có số sê-ri và dấu chấm. Ngày sinh cần nhãn, theo D/M/YYYY, D-M-YYYY hoặc YYYY-MM-DD, kiểm ngày hợp lịch. `[PLATE]` và `[DOB]`. |
+
+Đối chiếu căn cứ pháp lý và định dạng với tài liệu chính thức. Mã số thuế cá nhân dùng số định danh 12 số từ 01/07/2025 và tiếp tục qua quy tắc CCCD hiện tại. [Hướng dẫn của Chính phủ về mã số thuế cá nhân](https://xaydungchinhsach.chinhphu.vn/quy-dinh-moi-tu-1-7-2025-su-dung-so-dinh-danh-ca-nhan-thay-cho-ma-so-thue-119241228125210708.htm) · [Luật 91/2025/QH15](https://vanban.chinhphu.vn/?docid=214590&pageid=27160&typegroupid=3) · [Nghị định 356/2025/NĐ-CP](https://vanban.chinhphu.vn/?docid=216387&pageid=27160) · [BHXH Việt Nam về BHYT 15 ký tự](https://baohiemxahoi.gov.vn/gioithieu/pages/gioi-thieu-chung.aspx?CateID=0&ItemID=12753) · [BHXH Việt Nam về thẻ mẫu mới](https://khanhhoa.baohiemxahoi.gov.vn/content/tintuc/Lists/News/Attachments/4846/22167_CV%20Thong%20bao%20trien%20khai%20mau%20the%20bhyt%20moi.pdf)
+
+| Mẫu dev | Mục che trước | Mục che sau | Ca che nhầm quan sát |
+| --- | ---: | ---: | ---: |
+| 15 ca `dev_phungapp_v4` từ phiên bản dev đã publish | 0 | 0 | 0/15 |
+| 30 ca IT Helpdesk trong Clean v1 dev | 0 | 0 | 0/30 |
+| 19 ca dương tính PII tổng hợp đã gắn nhãn | 0 | 19 | 0/19 |
+| 10 ca âm tính tổng hợp gồm mã đơn/ticket, HTTP, cổng, phiên bản và ngày nghiệp vụ | 0 | 0 | 0/10 |
+
+Phép đo trên prompt dev chạy bộ lọc cục bộ. Ca tích hợp dùng classifier/provider giả lập để kiểm payload, fallback và phản hồi. Chi phí provider 0 USD, quality live sẽ đo ở đợt hồi quy gộp. Hai tập dev ban đầu không có PII loại mới, nên độ phủ dương tính dùng bộ tổng hợp riêng. Không mở hoặc chạy lại held-out v1/v2.
+
+IP và MAC giữ mặc định. Có thể đề xuất bật chọn lọc theo app cho dữ liệu hạ tầng dễ định danh. Giai đoạn 2 đề xuất NER chạy local với nhận diện tên, địa chỉ, bệnh án và vị trí được đánh giá trên bộ gắn nhãn tiếng Việt. Có thể thử Presidio với recognizer tuỳ biến hoặc mô hình PhoBERT/underthesea chạy nội bộ.
+
+Tăng `SAFETY_RULES_VERSION` lên `safety-2` sẽ làm v18 lệch fingerprint nếu deploy riêng. PR này chờ Claude review. Quyết định ngày 01/12/2026 yêu cầu gom PII với cấu hình classifier trong `feature/f01-batch-v3`. Đợt gộp chỉ bắt đầu sau khi Phần 4 và Phần 6 được Claude review đạt. Giữ runtime dev v18 trong khi chờ bằng chứng mới.
