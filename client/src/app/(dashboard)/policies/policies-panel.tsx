@@ -9,6 +9,21 @@ import { fallbackErrors, f03Api, messageOf, type Activation, type CatalogModel, 
   type PolicyVersion, type RuntimeCheck } from "@/lib/f03Api";
 import { PolicyEditor } from "./policy-editor";
 
+const policyStatus = {
+  draft: ["Bản nháp", "gray"],
+  evaluating: ["Đang đánh giá", "amber"],
+  passed: ["Hồi quy đạt", "green"],
+  failed: ["Hồi quy trượt", "red"],
+  expired: ["Bằng chứng hết hiệu lực", "amber"],
+  active: ["Đang áp dụng", "green"],
+  superseded: ["Đã thay thế", "gray"],
+} as const;
+
+function PolicyStatusBadge({ status }: { status: PolicyVersion["status"] }) {
+  const [label, tone] = policyStatus[status];
+  return <StatusBadge tone={tone}>{label}</StatusBadge>;
+}
+
 const unverifiedReasons: Record<Exclude<RuntimeCheck["reason"], null | "FINGERPRINT_MISMATCH">, string> = {
   RUNTIME_UNAVAILABLE: "backend không chạy chế độ policy active",
   EVIDENCE_UNAVAILABLE: "không còn đọc được bằng chứng hồi quy",
@@ -40,6 +55,10 @@ async function readRegression(policy: PolicyVersion, runId: string, signal?: Abo
   return result;
 }
 
+function readApprover(config: object | null | undefined) {
+  if (config && "approved_by" in config && typeof config.approved_by === "string") return config.approved_by;
+}
+
 function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
   policy: PolicyVersion; gateAvailable: boolean; initialRunId: string;
   refresh: () => Promise<void>; close: () => void;
@@ -49,6 +68,10 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
   const [report, setReport] = useState<Extract<EvaluationRunView, { status: "completed" }>>();
   const [reportCheckedAt, setReportCheckedAt] = useState(0);
   const [confirmed, confirm] = useState(false);
+  const [reason, setReason] = useState("");
+  const action = policy.status === "superseded" ? "rollback" : "activate";
+  const reasonValid = reason.trim().length >= 10;
+  const actionLabel = action === "rollback" ? "Khôi phục phiên bản" : "Kích hoạt phiên bản";
   const [busy, setBusy] = useState(Boolean(initialRunId));
   const [error, setError] = useState("");
 
@@ -100,13 +123,13 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
     && evidence.binding.dataset_split === "held_out" && !evidence.revoked_at
     && Date.parse(evidence.completed_at) <= reportCheckedAt && expiresAt > reportCheckedAt;
   const activate = () => perform(async () => {
-    if (!report || !eligible || !validation?.valid || !confirmed || policy.status === "active") return;
+    if (!report || !eligible || !validation?.valid || !confirmed || !reasonValid || policy.status === "active") return;
     if (!evidence?.valid_until || Date.parse(evidence.valid_until) <= Date.now()) {
       setReportCheckedAt(Date.now());
       confirm(false);
       throw new Error("Bằng chứng hồi quy đã hết hiệu lực.");
     }
-    await f03Api.activate(policy, report.run_id);
+    await f03Api.activate(policy, report.run_id, reason.trim(), action);
     await refresh();
     close();
   });
@@ -129,7 +152,7 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
     <form onSubmit={checkReport} className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Regression held-out</h3>
-        {policy.status === "draft" && <Link className={btnGhost} href={{ pathname: "/evaluations", query: {
+        {policy.status !== "active" && <Link className={btnGhost} href={{ pathname: "/evaluations", query: {
           kind: "regression", policy_id: policy.id, policy_version: policy.version,
         } }}>Run Regression</Link>}
       </div>
@@ -143,13 +166,25 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
       {expired && report.execution_mode !== "fixture" && " · Bằng chứng đã hết hiệu lực."}
       {!eligible && " · Chưa có bằng chứng đủ điều kiện kích hoạt."}
     </p>}
+    <p className="text-sm text-[var(--muted)]">
+      Người duyệt bộ tiêu chí · {(report ? readApprover(report.report.criteria) : policy.criteria_approved_by) ?? "Chưa ghi nhận"}
+    </p>
+    {report && <p className="text-sm text-[var(--muted)]">
+      Người duyệt rubric · {readApprover(report.report.rubric) ?? "Chưa ghi nhận"}
+    </p>}
+    <label className="grid gap-1 text-sm">
+      Lý do xác nhận
+      <textarea className={input} value={reason} minLength={10} maxLength={500} rows={2}
+        aria-describedby="policy-reason-help" onChange={(event) => { setReason(event.target.value); confirm(false); }} />
+      <span id="policy-reason-help" className="text-xs text-[var(--muted)]">Tối thiểu 10 ký tự. Lý do sẽ được lưu vào lịch sử.</span>
+    </label>
     <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={confirmed} onChange={(event) => confirm(event.target.checked)}
         disabled={busy || !eligible || !validation?.valid || policy.status === "active"} />
-      Xác nhận áp dụng phiên bản {policy.version}
+      Xác nhận {action === "rollback" ? "khôi phục" : "áp dụng"} phiên bản {policy.version}
     </label>
-    <button className={btnPrimary} disabled={busy || !eligible || !validation?.valid || !confirmed || policy.status === "active"}
-      type="button" onClick={() => void activate()}>Kích hoạt phiên bản</button>
+    <button className={btnPrimary} disabled={busy || !eligible || !validation?.valid || !confirmed || !reasonValid || policy.status === "active"}
+      type="button" onClick={() => void activate()}>{actionLabel}</button>
     <ErrorNote message={error} />
   </Card>;
 }
@@ -181,7 +216,7 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
 
   function inspect(policy: PolicyVersion) {
     setEdit(undefined);
-    setReview({ policy, runId: "" });
+    setReview({ policy, runId: policy.latest_evaluation_run_id ?? "" });
   }
 
   return <div className="space-y-4">
@@ -208,7 +243,8 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
         { header: "Policy", cell: (row) => <strong>{row.name}</strong> },
         { header: "Phạm vi", cell: (row) => row.application_id ? appNames.get(row.application_id) ?? row.application_id : "Toàn hệ thống" },
         { header: "Phiên bản mới nhất", cell: (row) => <code>{row.version}</code> },
-        { header: "Trạng thái", cell: (row) => <StatusBadge tone={row.status === "active" ? "green" : "gray"}>{row.status === "active" ? "Đang áp dụng" : "Bản nháp"}</StatusBadge> },
+        { header: "Trạng thái", cell: (row) => <PolicyStatusBadge status={row.status} /> },
+        { header: "Hồi quy gần nhất", cell: (row) => <code>{row.latest_evaluation_run_id ?? "—"}</code> },
         { header: "Thao tác", cell: (row) => <div className="flex gap-2">
           <button className={btnGhost} type="button" onClick={() => inspect(row)}>Kiểm tra</button>
           <button className={btnGhost} type="button" onClick={() => { setReview(undefined); setEdit(row); }}>Sửa</button>
@@ -223,7 +259,8 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
       <ul className="space-y-2">
         {versions.items.map((version) => <li className="flex flex-wrap items-center gap-2" key={version.version}>
           <code>{version.version}</code>
-          {version.status === "active" && <StatusBadge tone="green">Đang áp dụng</StatusBadge>}
+          <PolicyStatusBadge status={version.status} />
+          {version.latest_evaluation_run_id && <code>{version.latest_evaluation_run_id}</code>}
           <button className={btnGhost} type="button" onClick={() => inspect(version)}>Kiểm tra</button>
         </li>)}
       </ul>
@@ -246,6 +283,7 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
         { header: "Phiên bản", cell: (row) => <code>{row.previous_version ? row.previous_version + " → " : ""}{row.version}</code> },
         { header: "Người xác nhận", cell: (row) => row.actor_id },
         { header: "Lượt hồi quy", cell: (row) => <code>{row.evaluation_run_id}</code> },
+        { header: "Lý do", cell: (row) => row.reason ?? "Chưa ghi nhận" },
         { header: "Thời điểm", cell: (row) => new Date(row.created_at).toLocaleString("vi-VN") },
       ]} />
     </Card>

@@ -201,7 +201,7 @@ class PostgresEvaluationRepository:
             ).fetchall()
             return tuple(model_cls.model_validate(row["payload"]) for row in rows)
 
-    def approve_config(self, kind: str, version: str) -> EvaluationModel:
+    def approve_config(self, kind: str, version: str, *, approved_by: str | None = None) -> EvaluationModel:
         model_cls = _config_type(kind)
         with open_postgres(self._url) as conn:
             row = conn.execute(
@@ -233,14 +233,16 @@ class PostgresEvaluationRepository:
                     or calibration.approved_at > self.clock()
                 ):
                     raise EvaluationValidationError("Approved judge calibration is required")
-            approved = config.model_copy(update={"status": "approved", "approved_at": self.clock()})
+            approved = config.model_copy(update={
+                "status": "approved", "approved_at": self.clock(), "approved_by": approved_by,
+            })
             conn.execute(
                 """
                 UPDATE f05_configs
-                SET status = %s, payload = %s, updated_at = statement_timestamp()
+                SET status = %s, payload = %s, approved_by = %s, updated_at = statement_timestamp()
                 WHERE kind = %s AND version = %s
                 """,
-                (approved.status, _dump(approved), kind, version),
+                (approved.status, _dump(approved), approved_by, kind, version),
             )
             return approved
 

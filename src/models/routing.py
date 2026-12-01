@@ -31,9 +31,9 @@ ErrorCode = Literal[
 ProviderOutputCode = Literal["output_token_limit", "empty_completion"]
 # Loại lỗi công khai của một lượt gọi. Policy chỉ được cho phép fallback với nhóm FallbackError;
 # lỗi request, xác thực, nội dung và lỗi chưa phân loại luôn kết thúc request.
-FallbackError = Literal["timeout", "rate_limited", "server_error", "connection"]
+FallbackError = Literal["timeout", "rate_limited", "server_error", "connection", "auth"]
 FALLBACK_ERRORS: tuple[FallbackError, ...] = get_args(FallbackError)
-ProviderErrorKind = Literal[FallbackError, "bad_request", "auth", "content", "unknown"]
+ProviderErrorKind = Literal[FallbackError, "bad_request", "content", "unknown"]
 
 # Preserve only the F01 classifications already allowed as public trace metadata.
 _ATTEMPT_ERRORS: Mapping[ProviderErrorKind | ProviderOutputCode, AttemptError] = MappingProxyType({
@@ -152,6 +152,8 @@ class PolicySnapshot:
     classifier_cost_units: float = 0.0
     # Loại lỗi được thử model tiếp theo (F01-07).
     fallback_on: frozenset[FallbackError] = frozenset(FALLBACK_ERRORS)
+    numbered_pii: bool = False
+    response_pii_filter: Literal["off", "mask", "block"] = "mask"
     _by_id: Mapping[str, ModelCandidate] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:

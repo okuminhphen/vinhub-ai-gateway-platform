@@ -37,7 +37,7 @@ async def _activate(client, services, admin, runtime_hash, records):  # noqa: F8
         valid_until=datetime.now(UTC) + timedelta(hours=1),
     ))
     activation = await client.post(f"{POLICIES}/{policy['id']}/activate", headers=admin, json={
-        "version": policy["version"], "evaluation_run_id": "eval_drift", "confirm": True,
+        "version": policy["version"], "evaluation_run_id": "eval_drift", "confirm": True, "reason": "Xác nhận cấu hình fixture",
     })
     assert activation.status_code == 200, activation.text
     records.configs["eval_drift"] = {"f01_runtime_hash": runtime_hash}

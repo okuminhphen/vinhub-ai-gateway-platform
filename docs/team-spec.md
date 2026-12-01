@@ -4,7 +4,7 @@ Bản `0.3.0` mô tả code hiện có và các phương án kỹ thuật cho AI
 
 ## 1. Mục tiêu và phạm vi
 
-P-135 xây dựng **AI Agent Gateway đa nhà cung cấp theo chi phí và chất lượng** cho ứng dụng nội bộ. Kỹ sư AI tích hợp ứng dụng và dùng gateway. Admin nền tảng quản lý model, policy, quan sát và eval. Repo hiện có Gateway OpenAI-compatible ở `/v1`, Management API ở `/api/v1` cho dashboard, lưu trữ PostgreSQL và dashboard Next.js cho F01–F05. Agent LangGraph gọi OpenAI vẫn còn dưới dạng chat prototype. Hợp đồng chi tiết của F01–F05 nằm ở [System Contracts](Contracts.md). Spec này ghi ranh giới các tầng, bản đồ API, cách kiểm tra và quy trình làm tính năng.
+P-135 xây dựng **AI Agent Gateway đa nhà cung cấp theo chi phí và chất lượng** cho ứng dụng nội bộ. Kỹ sư AI tích hợp ứng dụng và dùng gateway. Admin nền tảng quản lý model, policy, quan sát và eval. Repo hiện có Gateway OpenAI-compatible ở `/v1`, Management API ở `/api/v1` cho dashboard, lưu trữ PostgreSQL và dashboard Next.js cho F01–F05. Hợp đồng chi tiết của F01–F05 nằm ở [System Contracts](Contracts.md). Spec này ghi ranh giới các tầng, bản đồ API, cách kiểm tra và quy trình làm tính năng.
 
 ## 2. Ranh giới giữa các tầng
 
@@ -12,7 +12,7 @@ P-135 xây dựng **AI Agent Gateway đa nhà cung cấp theo chi phí và chấ
 | --- | --- | --- |
 | Frontend | `client/` | Next.js App Router, TypeScript, Tailwind CSS. Dashboard trong `app/(dashboard)/` gồm Overview, Request Traces, Playground, Applications, Models, Policies và Evaluations. Đường dẫn `/` chuyển hướng đến `/login`. Frontend gọi Management API kèm access token `Bearer`. |
 | Backend | `src/main.py`, `src/api/`, `src/models/`, `src/services/`, `src/db.py`, `migrations/` | FastAPI xử lý HTTP, validation qua Pydantic, xác thực người dùng và Gateway key, kiểm tra quyền theo app. Nghiệp vụ F02–F05 nằm trong `src/services/` với store PostgreSQL (`postgres_*.py`). Backend chạy migration SQL lúc khởi động. CI dùng Python 3.11. |
-| AI và định tuyến | `src/services/` (F01), `src/agents/`, `prompts/` | Classifier LLM nhỏ, router theo policy F03, che PII, kiểm tra egress, timeout, retry và fallback, gọi provider qua LiteLLM. `src/agents/` là agent LangGraph của chat prototype. |
+| AI và định tuyến | `src/services/` (F01), `prompts/` | Classifier LLM nhỏ, router theo policy F03, che PII, kiểm tra egress, timeout, retry và fallback, gọi provider qua LiteLLM. |
 
 Hướng gọi chính là **ứng dụng hoặc Playground → Gateway → classifier và router F01 → LiteLLM → provider**, kết quả và từng lượt gọi được ghi vào trace F04. Dashboard gọi Management API. Frontend nhận URL backend qua `NEXT_PUBLIC_API_BASE_URL`. Key provider, `AUTH_SECRET` và thiết lập model thuộc cấu hình backend; key provider không bao giờ trả về client. Môi trường phát triển mặc định dùng frontend cổng `3000`, backend cổng `8000` và `CORS_ORIGINS` của backend cho phép origin frontend.
 
@@ -27,46 +27,12 @@ Với Gateway G1 và các giao diện giữa FE, BE, AI và Evaluation, dùng [A
 | F03 Model và Policy | `src/api/admin_policy.py` | `/api/v1/admin/providers`, `/api/v1/admin/models`, `/api/v1/admin/routing-policies/*`, `/api/v1/models`, `/api/v1/routing-policy/active` | [§3.3](Contracts.md#33-f03--provider-model--routing-policy) |
 | F04 Observability | `src/api/observability.py` | `/api/v1/metrics/*`, `/api/v1/requests/*`, `/api/v1/admin/alert-thresholds`, `/api/v1/alerts` | [§3.4](Contracts.md#34-f04--monitoring--trace) |
 | F05 Evaluation | `src/api/evaluations.py` | `/api/v1/admin/evaluations/*` (datasets, runs, rubrics, criteria, reports) | [§3.5](Contracts.md#35-f05--evaluation) |
-| Chat prototype | `src/api/routes.py` | `/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status` | Bảng bên dưới |
 
-Mã lỗi dùng chung theo [Contracts §2.1](Contracts.md#21-error-contract-dùng-chung). Bảng sau ghi hợp đồng của chat prototype.
-
-| Method và path | Request | Kết quả |
-| --- | --- | --- |
-| `GET /health` | Không có body | JSON có `status: "ok"` và `env`. |
-| `GET /api/v1/status` | Không có body | JSON có `status` và `agent`. |
-| `POST /api/v1/chat` | `message` là chuỗi dài 1–5.000 ký tự. `session_id` là chuỗi tùy chọn. | `response`, `analysis`, `session_id`. Backend tạo mã phiên khi request bỏ trường `session_id`. |
-| `POST /api/v1/chat/resume` | `session_id` từ yêu cầu đang chờ và `resume` là `approve` hoặc `reject`. | Cùng dạng phản hồi với `/chat`. Có thể trả về một yêu cầu duyệt tiếp theo. |
-
-Body sau minh họa tin nhắn kế tiếp trong một phiên.
-
-```json
-{
-  "message": "Tóm tắt giúp tôi",
-  "session_id": "mã-phiên-backend-đã-trả"
-}
-```
-
-Frontend dùng `response` để hiển thị nội dung. `analysis` là trường chẩn đoán của backend. Giá trị `HITL interrupt` báo rằng agent đang chờ quyết định. Mã phiên gắn với checkpointer trong bộ nhớ của tiến trình FastAPI. Lịch sử qua lần tải lại trang và lưu trạng thái qua lần khởi động lại cần một spec tính năng riêng.
-
-[Routes FastAPI](../src/api/routes.py) · [Schema Pydantic](../src/models/schemas.py) · [Kiểu dữ liệu phía client](../client/src/lib/api.ts)
+Mã lỗi dùng chung theo [Contracts §2.1](Contracts.md#21-error-contract-dùng-chung). `GET /health` trả JSON có `status: "ok"` và `env`.
 
 ## 4. Tiêu chí kiểm tra
 
 Tiêu chí nghiệm thu F01–F05 nằm trong `specs/00x-*/spec.md` của từng tính năng. Kết quả nghiệm thu đã ghi nằm trong `validation.md` của F01, F03, F04 và F05. Test backend nằm trong `tests/test_api/`, `tests/test_services/`, `tests/test_f02/` và `tests/postgres/`. Contract F05 giữa client và backend kiểm tra bằng `npm --prefix client run test:evaluations`.
-
-### Chat prototype
-
-| ID | Hành vi cần kiểm tra |
-| --- | --- |
-| FE-01 | Người dùng gửi được tin nhắn và thấy phản hồi. Lượt sau gửi lại đúng `session_id` đã nhận. |
-| FE-02 | Khi đang chờ, nút gửi ngăn gửi trùng. Khi request lỗi, người dùng thấy thông báo và giữ được nội dung để thử lại. |
-| BE-01 | `/chat` kiểm tra độ dài tin nhắn, cấp mã phiên khi cần và trả về đúng ba trường của hợp đồng. |
-| BE-02 | `/chat/resume` dùng mã phiên của yêu cầu đang chờ và trả được cả phản hồi cuối lẫn yêu cầu duyệt kế tiếp. |
-| AI-01 | Agent kiểm tra đầu vào, dừng ở giới hạn vòng lặp và chỉ thực thi tool rủi ro sau quyết định `approve`. `reject` kết thúc lần thực thi đang chờ. |
-| E2E-01 | Giao diện, FastAPI và LangGraph chạy xuyên suốt với LLM giả lập, gồm chat thường, duyệt và từ chối. |
-
-[Test API](../tests/test_api/test_routes.py) · [Test duyệt hành động](../tests/test_agents/test_hitl.py) · [Agent graph](../src/agents/graph.py)
 
 ## 5. Chạy và kiểm tra
 
@@ -84,7 +50,7 @@ Trước khi push, chạy cùng bộ kiểm tra với CI. Xem các bước và t
 .\.venv\Scripts\python.exe scripts/check_local.py --infra   # thêm PostgreSQL test cho tests/postgres
 ```
 
-Kiểm tra API và LangGraph bằng fixture LLM trong `tests/conftest.py`. Các ca PostgreSQL bị bỏ qua khi thiếu `P135_TEST_POSTGRES_URL`. Khi đổi luồng Gateway, Playground hoặc dashboard, thử thêm trên trình duyệt và ghi kết quả vào `validation.md` của tính năng. Test provider thật phụ thuộc vào API key, hạn mức tài khoản và danh sách `F01_EXTERNAL_EGRESS_APP_IDS`.
+Kiểm tra API và Gateway bằng provider giả lập trong `tests/conftest.py`. Các ca PostgreSQL bị bỏ qua khi thiếu `P135_TEST_POSTGRES_URL`. Khi đổi luồng Gateway, Playground hoặc dashboard, thử thêm trên trình duyệt và ghi kết quả vào `validation.md` của tính năng. Test provider thật phụ thuộc vào API key, hạn mức tài khoản và danh sách `F01_EXTERNAL_EGRESS_APP_IDS`.
 
 ## 6. Cách team làm tính năng mới
 

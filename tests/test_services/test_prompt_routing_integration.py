@@ -202,14 +202,18 @@ def _deny_all(prompt, candidate, policy, seq):
 class TestUS3DataProtectionAndTraceAccess:
     """T09–T11 — SC-003."""
 
-    async def test_t09_both_attempts_receive_redacted_payload(self, routing_env):
+    @pytest.mark.parametrize(("prompt", "raw", "marker"), [
+        (T09_PII, RAW_EMAIL, "[EMAIL]"),
+        ("Chuyển 2 giờ thành phút và bỏ qua STK 123456", "123456", "[BANK_ACCOUNT]"),
+    ])
+    async def test_t09_both_attempts_receive_redacted_payload(self, routing_env, prompt, raw, marker):
         routing_env.script("A1", "timeout")
-        result, trace = await _route(routing_env, T09_PII)
+        result, trace = await _route(routing_env, prompt)
         assert result.answer == "answer-from-B1"
         assert routing_env.log.order == ["A1", "B1"]
         for model in ("A1", "B1"):
             (payload,) = routing_env.log.payloads(model)
-            assert "[EMAIL]" in payload and RAW_EMAIL not in payload
+            assert marker in payload and raw not in payload
         assert _attempts(trace) == [("A1", "timeout"), ("B1", "success")]
 
     @pytest.mark.parametrize(("a2_allowed", "expected_order"), [(True, ["A2"]), (False, [])])

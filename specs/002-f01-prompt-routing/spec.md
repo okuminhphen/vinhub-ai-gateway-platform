@@ -121,13 +121,13 @@ Kỹ sư AI chỉ được định tuyến request của ứng dụng đã đư�
 | `F01-01` | Gateway nhận request tương thích OpenAI Chat Completions qua `POST /v1/chat/completions`. `model=auto` dùng router. Model được chỉ định phải có cấu hình và thuộc quyền của app. `GET /v1/models` liệt kê model được phép cho app đã xác thực qua F02. | Với hai app quyền khác nhau, gọi danh sách rồi thử dùng model ngoài quyền và key bị thu hồi. Các request bị từ chối không gọi provider. |
 | `F01-02`, `F01-03`, `F01-04` | Small LLM classifier trả loại tác vụ, độ khó `easy` / `medium` / `hard` và độ tin cậy. Khi dưới ngưỡng hoặc không có phân loại hợp lệ, router dùng phương án an toàn do policy quy định. | Chạy tập có nhãn và tình huống confidence thấp; trace thể hiện nguồn phân loại và lý do dùng tuyến an toàn. |
 | `F01-05`, `F01-06` | Router dùng phiên bản policy đang hiệu lực, loại tác vụ, độ khó, quyền và ràng buộc chi phí/chất lượng/độ trễ/capability để chọn model đủ điều kiện. Thực thi qua LiteLLM, có ít nhất ba model đã cấu hình gọi được, thuộc nhiều provider. | Dùng cấu hình để các request đi tới ba model; đổi policy giữa hai request rồi xác minh mỗi request giữ snapshot của mình cho tới khi kết thúc. |
-| `F01-07` | Chỉ fallback khi [loại lỗi](#f01-07--fallback-theo-loại-lỗi) nằm trong `fallback_on` của policy đang áp dụng, theo thứ tự model hợp lệ và trong giới hạn số lần, thời gian, chi phí. Mỗi lượt kiểm tra lại egress và che PII. Trace ghi mã lỗi từng lượt. Hết phương án trả lỗi có mã request. | Giả lập timeout, HTTP 429, 5xx, lỗi kết nối, lỗi 400/401/403/nội dung, loại lỗi bị bỏ khỏi policy và hết ngân sách; xác nhận đúng thứ tự, số lần gọi, payload đã che và mã lỗi trong trace. |
+| `F01-07` | Chỉ fallback khi [loại lỗi](#f01-07--fallback-theo-loại-lỗi) nằm trong `fallback_on` của policy đang áp dụng, theo thứ tự model hợp lệ và trong giới hạn số lần, thời gian, chi phí. Mỗi lượt kiểm tra lại egress và che PII. Trace ghi mã lỗi từng lượt. Hết phương án trả lỗi có mã request. | Giả lập timeout, HTTP 429, 5xx, lỗi kết nối, lỗi auth 401/403, lỗi 400 hoặc nội dung, loại lỗi bị bỏ khỏi policy và hết ngân sách; xác nhận đúng thứ tự, số lần gọi, payload đã che và mã lỗi trong trace. |
 | `F01-08`, `F01-09` | Trả nội dung và metadata định tuyến theo quyền gồm mã request, classification, model ưu tiên/thực thi, lý do chọn, trạng thái fallback, độ trễ và chi phí khi đủ dữ liệu. Trace gửi F04 ghi thêm policy version, kết quả từng lượt và lý do chuyển tuyến. Playground F02 hiển thị kết quả từ Gateway và liên kết được tới trace theo mã request. | Dùng một request thành công và một request fallback; so khớp mã request và model giữa API, Playground, history và trace. Kiểm tra cách thể hiện khi thiếu dữ liệu chi phí. |
 | `F01-10` | Che PII và kiểm tra quyền gửi trước mỗi lượt ra provider ngoài, kể cả classifier nếu chạy bên ngoài và model dự phòng. Nếu che thất bại, chặn lượt gửi ra ngoài; trace chỉ chứa dữ liệu được phép. | Gửi dữ liệu PII tổng hợp qua nhiều lượt, kể cả ép lỗi bộ che; kiểm tra payload thực tế mà từng provider nhận và dữ liệu lưu trace. |
 
 ### F01-07 — Fallback theo loại lỗi
 
-Danh sách mặc định dưới đây **đã duyệt ngày 29/11/2026**. Policy chọn tập con của bốn loại được phép trong trường [`fallback_on`](../004-f03-model-routing-policy/spec.md#f03-07--loại-lỗi-được-fallback). Mỗi model chỉ được thử một lần trong một request; gateway không gọi lại cùng model.
+Bản mặc định ban đầu được duyệt ngày 29/11/2026. Bản cập nhật Demo Day bổ sung `auth` vào mặc định cho policy mới. Policy chọn tập con của năm loại được phép trong trường [`fallback_on`](../004-f03-model-routing-policy/spec.md#f03-07--loại-lỗi-được-fallback). Mỗi model chỉ được thử một lần trong một request; gateway không gọi lại cùng model.
 
 | Loại lỗi | Nguồn | Mã lỗi của lượt trong trace | Fallback |
 | --- | --- | --- | --- |
@@ -136,15 +136,22 @@ Danh sách mặc định dưới đây **đã duyệt ngày 29/11/2026**. Policy
 | `server_error` | HTTP 5xx khác 504 | `PROVIDER_SERVER_ERROR` | Mặc định bật |
 | `connection` | Không kết nối được hoặc đứt kết nối khi gọi provider | `PROVIDER_CONNECTION_ERROR` | Mặc định bật |
 | `bad_request` | HTTP 4xx khác 401, 403, 408, 429 | `PROVIDER_BAD_REQUEST` | Không cấu hình được |
-| `auth` | HTTP 401 hoặc 403 | `PROVIDER_AUTH_ERROR` | Không cấu hình được |
+| `auth` | HTTP 401 hoặc 403 từ provider | `PROVIDER_AUTH_ERROR` | Mặc định bật cho policy mới |
 | `content` | Provider báo vi phạm chính sách nội dung | `PROVIDER_CONTENT_REJECTED` | Không cấu hình được |
 | `unknown` | Lỗi xử lý phản hồi hoặc lỗi chưa phân loại | `PROVIDER_ERROR` | Không cấu hình được |
 
 - Phân loại dựa trên nguyên nhân gốc: lỗi đường truyền, rồi mã HTTP mà provider thực trả. Mã 500 hoặc 422 do thư viện tự gán cho lỗi xử lý nội bộ không được coi là lỗi của provider.
 - Một số provider không báo riêng lỗi nội dung; khi đó lượt được ghi `PROVIDER_BAD_REQUEST` và cũng không fallback. `OUTPUT_TOKEN_LIMIT` và `EMPTY_COMPLETION` tiếp tục kết thúc request.
 - Lượt thất bại có trạng thái `timeout` khi loại là `timeout`, các loại còn lại có trạng thái `error`. `fallback_used` là `true` khi sau lượt thất bại có thêm một lượt khác.
+- Snapshot có `fallback_on` đã lưu giữ nguyên danh sách. Xác thực key và quyền ứng dụng diễn ra trước lượt gọi provider.
 - Loại lỗi không nằm trong `fallback_on`: `timeout` trả `504 GATEWAY_TIMEOUT`, loại khác trả `502 PROVIDER_ERROR`. Hết model hợp lệ với `model=auto` trả `503 NO_ROUTE`; hết deadline trả `504 GATEWAY_TIMEOUT`. Model chỉ định trực tiếp không chuyển model.
 - HTTP 429 và 503 ghi usage bằng 0. Các lỗi khác để chi phí chưa rõ khi provider không báo usage. Ngân sách dispatch đã hạch toán cho lượt lỗi vẫn được tính.
+
+#### Khôi phục PII theo request
+
+Gateway thay PII bằng token đánh số theo loại, ví dụ `[EMAIL_1_<mã-request>]`. Phần ngẫu nhiên thay đổi theo request để token từ hội thoại khác không ánh xạ lại dữ liệu. Chỉ token đầy đủ thuộc request được khôi phục trong câu trả lời cho ứng dụng. Danh sách ánh xạ nằm trong bộ nhớ request. Khóa và mật khẩu luôn được che, kể cả trong chế độ `off`.
+
+`F01_RESPONSE_PII_FILTER=mask` là mặc định. `off` giữ PII model tự sinh, `mask` che và `block` trả lỗi khi phản hồi còn PII do model sinh. Active Gateway nhận ngoại lệ theo app qua `F01_RESPONSE_PII_FILTER_OVERRIDES`, ví dụ `app:off,app2:block`. Chỉ giá trị khác mặc định tham gia fingerprint. Cache bỏ qua request có PII và từ chối ghi phản hồi còn PII, kể cả khi app dùng `off`.
 
 #### Circuit breaker theo provider
 

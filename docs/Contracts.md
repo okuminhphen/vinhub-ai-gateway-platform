@@ -6,7 +6,6 @@
 
 | Phạm vi | Giao diện | Trạng thái trong repo |
 |---|---|---|
-| Prototype chat và duyệt hành động | `/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status` | Chỉ ngoài production, cần access token. Xem mục 3.1 |
 | F01 với provider giả lập | Điểm gọi Python `route_prompt` | Theo [hợp đồng F01](../specs/002-f01-prompt-routing/contracts/f01-routing.md). Chỉ timeout của attempt kích hoạt fallback trong mốc này |
 | Gateway G1 | `/v1/chat/completions`, `/v1/models` và Management API dưới `/api/v1` | Giao diện mục tiêu. Bản tích hợp đầu dùng JSON non-streaming |
 
@@ -105,7 +104,6 @@ Người tạo app có quyền quản lý app. Quyền đọc, quyền quản l�
 - Response dưới `/api/v1/auth/` có `Cache-Control: no-store`. Mọi response của backend có `X-Content-Type-Options: nosniff`.
 - Dashboard giữ access token trong `sessionStorage` và gửi qua header `Authorization`. CORS không bật credentials và chỉ cho method `GET`, `POST`, `PATCH`, `DELETE` cùng header `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Gateway-Cache`. Production từ chối khởi động khi `CORS_ORIGINS` rỗng, có `*` hoặc có origin `http://` không phải loopback.
 
-**Chat prototype** (`/api/v1/chat`, `/api/v1/chat/resume`, `/api/v1/status`) gọi agent LangGraph trực tiếp, không đi qua Gateway, nên trả `404 NOT_FOUND` ở production. Ở môi trường khác, mọi route cần access token. `session_id` do server cấp ở response đầu tiên và gắn với user tạo ra nó; gửi `session_id` không do server cấp hoặc của user khác trả `404 NOT_FOUND`. Lỗi agent trả `500 INTERNAL_ERROR` theo envelope chung, không chứa nội dung exception.
 
 **POST `/api/v1/applications`**
 
@@ -242,12 +240,14 @@ Content-Type: application/json
 **Quy định:**
 
 - Request yêu cầu `model` và `messages`. Bản đầu nhận `role` là `system`, `user` hoặc `assistant` và `content` là chuỗi. `temperature` tùy chọn trong `[0, 2]`. Khi bỏ `stream`, backend mặc định `false`. `stream: true` trả `400 STREAM_NOT_SUPPORTED`. Thiếu trường bắt buộc, trường ngoài tập hỗ trợ, enum hoặc kiểu sai trả `422 SCHEMA_VALIDATION_ERROR`. Body đúng schema nhưng không có message `user` chứa văn bản khác khoảng trắng trả `400 VALIDATION_ERROR`.
-- Gateway chỉ thử model dự phòng khi loại lỗi của lượt nằm trong `fallback_on` của policy: `timeout`, `rate_limited` (429), `server_error` (5xx) hoặc `connection` (mặc định cả bốn, đã duyệt ngày 29/11/2026). Lỗi 400, 401, 403, lỗi nội dung, phản hồi rỗng và lỗi chưa phân loại kết thúc request. Mỗi lượt ghi `error_code` là `ATTEMPT_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `PROVIDER_SERVER_ERROR`, `PROVIDER_CONNECTION_ERROR`, `PROVIDER_BAD_REQUEST`, `PROVIDER_AUTH_ERROR`, `PROVIDER_CONTENT_REJECTED`, `PROVIDER_ERROR`, `OUTPUT_TOKEN_LIMIT` hoặc `EMPTY_COMPLETION`; lượt thành công là `null`. Mã lỗi cấp request giữ nguyên tập cũ. [Quy tắc F01-07](../specs/002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
+- Gateway chỉ thử model dự phòng khi loại lỗi của lượt nằm trong `fallback_on` của policy: `timeout`, `rate_limited` (429), `server_error` (5xx được phân loại lỗi máy chủ), `connection` hoặc `auth` (401/403 từ provider). Policy mới mặc định bật cả năm loại. Lỗi 400, lỗi nội dung, phản hồi rỗng và lỗi chưa phân loại kết thúc request. Mỗi lượt ghi `error_code` là `ATTEMPT_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `PROVIDER_SERVER_ERROR`, `PROVIDER_CONNECTION_ERROR`, `PROVIDER_BAD_REQUEST`, `PROVIDER_AUTH_ERROR`, `PROVIDER_CONTENT_REJECTED`, `PROVIDER_ERROR`, `OUTPUT_TOKEN_LIMIT` hoặc `EMPTY_COMPLETION`; lượt thành công là `null`. Mã lỗi cấp request giữ nguyên tập cũ. [Quy tắc F01-07](../specs/002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
+- Khi circuit của provider mở, router ghi lý do bỏ qua `provider_circuit_open` cho model tương ứng. Bước bỏ qua diễn ra trước khi dispatch nên không phát sinh lượt gọi hoặc chi phí.
 - Ví dụ là một ca fallback thành công. `selected_model` là lựa chọn ban đầu. `actual_model` là model tạo kết quả cuối và bằng `model` ở cấp completion. `fallback_used` cho biết đã gọi model khác sau khi gọi model được chọn ban đầu. Retry trên cùng model không tính là fallback.
 - Mọi trường trong `gateway_metadata` của ví dụ đều có mặt. Trường phân loại có thể là `null` nếu không phân loại, chẳng hạn model được chỉ định trực tiếp. `usage` ở cấp completion là token của attempt trả kết quả và có thể là `null` nếu provider không báo. `estimated_cost_usd` là ước tính trên mọi attempt tính được theo usage và bảng giá, trả `null` khi chưa đủ dữ liệu để tính tổng. Ngân sách dispatch của router là số đo riêng. `latency_ms` là độ trễ toàn request.
 - Khi dùng rubric cục bộ, Gateway và trace giữ nhãn độ khó thực tế và trả `null` ở trường confidence vì rubric chưa được hiệu chuẩn để sinh điểm.
 - Bộ lọc che key Gateway do F02 cấp nếu key xuất hiện trong tin nhắn gửi ra provider hoặc trong phản hồi model.
-- Bộ che PII thay email bằng `[EMAIL]`, bí mật bằng `[SECRET]`, số điện thoại Việt Nam (di động `0[35789]`, cố định `02`, kể cả dạng `+84` và cách nhóm) bằng `[PHONE]`, CCCD 12 số có mã tỉnh `001`–`096` bằng `[ID_NUMBER]` và số thẻ 13–19 chữ số qua kiểm tra Luhn bằng `[CARD]`. `pii_masked_count` trong trace đếm mọi mục đã che.
+- Bộ che PII dùng token đánh số theo loại trong từng request, ví dụ `[EMAIL_1_<nonce>]` và `[PHONE_1_<nonce>]`. Nonce chỉ gồm chữ cái để bộ che không nhận nhầm token ở lượt kiểm tra tiếp theo. Ánh xạ nằm trong bộ nhớ của request. Phản hồi chỉ khôi phục token đầy đủ thuộc chính request đó. Bí mật dùng `[SECRET]` và luôn giữ bản che. Classifier nhận bản che không đánh số. `pii_masked_count` đếm mọi mục được che trong đầu vào. Bộ che nhận diện số điện thoại Việt Nam (kể cả dạng `+84` và cách nhóm), CCCD 12 số có mã tỉnh `001`–`096` và số thẻ 13–19 chữ số qua kiểm tra Luhn.
+- Với Active Gateway, `F01_RESPONSE_PII_FILTER` điều khiển PII do model tự sinh trong phản hồi. `off` giữ nguyên, `mask` che (mặc định), `block` trả lỗi khi phát hiện PII. Đặt `F01_RESPONSE_PII_FILTER_OVERRIDES` theo dạng `app1:off,app2:block` để áp chế độ riêng cho từng app. Cache bỏ qua request có PII và không lưu phản hồi còn PII.
 - `safety_flags` liệt kê tín hiệu an toàn của request, hiện chỉ có `prompt_injection` khi tin nhắn `user` khớp mẫu injection đã biết (tiếng Anh và tiếng Việt). Gateway chỉ ghi nhận: request vẫn được định tuyến, backend ghi log mã mẫu khớp mà không ghi nội dung prompt. Mảng rỗng khi không có tín hiệu.
 - `POST /v1/chat/completions` giới hạn số request mỗi ứng dụng trong cửa sổ trượt 60 giây theo `GATEWAY_RATE_LIMIT_PER_MINUTE` (mặc định 60, `0` để tắt). Vượt giới hạn trả `429 RATE_LIMIT_EXCEEDED` với header `Retry-After` tính bằng giây và không gọi provider. Request bị từ chối không tính vào giới hạn. Khi backend có `REDIS_URL`, các tiến trình dùng chung bộ đếm trong Redis (khoá theo `APP_ENV` và ID ứng dụng, tự hết hạn sau một cửa sổ). Không có `REDIS_URL` thì mỗi tiến trình đếm trong bộ nhớ. Redis không trả lời trong 250 ms thì tiến trình đó tạm đếm trong bộ nhớ và thử lại Redis sau 5 giây; trong lúc đó giới hạn tính riêng từng tiến trình và request vẫn được phục vụ. Khi Redis lỗi, tạm đếm trong bộ nhớ thay vì từ chối request (đã duyệt ngày 29/11/2026).
 - `gateway_metadata` là phần mở rộng của AIP-01. Gateway công bố `x-request-id`, `x-routed-model` và `x-fallback-used` trên response thành công. `request_id` là cùng một mã trong body, header, history và trace. Trace dùng Management API và nằm trong phạm vi quyền app của người gọi.
@@ -318,7 +318,7 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
     {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
   ],
   "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"},
-  "fallback_on":["timeout","rate_limited","server_error","connection"]
+  "fallback_on":["timeout","rate_limited","server_error","connection","auth"]
 }
 ```
 
@@ -326,7 +326,7 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
 
 Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, kể cả khi app chưa có mục lưu, và ghi `response_cache.purge` vào audit. App ngoài phạm vi hoặc thiếu trả `404`. Kho không khả dụng trả `503`. Xóa không thay đổi policy.
 
-`fallback_on` tùy chọn khi tạo (bỏ trống dùng mặc định) và khi PATCH (bỏ trống kế thừa). Giá trị ngoài bốn loại trên trả `422`. Validate báo `FALLBACK_ERRORS_EMPTY` hoặc `DUPLICATE_FALLBACK_ERROR` tại `fallback_on`.
+`fallback_on` tùy chọn khi tạo (bỏ trống dùng cả năm loại, gồm `auth`) và khi PATCH (bỏ trống kế thừa giá trị đã lưu). Giá trị ngoài năm loại trên trả `422`. Validate báo `FALLBACK_ERRORS_EMPTY` hoặc `DUPLICATE_FALLBACK_ERROR` tại `fallback_on`.
 
 **Policy response:**
 ```json
@@ -342,11 +342,17 @@ Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, k
     {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
   ],
   "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"},
-  "fallback_on":["timeout","rate_limited","server_error","connection"]
+  "fallback_on":["timeout","rate_limited","server_error","connection","auth"]
 }
 ```
 
-**Policy activation và rollback:** `POST /api/v1/admin/routing-policies/{id}/activate` và `/rollback` nhận `{ "version": "policy_v1", "evaluation_run_id": "eval_001", "confirm": true }`. `version` định danh snapshot bất biến, gồm policy và cấu hình ảnh hưởng kết quả. BE chỉ đổi policy active khi Admin đã xác nhận và F05 có bằng chứng `pass` còn hiệu lực cho đúng snapshot, dataset held-out và bộ tiêu chí. Dùng `409 CONFLICT` nếu bằng chứng thiếu, cũ, khác phiên bản hoặc chưa đạt. Khôi phục dùng cùng luồng với version đã lưu. Ghi người xác nhận, version cũ/mới và thời điểm trong audit. Request đang xử lý giữ snapshot đã chụp.
+**Trạng thái phiên bản policy.** API liệt kê policy và phiên bản trả `status` theo vòng đời. `draft` là chưa có lượt hồi quy, `evaluating` là đang chờ hoặc đang chạy, `passed` là hồi quy đạt còn hiệu lực, `failed` là lượt thất bại hoặc không đạt, `expired` là bằng chứng đạt đã hết hạn hoặc bị thu hồi. Phiên bản đang áp dụng là `active`, phiên bản từng được áp dụng và đã bị thay thế là `superseded`. Hai trạng thái này được ưu tiên khi hiển thị. `latest_evaluation_run_id` là mã lượt hồi quy gần nhất hoặc `null`. `criteria_approved_by` là ID người duyệt bộ tiêu chí của lượt đó hoặc `null` khi chưa ghi nhận.
+
+**Kích hoạt và khôi phục policy.** `POST /api/v1/admin/routing-policies/{id}/activate` và `/rollback` nhận `{ "version": "policy_v1", "evaluation_run_id": "eval_001", "confirm": true, "reason": "Đã kiểm tra bộ hồi quy và xác nhận áp dụng." }`. `version` là snapshot bất biến gồm policy và cấu hình ảnh hưởng kết quả. `reason` bắt buộc dài 10–500 ký tự sau khi bỏ khoảng trắng đầu cuối. Lỗi validation trả `422`.
+
+Backend chỉ đổi policy active sau khi Admin xác nhận và F05 có bằng chứng `pass` còn hiệu lực cho đúng snapshot, dataset held-out và bộ tiêu chí. Thiếu bằng chứng, bằng chứng hết hạn, sai cấu hình hoặc không đạt trả `409 CONFLICT` với lý do trong `error.details.reason`. Khi `F03_REQUIRE_SECOND_APPROVER=true`, Admin đã duyệt bộ tiêu chí của lượt hồi quy không được xác nhận kích hoạt hoặc khôi phục bằng lượt đó. Trường hợp này trả `409 CONFLICT` với `error.details.reason=SECOND_APPROVER_REQUIRED`. Bằng chứng cũ chưa có người duyệt vẫn qua các kiểm tra hiện hành.
+
+Khôi phục dùng cùng cổng với phiên bản cũ đã lưu. Backend ghi lý do, người xác nhận, lượt hồi quy, phiên bản cũ/mới và thời điểm trong cùng giao dịch cập nhật phiên bản active và audit. Request đang xử lý giữ snapshot đã chụp.
 
 ### 3.4. F04 — Monitoring & Trace
 
