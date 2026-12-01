@@ -53,7 +53,6 @@ OUT = Path("eval/results/heldout-final")
 ROOT = Path(__file__).resolve().parents[1]
 STRATEGIES = ("fixed_cheap", "fixed_strong", "rules_only", "classifier_v1", "router_v2")
 FALLBACK_THRESHOLD = .20
-MAX_BUDGET = Decimal("1.20")
 
 
 def sha(raw: bytes) -> str:
@@ -169,7 +168,8 @@ class BoundProviders:
         return await self.providers[model_id].invoke(model_id, payload)
 
 
-async def evaluate(row: dict, index: int, strategy: str, locked: dict, model: Path, ledger: BudgetLedger,
+async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: LearnedRouterClassifier | None,
+                   ledger: BudgetLedger,
                    inner, client, last_call: dict[str, float]) -> dict:
     cheap, strong = locked["cheap"], locked["strong"]
     fixed = {"fixed_cheap": cheap, "fixed_strong": strong}.get(strategy)
@@ -184,8 +184,11 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, model: Pa
             reasoning_effort=spec.reasoning_effort, prompt_version="v1",
         ), ledger, (spec.input_price, spec.output_price), **detail)
     elif strategy == "router_v2":
+        if learned is None:
+            raise ValueError("Chưa nạp Router v2 đã khóa")
         embedding = SimpleNamespace(embeddings=BudgetedEmbeddings(client.embeddings.create, ledger, EMBED_PRICE, **detail))
-        classifier = LearnedRouterClassifier.from_file(model, client=embedding, expected_sha256=locked["model_sha256"])
+        classifier = LearnedRouterClassifier(learned.estimator, learned.threshold, client=embedding,
+                                             embedding_dimensions=learned.embedding_dimensions)
     routes = {d: (fixed,) if fixed else ((strong,) if d == "hard" else (cheap, strong))
               for d in ("easy", "medium", "hard")}
     models = tuple(ModelCandidate(key, "eval", True, GENERATOR_TIMEOUT_MS, 0) for key in (cheap, strong))
@@ -300,14 +303,14 @@ async def run(rows: list[dict], locked: dict, model: Path, target: Path, budget:
     results, last_call = [], {}
     async with AsyncExitStack() as stack:
         client = await stack.enter_async_context(_make_openai_client(30))
-        LearnedRouterClassifier.from_file(model, client=client, expected_sha256=locked["model_sha256"])
+        learned = LearnedRouterClassifier.from_file(model, client=client, expected_sha256=locked["model_sha256"])
         with (target / "progress.jsonl").open("x", encoding="utf-8") as progress:
             for index, row in enumerate(rows, start=1):
                 for strategy in STRATEGIES:
                     if ledger.exhausted:
                         break
                     try:
-                        result = await evaluate(row, index, strategy, locked, model, ledger, inner, client, last_call)
+                        result = await evaluate(row, index, strategy, locked, learned, ledger, inner, client, last_call)
                     except BudgetExceededError:
                         break
                     results.append(result)
@@ -331,7 +334,7 @@ def main() -> int:
     parser.add_argument("--lock", action="store_true")
     parser.add_argument("--sealed-test", type=Path)
     parser.add_argument("--expected-sha256")
-    parser.add_argument("--budget-usd", default=MAX_BUDGET, type=Decimal)
+    parser.add_argument("--budget-usd", type=Decimal)
     args = parser.parse_args()
     try:
         current = candidate(args.model)
@@ -342,8 +345,8 @@ def main() -> int:
             return 0
         if not args.sealed_test or not args.expected_sha256:
             parser.error("Cần --sealed-test và --expected-sha256")
-        if not args.budget_usd.is_finite() or not 0 < args.budget_usd <= MAX_BUDGET:
-            parser.error("Ngân sách phải hữu hạn và không quá 1,20 USD")
+        if args.budget_usd is None or not args.budget_usd.is_finite() or args.budget_usd <= 0:
+            parser.error("Cần --budget-usd hữu hạn và dương theo hạn mức đã duyệt")
         if current != json.loads(args.candidate_lock.read_bytes()):
             raise ValueError("Ứng viên khác khóa")
         digest = args.expected_sha256

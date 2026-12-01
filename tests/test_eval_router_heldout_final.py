@@ -58,7 +58,7 @@ async def test_fixed_runs_f01_masks_pii_and_keeps_only_safe_measurements(tmp_pat
            "prompt": "Chuyển 2 giờ. Liên hệ private@example.test", "answer": {"result": 2}}
     ledger = BudgetLedger(tmp_path / "ledger.jsonl", Decimal(".1"))
     result = await evaluate(row, 1, "fixed_strong", {"cheap": "oss120", "strong": "gpt54_mini"},
-                            tmp_path / "not-used", ledger, Provider(), None, {})
+                            None, ledger, Provider(), None, {})
     assert result["status"] == "correct" and Decimal(result["usd"]) == Decimal(".00012")
     combined = json.dumps(result) + ledger.path.read_text(encoding="utf-8")
     assert all(value not in combined for value in ("private-id", "private@example.test", "result"))
