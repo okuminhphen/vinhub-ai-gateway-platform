@@ -282,6 +282,15 @@ def start_run(
     return {"run_id": run.run_id, "status": run.status}
 
 
+@router.post("/runs/{run_id}/resume", status_code=202)
+def resume_run(run_id: Identifier, sources: Sources, background: BackgroundTasks) -> dict:
+    runner = _runner(sources)
+    run = runner.resume(run_id)
+    if sources.auto_work:
+        background.add_task(runner.work, run.run_id)
+    return {"run_id": run.run_id, "status": run.status}
+
+
 def _stored_regression_view(run_id: Identifier) -> dict:
     url = get_settings().database_url
     if not is_postgres(url):
@@ -303,6 +312,7 @@ def _stored_regression_view(run_id: Identifier) -> dict:
         },
         "progress": {"completed_pairs": report.results[0].total_cases, "expected_pairs": report.results[0].total_cases},
         "safe_error_code": None,
+        "resumable": False,
         "report": report.model_dump(mode="json"),
         "regression": evidence.regression.model_dump(mode="json"),
         "evidence": evidence.model_dump(mode="json"),
@@ -338,6 +348,7 @@ def get_run(run_id: Identifier, request: Request, admin: Admin, query: ReportPar
         },
         "progress": {"completed_pairs": complete, "expected_pairs": run.expected_pairs},
         "safe_error_code": run.safe_error_code,
+        "resumable": runner.repository.resumable(run.run_id),
         "report": run.report.model_dump(mode="json") if run.report else None,
         "regression": run.report.regression.model_dump(mode="json") if run.report and run.report.regression else None,
         "evidence": evidence.model_dump(mode="json") if evidence else None,

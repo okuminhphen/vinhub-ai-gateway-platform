@@ -34,6 +34,8 @@ Canonical encoding sắp object keys, giữ thứ tự array, Decimal thành chu
 | EvaluationReport | id/run_id, frozen bindings, results hai strategy, coverage, paired deltas, group summaries, failure refs, routing distribution, artifacts, report_hash | Publish một report bất biến khi run completed. Case lỗi có thể tồn tại trong completed report. Hỏng run/manifest/worker không bảo đảm cặp kết quả thì run failed. |
 | ReportGrant | report_id, application_id, shared_at, shared_by, revoked_at | Admin quản lý; app scope được kiểm lại mỗi lần đọc. Thu hồi ngừng đọc và projection quality. |
 
+Claim của job (`f05_run_claims`) giữ `owner`, `claimed_at`, `heartbeat_at`; `heartbeat_at` quá 2 phút thì claim được nhận lại. `f05_runs.resumable` đánh dấu run failed do lỗi hạ tầng và được phép chuyển failed → pending qua resume (migration 013). Run failed trước migration giữ false.
+
 - **C07** — `kind là benchmark/regression; execution_mode là fixture/live/imported_benchmark; status là pending/running/completed/failed.`
 - **C08** — `khóa result là (run_id, case_id, strategy, repetition); hai strategy là fixed_model và intelligent_router; repetition bắt đầu từ 1.`
 - **C09** — `missing measurement là null kèm reason/source; measured zero giữ 0; available <= expected; tiền không âm dùng Decimal.`
