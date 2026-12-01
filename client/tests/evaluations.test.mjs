@@ -112,3 +112,30 @@ test("401/403/409/422 remain typed errors and abort stays cancellable", async t 
   mock(t, async (_url, options) => { assert.equal(options.signal, controller.signal); throw new DOMException("Aborted", "AbortError"); });
   await assert.rejects(api.getEvaluationRun("token", fixture.completed.run_id, {}, controller.signal), error => error.name === "AbortError");
 });
+
+test("resume posts to the run without a body and keeps 409 typed", async t => {
+  const id = fixture.running.run_id;
+  mock(t, async (url, options) => {
+    assert.equal(new URL(url).pathname, `/api/v1/admin/evaluations/runs/${id}/resume`);
+    assert.equal(options.method, "POST");
+    assert.equal(options.body, undefined);
+    return json({ run_id: id, status: "running" }, 202);
+  });
+  assert.deepEqual(await api.resumeEvaluationRun("token", id), { run_id: id, status: "running" });
+  mock(t, async () => json({ error: { code: "CONFLICT" } }, 409));
+  await assert.rejects(api.resumeEvaluationRun("token", id), error => error.status === 409 && error.code === "CONFLICT");
+});
+
+test("a run stalls only after ten minutes without a status or pair change", () => {
+  const running = { status: "running", progress: { completed_pairs: 1, expected_pairs: 4 } };
+  const start = api.markProgress(undefined, running, 1_000);
+  const same = api.markProgress(start, running, 1_000 + api.STALL_AFTER_MS - 1);
+  assert.equal(same, start);
+  assert.equal(api.isStalled(same, 1_000 + api.STALL_AFTER_MS - 1), false);
+  assert.equal(api.isStalled(same, 1_000 + api.STALL_AFTER_MS), true);
+  assert.equal(api.STALL_AFTER_MS, 600_000);
+  const advanced = api.markProgress(start, { ...running, progress: { completed_pairs: 2, expected_pairs: 4 } }, 500_000);
+  assert.deepEqual(advanced, { signature: "running:2", since: 500_000 });
+  assert.equal(api.markProgress(start, { ...running, status: "pending" }, 2_000).since, 2_000);
+});
+

@@ -21,7 +21,6 @@ export function DashboardShell({
         <nav className={styles.nav} aria-label="Điều hướng">
           <Link href={`/overview${search}`} aria-current={current === "overview" ? "page" : undefined}>Overview</Link>
           <Link href={`/requests${search}`} aria-current={current === "requests" ? "page" : undefined}>Request Traces</Link>
-          <Link href="/">Trợ lý AI</Link>
         </nav>
       </aside>
       <main className={styles.main}>{children}</main>

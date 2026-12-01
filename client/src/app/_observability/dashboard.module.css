@@ -267,6 +267,8 @@
 .trendTable th, .trendTable td { text-align: start; border-top: 1px solid var(--line); padding: 0.4rem 0.2rem; }
 .trendTable th { font-weight: 650; color: var(--ink); }
 .bars { display: grid; gap: 0.625rem; padding: 0.25rem 1rem 1rem; }
+.barGroup { padding: 0.25rem 1rem; font-size: 0.8125rem; font-weight: 650; }
+.secondaryMetrics .comparisonValue { font-size: 1.125rem; font-weight: 710; overflow-wrap: anywhere; }
 
 .barRow {
   display: grid;
@@ -284,6 +286,7 @@
 .barRow strong { color: var(--ink); }
 .track { height: 0.5rem; background: var(--soft); border-radius: 0.25rem; }
 .track span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.barRow.sharedScaleRow { grid-template-columns: minmax(0, 45%) minmax(1.5rem, 1fr) 3.5rem; }
 
 @media (max-width: 60rem) {
   .shell { grid-template-columns: 8rem minmax(0, 1fr); }
