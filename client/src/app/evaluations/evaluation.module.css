@@ -12,7 +12,7 @@
 .actions button, .button {
   min-height: 2.75rem;
   padding: .4rem .75rem;
-  border: 1px solid #a6b6aa;
+  border: 1px solid var(--field-border);
   border-radius: .375rem;
   font-size: .875rem;
   cursor: pointer;

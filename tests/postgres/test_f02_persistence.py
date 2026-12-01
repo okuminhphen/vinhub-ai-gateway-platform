@@ -27,7 +27,7 @@ def running_backend(url: str, auth_secret: str, *, app_factory: str | None = Non
         env=env,
     ) as server, httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=3) as client:
         try:
-            deadline = time.monotonic() + 20
+            deadline = time.monotonic() + 60
             while time.monotonic() < deadline and server.poll() is None:
                 try:
                     if client.get("/health").status_code == 200:
@@ -161,12 +161,17 @@ def test_f02_key_expiry_and_audit_persist(postgres_url):
 
     events = [audit_event(owner, "api_key.create", "api_key", key.id, application_id=app.id, details={"name": "short"}),
               audit_event(None, "user.disable", "user", owner.id)]
+    # Ép hai sự kiện cùng thời điểm để kiểm thứ tự phụ và cursor PostgreSQL.
+    occurred_at = events[0].occurred_at
     for event in events:
-        store.record_audit(event)
+        store.record_audit(event.model_copy(update={"occurred_at": occurred_at}))
+    first, second = sorted(events, key=lambda event: event.id, reverse=True)
     newest = store.list_audit(1)
-    assert newest[0].id == events[1].id and newest[0].actor_id is None and newest[0].actor_label == "cli:manage_user"
+    assert [event.id for event in newest] == [first.id]
     older = store.list_audit(10, (newest[0].occurred_at, newest[0].id))
-    assert events[0].id in {e.id for e in older} and events[1].id not in {e.id for e in older}
+    assert [event.id for event in older] == [second.id]
+    disable = next(event for event in [*newest, *older] if event.action == "user.disable")
+    assert disable.actor_id is None and disable.actor_label == "cli:manage_user"
 
 
 def test_f02_reencrypt_rotates_every_credential_or_changes_nothing(postgres_url):

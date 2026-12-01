@@ -24,6 +24,7 @@ from src.models.observability import RequestAttempt, TokenUsage
 from src.models.policy import GateReport
 from src.services.activation import FixtureGateProvider
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.services.applications import issue_key
 from src.services.evaluation_gate import GateResolver, RegressionApproval
 from src.services.f03_evidence import F05GateProvider
 from src.services.live_demo import LiveDemoSettings
@@ -152,7 +153,13 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
     users = PostgresApplicationStore(postgres_url)
     admin_user = users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
     application = users.create_app(admin_user, "Develop demo app", None)
-    key, raw_key = users.create_key(application, "Develop integration")
+    # Seed the legacy row using its schema. The new store requires the 012 column.
+    key, raw_key = issue_key(application, "Develop integration")
+    with open_postgres(postgres_url) as conn:
+        conn.execute("""
+            INSERT INTO api_keys (id, application_id, name, key_hash, prefix, created_at)
+            VALUES (%(id)s, %(application_id)s, %(name)s, %(key_hash)s, %(prefix)s, %(created_at)s)
+        """, key.model_dump())
     config = LiveDemoSettings(_env_file=None, app_id=application.id, model="develop-demo-model",
                               price_in="0.05", price_out="0.40")
     demo_version = seed_demo_catalog(postgres_url, config, ADMIN)
@@ -161,6 +168,8 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
     with running_backend(postgres_url, secrets.token_urlsafe(32), app_factory=SUCCESS_FIXTURE_APP) as client:
         after = migration_state(postgres_url)
         assert F03_MIGRATION in after
+        assert '012_f02_key_expiry_and_audit.sql' in after
+        assert users.get_key(key.id).expires_at is None
         assert {name: after[name] for name in before} == before
         assert users.get_app(application.id) == application
         assert users.resolve_key(raw_key).key_id == key.id

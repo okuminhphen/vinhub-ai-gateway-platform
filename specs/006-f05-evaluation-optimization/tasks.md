@@ -102,7 +102,7 @@ Bắt đầu T034 và thiết kế kho lưu cho T038 ngay khi có migration nề
 | T041 | D08 đã duyệt. Quality từ benchmark dev live có rubric ghim, grant theo app, đủ độ phủ và TTL 7 ngày. Overview hiện nhãn nguồn hoặc N/A | Nghiệm thu dashboard trên môi trường production |
 | T042 | Rule scorer đã dùng trên PhungAPP | Judge có calibration độc lập |
 | T043 | V1 đã đóng. Held-out v2 hoàn tất 60 cặp, gate PASS và đủ coverage theo profile PhungAPP | Đo bộ xác nhận mới chỉ khi team duyệt phương án đã hiệu chuẩn |
-| T044 | Pareto đã duyệt UI desktop và mobile. API đọc báo cáo và quyền chia sẻ đã kiểm thử. [Spec 008](../008-routing-pareto/spec.md) | Nghiệm thu live xuyên Evaluation, F03 và F04 theo hai vai trò |
+| T044 | Pareto đã duyệt UI desktop và mobile. Dashboard fixture đạt A → B → A, bốn ca chặn và kiểm quyền hai vai trò. Preflight dev xác nhận v15 sai fingerprint. [Biên bản](validation.md#t044--cổng-f03-và-hai-vai-trò-dashboard-ngày-30112026) | Chờ Admin áp dụng v18 trên dev, đối chiếu audit/trace và kiểm F04 Quality theo hai vai trò live. |
 
 ## Dependencies & Execution Order
 
