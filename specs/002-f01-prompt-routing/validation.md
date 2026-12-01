@@ -118,3 +118,24 @@ Lệnh chạy nền từ worktree chẩn đoán:
 ```powershell
 ../../.venv/Scripts/python.exe -X utf8 -u -m eval.run_phungapp_classifier_diagnosis --env-file ../develop/.env --output-dir data/evaluation/phungapp/classifier-diagnosis-verified-20261130 --budget 0.49
 ```
+
+## F01 · Chẩn đoán classifier nano qua Gateway dev ngày 01/12/2026
+
+Dùng backend dev đã rebuild từ `f45d9e0` và PhungAPP `policy_v18`. Endpoint Playground gọi qua F01 với egress đã duyệt, bypass cache, giãn cách 2,5 giây sau mỗi lần xử lý. Dùng 10 prompt tổng hợp, sau đó đo hai ca riêng để tách thời gian khởi tạo và kết nối. Không đọc hoặc chạy held-out. Trước lượt, API báo `runtime_check.status=match`. Giữ v4, ngưỡng 0,70, timeout classifier 2.500 ms và fingerprint `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`.
+
+| Số đo qua backend chính | Kết quả |
+| --- | --- |
+| Hoàn tất | 10/10 HTTP 200. GPT-5.4 mini 7/10, Gemini 3.5 Flash-Lite 3/10. |
+| Classifier | 9/10 nhận được kết quả. 1/10 `ATTEMPT_TIMEOUT` ở 2.503 ms. 0 sai schema quan sát. |
+| Độ trễ classifier | Min 1.040 ms, p50 1.246 ms, p95 2.503 ms theo nearest rank. Trên 9 kết quả ok, min/p50/max là 1.040/1.230/1.748 ms. |
+| Độ trễ Gateway | Min 1.945 ms, p50 3.078 ms, p95 5.117 ms theo nearest rank. |
+| Chuyển hard | 1 do timeout, 6 có confidence dưới 0,70. Điểm của 6 ca là 0,45, 0,55, 0,55, 0,62, 0,58 và 0,66. |
+| Chi phí | 0,00902780 USD đã có usage và giá. Sổ cộng thêm 0,00099560 USD dự phòng cho classifier timeout, tổng 0,01002340 USD. Chi phí của riêng request timeout vẫn là `null`. |
+
+Trace timeout `req_f9b099a5b8084a268fcc8008cdc2b159` được đọc lại trực tiếp trên DB sau lỗi truy vấn cột metadata của script quan sát. Lượt đó chỉ dispatch một lần. Hai trace kích hoạt trước đó timeout ở 2.532 ms. Run v2 báo classifier chậm nhất 2.437 ms và bộ dev 45 ca trước đó có 0 timeout dưới cùng giới hạn. Các quần thể và thời điểm đo khác nhau nên chỉ dùng như mốc đối chiếu. [Biên bản v18](../../docs/g1/acceptance.md)
+
+Chạy hai ca đo kết nối trong một tiến trình ASGI riêng, cùng image Docker, mã Gateway và fingerprint. Dùng trace callback của HTTP client để đo các mốc, chỉ giữ thông tin thời gian. Client khởi tạo một lần 304,1 ms trong lifespan, trước khi nhận request. Ca đầu TCP 187,9 ms, TLS 90,7 ms, nhận đủ header lúc 1.723,4 ms kể từ lúc dựng request transport. Ca kế tiếp dùng lại kết nối, nhận đủ header lúc 1.547,5 ms. Hai ca đều HTTP 200, cộng 0,00089420 USD. Cả đợt có 12 request, 0,00992200 USD phần chi phí đã biết và 0,01091760 USD gồm dự phòng, dưới trần 0,05 USD. Hai ca đo kết nối `req_7ae29f7e08cd4b539dda4657d38e56ce` và `req_5654bd95927c4a91ae921346fd12839d`.
+
+**Khác biệt Gateway và CLI.** Gateway giữ `AsyncOpenAI` cho suốt lifespan. CLI `CandidateExecutor` mở client mới cho mỗi ca và đóng khi ca kết thúc. Cả hai đặt `max_retries=0` và dùng deadline classifier; prewarm SDK trước lượt CLI giúp tách chi phí import. Phép đo quan sát tiền khởi tạo một lần và dùng lại TCP/TLS trong Gateway, nên chưa có cơ sở làm thêm PR tái sử dụng client cho Gateway. TCP/TLS của lượt lạnh có thể đóng góp độ trễ. Độ chờ header lớn hơn chi phí kết nối trong hai ca đo. Dữ liệu chưa tách được thời gian mạng và thời gian xử lý của provider đối với ba trace timeout.
+
+**Phương án cho đợt gộp.** Ưu tiên thử dev đầu cuối v4 với ngưỡng 0,60 và `không chắc → hard`. Thử đối chứng hai timeout 2.500 và 3.000 ms trên cùng bộ dev, đo chênh p95, coverage usage và quality/an toàn của các ca mới sang Gemini. Giá trị 3.000 ms là phép thử, không phải quyết định triển khai. Nếu chênh lệch không rõ, giữ 2.500 ms. Bất kỳ đổi timeout hoặc ngưỡng nào đều đổi fingerprint. Người giao việc đã chốt gom với PII sau khi Claude review đạt cả hai phần. Chi phí request tiếp tục để `null` khi thiếu classifier. UX xử lý riêng theo phương án tách từng lượt đã chọn.
