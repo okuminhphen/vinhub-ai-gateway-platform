@@ -120,6 +120,46 @@ def test_run_submission_lifecycle_idempotency_and_auth(evaluation_api):
     assert other.json()["run_id"] != run_id
 
 
+def test_running_progress_counts_complete_pairs_in_one_pass(evaluation_api, monkeypatch):
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    class MeasuredRows(tuple):
+        traversals = 0
+
+        def __iter__(self):
+            self.traversals += 1
+            return super().__iter__()
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner)
+    authenticate(app)
+    path = "/api/v1/admin/evaluations/runs"
+    response = client.post(path, json=benchmark_request(repetitions=2).model_dump(mode="json"))
+    assert response.status_code == 202
+    run_id = response.json()["run_id"]
+    repository = runtime.runner.repository
+    assert repository.claim(run_id)
+    run = repository.run(run_id)
+    first, second = run.dataset.cases[:2]
+    for case, strategy, repetition in (
+        (first, "fixed_model", 1),
+        (first, "intelligent_router", 1),
+        (first, "intelligent_router", 2),
+        (second, "fixed_model", 1),
+    ):
+        repository.save_result(runtime.runner._execute(run, case, strategy, repetition))
+    rows = MeasuredRows(repository.results(run_id))
+    monkeypatch.setattr(repository, "results", lambda _: rows)
+
+    progress = client.get(f"{path}/{run_id}")
+
+    assert progress.status_code == 200
+    assert progress.json()["status"] == "running"
+    assert progress.json()["progress"] == {"completed_pairs": 1, "expected_pairs": 8}
+    assert rows.traversals == 1
+
+
 def test_preview_auth_does_not_enable_main_auth():
     from src.main import app
     from tests.fixtures.f05.preview import create_preview

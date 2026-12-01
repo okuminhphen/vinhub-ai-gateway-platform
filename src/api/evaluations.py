@@ -2,6 +2,7 @@
 
 import base64
 import json
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Literal
@@ -325,8 +326,8 @@ def get_run(run_id: Identifier, request: Request, admin: Admin, query: ReportPar
                 pass
         raise
     rows = runner.repository.results(run_id)
-    pairs = {(row.case_id, row.repetition) for row in rows}
-    complete = sum(sum((row.case_id, row.repetition) == pair for row in rows) == 2 for pair in pairs)
+    pair_counts = Counter((row.case_id, row.repetition) for row in rows)
+    complete = sum(count == 2 for count in pair_counts.values())
     return {
         "run_id": run.run_id, "status": run.status, "execution_mode": run.execution_mode,
         "bindings": {
