@@ -24,7 +24,8 @@ Tất cả path sau bắt đầu bằng `/api/v1`.
 | POST | `/admin/evaluations/criteria` | Admin, 201 draft criteria. |
 | POST | `/admin/evaluations/criteria/{version}/approve` | Admin, 200 criteria approved trước run. |
 | POST | `/admin/evaluations/runs` | Admin, 202 run_id/status pending. |
-| GET | `/admin/evaluations/runs/{id}` | Admin, 200 lifecycle và report nếu completed. |
+| GET | `/admin/evaluations/runs/{id}` | Admin, 200 lifecycle, `resumable` và report nếu completed. |
+| POST | `/admin/evaluations/runs/{id}/resume` | Admin, 202 run_id/status. Chạy tiếp run đang treo hoặc failed do lỗi hạ tầng; không đủ điều kiện trả 409. |
 | GET | `/admin/evaluations/runs/{id}/cases` | Admin, 200 items/next_cursor. Lọc task/model/outcome/strategy, nội dung held-out được giới hạn như trên. |
 | GET | `/admin/evaluations/runs/{id}/export` | Admin, 200 JSON report đã lọc. History bất biến theo run. |
 | POST | `/admin/evaluations/reports/{report_id}/shares` | Admin, 201 grant body application_id. Chỉ app có result trong report. |
@@ -73,6 +74,18 @@ POST nhận header `Idempotency-Key`, scope theo actor + operation. Cùng key v�
 GET pending/running trả `run_id`, `status`, immutable bindings và progress completed_pairs/expected_pairs. Failed trả safe error code và tiến độ, regression/evidence null. Case provider lỗi không bị loại khỏi report hoặc giảm expected_pairs.
 
 GET run có `report`, `regression`, `evidence`; cả ba null khi chưa completed hoặc failed. Benchmark có report khi completed và regression/evidence null. Regression completed có report cùng regression và evidence schema 1 theo [integration contract](integration.md#biểu-diễn-đã-triển-khai-t019t023), gồm binding/checks/TTL/eligibility. Không đưa messages/reference/response held-out vào response quản lý. Run và evidence được đọc cùng một snapshot repository.
+
+## Heartbeat và chạy tiếp run
+
+Worker giữ claim của run kèm danh tính riêng và gia hạn heartbeat sau mỗi case result được lưu. Claim không có heartbeat quá 2 phút được worker khác nhận lại. Worker cũ đã mất claim dừng ở lần gia hạn kế tiếp, không đánh failed và không nhả claim của worker mới.
+
+Lỗi ngoài luồng xử lý từng case (kho dữ liệu, dựng executor, công bố report) đưa run về `failed`, nhả claim và đánh dấu chạy tiếp được. Run failed vì kết quả không hợp lệ không chạy tiếp được. `safe_error_code` của cả hai vẫn là `INVALID_RESULTS`; client phân biệt bằng `resumable`.
+
+GET run trả `resumable: boolean`, nghĩa là resume được chấp nhận tại thời điểm đọc. Run `completed` luôn false; run `failed` true khi dừng vì lỗi hạ tầng; run `pending`/`running` true khi không còn claim có heartbeat trong 2 phút.
+
+POST resume không có body, chỉ Platform Admin (401/403 như route admin khác). Run không tồn tại trả 404. Run completed, failed vì kết quả không hợp lệ, còn worker giữ claim, hoặc run live có `f01_runtime_hash` khác runtime hiện tại trả 409 `CONFLICT`. Khi nhận, run failed trở về `pending` và job được lên lịch. Case đã có result không chạy lại; case đã ghi dispatch mà thiếu result được lưu `UNRESOLVED_DISPATCH` và không gọi provider lần hai.
+
+Dashboard hỏi lại run đang chạy mỗi 750 ms và ngừng sau 10 phút không đổi trạng thái hoặc số cặp hoàn tất, hiện “Chưa có tiến độ mới” và nút “Chạy tiếp”. Run failed có `resumable: true` cũng có nút này.
 
 ## Completed report
 
