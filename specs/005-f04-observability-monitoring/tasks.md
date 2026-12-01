@@ -154,3 +154,13 @@ Ngày 17/11/2026, người giao việc chọn tiếp tục tích hợp F04 khi c
 ## Chi phí classifier F01 trong F04
 
 - [X] T039 Ghi lượt classifier trong migration 010 và giữ usage khi sai schema. Kiểm chi phí, độ phủ, truy vấn theo model, cache hit không sinh lượt phụ và metadata Langfuse. Đã kiểm thử Gateway, eval và PostgreSQL giả lập provider. [Biên bản chi phí classifier](validation.md#chi-phí-classifier-f01--30112026)
+
+## Cờ an toàn trong trace
+
+- [X] T040 Thêm `safety_flags` qua migration 014, model, hai kho trace, bộ lọc API và Request Traces; kiểm allowlist, phạm vi app và PostgreSQL.
+- [ ] T041 F01 điền `safety_flags` trong Gateway (ngoài vùng sửa của luồng F04).
+
+## Routing có đáng không
+
+- [X] T042 Thêm phí classifier, phân bố độ khó → model và so sánh “luôn dùng một model” vào summary và Overview; kiểm số tính tay trên fixture, phạm vi app, thiếu giá và PostgreSQL.
+
