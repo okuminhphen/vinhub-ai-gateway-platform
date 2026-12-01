@@ -94,6 +94,16 @@ python -m eval.run_medium_policy live --plan-only --budget-usd 0.10 --case-id at
 
 Resume không được nâng trần đã ghi trong sổ. `run_medium_policy live` tính chi phí tối đa trước (`preflight.json`) và không gọi provider khi vượt trần. Đặt `P135_F05_EVAL_POSTGRES_URL` tới database có tên kết thúc `_test` hoặc `_smoke` để lưu draft và trace ở PostgreSQL; mỗi lượt tạo draft mới và không kích hoạt.
 
+### Báo cáo nháp giá trị router
+
+Chạy offline từ thư mục gốc, dùng hai ma trận Held-out 64 và Clean v1 dev đã lưu.
+
+```powershell
+python -m eval.run_router_value
+```
+
+Đầu ra gồm `report.json`, `REPORT.md` và hai SVG trong `eval/results/f05-router-value-draft/`. Dùng `--output-dir` để ghi sang thư mục khác. Các ngưỡng A/B/C chờ mentor duyệt và có thể chỉnh qua `--strong-margin`, `--min-cost-savings`, `--min-cheap-delta`, `--min-random-delta` theo tỷ lệ từ 0 đến 1 (delta có thể âm). [Báo cáo nháp](results/f05-router-value-draft/REPORT.md)
+
 ## Eval hợp nhất với ba file bổ sung
 
 Phiên bản `combined_v1` kết hợp 400 câu pilot với 150 câu có đáp án hoặc rubric do người dùng cung cấp. IT Helpdesk và CSKH mỗi app có 195 dev và 55 held-out, gồm 131 text dev, 39 text held-out và 80 ca tool. 50 câu Sales được báo cáo theo app fixture Sales. Bộ classifier thêm 131 câu có nhãn độ khó. Tập edge có 24 ca và đã bỏ 24 bản trùng giữa hai nguồn. Hồ sơ nguồn và bản dữ liệu che mẫu PII nhận diện được nằm trong [routing_supplement](datasets/routing_supplement).
