@@ -38,12 +38,13 @@ def test_draft_claim_boundaries(lo_strong, saving, lo_cheap, lo_random, expected
     assert assess(lo_strong, saving, lo_cheap, lo_random, DraftThresholds()) == expected
 
 
-def test_pgr_uses_same_triplets_and_undefined_when_baselines_tie():
-    cheap = arm("cheap", ["wrong", "correct", "wrong", "correct"], ".01")
-    strong = arm("strong", ["correct", "correct", "correct", "wrong"], ".02")
-    router = arm("strong", ["correct", "correct", "wrong", "not_run"], ".02")
-    assert performance_gain(router, cheap, strong, list(cheap)) == (.5, 3)
-    assert performance_gain(router, cheap, cheap, list(cheap)) == (None, 3)
+def test_pgr_uses_same_triplets_and_requires_at_least_five_more_correct():
+    cheap = arm("cheap", ["wrong"] * 7, ".01")
+    strong = arm("strong", ["correct"] * 6 + ["wrong"], ".02")
+    router = arm("strong", ["correct"] * 3 + ["wrong"] * 2 + ["not_run"] * 2, ".02")
+    assert performance_gain(router, cheap, strong, list(cheap)) == (.6, 5)
+    assert performance_gain(router, cheap, strong, list(cheap)[:4]) == (None, 4)
+    assert performance_gain(router, cheap, cheap, list(cheap)) == (None, 5)
 
 
 def test_provider_error_and_not_run_are_excluded_with_coverage():

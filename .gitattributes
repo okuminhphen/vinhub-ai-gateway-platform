@@ -4,4 +4,6 @@
 
 # Giữ đúng byte đã ghim SHA-256 trong báo cáo F05.
 eval/datasets/clean_v1/*.jsonl text eol=lf
+eval/datasets/clean_v2/dev.jsonl text eol=lf
+eval/datasets/clean_v2/manifest.json text eol=lf
 eval/results/f05-clean-2domain-heldout/locked_candidate.json -text whitespace=cr-at-eol

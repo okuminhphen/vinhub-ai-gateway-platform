@@ -23,6 +23,8 @@ DEFAULT_OUTPUT = Path("eval/results/f05-router-value-draft")
 REPORT_SCHEMA = "f05-router-value-draft-v1"
 SEED = 20261125
 ROUNDS = 10_000
+PGR_MIN_GAP = 5
+PGR_SMALL_GAP = "chênh lệch quá nhỏ"
 DOMAINS = ("it-helpdesk", "cskh")
 CLEAN_CLASSIFIERS = ("gpt54_nano_v1", "gpt5_nano_v1", "gpt4o_mini_v1")
 
@@ -95,7 +97,7 @@ def performance_gain(arm: Outcomes, cheap: Outcomes, strong: Outcomes, ids: list
 def gain_on_common_scores(a: Scores, cheap: Scores, strong: Scores, ids: list[str]) -> tuple[float | None, int]:
     common = [i for i in ids if i in a and i in cheap and i in strong]
     gap = sum(strong[i] - cheap[i] for i in common)
-    return (sum(a[i] - cheap[i] for i in common) / gap if gap else None), len(common)
+    return (sum(a[i] - cheap[i] for i in common) / gap if gap >= PGR_MIN_GAP else None), len(common)
 
 
 def assess(
@@ -271,7 +273,9 @@ def analyze_group(
         for name, s in summaries.items()
     }
     for name, frontier in pareto_front(points).items():
-        summaries[name]["pareto"] = frontier
+        summary = summaries[name]
+        summary["pareto"] = frontier
+        summary["pgr_note"] = PGR_SMALL_GAP if summary["pgr"] is None and summary["pgr_cases"] else None
     return {
         "cases": len(ids), "strong_only": {"count": len(only), "coverage": determinable},
         "headroom_pair": comparisons["oracle_pair"]["cheap"],
@@ -384,10 +388,13 @@ def render_group(domain: str, group: dict) -> list[str]:
     ]
     for name, row in group["arms"].items():
         status = "—" if row["pareto"] is None else ("Có" if row["pareto"] else "Không")
+        pgr = f"{number(row['pgr'])} ({row['pgr_cases']})"
+        if row["pgr_note"]:
+            pgr += f" · {row['pgr_note']}"
         output.append(
             f"| `{name}` | {number(row['correct'])}/{row['scored_cases']} | {score_interval(row)} | "
             f"{usd(row['total_cost_usd'])} ({row['total_cost_cases']}/{count}) | {usd(row['cost_per_correct_usd'])} | "
-            f"{percent(row['p_strong'])} | {number(row['pgr'])} ({row['pgr_cases']}) | "
+            f"{percent(row['p_strong'])} | {pgr} | "
             f"{number(row['strong_only_caught'])}/{only['count']} | {status} |"
         )
     output += [
@@ -433,6 +440,10 @@ def matrix_conclusion(matrix: dict) -> list[str]:
             f"- **{pair['cheap']} / {pair['strong']}** Always-cheap {cheap_row['correct']}/{cheap_row['scored_cases']}, "
             f"always-strong {strong_row['correct']}/{strong_row['scored_cases']}. Cao nhất trong các router là {best_text}."
         )
+        frontier = [name for name, row in rows.items() if row["pareto"] is True]
+        frontier_text = ", ".join(f"`{name}`" for name in frontier) if frontier else "chưa xác định"
+        router_note = "" if set(frontier) & results.keys() else " Không có router nào trên biên."
+        lines.append(f"- **Biên Pareto {pair['cheap']} / {pair['strong']}** gồm {frontier_text}.{router_note}")
         for claim in ("A", "B", "C"):
             passing = [f"`{name}`" for name, checks in results.items() if checks[claim] is True]
             statuses = "đạt ở " + ", ".join(passing) if passing else "chưa có router đạt"
@@ -440,6 +451,26 @@ def matrix_conclusion(matrix: dict) -> list[str]:
             coverage_note = f" Có {missing} router thiếu dữ liệu." if missing else ""
             lines.append(f"- **{pair['cheap']} / {pair['strong']} · {claim}** {statuses}.{coverage_note}")
     return lines
+
+
+def compare_matrix_claims(matrices: dict) -> list[str]:
+    verdicts = {}
+    for matrix in matrices.values():
+        checks = [result for pair in matrix["pairs"] for result in pair["groups"]["all"]["claims"].values()]
+        verdicts[matrix["title"]] = {
+            claim: True if any(row[claim] is True for row in checks) else
+            (False if checks and all(row[claim] is False for row in checks) else None)
+            for claim in ("A", "B", "C")
+        }
+    differences = []
+    for claim in ("A", "B", "C"):
+        passing = [name for name, checks in verdicts.items() if checks[claim] is True]
+        failing = [name for name, checks in verdicts.items() if checks[claim] is False]
+        if passing and failing:
+            differences.append(
+                f"- **{claim}** Có router đạt trên {', '.join(passing)}. Chưa có router đạt trên {', '.join(failing)}."
+            )
+    return differences or ["Chưa có luận điểm nào cho kết quả ngược nhau giữa các ma trận đủ dữ liệu."]
 
 
 def source_link(source: str, output_dir: Path) -> str:
@@ -472,8 +503,10 @@ def render_markdown(report: dict, output_dir: Path) -> str:
         f"trên cùng tập ca qua {format(ROUNDS, ',').replace(',', '.')} lượt, seed `{SEED}` (xem JSON). "
         "KTC Wilson 95% áp dụng cho số câu đúng quan sát được.",
         "- Bootstrap theo cặp chỉ dùng phần có điểm ở cả hai nhánh. Với random, bootstrap lấy mẫu lại các ca "
-        "và so router với xác suất đúng của random trên từng ca. Ca lỗi provider, chưa chạy và chưa chấm bị loại khỏi mẫu đó.",
-        "- PGR tính trên các ca có điểm ở router, cheap và strong. Mẫu số bằng 0 được ghi «—». "
+        "và so router với xác suất đúng của random trên từng ca. Phép so dùng chất lượng kỳ vọng, nên khoảng tin "
+        "cậy không tính độ dao động của chính lượt chọn ngẫu nhiên. Ca lỗi provider, chưa chạy và chưa chấm bị loại.",
+        f"- PGR tính trên các ca có điểm ở router, cheap và strong. Nếu strong hơn cheap dưới {PGR_MIN_GAP} câu, "
+        f"PGR ghi «—» với ghi chú «{PGR_SMALL_GAP}». "
         "Oracle lấy câu đúng rẻ nhất theo phí sinh ghi nhận. Nếu mọi model đều sai, oracle chọn lượt sai rẻ nhất. "
         "Nếu thiếu điểm ở một model và chưa biết lượt đúng, ca oracle để trống.",
         "- Biên Pareto chỉ xét nhánh đủ điểm và đủ phí. Điểm trong SVG dùng USD/1.000 lượt từ phí bình quân trên "
@@ -489,6 +522,12 @@ def render_markdown(report: dict, output_dir: Path) -> str:
             for domain, group in pair["groups"].items():
                 lines.extend(render_group(domain, group))
     lines += [
+        "## Đối chiếu kết quả giữa hai ma trận",
+        "",
+        "Dựa trên kết quả gộp, một luận điểm được xem là đạt ở ma trận nếu có ít nhất một router đạt.",
+        "",
+        *compare_matrix_claims(report["matrices"]),
+        "",
         "## Giới hạn",
         "",
         "- Hai mẫu chỉ có 60–64 câu. Từng app chỉ có 30–32 câu, nên khoảng tin cậy rộng hơn.",
