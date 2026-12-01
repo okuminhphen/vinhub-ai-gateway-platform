@@ -1,3 +1,5 @@
+import { getToken } from "./f02Api";
+
 export type ReviewDecision = "approve" | "reject";
 
 type ChatReply = { response: string; analysis: string; session_id: string };
@@ -29,7 +31,10 @@ async function postChat(path: "/chat" | "/chat/resume", body: ChatInput | Review
   try {
     response = await fetch(`${apiBase}/api/v1${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
+      },
       body: JSON.stringify(body),
       signal,
     });
@@ -41,6 +46,12 @@ async function postChat(path: "/chat" | "/chat/resume", body: ChatInput | Review
     );
   }
 
+  if (response.status === 401) {
+    throw new Error("Bạn cần đăng nhập dashboard để dùng trợ lý. Hãy đăng nhập rồi thử lại.");
+  }
+  if (response.status === 404) {
+    throw new Error("Phiên trò chuyện không còn hiệu lực hoặc trợ lý không bật ở môi trường này.");
+  }
   if (!response.ok) {
     throw new Error("Máy chủ không xử lý được yêu cầu. Vui lòng thử lại.");
   }

@@ -1,10 +1,13 @@
 """Persistent F02 storage. The HTTP and in-memory stores share domain models and key issuance."""
 
+from datetime import datetime
+
 from psycopg import sql
 from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
 
 from src.db import open_postgres
-from src.models.f02 import ApiKey, Application, CallerContext, Role, User
+from src.models.f02 import ApiKey, Application, AuditEvent, CallerContext, Role, User, UserStatus
 from src.services.applications import (
     PERMISSION_FIELD,
     ApplicationNameConflictError,
@@ -13,7 +16,7 @@ from src.services.applications import (
     new_application,
     new_user,
 )
-from src.services.auth import hash_gateway_key
+from src.services.auth import hash_gateway_key, hash_password, verify_password
 
 
 class PostgresApplicationStore:
@@ -30,16 +33,48 @@ class PostgresApplicationStore:
         return user
 
     def upsert_user(self, email: str, password: str, role: Role) -> User:
+        """Tạo hoặc cập nhật user. Đổi mật khẩu thu hồi mọi phiên; giữ nguyên nếu không có gì đổi."""
         user = new_user(email, password, role)
         with open_postgres(self._url) as conn:
             row = conn.execute("""
                 INSERT INTO users (id, email, role, password_hash, created_at)
                 VALUES (%(id)s, %(email)s, %(role)s, %(password_hash)s, %(created_at)s)
-                ON CONFLICT (email) DO UPDATE
-                SET role = EXCLUDED.role, password_hash = EXCLUDED.password_hash
+                ON CONFLICT (email) DO NOTHING
                 RETURNING *
             """, user.model_dump()).fetchone()
+            if row is not None:
+                return User.model_validate(row)
+            existing = User.model_validate(conn.execute(
+                "SELECT * FROM users WHERE email = %s FOR UPDATE", (user.email,),
+            ).fetchone())
+            if verify_password(password, existing.password_hash):
+                if existing.role == role:
+                    return existing
+                row = conn.execute(
+                    "UPDATE users SET role = %s WHERE id = %s RETURNING *", (role, existing.id),
+                ).fetchone()
+            else:
+                row = conn.execute("""
+                    UPDATE users SET role = %s, password_hash = %s, token_version = token_version + 1
+                    WHERE id = %s RETURNING *
+                """, (role, hash_password(password), existing.id)).fetchone()
         return User.model_validate(row)
+
+    def set_user_status(self, user_id: str, status: UserStatus) -> User | None:
+        """Đổi trạng thái tài khoản và thu hồi mọi phiên hiện có của user."""
+        with open_postgres(self._url) as conn:
+            row = conn.execute("""
+                UPDATE users SET status = %s, token_version = token_version + 1 WHERE id = %s RETURNING *
+            """, (status, user_id)).fetchone()
+        return User.model_validate(row) if row else None
+
+    def revoke_sessions(self, user_id: str) -> User | None:
+        """Tăng token_version: mọi access token đã cấp cho user hết hiệu lực."""
+        with open_postgres(self._url) as conn:
+            row = conn.execute(
+                "UPDATE users SET token_version = token_version + 1 WHERE id = %s RETURNING *", (user_id,),
+            ).fetchone()
+        return User.model_validate(row) if row else None
 
     def get_user(self, user_id: str) -> User | None:
         with open_postgres(self._url) as conn:
@@ -125,12 +160,12 @@ class PostgresApplicationStore:
             row = conn.execute("SELECT * FROM api_keys WHERE id = %s", (key_id,)).fetchone()
         return ApiKey.model_validate(row) if row else None
 
-    def create_key(self, app: Application, name: str) -> tuple[ApiKey, str]:
-        key, raw = issue_key(app, name)
+    def create_key(self, app: Application, name: str, expires_at: datetime | None = None) -> tuple[ApiKey, str]:
+        key, raw = issue_key(app, name, expires_at)
         with open_postgres(self._url) as conn:
             conn.execute("""
-                INSERT INTO api_keys (id, application_id, name, key_hash, prefix, created_at)
-                VALUES (%(id)s, %(application_id)s, %(name)s, %(key_hash)s, %(prefix)s, %(created_at)s)
+                INSERT INTO api_keys (id, application_id, name, key_hash, prefix, created_at, expires_at)
+                VALUES (%(id)s, %(application_id)s, %(name)s, %(key_hash)s, %(prefix)s, %(created_at)s, %(expires_at)s)
             """, key.model_dump())
         return key, raw
 
@@ -155,7 +190,30 @@ class PostgresApplicationStore:
                 SELECT k.id, k.application_id FROM api_keys k
                 JOIN applications a ON a.id = k.application_id
                 WHERE k.key_hash = %s AND k.revoked_at IS NULL AND (%s OR a.status = 'active')
+                  AND (k.expires_at IS NULL OR k.expires_at > statement_timestamp())
             """, (hash_gateway_key(raw_key), include_disabled)).fetchone()
         if row is None:
             return None
         return CallerContext(application_id=row["application_id"], key_id=row["id"], source="gateway_key")
+
+    def record_audit(self, event: AuditEvent) -> None:
+        with open_postgres(self._url) as conn:
+            conn.execute("""
+                INSERT INTO f02_audit_events
+                    (id, occurred_at, actor_id, actor_label, action, target_type, target_id, application_id, details)
+                VALUES (%(id)s, %(occurred_at)s, %(actor_id)s, %(actor_label)s, %(action)s, %(target_type)s,
+                        %(target_id)s, %(application_id)s, %(details)s)
+            """, {**event.model_dump(), "details": Jsonb(event.details)})
+
+    def list_audit(self, limit: int, before: tuple[datetime, str] | None = None) -> list[AuditEvent]:
+        with open_postgres(self._url) as conn:
+            if before is None:
+                rows = conn.execute(
+                    "SELECT * FROM f02_audit_events ORDER BY occurred_at DESC, id DESC LIMIT %s", (limit,),
+                ).fetchall()
+            else:
+                rows = conn.execute("""
+                    SELECT * FROM f02_audit_events WHERE (occurred_at, id) < (%s, %s)
+                    ORDER BY occurred_at DESC, id DESC LIMIT %s
+                """, (*before, limit)).fetchall()
+        return [AuditEvent.model_validate(row) for row in rows]

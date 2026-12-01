@@ -1,0 +1,4 @@
+# Công cụ cho bước `audit` của scripts/check_local.py và job security của CI.
+# Không cần ở runtime; Dockerfile chỉ cài requirements.txt.
+pip-audit>=2.7,<3
+bandit>=1.8,<2
