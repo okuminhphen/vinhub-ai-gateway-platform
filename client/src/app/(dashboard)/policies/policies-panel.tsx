@@ -167,7 +167,7 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
       {!eligible && " · Chưa có bằng chứng đủ điều kiện kích hoạt."}
     </p>}
     <p className="text-sm text-[var(--muted)]">
-      Người duyệt bộ tiêu chí · {readApprover(report?.report.criteria) ?? policy.criteria_approved_by ?? "Chưa ghi nhận"}
+      Người duyệt bộ tiêu chí · {(report ? readApprover(report.report.criteria) : policy.criteria_approved_by) ?? "Chưa ghi nhận"}
     </p>
     {report && <p className="text-sm text-[var(--muted)]">
       Người duyệt rubric · {readApprover(report.report.rubric) ?? "Chưa ghi nhận"}
