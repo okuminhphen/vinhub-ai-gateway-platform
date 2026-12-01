@@ -133,14 +133,14 @@ def test_atomic_evidence_publish_rollback_and_redelivery(monkeypatch):
     def fail(_):
         raise OSError("artifact transaction interrupted")
     monkeypatch.setattr(runtime.repository, "before_evidence_commit", fail)
-    with pytest.raises(OSError):
-        runtime.runner.work(run.run_id)
-    assert runtime.repository.run(run.run_id).status == "running"
+    assert runtime.runner.work(run.run_id) is False
+    assert runtime.repository.run(run.run_id).status == "failed"
     assert runtime.repository.run(run.run_id).report is None
     assert runtime.repository.evidence(run.run_id) is None
     assert len(runtime.repository.results(run.run_id)) == 8
     monkeypatch.setattr(runtime.repository, "before_evidence_commit", lambda _: None)
-    runtime.runner.work(run.run_id)
+    runtime.runner.resume(run.run_id)
+    assert runtime.runner.work(run.run_id) is True
     evidence = runtime.repository.evidence(run.run_id)
     assert evidence is not None and runtime.repository.run(run.run_id).status == "completed"
     assert runtime.runner.work(run.run_id) is False

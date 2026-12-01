@@ -551,3 +551,60 @@ def test_pareto_rejects_regression_anchor_and_bounds_comparison(pareto_reports):
     assert client.get(f"/api/v1/admin/evaluations/runs/{run.run_id}/pareto").status_code == 400
     url = f"/api/v1/admin/evaluations/runs/{anchor.run_id}/pareto"
     assert client.get(url, params=[("compare", f"report_{i}") for i in range(9)]).status_code == 422
+
+
+@pytest.fixture
+def resumable_run(evaluation_api):
+    """Run mà worker đã chết: có claim, chưa xong."""
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runtime.runner, auto_work=True)
+    run = runtime.runner.submit(benchmark_request(), actor_id="fixture_admin")
+    assert runtime.repository.claim(run.run_id)
+    return app, client, runtime, f"/api/v1/admin/evaluations/runs/{run.run_id}"
+
+
+def test_resume_is_admin_only(resumable_run):
+    app, client, runtime, path = resumable_run
+    runtime.clock.advance(120_001)
+    assert client.post(path + "/resume").status_code == 401
+    authenticate(app, "ai_engineer")
+    denied = client.post(path + "/resume")
+    assert denied.status_code == 403 and denied.json()["error"]["code"] == "FORBIDDEN"
+    assert not runtime.executor.calls
+
+
+def test_resume_rejects_live_claim_then_finishes_a_stale_run(resumable_run):
+    app, client, runtime, path = resumable_run
+    authenticate(app)
+    assert client.get(path).json()["resumable"] is False
+    busy = client.post(path + "/resume")
+    assert busy.status_code == 409 and busy.json()["error"]["code"] == "CONFLICT"
+    assert not runtime.executor.calls
+
+    runtime.clock.advance(120_001)
+    assert client.get(path).json()["resumable"] is True
+    accepted = client.post(path + "/resume")
+    assert accepted.status_code == 202
+    assert accepted.json() == {"run_id": path.rsplit("/", 1)[1], "status": "running"}
+    done = client.get(path).json()  # TestClient chạy background task trước khi trả response
+    assert done["status"] == "completed" and done["resumable"] is False
+    assert len(runtime.executor.calls) == 8
+
+    assert client.post(path + "/resume").status_code == 409
+    assert len(runtime.executor.calls) == 8
+    assert client.post("/api/v1/admin/evaluations/runs/unknown/resume").status_code == 404
+
+
+@pytest.mark.parametrize(("infrastructure", "status"), [(True, 202), (False, 409)])
+def test_resume_only_reopens_infrastructure_failures(resumable_run, infrastructure, status):
+    app, client, runtime, path = resumable_run
+    authenticate(app)
+    run_id = path.rsplit("/", 1)[1]
+    runtime.repository.fail(run_id, resumable=infrastructure)
+    runtime.repository.release(run_id)
+    assert client.get(path).json()["resumable"] is infrastructure
+    assert client.post(path + "/resume").status_code == status
+    assert client.get(path).json()["status"] == ("completed" if infrastructure else "failed")

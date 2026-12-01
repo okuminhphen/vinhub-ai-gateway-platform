@@ -143,13 +143,15 @@ def test_atomic_report_publish_failure_keeps_checkpoints(monkeypatch):
     def fail(_):
         raise OSError("storage interrupted")
     monkeypatch.setattr(runtime.repository, "before_complete", fail)
-    with pytest.raises(OSError):
-        runtime.runner.work(run.run_id)
-    assert runtime.repository.run(run.run_id).status == "running"
+    assert runtime.runner.work(run.run_id) is False
+    assert runtime.repository.run(run.run_id).status == "failed"
+    assert runtime.repository.resumable(run.run_id)
     assert runtime.repository.run(run.run_id).report is None
     assert len(runtime.repository.results(run.run_id)) == 8
     monkeypatch.setattr(runtime.repository, "before_complete", lambda _: None)
-    runtime.runner.work(run.run_id)
+    assert runtime.runner.work(run.run_id) is False  # failed chỉ chạy lại qua resume
+    runtime.runner.resume(run.run_id)
+    assert runtime.runner.work(run.run_id) is True
     assert runtime.repository.run(run.run_id).status == "completed"
     assert len(runtime.executor.calls) == 8
 
@@ -207,6 +209,10 @@ def test_invalid_pair_fails_without_publishing_report(monkeypatch):
     assert runtime.runner.work(run.run_id) is False
     done = runtime.repository.run(run.run_id)
     assert done.status == "failed" and done.report is None and done.safe_error_code == "INVALID_RESULTS"
+    # Kết quả bất biến nên chạy lại cũng hỏng như cũ: không cho resume.
+    assert not runtime.repository.resumable(run.run_id)
+    with pytest.raises(EvaluationConflictError):
+        runtime.runner.resume(run.run_id)
 
 def test_progress_survives_interruption_and_does_not_store_response(tmp_path, monkeypatch):
     runtime = build_runtime()

@@ -5,6 +5,13 @@ import { decimals, formatCost, formatLatency, formatRate, integer } from "../_ob
 import { RequestTable } from "../_observability/request-table";
 import styles from "../_observability/dashboard.module.css";
 
+function classifierLine({ classifier_cost_usd, classifier_cost_coverage: coverage }: MetricsSummary) {
+  if (classifier_cost_usd === undefined) return undefined;
+  const partial = coverage && coverage.available < coverage.total
+    ? ` · ${coverage.available}/${coverage.total} lượt có phí` : "";
+  return `trong đó classifier: ${formatCost(classifier_cost_usd)}${partial}`;
+}
+
 export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; filters: MetricsFilters }) {
   const { coverage } = summary;
   const metrics = [
@@ -13,6 +20,7 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
       name: "Chi phí ước tính",
       value: formatCost(summary.total_cost_usd),
       detail: `${coverage.cost_attempts.available}/${coverage.cost_attempts.total} lượt có chi phí`,
+      extra: classifierLine(summary),
     },
     {
       name: "P95 latency",
@@ -27,11 +35,12 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
 
   return (
     <dl className={styles.metrics} aria-label="Chỉ số tổng quan">
-      {metrics.map(({ name, value, detail, href, action }) => (
+      {metrics.map(({ name, value, detail, extra, href, action }) => (
         <div key={name} className={styles.metric}>
           <dt>{name}</dt>
           <dd>{value}</dd>
           <dd className={styles.metricDetail}>{detail}</dd>
+          {extra && <dd className={styles.metricDetail}>{extra}</dd>}
           {href && <dd className={styles.metricDetail}><Link className={styles.requestLink} href={href}>{action}</Link></dd>}
         </div>
       ))}
