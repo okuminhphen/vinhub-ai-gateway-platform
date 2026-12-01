@@ -148,3 +148,12 @@ async def test_classified_error_log_carries_no_provider_detail(routing_env, capl
     _fail(routing_env, "A1", "auth")
     await _route(routing_env)
     assert "kind=auth" in caplog.text and "SECRET" not in caplog.text
+
+
+async def test_simulated_timeout_skips_dispatch_and_does_not_reserve_cost(routing_env):
+    result, trace = await _route(routing_env, simulated_timeout_ms=0)
+    assert result.answer == "answer-from-B1" and routing_env.log.order == ["B1"]
+    simulated, actual = trace.attempts
+    assert (simulated.error_code, simulated.cost_units) == ("SIMULATED_TIMEOUT", 0)
+    assert simulated.usage.total_tokens == 0
+    assert trace.cost_units_spent == actual.cost_units

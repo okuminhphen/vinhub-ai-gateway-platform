@@ -54,6 +54,7 @@ class ActiveRoutingSettings(BaseSettings):
     response_cache_redis_url: SecretStr | None = None
     response_cache_timeout_ms: int = Field(default=50, ge=5, le=500)
     external_egress_app_ids: str = ""
+    fault_injection_app_ids: str = ""
     playground_preview_version: str = ""
     playground_preview_until: AwareDatetime | None = None
     max_input_tokens: int = Field(default=2048, ge=128, le=8192)
@@ -96,6 +97,8 @@ class ActiveRoutingSettings(BaseSettings):
             "playground_preview_version", "playground_preview_until",
             "response_cache_key", "response_cache_redis_url", "response_cache_timeout_ms",
         }
+        if not self.fault_injection_app_ids.strip():
+            exclude.add("fault_injection_app_ids")
         if not self.classifier_provider_id:
             exclude.add("classifier_provider_id")
         if self.generator_reasoning_effort is None:
@@ -204,6 +207,9 @@ class ActivePolicyGateway(Gateway):
             confidence_threshold=config.confidence_threshold, classifier_timeout_ms=config.classifier_timeout_ms,
             telemetry=telemetry, response_cache=response_cache,
             classifier_model_id=classifier_model_identifier(config.classifier_model) if classifier else None,
+        )
+        self.fault_injection_app_ids = frozenset(
+            app_id.strip() for app_id in config.fault_injection_app_ids.split(",") if app_id.strip()
         )
         self._database_url = settings.database_url
         self._config = config

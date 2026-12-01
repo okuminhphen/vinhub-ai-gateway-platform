@@ -949,3 +949,36 @@ def test_response_cache_q9_benchmark(cache_pilot, monkeypatch, capsys):
     finally:
         pilot.client.portal.call(redis.purge, pilot.app_id)
         pilot.client.portal.call(redis.close)
+
+
+@pytest.mark.parametrize("allowlist", ["matching", "other_app", "empty"])
+def test_online_simulated_timeout_is_scoped_and_costs_nothing(pilot, postgres_settings, monkeypatch, allowlist):
+    activate_fixture(pilot.url, draft_for(pilot))
+    app_ids = {"matching": pilot.app_id, "other_app": "unrelated-app", "empty": ""}
+    config = ActiveRoutingSettings(
+        external_egress_app_ids=pilot.app_id, fault_injection_app_ids=app_ids[allowlist],
+    )
+    settings = postgres_settings.model_copy(update={
+        "openai_api_key": "synthetic-openai-f01", "gemini_api_key": "synthetic-gemini-f01",
+    })
+    replacement = ActivePolicyGateway(settings, config, PostgresTraceStore(pilot.url), classifier=pilot.llm)
+    monkeypatch.setattr(app.state, "gateway", replacement)
+
+    response = send(pilot, "[simulate-timeout] " + EASY)
+
+    assert response.status_code == 200, response.text
+    assert all("simulate-timeout" not in msg["content"] for call in pilot.llm.calls for msg in call["messages"])
+    assert all("simulate-timeout" not in text for text in pilot.llm.classifier_inputs)
+    trace = trace_for(pilot, response)
+    if allowlist == "matching":
+        simulated, actual = trace["attempts"]
+        assert simulated["status"] == "timeout" and simulated["error_code"] == "SIMULATED_TIMEOUT"
+        assert Decimal(simulated["estimated_cost_usd"]) == 0
+        assert simulated["usage"]["total_tokens"] == 0
+        assert actual["status"] == "success" and trace["fallback_used"]
+        assert pilot.llm.calls[0]["model"] == "gemini/gemini-3.5-flash-lite"
+    else:
+        attempt, = trace["attempts"]
+        assert attempt["status"] == "success" and not trace["fallback_used"]
+        assert pilot.llm.calls[0]["model"] == "openai/gpt-5-nano"
+    assert len(pilot.llm.calls) == 1

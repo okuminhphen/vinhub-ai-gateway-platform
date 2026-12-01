@@ -18,7 +18,7 @@ import time
 import unicodedata
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
 from openai import APITimeoutError
@@ -510,6 +510,7 @@ class PromptRouter:
         model_id: str | None = None,
         request_id: str | None = None,
         started_ms: float | None = None,
+        simulated_timeout_ms: int | None = None,
     ) -> RoutingResult:
         """Định tuyến một prompt cho ứng dụng và trả đúng một kết quả cuối."""
         request_id = request_id or self._new_id()
@@ -564,7 +565,7 @@ class PromptRouter:
         )
 
         try:
-            result = await self._run(request, policy, route, trace, budget)
+            result = await self._run(request, policy, route, trace, budget, simulated_timeout_ms)
         except asyncio.CancelledError:
             self.traces.save(trace.build("cancelled", budget))
             logger.info("f01 request=%s app=%s cancelled_by_caller", request_id, app_id)
@@ -744,6 +745,7 @@ class PromptRouter:
         route: tuple[str, ...],
         trace: _TraceBuilder,
         budget: RequestBudget,
+        simulated_timeout_ms: int | None = None,
     ) -> RoutingResult:
         tried: set[str] = set()
         internal_only = False
@@ -753,6 +755,8 @@ class PromptRouter:
                 trace.skip(model_id, "duplicate", self._clock.now_ms())
                 continue
             candidate = policy.model(model_id)
+            if simulated_timeout_ms is not None and not tried:
+                candidate = replace(candidate, cost_units=0)
             reason = self._policy_skip(candidate, policy)
             if reason is None and internal_only and candidate.external:
                 reason = "egress_denied"
@@ -774,7 +778,12 @@ class PromptRouter:
                 continue
 
             tried.add(model_id)
-            outcome, answer = await self._dispatch(candidate, payload, trace, budget)
+            if simulated_timeout_ms is not None:
+                await self._simulate_timeout(candidate, trace, budget, simulated_timeout_ms)
+                simulated_timeout_ms = None
+                outcome, answer = "timeout", None
+            else:
+                outcome, answer = await self._dispatch(candidate, payload, trace, budget)
             attempt = trace.attempts[-1].closed
             if outcome == "success":
                 return self._publish(request, answer, budget)
@@ -806,6 +815,23 @@ class PromptRouter:
             return RoutingResult.fail(request.request_id, "provider_error")
         return RoutingResult.ok(
             request.request_id, cleaned, answer.finish_reason, response_filtered=cleaned != answer.content,
+        )
+
+    async def _simulate_timeout(
+        self, candidate: ModelCandidate, trace: _TraceBuilder, budget: RequestBudget, delay_ms: int,
+    ) -> None:
+        started_ms = self._clock.now_ms()
+        attempt = trace.open_attempt(candidate, started_ms)
+        try:
+            if delay_ms:
+                remaining_ms = min(candidate.max_latency_ms, budget.remaining_ms(started_ms))
+                await asyncio.sleep(min(delay_ms, remaining_ms) / 1000)
+        except asyncio.CancelledError:
+            attempt.close("cancelled", self._clock.now_ms())
+            raise
+        attempt.close(
+            "timeout", self._clock.now_ms(), TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+            failure="timeout", simulated=True,
         )
 
     async def _dispatch(

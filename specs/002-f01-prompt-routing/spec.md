@@ -146,7 +146,11 @@ Danh sách mặc định dưới đây **đã duyệt ngày 29/11/2026**. Policy
 - Loại lỗi không nằm trong `fallback_on`: `timeout` trả `504 GATEWAY_TIMEOUT`, loại khác trả `502 PROVIDER_ERROR`. Hết model hợp lệ với `model=auto` trả `503 NO_ROUTE`; hết deadline trả `504 GATEWAY_TIMEOUT`. Model chỉ định trực tiếp không chuyển model.
 - HTTP 429 và 503 ghi usage bằng 0. Các lỗi khác để chi phí chưa rõ khi provider không báo usage. Ngân sách dispatch đã hạch toán cho lượt lỗi vẫn được tính.
 
-### Điều kiện hoàn thành F01
+#### Mô phỏng timeout online
+
+`F01_FAULT_INJECTION_APP_IDS` mặc định rỗng. Với app được liệt kê, thẻ `[simulate-timeout]` trong message người dùng làm lượt sinh hợp lệ đầu tiên kết thúc với `SIMULATED_TIMEOUT`. Lượt mô phỏng có usage và chi phí 0, bỏ qua cache và tuân theo policy fallback. Gateway bỏ thẻ khỏi mọi message trước bước phân loại và gửi provider, kể cả khi app không bật mô phỏng. Chế độ demo local dùng cùng đường xử lý và giữ thời gian chờ đã cấu hình.
+
+## Điều kiện hoàn thành F01
 
 - Gateway API, Playground và Trace đi qua cùng luồng routing. Bài kiểm tra xuyên suốt xác nhận cả luồng thành công và fallback được phép.
 - Trong môi trường development, Playground có thể thử một phiên bản bản nháp theo phạm vi ứng dụng qua loopback khi backend được cấu hình phiên bản và thời điểm hết hạn. Quyền ứng dụng, egress, PII và giới hạn lượt gọi vẫn được kiểm tra. Trace ghi phiên bản đã dùng. Gateway API và trạng thái kích hoạt F03 tiếp tục dùng chính sách đã áp dụng.
