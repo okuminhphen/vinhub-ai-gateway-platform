@@ -22,6 +22,8 @@ Mở terminal và chạy các lệnh sau:
 
 ```bash
 # Thay <ORG-CỦA-KHOÁ>/<MÃ-ĐỘI> bằng URL thật — copy ở trang đội trên Phoenix
+
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../Contracts.md).
 $ git clone https://github.com/<ORG-CỦA-KHOÁ>/<MÃ-ĐỘI>.git
 
 # Di chuyển vào thư mục dự án

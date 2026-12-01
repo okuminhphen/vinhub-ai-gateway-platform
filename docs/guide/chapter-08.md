@@ -5,6 +5,8 @@ weight: 8
 
 # Chương 8: Phát triển API với FastAPI
 
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../Contracts.md).
+
 Sau khi xây dựng AI Agent ở Chương 4, bạn cần "đóng gói" agent thành một dịch vụ web mà người dùng có thể truy cập. FastAPI là framework Python hiện đại, lý tưởng để xây dựng API cho AI agents. Chương này sẽ hướng dẫn bạn từ cơ bản đến nâng cao — từ việc tạo route đầu tiên đến triển khai streaming response và kết nối với LangGraph agent.
 
 ---

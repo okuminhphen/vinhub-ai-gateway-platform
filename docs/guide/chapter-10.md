@@ -23,6 +23,8 @@ Ví dụ thực tế: một endpoint `/api/v1/chat` nhận message và trả v�
 
 ```python
 # Ví dụ minh họa 3 loại test
+
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../Contracts.md).
 import pytest
 from unittest.mock import AsyncMock, patch
 

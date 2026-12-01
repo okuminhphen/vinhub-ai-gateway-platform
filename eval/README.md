@@ -6,21 +6,9 @@
 
 [Manual evidence](results/manual-evidence.md) tổng hợp 5 ca đã chạy qua Playground và Gateway API. Mỗi ca ghi thao tác, kỳ vọng, output quan sát được và nguồn đối chiếu. Báo cáo này được lưu riêng để giữ kết quả khi chạy lại `make eval`.
 
-## Agent prototype
+## Hồi quy offline bằng fixture
 
-`run_eval.py` nạp `datasets/golden_sample.jsonl`, chạy graph agent và giữ kết quả từng case kể cả lỗi. Khi thiếu key, runner dùng injected offline graph và rule judge. Khi có key trong cấu hình backend, runner có thể gọi provider.
-
-```powershell
-python eval/run_eval.py --help
-python eval/run_eval.py
-python eval/run_eval.py --strict
-```
-
-Runner template ghi `data/evaluation/template/report.md` trong vùng Git bỏ qua. `--threshold` mặc định 0.8. `--strict` trả exit 1 khi pass rate dưới threshold. `make eval` và `make eval-strict` gọi cùng script. [Báo cáo F05 cho G1](results/report.md) lưu bằng chứng định tuyến P-135.
-
-`judge.py` đọc JSONL có id/query/response, trả raw judge output trong `judge_output.json`. Phiên bản prototype hiện gọi model mặc định của `get_llm()`. Tích hợp judge F05 có task riêng để dùng rubric/structured output và calibration.
-
-`golden_dataset.yaml` có schema riêng với JSONL default. `thresholds.yaml` chứa ngưỡng ví dụ của prototype và hiện chưa được runner/judge nạp. `cost_benchmark.py` ước ngân sách từ giá static và số token giả định, chạy offline.
+Chạy `make eval` để tạo báo cáo hồi quy F05 tổng hợp trong `data/evaluation/fixture/`. Dùng `make eval-strict` để trả mã thoát 1 khi cổng hồi quy trượt. Hai lệnh chạy fixture offline. [Báo cáo F05 cho G1](results/report.md) lưu bằng chứng định tuyến P-135.
 
 ## Routing benchmark F05
 

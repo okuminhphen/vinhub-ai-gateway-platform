@@ -6,7 +6,7 @@
 ## 0. Quick Rehydrate (≤ 60s)
 
 - **Project** — P-135 làm đề AIP-01, AI Agent Gateway định tuyến model đa nhà cung cấp cho ứng dụng nội bộ. Hai vai trò là Kỹ sư AI và Admin nền tảng. [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Spec kỹ thuật](docs/team-spec.md)
-- **Stack** — Next.js/TypeScript trong `client/`, FastAPI/Pydantic trong `src/`, gọi provider qua LiteLLM, lưu trữ PostgreSQL với migration trong `migrations/`. LangGraph chỉ còn dùng cho chat prototype. CI dùng Python 3.11.
+- **Stack** — Next.js/TypeScript trong `client/`, FastAPI/Pydantic trong `src/`, gọi provider qua LiteLLM, lưu trữ PostgreSQL với migration trong `migrations/`. CI dùng Python 3.11.
 - **Dev** — `.\.venv\Scripts\python.exe scripts/run_dev.py` chạy backend và dashboard. Khởi động PostgreSQL bằng `docker compose -f infrastructure.yml up -d --wait`. Chi tiết ở mục "Chạy cục bộ" của [README](README.md).
 - **Test**: `python scripts/check_local.py` (cùng bộ kiểm tra với CI). **Eval**: [eval/README.md](eval/README.md) và [handoff eval định tuyến](eval/handoff/README.md).
 - **Env**: copy `.env.example` → `.env`. Cần `AUTH_SECRET`, `DATABASE_URL` (PostgreSQL) và key provider khi gọi thật. `F01_EXTERNAL_EGRESS_APP_IDS` quyết định app nào được gửi dữ liệu ra ngoài.
@@ -16,7 +16,6 @@
 - **Nguồn tham chiếu** — Code và test xác nhận hành vi hiện tại. Spec chung và spec tính năng ghi hành vi dự kiến và tiêu chí nghiệm thu. [Spec chung](docs/team-spec.md)
 - **Gateway** — Gateway `/v1` và Playground dùng chung luồng F01: kiểm tra quyền app, phân loại, chọn model theo policy F03 đang active, che PII và kiểm tra egress trước mỗi lượt gọi provider, ghi trace F04.
 - **Policy production** — Chỉ kích hoạt khi có bằng chứng hồi quy F05 đạt trên đúng snapshot ứng viên, đúng fingerprint runtime và Admin xác nhận. Lệch fingerprint chỉ cảnh báo, không chặn traffic.
-- **Agent flow (chat prototype)** — `src/agents/graph.py` chạy guardrail → reason → act → assess → finalize. Tool rủi ro đi qua human review trước khi chạy.
 - **Prompts**: `prompts/*.md` (external, `{{placeholder}}`).
 - **Safety**: DANGER_KEYWORDS ở `nodes/safety_node.py` (cập nhật theo domain app).
 

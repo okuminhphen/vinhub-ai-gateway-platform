@@ -10,6 +10,8 @@ weight: 1
 
 ```python
 # ✅ TỐT — Full type hints
+
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../../Contracts.md).
 async def analyze_sentiment(text: str) -> dict[str, float]:
     """Phân tích sentiment của text."""
     result = await model.predict(text)

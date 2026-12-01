@@ -1,34 +1,5 @@
-# Prompts — external file pattern (C2)
+# Prompt định tuyến
 
-Thư mục này chứa prompt dưới dạng `.md` file tách khỏi code (inspire team 004 —
-`prompts/*.md` với `{{placeholder}}`). Lợi ích:
+Các phiên bản `prompt_classifier*.md` chứa chỉ dẫn cho classifier F01. Code nạp prompt theo phiên bản được cấu hình trong [dịch vụ classifier](../src/services/prompt_classifier.py).
 
-- Đổi prompt KHÔNG cần sửa code / deploy lại.
-- Copywriter / mentor review được prompt mà không cần đọc Python.
-- Diff history rõ ràng trên git.
-
-## Cấu trúc
-
-- `system_prompt.md` — system prompt đầy đủ, XML tags (`<role>` / `<context>` /
-  `<instructions>` / `<rules>` / `<safeguards>` / `<output_format>` /
-  `<verification>`). Inspire team 002, 004, 007.
-- `safeguards.md` — quy tắc an toàn tách bạch khỏi personality (inspire team 005).
-- `citation_rules.md` — contract citation với frontend (inspire team 006).
-
-## Placeholder
-
-Dùng `{{tên_biến}}` — `src/agents/prompts.py` sẽ substitute. Ví dụ:
-`{{shared_rules}}`, `{{safeguards}}`.
-
-## Loader
-
-```python
-from src.agents.prompts import load_prompt, SHARED_RULES
-
-prompt = load_prompt("system_prompt.md").format(
-    shared_rules=SHARED_RULES,
-    safeguards=load_prompt("safeguards.md"),
-)
-```
-
-Loader cache (`@lru_cache`) để không đọc disk nhiều lần (inspire team 003).
+Khi thử prompt mới, giữ nguyên file của phiên bản đã có bằng chứng và tạo file cho phiên bản mới. Nội dung prompt tham gia fingerprint F01 dùng để đối chiếu bằng chứng hồi quy trước khi kích hoạt policy. Xem [đặc tả F01](../specs/002-f01-prompt-routing/spec.md) và [hướng dẫn eval](../eval/README.md).

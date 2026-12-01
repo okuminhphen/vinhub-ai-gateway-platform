@@ -1,5 +1,7 @@
 # Checklist triển khai Next.js client
 
+> Tài liệu lịch sử của prototype. Hợp đồng Gateway hiện tại nằm trong [Contracts](../docs/Contracts.md).
+
 ## 1. Khởi tạo `client/`
 
 - [x] Từ thư mục gốc `P-135`, chạy `npx.cmd --yes create-next-app@latest client --ts --tailwind --eslint --app --src-dir --use-npm --disable-git --no-agent-feedback --yes`.

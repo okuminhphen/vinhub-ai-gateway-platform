@@ -43,16 +43,13 @@ def test_judge_script_imports_from_repo_root():
     assert proc.returncode == 2  # thiếu argument -> in Usage
 
 
-def test_prototype_cli_help_preserves_flags_without_execution():
-    proc = subprocess.run(
-        [sys.executable, "-X", "utf8", "eval/run_eval.py", "--help"], cwd=ROOT,
-        capture_output=True, text=True, encoding="utf-8", timeout=30
-    )
-    assert proc.returncode == 0
-    assert "--dataset" in proc.stdout and "--strict" in proc.stdout and "--threshold" in proc.stdout
+def test_make_eval_targets_use_offline_fixture():
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "python3 eval/run_eval.py\n" in makefile
-    assert "python3 eval/run_eval.py --strict" in makefile
+    assert "F05_FIXTURE = -m eval.run_routing_eval --mode fixture" in makefile
+    assert "eval:\n\t$(PYTHON) $(F05_FIXTURE)\n" in makefile
+    assert "eval-strict:\n\t$(PYTHON) $(F05_FIXTURE) --strict\n" in makefile
+
+
 def test_routing_cli_fixture_matches_api_and_preserves_reports(tmp_path):
     import json
     import subprocess
