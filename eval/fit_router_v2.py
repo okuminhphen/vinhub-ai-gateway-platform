@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import json
 import random
+import sys
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from decimal import Decimal
@@ -34,6 +35,7 @@ EMBED_PRICE = Decimal(".02")  # USD/1M input, https://developers.openai.com/api/
 DIMENSIONS = 512
 KS = (1, 3, 5, 9)
 TAUS = tuple(i / 20 for i in range(1, 21))
+DEV_QUALITY_MARGIN = Decimal(".03")
 
 
 def oracle_label(cheap: Outcome, strong: Outcome) -> int | None:
@@ -141,7 +143,15 @@ def measure(predictions: list[tuple[Sample, float]], threshold: float, *, knn: b
         "fixed_strong_cost_cases": len(baseline),
         "g_core": ((correct - strong_correct) * 20 >= -n and total <= Decimal(".70") * strong_total)
         if complete else None,
+        "passes_dev_quality_margin": correct - strong_correct >= -DEV_QUALITY_MARGIN * n if n else None,
     }
+
+
+def select_candidate(candidates: list[dict]) -> dict | None:
+    feasible = (row for row in candidates if row["g_core"] and row["passes_dev_quality_margin"]
+                and row["strong_share"] > 0)
+    return min(feasible, key=lambda row: (-row["correct"], Decimal(row["cost_usd"]),
+                                         row["k"] or 0, row["threshold"]), default=None)
 
 
 def fit(samples: list[Sample], *, compare_embeddings: bool) -> tuple[dict, dict | None]:
@@ -155,10 +165,11 @@ def fit(samples: list[Sample], *, compare_embeddings: bool) -> tuple[dict, dict 
         for tau in TAUS:
             candidates.append({"kind": "logistic" if k is None else "knn", "k": k, "threshold": tau,
                                **measure(out_of_fold, tau, knn=k is not None)})
-    feasible = [row for row in candidates if row["g_core"]]
-    selected = min(feasible, key=lambda row: (Decimal(row["cost_usd"]), -row["correct"], row["k"] or 0,
-                                               row["threshold"])) if feasible else None
+    selected = select_candidate(candidates)
+    fixed_cheap = measure([(sample, 1.) for sample in scored], 1., knn=False)
     report = {"rows": candidates, "selected": selected, "omitted_without_scores": len(samples) - len(scored),
+              "dev_quality_margin": float(DEV_QUALITY_MARGIN), "fixed_cheap_passes_g_core": fixed_cheap["g_core"],
+              "fixed_cheap": fixed_cheap,
               "folds": [[sample.case_id for sample in fold] for fold in folds]}
     if selected is None:
         return report, None
@@ -242,7 +253,19 @@ async def embed_dev(cases: list[dict], app_id: str, out: Path, budget: Decimal) 
         write_json(path, records)
 
 
-def main() -> int:
+def print_status(message: str) -> None:
+    try:
+        print(message)
+    except (UnicodeError, OSError):
+        # Output chẩn đoán không quyết định trạng thái của artifact đã ghi.
+        pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError, ValueError):
+        pass
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("embed", "fit"):
@@ -259,7 +282,7 @@ def main() -> int:
             embeddings = command.add_mutually_exclusive_group(required=True)
             embeddings.add_argument("--embeddings", type=Path)
             embeddings.add_argument("--logistic-only", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         cases = load_dev(args.dataset)
         if args.command == "embed":
@@ -274,14 +297,16 @@ def main() -> int:
             raise ValueError("Chọn output mới cho lượt fit")
         write_json(args.output_dir / "fit.json", report | {"dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(),
                                                           "cheap": args.cheap, "strong": args.strong})
+        if report["fixed_cheap_passes_g_core"]:
+            print_status("Cảnh báo: app này có thể không cần router")
         if artifact is None:
-            print("Không có cấu hình đạt G-Core trên dự đoán ngoài fold")
+            print_status("Không có cấu hình Router v2 đạt G-Core và biên 3 điểm phần trăm ngoài fold")
             return 1
         write_json(args.output_dir / "model.json", artifact | {"cheap": args.cheap, "strong": args.strong})
-        print("Đã ghi model.json và fit.json")
+        print_status("Đã ghi model.json và fit.json")
         return 0
     except (OSError, ValueError, KeyError) as error:
-        print(f"Router v2 · {error}")
+        print_status(f"Router v2 · {error}")
         return 1
 
 
