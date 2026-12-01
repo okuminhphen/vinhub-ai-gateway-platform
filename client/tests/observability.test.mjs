@@ -22,3 +22,22 @@ test("Request Traces mặc định đọc 25 dòng, Overview vẫn có thể xin
   await api.getRequestHistory("token", { model_id: "model_fast", limit: 5 });
   assert.deepEqual(sizes, ["25", "5"]);
 });
+
+test("Bộ lọc cờ an toàn đi cùng URL trang và query API", async t => {
+  const originalFetch = global.fetch;
+  let query;
+  global.fetch = async (url) => {
+    query = new URL(url).searchParams;
+    return new Response(JSON.stringify({ items: [], next_cursor: null }));
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  await api.getRequestHistory("token", { application_id: "app_001", safety_flag: "prompt_injection" });
+  assert.equal(query.get("safety_flag"), "prompt_injection");
+  assert.equal(query.get("application_id"), "app_001");
+  await api.getRequestHistory("token", { safety_flag: undefined });
+  assert.equal(query.has("safety_flag"), false);
+  assert.equal(api.requestHistoryHref({ safety_flag: "prompt_injection" }), "/requests?safety_flag=prompt_injection");
+  assert.deepEqual([...api.safetyFlags], ["prompt_injection"]);
+});
+
