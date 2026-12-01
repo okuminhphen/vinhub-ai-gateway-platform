@@ -3,6 +3,7 @@
 import pytest
 
 from src.models.routing import FALLBACK_ERRORS
+from src.services.prompt_routing import ProviderCircuitBreaker
 from tests.conftest import F01_APP, make_f01_policy
 
 EASY = "Chuyển 2 giờ thành phút"
@@ -151,7 +152,10 @@ async def test_classified_error_log_carries_no_provider_detail(routing_env, capl
 
 
 async def test_simulated_timeout_skips_dispatch_and_does_not_reserve_cost(routing_env):
-    result, trace = await _route(routing_env, simulated_timeout_ms=0)
+    breaker = ProviderCircuitBreaker(routing_env.clock.now_ms, failures=1)
+    router = routing_env.make_router(circuit_breaker=breaker)
+    result, trace = await _route(routing_env, router=router, simulated_timeout_ms=0)
+    assert breaker.acquire("provider-a") is not None
     assert result.answer == "answer-from-B1" and routing_env.log.order == ["B1"]
     simulated, actual = trace.attempts
     assert (simulated.error_code, simulated.cost_units) == ("SIMULATED_TIMEOUT", 0)

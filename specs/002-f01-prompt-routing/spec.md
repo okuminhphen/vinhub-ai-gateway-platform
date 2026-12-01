@@ -146,6 +146,10 @@ Danh sách mặc định dưới đây **đã duyệt ngày 29/11/2026**. Policy
 - Loại lỗi không nằm trong `fallback_on`: `timeout` trả `504 GATEWAY_TIMEOUT`, loại khác trả `502 PROVIDER_ERROR`. Hết model hợp lệ với `model=auto` trả `503 NO_ROUTE`; hết deadline trả `504 GATEWAY_TIMEOUT`. Model chỉ định trực tiếp không chuyển model.
 - HTTP 429 và 503 ghi usage bằng 0. Các lỗi khác để chi phí chưa rõ khi provider không báo usage. Ngân sách dispatch đã hạch toán cho lượt lỗi vẫn được tính.
 
+#### Circuit breaker theo provider
+
+Gateway dùng chung trạng thái theo `provider_id` trong mỗi tiến trình. Sau 5 lỗi liên tiếp trong nhóm timeout, lỗi máy chủ hoặc lỗi kết nối, Gateway bỏ qua provider 30 giây và ghi `provider_circuit_open` cho model bị bỏ qua. Lượt bị bỏ qua không tiêu ngân sách lượt gọi. Hết thời gian mở, chỉ một request được thử một lượt. Thành công đóng circuit, lỗi thuộc nhóm đếm mở lại circuit. Các provider khác tiếp tục xử lý bình thường. Đổi ngưỡng hoặc thời gian qua `F01_CIRCUIT_FAILURES` và `F01_CIRCUIT_OPEN_SECONDS`. Fingerprint đưa cấu hình này vào bằng chứng hồi quy.
+
 #### Mô phỏng timeout online
 
 `F01_FAULT_INJECTION_APP_IDS` mặc định rỗng. Với app được liệt kê, thẻ `[simulate-timeout]` trong message người dùng làm lượt sinh hợp lệ đầu tiên kết thúc với `SIMULATED_TIMEOUT`. Lượt mô phỏng có usage và chi phí 0, bỏ qua cache và tuân theo policy fallback. Gateway bỏ thẻ khỏi mọi message trước bước phân loại và gửi provider, kể cả khi app không bật mô phỏng. Chế độ demo local dùng cùng đường xử lý và giữ thời gian chờ đã cấu hình.
