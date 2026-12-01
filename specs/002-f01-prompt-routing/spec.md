@@ -146,7 +146,13 @@ Danh sách mặc định dưới đây **đã duyệt ngày 29/11/2026**. Policy
 - Loại lỗi không nằm trong `fallback_on`: `timeout` trả `504 GATEWAY_TIMEOUT`, loại khác trả `502 PROVIDER_ERROR`. Hết model hợp lệ với `model=auto` trả `503 NO_ROUTE`; hết deadline trả `504 GATEWAY_TIMEOUT`. Model chỉ định trực tiếp không chuyển model.
 - HTTP 429 và 503 ghi usage bằng 0. Các lỗi khác để chi phí chưa rõ khi provider không báo usage. Ngân sách dispatch đã hạch toán cho lượt lỗi vẫn được tính.
 
-### Điều kiện hoàn thành F01
+#### Khôi phục PII theo request
+
+Gateway thay PII bằng token đánh số theo loại, ví dụ `[EMAIL_1_<mã-request>]`. Phần ngẫu nhiên thay đổi theo request để token từ hội thoại khác không ánh xạ lại dữ liệu. Chỉ token đầy đủ thuộc request được khôi phục trong câu trả lời cho ứng dụng. Danh sách ánh xạ nằm trong bộ nhớ request. Khóa và mật khẩu luôn được che, kể cả trong chế độ `off`.
+
+`F01_RESPONSE_PII_FILTER=mask` là mặc định. `off` giữ PII model tự sinh, `mask` che và `block` trả lỗi khi phản hồi còn PII do model sinh. Active Gateway nhận ngoại lệ theo app qua `F01_RESPONSE_PII_FILTER_OVERRIDES`, ví dụ `app:off,app2:block`. Chỉ giá trị khác mặc định tham gia fingerprint. Cache bỏ qua request có PII và từ chối ghi phản hồi còn PII, kể cả khi app dùng `off`.
+
+## Điều kiện hoàn thành F01
 
 - Gateway API, Playground và Trace đi qua cùng luồng routing. Bài kiểm tra xuyên suốt xác nhận cả luồng thành công và fallback được phép.
 - Trong môi trường development, Playground có thể thử một phiên bản bản nháp theo phạm vi ứng dụng qua loopback khi backend được cấu hình phiên bản và thời điểm hết hạn. Quyền ứng dụng, egress, PII và giới hạn lượt gọi vẫn được kiểm tra. Trace ghi phiên bản đã dùng. Gateway API và trạng thái kích hoạt F03 tiếp tục dùng chính sách đã áp dụng.

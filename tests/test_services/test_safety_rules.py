@@ -21,6 +21,9 @@ _RULE_FUNCTIONS = (
     prompt_routing._labelled,
     prompt_routing._date_of_birth,
     prompt_routing.count_pii_redactions,
+    prompt_routing._mask_pii,
+    prompt_routing.RequestPII,
+    prompt_routing._filter_generated_pii,
     prompt_routing.contains_pii,
     prompt_routing.redact_pii,
     prompt_routing.default_payload_guard,
@@ -29,7 +32,7 @@ _RULE_FUNCTIONS = (
 )
 
 
-PINNED_RULES = ("safety-2", "b57cb461da222a82766deda85f600db18b3be251f327db85850d419f39f8db8e")
+PINNED_RULES = ("safety-3", "0dd6b4cdd9787632109a38b3c42d3d62cd51871d14a4d6fe7136604702e55b71")
 
 
 def _rules_digest() -> str:
@@ -77,7 +80,7 @@ def test_regression_fingerprint_follows_every_rule_pattern(monkeypatch, group, c
 def test_every_masking_pattern_is_part_of_the_versioned_rules():
     # Mẫu mới trong bộ che phải được thêm vào PII_RULE_PATTERNS.
     listed = {pattern for _, pattern in safety_rules.PII_RULE_PATTERNS}
-    direct = re.findall(r"_[A-Z_]+?_RE(?![A-Z_])", inspect.getsource(prompt_routing.count_pii_redactions))
+    direct = re.findall(r"_[A-Z_]+?_RE(?![A-Z_])", inspect.getsource(prompt_routing._mask_pii))
     assert direct and {getattr(prompt_routing, name) for name in direct} <= listed
     assert {pattern for pattern, _ in prompt_routing._VALIDATED_PII} <= listed
 

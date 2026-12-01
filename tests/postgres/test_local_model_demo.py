@@ -111,7 +111,7 @@ def test_playground_persists_trace_and_key_survives_restart(local_demo, postgres
         assert trace.json()["routing"]["policy_version"] == version
         assert len(trace.json()["attempts"]) == 1
         assert trace.json()["usage"] == result["usage"]
-        assert "[EMAIL]" in json.dumps(calls[0]) and "test@example.test" not in json.dumps(calls[0])
+        assert "[EMAIL_1_" in json.dumps(calls[0]) and "test@example.test" not in json.dumps(calls[0])
         with open_postgres(postgres_url) as conn:
             row = conn.execute("SELECT cost_usd FROM requests WHERE id = %s", (request_id,)).fetchone()
             assert str(row["cost_usd"]) == "0.0000013"
@@ -200,7 +200,8 @@ def test_openai_timeout_falls_back_to_gemini_and_persists_both_attempts(local_de
         body = json.loads(request.content)
         assert body["generationConfig"]["maxOutputTokens"] == config.max_output_tokens
         assert body["systemInstruction"]["parts"] == [{"text": "Reply with the number."}]
-        assert body["contents"] == [{"role": "user", "parts": [{"text": "Convert 2 hours. [EMAIL]"}]}]
+        assert body["contents"][0]["role"] == "user"
+        assert body["contents"][0]["parts"][0]["text"].startswith("Convert 2 hours. [EMAIL_1_")
         calls.append("gemini")
         return httpx.Response(200, json={
             "candidates": [{"content": {"parts": [{"text": "120"}]}, "finishReason": "STOP"}],

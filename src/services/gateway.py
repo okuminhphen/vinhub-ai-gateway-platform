@@ -39,6 +39,7 @@ from src.services.prompt_routing import (
     MonotonicClock,
     PolicySource,
     PromptRouter,
+    contains_pii,
     redact_pii,
 )
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
@@ -228,7 +229,7 @@ class Gateway:
         if (
             lookup is not None and cache is not None and snapshot is not None and result.finish_reason == "stop"
             and result.answer and result.answer.strip() and not result.response_filtered and not trace.pii_masked_count
-            and not trace.fallback_used and len(trace.attempts) == 1 and trace.routing
+            and not contains_pii(result.answer) and not trace.fallback_used and len(trace.attempts) == 1 and trace.routing
         ):
             # A removed primary can make the first actual dispatch a configured fallback.
             classification = trace.classification

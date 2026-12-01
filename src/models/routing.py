@@ -152,6 +152,8 @@ class PolicySnapshot:
     classifier_cost_units: float = 0.0
     # Loại lỗi được thử model tiếp theo (F01-07).
     fallback_on: frozenset[FallbackError] = frozenset(FALLBACK_ERRORS)
+    numbered_pii: bool = False
+    response_pii_filter: Literal["off", "mask", "block"] = "mask"
     _by_id: Mapping[str, ModelCandidate] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
