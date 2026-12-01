@@ -1,3 +1,4 @@
+import { StatusBadge } from "@/components/ui";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ApplicationName, ModelName, PolicyName } from "@/components/DisplayNames";
@@ -54,6 +55,9 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   const routing = trace.routing;
   const auxiliaryCalls = trace.auxiliary_calls ?? [];
   const attempts = routing?.fallback_models ?? [];
+  const missingClassifier = trace.estimated_cost_usd === null && auxiliaryCalls.some(
+    (call) => call.estimated_cost_usd === null,
+  );
   const fields: [string, React.ReactNode][] = [
     ["Ứng dụng", <ApplicationName key="app" id={trace.application_id} />],
     ["Thời điểm (UTC)", utcTime.format(new Date(trace.created_at))],
@@ -69,7 +73,12 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
     ) : "Không"],
     ["Lý do định tuyến", routing?.reason ?? "N/A"],
     ["Token kết quả", tokens(trace.usage?.total_tokens)],
-    ["Chi phí", formatCost(trace.estimated_cost_usd)],
+    ["Chi phí tổng", <span key="total-cost">
+      {trace.estimated_cost_usd === null ? "Chưa có dữ liệu" : formatCost(trace.estimated_cost_usd)}
+      {missingClassifier && (
+        <span className="mt-1 block"><StatusBadge tone="amber">Thiếu phí classifier</StatusBadge></span>
+      )}
+    </span>],
     ["Latency", formatLatency(trace.latency_ms)],
     ["Số mục PII đã che", tokens(trace.pii_masked_count)],
   ];
@@ -82,11 +91,11 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       </dl>
       {auxiliaryCalls.length > 0 && (
         <>
-          <h3>Lượt phân loại</h3>
+          <h3>Classifier</h3>
           <CallList calls={auxiliaryCalls} />
         </>
       )}
-      <h3>Các lượt gọi model</h3>
+      <h3>Lượt sinh</h3>
       {trace.attempts.length ? <CallList calls={trace.attempts} /> : (
         <p className={traceStyles.noAttempts}>
           {trace.cache === "hit" ? "Phản hồi từ cache. Chi phí model và classifier bằng 0." : "Chưa gửi lượt gọi model."}

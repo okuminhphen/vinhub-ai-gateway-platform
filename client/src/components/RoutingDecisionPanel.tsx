@@ -1,6 +1,7 @@
 import { Card, StatusBadge } from "@/components/ui";
-import type { GatewayMetadata } from "@/lib/f02Api";
+import type { CallCost, GatewayMetadata } from "@/lib/f02Api";
 import { ModelName, PolicyName } from "@/components/DisplayNames";
+import { formatCost, requestStatus } from "@/app/_observability/format";
 
 const show = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "—" : String(v));
 
@@ -13,6 +14,12 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
+function costOfCall(call: CallCost) {
+  const amount = call.estimated_cost_usd === null ? "—" : formatCost(call.estimated_cost_usd);
+  if (call.status === "success") return amount;
+  return `${amount} · ${call.status === "timeout" ? "Timeout" : requestStatus[call.status]}`;
+}
+
 /** Chỉ hiển thị dữ liệu backend trả về — không tự suy ra routing ở frontend. */
 export function RoutingDecisionPanel({ meta }: { meta: GatewayMetadata | null }) {
   if (!meta) {
@@ -23,6 +30,11 @@ export function RoutingDecisionPanel({ meta }: { meta: GatewayMetadata | null })
       </Card>
     );
   }
+  const generation = meta.call_costs?.generation ?? [];
+  const classifier = meta.call_costs?.classifier ?? [];
+  const missingClassifier = meta.estimated_cost_usd === null && classifier.some(
+    (call) => call.estimated_cost_usd === null,
+  );
   return (
     <Card>
       <h2 className="mb-3 font-semibold">Routing Decision</h2>
@@ -52,7 +64,21 @@ export function RoutingDecisionPanel({ meta }: { meta: GatewayMetadata | null })
           label="Confidence"
           value={meta.classification_confidence === null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`}
         />
-        <Row label="Estimated cost" value={meta.estimated_cost_usd == null ? "Chưa có dữ liệu" : `$${meta.estimated_cost_usd}`} />
+        <Row label="Chi phí tổng" value={
+          meta.estimated_cost_usd === null ? (
+            <>Chưa có dữ liệu{missingClassifier && (
+              <span className="mt-1 block"><StatusBadge tone="amber">Thiếu phí classifier</StatusBadge></span>
+            )}</>
+          ) : formatCost(meta.estimated_cost_usd)
+        } />
+        {generation.map((call, index) => (
+          <Row key={index} label={generation.length === 1 ? "Lượt sinh" : `Lượt sinh ${index + 1}`}
+            value={costOfCall(call)} />
+        ))}
+        {classifier.map((call, index) => (
+          <Row key={index} label={classifier.length === 1 ? "Classifier" : `Classifier ${index + 1}`}
+            value={costOfCall(call)} />
+        ))}
         <Row label="Latency" value={meta.latency_ms == null ? "Chưa có dữ liệu" : `${meta.latency_ms} ms`} />
         <Row label="Request ID" value={<code className="break-all text-xs">{meta.request_id}</code>} />
       </dl>

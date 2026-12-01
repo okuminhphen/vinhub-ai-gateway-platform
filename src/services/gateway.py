@@ -326,6 +326,19 @@ class Gateway:
         dashboard: bool = False, policy_name: str | None = None,
     ) -> dict:
         classification, routing = trace.classification, trace.routing
+        dashboard_metadata = {}
+        if dashboard:
+            dashboard_metadata = {
+                "policy_name": policy_name,
+                "difficulty_source": routing.difficulty_source,
+                "call_costs": {
+                    key: [
+                        call.model_dump(mode="json", include={"status", "estimated_cost_usd"})
+                        for call in calls
+                    ]
+                    for key, calls in (("generation", trace.attempts), ("classifier", trace.auxiliary_calls))
+                },
+            }
         return {
             "id": f"chatcmpl_{trace.id}",
             "object": "chat.completion",
@@ -347,7 +360,7 @@ class Gateway:
                 "selected_model": routing.selected_model,
                 "actual_model": routing.actual_model,
                 "policy_version": routing.policy_version,
-                **({"policy_name": policy_name, "difficulty_source": routing.difficulty_source} if dashboard else {}),
+                **dashboard_metadata,
                 "routing_reason": routing.reason,
                 "fallback_used": trace.fallback_used,
                 "latency_ms": trace.latency_ms,

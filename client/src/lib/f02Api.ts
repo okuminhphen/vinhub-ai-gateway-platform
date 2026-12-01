@@ -22,6 +22,10 @@ export type Integration = {
 };
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 export type ModelLabel = { id: string; model_name: string; provider: string };
+export type CallCost = {
+  status: "success" | "timeout" | "error" | "cancelled";
+  estimated_cost_usd: string | null;
+};
 export type GatewayMetadata = {
   request_id: string;
   task_type: string | null;
@@ -36,6 +40,7 @@ export type GatewayMetadata = {
   fallback_used: boolean;
   latency_ms: number | null;
   estimated_cost_usd: string | null;
+  call_costs?: { generation: CallCost[]; classifier: CallCost[] };
   /** Gateway safety signals, e.g. "prompt_injection". Recorded only; the request still runs. */
   safety_flags?: string[];
 };
@@ -256,6 +261,7 @@ function makeMock(): F02Api {
           fallback_used: fallback,
           latency_ms: 120,
           estimated_cost_usd: "0.0001",
+          call_costs: { generation: [{ status: "success", estimated_cost_usd: "0.0001" }], classifier: [] },
           safety_flags: [],
         },
       };

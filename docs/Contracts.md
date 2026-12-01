@@ -137,6 +137,8 @@ Dùng access token và quyền Playground trên app. Trả `{"items":["model_001
 
 **POST `/api/v1/applications/{app_id}/playground` — F02-06**
 
+`gateway_metadata.call_costs` của Playground có hai mảng `generation` và `classifier` theo thứ tự gọi. Mỗi phần tử có `status` và `estimated_cost_usd` dạng chuỗi thập phân hoặc `null`. Lượt chưa gọi vắng mặt, ví dụ chọn model thủ công thì mảng classifier rỗng. Tổng `estimated_cost_usd` của request vẫn `null` khi thiếu bất kỳ phần chi phí bắt buộc nào. Trace dùng `attempts` và `auxiliary_calls` để hiển thị cùng số đo. API Gateway công khai giữ nguyên envelope.
+
 ```json
 {
   "model": "auto",
