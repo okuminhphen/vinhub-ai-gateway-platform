@@ -23,6 +23,7 @@ from src.models.observability import (
     AttemptStatus,
     CacheLatency,
     CacheMetrics,
+    CostComparison,
     DailyMetrics,
     DailyRequests,
     MeasurementCoverage,
@@ -41,6 +42,8 @@ from src.models.observability import (
     RequestHistoryPage,
     RequestStatus,
     RequestTrace,
+    RoutingDistributionEntry,
+    TokenUsage,
 )
 from src.models.routing import RoutingTrace
 from src.services.observability_access import AppScope, CallerContext, NotFoundError, read_scope
@@ -226,22 +229,20 @@ class VersionedPricing:
     def resolve(self) -> "VersionedPricing":
         return self
 
+    def price_usage(self, model_id: str, usage: TokenUsage, dispatched_at: datetime) -> Decimal | None:
+        """Giá của một lượng token nếu gửi cho model_id tại thời điểm đó; None khi thiếu giá hiệu lực."""
+        probe = RequestAttempt(
+            model_id=model_id, attempt_number=1, dispatched_at=dispatched_at, status="success", usage=usage,
+        )
+        # Bỏ qua chi phí đã ghi: đây là lượt giả định, luôn tính từ bảng giá.
+        return self._price_attempt(probe).estimated_cost_usd
+
     def price_trace(self, trace: RequestTrace) -> RequestTrace:
         if trace.cache == "hit":
             return trace
         attempts = tuple(self._price_attempt(attempt) for attempt in trace.attempts)
         auxiliary_calls = tuple(self._price_attempt(call) for call in trace.auxiliary_calls)
-        actual_model = trace.routing.actual_model if trace.routing is not None else None
-        winning_attempt = None
-        if trace.status == "success":
-            winning_attempt = next(
-                (
-                    attempt
-                    for attempt in reversed(attempts)
-                    if attempt.status == "success" and attempt.model_id == actual_model
-                ),
-                None,
-            )
+        winning_attempt = _answer_attempt(trace, attempts)
         return trace.model_copy(
             update={
                 "attempts": attempts,
@@ -250,6 +251,20 @@ class VersionedPricing:
                 "estimated_cost_usd": _complete_cost(attempts + auxiliary_calls),
             }
         )
+
+
+def _answer_attempt(trace: RequestTrace, attempts: tuple[RequestAttempt, ...]) -> RequestAttempt | None:
+    """Lượt sinh đã trả câu trả lời của request thành công."""
+    if trace.status != "success" or trace.routing is None:
+        return None
+    return next(
+        (
+            attempt
+            for attempt in reversed(attempts)
+            if attempt.status == "success" and attempt.model_id == trace.routing.actual_model
+        ),
+        None,
+    )
 
 
 def _complete_cost(attempts: tuple[RequestAttempt, ...]) -> Decimal | None:
@@ -382,6 +397,73 @@ def _cache_metrics(traces: tuple[RequestTrace, ...]) -> CacheMetrics:
     )
 
 
+def _routing_distribution(traces: tuple[RequestTrace, ...]) -> list[RoutingDistributionEntry]:
+    counts = Counter(
+        (
+            trace.classification.difficulty if trace.classification else None,
+            trace.routing.actual_model if trace.routing else None,
+        )
+        for trace in traces
+    )
+    order = {"easy": 0, "medium": 1, "hard": 2, None: 3}
+    return [
+        RoutingDistributionEntry(difficulty=difficulty, model_id=model_id, request_count=count)
+        for (difficulty, model_id), count in sorted(
+            counts.items(), key=lambda item: (order[item[0][0]], item[0][1] is None, item[0][1] or ""),
+        )
+    ]
+
+
+def _cost_comparison(
+    traces: tuple[RequestTrace, ...], pricing: VersionedPricing, compare_model_id: str | None,
+) -> CostComparison:
+    """So chi phí thật của routing với "luôn dùng một model" trên cùng request.
+
+    ``traces`` đã được định giá. Cache hit bị loại vì không có token. Mỗi request cần chi phí thật đầy đủ
+    (mọi lượt sinh, fallback và classifier) và usage của lượt trả lời; ước tính định giá usage đó bằng
+    model được so, tại thời điểm dispatch của lượt trả lời.
+    """
+    eligible = [trace for trace in traces if trace.cache != "hit"]
+    samples = [
+        (trace.estimated_cost_usd, answer.usage, answer.dispatched_at)
+        for trace in eligible
+        if trace.estimated_cost_usd is not None
+        and (answer := _answer_attempt(trace, trace.attempts)) is not None
+        and answer.usage is not None
+    ]
+    candidates = sorted(
+        {attempt.model_id for trace in traces for attempt in trace.attempts}
+        | {trace.routing.actual_model for trace in traces if trace.routing and trace.routing.actual_model}
+    )
+
+    def priced(model_id: str) -> list[tuple[Decimal, Decimal, int]]:
+        return [
+            (actual, estimate, usage.total_tokens)
+            for actual, usage, dispatched_at in samples
+            if (estimate := pricing.price_usage(model_id, usage, dispatched_at)) is not None
+        ]
+
+    model_id = compare_model_id
+    if model_id is None:
+        # Mặc định: model đắt nhất theo giá hiệu lực bình quân mỗi token trên các request so được.
+        unit_costs: dict[str, Decimal] = {}
+        for candidate in candidates:
+            candidate_rows = priced(candidate)
+            tokens = sum(count for _, _, count in candidate_rows)
+            if tokens:
+                unit_costs[candidate] = sum(estimate for _, estimate, _ in candidate_rows) / tokens
+        model_id = max(unit_costs, key=unit_costs.__getitem__) if unit_costs else None
+    rows = priced(model_id) if model_id is not None else []
+    return CostComparison(
+        model_id=model_id,
+        is_default=compare_model_id is None,
+        candidate_model_ids=candidates,
+        estimated_cost_usd=sum((estimate for _, estimate, _ in rows), Decimal(0)) if rows else None,
+        actual_cost_usd=sum((actual for actual, _, _ in rows), Decimal(0)) if rows else None,
+        coverage=MeasurementCoverage(available=len(rows), total=len(eligible)),
+    )
+
+
 def metrics_summary(
     store: TraceStore,
     caller: CallerContext | None,
@@ -393,10 +475,18 @@ def metrics_summary(
     end: datetime | None = None,
     recorded_before: datetime | None = None,
     provider_lookup: ProviderLookup | None = None,
+    compare_model_id: str | None = None,
 ) -> MetricsSummary:
     resolved_pricing = pricing.resolve()
     traces = _filtered_traces(store, caller, application_id, model_id, start, end, recorded_before=recorded_before)
-    groups = [_attempts_for(resolved_pricing.price_trace(trace), model_id) for trace in traces]
+    priced = tuple(resolved_pricing.price_trace(trace) for trace in traces)
+    groups = [_attempts_for(trace, model_id) for trace in priced]
+    classifier_calls = [
+        call for trace in priced for call in trace.auxiliary_calls if model_id is None or call.model_id == model_id
+    ]
+    classifier_costs = [call.estimated_cost_usd for call in classifier_calls if call.estimated_cost_usd is not None]
+    # 0 chỉ khi chắc chắn không có lượt classifier; có lượt mà thiếu giá, hoặc không có request, là N/A.
+    classifier_cost = sum(classifier_costs, Decimal(0)) if classifier_costs or (traces and not classifier_calls) else None
     cache_metrics = _cache_metrics(traces)
     measurements = _measurements(groups, [trace.latency_ms for trace in traces], cache_hits=cache_metrics.hits)
     counts = Counter(trace.status for trace in traces)
@@ -406,6 +496,10 @@ def metrics_summary(
     daily = _daily_metrics(traces, groups)
     return MetricsSummary(
         **measurements.model_dump(),
+        classifier_cost_usd=classifier_cost,
+        classifier_cost_coverage=MeasurementCoverage(available=len(classifier_costs), total=len(classifier_calls)),
+        routing_distribution=_routing_distribution(traces),
+        cost_comparison=_cost_comparison(priced, resolved_pricing, compare_model_id),
         cache=cache_metrics,
         successful_requests=counts["success"],
         error_count=counts["error"],

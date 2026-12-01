@@ -173,6 +173,10 @@ class MetricsFilters(WindowFilters):
     model_id: Identifier | None = None
 
 
+class SummaryFilters(MetricsFilters):
+    compare_model_id: Identifier | None = None
+
+
 class HistoryFilters(MetricsFilters):
     status: RequestStatus | None = None
     fallback_used: bool | None = None
@@ -193,7 +197,7 @@ def _check_application(sources: ObservabilitySources, application_id: str | None
 
 
 @router.get("/metrics/summary")
-def summary(caller: Caller, sources: Sources, filters: Annotated[MetricsFilters, Query()]) -> MetricsSummary:
+def summary(caller: Caller, sources: Sources, filters: Annotated[SummaryFilters, Query()]) -> MetricsSummary:
     _check_application(sources, filters.application_id)
     return metrics_summary(
         sources.store, caller, sources.pricing, provider_lookup=sources.provider_lookup, **filters.model_dump(),

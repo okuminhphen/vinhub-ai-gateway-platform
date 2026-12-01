@@ -246,7 +246,30 @@ class CacheMetrics(BaseModel):
     miss_latency: CacheLatency
 
 
+class RoutingDistributionEntry(BaseModel):
+    difficulty: Literal["easy", "medium", "hard"] | None
+    model_id: str | None
+    request_count: int
+
+
+class CostComparison(BaseModel):
+    """Ước tính nếu cùng các request chỉ dùng một model; hai tổng tiền tính trên cùng tập request."""
+
+    model_id: str | None
+    is_default: bool
+    candidate_model_ids: list[str]
+    estimated_cost_usd: Decimal | None
+    actual_cost_usd: Decimal | None
+    coverage: MeasurementCoverage
+    estimated: Literal[True] = True
+    ignores_output_token_difference: Literal[True] = True
+
+
 class MetricsSummary(MetricsMeasurements):
+    classifier_cost_usd: Decimal | None
+    classifier_cost_coverage: MeasurementCoverage
+    routing_distribution: list[RoutingDistributionEntry]
+    cost_comparison: CostComparison
     cache: CacheMetrics
     successful_requests: int
     error_count: int

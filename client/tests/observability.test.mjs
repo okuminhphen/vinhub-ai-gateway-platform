@@ -22,3 +22,21 @@ test("Request Traces mặc định đọc 25 dòng, Overview vẫn có thể xin
   await api.getRequestHistory("token", { model_id: "model_fast", limit: 5 });
   assert.deepEqual(sizes, ["25", "5"]);
 });
+
+test("Overview gửi model so sánh và đọc ước tính mà không đổi thiếu giá thành 0", async t => {
+  const originalFetch = global.fetch;
+  const queries = [];
+  global.fetch = async (url) => {
+    queries.push(new URL(url).searchParams);
+    return new Response(JSON.stringify({ cost_comparison: { estimated_cost_usd: null } }));
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const summary = await api.getMetricsSummary("token", { application_id: "app_001", compare_model_id: "model_strong" });
+  await api.getMetricsSummary("token", { compare_model_id: undefined });
+  assert.equal(queries[0].get("compare_model_id"), "model_strong");
+  assert.equal(queries[0].get("application_id"), "app_001");
+  assert.equal(queries[1].has("compare_model_id"), false);
+  assert.equal(summary.cost_comparison.estimated_cost_usd, null);
+});
+

@@ -35,6 +35,7 @@ from src.services.observability import (
     TraceWriteError,
     get_trace,
     ingest_trace,
+    metrics_summary,
     request_history,
 )
 from src.services.observability_access import CallerContext, NotFoundError
@@ -1180,3 +1181,42 @@ def test_classifier_calls_round_trip_with_request_cost_and_model_filter(postgres
     with open_postgres(postgres_url) as conn:
         left = conn.execute("SELECT count(*) AS n FROM request_auxiliary_calls").fetchone()
     assert left["n"] == 0
+
+
+def test_summary_compares_routing_with_one_model_on_postgres_prices_in_scope(postgres_url, postgres_catalog):
+    store = PostgresTraceStore(postgres_url)
+    apps = PostgresApplicationStore(postgres_url)
+    eng_a = apps.add_user("value-a@example.test", "pass-a", "ai_engineer")
+    eng_b = apps.add_user("value-b@example.test", "pass-b", "ai_engineer")
+    app_a = apps.create_app(eng_a, "Value A", None)
+    app_b = apps.create_app(eng_b, "Value B", None)
+    now = datetime.now(UTC)
+    usage = TokenUsage(prompt_tokens=1000, completion_tokens=500, total_tokens=1500)
+    pricing = PostgresVersionedPricing(postgres_url)
+
+    def trace(request_id, app_id):
+        return RequestTrace(
+            id=request_id, application_id=app_id, created_at=now, status="success",
+            classification={"task_type": "support", "difficulty": "easy", "confidence": 0.9},
+            routing=RoutingMetadata(
+                selected_model="model_balanced", actual_model="model_balanced", policy_version="policy_v1",
+            ),
+            attempts=(RequestAttempt(
+                model_id="model_balanced", attempt_number=1, dispatched_at=now, status="success", usage=usage,
+            ),),
+        )
+
+    store.save(pricing.price_trace(trace("req_value_a", app_a.id)))
+    store.save(pricing.price_trace(trace("req_value_b", app_b.id)))
+    caller = CallerContext(role="ai_engineer", application_ids={app_a.id})
+    result = metrics_summary(store, caller, pricing, compare_model_id="model_strong")
+    expected = pricing.resolve().price_usage("model_strong", usage, now)
+    assert expected is not None and result.cost_comparison.estimated_cost_usd == expected
+    assert result.cost_comparison.actual_cost_usd == pricing.resolve().price_usage("model_balanced", usage, now)
+    assert result.cost_comparison.coverage.model_dump() == {"available": 1, "total": 1}
+    assert [row.model_dump() for row in result.routing_distribution] == [
+        {"difficulty": "easy", "model_id": "model_balanced", "request_count": 1},
+    ]
+    unpriced = metrics_summary(store, caller, pricing, compare_model_id="model_unpriced")
+    assert unpriced.cost_comparison.estimated_cost_usd is None
+
