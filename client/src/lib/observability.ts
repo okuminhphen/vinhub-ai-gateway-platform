@@ -10,6 +10,10 @@ export const attemptErrorCodes = [
   "PROVIDER_AUTH_ERROR", "PROVIDER_CONTENT_REJECTED",
 ] as const;
 export const attemptStatuses = ["success", "error", "cancelled", "timeout"] as const;
+/** Cùng allowlist với SafetyFlag ở backend. */
+export const safetyFlags = ["prompt_injection"] as const;
+export type SafetyFlag = typeof safetyFlags[number];
+export const safetyFlagLabels: Record<SafetyFlag, string> = { prompt_injection: "Prompt injection" };
 type AttemptStatus = typeof attemptStatuses[number];
 type Coverage = { available: number; total: number };
 
@@ -47,7 +51,25 @@ export type CacheMetrics = {
   hits: number; misses: number; bypasses: number; hit_rate: number | null;
   hit_latency: CacheLatency; miss_latency: CacheLatency;
 };
+export type Difficulty = "easy" | "medium" | "hard";
+export type RoutingDistributionEntry = { difficulty: Difficulty | null; model_id: string | null; request_count: number };
+export type CostComparison = {
+  model_id: string | null;
+  is_default: boolean;
+  candidate_model_ids: string[];
+  /** Hai tổng tiền tính trên cùng các request trong coverage.available. */
+  estimated_cost_usd: string | null;
+  actual_cost_usd: string | null;
+  coverage: Coverage;
+  estimated: true;
+  ignores_output_token_difference: true;
+};
+
 export type MetricsSummary = Measurements & {
+  classifier_cost_usd?: string | null;
+  classifier_cost_coverage?: Coverage;
+  routing_distribution?: RoutingDistributionEntry[];
+  cost_comparison?: CostComparison;
   cache?: CacheMetrics;
   successful_requests: number;
   error_count: number;
@@ -133,6 +155,7 @@ export type RequestTrace = RequestHistoryItem & {
   auxiliary_calls?: ModelCall[];
   usage: TokenUsage | null;
   pii_masked_count: number | null;
+  safety_flags?: SafetyFlag[];
 };
 
 export type MetricsFilters = {
@@ -142,12 +165,15 @@ export type MetricsFilters = {
   model_id?: string;
 };
 
+export type SummaryFilters = MetricsFilters & { compare_model_id?: string };
+
 export type HistoryFilters = MetricsFilters & {
   status?: RequestStatus;
   fallback_used?: boolean;
   error_code?: typeof requestErrorCodes[number];
   attempt_status?: AttemptStatus;
   attempt_error_code?: typeof attemptErrorCodes[number];
+  safety_flag?: SafetyFlag;
   cursor?: string;
   limit?: number;
 };
@@ -214,7 +240,7 @@ export function requestTraceHref(requestId: string, filters: Omit<RequestLocatio
   return requestHistoryHref({ ...filters, request_id: requestId });
 }
 
-type RequestOptions = { filters?: HistoryFilters; signal?: AbortSignal } & (
+type RequestOptions = { filters?: HistoryFilters | SummaryFilters; signal?: AbortSignal } & (
   | { method?: "GET"; body?: never }
   | { method: "POST" | "PATCH"; body: AlertThresholdInput | AlertThresholdPatch }
 );
@@ -240,7 +266,7 @@ async function request<T>(path: string, token: string, options: RequestOptions =
   return response.json() as Promise<T>;
 }
 
-export function getMetricsSummary(token: string, filters?: MetricsFilters, signal?: AbortSignal) {
+export function getMetricsSummary(token: string, filters?: SummaryFilters, signal?: AbortSignal) {
   return request<MetricsSummary>("/metrics/summary", token, { filters, signal });
 }
 

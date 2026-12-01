@@ -102,7 +102,7 @@ Frontend dùng **Next.js App Router, React, TypeScript và Tailwind CSS**. Hiệ
 
 | Phần | Quy ước |
 |---|---|
-| App Router | `client/src/app/(dashboard)/` chứa Overview, Request Traces, Playground, Applications, Models, Policies và Evaluations với layout và sidebar dùng chung. `login/` cho đăng nhập, `/` là màn chat prototype. |
+| App Router | `client/src/app/(dashboard)/` chứa Overview, Request Traces, Playground, Applications, Models, Policies và Evaluations với layout và sidebar dùng chung. Đường dẫn `/` chuyển hướng đến `/login`. |
 | API client | `client/src/lib/` (`f02Api.ts`, `f03Api.ts`, `observability.ts`, `evaluations.ts`) gọi FastAPI kèm token và chuyển lỗi theo contract. |
 | State | Dữ liệu API và state form dùng React state trong từng trang. Bộ lọc cần chia sẻ giữa Overview và Request Traces đi qua URL. Token phiên nằm trong `sessionStorage`. |
 | Thành phần chung | `client/src/components/` chứa AppShell, RoutingDecisionPanel và thành phần UI dùng chung theo mẫu đã duyệt. |
