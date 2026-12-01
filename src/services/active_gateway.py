@@ -27,7 +27,7 @@ from src.services.observability import TraceStore, VersionedPricing, classifier_
 from src.services.playground import RoutingError
 from src.services.postgres_policy_store import read_active_snapshot, read_playground_preview
 from src.services.prompt_classifier import ClassifierPromptVersion, PromptClassifier, load_classifier_prompt
-from src.services.prompt_routing import RequestPII
+from src.services.prompt_routing import ProviderCircuitBreaker, RequestPII
 from src.services.provider_credentials import resolve_provider_key
 from src.services.response_cache import MAX_ENTRIES_PER_APP, MAX_ENTRY_BYTES, RULES_VERSION, ResponseCache
 from src.services.safety_rules import safety_rules_fingerprint
@@ -53,6 +53,8 @@ class ActiveRoutingSettings(BaseSettings):
     response_cache_key: SecretStr | None = None
     response_cache_redis_url: SecretStr | None = None
     response_cache_timeout_ms: int = Field(default=50, ge=5, le=500)
+    circuit_failures: int = Field(default=5, ge=1)
+    circuit_open_seconds: int = Field(default=30, ge=1)
     external_egress_app_ids: str = ""
     response_pii_filter: Literal["off", "mask", "block"] = "mask"
     response_pii_filter_overrides: str = ""
@@ -225,6 +227,9 @@ class ActivePolicyGateway(Gateway):
             confidence_threshold=config.confidence_threshold, classifier_timeout_ms=config.classifier_timeout_ms,
             telemetry=telemetry, response_cache=response_cache,
             classifier_model_id=classifier_model_identifier(config.classifier_model) if classifier else None,
+        )
+        self.circuit_breaker = ProviderCircuitBreaker(
+            lambda: self.clock.now_ms(), failures=config.circuit_failures, open_seconds=config.circuit_open_seconds,
         )
         self._database_url = settings.database_url
         self._config = config

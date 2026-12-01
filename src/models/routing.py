@@ -322,7 +322,7 @@ class PendingAttempt:
         return self.closed
 
 
-SkipReason = Literal["duplicate", "blocked", "unsafe", "egress_denied", BudgetSkip]
+SkipReason = Literal["duplicate", "blocked", "unsafe", "egress_denied", "provider_circuit_open", BudgetSkip]
 
 
 @dataclass(frozen=True)
