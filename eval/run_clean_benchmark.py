@@ -58,9 +58,10 @@ from eval.outcomes import (
     read_rows,
     summarize,
 )
-from eval.pilot_data import score_answer
+from eval.pilot_data import Pilot, PilotCase, score_answer
 from eval.routing_suite import _safe_text, read_jsonl, score_reference
 from eval.run_classifier_eval import ClassifierCapture, ClassifierProfile, LocalCompletion
+from eval.run_pilot import run_tool_case
 from src.config import get_settings
 from src.models.f02 import ChatMessage
 from src.models.observability import TokenUsage
@@ -301,6 +302,42 @@ class LunaProvider:
         return ProviderCompletion(answer, usage, reason)
 
 
+async def run_dev_tool(case: dict, app_id: str, router: PromptRouter, model: str, budgeted) -> dict:
+    domain = case["domain"]
+    pilot = Pilot(domain)
+    fixture_path = Path("eval/datasets/routing_pilot") / domain / "db.json"
+    if pilot.app_id != app_id or Path(case["db"]).resolve() != fixture_path.resolve():
+        raise ValueError("Ca tool không trỏ tới fixture cùng app")
+    prompt = case["prompt"]
+    fixture = PilotCase(case["case_id"], case["lineage"], "fixture", case["task_type"], case["difficulty"],
+                        prompt, case["answer"], tuple(case["calls"]))
+    request_ids, attempts, reasons = [], [], []
+
+    async def turn(messages):
+        result = await router.route_prompt(CallerContext("clean_eval", "ai_engineer", frozenset({app_id})),
+                                           app_id, prompt, messages=messages, model_id=model)
+        trace = router.traces.get(result.request_id)
+        request_ids.append(result.request_id)
+        if trace:
+            attempts.extend(trace.attempts)
+        reasons.append("length" if result.error_code == "OUTPUT_TOKEN_LIMIT" else result.finish_reason)
+        return result.answer if result.status == "success" else None
+
+    verdict = (await run_tool_case(pilot, fixture, turn))["outcome"]
+    complete = len(attempts) == budgeted.dispatched and all(attempt.usage is not None for attempt in attempts)
+    return {
+        "case_id": case["case_id"], "app_id": app_id, "arm": model, "request_id": request_ids[0],
+        "outcome": "egress_denied" if not attempts and app_id not in egress_apps() else
+        ("provider_error" if verdict == "provider_error" else "success"),
+        "error": budgeted.last_error, "finish_reason": "length" if "length" in reasons else reasons[-1],
+        "answer_pass": None if verdict == "provider_error" else verdict == "pass",
+        "tool_status": verdict, "calls": budgeted.dispatched,
+        "prompt_tokens": sum(attempt.usage.prompt_tokens for attempt in attempts) if complete and attempts else None,
+        "completion_tokens": sum(attempt.usage.completion_tokens for attempt in attempts) if complete and attempts else None,
+        "latency_ms": round(sum(attempt.ended_ms - attempt.started_ms for attempt in attempts)),
+    }
+
+
 async def run_generator_arm(
     arm: GeneratorArm,
     cases: list[dict],
@@ -331,8 +368,6 @@ async def run_generator_arm(
     price = (arm.price_in, arm.price_out)
     retry_waits = (22.0, 35.0)
     for case in cases:
-        if case["grading"] == "tool":
-            continue  # Runner text không thực thi các tool fixture.
         if case["case_id"] in done:
             continue
         app_id = case["app_id"]
@@ -355,6 +390,14 @@ async def run_generator_arm(
             allow_external_egress=app_id in allowed,
         )
         router = PromptRouter(providers={"eval": budgeted}, policies={app_id: policy})
+        if case["grading"] == "tool":
+            row = await run_dev_tool(case, app_id, router, arm.key, budgeted)
+            append_row(path, row)
+            if ledger.exhausted:
+                return "budget_stopped"
+            if budgeted.dispatched:
+                await asyncio.sleep(arm.pause_s)
+            continue
         caller = CallerContext("clean_eval", "ai_engineer", frozenset({app_id}))
         waited = 0.0
         result = trace = error_code = None
