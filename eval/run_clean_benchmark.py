@@ -816,14 +816,44 @@ async def run_dev_arms(args, cases: list[dict]) -> int:
 
 
 async def judge_dev_arms(args, cases: list[dict]) -> int:
+    out = args.output_dir
+    available = {}
+    for key in generator_keys(out):
+        directory = arm_dir(out, key)
+        if (directory / f"answers_{key}.jsonl").is_file():
+            available[key] = directory
+    keys = [key for key in (args.generators or available) if key in available]
+    if not keys:
+        return 0
+
+    budget_dir, remaining = out, args.budget_usd
+    directories = set(available.values())
+    if directories != {out}:
+        # Các ma trận chia theo model có chung trần judge, kể cả khi chạy từng model.
+        # Trừ các lượt judge từng được ghi chung vào sổ generation của bản runner cũ.
+        budget_dir = out / "judge"
+        previous = [
+            entry
+            for directory in directories
+            if (directory / "budget_ledger.jsonl").is_file()
+            for entry in open_ledger(directory, args.budget_usd).call_entries()
+            if entry.get("kind") == "judge"
+        ]
+        remaining -= sum(
+            (Decimal(entry["actual"] if entry["actual"] is not None else entry["amount"]) for entry in previous),
+            Decimal(0),
+        )
+        if remaining <= 0:
+            print("judge: budget_stopped (đã dùng hết trần từ các lượt trước)", flush=True)
+            return 1
+
+    ledger = open_ledger(budget_dir, remaining)
     status = 0
-    for key in args.generators or generator_keys(args.output_dir):
-        directory = arm_dir(args.output_dir, key)
-        if not (directory / f"answers_{key}.jsonl").is_file():
-            continue
-        ledger = open_ledger(directory, args.budget_usd)
-        outcome = await run_judge(cases, directory, ledger, arm_keys=(key,))
+    for key in keys:
+        outcome = await run_judge(cases, available[key], ledger, arm_keys=(key,))
         status |= int(outcome != "completed")
+        if outcome in ("budget_stopped", "egress_denied"):
+            break
     return status
 
 
