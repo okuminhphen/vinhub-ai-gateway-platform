@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 588" role="img" aria-labelledby="title desc">
+<title id="title">Chi phí và độ chính xác · Held-out 25/11 · 64 ca</title>
+<desc id="desc">Các nhánh trên tập gộp. Đường đứt nối cheap và strong, đi qua các đối chứng ngẫu nhiên.</desc>
+<rect width="1140" height="588" fill="#fff"/>
+<g font-family="system-ui, sans-serif">
+<text x="30.00" y="39.00" font-size="24" text-anchor="start" fill="#182a3f" font-weight="650">Chi phí và độ chính xác · Held-out 25/11 · 64 ca</text>
+<path d="M88.00 90V488 M88 488.00H660" stroke="#d9e2ec"/>
+<text x="88.00" y="509.00" font-size="13" text-anchor="middle" fill="#182a3f" font-weight="400">0</text>
+<text x="78.00" y="492.00" font-size="13" text-anchor="end" fill="#182a3f" font-weight="400">52.94%</text>
+<path d="M202.40 90V488 M88 408.40H660" stroke="#d9e2ec"/>
+<text x="202.40" y="509.00" font-size="13" text-anchor="middle" fill="#182a3f" font-weight="400">0.2</text>
+<text x="78.00" y="412.40" font-size="13" text-anchor="end" fill="#182a3f" font-weight="400">62.35%</text>
+<path d="M316.80 90V488 M88 328.80H660" stroke="#d9e2ec"/>
+<text x="316.80" y="509.00" font-size="13" text-anchor="middle" fill="#182a3f" font-weight="400">0.4</text>
+<text x="78.00" y="332.80" font-size="13" text-anchor="end" fill="#182a3f" font-weight="400">71.76%</text>
+<path d="M431.20 90V488 M88 249.20H660" stroke="#d9e2ec"/>
+<text x="431.20" y="509.00" font-size="13" text-anchor="middle" fill="#182a3f" font-weight="400">0.6</text>
+<text x="78.00" y="253.20" font-size="13" text-anchor="end" fill="#182a3f" font-weight="400">81.17%</text>
+<path d="M545.60 90V488 M88 169.60H660" stroke="#d9e2ec"/>
+<text x="545.60" y="509.00" font-size="13" text-anchor="middle" fill="#182a3f" font-weight="400">0.8</text>
+<text x="78.00" y="173.60" font-size="13" text-anchor="end" fill="#182a3f" font-weight="400">90.59%</text>
+<path d="M660.00 90V488 M88 90.00H660" stroke="#d9e2ec"/>
+<text x="660.00" y="509.00" font-size="13" text-anchor="middle" fill="#182a3f" font-weight="400">1</text>
+<text x="78.00" y="94.00" font-size="13" text-anchor="end" fill="#182a3f" font-weight="400">100%</text>
+<path d="M88 90V488H660" fill="none" stroke="#182a3f"/>
+<text x="374.00" y="537.00" font-size="13" text-anchor="middle" fill="#182a3f" font-weight="650">Chi phí · USD/1.000 request</text>
+<text x="20" y="242" transform="rotate(-90 20 242)" fill="#182a3f" font-size="13">Độ chính xác</text>
+<text x="700.00" y="76.00" font-size="13" text-anchor="start" fill="#182a3f" font-weight="650">Điểm và nhánh tương ứng</text>
+<path d="M129.02 393.92L346.28 208.92" stroke="#005f81" stroke-dasharray="5 5" fill="none"/>
+<path d="M106.93 420.35L346.28 208.92" stroke="#934513" stroke-dasharray="5 5" fill="none"/>
+<circle cx="129.02" cy="393.92" r="5" fill="#005f81" stroke="#005f81"><title>always_cheap · 0.07 USD/1.000 · 64.06%</title></circle>
+<text x="700.00" y="102.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">1. always_cheap · oss120 · 0.07 USD · 64.06%</text>
+<circle cx="346.28" cy="208.92" r="5" fill="#d9e2ec" stroke="#005f81"><title>always_strong · 0.45 USD/1.000 · 85.94%</title></circle>
+<text x="700.00" y="125.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">2. always_strong · oss120 · 0.45 USD · 85.94%</text>
+<circle cx="249.38" cy="354.28" r="5" fill="#d9e2ec" stroke="#005f81"><title>rules_only · 0.28 USD/1.000 · 68.75%</title></circle>
+<text x="700.00" y="148.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">3. rules_only · oss120 · 0.28 USD · 68.75%</text>
+<circle cx="234.27" cy="380.70" r="5" fill="#d9e2ec" stroke="#005f81"><title>nano54 · 0.26 USD/1.000 · 65.62%</title></circle>
+<text x="700.00" y="171.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">4. nano54 · oss120 · 0.26 USD · 65.62%</text>
+<circle cx="390.01" cy="380.70" r="5" fill="#d9e2ec" stroke="#005f81"><title>qwen · 0.53 USD/1.000 · 65.62%</title></circle>
+<text x="700.00" y="194.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">5. qwen · oss120 · 0.53 USD · 65.62%</text>
+<circle cx="201.35" cy="195.71" r="5" fill="#d9e2ec" stroke="#005f81"><title>oracle_pair · 0.2 USD/1.000 · 87.5%</title></circle>
+<text x="700.00" y="217.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">6. oracle_pair · oss120 · 0.2 USD · 87.5%</text>
+<circle cx="171.45" cy="195.71" r="5" fill="#005f81" stroke="#005f81"><title>oracle_all · 0.15 USD/1.000 · 87.5%</title></circle>
+<text x="700.00" y="240.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">7. oracle_all · oss120 · 0.15 USD · 87.5%</text>
+<circle cx="241.05" cy="298.53" r="5" fill="#d9e2ec" stroke="#005f81"><title>random@0.515625 · 0.27 USD/1.000 · 75.34%</title></circle>
+<text x="700.00" y="263.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">8. random@0.515625 · oss120 · 0.27 USD · 75.34%</text>
+<circle cx="152.79" cy="373.68" r="5" fill="#005f81" stroke="#005f81"><title>random@0.109375 · 0.11 USD/1.000 · 66.46%</title></circle>
+<text x="700.00" y="286.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">9. random@0.109375 · oss120 · 0.11 USD · 66.46%</text>
+<circle cx="146.00" cy="379.47" r="5" fill="#005f81" stroke="#005f81"><title>random@0.078125 · 0.1 USD/1.000 · 65.77%</title></circle>
+<text x="700.00" y="309.00" font-size="12" text-anchor="start" fill="#005f81" font-weight="400">10. random@0.078125 · oss120 · 0.1 USD · 65.77%</text>
+<circle cx="106.93" cy="420.35" r="5" fill="#934513" stroke="#934513"><title>always_cheap · 0.03 USD/1.000 · 60.94%</title></circle>
+<text x="700.00" y="332.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">11. always_cheap · oss20 · 0.03 USD · 60.94%</text>
+<circle cx="346.28" cy="208.92" r="5" fill="#d9e2ec" stroke="#934513"><title>always_strong · 0.45 USD/1.000 · 85.94%</title></circle>
+<text x="700.00" y="355.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">12. always_strong · oss20 · 0.45 USD · 85.94%</text>
+<circle cx="239.29" cy="354.28" r="5" fill="#d9e2ec" stroke="#934513"><title>rules_only · 0.26 USD/1.000 · 68.75%</title></circle>
+<text x="700.00" y="378.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">13. rules_only · oss20 · 0.26 USD · 68.75%</text>
+<circle cx="214.70" cy="407.13" r="5" fill="#d9e2ec" stroke="#934513"><title>nano54 · 0.22 USD/1.000 · 62.5%</title></circle>
+<text x="700.00" y="401.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">14. nano54 · oss20 · 0.22 USD · 62.5%</text>
+<circle cx="372.20" cy="407.13" r="5" fill="#d9e2ec" stroke="#934513"><title>qwen · 0.5 USD/1.000 · 62.5%</title></circle>
+<text x="700.00" y="424.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">15. qwen · oss20 · 0.5 USD · 62.5%</text>
+<circle cx="194.19" cy="195.71" r="5" fill="#d9e2ec" stroke="#934513"><title>oracle_pair · 0.19 USD/1.000 · 87.5%</title></circle>
+<text x="700.00" y="447.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">16. oracle_pair · oss20 · 0.19 USD · 87.5%</text>
+<circle cx="171.45" cy="195.71" r="5" fill="#934513" stroke="#934513"><title>oracle_all · 0.15 USD/1.000 · 87.5%</title></circle>
+<text x="700.00" y="470.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">17. oracle_all · oss20 · 0.15 USD · 87.5%</text>
+<circle cx="230.35" cy="311.33" r="5" fill="#d9e2ec" stroke="#934513"><title>random@0.515625 · 0.25 USD/1.000 · 73.83%</title></circle>
+<text x="700.00" y="493.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">18. random@0.515625 · oss20 · 0.25 USD · 73.83%</text>
+<circle cx="133.11" cy="397.22" r="5" fill="#934513" stroke="#934513"><title>random@0.109375 · 0.08 USD/1.000 · 63.67%</title></circle>
+<text x="700.00" y="516.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">19. random@0.109375 · oss20 · 0.08 USD · 63.67%</text>
+<circle cx="125.63" cy="403.83" r="5" fill="#934513" stroke="#934513"><title>random@0.078125 · 0.07 USD/1.000 · 62.89%</title></circle>
+<text x="700.00" y="539.00" font-size="12" text-anchor="start" fill="#934513" font-weight="400">20. random@0.078125 · oss20 · 0.07 USD · 62.89%</text>
+<text x="136.00" y="387.90" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">1</text>
+<text x="353.30" y="202.90" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">2/12</text>
+<text x="256.40" y="348.30" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">3</text>
+<text x="241.30" y="374.70" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">4</text>
+<text x="397.00" y="374.70" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">5</text>
+<text x="208.30" y="189.70" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">6</text>
+<text x="178.50" y="189.70" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">7/17</text>
+<text x="248.00" y="292.50" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">8</text>
+<text x="159.80" y="367.70" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">9</text>
+<text x="153.00" y="373.50" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">10</text>
+<text x="113.90" y="414.30" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">11</text>
+<text x="246.30" y="348.30" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">13</text>
+<text x="221.70" y="401.10" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">14</text>
+<text x="379.20" y="401.10" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">15</text>
+<text x="201.20" y="189.70" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">16</text>
+<text x="237.30" y="305.30" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">18</text>
+<text x="140.10" y="391.20" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">19</text>
+<text x="132.60" y="397.80" font-size="10" text-anchor="start" fill="#182a3f" font-weight="400">20</text>
+<text x="30.00" y="563.00" font-size="12" text-anchor="start" fill="#182a3f" font-weight="400">Màu đậm: Pareto · Điểm rỗng: thiếu độ phủ · Nét đứt: random@p</text>
+</g>
+</svg>
