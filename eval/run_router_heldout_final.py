@@ -22,6 +22,7 @@ from eval.pilot_data import Pilot, PilotCase
 from eval.run_clean_benchmark import (
     CLASSIFIER_MODELS,
     CLASSIFIER_TIMEOUT_MS,
+    DEV_MAX_OUTPUT_TOKENS,
     GENERATOR_TIMEOUT_MS,
     GENERATORS,
     JUDGE_MAX_TOKENS,
@@ -29,9 +30,9 @@ from eval.run_clean_benchmark import (
     JUDGE_PRICE,
     JUDGE_SCHEMA,
     JUDGE_SYSTEM_PROMPT,
-    MAX_OUTPUT_TOKENS,
     RegressionEgress,
     RegressionProvider,
+    _live_provider,
     _make_openai_client,
     _model_binding,
     _regression_safe_text,
@@ -45,7 +46,6 @@ from src.models.observability import TokenUsage
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
 from src.services.active_gateway import ActiveRoutingSettings
 from src.services.learned_router import MODEL_SCHEMA, LearnedRouterClassifier
-from src.services.litellm_provider import LiteLLMProvider
 from src.services.prompt_classifier import OpenAIPromptClassifier, load_classifier_prompt
 from src.services.prompt_routing import PromptRouter
 
@@ -85,7 +85,7 @@ def candidate(model: Path) -> dict:
             "classifier_prompt_sha256": sha(load_classifier_prompt("v1").encode()),
             "judge_config_sha256": sha(json.dumps({"model": JUDGE_MODEL, "prompt": JUDGE_SYSTEM_PROMPT,
                                                  "schema": JUDGE_SCHEMA}, sort_keys=True).encode()),
-            "max_output_tokens": MAX_OUTPUT_TOKENS}
+            "max_output_tokens": DEV_MAX_OUTPUT_TOKENS}
 
 
 def load_sealed(path: Path, expected: str) -> list[dict]:
@@ -158,7 +158,15 @@ async def rubric_verdict(row: dict, answer: str, client, guard: RegressionEgress
 
 def terms(model: str) -> tuple[tuple[Decimal, Decimal], int]:
     spec = GENERATORS[model]
-    return (spec.price_in, spec.price_out), MAX_OUTPUT_TOKENS
+    return (spec.price_in, spec.price_out), DEV_MAX_OUTPUT_TOKENS
+
+
+class BoundProviders:
+    def __init__(self, providers: dict) -> None:
+        self.providers = providers
+
+    async def invoke(self, model_id: str, payload: str):
+        return await self.providers[model_id].invoke(model_id, payload)
 
 
 async def evaluate(row: dict, index: int, strategy: str, locked: dict, model: Path, ledger: BudgetLedger,
@@ -287,7 +295,7 @@ def summarize_result(results: list[dict], count: int) -> dict:
 
 
 async def run(rows: list[dict], locked: dict, model: Path, target: Path, budget: Decimal) -> int:
-    inner = LiteLLMProvider({key: _model_binding(GENERATORS[key]) for key in (locked["cheap"], locked["strong"])})
+    inner = BoundProviders({key: _live_provider(GENERATORS[key]) for key in (locked["cheap"], locked["strong"])})
     ledger = BudgetLedger(target / "budget_ledger.jsonl", budget)
     results, last_call = [], {}
     async with AsyncExitStack() as stack:
@@ -346,7 +354,7 @@ def main() -> int:
         for app in sorted({row["app_id"] for row in rows}):
             require_egress_app(app, settings, config)
         for key in (current["cheap"], current["strong"]):
-            _model_binding(GENERATORS[key])
+            _model_binding(GENERATORS[key], DEV_MAX_OUTPUT_TOKENS)
         if not settings.openai_api_key.strip():
             raise ValueError("Thiếu cấu hình classifier")
         target = claim(OUT, digest, current, len(rows))
