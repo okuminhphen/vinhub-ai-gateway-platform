@@ -10,7 +10,7 @@ P-135 xây dựng **AI Agent Gateway đa nhà cung cấp theo chi phí và chấ
 
 | Tầng | Thư mục | Trách nhiệm |
 | --- | --- | --- |
-| Frontend | `client/` | Next.js App Router, TypeScript, Tailwind CSS. Dashboard trong `app/(dashboard)/` gồm Overview, Request Traces, Playground, Applications, Models, Policies và Evaluations, cùng trang `login/` và màn chat prototype ở `/`. Gọi Management API kèm access token `Bearer`. |
+| Frontend | `client/` | Next.js App Router, TypeScript, Tailwind CSS. Dashboard trong `app/(dashboard)/` gồm Overview, Request Traces, Playground, Applications, Models, Policies và Evaluations. Đường dẫn `/` chuyển hướng đến `/login`. Frontend gọi Management API kèm access token `Bearer`. |
 | Backend | `src/main.py`, `src/api/`, `src/models/`, `src/services/`, `src/db.py`, `migrations/` | FastAPI xử lý HTTP, validation qua Pydantic, xác thực người dùng và Gateway key, kiểm tra quyền theo app. Nghiệp vụ F02–F05 nằm trong `src/services/` với store PostgreSQL (`postgres_*.py`). Backend chạy migration SQL lúc khởi động. CI dùng Python 3.11. |
 | AI và định tuyến | `src/services/` (F01), `src/agents/`, `prompts/` | Classifier LLM nhỏ, router theo policy F03, che PII, kiểm tra egress, timeout, retry và fallback, gọi provider qua LiteLLM. `src/agents/` là agent LangGraph của chat prototype. |
 

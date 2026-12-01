@@ -3,8 +3,8 @@ import { GeistSans } from "geist/font/sans";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Trợ lý AI | P-135",
-  description: "Giao diện chat với trợ lý AI của P-135.",
+  title: "SmartRoute AI Gateway | P-135",
+  description: "Dashboard quản lý và theo dõi định tuyến của P-135.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

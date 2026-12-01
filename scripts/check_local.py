@@ -325,7 +325,7 @@ def step_frontend() -> tuple[bool, str]:
         return False, "npm ci failed"
     # test:evaluations exports Python fixtures; use this interpreter rather than a .venv guess.
     env = {**os.environ, "P135_PYTHON": sys.executable}
-    for script in ("lint", "build", "test:evaluations"):
+    for script in ("lint", "build", "test:evaluations", "test:routes"):
         if run([npm, "run", script], cwd=client, env=env) != 0:
             return False, f"npm run {script} failed"
     return True, ""
