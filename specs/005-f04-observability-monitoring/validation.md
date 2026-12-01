@@ -217,3 +217,17 @@ Backend kiểm với PostgreSQL và provider giả lập. Telemetry cache hit ki
 ## T033 · Ba phiên dashboard trên PostgreSQL fixture
 
 Ngày 30/11/2026, mở Overview, Requests và cùng một trace sinh từ Playground trên DB cô lập `p135_acceptance`. Admin và Engineer được cấp app thấy ba request và đọc trace với HTTP 200. Engineer ngoài scope nhận 404 khi đọc metrics theo app, danh sách request theo app và trace theo ID. Hai phiên live trên stack đích và Langfuse staging còn chờ. [Request ID, status và ảnh từng vai trò](../../docs/g1/acceptance.md#phiên-trình-duyệt-f04--fixture)
+
+## T033 · Quality theo quyền trên backend dev
+
+Ngày 01/12/2026, chạy dashboard Next.js với backend dev chính tại cổng 8000, build từ `f45d9e0`. Dùng ba phiên Edge độc lập và app demo tổng hợp `app_1b6abaabec054c489937a5c12fdd5970`. Kho D08 dev chưa có bản công bố hợp lệ tại thời điểm kiểm. API trả ba dòng model không giới hạn ngày, tất cả `quality=null`. Ảnh Overview dùng cửa sổ mặc định 7 ngày, có hai dòng model, cả hai hiện `N/A`.
+
+| Vai trò | GET metrics by-model theo app demo | Kết quả | Ảnh |
+| --- | --- | --- | --- |
+| Platform Admin | 200 | API có 3 dòng thiếu Quality, ảnh thấy 2 dòng N/A trong 7 ngày | [Overview](../../docs/g1/evidence/quality-dev-admin.png) |
+| AI Engineer được cấp app | 200 | API có 3 dòng thiếu Quality, ảnh thấy 2 dòng N/A trong 7 ngày | [Overview](../../docs/g1/evidence/quality-dev-engineer.png) |
+| AI Engineer ngoài scope | 404 | Overview báo không tải được dữ liệu khi mở URL gắn app ngoài scope | [Overview](../../docs/g1/evidence/quality-dev-outside.png) |
+
+Đối chiếu thêm trace PhungAPP `req_faf64b562be04acaafc3d6cb0e061a6b` trả 200 cho Admin và 404 cho hai Engineer ngoài quyền PhungAPP. Ca UI hiển thị nguồn D08 khi có điểm vẫn cần một benchmark dev live đủ điều kiện công bố. Ảnh chỉ chụp vùng bảng hoặc thông báo quyền, loại email và thông tin đăng nhập khỏi ảnh.
+
+Langfuse 4.84 đã có tiến trình tại cổng 3038. Env backend dev chưa có cặp `LANGFUSE_PUBLIC_KEY` và `LANGFUSE_SECRET_KEY` của project staging. Còn chờ người giao việc đặt key trong env để xác minh trace chỉ chứa metadata.

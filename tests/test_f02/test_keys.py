@@ -23,7 +23,7 @@ def test_list_keys_has_no_secret_fields(client, eng_a):
     r = client.get(f"/api/v1/applications/{app['id']}/keys", headers=eng_a)
     assert r.status_code == 200
     item = r.json()[0]
-    assert set(item) == {"id", "name", "prefix", "created_at", "revoked_at"}
+    assert set(item) == {"id", "name", "prefix", "created_at", "revoked_at", "expires_at"}
     assert created["key"] not in r.text and item["revoked_at"] is None
     assert created["key"] not in client.get(f"/api/v1/applications/{app['id']}", headers=eng_a).text
 

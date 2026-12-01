@@ -150,6 +150,25 @@ async def fake_generate(state, partial: bool = False) -> FinalAnswer:
     )
 
 
+@pytest.fixture(autouse=True)
+def login_throttling_off(monkeypatch):
+    """Test dùng chung app nên bộ đếm đăng nhập cộng dồn giữa các test. Tắt mặc định;
+    test của LoginGuard tự đặt ngưỡng và tạo guard riêng."""
+    from src.config import get_settings
+    from src.main import app as main_app
+
+    settings = get_settings()
+    # Most TestClients run separate event loops. Redis tests opt in to their isolated URL.
+    monkeypatch.setenv("REDIS_URL", "")
+    monkeypatch.setattr(settings, "redis_url", "")
+    for name in ("auth_login_per_ip_per_minute", "auth_login_per_email_per_minute", "auth_lockout_failures"):
+        # Fixtures PostgreSQL clear the settings cache and some tests spawn a backend.
+        monkeypatch.setenv(name.upper(), "0")
+        monkeypatch.setattr(settings, name, 0)
+    if getattr(main_app.state, "login_guard", None) is not None:
+        monkeypatch.delattr(main_app.state, "login_guard")
+
+
 @pytest.fixture
 def mock_catalog_verification(monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_catalog_verifier, successful_verifier)

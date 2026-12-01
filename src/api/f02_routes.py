@@ -24,10 +24,13 @@ from src.models.f02 import (
     PlaygroundModels,
     PlaygroundRequest,
     User,
+    utcnow,
 )
 from src.services.applications import ApplicationNameConflictError, ApplicationStore
-from src.services.auth import create_token, verify_password
+from src.services.auth import create_token, hash_password, verify_password
+from src.services.f02_audit import audit_event
 from src.services.gateway import Gateway
+from src.services.login_guard import LoginGuard
 from src.services.playground import RoutingError, RoutingPort, get_routing_port
 
 router = APIRouter()
@@ -37,15 +40,65 @@ def _app_out(app) -> ApplicationOut:
     return ApplicationOut(**app.model_dump(include=set(ApplicationOut.model_fields)))
 
 
+_dummy_password_hash: str | None = None
+
+
+def _verify_or_burn(password: str, user: User | None) -> bool:
+    """Luôn chạy scrypt, kể cả khi không có user, để thời gian phản hồi không lộ email tồn tại."""
+    global _dummy_password_hash
+    if user is not None:
+        return verify_password(password, user.password_hash)
+    if _dummy_password_hash is None:
+        _dummy_password_hash = hash_password("p135-login-timing-equalizer")
+    verify_password(password, _dummy_password_hash)
+    return False
+
+
+def get_login_guard(request: Request) -> LoginGuard:
+    guard = getattr(request.app.state, "login_guard", None)
+    if guard is None:
+        guard = LoginGuard.from_settings(get_settings())
+        request.app.state.login_guard = guard
+    return guard
+
+
+def client_ip(request: Request) -> str:
+    if get_settings().auth_trust_forwarded_for:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
+    return request.client.host if request.client else "unknown"
+
+
 @router.post("/auth/login", response_model=LoginResponse)
-def login(body: LoginRequest, store: ApplicationStore = Depends(get_store)) -> LoginResponse:
-    user = store.find_user_by_email(body.email)
-    # Cùng một lỗi cho email sai và mật khẩu sai
-    if user is None or not verify_password(body.password, user.password_hash):
+async def login(
+    body: LoginRequest, request: Request, store: ApplicationStore = Depends(get_store),
+) -> LoginResponse:
+    guard = get_login_guard(request)
+    retry_after = await guard.admit(client_ip(request), body.email)
+    if retry_after is not None:
+        raise ApiError(
+            429, "RATE_LIMIT_EXCEEDED", "Too many login attempts; retry later",
+            headers={"Retry-After": str(retry_after)},
+        )
+    user = await run_in_threadpool(store.find_user_by_email, body.email)
+    valid = await run_in_threadpool(_verify_or_burn, body.password, user)
+    # Cùng một lỗi cho email sai, mật khẩu sai và tài khoản bị khoá
+    if not valid or user is None or user.status != "active":
+        await guard.failed(body.email)
         raise ApiError(401)
+    await guard.succeeded(body.email)
     settings = get_settings()
     ttl = settings.auth_token_ttl_minutes * 60
-    return LoginResponse(access_token=create_token(user.id, settings.auth_secret, ttl), expires_in=ttl)
+    token = create_token(user.id, settings.auth_secret, ttl, version=user.token_version)
+    return LoginResponse(access_token=token, expires_in=ttl)
+
+
+@router.post("/auth/logout", status_code=204)
+async def logout(user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)) -> Response:
+    """Thu hồi mọi access token đang có của user (mọi thiết bị)."""
+    await run_in_threadpool(store.revoke_sessions, user.id)
+    return Response(status_code=204)
 
 
 @router.get("/auth/me", response_model=MeResponse)
@@ -65,9 +118,12 @@ def create_application(
     if store.name_taken(body.name, user.id):
         raise ApiError(409, message="Application name already exists")
     try:
-        return _app_out(store.create_app(user, body.name, body.description))
+        app = store.create_app(user, body.name, body.description)
     except ApplicationNameConflictError:
         raise ApiError(409, message="Application name already exists") from None
+    store.record_audit(audit_event(user, "application.create", "application", app.id,
+                                   application_id=app.id, details={"name": app.name}))
+    return _app_out(app)
 
 
 @router.get("/applications/{app_id}", response_model=ApplicationOut)
@@ -86,9 +142,22 @@ def update_application(
     if body.name is not None and store.name_taken(body.name, app.owner_id, exclude_id=app.id):
         raise ApiError(409, message="Application name already exists")
     try:
-        return _app_out(store.update_app(app, name=body.name, description=body.description, status=body.status))
+        updated = store.update_app(app, name=body.name, description=body.description, status=body.status)
     except ApplicationNameConflictError:
         raise ApiError(409, message="Application name already exists") from None
+    _audit_app_update(store, user, app, updated)
+    return _app_out(updated)
+
+
+def _audit_app_update(store: ApplicationStore, user: User, before, after) -> None:
+    """Đổi tên/mô tả là application.update; đổi trạng thái là application.disable hoặc application.enable."""
+    fields = [name for name in ("name", "description") if getattr(before, name) != getattr(after, name)]
+    if fields:
+        store.record_audit(audit_event(user, "application.update", "application", after.id,
+                                       application_id=after.id, details={"fields": fields}))
+    if before.status != after.status:
+        action = "application.disable" if after.status == "disabled" else "application.enable"
+        store.record_audit(audit_event(user, action, "application", after.id, application_id=after.id))
 
 
 @router.get("/applications/{app_id}/keys", response_model=list[KeyOut])
@@ -103,8 +172,14 @@ def create_key(
     app_id: str, body: KeyCreate, user: User = Depends(get_current_user), store: ApplicationStore = Depends(get_store)
 ):
     app = require_app(app_id, "manage", user, store)
-    key, raw = store.create_key(app, body.name)  # plaintext chỉ có ở response này, không log
-    return KeyCreated(id=key.id, name=key.name, key=raw, prefix=key.prefix, created_at=key.created_at)
+    if body.expires_at is not None and body.expires_at <= utcnow():
+        raise ApiError(400, message="expires_at must be in the future")
+    key, raw = store.create_key(app, body.name, body.expires_at)  # plaintext chỉ có ở response này, không log
+    details = {"name": key.name, "expires_at": key.expires_at.isoformat() if key.expires_at else None}
+    store.record_audit(audit_event(user, "api_key.create", "api_key", key.id, application_id=app.id, details=details))
+    return KeyCreated(
+        id=key.id, name=key.name, key=raw, prefix=key.prefix, created_at=key.created_at, expires_at=key.expires_at,
+    )
 
 
 @router.delete("/keys/{key_id}", status_code=204)
@@ -114,7 +189,11 @@ def revoke_key(key_id: str, user: User = Depends(get_current_user), store: Appli
         raise ApiError(404)
     # Tra app của key trước, rồi mới kiểm tra quyền trên app đó
     require_app(key.application_id, "manage", user, store)
+    already_revoked = key.revoked_at is not None
     store.revoke_key(key)
+    if not already_revoked:
+        store.record_audit(audit_event(user, "api_key.revoke", "api_key", key.id,
+                                       application_id=key.application_id, details={"name": key.name}))
     return Response(status_code=204)
 
 

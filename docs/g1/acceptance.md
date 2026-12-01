@@ -26,7 +26,7 @@
 | --- | --- | --- | --- | --- |
 | Chạy benchmark trong Evaluation, so Fixed Model và Intelligent Routing. | Platform Admin | Có run ID, đủ cặp, nguồn, quality/cost/p95 và báo cáo Pareto nếu benchmark tương thích. | Run ID, batch snapshot, ảnh Evaluation, độ phủ. | Fixture UI/API có bằng chứng. So sánh live đã có ở báo cáo F05. Chạy lại màn Evaluation trên stack đích chờ. [Báo cáo F05](../../eval/results/report.md) |
 | Xem kết quả hồi quy không đạt và thử xác nhận thiếu duyệt trên môi trường thử tách biệt. | Platform Admin | Cổng từ chối, active version giữ nguyên. | Mã gate/status, run ID nếu có, active version trước/sau. | Dashboard fixture chặn bốn ca và API trả 409. Live v1 đã ghi FAIL và insufficient data. [Ảnh và mã lỗi fixture](#kích-hoạt-và-khôi-phục--fixture) [Biên bản F03](../../specs/004-f03-model-routing-policy/validation.md) |
-| Mở báo cáo v2 đã hoàn tất, validate v18, đối chiếu fingerprint, xác nhận trên Policies trong thời hạn. | Platform Admin | Hợp lệ, đúng fingerprint, PASS và còn hiệu lực thì Admin có thể áp dụng. | Run ID, ảnh gate và cấu hình, active version trước/sau, audit record. | Có evidence v2 PASS trên DB dev. Thao tác áp dụng **chờ Admin**. |
+| Mở báo cáo v2 đã hoàn tất, validate v18, đối chiếu fingerprint, xác nhận trên Policies trong thời hạn. | Platform Admin | Hợp lệ, đúng fingerprint, PASS và còn hiệu lực thì Admin có thể áp dụng. | Run ID, ảnh gate và cấu hình, active version trước/sau, audit record. | Có evidence v2 PASS trên DB dev. Admin đã áp dụng v18 lúc 21:52:40 ngày 30/11/2026. Hai trace kiểm tra đều ghi v18. |
 | Kiểm điều kiện khôi phục v15 dưới cấu hình đã duyệt cho v18. Demo áp dụng và khôi phục trên stack riêng. | Platform Admin | Live dev chặn bằng chứng sai fingerprint. Fixture áp dụng A, B rồi khôi phục A và ghi audit. | Run ID, hạn, hai fingerprint, active trước/sau. Lưu audit, request ID và ảnh fixture. | Preflight chỉ đọc trên DB dev trả 409 `SNAPSHOT_MISMATCH`. Dashboard fixture hoàn tất A → B → A. |
 
 
@@ -43,7 +43,7 @@ Ngày 30/11/2026, đọc PostgreSQL dev bằng `policy_transaction(write=False)`
 | Fingerprint được duyệt cho v18 | `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8` |
 | Bằng chứng v18 | `eval_dba77ad8a3094ea29b217f2e39e6a153`, PASS theo fingerprint đã duyệt, hết hạn 11:31:29 ngày 07/12/2026 (UTC+7). |
 
-### Kích hoạt v18 trên dev — chờ Admin
+### Kích hoạt v18 trên dev · Đã xác minh
 
 1. Mở **Policies** cho PhungAPP – IT Helpdesk, policy `policy_f97f181ad5ba48e7ba0730d115847648`. Ghi active trước thao tác. Mở phiên bản `policy_v18` với run PASS ở trên.
 2. Chọn **Kiểm tra cấu hình**, đối chiếu fingerprint của backend đích với giá trị đã duyệt. Xác minh snapshot `e9c8cbaf0fb6e6c4c33d1f5c0569d69678e7831fbd0a21f9f1c952b2ddd7f9b7`, rubric `phungapp_binary_v1`, tiêu chí `phungapp_criteria_v1` và `eligible_for_production=true`. Nếu catalog, fingerprint hoặc hiệu lực không còn khớp thì dừng trước xác nhận.
@@ -52,7 +52,11 @@ Ngày 30/11/2026, đọc PostgreSQL dev bằng `policy_transaction(write=False)`
 
 | Active trước | Active sau | Thời điểm | Người xác nhận | Audit ID | Request ID và phiên bản trên trace |
 | --- | --- | --- | --- | --- | --- |
-| `policy_v15` tại preflight, chờ Admin đối chiếu trước khi bấm | Chờ Admin | Chờ | Chờ | Chờ | Chờ |
+| `policy_v15` | `policy_v18` | 21:52:40 ngày 30/11/2026 (UTC+7) | `usr_7599e0ba9f6249c8949cd4521126e64a` | `audit_6bb47e016f5d43e59724eab4ace40628` | `req_b24e2ba4dbd84019a460ae4520660730` và `req_faf64b562be04acaafc3d6cb0e061a6b` đều ghi `policy_v18`. |
+
+Ngày 01/12/2026, đối chiếu bằng giao dịch PostgreSQL chỉ đọc. Audit `policy.activate` trỏ đến lượt `eval_dba77ad8a3094ea29b217f2e39e6a153`. Bản ghi kích hoạt `activation_fbec805eb8cc416ca2d2450314340861` và trạng thái active đều khớp. Theo biên bản triển khai, backend chạy develop `f45d9e0` với cấu hình F01 đã duyệt và fingerprint `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. DB xác nhận fingerprint này trong evidence của lượt được audit liên kết.
+
+Cả hai request thành công. Classifier GPT‑5.4 nano timeout ở 2.532 ms với `ATTEMPT_TIMEOUT`, thiếu confidence và usage. Quy tắc không chắc chọn hard, nên cả hai lượt sinh chạy theo tuyến hard của v18. Chi phí request là `null`. Chi phí hai lượt sinh đã biết lần lượt là 0,00006975 và 0,0003045 USD. Đối chiếu lần này dùng hai trace có sẵn.
 
 ### Kích hoạt và khôi phục · Fixture
 
