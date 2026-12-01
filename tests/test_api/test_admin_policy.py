@@ -245,7 +245,7 @@ async def test_policy_api_defaults_updates_and_keeps_fallback_errors(client, ser
     admin, _, _ = auth_headers
     ids = await _seed(client, admin)
     policy = (await client.post("/api/v1/admin/routing-policies", json=_policy_body(ids), headers=admin)).json()
-    assert policy["fallback_on"] == ["timeout", "rate_limited", "server_error", "connection"]
+    assert policy["fallback_on"] == ["timeout", "rate_limited", "server_error", "connection", "auth"]
 
     path = f"/api/v1/admin/routing-policies/{policy['id']}"
     narrowed = await client.patch(path, json={"fallback_on": ["server_error", "timeout"]}, headers=admin)
@@ -258,7 +258,7 @@ async def test_policy_api_defaults_updates_and_keeps_fallback_errors(client, ser
     assert [item["fallback_on"] for item in versions][-1] == policy["fallback_on"]
 
 
-@pytest.mark.parametrize("invalid", [["auth"], ["timeout", "http_400"], "timeout"])
+@pytest.mark.parametrize("invalid", [["bad_request"], ["timeout", "http_400"], "timeout"])
 async def test_policy_api_rejects_unsupported_fallback_errors(client, services, auth_headers, invalid):
     admin, _, _ = auth_headers
     ids = await _seed(client, admin)

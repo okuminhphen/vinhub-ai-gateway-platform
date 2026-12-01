@@ -595,7 +595,7 @@ def test_policy_row_without_fallback_errors_loads_the_default(pilot):
             (draft["version"],),
         )
     saved = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
-    assert saved.snapshot.fallback_on == ("timeout", "rate_limited", "server_error", "connection")
+    assert saved.snapshot.fallback_on == ("timeout", "rate_limited", "server_error", "connection", "auth")
     assert saved.snapshot.config_hash == draft["config_hash"]
 
 

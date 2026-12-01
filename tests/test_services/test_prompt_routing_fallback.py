@@ -3,7 +3,7 @@
 import pytest
 
 from src.models.routing import FALLBACK_ERRORS
-from tests.conftest import F01_APP, make_f01_policy
+from tests.conftest import F01_APP
 
 EASY = "Chuyển 2 giờ thành phút"
 PII = EASY + " cho mai@example.test"
@@ -31,8 +31,8 @@ async def test_default_policy_falls_back_on_each_retryable_kind(routing_env, fai
     assert trace.cost_units_spent == 60
 
 
-@pytest.mark.parametrize("failure", ["bad_request", "auth", "content", "unknown"])
-async def test_request_auth_content_and_unknown_errors_never_fall_back(routing_env, failure):
+@pytest.mark.parametrize("failure", ["bad_request", "content", "unknown"])
+async def test_bad_request_content_and_unknown_errors_never_fall_back(routing_env, failure):
     _fail(routing_env, "A1", failure)
     result, trace = await _route(routing_env)
     assert result.error_code == "provider_error"
@@ -42,7 +42,7 @@ async def test_request_auth_content_and_unknown_errors_never_fall_back(routing_e
 
 @pytest.mark.parametrize(("failure", "terminal"), [
     ("rate_limited", "provider_error"), ("server_error", "provider_error"),
-    ("connection", "provider_error"), ("timeout", "request_deadline"),
+    ("connection", "provider_error"), ("timeout", "request_deadline"), ("auth", "provider_error"),
 ])
 async def test_kind_removed_from_policy_ends_the_request(routing_env, failure, terminal):
     routing_env.use_policy("P1", fallback_on=frozenset(FALLBACK_ERRORS) - {failure})
@@ -60,9 +60,13 @@ async def test_router_timeout_also_follows_the_policy(routing_env):
     assert trace.attempts[0].failure == "timeout"
 
 
-def test_policy_cannot_allow_fallback_for_auth_errors():
-    with pytest.raises(ValueError, match="fallback_on"):
-        make_f01_policy(fallback_on=frozenset({"auth"}))
+async def test_policy_can_allow_only_auth_fallback(routing_env):
+    routing_env.use_policy("P1", fallback_on=frozenset({"auth"}))
+    _fail(routing_env, "A1", "auth")
+    result, trace = await _route(routing_env)
+    assert result.answer == "answer-from-B1"
+    assert trace.fallback_reasons == ("A1:auth",)
+    assert routing_env.log.order == ["A1", "B1"]
 
 
 async def test_exhausted_chain_returns_no_route_after_each_model_once(routing_env):
