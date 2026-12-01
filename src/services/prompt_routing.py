@@ -269,6 +269,10 @@ _SOCIAL_INSURANCE_RE = _labelled_pattern(
 _PASSPORT_RE = _labelled_pattern(
     r"hộ[ \t]+chiếu|ho[ \t]+chieu|passport", r"(?<![\w-])[A-Z][0-9]{7}(?![\w-])",
 )
+_TAX_ID_RE = _labelled_pattern(
+    r"MST|mã[ \t]+số[ \t]+thuế|ma[ \t]+so[ \t]+thue|tax[ \t]+(?:code|id)",
+    r"(?<![\w.-])[0-9]{10}(?:-[0-9]{3})?(?![\w-]|\.[0-9])",
+)
 _LEGACY_ID_RE = _labelled_pattern(
     r"CMND|CMT(?:ND)?|chứng[ \t]+minh(?:[ \t]+nhân[ \t]+dân|[ \t]+thư)"
     r"|chung[ \t]+minh(?:[ \t]+nhan[ \t]+dan|[ \t]+thu)",
@@ -340,6 +344,7 @@ _VALIDATED_PII = (
     (_HEALTH_INSURANCE_RE, lambda _: "[INSURANCE_ID]"),
     (_SOCIAL_INSURANCE_RE, _labelled("[INSURANCE_ID]")),
     (_PASSPORT_RE, _labelled("[PASSPORT]")),
+    (_TAX_ID_RE, _labelled("[TAX_ID]")),
     (_LEGACY_ID_RE, _labelled("[ID_NUMBER]")),
     (_PLATE_RE, lambda _: "[PLATE]"),
     (_DATE_OF_BIRTH_RE, _date_of_birth),
@@ -355,6 +360,7 @@ PII_RULE_PATTERNS = (
     ("health_insurance", _HEALTH_INSURANCE_RE),
     ("social_insurance", _SOCIAL_INSURANCE_RE),
     ("passport", _PASSPORT_RE),
+    ("tax_id", _TAX_ID_RE),
     ("legacy_id", _LEGACY_ID_RE),
     ("plate", _PLATE_RE),
     ("date_of_birth", _DATE_OF_BIRTH_RE),

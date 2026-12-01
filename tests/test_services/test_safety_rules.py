@@ -29,7 +29,7 @@ _RULE_FUNCTIONS = (
 )
 
 
-PINNED_RULES = ("safety-2", "e2826b51ed30fe3cd987f8f9340c7910155bef33d38f7b1bf364bc13db063c0a")
+PINNED_RULES = ("safety-2", "b57cb461da222a82766deda85f600db18b3be251f327db85850d419f39f8db8e")
 
 
 def _rules_digest() -> str:
@@ -84,6 +84,11 @@ def test_every_masking_pattern_is_part_of_the_versioned_rules():
 
 @pytest.mark.parametrize(("raw", "expected"), [
     ("STK: 123456", "STK: [BANK_ACCOUNT]"),
+    ("MST: 1234567890", "MST: [TAX_ID]"),
+    ("mã số thuế 1234567890-001.", "mã số thuế [TAX_ID]."),
+    ("ma so thue la 1234567890", "ma so thue la [TAX_ID]"),
+    ("Tax code 1234567890", "Tax code [TAX_ID]"),
+    ("Tax ID: 1234567890-003", "Tax ID: [TAX_ID]"),
     ("so tai khoan ngan hang la 1903665512345678901", "so tai khoan ngan hang la [BANK_ACCOUNT]"),
     ("Vietcombank: 1234-5678-01", "Vietcombank: [BANK_ACCOUNT]"),
     ("Đối chiếu 1234567890 (STK)", "Đối chiếu [BANK_ACCOUNT] (STK)"),
@@ -115,6 +120,10 @@ def test_g1_masks_new_pii_in_egress_and_response(raw, expected):
 
 @pytest.mark.parametrize("text", [
     "INC-207 · HTTP 502 · cổng 8080 · bản 1.2.3",
+    "Mã đơn 1234567890 và mã ticket 1234567890-001.",
+    "mstaging 1234567890 và tax identity 1234567890",
+    "MST: 123456789, mã số thuế 12345678901",
+    "tax ID 1234567890-12 hoặc ma so thue 1234567890-1234",
     "Kiểm tra đơn 123456789 hoặc ticket 1234567890.",
     "Khởi động ngày 01/12/2026 và chốt vào 2026-12-02.",
     "Bộ định tuyến 192.0.2.1 và MAC 02:00:00:00:00:01",

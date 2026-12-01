@@ -148,6 +148,7 @@ Bộ chung che egress classifier, lượt sinh chính, lượt dự phòng và F
 | --- | --- |
 | Số tài khoản ngân hàng | 6–19 chữ số có ngữ cảnh STK, số tài khoản hoặc tên ngân hàng phổ biến. `[BANK_ACCOUNT]`. |
 | BHYT và BHXH | BHYT mẫu cũ gồm 2 chữ, 1 chữ số mức hưởng 1–5, 2 số tỉnh và 10 số mã BHXH. Thẻ mẫu mới ghi mã BHXH 10 số, cần nhãn BHXH hoặc BHYT. `[INSURANCE_ID]`. |
+| Mã số thuế | MST, mã số thuế, ma so thue, tax code hoặc tax id gần chuỗi 10 số hoặc 10 số gạch nối 3 số. Giữ nhãn và thay giá trị bằng `[TAX_ID]`. |
 | Hộ chiếu và CMND | Hộ chiếu Việt Nam 1 chữ + 7 số cần nhãn trong bản này vì trùng mã hàng. CMND 9 số cần nhãn CMND/CMT. `[PASSPORT]` và `[ID_NUMBER]`. |
 | Biển số và ngày sinh | Biển số dạng một chữ có hoặc không có số sê-ri và dấu chấm. Ngày sinh cần nhãn, theo D/M/YYYY, D-M-YYYY hoặc YYYY-MM-DD, kiểm ngày hợp lịch. `[PLATE]` và `[DOB]`. |
 
@@ -157,10 +158,10 @@ Bộ chung che egress classifier, lượt sinh chính, lượt dự phòng và F
 | --- | ---: | ---: | ---: |
 | 15 ca `dev_phungapp_v4` từ phiên bản dev đã publish | 0 | 0 | 0/15 |
 | 30 ca IT Helpdesk trong Clean v1 dev | 0 | 0 | 0/30 |
-| 19 ca dương tính PII tổng hợp đã gắn nhãn | 0 | 19 | 0/19 |
-| 10 ca âm tính tổng hợp gồm mã đơn/ticket, HTTP, cổng, phiên bản và ngày nghiệp vụ | 0 | 0 | 0/10 |
+| 24 ca dương tính PII tổng hợp đã gắn nhãn | 0 | 24 | 0/24 |
+| 14 ca âm tính tổng hợp gồm mã đơn/ticket, HTTP, cổng, phiên bản, ngày nghiệp vụ và MST sai định dạng | 0 | 0 | 0/14 |
 
-Phép đo trên prompt dev chạy bộ lọc cục bộ. Ca tích hợp dùng classifier/provider giả lập để kiểm payload, fallback và phản hồi. Chi phí provider 0 USD, quality live sẽ đo ở đợt hồi quy gộp. Hai tập dev ban đầu không có PII loại mới, nên độ phủ dương tính dùng bộ tổng hợp riêng. Không mở hoặc chạy lại held-out v1/v2.
+Phép đo trên prompt dev chạy bộ lọc cục bộ. Thêm 5 ca dương và 4 ca âm của MST theo review ngày 01/12. Ở bộ cũ, 1 trong 24 ca dương bị gắn nhãn thẻ thay vì MST, nên cột trước chỉ đếm marker PII mới đúng nhãn. Ca tích hợp dùng classifier/provider giả lập để kiểm payload, fallback và phản hồi. Chi phí provider 0 USD, quality live sẽ đo ở đợt hồi quy gộp. Hai tập dev ban đầu không có PII loại mới, nên độ phủ dương tính dùng bộ tổng hợp riêng. Không mở hoặc chạy lại held-out v1/v2.
 
 IP và MAC giữ mặc định. Có thể đề xuất bật chọn lọc theo app cho dữ liệu hạ tầng dễ định danh. Giai đoạn 2 đề xuất NER chạy local với nhận diện tên, địa chỉ, bệnh án và vị trí được đánh giá trên bộ gắn nhãn tiếng Việt. Có thể thử Presidio với recognizer tuỳ biến hoặc mô hình PhoBERT/underthesea chạy nội bộ.
 
