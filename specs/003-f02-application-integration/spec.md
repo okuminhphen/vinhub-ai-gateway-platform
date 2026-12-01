@@ -52,3 +52,7 @@ Engineer hoặc Admin chọn app có quyền, nhập prompt và gửi bằng Aut
 ## Duyệt UI ngày 30/11/2026
 
 Người giao việc đã duyệt ảnh trước và sau trên desktop 1440 px và mobile 390 px. Phạm vi gồm Overview (bộ lọc, tên app/model, cảnh báo và ngưỡng), Request Traces, cấu hình và báo cáo Evaluation, Playground ở chế độ Auto routing và chọn model thủ công. Preview dùng dữ liệu tổng hợp. Luồng trình duyệt xác minh bộ lọc gửi `model_id`, Request Traces yêu cầu 25 dòng và đổi app đưa Playground về Auto routing với danh sách model mới.
+
+### F02-06 · Hiển thị chi phí theo lượt
+
+Playground và Trace hiện Chi phí tổng, Lượt sinh và Lượt phân loại theo số đo đã lưu. Khi thiếu số đo, chi phí tổng hiển thị Chưa có dữ liệu kèm nhãn chỉ rõ loại lượt thiếu phí. Với model chọn thủ công, giao diện bỏ mục lượt phân loại nếu Gateway chưa gọi lượt đó. [Hợp đồng Playground](../../docs/Contracts.md)

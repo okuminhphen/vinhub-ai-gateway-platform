@@ -280,6 +280,30 @@ def test_auto_routes_from_postgres_share_playground_and_gateway(pilot):
     assert send(pilot, EASY, model="foreign-model").status_code == 403
 
 
+@pytest.mark.parametrize("mode", ["missing_classifier_cost", "complete", "manual"])
+def test_playground_exposes_cost_of_each_call_without_filling_missing_total(pilot, mode):
+    activate_fixture(pilot.url, draft_for(pilot))
+    usage = None if mode == "missing_classifier_cost" else TokenUsage(
+        prompt_tokens=1000, completion_tokens=10, total_tokens=1010,
+    )
+    pilot.llm.classification = LLMClassification("conversion", "easy", 0.91, usage=usage)
+    model = pilot.models["gpt-5-nano"] if mode == "manual" else "auto"
+    response = send(pilot, EASY, model=model, playground=True)
+    assert response.is_success
+    meta = response.json()["gateway_metadata"]
+    persisted = trace_for(pilot, response)
+
+    def costs(calls):
+        return [{key: item[key] for key in ("status", "estimated_cost_usd")} for item in calls]
+
+    assert meta["call_costs"] == {
+        "generation": costs(persisted["attempts"]), "classifier": costs(persisted["auxiliary_calls"]),
+    }
+    assert meta["estimated_cost_usd"] == persisted["estimated_cost_usd"]
+    assert (meta["estimated_cost_usd"] is None) == (mode == "missing_classifier_cost")
+    assert bool(meta["call_costs"]["classifier"]) == (mode != "manual")
+
+
 def test_playground_manual_model_uses_active_policy_and_records_scope(pilot):
     activate_fixture(pilot.url, draft_for(pilot))
     path = f"/api/v1/applications/{pilot.app_id}/playground"

@@ -44,6 +44,7 @@ def test_gateway_and_playground_share_router_and_trace(pilot):
         f"/api/v1/applications/{app_id}/playground", headers=dashboard, json={"messages": messages, "temperature": 0.2}
     )
     assert response.status_code == playground.status_code == 200
+    assert 'call_costs' not in response.json()['gateway_metadata']
     for result in (response, playground):
         meta = result.json()["gateway_metadata"]
         assert result.headers["x-request-id"] == meta["request_id"]
