@@ -1245,13 +1245,20 @@ def test_summary_compares_routing_with_one_model_on_postgres_prices_in_scope(pos
             ),),
         )
 
+    with open_postgres(postgres_url) as conn:
+        for model_id, price_in, price_out in (("model_strong", 3, 15), ("model_balanced", 1, 4)):
+            conn.execute(
+                "INSERT INTO model_prices (model_id, effective_from, price_in, price_out) VALUES (%s, %s, %s, %s)",
+                (model_id, now - timedelta(hours=1), price_in, price_out),
+            )
+
     store.save(pricing.price_trace(trace("req_value_a", app_a.id)))
     store.save(pricing.price_trace(trace("req_value_b", app_b.id)))
     caller = CallerContext(role="ai_engineer", application_ids={app_a.id})
     result = metrics_summary(store, caller, pricing, compare_model_id="model_strong")
-    expected = pricing.resolve().price_usage("model_strong", usage, now)
-    assert expected is not None and result.cost_comparison.estimated_cost_usd == expected
-    assert result.cost_comparison.actual_cost_usd == pricing.resolve().price_usage("model_balanced", usage, now)
+    # USD trên 1 triệu token: strong 1000×3 + 500×15 = 10500; balanced 1000×1 + 500×4 = 3000.
+    assert result.cost_comparison.estimated_cost_usd == Decimal("0.0105")
+    assert result.cost_comparison.actual_cost_usd == Decimal("0.003")
     assert result.cost_comparison.coverage.model_dump() == {"available": 1, "total": 1}
     assert [row.model_dump() for row in result.routing_distribution] == [
         {"difficulty": "easy", "model_id": "model_balanced", "request_count": 1},
