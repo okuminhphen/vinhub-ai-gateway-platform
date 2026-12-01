@@ -1,0 +1,27 @@
+name: Smoke online
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BACKEND_URL: ${{ secrets.P135_BACKEND_URL }}
+    steps:
+      - name: Kiểm tra health của Gateway
+        shell: bash
+        run: |
+          if [[ "${BACKEND_URL}" != https://* ]]; then
+            echo "Cần đặt P135_BACKEND_URL là URL HTTPS."
+            exit 1
+          fi
+          status=$(curl --fail --silent --show-error --retry 2 --connect-timeout 5 --max-time 15 \
+            --output /dev/null --write-out '%{http_code}' "${BACKEND_URL%/}/health")
+          if [[ "$status" != 200 ]]; then
+            echo "Health endpoint phải trả HTTP 200."
+            exit 1
+          fi
