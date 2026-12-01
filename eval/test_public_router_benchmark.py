@@ -46,6 +46,8 @@ def test_humaneval_split_keeps_tests_out_of_prompts():
 @pytest.mark.parametrize(("answer", "reference", "expected"), [
     (r"vậy \boxed{\frac{3}{4}}", "0.75", True),
     (r"\boxed{1/2} sau đó \boxed{\frac{2}{3}}", "0.5", False),
+    ("(1,23)", "(12,3)", False),
+    ("1,234.0", "1234", True),
     ("Answer: 3", "3", False),
     (r"\boxed{(-\frac{1}{2},0)}", r"(-\frac{1}{2},0)", True),
 ])

@@ -59,7 +59,9 @@ def _boxed(text: str) -> str | None:
 def normalize_math(text: str) -> str | Fraction:
     lines = text.strip().splitlines()
     text = _boxed(text) or (lines[-1] if lines else "")
-    text = re.sub(r"\s+|\\left|\\right|\\,|\$|,", "", text.strip().rstrip("."))
+    text = re.sub(r"\s+|\\left|\\right|\\,|\$", "", text.strip().rstrip("."))
+    if re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?", text):
+        text = text.replace(",", "")
     fraction = _FRACTION.fullmatch(text)
     if fraction:
         sign, numerator, denominator = fraction.groups()
