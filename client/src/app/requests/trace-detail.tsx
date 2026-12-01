@@ -1,9 +1,9 @@
-import { StatusBadge } from "@/components/ui";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ApplicationName, ModelName, PolicyName } from "@/components/DisplayNames";
+import { CallCostValue, RequestCostTotal } from "@/components/RequestCost";
 import type { ModelCall, RequestTrace } from "@/lib/observability";
-import { decimals, formatCost, formatLatency, integer, requestStatus, utcTime } from "../_observability/format";
+import { decimals, formatLatency, integer, requestStatus, utcTime } from "../_observability/format";
 import styles from "../_observability/dashboard.module.css";
 import traceStyles from "./requests.module.css";
 
@@ -55,9 +55,6 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   const routing = trace.routing;
   const auxiliaryCalls = trace.auxiliary_calls ?? [];
   const attempts = routing?.fallback_models ?? [];
-  const missingClassifier = trace.estimated_cost_usd === null && auxiliaryCalls.some(
-    (call) => call.estimated_cost_usd === null,
-  );
   const fields: [string, React.ReactNode][] = [
     ["Ứng dụng", <ApplicationName key="app" id={trace.application_id} />],
     ["Thời điểm (UTC)", utcTime.format(new Date(trace.created_at))],
@@ -73,12 +70,8 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
     ) : "Không"],
     ["Lý do định tuyến", routing?.reason ?? "N/A"],
     ["Token kết quả", tokens(trace.usage?.total_tokens)],
-    ["Chi phí tổng", <span key="total-cost">
-      {trace.estimated_cost_usd === null ? "Chưa có dữ liệu" : formatCost(trace.estimated_cost_usd)}
-      {missingClassifier && (
-        <span className="mt-1 block"><StatusBadge tone="amber">Thiếu phí classifier</StatusBadge></span>
-      )}
-    </span>],
+    ["Chi phí tổng", <RequestCostTotal key="total-cost"
+      total={trace.estimated_cost_usd} generation={trace.attempts} classifier={auxiliaryCalls} />],
     ["Latency", formatLatency(trace.latency_ms)],
     ["Số mục PII đã che", tokens(trace.pii_masked_count)],
   ];
@@ -91,14 +84,14 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       </dl>
       {auxiliaryCalls.length > 0 && (
         <>
-          <h3>Classifier</h3>
+          <h3>Lượt phân loại</h3>
           <CallList calls={auxiliaryCalls} />
         </>
       )}
       <h3>Lượt sinh</h3>
       {trace.attempts.length ? <CallList calls={trace.attempts} /> : (
         <p className={traceStyles.noAttempts}>
-          {trace.cache === "hit" ? "Phản hồi từ cache. Chi phí model và classifier bằng 0." : "Chưa gửi lượt gọi model."}
+          {trace.cache === "hit" ? "Phản hồi từ cache. Chi phí lượt sinh và lượt phân loại bằng 0." : "Chưa gửi lượt gọi model."}
         </p>
       )}
     </div>
@@ -113,14 +106,14 @@ function CallList({ calls }: { calls: ModelCall[] }) {
           <div className={traceStyles.attemptHeading}>
             <strong><ModelName id={call.model_id} /></strong>
             <span className={styles.status} data-status={call.status}>
-              {call.status === "timeout" ? "Timeout" : requestStatus[call.status]}
+              {call.status === "timeout" ? "Hết thời gian chờ" : requestStatus[call.status]}
             </span>
           </div>
           <time dateTime={call.dispatched_at}>{utcTime.format(new Date(call.dispatched_at))} UTC</time>
           <dl className={traceStyles.attemptData}>
             <div><dt>Latency</dt><dd>{formatLatency(call.latency_ms)}</dd></div>
             <div><dt>Token</dt><dd>{tokens(call.usage?.total_tokens)}</dd></div>
-            <div><dt>Chi phí</dt><dd>{formatCost(call.estimated_cost_usd)}</dd></div>
+            <div><dt>Chi phí</dt><dd><CallCostValue call={call} showStatus={false} /></dd></div>
           </dl>
           {call.error_code && <code className={traceStyles.errorCode}>{call.error_code}</code>}
         </li>

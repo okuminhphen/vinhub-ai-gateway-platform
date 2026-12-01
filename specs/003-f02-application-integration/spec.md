@@ -55,4 +55,4 @@ Người giao việc đã duyệt ảnh trước và sau trên desktop 1440 px v
 
 ### F02-06 · Hiển thị chi phí theo lượt
 
-Playground hiện chi phí lượt sinh và classifier theo số đo từng lượt. Mục chi phí tổng giữ trạng thái chưa có dữ liệu khi thiếu chi phí classifier. Trace hiển thị cùng mức chi tiết từ lượt sinh và lượt phụ đã lưu. [Hợp đồng Playground](../../docs/Contracts.md)
+Playground và Trace hiện Chi phí tổng, Lượt sinh và Lượt phân loại theo số đo đã lưu. Khi thiếu số đo, chi phí tổng hiển thị Chưa có dữ liệu kèm nhãn chỉ rõ loại lượt thiếu phí. Với model chọn thủ công, giao diện bỏ mục lượt phân loại nếu Gateway chưa gọi lượt đó. [Hợp đồng Playground](../../docs/Contracts.md)
