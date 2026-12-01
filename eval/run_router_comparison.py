@@ -11,6 +11,9 @@ embedding không bao giờ cùng mẫu câu với câu đang chấm.
 
     python -m eval.run_router_comparison accuracy
     python -m eval.run_router_comparison load
+
+Mặc định chỉ chạy rule và không gọi mạng. Các chế độ embedding và llm cần
+--live, --app-id và --budget-usd. Kết quả chỉ dùng cho nghiên cứu.
 """
 
 from __future__ import annotations
@@ -29,11 +32,18 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
+from openai import AsyncOpenAI
+
+from eval.guarded import BudgetedClassifier, BudgetExceededError, BudgetLedger, max_cost
 from eval.pilot_data import Pilot
 from eval.routing_suite import TASK_MAP, RoutingSuite, _normalized
+from src.config import get_settings
+from src.db import is_postgres
 from src.models.routing import DIFFICULTIES, CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
+from src.services.active_gateway import ActiveRoutingSettings
 from src.services.embedding_classifier import (
     DEFAULT_EMBEDDING_MODEL,
     EmbeddingIndex,
@@ -41,8 +51,12 @@ from src.services.embedding_classifier import (
     Exemplar,
     embed_texts,
 )
-from src.services.prompt_classifier import PromptClassifier
-from src.services.prompt_routing import PromptRouter, classify_prompt, redact_pii
+from src.services.evaluation_live import parse_external_egress_apps
+from src.services.litellm_provider import input_token_bound
+from src.services.local_catalog import OPENAI_BASE_URL
+from src.services.postgres_applications import PostgresApplicationStore
+from src.services.prompt_classifier import OpenAIPromptClassifier, PromptClassifier
+from src.services.prompt_routing import PromptRouter, classify_prompt, contains_pii, redact_pii
 
 EVIDENCE = Path(__file__).parent / "handoff" / "evidence"
 MATRIX = EVIDENCE / "pilot-fixed-matrix-48.json"
@@ -206,28 +220,26 @@ class Recorder:
             raise
 
 
-def comparison_policy(mode: str) -> PolicySnapshot:
+def comparison_policy(mode: str, app_id: str) -> PolicySnapshot:
     """Policy của pilot: easy/medium đi model rẻ; hard, confidence thấp hoặc lỗi đi model mạnh."""
     models = (ModelCandidate(CHEAP, "stub", True, 10_000, 0), ModelCandidate(STRONG, "stub", True, 10_000, 0))
     routes = {"easy": (CHEAP, STRONG), "medium": (CHEAP, STRONG), "hard": (STRONG, CHEAP)}
-    return PolicySnapshot(f"comparison_{mode}", APP_ID, models, routes, "hard", 30_000, 0,
+    return PolicySnapshot(f"comparison_{mode}", app_id, models, routes, "hard", 30_000, 0,
                           use_rubric_on_classifier_failure=mode == "rules")
 
 
-def make_router(mode: str, classifier: PromptClassifier | None) -> PromptRouter:
+def make_router(mode: str, classifier: PromptClassifier | None, app_id: str = APP_ID) -> PromptRouter:
     if (mode == "rules") != (classifier is None):
         raise ValueError("rules mode runs without a classifier; other modes need one")
-    return PromptRouter(providers={"stub": StubGenerator()}, policies={APP_ID: comparison_policy(mode)},
+    return PromptRouter(providers={"stub": StubGenerator()}, policies={app_id: comparison_policy(mode, app_id)},
                         classifier=classifier, confidence_threshold=CONFIDENCE_THRESHOLD,
                         classifier_timeout_ms=CLASSIFIER_TIMEOUT_MS)
 
 
-CALLER = CallerContext("router_comparison", "ai_engineer", frozenset({APP_ID}))
-
-
-async def route_case(router: PromptRouter, case: Case) -> dict:
+async def route_case(router: PromptRouter, case: Case, app_id: str = APP_ID) -> dict:
+    caller = CallerContext("router_comparison", "ai_engineer", frozenset({app_id}))
     started = time.perf_counter()
-    result = await router.route_prompt(CALLER, APP_ID, case.prompt)
+    result = await router.route_prompt(caller, app_id, case.prompt)
     elapsed = (time.perf_counter() - started) * 1000
     trace = router.traces.get(result.request_id)
     usage = trace.classifier_usage
@@ -246,11 +258,11 @@ async def route_case(router: PromptRouter, case: Case) -> dict:
     }
 
 
-async def label_case(router: PromptRouter, recorder: Recorder | None, case: Case) -> dict:
+async def label_case(router: PromptRouter, recorder: Recorder | None, case: Case, app_id: str = APP_ID) -> dict:
     """Route một câu và ghi thêm nhãn thô của classifier, kể cả khi router không dùng nhãn đó."""
     if recorder:
         recorder.last = None
-    row = await route_case(router, case)
+    row = await route_case(router, case, app_id)
     if recorder is None:
         raw = classify_prompt(case.prompt).difficulty
         row.update(raw_difficulty=raw, raw_task=None, raw_confidence=None, confident=raw is not None)
@@ -421,29 +433,75 @@ class Method:
     price_out: Decimal
     detail: dict
     classifier_for_fold: Callable[[int], Recorder | None]
+    app_id: str = APP_ID
+    ledger: BudgetLedger | None = None
+
+    def check_budget(self) -> None:
+        if self.ledger is not None and self.ledger.exhausted:
+            raise BudgetExceededError("Không thể hoàn tất trong ngân sách đã cấp")
+
+
+class BudgetedEmbeddings:
+    """Biên gọi embedding cho cả kho câu mẫu và từng ca đang chấm."""
+
+    def __init__(self, create, ledger: BudgetLedger, price_in: Decimal) -> None:
+        self._create = create
+        self._ledger = ledger
+        self._price = (price_in, Decimal(0))
+
+    async def create(self, *, model: str, input: list[str], **options):
+        cleaned = [redact_pii(item) for item in input]
+        if any(contains_pii(item) for item in cleaned):
+            raise ValueError("Không xác minh được PII đã được che trong dữ liệu embedding")
+        bound = input_token_bound([{"content": item} for item in cleaned])
+        call_id = self._ledger.reserve(max_cost(bound, 0, self._price), kind="embedding", model=model)
+        result = await self._create(model=model, input=cleaned, **options)
+        if result.usage is not None:
+            self._ledger.settle(call_id, max_cost(result.usage.prompt_tokens, 0, self._price))
+        return result
+
+
+def require_egress_app(app_id: str, settings, config: ActiveRoutingSettings) -> None:
+    if app_id not in parse_external_egress_apps(config.external_egress_app_ids):
+        raise SystemExit("App chưa được cấp egress qua F01_EXTERNAL_EGRESS_APP_IDS")
+    if not is_postgres(settings.database_url):
+        raise SystemExit("Cần PostgreSQL để xác minh app đang hoạt động")
+    application = PostgresApplicationStore(settings.database_url).get_app(app_id)
+    if application is None or application.status != "active":
+        raise SystemExit("App nghiên cứu phải tồn tại và đang hoạt động")
 
 
 async def setup_methods(args, stack, pool: list[Case], evaluated: list[Case]) -> list[Method]:
-    from openai import AsyncOpenAI
-
-    from src.config import get_settings
-    from src.services.active_gateway import ActiveRoutingSettings
-    from src.services.prompt_classifier import OpenAIPromptClassifier
-
-    client = None
-    if set(args.modes) & {"embedding", "llm"}:
-        key = get_settings().openai_api_key.strip()
+    client = ledger = None
+    app_id = APP_ID
+    if set(args.modes) - {"rules"}:
+        if not args.live or not args.app_id or args.budget_usd is None:
+            raise SystemExit("Cần --live, --app-id và --budget-usd để chạy embedding hoặc llm")
+        settings, active = get_settings(), ActiveRoutingSettings()
+        app_id = args.app_id
+        await asyncio.to_thread(require_egress_app, app_id, settings, active)
+        if "llm" in args.modes:
+            llm_model = args.llm_model or active.classifier_model
+            price = (args.llm_price_in or active.classifier_price_in, args.llm_price_out or active.classifier_price_out)
+            if not llm_model or min(price) <= 0:
+                raise SystemExit("Cần model LLM và cả hai đơn giá dương để giữ ngân sách")
+        key = settings.openai_api_key.strip()
         if not key:
-            raise SystemExit("Set OPENAI_API_KEY to run the embedding or LLM arm")
-        client = AsyncOpenAI(api_key=key, max_retries=0, timeout=CLASSIFIER_TIMEOUT_MS / 1000)
+            raise SystemExit("Cần OPENAI_API_KEY để chạy embedding hoặc llm")
+        ledger = BudgetLedger(args.output / "budget_ledger.jsonl", args.budget_usd)
+        client = AsyncOpenAI(api_key=key, base_url=OPENAI_BASE_URL, max_retries=0, timeout=CLASSIFIER_TIMEOUT_MS / 1000)
         stack.push_async_callback(client.close)
     methods = []
     for mode in args.modes:
         if mode == "rules":
             methods.append(Method(mode, Decimal(0), Decimal(0), {"classifier": "keyword_rubric"}, lambda _fold: None))
         elif mode == "embedding":
+            embeddings = SimpleNamespace(embeddings=BudgetedEmbeddings(client.embeddings.create, ledger,
+                                                                       args.embedding_price))
             texts = [redact_pii(case.prompt) for case in pool]
-            vectors, usage = await embed_texts(client, args.embedding_model, texts, dimensions=args.dimensions)
+            vectors, usage = await embed_texts(embeddings, args.embedding_model, texts, dimensions=args.dimensions)
+            if ledger.exhausted:
+                raise BudgetExceededError("Chi phí thực của lượt dựng chỉ mục vượt mức dự phòng")
             by_id = dict(zip((case.case_id for case in pool), vectors, strict=True))
             recorders: dict[int, Recorder] = {}
             for fold in range(args.folds):
@@ -451,22 +509,21 @@ async def setup_methods(args, stack, pool: list[Case], evaluated: list[Case]) ->
                 index = EmbeddingIndex(args.embedding_model, args.dimensions,
                                        tuple(Exemplar(redact_pii(c.prompt), c.difficulty, c.task_type) for c in chosen),
                                        tuple(by_id[c.case_id] for c in chosen))
-                recorders[fold] = Recorder(EmbeddingPromptClassifier(client, index, k=args.k,
+                recorders[fold] = Recorder(EmbeddingPromptClassifier(embeddings, index, k=args.k,
                                                                      min_similarity=args.min_similarity))
             index_tokens = usage.prompt_tokens if usage else 0
             detail = {"model": args.embedding_model, "dimensions": args.dimensions, "k": args.k,
                       "min_similarity": args.min_similarity, "pool": len(pool), "index_tokens": index_tokens,
                       "index_usd": str(index_tokens * args.embedding_price / 1_000_000)}
-            methods.append(Method(mode, args.embedding_price, Decimal(0), detail, recorders.__getitem__))
+            methods.append(Method(mode, args.embedding_price, Decimal(0), detail, recorders.__getitem__, app_id, ledger))
         else:
-            active = ActiveRoutingSettings()
-            model = args.llm_model or active.classifier_model
+            model = llm_model
             reasoning = model.startswith(("gpt-5", "o"))
-            recorder = Recorder(OpenAIPromptClassifier(client, model, max_output_tokens=512 if reasoning else 64,
-                                                       reasoning_effort="minimal" if reasoning else None))
-            methods.append(Method(mode, args.llm_price_in or active.classifier_price_in,
-                                  args.llm_price_out or active.classifier_price_out,
-                                  {"model": model, "prompt_version": "v1"}, lambda _fold, r=recorder: r))
+            classifier = OpenAIPromptClassifier(client, model, max_output_tokens=512 if reasoning else 64,
+                                                reasoning_effort="minimal" if reasoning else None)
+            recorder = Recorder(BudgetedClassifier(classifier, ledger, price))
+            methods.append(Method(mode, *price, {"model": model, "prompt_version": "v1"}, lambda _fold, r=recorder: r,
+                                  app_id, ledger))
     return methods
 
 
@@ -479,11 +536,12 @@ async def evaluate(method: Method, cases: list[Case], folds: int) -> list[dict]:
     rows: dict[str, dict] = {}
     for fold in range(folds):
         recorder = method.classifier_for_fold(fold)
-        router = make_router(method.mode, recorder)
+        router = make_router(method.mode, recorder, method.app_id)
         for case in cases:
             if fold_of(case, folds) == fold:
                 key = f"{case.dataset}:{case.case_id}"
-                rows[key] = {**await label_case(router, recorder, case), "fold": fold}
+                rows[key] = {**await label_case(router, recorder, case, method.app_id), "fold": fold}
+                method.check_budget()
     return [rows[f"{case.dataset}:{case.case_id}"] for case in cases]
 
 
@@ -573,8 +631,9 @@ async def run_load(args) -> dict:
                 for concurrency in args.concurrency:
                     if recorder:
                         recorder.errors.clear()
-                    router = make_router(method.mode, recorder)
-                    result = await load_level(router, prompts, concurrency, recorder)
+                    router = make_router(method.mode, recorder, method.app_id)
+                    result = await load_level(router, prompts, concurrency, recorder, method.app_id)
+                    method.check_budget()
                     runs.setdefault((method.mode, concurrency), []).append(result)
                     print(f"#{repetition + 1} {method.mode} x{concurrency}: p50 {result['p50_ms']} ms, "
                           f"{result['requests_per_s']} req/s, errors {result['errors']}", flush=True)
@@ -605,12 +664,14 @@ def summarize_runs(runs: list[dict]) -> dict:
     }
 
 
-async def load_level(router: PromptRouter, cases: list[Case], concurrency: int, recorder: Recorder | None) -> dict:
+async def load_level(
+    router: PromptRouter, cases: list[Case], concurrency: int, recorder: Recorder | None, app_id: str = APP_ID,
+) -> dict:
     gate = asyncio.Semaphore(concurrency)
 
     async def one(case):
         async with gate:
-            return await route_case(router, case)
+            return await route_case(router, case, app_id)
 
     started = time.perf_counter()
     rows = await asyncio.gather(*(one(case) for case in cases))
@@ -640,9 +701,12 @@ def _csv(cast: Callable[[str], object]):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("accuracy", "load"))
-    parser.add_argument("--modes", type=_csv(str), default=list(MODES))
+    parser.add_argument("--modes", type=_csv(str), default=["rules"])
+    parser.add_argument("--live", action="store_true", help="Cho phép gửi dữ liệu tổng hợp đến OpenAI")
+    parser.add_argument("--app-id", help="App đang hoạt động và được phép egress theo F01")
+    parser.add_argument("--budget-usd", type=Decimal, help="Trần USD cho cả lượt, gồm cả dựng chỉ mục")
     parser.add_argument("--embedding-model", default=DEFAULT_EMBEDDING_MODEL)
-    parser.add_argument("--embedding-price", type=Decimal, default=EMBEDDING_PRICE_IN, help="USD per million tokens")
+    parser.add_argument("--embedding-price", type=Decimal, help="USD trên một triệu token")
     parser.add_argument("--dimensions", type=int, default=512, help="Shorter vectors keep the in-process search fast")
     parser.add_argument("--k", type=int, default=7)
     parser.add_argument("--min-similarity", type=float, default=0.3)
@@ -657,14 +721,27 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if unknown := set(args.modes) - set(MODES):
         parser.error(f"Unknown modes: {', '.join(sorted(unknown))}")
+    if set(args.modes) - {"rules"} and not (args.live and args.app_id and args.budget_usd is not None):
+        parser.error("Cần --live, --app-id và --budget-usd để chạy embedding hoặc llm")
+    for amount in (args.budget_usd, args.embedding_price, args.llm_price_in, args.llm_price_out):
+        if amount is not None and (not amount.is_finite() or amount <= 0):
+            parser.error("Ngân sách và đơn giá phải là số hữu hạn lớn hơn 0")
+    if args.embedding_model != DEFAULT_EMBEDDING_MODEL and args.embedding_price is None:
+        parser.error("Đổi --embedding-model cần chỉ định --embedding-price")
+    args.embedding_price = args.embedding_price or EMBEDDING_PRICE_IN
     if args.llm_model and not (args.llm_price_in and args.llm_price_out):
         parser.error("--llm-model requires --llm-price-in and --llm-price-out")
     if args.folds < 1 or args.repeat < 1:
         parser.error("--folds and --repeat must be positive")
+    if args.requests < 1 or not args.concurrency or any(value < 1 for value in args.concurrency):
+        parser.error("--requests and --concurrency must be positive")
     args.output = args.output_dir / f"{args.command}_{uuid4().hex[:12]}"
     args.output.mkdir(parents=True)
     runner = run_accuracy if args.command == "accuracy" else run_load
-    report = asyncio.run(runner(args))
+    try:
+        report = asyncio.run(runner(args))
+    except BudgetExceededError as error:
+        parser.exit(1, f"{error}. Xem sổ ngân sách tại {args.output}\n")
     report["finished_at"] = datetime.now(UTC).isoformat()
     report["args"] = {k: (str(v) if isinstance(v, Decimal | Path) else v) for k, v in vars(args).items()}
     (args.output / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

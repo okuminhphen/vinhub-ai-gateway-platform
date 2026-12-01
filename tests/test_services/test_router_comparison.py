@@ -1,8 +1,14 @@
 """T025–T026: runner so sánh rule, embedding và LLM routing chạy offline với classifier giả lập."""
 
+from contextlib import AsyncExitStack
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 import pytest
 
 from eval import run_router_comparison as comparison
+from eval.guarded import BudgetExceededError, BudgetLedger
 from eval.routing_suite import _normalized
 from src.services.prompt_classifier import LLMClassification
 
@@ -162,3 +168,97 @@ def test_load_summary_keeps_medians_and_sums_errors():
     summary = comparison.summarize_runs(runs)
     assert (summary["median_p50_ms"], summary["median_p95_ms"], summary["median_requests_per_s"]) == (200, 400, 6)
     assert (summary["requests"], summary["rate_limited"], summary["error_rate"]) == (15, 3, 0.2)
+
+
+def test_live_mode_requires_opt_in_app_and_budget(capsys):
+    with pytest.raises(SystemExit, match="2"):
+        comparison.main(["load", "--modes", "llm"])
+    assert "--live" in capsys.readouterr().err
+
+
+async def test_default_comparison_load_does_not_build_provider(monkeypatch, tmp_path):
+    def unexpected(**_kwargs):
+        pytest.fail("Chế độ mặc định phải chạy offline")
+
+    monkeypatch.setattr(comparison, "AsyncOpenAI", unexpected)
+    args = SimpleNamespace(modes=["rules"], requests=1, repeat=1, concurrency=[1], output=tmp_path)
+    result = await comparison.run_load(args)
+    assert list(result["modes"]) == ["rules"]
+
+
+@pytest.mark.parametrize("allowlist,status", [("", "active"), ("app_research", "disabled")])
+async def test_live_method_checks_app_before_creating_client(monkeypatch, tmp_path, allowlist, status):
+    class Store:
+        def __init__(self, _url):
+            pass
+
+        def get_app(self, _app_id):
+            return SimpleNamespace(status=status)
+
+    monkeypatch.setattr(comparison, "get_settings", lambda: SimpleNamespace(database_url="postgresql://test/test"))
+    monkeypatch.setattr(comparison, "PostgresApplicationStore", Store)
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", allowlist)
+    monkeypatch.setattr(comparison, "AsyncOpenAI", lambda **_kwargs: pytest.fail("App bị chặn vẫn tạo client"))
+    args = SimpleNamespace(modes=["embedding"], live=True, app_id="app_research", budget_usd=Decimal("0.01"),
+                           output=tmp_path)
+
+    async with AsyncExitStack() as stack:
+        with pytest.raises(SystemExit, match="egress|đang hoạt động"):
+            await comparison.setup_methods(args, stack, [], [])
+
+
+async def test_embedding_redacts_pii_before_dispatch_and_retains_timeout_reservation(tmp_path):
+    ledger = BudgetLedger(tmp_path / "budget_ledger.jsonl", Decimal("0.001"))
+    create = AsyncMock(side_effect=TimeoutError)
+    client = comparison.BudgetedEmbeddings(create, ledger, Decimal("1"))
+    with pytest.raises(TimeoutError):
+        await client.create(model="fake", input=["Liên hệ research@example.test"])
+    assert create.call_args.kwargs["input"] == ["Liên hệ [EMAIL]"]
+    assert ledger.totals()["pending_usd"] > 0
+    with pytest.raises(BudgetExceededError):
+        await client.create(model="fake", input=["a" * 2000])
+    assert create.await_count == 1
+
+
+async def test_embedding_blocks_payload_if_pii_survives_redaction(monkeypatch, tmp_path):
+    monkeypatch.setattr(comparison, "redact_pii", lambda value: value)
+    ledger = BudgetLedger(tmp_path / "budget_ledger.jsonl", Decimal("0.01"))
+    create = AsyncMock()
+    client = comparison.BudgetedEmbeddings(create, ledger, Decimal("1"))
+    with pytest.raises(ValueError, match="PII"):
+        await client.create(model="fake", input=["research@example.test"])
+    create.assert_not_awaited()
+    assert ledger.totals()["calls"] == 0
+
+
+async def test_live_llm_routes_redacted_prompt_with_budget_and_app_scope(monkeypatch, tmp_path):
+    usage = SimpleNamespace(prompt_tokens=20, completion_tokens=10, total_tokens=30)
+    message = SimpleNamespace(content='{"task_type":"reasoning","difficulty":"hard","confidence":0.9}')
+    completion = SimpleNamespace(usage=usage, choices=[SimpleNamespace(message=message)])
+    create = AsyncMock(return_value=completion)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)), close=AsyncMock())
+
+    def build_client(**options):
+        assert options["max_retries"] == 0
+        return client
+
+    monkeypatch.setattr(comparison, "AsyncOpenAI", build_client)
+    monkeypatch.setattr(comparison, "get_settings", lambda: SimpleNamespace(openai_api_key="test"))
+    monkeypatch.setattr(comparison, "require_egress_app", lambda app_id, _settings, _config: None)
+    args = SimpleNamespace(modes=["llm"], live=True, app_id="app_research", budget_usd=Decimal("0.005312"),
+                           output=tmp_path, llm_model="gpt-4o-mini", llm_price_in=Decimal("1"),
+                           llm_price_out=Decimal("1"), folds=1)
+    case = comparison.Case("c1", "c1", "Liên hệ research@example.test", "hard", "reasoning", "unit", "A")
+
+    async with AsyncExitStack() as stack:
+        method, = await comparison.setup_methods(args, stack, [], [case])
+        rows = await comparison.evaluate(method, [case], 1)
+        assert rows[0]["classifier_status"] == "success"
+        method.ledger.reserve(Decimal("0.0052"), kind="test")
+        with pytest.raises(BudgetExceededError):
+            await comparison.evaluate(method, [case], 1)
+
+    assert create.await_count == 1
+    assert "[EMAIL]" in create.call_args.kwargs["messages"][1]["content"]
+    assert "research@example.test" not in create.call_args.kwargs["messages"][1]["content"]
+    client.close.assert_awaited_once()
