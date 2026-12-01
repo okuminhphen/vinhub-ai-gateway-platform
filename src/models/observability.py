@@ -32,6 +32,8 @@ AttemptError = Literal[
     "PROVIDER_RATE_LIMITED", "PROVIDER_SERVER_ERROR", "PROVIDER_CONNECTION_ERROR", "PROVIDER_BAD_REQUEST",
     "PROVIDER_AUTH_ERROR", "PROVIDER_CONTENT_REJECTED",
 ]
+# Allowlist cờ an toàn được phép lưu trong trace. Thêm giá trị mới ở đây và ở nhãn của dashboard.
+SafetyFlag = Literal["prompt_injection"]
 
 
 class TraceMetadata(BaseModel):
@@ -128,6 +130,12 @@ class RequestTrace(TraceMetadata):
     cache: CacheStatus | None = None
     cache_bypass_reason: CacheBypassReason | None = None
     cache_source_request_id: Identifier | None = None
+    safety_flags: tuple[SafetyFlag, ...] = ()
+
+    @field_validator("safety_flags")
+    @classmethod
+    def unique_safety_flags(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(value))
 
     @model_validator(mode="after")
     def check_attempt_sequence(self) -> "RequestTrace":
@@ -246,7 +254,30 @@ class CacheMetrics(BaseModel):
     miss_latency: CacheLatency
 
 
+class RoutingDistributionEntry(BaseModel):
+    difficulty: Literal["easy", "medium", "hard"] | None
+    model_id: str | None
+    request_count: int
+
+
+class CostComparison(BaseModel):
+    """Ước tính nếu cùng các request chỉ dùng một model; hai tổng tiền tính trên cùng tập request."""
+
+    model_id: str | None
+    is_default: bool
+    candidate_model_ids: list[str]
+    estimated_cost_usd: Decimal | None
+    actual_cost_usd: Decimal | None
+    coverage: MeasurementCoverage
+    estimated: Literal[True] = True
+    ignores_output_token_difference: Literal[True] = True
+
+
 class MetricsSummary(MetricsMeasurements):
+    classifier_cost_usd: Decimal | None
+    classifier_cost_coverage: MeasurementCoverage
+    routing_distribution: list[RoutingDistributionEntry]
+    cost_comparison: CostComparison
     cache: CacheMetrics
     successful_requests: int
     error_count: int

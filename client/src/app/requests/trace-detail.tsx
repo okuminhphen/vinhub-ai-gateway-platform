@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ApplicationName, ModelName, PolicyName } from "@/components/DisplayNames";
 import { CallCostValue, RequestCostTotal } from "@/components/RequestCost";
-import type { ModelCall, RequestTrace } from "@/lib/observability";
+import { safetyFlagLabels, type ModelCall, type RequestTrace } from "@/lib/observability";
 import { decimals, formatLatency, integer, requestStatus, utcTime } from "../_observability/format";
 import styles from "../_observability/dashboard.module.css";
 import traceStyles from "./requests.module.css";
@@ -74,6 +74,9 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       total={trace.estimated_cost_usd} generation={trace.attempts} classifier={auxiliaryCalls} />],
     ["Latency", formatLatency(trace.latency_ms)],
     ["Số mục PII đã che", tokens(trace.pii_masked_count)],
+    ["Cờ an toàn", trace.safety_flags?.length
+      ? trace.safety_flags.map((flag) => safetyFlagLabels[flag] ?? flag).join(", ")
+      : "Không ghi nhận"],
   ];
   if (trace.error_code) fields.push(["Mã lỗi", trace.error_code]);
 

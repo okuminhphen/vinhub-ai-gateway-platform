@@ -137,6 +137,8 @@ type RunCommon = {
   bindings: { dataset_id: string; dataset_version: string; dataset_hash: string; baseline_snapshot_hash: string;
     candidate_snapshot_hash: string; rubric_hash: string; execution_settings: ExecutionSettings; scope: string[] };
   progress: { completed_pairs: number; expected_pairs: number };
+  /** Server cho phép chạy tiếp lúc này: run failed do lỗi hạ tầng, hoặc không còn worker giữ claim. */
+  resumable: boolean;
 };
 export type EvaluationRunView = RunCommon & (
   | { status: "pending" | "running"; safe_error_code: null; report: null; regression: null; evidence: null; analysis: null }
@@ -178,6 +180,17 @@ export type QualityObservation = {
   evaluated_at: string; published_at: string; valid_until: string; published_by: string;
   publication_policy_version: string; publication_policy_hash: string;
 };
+
+/** Quá khoảng này mà trạng thái và số cặp không đổi thì trang ngừng tự hỏi lại. */
+export const STALL_AFTER_MS = 10 * 60_000;
+export type ProgressMark = { signature: string; since: number };
+
+/** Giữ mốc cũ khi chưa có tiến độ mới; đổi trạng thái hoặc số cặp hoàn tất thì tính lại từ `now`. */
+export function markProgress(previous: ProgressMark | undefined, view: Pick<EvaluationRunView, "status" | "progress">, now: number): ProgressMark {
+  const signature = `${view.status}:${view.progress.completed_pairs}`;
+  return previous?.signature === signature ? previous : { signature, since: now };
+}
+export const isStalled = (mark: ProgressMark, now: number) => now - mark.since >= STALL_AFTER_MS;
 
 export class EvaluationHttpError extends Error {
   constructor(readonly status: number, readonly code?: string, readonly requestId?: string) {
@@ -269,6 +282,7 @@ export const getEvaluationDatasets = (token: string, query?: { limit?: number; c
 export const createEvaluationDataset = (token: string, body: DatasetInput, signal?: AbortSignal) => request<DatasetMetadata>(token, `${admin}/datasets`, { method: "POST", body, signal });
 export const publishEvaluationDataset = (token: string, datasetId: string, version: string, signal?: AbortSignal) => request<DatasetMetadata>(token, `${admin}/datasets/${identifier(datasetId)}/versions/${identifier(version)}/publish`, { method: "POST", signal });
 export const startEvaluation = (token: string, submission: EvaluationSubmission, signal?: AbortSignal) => request<RunAccepted>(token, `${admin}/runs`, { method: "POST", bodyJSON: submission.bodyJSON, key: submission.idempotencyKey, signal });
+export const resumeEvaluationRun = (token: string, runId: string, signal?: AbortSignal) => request<RunAccepted>(token, `${admin}/runs/${identifier(runId)}/resume`, { method: "POST", signal });
 function paretoPath(reportPath: string, reports: readonly string[]) {
   const search = new URLSearchParams();
   reports.forEach((report) => search.append("compare", report));

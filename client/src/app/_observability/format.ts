@@ -13,3 +13,13 @@ export const formatCost = (value: string | null) => value === null ? "N/A" : dol
 export const formatLatency = (value: number | null) => value === null ? "N/A" : `${decimals.format(value)} ms`;
 export const formatRate = (value: number | null) => value === null ? "N/A" : percentage.format(value);
 export const requestStatus = { success: "Thành công", error: "Lỗi", cancelled: "Đã hủy" } as const;
+
+/** Lời so chi phí routing với mốc "luôn dùng một model". Thiếu một vế thì N/A, không coi là 0. */
+export function costDifference(actual: string | null, estimate: string | null) {
+  if (actual === null || estimate === null) return "N/A";
+  const delta = Number(estimate) - Number(actual);
+  if (Math.abs(delta) < 5e-9) return "Bằng nhau";
+  const share = Number(estimate) > 0 ? ` (${percentage.format(Math.abs(delta) / Number(estimate))})` : "";
+  return `Routing ${delta > 0 ? "rẻ hơn" : "đắt hơn"} ${dollars.format(Math.abs(delta))}${share}`;
+}
+
