@@ -51,7 +51,25 @@ export type CacheMetrics = {
   hits: number; misses: number; bypasses: number; hit_rate: number | null;
   hit_latency: CacheLatency; miss_latency: CacheLatency;
 };
+export type Difficulty = "easy" | "medium" | "hard";
+export type RoutingDistributionEntry = { difficulty: Difficulty | null; model_id: string | null; request_count: number };
+export type CostComparison = {
+  model_id: string | null;
+  is_default: boolean;
+  candidate_model_ids: string[];
+  /** Hai tổng tiền tính trên cùng các request trong coverage.available. */
+  estimated_cost_usd: string | null;
+  actual_cost_usd: string | null;
+  coverage: Coverage;
+  estimated: true;
+  ignores_output_token_difference: true;
+};
+
 export type MetricsSummary = Measurements & {
+  classifier_cost_usd?: string | null;
+  classifier_cost_coverage?: Coverage;
+  routing_distribution?: RoutingDistributionEntry[];
+  cost_comparison?: CostComparison;
   cache?: CacheMetrics;
   successful_requests: number;
   error_count: number;
@@ -147,6 +165,8 @@ export type MetricsFilters = {
   model_id?: string;
 };
 
+export type SummaryFilters = MetricsFilters & { compare_model_id?: string };
+
 export type HistoryFilters = MetricsFilters & {
   status?: RequestStatus;
   fallback_used?: boolean;
@@ -220,7 +240,7 @@ export function requestTraceHref(requestId: string, filters: Omit<RequestLocatio
   return requestHistoryHref({ ...filters, request_id: requestId });
 }
 
-type RequestOptions = { filters?: HistoryFilters; signal?: AbortSignal } & (
+type RequestOptions = { filters?: HistoryFilters | SummaryFilters; signal?: AbortSignal } & (
   | { method?: "GET"; body?: never }
   | { method: "POST" | "PATCH"; body: AlertThresholdInput | AlertThresholdPatch }
 );
@@ -246,7 +266,7 @@ async function request<T>(path: string, token: string, options: RequestOptions =
   return response.json() as Promise<T>;
 }
 
-export function getMetricsSummary(token: string, filters?: MetricsFilters, signal?: AbortSignal) {
+export function getMetricsSummary(token: string, filters?: SummaryFilters, signal?: AbortSignal) {
   return request<MetricsSummary>("/metrics/summary", token, { filters, signal });
 }
 

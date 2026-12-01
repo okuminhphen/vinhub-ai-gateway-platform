@@ -160,3 +160,7 @@ Ngày 17/11/2026, người giao việc chọn tiếp tục tích hợp F04 khi c
 - [X] T040 Thêm `safety_flags` qua migration 014, model, hai kho trace, bộ lọc API và Request Traces; kiểm allowlist, phạm vi app và PostgreSQL.
 - [ ] T041 F01 điền `safety_flags` trong Gateway (ngoài vùng sửa của luồng F04).
 
+## Routing có đáng không
+
+- [X] T042 Thêm phí classifier, phân bố độ khó → model và so sánh “luôn dùng một model” vào summary và Overview; kiểm số tính tay trên fixture, phạm vi app, thiếu giá và PostgreSQL.
+

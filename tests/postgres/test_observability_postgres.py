@@ -36,6 +36,7 @@ from src.services.observability import (
     TraceWriteError,
     get_trace,
     ingest_trace,
+    metrics_summary,
     request_history,
 )
 from src.services.observability_access import CallerContext, NotFoundError
@@ -1219,4 +1220,49 @@ def test_safety_flags_round_trip_filter_scope_and_legacy_rows(postgres_url, post
             (app_a.id, _t(8, 2)),
         )
     assert store.find(None, "req_pg_legacy").safety_flags == ()
+
+
+def test_summary_compares_routing_with_one_model_on_postgres_prices_in_scope(postgres_url, postgres_catalog):
+    store = PostgresTraceStore(postgres_url)
+    apps = PostgresApplicationStore(postgres_url)
+    eng_a = apps.add_user("value-a@example.test", "pass-a", "ai_engineer")
+    eng_b = apps.add_user("value-b@example.test", "pass-b", "ai_engineer")
+    app_a = apps.create_app(eng_a, "Value A", None)
+    app_b = apps.create_app(eng_b, "Value B", None)
+    now = datetime.now(UTC)
+    usage = TokenUsage(prompt_tokens=1000, completion_tokens=500, total_tokens=1500)
+    pricing = PostgresVersionedPricing(postgres_url)
+
+    def trace(request_id, app_id):
+        return RequestTrace(
+            id=request_id, application_id=app_id, created_at=now, status="success",
+            classification={"task_type": "support", "difficulty": "easy", "confidence": 0.9},
+            routing=RoutingMetadata(
+                selected_model="model_balanced", actual_model="model_balanced", policy_version="policy_v1",
+            ),
+            attempts=(RequestAttempt(
+                model_id="model_balanced", attempt_number=1, dispatched_at=now, status="success", usage=usage,
+            ),),
+        )
+
+    with open_postgres(postgres_url) as conn:
+        for model_id, price_in, price_out in (("model_strong", 3, 15), ("model_balanced", 1, 4)):
+            conn.execute(
+                "INSERT INTO model_prices (model_id, effective_from, price_in, price_out) VALUES (%s, %s, %s, %s)",
+                (model_id, now - timedelta(hours=1), price_in, price_out),
+            )
+
+    store.save(pricing.price_trace(trace("req_value_a", app_a.id)))
+    store.save(pricing.price_trace(trace("req_value_b", app_b.id)))
+    caller = CallerContext(role="ai_engineer", application_ids={app_a.id})
+    result = metrics_summary(store, caller, pricing, compare_model_id="model_strong")
+    # USD trên 1 triệu token: strong 1000×3 + 500×15 = 10500; balanced 1000×1 + 500×4 = 3000.
+    assert result.cost_comparison.estimated_cost_usd == Decimal("0.0105")
+    assert result.cost_comparison.actual_cost_usd == Decimal("0.003")
+    assert result.cost_comparison.coverage.model_dump() == {"available": 1, "total": 1}
+    assert [row.model_dump() for row in result.routing_distribution] == [
+        {"difficulty": "easy", "model_id": "model_balanced", "request_count": 1},
+    ]
+    unpriced = metrics_summary(store, caller, pricing, compare_model_id="model_unpriced")
+    assert unpriced.cost_comparison.estimated_cost_usd is None
 

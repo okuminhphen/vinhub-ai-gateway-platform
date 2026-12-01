@@ -41,3 +41,20 @@ test("Bộ lọc cờ an toàn đi cùng URL trang và query API", async t => {
   assert.deepEqual([...api.safetyFlags], ["prompt_injection"]);
 });
 
+test("Overview gửi model so sánh và đọc ước tính mà không đổi thiếu giá thành 0", async t => {
+  const originalFetch = global.fetch;
+  const queries = [];
+  global.fetch = async (url) => {
+    queries.push(new URL(url).searchParams);
+    return new Response(JSON.stringify({ cost_comparison: { estimated_cost_usd: null } }));
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const summary = await api.getMetricsSummary("token", { application_id: "app_001", compare_model_id: "model_strong" });
+  await api.getMetricsSummary("token", { compare_model_id: undefined });
+  assert.equal(queries[0].get("compare_model_id"), "model_strong");
+  assert.equal(queries[0].get("application_id"), "app_001");
+  assert.equal(queries[1].has("compare_model_id"), false);
+  assert.equal(summary.cost_comparison.estimated_cost_usd, null);
+});
+
