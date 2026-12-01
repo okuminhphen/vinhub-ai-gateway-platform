@@ -1,0 +1,137 @@
+services:
+  - type: web
+    name: p135-gateway
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: singapore
+    autoDeployTrigger: off
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: p135-postgres
+          property: connectionString
+      - key: AUTH_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: PROVIDER_CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: LANGFUSE_ENABLED
+        sync: false
+      - key: LANGFUSE_HOST
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: F01_EXTERNAL_EGRESS_APP_IDS
+        sync: false
+      - key: F01_CLASSIFIER_MODEL
+        sync: false
+      - key: F01_CLASSIFIER_PROMPT_VERSION
+        sync: false
+      - key: F01_CLASSIFIER_PROVIDER_ID
+        sync: false
+      - key: F01_CLASSIFIER_TIMEOUT_MS
+        sync: false
+      - key: F01_CONFIDENCE_THRESHOLD
+        sync: false
+      - key: F01_CLASSIFIER_PRICE_IN
+        sync: false
+      - key: F01_CLASSIFIER_PRICE_OUT
+        sync: false
+      - key: F01_MAX_INPUT_TOKENS
+        sync: false
+      - key: F01_DEFAULT_OUTPUT_TOKENS
+        sync: false
+      - key: F01_MAX_OUTPUT_TOKENS
+        sync: false
+      - key: F01_MAX_COST_USD
+        sync: false
+      - key: F01_REQUEST_TIMEOUT_MS
+        sync: false
+      - key: F01_ATTEMPT_TIMEOUT_MS
+        sync: false
+      - key: F01_GENERATOR_REASONING_EFFORT
+        sync: false
+      - key: F01_RESPONSE_CACHE_REDIS_URL
+        sync: false
+      - key: F01_RESPONSE_CACHE_KEY
+        sync: false
+      - key: F01_RESPONSE_CACHE_TIMEOUT_MS
+        sync: false
+      - key: F01_RESPONSE_PII_FILTER
+        sync: false
+      - key: F01_RESPONSE_PII_FILTER_OVERRIDES
+        sync: false
+      - key: F01_CIRCUIT_FAILURES
+        sync: false
+      - key: F01_CIRCUIT_OPEN_SECONDS
+        sync: false
+      - key: F01_FAULT_INJECTION_APP_IDS
+        sync: false
+      - key: F03_REQUIRE_SECOND_APPROVER
+        sync: false
+
+  - type: web
+    name: p135-dashboard
+    runtime: node
+    region: singapore
+    rootDir: client
+    autoDeployTrigger: off
+    buildCommand: npm ci --no-audit --no-fund && npm run build
+    startCommand: npm run start -- --hostname 0.0.0.0
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: ENABLE_HSTS
+        value: "true"
+      - key: NEXT_PUBLIC_API_BASE_URL
+        sync: false
+
+  - type: cron
+    name: p135-alerts
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: singapore
+    autoDeployTrigger: off
+    schedule: "*/5 * * * *"
+    dockerCommand: python -m scripts.run_f04_jobs evaluate-alerts
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: p135-postgres
+          property: connectionString
+
+  - type: cron
+    name: p135-retention
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: singapore
+    autoDeployTrigger: off
+    schedule: "0 19 * * *"
+    dockerCommand: python -m scripts.run_f04_jobs purge-expired
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: p135-postgres
+          property: connectionString
+
+databases:
+  - name: p135-postgres
+    region: singapore
+    plan: basic-256mb
+    postgresMajorVersion: "17"
+    ipAllowList: []
