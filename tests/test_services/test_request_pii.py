@@ -1,9 +1,10 @@
 import re
+from uuid import UUID
 
 import pytest
 
 from src.services.active_gateway import ActiveRoutingSettings
-from src.services.prompt_routing import ProviderCallError, RequestPII, UnsafeContentError
+from src.services.prompt_routing import ProviderCallError, RequestPII, UnsafeContentError, count_pii_redactions
 from tests.conftest import F01_APP
 
 
@@ -12,12 +13,21 @@ def test_tokens_are_scoped_to_one_request_and_never_restore_secrets():
     later = RequestPII()
     previous, count = earlier.mask("old@example.test")
     current, _ = later.mask("new@example.test")
-    assert count == 1 and re.fullmatch(r"\[EMAIL_1_[a-f0-9]{16}\]", previous)
+    assert count == 1 and re.fullmatch(r"\[EMAIL_1_[a-p]{16}\]", previous)
     assert previous != current
     assert later.publish(f"{previous} {current} [EMAIL_1]", "mask") == f"{previous} new@example.test [EMAIL_1]"
     secret, count = earlier.mask("password=synthetic-hidden-string")
     assert secret == "[SECRET]" and count == 1
     assert earlier.publish(secret, "off") == "[SECRET]"
+
+
+def test_request_nonce_never_looks_like_pii_during_the_second_mask(monkeypatch):
+    monkeypatch.setattr("src.services.prompt_routing.uuid.uuid4", lambda: UUID(hex="001099012345abcdfedcba9876543210"))
+    pii = RequestPII()
+    token, count = pii.mask("user@example.test")
+    assert count == 1
+    assert count_pii_redactions(token) == (token, 0)
+    assert pii.publish(token, "block") == "user@example.test"
 
 
 @pytest.mark.parametrize(("mode", "generated"), [

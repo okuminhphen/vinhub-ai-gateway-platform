@@ -377,7 +377,8 @@ def count_pii_redactions(text: str) -> tuple[str, int]:
 
 
 _MARKER_TYPE = re.compile(r"\[([A-Z_]+)\]")
-_REQUEST_TOKEN = re.compile(r"\[([A-Z_]+_\d+_[a-f0-9]{16})\]")
+_REQUEST_TOKEN = re.compile(r"\[([A-Z_]+_\d+_[a-p]{16})\]")
+_NONCE_ALPHABET = str.maketrans("0123456789abcdef", "abcdefghijklmnop")
 
 
 def _mask_pii(
@@ -408,7 +409,8 @@ class RequestPII:
     """Ánh xạ chỉ tồn tại trong một request. Không chứa secret có thể khôi phục."""
 
     def __init__(self) -> None:
-        self._nonce = uuid.uuid4().hex[:16]
+        # Giữ 16 ký tự ngẫu nhiên mà không tạo chuỗi số bị nhận nhầm là PII.
+        self._nonce = uuid.uuid4().hex[:16].translate(_NONCE_ALPHABET)
         self._counts: Counter[str] = Counter()
         self._tokens: dict[tuple[str, str], str] = {}
         self._values: dict[str, str] = {}
