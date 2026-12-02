@@ -5,6 +5,8 @@ weight: 9
 
 # Chương 9: Giao diện người dùng
 
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../Contracts.md).
+
 Sau khi xây dựng AI Agent (Chương 4) và API backend (Chương 8), bạn cần giao diện người dùng (UI) để người dùng tương tác với agent. Chương này hướng dẫn xây dựng frontend chat application với Next.js — từ setup dự án đến hiển thị streaming response từ AI agent.
 
 > 💡 **MẸO:** Nếu thời gian có hạn và bạn cần prototype nhanh cho demo, hãy bắt đầu với **Streamlit** (xem phần 6.0 bên dưới). Sau khi prototype ổn định, bạn có thể migrate sang Next.js cho giao diện polished hơn.

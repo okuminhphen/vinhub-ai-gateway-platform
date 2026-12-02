@@ -1,4 +1,4 @@
-.PHONY: run run-backend run-frontend infra test lint format typecheck eval check check-local smoke clean
+.PHONY: run run-backend run-frontend infra test lint format typecheck eval eval-strict check check-local smoke clean
 
 PYTHON ?= python
 
@@ -17,14 +17,18 @@ infra:
 test:
 	pytest tests/ -v
 
-# Eval regression — chạy agent qua golden dataset, judge tách generator,
-# xuất báo cáo mẫu vào data/evaluation/template/report.md.
-# Không cần API key (offline stub mode); có key là chạy LLM thật.
+# Hồi quy F05 bằng fixture, không đọc key hay gọi provider.
+F05_FIXTURE = -m eval.run_routing_eval --mode fixture --kind regression \
+	--dataset-id team_synthetic --dataset-version heldout_fixture_v1 \
+	--baseline-model-id model_strong --policy-version policy_fixture_v1 \
+	--rubric-version rubric_fixture_v1 --criteria-version criteria_fixture_v1 \
+	--output-dir data/evaluation/fixture
+
 eval:
-	python3 eval/run_eval.py
+	$(PYTHON) $(F05_FIXTURE)
 
 eval-strict:
-	python3 eval/run_eval.py --strict
+	$(PYTHON) $(F05_FIXTURE) --strict
 
 lint:
 	ruff check src/ tests/

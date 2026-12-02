@@ -1,6 +1,7 @@
 """Manage F02 accounts in PostgreSQL. Passwords are read from the terminal, never from arguments.
 
     python -m src.manage_user create --email admin@example.org --role platform_admin
+    python -m src.manage_user change-password --email admin@example.org
     python -m src.manage_user disable --email user@example.org          # block login, revoke sessions
     python -m src.manage_user enable --email user@example.org
     python -m src.manage_user revoke-sessions --email user@example.org  # sign out every device
@@ -20,7 +21,7 @@ from src.db import is_postgres, migrate
 from src.services.f02_audit import audit_event
 from src.services.postgres_applications import PostgresApplicationStore
 
-COMMANDS = ("create", "disable", "enable", "revoke-sessions")
+COMMANDS = ("create", "change-password", "disable", "enable", "revoke-sessions")
 
 
 def build_parser() -> ArgumentParser:
@@ -30,6 +31,7 @@ def build_parser() -> ArgumentParser:
     create.add_argument("--email", required=True)
     create.add_argument("--role", choices=("platform_admin", "ai_engineer"), required=True)
     for name, text in (
+        ("change-password", "Set a new password and revoke every session"),
         ("disable", "Block login and revoke every session"),
         ("enable", "Allow login again"),
         ("revoke-sessions", "Revoke every access token of the account"),
@@ -50,7 +52,7 @@ def main(argv: list[str] | None = None) -> None:
     if not args.email.strip():
         parser.error("Email must not be blank")
 
-    if args.command == "create":
+    if args.command in {"create", "change-password"}:
         password = getpass("Password: ")
         if len(password) < 12 or password != getpass("Repeat password: "):
             parser.error("Passwords must match and contain at least 12 characters")
@@ -65,7 +67,12 @@ def main(argv: list[str] | None = None) -> None:
         user = store.find_user_by_email(args.email)
         if user is None:
             parser.error("No account exists for this email")
-        if args.command == "revoke-sessions":
+        if args.command == "change-password":
+            event = audit_event(None, "user.change_password", "user", user.id)
+            if not store.change_password(user.id, password, event):
+                parser.error("No account exists for this email")
+            print("F02 password changed and sessions revoked")
+        elif args.command == "revoke-sessions":
             store.revoke_sessions(user.id)
             store.record_audit(audit_event(None, "user.revoke_sessions", "user", user.id))
             print("F02 sessions revoked")

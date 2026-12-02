@@ -19,7 +19,6 @@ from src.api.f02_routes import router as f02_router
 from src.api.gateway import router as gateway_router
 from src.api.observability import ObservabilitySources
 from src.api.observability import router as observability_router
-from src.api.routes import router
 from src.api.security import (
     CORS_ALLOW_HEADERS,
     CORS_ALLOW_METHODS,
@@ -278,8 +277,6 @@ app.add_middleware(
 )
 
 install_error_handlers(app)
-# Chat prototype trả 404 ở production (xem src/api/routes.py).
-app.include_router(router, prefix="/api/v1")
 app.include_router(f02_router, prefix="/api/v1")
 app.include_router(f02_audit_router, prefix="/api/v1")
 app.include_router(policy_router, prefix="/api/v1")

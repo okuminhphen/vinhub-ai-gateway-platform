@@ -52,10 +52,10 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 
 ### F03-07 — Loại lỗi được fallback
 
-- Policy draft và snapshot có `fallback_on`: tập con của `timeout`, `rate_limited` (HTTP 429), `server_error` (HTTP 5xx) và `connection`. Mặc định gồm cả bốn loại, **đã duyệt ngày 29/11/2026**. Lỗi 400, 401, 403, lỗi nội dung và lỗi chưa phân loại không cấu hình được; API trả `422` khi gửi giá trị ngoài danh sách. [Hành vi F01-07](../002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
+- Policy draft và snapshot có `fallback_on`: tập con của `timeout`, `rate_limited` (HTTP 429), `server_error` (HTTP 5xx), `connection` và `auth` (HTTP 401/403 từ provider). Policy mới mặc định bật cả năm loại. Danh sách đã lưu trong snapshot tiếp tục có hiệu lực. Lỗi 400, lỗi nội dung và lỗi chưa phân loại không cấu hình được. API trả `422` khi gửi giá trị ngoài danh sách. [Hành vi F01-07](../002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
 - Validate báo `FALLBACK_ERRORS_EMPTY` khi danh sách rỗng và `DUPLICATE_FALLBACK_ERROR` khi trùng, cùng `path=fallback_on`. Yêu cầu có ít nhất một loại (đã duyệt ngày 29/11/2026).
 - `fallback_on` thuộc `config_hash`, nên đổi giá trị tạo cấu hình mới và cần bằng chứng hồi quy mới. Thứ tự khai báo được chuẩn hoá. PATCH bỏ trống trường này thì kế thừa phiên bản mới nhất.
-- Trường lưu trong `snapshot_config` JSONB, không cần migration. Phiên bản lưu trước thay đổi này, kể cả policy đang active, được đọc theo mặc định và giữ nguyên `config_hash`. So với trước, policy cũ thêm fallback cho HTTP 500, 502 và lỗi kết nối ngay khi triển khai; nhóm chấp nhận điểm này (đã duyệt ngày 29/11/2026).
+- Trường lưu trong `snapshot_config` JSONB, không cần migration. Snapshot cũ thiếu trường này được đọc theo mặc định và giữ nguyên `config_hash` đã lưu.
 - Màn Policies cho Admin chọn loại lỗi khi tạo hoặc sửa, và hiển thị lựa chọn khi kiểm tra một phiên bản.
 
 ### F03-09, F03-10 — Cổng hồi quy cho cấu hình runtime
@@ -65,6 +65,13 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 - Mặc định `F03_RUNTIME_DRIFT_MODE=warn`: ghi log, hiện trạng thái trên màn Policies và trả trong API. `off` tắt phần báo cáo. Cả hai chế độ **không chặn traffic**. Kích hoạt và khôi phục luôn cần bằng chứng khớp cấu hình đang chạy, nên khi runtime đã đổi thì phải chạy lại hồi quy trước khi áp dụng, kể cả khi khôi phục phiên bản cũ.
 - **Quyết định (đã duyệt ngày 29/11/2026):** khi phát hiện lệch chỉ cảnh báo, không chặn traffic.
 - Đưa quy tắc an toàn vào fingerprint làm mọi bằng chứng hồi quy ghi trước thay đổi này hết khớp. Policy đang active tiếp tục phục vụ và hiện `drift` cho tới khi có lượt hồi quy mới và Admin kích hoạt.
+
+### F03-09, F03-10 — Xác nhận và lịch sử
+
+- Kích hoạt và khôi phục đều bắt buộc có lý do dài 10–500 ký tự sau khi bỏ khoảng trắng đầu cuối. Lý do và audit được ghi cùng giao dịch cập nhật phiên bản active.
+- Duyệt rubric hoặc tiêu chí lấy người duyệt từ phiên Admin phía server. Với `F03_REQUIRE_SECOND_APPROVER=true`, người đã duyệt bộ tiêu chí không thể xác nhận kích hoạt hoặc khôi phục bằng bộ đó. Dữ liệu cũ có người duyệt rỗng, hiển thị “Chưa ghi nhận” và giữ nguyên hiệu lực bằng chứng.
+- Màn Policies hiển thị trạng thái và mã lượt hồi quy gần nhất. Phiên bản đang chạy là `active`, phiên bản từng chạy đã được thay thế là `superseded`. Phiên bản chưa chạy hồi quy là `draft`, lượt đang chờ hoặc đang chạy là `evaluating`, lượt hoàn tất đạt và còn hiệu lực là `passed`, lượt lỗi hoặc trượt là `failed`, và bằng chứng đạt đã hết hạn hoặc bị thu hồi là `expired`.
+- Cổng kích hoạt luôn kiểm bằng chứng lại trên server. Điều kiện chất lượng được đặt trong tiêu chí hồi quy F05. Trình chỉnh policy giữ nguyên giá trị quality floor của các phiên bản cũ khi lưu.
 
 ## Success Criteria
 

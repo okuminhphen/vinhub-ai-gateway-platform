@@ -168,7 +168,7 @@ def test_classifier_reasoning_effort_matches_the_model_family(model, effort):
     assert classifier_reasoning_effort(model) == effort
 
 
-def test_catalog_verifier_sets_reasoning_effort_for_gpt54_and_qwen(monkeypatch):
+def test_catalog_verifier_sets_reasoning_effort_for_openai_and_qwen(monkeypatch):
     from datetime import UTC, datetime
     from decimal import Decimal
 
@@ -202,6 +202,7 @@ def test_catalog_verifier_sets_reasoning_effort_for_gpt54_and_qwen(monkeypatch):
         created_at=now,
     )
     verifier.verify_model(openai_provider, gpt54)
+    verifier.verify_model(openai_provider, gpt54.model_copy(update={"model_name": "gpt-6-luna"}))
 
     groq_provider = Provider(
         id="p2", name="Groq", base_url="https://api.groq.com/openai/v1", secret_ref="GROQ_API_KEY",
@@ -217,6 +218,9 @@ def test_catalog_verifier_sets_reasoning_effort_for_gpt54_and_qwen(monkeypatch):
 
     assert captured[0]["reasoning_effort"] == "none"
     assert captured[1]["reasoning_effort"] == "none"
+    assert captured[1]["max_completion_tokens"] == 512
+    assert "max_tokens" not in captured[1]
+    assert captured[2]["reasoning_effort"] == "none"
 
 
 @pytest.mark.asyncio
@@ -343,3 +347,25 @@ def test_httpx2_is_a_direct_runtime_requirement():
     direct = [Requirement(line.partition("#")[0].strip()) for line in lines if line.strip().startswith("httpx2")]
     assert len(direct) == 1 and direct[0].marker is None
     assert version("httpx2") in direct[0].specifier
+
+
+@pytest.mark.asyncio
+async def test_luna_runtime_sends_completion_cap_and_none_effort_on_wire(monkeypatch):
+    def response(module, request):
+        body = json.loads(request.content)
+        assert body["model"] == "gpt-6-luna"
+        assert body["max_completion_tokens"] == 256
+        assert body["reasoning_effort"] == "none"
+        assert "max_tokens" not in body
+        assert "temperature" not in body
+        return module.Response(200, request=request, json={
+            "id": "fixture", "object": "chat.completion", "created": 1, "model": "gpt-6-luna",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "OK"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 1, "total_tokens": 11},
+        })
+
+    _fake_transport(monkeypatch, response)
+    binding = ModelBinding("openai", "gpt-6-luna", "synthetic-secret", 256, 8, 2048)
+    payload = json.dumps({"messages": [{"role": "user", "content": "Question"}], "temperature": .1})
+    result = await LiteLLMProvider({"luna": binding}).invoke("luna", payload)
+    assert result.content == "OK" and result.usage.total_tokens == 11

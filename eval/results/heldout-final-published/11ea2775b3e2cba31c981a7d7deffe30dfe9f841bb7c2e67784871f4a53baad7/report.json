@@ -1,0 +1,590 @@
+{
+  "schema": "p135-heldout-final-v3",
+  "cases": 160,
+  "metrics": {
+    "fixed_cheap": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 105,
+      "cost_cases": 116,
+      "cost_usd": "0.0027203",
+      "strong_share": 0.0,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": null,
+      "pareto": null,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": 0.0,
+        "bootstrap_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": -0.034482758620689655,
+        "bootstrap_95": [
+          -0.0948,
+          0.0259
+        ]
+      }
+    },
+    "fixed_strong": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 109,
+      "cost_cases": 116,
+      "cost_usd": "0.0725325",
+      "strong_share": 1.0,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": null,
+      "pareto": null,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": 0.034482758620689655,
+        "bootstrap_95": [
+          -0.0259,
+          0.0948
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": 0.0,
+        "bootstrap_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "rules_only": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 106,
+      "cost_cases": 116,
+      "cost_usd": "0.0453549",
+      "strong_share": 0.5517241379310345,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": null,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 107.20689655172414,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.04123737586206896672090"
+      },
+      "pareto": null,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": 0.008620689655172414,
+        "bootstrap_95": [
+          -0.0431,
+          0.0603
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": -0.02586206896551724,
+        "bootstrap_95": [
+          -0.069,
+          0.0086
+        ]
+      }
+    },
+    "classifier_prod": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 106,
+      "cost_cases": 116,
+      "cost_usd": "0.07339445",
+      "strong_share": 0.6206896551724138,
+      "fallback_share": 0.5172413793103449,
+      "fallback_above_20_percent": true,
+      "g_core": null,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 107.48275862068965,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.04605201034482758668836"
+      },
+      "pareto": null,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": 0.008620689655172414,
+        "bootstrap_95": [
+          -0.0345,
+          0.0517
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": -0.02586206896551724,
+        "bootstrap_95": [
+          -0.069,
+          0.0172
+        ]
+      }
+    },
+    "rules_best": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 103,
+      "cost_cases": 116,
+      "cost_usd": "0.0027480",
+      "strong_share": 0.0,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": null,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 105.0,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.00272030"
+      },
+      "pareto": null,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": -0.017241379310344827,
+        "bootstrap_95": [
+          -0.069,
+          0.0259
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": -0.05172413793103448,
+        "bootstrap_95": [
+          -0.1034,
+          0.0
+        ]
+      }
+    },
+    "llm_best": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 106,
+      "cost_cases": 114,
+      "cost_usd": "0.0404011",
+      "strong_share": 0.3017241379310345,
+      "fallback_share": 0.0603448275862069,
+      "fallback_above_20_percent": false,
+      "g_core": null,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 106.20689655172414,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.02378432586206896672090"
+      },
+      "pareto": null,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": 0.008620689655172414,
+        "bootstrap_95": [
+          -0.0345,
+          0.0517
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": -0.02586206896551724,
+        "bootstrap_95": [
+          -0.069,
+          0.0172
+        ]
+      }
+    },
+    "embedding_best": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 103,
+      "cost_cases": 116,
+      "cost_usd": "0.00568736",
+      "strong_share": 0.0603448275862069,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": null,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 105.24137931034483,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.00693310517241379334418"
+      },
+      "pareto": null,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": -0.017241379310344827,
+        "bootstrap_95": [
+          -0.0603,
+          0.0259
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 160,
+        "delta": -0.05172413793103448,
+        "bootstrap_95": [
+          -0.1121,
+          0.0
+        ]
+      }
+    },
+    "oracle_pair": {
+      "scored": 116,
+      "correct": 113,
+      "cost_cases": 116,
+      "cost_usd": "0.0077942",
+      "pareto": null
+    }
+  },
+  "automatic_cases": 116,
+  "automatic_metrics": {
+    "fixed_cheap": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 105,
+      "cost_cases": 116,
+      "cost_usd": "0.0027203",
+      "strong_share": 0.0,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": true,
+      "pareto": true,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": 0.0,
+        "bootstrap_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": -0.034482758620689655,
+        "bootstrap_95": [
+          -0.0948,
+          0.0259
+        ]
+      }
+    },
+    "fixed_strong": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 109,
+      "cost_cases": 116,
+      "cost_usd": "0.0725325",
+      "strong_share": 1.0,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": false,
+      "pareto": false,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": 0.034482758620689655,
+        "bootstrap_95": [
+          -0.0259,
+          0.0948
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": 0.0,
+        "bootstrap_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "rules_only": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 106,
+      "cost_cases": 116,
+      "cost_usd": "0.0453549",
+      "strong_share": 0.5517241379310345,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": true,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 107.20689655172414,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.04123737586206896672090"
+      },
+      "pareto": false,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": 0.008620689655172414,
+        "bootstrap_95": [
+          -0.0431,
+          0.0603
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": -0.02586206896551724,
+        "bootstrap_95": [
+          -0.069,
+          0.0086
+        ]
+      }
+    },
+    "classifier_prod": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 106,
+      "cost_cases": 116,
+      "cost_usd": "0.07339445",
+      "strong_share": 0.6206896551724138,
+      "fallback_share": 0.5172413793103449,
+      "fallback_above_20_percent": true,
+      "g_core": false,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 107.48275862068965,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.04605201034482758668836"
+      },
+      "pareto": false,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": 0.008620689655172414,
+        "bootstrap_95": [
+          -0.0345,
+          0.0517
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": -0.02586206896551724,
+        "bootstrap_95": [
+          -0.069,
+          0.0172
+        ]
+      }
+    },
+    "rules_best": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 103,
+      "cost_cases": 116,
+      "cost_usd": "0.0027480",
+      "strong_share": 0.0,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": false,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 105.0,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.00272030"
+      },
+      "pareto": false,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": -0.017241379310344827,
+        "bootstrap_95": [
+          -0.069,
+          0.0259
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": -0.05172413793103448,
+        "bootstrap_95": [
+          -0.1034,
+          0.0
+        ]
+      }
+    },
+    "llm_best": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 106,
+      "cost_cases": 114,
+      "cost_usd": "0.0404011",
+      "strong_share": 0.3017241379310345,
+      "fallback_share": 0.0603448275862069,
+      "fallback_above_20_percent": false,
+      "g_core": null,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 106.20689655172414,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.02378432586206896672090"
+      },
+      "pareto": null,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": 0.008620689655172414,
+        "bootstrap_95": [
+          -0.0345,
+          0.0517
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": -0.02586206896551724,
+        "bootstrap_95": [
+          -0.069,
+          0.0172
+        ]
+      }
+    },
+    "embedding_best": {
+      "completed": 116,
+      "scored": 116,
+      "correct": 103,
+      "cost_cases": 116,
+      "cost_usd": "0.00568736",
+      "strong_share": 0.0603448275862069,
+      "fallback_share": 0.0,
+      "fallback_above_20_percent": false,
+      "g_core": false,
+      "random_same_strong_share": {
+        "scored": 116,
+        "expected_correct": 105.24137931034483,
+        "cost_cases": 116,
+        "expected_cost_usd": "0.00693310517241379334418"
+      },
+      "pareto": false,
+      "vs_fixed_cheap": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": -0.017241379310344827,
+        "bootstrap_95": [
+          -0.0603,
+          0.0259
+        ]
+      },
+      "vs_fixed_strong": {
+        "pairs": 116,
+        "expected_pairs": 116,
+        "delta": -0.05172413793103448,
+        "bootstrap_95": [
+          -0.1121,
+          0.0
+        ]
+      }
+    },
+    "oracle_pair": {
+      "scored": 116,
+      "correct": 113,
+      "cost_cases": 116,
+      "cost_usd": "0.0077942",
+      "pareto": true
+    }
+  },
+  "test_sha256": "11ea2775b3e2cba31c981a7d7deffe30dfe9f841bb7c2e67784871f4a53baad7",
+  "candidate": {
+    "schema": "p135-heldout-candidate-v3",
+    "families": {
+      "rules_best": {
+        "config": {
+          "kind": "logistic",
+          "threshold": 0.8,
+          "k": null
+        },
+        "sha256": "1ad5a34532a0859ef603701ade8284726a598f5a63b2e0f2775f71c557e4fb5f"
+      },
+      "llm_best": {
+        "config": {
+          "kind": "llm",
+          "classifier": "gpt6_luna",
+          "model": "gpt-6-luna",
+          "prompt_version": "v4",
+          "prompt_sha256": "9d715642431b0279fba632394fc4c62b63cb3c6b36e5fef97bbaf569013769a5",
+          "timeout_ms": 2500,
+          "max_output_tokens": 64,
+          "reasoning_effort": "none",
+          "prices": [
+            "0.10",
+            "0.50"
+          ],
+          "confidence_threshold": 0.9,
+          "routes": {
+            "easy": "gpt6_luna",
+            "medium": "gpt6_luna",
+            "hard": "gpt54"
+          }
+        },
+        "sha256": "21575106339191de1008df88402efe2fd2384a8e5f86bd129545c1752fcb5100"
+      },
+      "embedding_best": {
+        "config": {
+          "kind": "knn",
+          "threshold": 0.7,
+          "k": 3
+        },
+        "sha256": "160c3b2c85322bcfba32616edf48fbdd9c7910e6789c82f1fb70a069a8e40079"
+      }
+    },
+    "cheap": "gpt6_luna",
+    "strong": "gpt54",
+    "generator_models": {
+      "gpt6_luna": "gpt-6-luna",
+      "gpt54": "gpt-5.4"
+    },
+    "generator_prices": {
+      "gpt6_luna": [
+        "0.10",
+        "0.50"
+      ],
+      "gpt54": [
+        "2.50",
+        "15.00"
+      ]
+    },
+    "classifier_prod": {
+      "classifier": "gpt54_nano",
+      "model": "gpt-5.4-nano-2026-03-17",
+      "prompt_version": "v4",
+      "prompt_sha256": "9d715642431b0279fba632394fc4c62b63cb3c6b36e5fef97bbaf569013769a5",
+      "timeout_ms": 2500,
+      "max_output_tokens": 64,
+      "reasoning_effort": "none",
+      "prices": [
+        "0.20",
+        "1.25"
+      ],
+      "confidence_threshold": 0.7
+    },
+    "judge_version": null,
+    "judge_config_sha256": null,
+    "calibration_sha256": null,
+    "reference_scorer": "reference-v2",
+    "max_output_tokens": 2048
+  },
+  "ledger": {
+    "settled_usd": "0.24437861",
+    "pending_usd": "0.0007315",
+    "pending_calls": "2",
+    "committed_usd": "0.24511011",
+    "calls": "1298"
+  }
+}

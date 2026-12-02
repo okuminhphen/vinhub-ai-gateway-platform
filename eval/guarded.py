@@ -58,8 +58,8 @@ class BudgetLedger:
     Khoản không được quyết toán vẫn tính đủ mức dự phòng. Khóa file cho phép hai tiến trình dùng chung sổ.
     """
 
-    def __init__(self, path: Path, limit: Decimal) -> None:
-        if limit <= 0:
+    def __init__(self, path: Path, limit: Decimal | None) -> None:
+        if limit is not None and limit <= 0:
             raise ValueError("Trần ngân sách phải dương")
         self.path = path
         self.exhausted = False
@@ -67,8 +67,12 @@ class BudgetLedger:
         with self._locked():
             approved = self._approved_limit()
             if approved is None:
+                if limit is None:
+                    raise BudgetStateError("Cần trần đã ghi khi mở sổ ngân sách hiện có")
                 self._append({"event": "limit", "amount": str(limit)})
                 approved = limit
+        if limit is None:
+            limit = approved
         if limit > approved:
             raise BudgetStateError(
                 f"{path} được mở với trần {approved} USD; resume không được nâng lên {limit} USD")
@@ -165,7 +169,7 @@ class BudgetLedger:
                 self.exhausted = True
 
 
-def open_ledger(directory: Path, limit: Decimal) -> BudgetLedger:
+def open_ledger(directory: Path, limit: Decimal | None) -> BudgetLedger:
     """Mở sổ của một thư mục kết quả. Có dòng đã gọi mà không có sổ thì dừng."""
     path = directory / "budget_ledger.jsonl"
     if not path.exists():
@@ -191,6 +195,7 @@ class BudgetedProvider:
         self.terms = terms  # model_id -> (giá input/output, trần token đầu ra)
         self.detail = detail
         self.last_error: int | str | None = None
+        self.last_rate_limit: dict = {}
         self.dispatched = 0
 
     async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
@@ -198,6 +203,7 @@ class BudgetedProvider:
         bound = input_token_bound(json.loads(payload)["messages"])
         call_id = self.ledger.reserve(max_cost(bound, output_cap, price), kind="generation", model=model_id, **self.detail)
         self.last_error = None
+        self.last_rate_limit = {}
         self.dispatched += 1
         try:
             completion = await self.inner.invoke(model_id, payload)
@@ -208,6 +214,7 @@ class BudgetedProvider:
             raise
         except Exception as error:  # không có usage: giữ khoản dự phòng
             self.last_error = getattr(error, "status_code", None) or type(error).__name__
+            self.last_rate_limit = getattr(error, "eval_rate_limit", {})
             raise
         if completion.usage is not None:
             self.ledger.settle(call_id, usage_cost(completion.usage, price))
@@ -241,6 +248,8 @@ class BudgetedClassifier:
         try:
             result = await self.inner.classify(prompt)
         except Exception as error:
+            if isinstance(error, ClassifierOutputError) and error.usage is not None:
+                self.ledger.settle(call_id, usage_cost(error.usage, self.price))
             self.error = ("invalid_json_or_labels" if isinstance(error, ClassifierOutputError)
                           else getattr(error, "status_code", None) or type(error).__name__)
             raise

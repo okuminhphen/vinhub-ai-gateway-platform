@@ -6,6 +6,8 @@ weight: 3
 
 # Guardrails & Anti-Hallucination
 
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../../Contracts.md).
+
 ## Bài học từ cohort
 
 Prompt safeguard ĐỘC THÂN — LLM có thể bị jailbreak bỏ qua. Đội 005 (NestAI) đặt

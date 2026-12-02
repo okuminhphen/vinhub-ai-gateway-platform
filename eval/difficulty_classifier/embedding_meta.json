@@ -1,0 +1,9 @@
+{
+  "model": "text-embedding-3-small",
+  "shape": [
+    10000,
+    1536
+  ],
+  "tokens_this_run": 1938702,
+  "norm_mean": 0.9999990463256836
+}

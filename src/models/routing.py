@@ -31,9 +31,9 @@ ErrorCode = Literal[
 ProviderOutputCode = Literal["output_token_limit", "empty_completion"]
 # Loại lỗi công khai của một lượt gọi. Policy chỉ được cho phép fallback với nhóm FallbackError;
 # lỗi request, xác thực, nội dung và lỗi chưa phân loại luôn kết thúc request.
-FallbackError = Literal["timeout", "rate_limited", "server_error", "connection"]
+FallbackError = Literal["timeout", "rate_limited", "server_error", "connection", "auth"]
 FALLBACK_ERRORS: tuple[FallbackError, ...] = get_args(FallbackError)
-ProviderErrorKind = Literal[FallbackError, "bad_request", "auth", "content", "unknown"]
+ProviderErrorKind = Literal[FallbackError, "bad_request", "content", "unknown"]
 
 # Preserve only the F01 classifications already allowed as public trace metadata.
 _ATTEMPT_ERRORS: Mapping[ProviderErrorKind | ProviderOutputCode, AttemptError] = MappingProxyType({
@@ -152,6 +152,8 @@ class PolicySnapshot:
     classifier_cost_units: float = 0.0
     # Loại lỗi được thử model tiếp theo (F01-07).
     fallback_on: frozenset[FallbackError] = frozenset(FALLBACK_ERRORS)
+    numbered_pii: bool = False
+    response_pii_filter: Literal["off", "mask", "block"] = "mask"
     _by_id: Mapping[str, ModelCandidate] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -282,9 +284,12 @@ class RoutingAttempt:
     usage: TokenUsage | None = None
     output_error: ProviderOutputCode | None = None
     failure: ProviderErrorKind | None = None
+    simulated: bool = False
 
     @property
     def error_code(self) -> AttemptError | None:
+        if self.simulated:
+            return "SIMULATED_TIMEOUT"
         kind = self.output_error or self.failure
         return _ATTEMPT_ERRORS.get(kind) if kind is not None else None
 
@@ -310,17 +315,18 @@ class PendingAttempt:
     def close(
         self, outcome: AttemptOutcome, ended_ms: float, usage: TokenUsage | None = None,
         *, output_error: ProviderOutputCode | None = None, failure: ProviderErrorKind | None = None,
+        simulated: bool = False,
     ) -> RoutingAttempt:
         if self.closed is not None:
             raise RuntimeError(f"lượt {self.seq} ({self.model_id}) đã đóng")
         self.closed = RoutingAttempt(
             self.seq, self.model_id, self.provider_id, self.started_ms, ended_ms, self.cost_units,
-            outcome, usage, output_error, failure,
+            outcome, usage, output_error, failure, simulated,
         )
         return self.closed
 
 
-SkipReason = Literal["duplicate", "blocked", "unsafe", "egress_denied", BudgetSkip]
+SkipReason = Literal["duplicate", "blocked", "unsafe", "egress_denied", "provider_circuit_open", BudgetSkip]
 
 
 @dataclass(frozen=True)

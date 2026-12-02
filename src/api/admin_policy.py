@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from functools import lru_cache
+from os import getenv
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -34,7 +35,7 @@ from src.models.policy import (
     ProviderUpdate,
     ValidationResult,
 )
-from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider
+from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider, policy_status
 from src.services.active_gateway import ActivePolicyGateway
 from src.services.catalog import CatalogService
 from src.services.catalog_verification import CatalogVerifier
@@ -57,7 +58,10 @@ class PolicyServices:
     def __post_init__(self) -> None:
         self.catalog = CatalogService.for_store(self.store, self.verifier)
         self.policies = PolicyService(self.store, self.catalog)
-        self.activation = ActivationService(self.store, self.policies, self.gate)
+        criteria_approver = None
+        if isinstance(self.store, PostgresPolicyStore) and getenv("F03_REQUIRE_SECOND_APPROVER", "").lower() == "true":
+            criteria_approver = self.store.criteria_approver
+        self.activation = ActivationService(self.store, self.policies, self.gate, criteria_approver=criteria_approver)
 
 
 @lru_cache
@@ -150,14 +154,19 @@ def policy_error_handler(_request: Request, exc: PolicyError) -> JSONResponse:
     return error_response(exc.status, exc.code, exc.message, exc.details)
 
 
-def _policy_body(v: PolicyVersion, active_version: str | None) -> dict:
+def _policy_body(v: PolicyVersion, store: PolicyStore, latest: dict | None = None) -> dict:
     s = v.snapshot
     return {
         "id": v.policy_id,
         "application_id": s.application_id,
         "version": v.version,
         "name": s.name,
-        "status": "active" if v.version == active_version else "draft",
+        "status": policy_status(
+            v.version, store.active_for(s.application_id),
+            any(record.version == v.version for record in store.activations), latest, store.now(),
+        ),
+        "latest_evaluation_run_id": latest["run_id"] if latest else None,
+        "criteria_approved_by": latest["approved_by"] if latest else None,
         "rules": [r.model_dump(mode="json") for r in s.rules],
         "constraints": s.constraints.model_dump(mode="json"),
         "response_cache": s.response_cache.model_dump(mode="json"),
@@ -251,10 +260,9 @@ def list_public_models(actor: ActorDep, svc: ServicesDep, readable_apps: Readabl
 def list_policies(
     actor: AdminDep, svc: ServicesDep, records: RegressionRecordsDep, fingerprint: FingerprintDep,
 ) -> dict:
-    items = [
-        _policy_body(v, svc.store.active_for(v.snapshot.application_id))
-        for v in svc.policies.list_policies(actor)
-    ]
+    versions = svc.policies.list_policies(actor)
+    latest = svc.store.latest_regression([v.version for v in versions]) if isinstance(svc.store, PostgresPolicyStore) else {}
+    items = [_policy_body(v, svc.store, latest.get(v.version)) for v in versions]
     active_versions = [{"application_id": app_id, "version": version}
                        for app_id, version in svc.store.app_active_versions.items()]
     if svc.store.active_version:
@@ -275,21 +283,20 @@ def create_policy(body: PolicyDraft, actor: AdminDep, svc: ServicesDep, readable
     if body.application_id is not None and body.application_id not in readable_apps:
         raise not_found("application")
     version = svc.policies.create_policy(actor, body)
-    return _policy_body(version, svc.store.active_for(version.snapshot.application_id))
+    return _policy_body(version, svc.store)
 
 
 @router.patch("/admin/routing-policies/{policy_id}")
 def update_policy(policy_id: str, body: PolicyUpdate, actor: AdminDep, svc: ServicesDep) -> dict:
     version = svc.policies.update_policy(actor, policy_id, body)
-    return _policy_body(version, svc.store.active_for(version.snapshot.application_id))
+    return _policy_body(version, svc.store)
 
 
 @router.get("/admin/routing-policies/{policy_id}/versions")
 def list_policy_versions(policy_id: str, actor: AdminDep, svc: ServicesDep) -> dict:
-    return {"items": [
-        _policy_body(version, svc.store.active_for(version.snapshot.application_id))
-        for version in svc.policies.list_versions(actor, policy_id)
-    ], "next_cursor": None}
+    versions = svc.policies.list_versions(actor, policy_id)
+    latest = svc.store.latest_regression([v.version for v in versions]) if isinstance(svc.store, PostgresPolicyStore) else {}
+    return {"items": [_policy_body(v, svc.store, latest.get(v.version)) for v in versions], "next_cursor": None}
 
 
 @router.post("/admin/routing-policies/{policy_id}/validate")

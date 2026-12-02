@@ -18,7 +18,6 @@ Cập nhật theo `develop` ngày 30/11/2026.
 | Redis | Bộ đếm rate limit theo app và kho cache phản hồi mã hóa, có TTL theo policy. |
 | Langfuse | Xuất metadata trace qua OTLP khi được cấu hình. Cache hit có span gốc và liên kết trace nguồn. |
 | Evaluation | Benchmark và hồi quy, quality D08 và biên Pareto từ báo cáo benchmark đã lưu. |
-| Chat prototype | `/api/v1/chat`, `/api/v1/chat/resume` với agent LangGraph trong `src/agents/`. Không thuộc luồng Gateway. |
 
 ```mermaid
 flowchart LR
@@ -72,10 +71,9 @@ src/
 ├── main.py              # Khởi tạo FastAPI, chọn store và gateway, ghép router
 ├── config.py, db.py     # Settings; kết nối psycopg và chạy migration
 ├── manage_*.py          # CLI tạo tài khoản, seed catalog demo, chạy regression
-├── api/                 # Router HTTP theo F01–F05, chat prototype, deps và error contract
+├── api/                 # Router HTTP theo F01–F05, deps và error contract
 ├── services/            # Nghiệp vụ F01–F05, store PostgreSQL và in-memory
-├── models/              # Pydantic và kiểu dữ liệu theo tính năng
-└── agents/              # LangGraph của chat prototype
+└── models/              # Pydantic và kiểu dữ liệu theo tính năng
 migrations/              # SQL đánh số, chạy theo thứ tự và ghi checksum
 ```
 

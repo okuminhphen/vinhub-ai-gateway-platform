@@ -68,8 +68,17 @@ class ModelBinding:
     reasoning_effort: str | None = None
 
 
+OPENAI_LUNA_MODEL = "gpt-6-luna"
+
+
+def openai_reasoning_model(model_name: str) -> bool:
+    return model_name == OPENAI_LUNA_MODEL or model_name.startswith(("gpt-5", "o"))
+
+
 def default_reasoning_effort(model_name: str) -> str:
     # gpt-5.1 trở đi từ chối "minimal".
+    if model_name == OPENAI_LUNA_MODEL:
+        return "none"
     return "low" if re.match(r"gpt-5\.\d", model_name) else "minimal"
 
 
@@ -133,7 +142,7 @@ class LiteLLMProvider:
         if input_token_bound(messages) > binding.max_input_tokens:
             raise ValueError("Prepared input exceeds the token reservation")
 
-        openai_reasoning = binding.vendor == "openai" and binding.model_name.startswith(("gpt-5", "o"))
+        openai_reasoning = binding.vendor == "openai" and openai_reasoning_model(binding.model_name)
         gemini_reasoning = binding.vendor == "gemini" and binding.model_name.startswith("gemini-3")
         token_parameter = "max_completion_tokens" if openai_reasoning or binding.vendor == "groq" else "max_tokens"
         options = {token_parameter: binding.max_output_tokens}

@@ -1,0 +1,41 @@
+{
+  "embedding_tokens": 10477,
+  "sets": {
+    "heldout64 (oss120 vs mini54)": {
+      "n": 64,
+      "cheap_ok_rate": 0.641,
+      "strong_ok_rate": 0.859,
+      "strong_only_cases": 15,
+      "auc_logreg": 0.382,
+      "auc_knn_pgvector": 0.456,
+      "mean_p_cheap_ok": {
+        "logreg": 0.329,
+        "knn": 0.617
+      }
+    },
+    "clean_dev (qwen3_27b vs gpt54_mini)": {
+      "n": 39,
+      "cheap_ok_rate": 0.641,
+      "strong_ok_rate": 0.692,
+      "strong_only_cases": 3,
+      "auc_logreg": 0.366,
+      "auc_knn_pgvector": 0.517,
+      "mean_p_cheap_ok": {
+        "logreg": 0.346,
+        "knn": 0.606
+      }
+    },
+    "clean_dev (gemini_flash_lite vs gpt54_mini)": {
+      "n": 40,
+      "cheap_ok_rate": 0.7,
+      "strong_ok_rate": 0.7,
+      "strong_only_cases": 3,
+      "auc_logreg": 0.417,
+      "auc_knn_pgvector": 0.536,
+      "mean_p_cheap_ok": {
+        "logreg": 0.346,
+        "knn": 0.605
+      }
+    }
+  }
+}

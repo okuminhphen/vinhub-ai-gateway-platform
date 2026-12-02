@@ -6,6 +6,8 @@ weight: 2
 
 # Evaluation Framework
 
+> Các ví dụ chat, agent và đường dẫn đi kèm thuộc dự án mẫu độc lập. Với P-135, xem [hợp đồng Gateway](../../Contracts.md).
+
 ## Bài học từ cohort
 
 Chỉ **2/12 đội Cohort 1** có Evaluation Evidence → BTC không thấy bằng chứng testing

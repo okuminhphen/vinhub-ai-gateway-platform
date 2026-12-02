@@ -8,9 +8,9 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from hashlib import sha256
-from typing import Annotated
+from typing import Annotated, Literal, cast
 
-from pydantic import AwareDatetime, Field, SecretStr, model_validator
+from pydantic import AwareDatetime, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.config import Settings
@@ -27,7 +27,7 @@ from src.services.observability import TraceStore, VersionedPricing, classifier_
 from src.services.playground import RoutingError
 from src.services.postgres_policy_store import read_active_snapshot, read_playground_preview
 from src.services.prompt_classifier import ClassifierPromptVersion, PromptClassifier, load_classifier_prompt
-from src.services.prompt_routing import redact_pii
+from src.services.prompt_routing import ProviderCircuitBreaker, RequestPII
 from src.services.provider_credentials import resolve_provider_key
 from src.services.response_cache import MAX_ENTRIES_PER_APP, MAX_ENTRY_BYTES, RULES_VERSION, ResponseCache
 from src.services.safety_rules import safety_rules_fingerprint
@@ -53,7 +53,12 @@ class ActiveRoutingSettings(BaseSettings):
     response_cache_key: SecretStr | None = None
     response_cache_redis_url: SecretStr | None = None
     response_cache_timeout_ms: int = Field(default=50, ge=5, le=500)
+    circuit_failures: int = Field(default=5, ge=1)
+    circuit_open_seconds: int = Field(default=30, ge=1)
     external_egress_app_ids: str = ""
+    fault_injection_app_ids: str = ""
+    response_pii_filter: Literal["off", "mask", "block"] = "mask"
+    response_pii_filter_overrides: str = ""
     playground_preview_version: str = ""
     playground_preview_until: AwareDatetime | None = None
     max_input_tokens: int = Field(default=2048, ge=128, le=8192)
@@ -70,6 +75,21 @@ class ActiveRoutingSettings(BaseSettings):
     confidence_threshold: float = Field(default=0.6, ge=0, le=1)
     classifier_price_in: Price = Decimal("0.15")
     classifier_price_out: Price = Decimal("0.60")
+
+    @field_validator("response_pii_filter_overrides")
+    @classmethod
+    def check_pii_overrides(cls, value: str) -> str:
+        parsed = {}
+        for override in value.split(",") if value.strip() else ():
+            app_id, _, mode = (part.strip() for part in override.partition(":"))
+            if not app_id or mode not in {"off", "mask", "block"} or app_id in parsed:
+                raise ValueError("Use comma-separated application_id:off|mask|block with unique application IDs")
+            parsed[app_id] = mode
+        return ",".join(f"{app_id}:{mode}" for app_id, mode in sorted(parsed.items()))
+
+    def pii_mode_for(self, app_id: str) -> Literal["off", "mask", "block"]:
+        overrides = dict(item.split(":", 1) for item in self.response_pii_filter_overrides.split(",") if item)
+        return cast(Literal["off", "mask", "block"], overrides.get(app_id, self.response_pii_filter))
 
     @model_validator(mode="after")
     def require_prices_for_alternate_classifier(self):
@@ -96,6 +116,12 @@ class ActiveRoutingSettings(BaseSettings):
             "playground_preview_version", "playground_preview_until",
             "response_cache_key", "response_cache_redis_url", "response_cache_timeout_ms",
         }
+        if not self.fault_injection_app_ids.strip():
+            exclude.add("fault_injection_app_ids")
+        if self.response_pii_filter == "mask":
+            exclude.add("response_pii_filter")
+        if not self.response_pii_filter_overrides:
+            exclude.add("response_pii_filter_overrides")
         if not self.classifier_provider_id:
             exclude.add("classifier_provider_id")
         if self.generator_reasoning_effort is None:
@@ -205,6 +231,12 @@ class ActivePolicyGateway(Gateway):
             telemetry=telemetry, response_cache=response_cache,
             classifier_model_id=classifier_model_identifier(config.classifier_model) if classifier else None,
         )
+        self.circuit_breaker = ProviderCircuitBreaker(
+            lambda: self.clock.now_ms(), failures=config.circuit_failures, open_seconds=config.circuit_open_seconds,
+        )
+        self.fault_injection_app_ids = frozenset(
+            app_id.strip() for app_id in config.fault_injection_app_ids.split(",") if app_id.strip()
+        )
         self._database_url = settings.database_url
         self._config = config
         self._settings = settings
@@ -251,8 +283,9 @@ class ActivePolicyGateway(Gateway):
         if record.snapshot.application_id not in (None, app_id):
             raise RoutingError(503, "NO_ROUTE", "Routing policy does not match the application")
         # Bound the redacted payload too, since replacement markers can grow short messages.
+        pii = RequestPII()
         input_bound = input_token_bound([
-            {"content": max((message.content, redact_pii(message.content)), key=lambda text: len(text.encode("utf-8")))}
+            {"content": max((message.content, pii.mask(message.content)[0]), key=lambda text: len(text.encode("utf-8")))}
             for message in messages
         ])
         if input_bound > self._config.max_input_tokens:
@@ -293,7 +326,8 @@ class ActivePolicyGateway(Gateway):
                     max_output_tokens=cap, timeout_seconds=attempt_ms / 1000, max_input_tokens=input_bound,
                     reasoning_effort=(
                         config.generator_reasoning_effort
-                        if config.generator_reasoning_effort is not None and selected.model_name.startswith(("gpt-5", "o"))
+                        if (vendor == "openai" and config.generator_reasoning_effort is not None
+                            and selected.model_name.startswith(("gpt-5", "o")))
                         else None
                     ),
                 )
@@ -319,7 +353,7 @@ class ActivePolicyGateway(Gateway):
             task_routes=task_routes, uncertain_difficulty=snapshot.uncertain_difficulty,
             max_latency_ms=request_ms, max_cost_units=int(cost_limit * _COST_SCALE), allow_external_egress=allow_egress,
             classifier_cost_units=self._classifier_cost, use_rubric_on_classifier_failure=False,
-            fallback_on=frozenset(snapshot.fallback_on),
+            fallback_on=frozenset(snapshot.fallback_on), numbered_pii=True, response_pii_filter=config.pii_mode_for(app_id),
         )
         adapter = LiteLLMProvider(bindings)
         return RequestRouting(

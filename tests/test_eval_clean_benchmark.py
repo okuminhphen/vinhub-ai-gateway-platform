@@ -517,7 +517,8 @@ async def test_blocked_egress_never_reserves_or_calls_provider(tmp_path, monkeyp
     assert not report["checks"]["safety"] and report["gate"] == "FAIL"
 
 
-async def test_judge_stops_after_consecutive_invalid_verdicts(tmp_path, monkeypatch):
+@pytest.mark.parametrize("quota_exhausted", [False, True])
+async def test_judge_stops_after_consecutive_invalid_verdicts(tmp_path, monkeypatch, quota_exhausted):
     monkeypatch.setenv(benchmark.EGRESS_ENV, "pilot_it_helpdesk")
     cases = []
     for index in range(4):
@@ -535,6 +536,11 @@ async def test_judge_stops_after_consecutive_invalid_verdicts(tmp_path, monkeypa
     async def bad_judge(**kwargs):
         nonlocal calls
         calls += 1
+        if quota_exhausted:
+            error = RuntimeError("Chi tiết riêng của provider")
+            error.code = "insufficient_quota"
+            error.status_code = 429
+            raise error
         if calls == 1:
             raise TimeoutError
         usage = TokenUsage(prompt_tokens=100, completion_tokens=10, total_tokens=110)
@@ -542,8 +548,10 @@ async def test_judge_stops_after_consecutive_invalid_verdicts(tmp_path, monkeypa
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=bad_judge)))
     ledger = BudgetLedger(tmp_path / "budget_ledger.jsonl", Decimal("1.00"))
-    assert await benchmark.run_judge(cases, tmp_path, ledger, client=client, pause_s=0) == "provider_stopped"
-    assert calls == 3 and not benchmark.load_judge_reviews(tmp_path)
+    expected = "insufficient_quota" if quota_exhausted else "provider_stopped"
+    assert await benchmark.run_judge(cases, tmp_path, ledger, client=client, pause_s=0) == expected
+    assert calls == (1 if quota_exhausted else 3) and not benchmark.load_judge_reviews(tmp_path)
+    assert {entry["arm"] for entry in ledger.call_entries()} == {"gpt54_mini"}
 
 
 def test_judge_cache_ignores_wrong_model_or_prompt_but_accepts_legacy(tmp_path):

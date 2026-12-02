@@ -444,17 +444,18 @@ class Method:
 class BudgetedEmbeddings:
     """Biên gọi embedding cho cả kho câu mẫu và từng ca đang chấm."""
 
-    def __init__(self, create, ledger: BudgetLedger, price_in: Decimal) -> None:
+    def __init__(self, create, ledger: BudgetLedger, price_in: Decimal, **detail: str) -> None:
         self._create = create
         self._ledger = ledger
         self._price = (price_in, Decimal(0))
+        self._detail = detail
 
     async def create(self, *, model: str, input: list[str], **options):
         cleaned = [redact_pii(item) for item in input]
         if any(contains_pii(item) for item in cleaned):
             raise ValueError("Không xác minh được PII đã được che trong dữ liệu embedding")
         bound = input_token_bound([{"content": item} for item in cleaned])
-        call_id = self._ledger.reserve(max_cost(bound, 0, self._price), kind="embedding", model=model)
+        call_id = self._ledger.reserve(max_cost(bound, 0, self._price), kind="embedding", model=model, **self._detail)
         result = await self._create(model=model, input=cleaned, **options)
         if result.usage is not None:
             self._ledger.settle(call_id, max_cost(result.usage.prompt_tokens, 0, self._price))

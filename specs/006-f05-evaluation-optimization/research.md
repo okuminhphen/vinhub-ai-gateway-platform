@@ -4,15 +4,15 @@ Ngày 17/11/2026. Nguồn nghiên cứu là spec/hợp đồng G1 và code trong
 
 ## 1. Luồng eval và khả năng tái dùng
 
-**Quyết định** — Thêm `eval/run_routing_eval.py` gọi chung dịch vụ F05. Giữ entry point `eval/run_eval.py` của prototype.
+**Quyết định** — Thêm `eval/run_routing_eval.py` gọi chung dịch vụ F05. Ban đầu giữ runner của prototype. Sau khi prototype được gỡ, `make eval` chạy fixture F05.
 
-**Cơ sở** — Runner hiện tại gọi một graph agent, nạp JSONL, giữ case lỗi và chấm qua `JudgeVerdict`. Nó ghi đè `eval/results/report.md`, lấy pass-rate threshold từ CLI, chưa có dataset version, cặp chiến lược, held-out hay evidence binding. `run_case` tự approve một HITL interrupt, nên port eval F01 cần đường thực thi riêng phù hợp routing. [Runner](../../eval/run_eval.py) · [Makefile](../../Makefile)
+**Cơ sở** — Runner prototype từng gọi một graph agent, nạp JSONL, giữ case lỗi và chấm qua `JudgeVerdict`. Nó ghi đè `eval/results/report.md`, lấy pass-rate threshold từ CLI, chưa có dataset version, cặp chiến lược, held-out hay evidence binding. `run_case` tự approve một HITL interrupt, nên port eval F01 cần đường thực thi riêng phù hợp routing. [Runner F05](../../eval/run_routing_eval.py) · [Makefile](../../Makefile)
 
 **Phương án đã xem** — Mở rộng trực tiếp runner prototype sẽ thay luồng chat/tool/HITL mà các caller hiện tại dùng. CLI riêng giữ được hành vi đó và dùng chung dịch vụ với HTTP F05.
 
 | Thành phần | Có thể tận dụng | Việc cần làm khi implement |
 | --- | --- | --- |
-| `run_eval.py` | Bootstrap import, dependency injection, typed verdict, giữ case lỗi, cấu trúc report đọc được. | Paired runner, run-specific artifacts, provenance và gate riêng. |
+| Runner prototype đã gỡ | Bootstrap import, dependency injection, typed verdict, giữ case lỗi, cấu trúc report đọc được. | Paired runner, run-specific artifacts, provenance và gate riêng. |
 | `rule_judge` | MUST/MUST_NOT và refusal checks cho fixture deterministic. | Đăng ký predicate/scorer có version. Test fixture ghi rõ nguồn. |
 | `llm_judge` | `get_llm("judge")` và structured output. | Rubric/schema F05, calibration, ranh giới dữ liệu query/response không tin cậy và kiểm judge với model thực gọi. |
 | `judge.py` | Khung batch JSONL. | Script gọi `get_llm()` mặc định generator, trả raw text và lỗi thô. Đưa task sửa cụ thể trước khi dùng lại làm judge thật. |

@@ -150,7 +150,6 @@ Khi request thành công, xem model thực thi và `gateway_metadata.request_id`
 | --- | --- |
 | `client/` | Dashboard Next.js |
 | `src/api/`, `src/services/`, `src/models/` | Endpoint, logic nghiệp vụ và kiểu dữ liệu Gateway |
-| `src/agents/` | Agent LangGraph của prototype chat |
 | `migrations/`, `tests/`, `eval/` | Migration, kiểm thử và đánh giá |
 | `docs/`, `specs/` | Tài liệu hệ thống và đặc tả tính năng |
 

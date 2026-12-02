@@ -1,6 +1,6 @@
 # PRD G1 — AIP-01 AI Agent Gateway
 
-**Phiên bản** 0.1 · **Trạng thái** Bản nháp chờ xác nhận · **Phạm vi** G1
+**Phiên bản** 0.2 · **Trạng thái** Bản nháp chờ xác nhận · **Phạm vi** G1
 
 AIP-01 cung cấp một Gateway API dùng chung cho các ứng dụng nội bộ gọi nhiều nhà cung cấp LLM. Với `model=auto`, Gateway phân loại request, chọn model đáp ứng chính sách định tuyến và thử phương án dự phòng khi gặp lỗi được phép. Kỹ sư AI có thể kiểm tra kết quả theo ứng dụng. Admin nền tảng có thể theo dõi toàn hệ thống và dùng kết quả benchmark để duyệt thay đổi policy.
 
@@ -28,10 +28,20 @@ Khi tích hợp LLM trực tiếp, mỗi ứng dụng phải tự chọn model, 
 | Tích hợp qua một Gateway API | Ít nhất một ứng dụng demo gọi được Gateway bằng API key. Playground sử dụng cùng luồng Gateway và truy được trace của request. |
 | Định tuyến theo yêu cầu của tác vụ | Tập thử có nhãn `easy`, `medium`, `hard`. Demo định tuyến tới ít nhất ba model gọi được qua nhiều provider. Đối chiếu nhãn, model được chọn và lý do với policy. |
 | Duy trì xử lý khi model lỗi | Kiểm tra ca timeout và lỗi provider được phép fallback, thứ tự lượt gọi và trường hợp hết phương án. Dashboard theo dõi tỷ lệ thành công, lỗi và fallback. |
-| Đo hiệu quả trên cùng bộ thử | So sánh quality theo đáp án hoặc rubric, estimated cost theo usage và giá hiệu lực, latency theo phép đo thực tế. Báo cáo ghi phạm vi dữ liệu và phân bố định tuyến. |
+| Đo hiệu quả trên cùng bộ thử (G-Core) | Trên held-out mới có ít nhất 60 ca, chất lượng của router ít nhất bằng Fixed-strong trừ 5 điểm phần trăm và tổng chi phí gồm classifier tối đa 70% Fixed-strong. Báo cùng kết quả Fixed-cheap, độ phủ và phân bố định tuyến. |
 | Duyệt thay đổi production có bằng chứng | Bộ nghiệm thu có ca thiếu bằng chứng, hồi quy không đạt, thiếu xác nhận, kích hoạt hợp lệ và khôi phục hợp lệ. Đối chiếu phiên bản và người xác nhận trong lịch sử. |
 
-Kết quả benchmark ban đầu là đầu vào để team chốt model tham chiếu, thước đo chất lượng, mức suy giảm chấp nhận được và ngưỡng chi phí, độ trễ, an toàn. Team ghi các ngưỡng được duyệt trước khi chạy hồi quy dùng cho quyết định production.
+Đo router và hai đối chứng trên cùng tập held-out, cùng cách chấm và cùng điều kiện gọi model. Giá theo phiên bản hiệu lực. Tổng phí router gồm mọi lượt classifier, lượt sinh và fallback được tính phí. Công bố chất lượng, chi phí, p95, tỷ lệ hoàn tất và độ phủ từng chiến lược. Ghi dữ liệu thiếu số đo và nguyên nhân.
+
+| Bằng chứng | Chất lượng router | Fixed-strong | Kết luận G-Core |
+| --- | --- | --- | --- |
+| Held-out 25–26/11/2026 | 66% (42/64) | 86% (55/64) | Chưa đạt. Chênh lệch 13/64 ca, tương đương khoảng 20 điểm phần trăm, vượt mức 5 điểm. [Báo cáo route quality](../../eval/results/f05-route-quality/REPORT.md) |
+| Router v2 · held-out | kNN 88,8% (103/116), logistic 88,8% (103/116), Luna v4 91,4% (106/116) | 94,0% (109/116) | kNN và logistic trượt G-Core. Luna v4 thiếu 2 ca usage. Rules-only đạt, 106/116 và 62,5% phí. [Báo cáo held-out](../../eval/results/heldout-final-published/11ea2775b3e2cba31c981a7d7deffe30dfe9f841bb7c2e67784871f4a53baad7/REPORT.md) |
+| Fixed-Luna · held-out | 90,5% (105/116) | 94,0% (109/116) | Đạt. Dùng 3,8% phí Fixed-GPT-5.4 và nằm trên biên Pareto. |
+
+Khuyến nghị dùng GPT-6 Luna làm model chính, GPT-5.4 làm dự phòng khi lỗi. Router giữ cho app có khoảng chênh chất lượng giữa model rẻ và mạnh.
+
+G-Core đo hiệu quả sản phẩm. Trước khi kích hoạt, cổng F05 còn kiểm bộ tiêu chí hồi quy được duyệt cho ứng dụng và đối chiếu fingerprint runtime với bằng chứng.
 
 ## 3. Người dùng và phân quyền
 
@@ -63,7 +73,10 @@ Team chốt giới hạn request, loại PII, quyền gửi dữ liệu ra provi
 | **Must** | F05 Routing Evaluation & Optimization | Benchmark offline, báo cáo so sánh và cổng hồi quy cho production |
 | **Should** | Phân tích Pareto (F05) | Hiển thị các phương án trên đường biên Pareto chi phí × độ trễ × chất lượng từ báo cáo benchmark F05 đã có, trên màn Evaluation. Không replay trace thật. Đưa vào G1 ngày 29/11/2026. |
 | **Should** | Cache phản hồi Gateway (F01) | Cache theo ứng dụng, bật qua policy F03 và nằm trong cổng hồi quy. [Spec cache](../../specs/007-gateway-response-cache/spec.md). Đưa vào G1 ngày 29/11/2026. |
-| **Won’t trong G1** | Mở rộng định tuyến và vận hành | A/B traffic, đề xuất policy tự động, tối ưu Pareto tự động hoặc mô phỏng trên trace thật, tự rollout hoặc tự rollback, thông báo email/Slack, fine-tuning, RAG nghiệp vụ, điều phối multi-agent nhiều nghiệp vụ, billing và cách ly tenant ở cấp hạ tầng |
+| **Won’t trong G1** | A/B traffic, đề xuất policy, tối ưu Pareto, mô phỏng trên trace thật, tự rollout hoặc rollback | G1 ưu tiên benchmark có thể đối chiếu và quyết định của Admin. Trace hiện lưu metadata, thiếu đầu vào để replay. |
+| **Won’t trong G1** | Thông báo email/Slack | Cảnh báo trên Dashboard đáp ứng kịch bản vận hành G1. |
+| **Won’t trong G1** | Fine-tuning, RAG, điều phối multi-agent | G1 đánh giá định tuyến trên model và ứng dụng đã tích hợp. |
+| **Won’t trong G1** | Billing và cách ly tenant ở cấp hạ tầng | G1 đo chi phí và kiểm tra quyền theo ứng dụng. Billing và hạ tầng tenant cần thiết kế vận hành riêng. |
 
 Phân công tính năng hiện tại gồm Kiên phụ trách F01, Linh phụ trách F02, Hoàng phụ trách F03, Phụng phụ trách F04 và F05.
 
@@ -79,11 +92,14 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 
 **Tiêu chí nghiệm thu**
 
-- Request hợp lệ với `model=auto` nhận kết quả phân loại gồm `task_type`, `difficulty` và `confidence`. Khi phân loại lỗi hoặc dưới ngưỡng, Gateway dùng phương án an toàn do policy quy định.
-- Gateway chọn model theo phiên bản policy đang hiệu lực, quyền ứng dụng, khả năng model và ràng buộc chất lượng, chi phí, độ trễ. Gateway gọi model qua LiteLLM. Demo gọi được ít nhất ba model qua nhiều provider. Danh sách model và request chỉ định model tuân theo quyền ứng dụng.
-- Khi gặp timeout hoặc lỗi được policy cho phép, Gateway thử phương án dự phòng theo thứ tự và trong giới hạn số lượt, thời gian, chi phí. Khi hết phương án hợp lệ, Gateway trả lỗi cuối có mã request.
-- Trước mỗi lượt gửi ra provider ngoài, Gateway kiểm tra quyền gửi và che PII, kể cả lượt classifier chạy ngoài và lượt fallback. Khi không thể che an toàn, hệ thống chặn lượt gửi ra ngoài.
-- Response và trace đối chiếu được theo mã request. Người có quyền xem được model được chọn hoặc thực gọi, lý do, trạng thái fallback, độ trễ và chi phí khi có dữ liệu.
+| Điều kiện (Given) | Thao tác (When) | Kết quả (Then) |
+| --- | --- | --- |
+| App có key hợp lệ, policy và danh sách model được phép | Gửi `model=auto` | Gateway ghi `task_type`, `difficulty` và `confidence`. Phân loại lỗi hoặc dưới ngưỡng dùng tuyến an toàn theo policy. Model được chọn theo policy và khả năng. Demo đối chiếu ít nhất ba model qua nhiều provider. |
+| App có quyền với một model cụ thể | Liệt kê model hoặc gửi request với model chỉ định | API chỉ đưa các model được cấp quyền vào danh sách và chỉ thực thi model được phép. |
+| Model ưu tiên gặp lỗi được phép fallback | Tiếp tục xử lý request | Gateway thử theo thứ tự trong giới hạn số lượt, thời gian và ngân sách. Hết phương án thì API trả lỗi cùng mã request. |
+| Có lượt classifier, lượt sinh hoặc fallback đi ra ngoài | Chuẩn bị gửi request | Gateway kiểm quyền egress, che PII và chặn lượt gửi khi chưa bảo vệ được dữ liệu. |
+| Request đã được xử lý | Người có quyền mở trace bằng mã request | Trace ghi model được chọn hoặc thực gọi, lý do, fallback, độ trễ và chi phí khi đo được. |
+| Có policy ứng viên thay đổi chất lượng hoặc định tuyến | Admin xác nhận kích hoạt | F03 kiểm bằng chứng từ cổng hồi quy F05 cho snapshot và fingerprint thực tế trước khi áp dụng. |
 
 ### F02. Application Integration & API Key Management
 
@@ -93,9 +109,11 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 
 **Tiêu chí nghiệm thu**
 
-- Hai vai trò đăng nhập được. Engineer tạo, xem và cập nhật ứng dụng trong phạm vi được cấp. Admin quản lý ứng dụng toàn hệ thống. API từ chối truy cập ngoài quyền kể cả khi được gọi trực tiếp.
-- Mỗi Gateway key thuộc đúng một ứng dụng. Key chỉ hiện đầy đủ lúc tạo và được lưu dưới dạng hash. Key sai, key đã thu hồi và ứng dụng bị vô hiệu hóa đều bị từ chối trước khi gọi provider.
-- Engineer có endpoint, hướng dẫn xác thực và ví dụ request. Playground gửi bằng danh tính ứng dụng đã xác thực, hiển thị response và kết quả định tuyến thực, đồng thời mở đúng trace từ lịch sử.
+| Điều kiện (Given) | Thao tác (When) | Kết quả (Then) |
+| --- | --- | --- |
+| Tài khoản Engineer hoặc Admin hợp lệ | Đăng nhập và thao tác với ứng dụng | Engineer chỉ truy cập phạm vi được cấp. Admin truy cập toàn hệ thống. API chặn truy cập ngoài quyền. |
+| App được phép cấp key | Tạo, dùng và thu hồi key | Key chỉ hiện đầy đủ lúc tạo và được lưu dạng hash. Key sai, key bị thu hồi hoặc app bị tắt bị chặn trước khi gọi provider. |
+| Engineer có app và quyền Playground | Gửi request và mở trace | Playground dùng danh tính app. Response, quyết định định tuyến và trace liên kết cùng mã request. |
 
 ### F03. Model & Routing Policy Management
 
@@ -105,10 +123,11 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 
 **Tiêu chí nghiệm thu**
 
-- Admin quản lý provider, trạng thái model, khả năng xử lý và giá có hiệu lực theo thời điểm. Policy quy định model được phép, thứ tự theo tác vụ hoặc độ khó, hạn mức và fallback. Cấu hình lỗi được báo rõ để Admin sửa.
-- Admin xác minh được kết nối provider và gọi thử đúng model trước khi dùng model cùng cấu hình đầy đủ trong policy mới.
-- Trong lúc đánh giá ứng viên, request production tiếp tục theo phiên bản đang chạy. Request đang xử lý dùng cùng phiên bản policy đến khi kết thúc.
-- Kích hoạt và khôi phục policy production đều yêu cầu bằng chứng hồi quy còn hiệu lực, đạt cho đúng cấu hình và có xác nhận của Admin có quyền. Thiếu bằng chứng, không đạt, lệch phiên bản hoặc chưa xác nhận đều chặn áp dụng. Lịch sử ghi phiên bản, người thực hiện và thời điểm.
+| Điều kiện (Given) | Thao tác (When) | Kết quả (Then) |
+| --- | --- | --- |
+| Admin có catalog và cấu hình mới | Xác minh provider, gọi thử model và kiểm tra policy ứng viên | Xác minh thành công hoặc trả lỗi cấu hình. Request đang chạy giữ nguyên phiên bản đã chọn. |
+| Policy có bằng chứng PASS còn hạn, đúng fingerprint | Admin xác nhận kích hoạt hoặc khôi phục | Policy đúng phiên bản được áp dụng. Audit ghi người xác nhận và thời điểm. |
+| Bằng chứng thiếu, FAIL, sai cấu hình hoặc thiếu xác nhận | Yêu cầu áp dụng policy | Yêu cầu bị chặn. Policy đang phục vụ được giữ nguyên. |
 
 ### F04. AI Gateway Observability & Monitoring
 
@@ -118,10 +137,11 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 
 **Tiêu chí nghiệm thu**
 
-- Dashboard lọc theo thời gian, ứng dụng và model. Số liệu gồm số request, token, chi phí ước tính, latency gồm p50/p95 khi có đủ dữ liệu, tỷ lệ lỗi, fallback và chất lượng có nguồn. Engineer chỉ xem phạm vi ứng dụng được cấp. Admin xem toàn hệ thống.
-- Trace theo mã request ghi ứng dụng, phân loại, lý do định tuyến, policy version, model và kết quả từng lượt, cùng chi phí, độ trễ khi đo được. Fallback được ghi như lượt gọi thuộc cùng request.
-- Admin cấu hình ngưỡng chi phí và độ trễ. Khi vượt ngưỡng, Dashboard hiển thị chỉ số, giá trị đo, ngưỡng và phạm vi cảnh báo cho người có quyền.
-- Dashboard phân biệt cửa sổ rỗng, giá trị đo bằng 0 và giá trị thiếu. Chỉ số chưa có nguồn phù hợp hiển thị `N/A`.
+| Điều kiện (Given) | Thao tác (When) | Kết quả (Then) |
+| --- | --- | --- |
+| Có dữ liệu từ nhiều app và model | Lọc Dashboard và mở trace theo mã request | Chỉ thấy dữ liệu trong phạm vi quyền. Trace ghi app, phân loại, policy, model, kết quả từng lượt, độ trễ và chi phí đo được. |
+| Admin đã đặt ngưỡng chi phí hoặc độ trễ | Số đo vượt ngưỡng | Dashboard hiển thị giá trị, ngưỡng và phạm vi cảnh báo cho người có quyền. |
+| Có cửa sổ rỗng, giá trị 0 hoặc thiếu nguồn đo | Đọc báo cáo | Giao diện phân biệt ba trường hợp và hiện N/A với số liệu thiếu. |
 
 ### F05. Routing Evaluation & Optimization
 
@@ -131,9 +151,11 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 
 **Tiêu chí nghiệm thu**
 
-- Admin quản lý dataset có phiên bản và chạy hai chiến lược trên cùng tập request, điều kiện tương đương và cùng cách chấm. Báo cáo lưu baseline, cấu hình ứng viên, phiên bản dataset, nguồn số liệu và kết quả.
-- Báo cáo có quality, cost, latency, success rate và phân bố định tuyến khi có dữ liệu. Admin truy về ca thử hoặc trace hỗ trợ nhận định về tác vụ hoặc model cần xem xét. AI Engineer chỉ xem báo cáo được chia sẻ cho ứng dụng được cấp.
-- Thay đổi policy, prompt/model hoặc quy tắc an toàn có ảnh hưởng tới production phải qua hồi quy trên held-out. Bằng chứng gắn với đúng cấu hình, dataset và bộ tiêu chí đã duyệt. Chỉ tiêu bắt buộc thiếu dữ liệu hoặc không đạt sẽ chặn `PASS`. F03 kiểm tra bằng chứng khi Admin xác nhận áp dụng.
+| Điều kiện (Given) | Thao tác (When) | Kết quả (Then) |
+| --- | --- | --- |
+| Có bộ thử và cách chấm đã ghim | Admin chạy router, Fixed-cheap và Fixed-strong trên cùng dữ liệu | Báo cáo ghi cấu hình, nguồn số liệu, quality, tổng phí, latency, tỷ lệ hoàn tất và phân bố định tuyến khi có số đo. |
+| Held-out mới có ít nhất 60 ca | Đối chiếu kết quả với G-Core ở mục 2 | Đạt khi chất lượng router thấp hơn Fixed-strong tối đa 5 điểm phần trăm và tổng chi phí router tối đa 70% đối chứng này. Báo đồng thời Fixed-cheap. |
+| Có thay đổi production và bằng chứng thiếu, hết hạn, lệch snapshot hoặc trượt chỉ tiêu | Admin yêu cầu kích hoạt | F03 chặn áp dụng. Engineer chỉ đọc được báo cáo chia sẻ với app trong quyền. |
 
 ## 7. Yêu cầu phi chức năng
 
@@ -143,7 +165,7 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 
 ## 8. Điều kiện hoàn thành G1
 
-G1 hoàn thành khi bản demo trực tuyến đáp ứng các tiêu chí Must ở mục 6 và team có kết quả kiểm chứng cho ba luồng sau.
+G1 hoàn thành khi bản demo trực tuyến đáp ứng các tiêu chí Must ở mục 6, đạt G-Core ở mục 2 và team có kết quả kiểm chứng cho ba luồng sau.
 
 1. AI Engineer đăng nhập, tạo ứng dụng demo và Gateway key, gửi request qua API và Playground. Kiểm tra truy cập ngoài quyền, thu hồi key và đối chiếu request với trace.
 2. Gateway dùng policy để định tuyến tới ít nhất ba model qua nhiều provider. Mô phỏng timeout để kiểm tra fallback, kiểm tra PII bằng dữ liệu tổng hợp tại từng lượt gọi ngoài và đối chiếu Dashboard theo hai vai trò.

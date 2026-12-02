@@ -608,3 +608,25 @@ def test_resume_only_reopens_infrastructure_failures(resumable_run, infrastructu
     assert client.get(path).json()["resumable"] is infrastructure
     assert client.post(path + "/resume").status_code == status
     assert client.get(path).json()["status"] == ("completed" if infrastructure else "failed")
+
+
+@pytest.mark.parametrize("kind", ["rubrics", "criteria"])
+def test_approval_uses_authenticated_admin_only(evaluation_api, f05_samples, kind):
+    app, client = evaluation_api
+    authenticate(app, subject="admin_fixture")
+    config = f05_samples["configs"]["rubric" if kind == "rubrics" else "criteria"]
+    config = {key: value for key, value in config.items() if key not in {"status", "approved_at"}}
+    base = f"/api/v1/admin/evaluations/{kind}"
+    assert client.post(base, json={**config, "approved_by": "forged"}).status_code == 422
+    created = client.post(base, json=config)
+    assert created.status_code == 201, created.text
+    url = f"{base}/{config['version']}/approve"
+    assert client.post(url, json={"approved_by": "forged"}).status_code == 422
+    authenticate(app, "ai_engineer")
+    assert client.post(url).status_code == 403
+    authenticate(app, subject="admin_fixture")
+    approved = client.post(url)
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["approved_by"] == "admin_fixture"
+    authenticate(app, subject="other_admin")
+    assert client.post(url).json()["approved_by"] == "admin_fixture"
