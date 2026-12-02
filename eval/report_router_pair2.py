@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from pathlib import Path
 
 from eval.router_pair2_metrics import ROUTERS, STRATEGIES
+from eval.router_pair2_selection import COST_FAILED, ELIGIBLE, QUALITY_FAILED
+
+N1_LABELS = {
+    ELIGIBLE: "đạt N1",
+    QUALITY_FAILED: "không đạt biên chất lượng",
+    COST_FAILED: "không đạt chi phí",
+}
 
 
 def _number(value: float | str | None, decimals: int = 2) -> str:
@@ -35,6 +43,45 @@ def cost_projection(report: dict, count: int = 100) -> dict[str, Decimal | None]
     }
 
 
+def _curve_label(row: dict) -> str:
+    if row["threshold"] is None:
+        return f"`{row['strategy']}`"
+    threshold = f"{row['threshold']:.2f}"
+    details = f"T={threshold}, medium → {row['medium']}" if row["medium"] else f"τ={threshold}"
+    if row["k"]:
+        details += f", k={row['k']}"
+    return f"`{row['strategy']}` ({details})"
+
+
+def _curve_summary(report: dict) -> list[str]:
+    rows = report["curve"]
+    lines = [
+        "### N2 · Đường cong chất lượng–chi phí",
+        "",
+        "[CSV](QUALITY_COST_CURVE.csv) ghi từng ngưỡng, k, ánh xạ medium và baseline random 10–90%. "
+        "`pareto_family` so trong từng họ, `pareto_practical` so trên mọi cấu hình và baseline triển khai được, "
+        "`pareto_all` tính thêm Oracle.",
+        "",
+        "| Họ | Cấu hình quét | Đạt G-Core | Đạt N1 |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for family in report["selected"]:
+        points = [row for row in rows if row["strategy"] == family]
+        lines.append(f"| `{family}` | {len(points)} | {sum(row['g_core'] for row in points)} "
+                     f"| {sum(row['eligible_n1'] for row in points)} |")
+    passes = [_curve_label(row) for row in rows if row["g_core"]]
+    lines += ["", "Đạt G-Core gồm " + (", ".join(passes) if passes else "0 cấu hình") + ".", ""]
+    unique = {}
+    for row in rows:
+        if row["pareto_practical"]:
+            unique.setdefault((row["cost_pct_strong"], row["accuracy_pct"]), []).append(_curve_label(row))
+    lines += ["| Cấu hình đại diện mỗi điểm Pareto thực dụng | Cấu hình trùng điểm | Chi phí % strong | Accuracy % |",
+              "| --- | ---: | ---: | ---: |"]
+    for (cost, accuracy), labels in sorted(unique.items(), key=lambda item: Decimal(item[0][0])):
+        lines.append(f"| {labels[0]} | {len(labels) - 1} | {_number(cost)} | {_number(accuracy)} |")
+    return lines
+
+
 def render(report: dict, ledger: dict, lock_sha: str | None, preflight: str) -> str:
     results = report["strategies"]
     lines = [
@@ -44,6 +91,11 @@ def render(report: dict, ledger: dict, lock_sha: str | None, preflight: str) -> 
         f"fold sizes {report['fold_sizes']} · `reference-v2` · judge tắt.",
         "",
         "## M1–M2 · Usage Flash-Lite và độ phủ dev",
+        "",
+        "Đính chính giá. Các lượt Flash-Lite dùng bảng giá chung trước đây ghi 0,10/0,40 USD "
+        "mỗi triệu input/output token. Giá Standard đã xác minh ngày 02/12/2026 là 0,30/2,50 USD. "
+        "Pair 2 đã dùng giá Standard ở hai sổ dev. Lượt 1 Fixed-Luna và held-out v1 dùng cặp khác, "
+        "nên đính chính giá không ảnh hưởng kết quả đó. [Giá chính thức](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)",
         "",
         "| Loại chấm | Ghi nhận / dự kiến | Có văn bản | Kết thúc length | Lỗi provider cuối | Đúng / chấm được |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",
@@ -117,7 +169,9 @@ def render(report: dict, ledger: dict, lock_sha: str | None, preflight: str) -> 
         "Lỗi provider đã gửi tính là sai. Ca thiếu một lượt fixed bị loại khỏi cohort.",
         "",
         "G-Core yêu cầu chênh điểm với strong ≥ −5 điểm phần trăm và chi phí ≤ 70% strong trên đủ ca. "
-        "Ba bản best dùng biên chọn dev −3 điểm phần trăm, loại tỷ lệ strong 0% và phá hòa bằng phí.",
+        "N1 chọn trong biên −3 điểm phần trăm, chi phí tối đa 65% strong và gửi strong trên 0%. "
+        "Chọn theo số đúng, sau đó theo chi phí. Nếu hết ứng viên trong biên, chọn ca đúng nhiều nhất "
+        "trong phần còn dưới trần và ghi lý do trong lock. Lượt N1–N4 chỉ replay offline với phí API 0 USD.",
         "",
         "Chi phí tính theo usage của lượt thành công được dùng cho kết quả mỗi ca. Chi phí cũ dùng công thức sổ "
         "trên cùng ca và cùng lựa chọn tuyến. Dự phòng và phí lỗi/retry đã quyết toán được ghi ở bảng riêng. "
@@ -137,8 +191,8 @@ def render(report: dict, ledger: dict, lock_sha: str | None, preflight: str) -> 
             if config["kind"] == "llm" else f"τ={config['threshold']:.2f}"
             + (f", k={config['k']}" if config["k"] else "")
         )
-        eligible = "trong biên dev" if report["passes_dev_margin"][name] else "ngoài biên dev"
-        lines.append(f"- `{name}` · {config_details} · {eligible} · SHA‑256 `{selected['sha256']}`.")
+        status = N1_LABELS[selected["selection_status"]]
+        lines.append(f"- `{name}` · {config_details} · {status} · SHA‑256 `{selected['sha256']}`.")
     timing = report["embedding_sample"]
     lines += [
         "",
@@ -157,6 +211,7 @@ def render(report: dict, ledger: dict, lock_sha: str | None, preflight: str) -> 
                  f"({_number(Decimal(row['correct']) * 100 / row['cases'] if row['cases'] else None)}%)"
                  for row in (segments[method] for method in ("json", "reference", "tool"))]
         lines.append(f"| `{name}` | " + " | ".join(items) + " |")
+    lines += ["", *_curve_summary(report)]
     lines += [
         "", "## M4 · Ước phí 100 ca × 7 chiến lược", "",
         "| Strategy | USD theo usage |", "| --- | ---: |",
@@ -186,10 +241,17 @@ def main() -> None:
     parser.add_argument("--lock-sha")
     parser.add_argument("--preflight", required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--curve-csv", type=Path)
     args = parser.parse_args()
-    text = render(json.loads(args.report.read_bytes()), json.loads(args.ledger_summary.read_bytes()),
-                  args.lock_sha, args.preflight)
+    report = json.loads(args.report.read_bytes())
+    text = render(report, json.loads(args.ledger_summary.read_bytes()), args.lock_sha, args.preflight)
     args.output.write_text(text, encoding="utf-8")
+    if args.curve_csv is not None:
+        rows = report["curve"]
+        with args.curve_csv.open("w", encoding="utf-8", newline="") as saved:
+            writer = csv.DictWriter(saved, fieldnames=list(rows[0]), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
 
 
 if __name__ == "__main__":

@@ -137,8 +137,9 @@ class GeneratorArm:
 GENERATORS: dict[str, GeneratorArm] = {
     "gpt6_luna": GeneratorArm("gpt6_luna", "openai", "gpt-6-luna", "none", Decimal(".10"), Decimal(".50"), .7),
     "oss120": GeneratorArm("oss120", "groq", "openai/gpt-oss-120b", "low", Decimal(".15"), Decimal(".60"), 5.),
+    # Standard pricing checked 2026-12-02: https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
     "gemini_flash_lite": GeneratorArm(
-        "gemini_flash_lite", "gemini", "gemini-3.5-flash-lite", None, Decimal("0.10"), Decimal("0.40"), 4.2
+        "gemini_flash_lite", "gemini", "gemini-3.5-flash-lite", None, Decimal("0.30"), Decimal("2.50"), 4.2
     ),
     "qwen3_27b": GeneratorArm(
         "qwen3_27b", "groq", "qwen/qwen3.8-27b", "none", Decimal("0.20"), Decimal("0.60"), 5.0

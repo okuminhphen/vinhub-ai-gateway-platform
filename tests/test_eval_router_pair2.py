@@ -15,12 +15,21 @@ from eval.router_pair2 import (
     LUNA,
     STRONG,
     _artifact,
-    _select,
+    _point,
     candidate_lock,
     generator_terms,
     llm_config,
     load_outcomes,
     sha,
+)
+from eval.router_pair2_selection import (
+    COST_FAILED,
+    ELIGIBLE,
+    QUALITY_FAILED,
+    SELECTION_RULE,
+    CurvePoint,
+    pareto,
+    select,
 )
 from eval.run_router_heldout_final import evaluate
 from eval.run_router_pair2_heldout import summarize
@@ -125,18 +134,33 @@ def test_router_latency_is_reported_separately_and_absence_is_not_zero():
     assert summary["embedding_best"]["router_latency"]["p95_ms"] is None
 
 
-def test_dev_selection_excludes_all_cheap_and_reports_an_ineligible_best():
-    cheap = Outcome("wrong", CHEAP, Decimal(".001"))
-    strong = Outcome("correct", STRONG, Decimal(".01"))
-    items = [Sample(str(i), str(i), "synthetic", cheap, strong) for i in range(10)]
-    costs, elapsed = [Decimal(0)] * 10, [0] * 10
-    candidates = [({"threshold": .5}, [False] * 10, costs, elapsed),
-                  ({"threshold": .9}, [True] * 9 + [False], costs, elapsed)]
+def test_dev_selection_uses_inclusive_gates_and_prefers_lower_cost_on_tie():
+    strong = CurvePoint(90, 100, 1)
+    points = [CurvePoint(90, 66, 1), CurvePoint(90, 50, 0), CurvePoint(86, 40, .2),
+              CurvePoint(87, 65, .5), CurvePoint(87, 64, .4)]
 
-    selected, passes = _select(candidates, items)
+    assert select(points[:4], strong, 100) == (3, ELIGIBLE)
+    assert select(points, strong, 100) == (4, ELIGIBLE)
 
-    assert selected[0]["threshold"] == .9
-    assert passes is False
+
+def test_router_fees_qualify_cost_and_fallback_prefers_accuracy_inside_cap():
+    cheap = Outcome("wrong", CHEAP, Decimal(".30"))
+    strong_result = Outcome("correct", STRONG, Decimal("1"))
+    samples = [Sample(str(i), str(i), "synthetic", cheap, strong_result) for i in range(2)]
+    routes = [True, False]
+    strong = _point(samples, [True, True], [Decimal(0)] * 2)
+    affordable = _point(samples, routes, [Decimal(0)] * 2)
+    over_cap = _point(samples, routes, [Decimal(".01"), Decimal(0)])
+
+    assert select([over_cap, affordable], strong, 2) == (1, QUALITY_FAILED)
+    assert select([over_cap], strong, 2) == (0, COST_FAILED)
+
+
+def test_pareto_marks_equal_points_and_excludes_dominated_and_unknown_cost():
+    points = [CurvePoint(10, 1, .1), CurvePoint(10, 2, .2), CurvePoint(11, 2, .3),
+              CurvePoint(11, 2, .4), CurvePoint(12, None, .5), CurvePoint(8, 1, .1)]
+
+    assert pareto(points) == [True, False, True, True, False, False]
 
 
 @pytest.fixture
@@ -152,10 +176,10 @@ def pair2_artifacts(tmp_path):
     for family, config in zip(FAMILIES, configs, strict=True):
         path = directory / f"{family}.json"
         write_json(path, _artifact(family, config, samples))
-        selected[family] = {"config": config, "sha256": sha(path)}
+        selected[family] = {"config": config, "sha256": sha(path), "selection_status": ELIGIBLE}
     write_json(directory / "report.json", {"cohort": 1, "input_cases": 1, "selected": selected,
                                           "judge": "none", "reference_scorer": "reference-v2",
-                                          "passes_dev_margin": dict.fromkeys(FAMILIES, True)})
+                                          "selection_rule": SELECTION_RULE})
     return directory
 
 
@@ -186,12 +210,23 @@ def test_lock_rejects_incomplete_dev_coverage(pair2_artifacts):
 def test_lock_records_candidate_outside_margin_for_heldout(pair2_artifacts):
     path = pair2_artifacts / "report.json"
     report = json.loads(path.read_bytes())
-    report["passes_dev_margin"]["llm_luna"] = False
+    report["selected"]["llm_luna"]["selection_status"] = QUALITY_FAILED
     path.write_text(json.dumps(report), encoding="utf-8")
 
     locked = candidate_lock(pair2_artifacts)
 
-    assert locked["families"]["llm_luna"]["within_dev_margin"] is False
+    assert locked["families"]["llm_luna"]["selection_status"] == QUALITY_FAILED
+    assert locked["selection_rule"] == SELECTION_RULE
+
+
+def test_pair2_lock_rejects_a_report_with_old_selection_rule(pair2_artifacts):
+    path = pair2_artifacts / "report.json"
+    report = json.loads(path.read_bytes())
+    del report["selection_rule"]
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="N1 selection rule"):
+        candidate_lock(pair2_artifacts)
 
 
 def test_preflight_accepts_pair2_lock_and_leaves_fake_file_unopened(pair2_artifacts, monkeypatch):

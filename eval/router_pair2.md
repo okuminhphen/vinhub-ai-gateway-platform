@@ -15,11 +15,13 @@ python -m eval.router_pair2 fit --embeddings <dev-embeddings.json> --h2 <thu-muc
 python -m eval.router_pair2 lock
 ```
 
-Lệnh `answers` nối tiếp sổ hiện có với trần 0,05 USD, không chạy lượt lặp. Phản hồi đính kèm chỉ lưu dưới `data/`. Ledger Flash-Lite dùng giá Standard 0,30 USD input và 2,50 USD output mỗi triệu token. Áp dụng giá mới riêng cho Pair 2 để các báo cáo lịch sử giữ nguyên. [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) · [GPT-5.4](https://developers.openai.com/api/docs/models/gpt-5.4)
+Lệnh `answers` nối tiếp sổ hiện có với trần 0,05 USD, không chạy lượt lặp. Phản hồi đính kèm chỉ lưu dưới `data/`. Giá Standard Flash-Lite đã xác minh ngày 02/12/2026 là 0,30 USD input và 2,50 USD output mỗi triệu token. [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) · [GPT-5.4](https://developers.openai.com/api/docs/models/gpt-5.4)
 
 Hai lệnh `run_router_pair2_dev` dùng sổ mới với trần chung 0,10 USD, mỗi provider một tiến trình. Gemini chỉ chạy ca thiếu và thử lại tối đa một lần ở ca lỗi provider. Embedding đo 20 lượt dev theo loại chấm. Số token thinking quan sát được đã nằm trong tổng output token và được tính theo giá output.
 
-Lệnh `fit` dùng lại cách chia năm fold theo nhóm của `fit_router_v2`. Logistic và kNN dự đoán trên fold ngoài tập fit. Nhãn Luna và Nano dùng số đo H2. Lệnh chọn accuracy cao nhất, có gửi strong và ưu tiên biên tối đa −3 điểm phần trăm so với strong. Chi phí theo usage thành công dùng để phân hạng khi hòa. Nếu một họ ở ngoài biên, chọn cấu hình đúng nhiều nhất và ghi trạng thái đó trong báo cáo và lock. Chi phí dự phòng, phí lỗi và retry được báo riêng khỏi chi phí chiến lược.
+Lệnh `fit` chạy offline trên ma trận dev, dùng năm fold theo nhóm của `fit_router_v2` và số đo H2. Một cấu hình hợp lệ khi cách strong tối đa 3 điểm phần trăm, tổng chi phí theo usage gồm router tối đa 65% strong và có gửi strong. Chọn số đúng cao nhất, hòa thì chọn chi phí thấp hơn. Nếu không có cấu hình hợp lệ, chọn số đúng cao nhất trong phần còn dưới trần và ghi “không đạt biên chất lượng”. Nếu cả họ vượt trần, cờ “không đạt chi phí” đi cùng cấu hình đúng nhiều nhất để đối chiếu. Báo cáo giữ G-Core (−5 điểm và 70%) riêng với biên an toàn này.
+
+Lệnh `python -m eval.report_router_pair2` nhận thêm `--curve-csv eval/results/router-pair2/QUALITY_COST_CURVE.csv` để xuất các điểm quét theo họ, baseline và Pareto mà không gọi provider.
 
 ## Bàn giao vận hành
 

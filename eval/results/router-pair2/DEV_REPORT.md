@@ -4,6 +4,8 @@ Dev Clean v2 · 278/278 ca đối chiếu · fold sizes [68, 66, 48, 48, 48] · 
 
 ## M1–M2 · Usage Flash-Lite và độ phủ dev
 
+Đính chính giá. Các lượt Flash-Lite dùng bảng giá chung trước đây ghi 0,10/0,40 USD mỗi triệu input/output token. Giá Standard đã xác minh ngày 02/12/2026 là 0,30/2,50 USD. Pair 2 đã dùng giá Standard ở hai sổ dev. Lượt 1 Fixed-Luna và held-out v1 dùng cặp khác, nên đính chính giá không ảnh hưởng kết quả đó. [Giá chính thức](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+
 | Loại chấm | Ghi nhận / dự kiến | Có văn bản | Kết thúc length | Lỗi provider cuối | Đúng / chấm được |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | reference | 85/85 | 85 | 0 | 0 | 53/85 |
@@ -37,28 +39,28 @@ Giá ma trận 01/12 là 0,10/0,40 USD mỗi triệu input/output token. Cột q
 | `fixed_strong` | 234/278 (84.17%) | 0.229352 (100.00%) | 0.229352 | 0.000000 | 1672 / 5906 | 100.00 | FAIL | [+0.00, +0.00] | N/A |
 | `rules_only` | 225/278 (80.94%) | 0.202684 (88.37%) | 0.207858 | 0.000000 | 1531 / 5906 | 71.94 | FAIL | [-6.12, -0.35] | [+1.75, +7.25] |
 | `classifier_prod` | 218/278 (78.42%) | 0.229855 (100.22%) | 0.237632 | 0.039568 | 2453 / 7203 | 60.43 | FAIL | [-9.72, -2.15] | [+1.91, +8.54] |
-| `rules_best` | 234/278 (84.17%) | 0.218586 (95.31%) | 0.218586 | 0.000000 | 1672 / 5906 | 92.09 | FAIL | [+0.00, +0.00] | [+1.70, +2.71] |
+| `rules_best` | 215/278 (77.34%) | 0.127922 (55.78%) | 0.143816 | 0.000000 | 781 / 5375 | 42.09 | FAIL | [-11.16, -2.51] | [+5.64, +12.89] |
 | `llm_luna` | 200/278 (71.94%) | 0.178492 (77.82%) | 0.183666 | 0.019195 | 1938 / 7000 | 35.25 | FAIL | [-17.63, -6.83] | [+2.27, +9.24] |
-| `embedding_best` | 232/278 (83.45%) | 0.199641 (87.05%) | 0.199641 | 0.000425 | 1860 / 6094 | 69.42 | FAIL | [-3.24, +1.80] | [+5.26, +10.26] |
+| `embedding_best` | 199/278 (71.58%) | 0.140519 (61.27%) | 0.151053 | 0.000425 | 1000 / 5891 | 26.26 | FAIL | [-17.99, -7.55] | [+4.34, +11.57] |
 | `random_50` | 195.5/278 (70.32%) | 0.136338 (59.44%) | 0.144285 | 0.000000 | 1000 / 5453 | 50.00 | FAIL | [-17.09, -10.79] | N/A |
 | `oracle` | 247/278 (88.85%) | 0.140819 (61.40%) | 0.145993 | 0.000000 | 672 / 5641 | 32.37 | PASS | [+2.15, +7.20] | N/A |
 | `random_same_share/rules_only` | 212.39568/278 (76.40%) | 0.177158 (77.24%) | 0.181617 | 0.000000 | 1453 / 5703 | 71.94 | FAIL | [-9.59, -6.05] | N/A |
 | `random_same_share/classifier_prod` | 203.53237/278 (73.21%) | 0.155744 (67.91%) | 0.162033 | 0.000000 | 1188 / 5657 | 60.43 | FAIL | [-13.53, -8.53] | N/A |
-| `random_same_share/rules_best` | 227.90647/278 (81.98%) | 0.214631 (93.58%) | 0.215889 | 0.000000 | 1625 / 5844 | 92.09 | FAIL | [-2.71, -1.70] | N/A |
+| `random_same_share/rules_best` | 189.40647/278 (68.13%) | 0.121617 (53.03%) | 0.130822 | 0.000000 | 875 / 5297 | 42.09 | FAIL | [-19.80, -12.49] | N/A |
 | `random_same_share/llm_luna` | 184.14388/278 (66.24%) | 0.108903 (47.48%) | 0.119194 | 0.000000 | 704 / 5203 | 35.25 | FAIL | [-22.13, -13.97] | N/A |
-| `random_same_share/embedding_best` | 210.45683/278 (75.70%) | 0.172473 (75.20%) | 0.177333 | 0.000000 | 1406 / 5687 | 69.42 | FAIL | [-10.45, -6.59] | N/A |
+| `random_same_share/embedding_best` | 177.21942/278 (63.75%) | 0.092173 (40.19%) | 0.103894 | 0.000000 | 641 / 3782 | 26.26 | FAIL | [-25.20, -15.91] | N/A |
 
 Cận dưới CI lớn hơn 0 so với random cùng tỷ lệ strong ở `rules_only`, `classifier_prod`, `rules_best`, `llm_luna`, `embedding_best`.
 
 CI là bootstrap theo ca ghép cặp. Random dùng kỳ vọng đúng và phí trên hai kết quả fixed từng ca, với tỷ lệ strong cố định. Phân vị latency random lấy từ phân phối hỗn hợp có trọng số. Lỗi provider đã gửi tính là sai. Ca thiếu một lượt fixed bị loại khỏi cohort.
 
-G-Core yêu cầu chênh điểm với strong ≥ −5 điểm phần trăm và chi phí ≤ 70% strong trên đủ ca. Ba bản best dùng biên chọn dev −3 điểm phần trăm, loại tỷ lệ strong 0% và phá hòa bằng phí.
+G-Core yêu cầu chênh điểm với strong ≥ −5 điểm phần trăm và chi phí ≤ 70% strong trên đủ ca. N1 chọn trong biên −3 điểm phần trăm, chi phí tối đa 65% strong và gửi strong trên 0%. Chọn theo số đúng, sau đó theo chi phí. Nếu hết ứng viên trong biên, chọn ca đúng nhiều nhất trong phần còn dưới trần và ghi lý do trong lock. Lượt N1–N4 chỉ replay offline với phí API 0 USD.
 
 Chi phí tính theo usage của lượt thành công được dùng cho kết quả mỗi ca. Chi phí cũ dùng công thức sổ trên cùng ca và cùng lựa chọn tuyến. Dự phòng và phí lỗi/retry đã quyết toán được ghi ở bảng riêng. Latency replay cộng lượt sinh đã đo với classifier H2. Hai router cục bộ không có lượt API riêng.
 
-- `rules_best` · τ=0.95 · trong biên dev · SHA‑256 `6fc0115dc4cd6d707ed64acf454f930bb06063c465c3100509f763e95b8aeaa3`.
-- `llm_luna` · T=0.60, medium → gemini_flash_lite · ngoài biên dev · SHA‑256 `cefe1235d08d0551b294256f13f3c83cb6312d3d85d7343aabc2e8ccade8ab2d`.
-- `embedding_best` · τ=0.85, k=5 · trong biên dev · SHA‑256 `693bbf3c012546fbe9669d4ad1baf77b83406dc5214da5c759c087db99bed22e`.
+- `rules_best` · τ=0.65 · không đạt biên chất lượng · SHA‑256 `87750d52c2884a28765c34c413cbf651c75d052f28ddd3907b2af9f4fee73b6e`.
+- `llm_luna` · T=0.60, medium → gemini_flash_lite · không đạt chi phí · SHA‑256 `cefe1235d08d0551b294256f13f3c83cb6312d3d85d7343aabc2e8ccade8ab2d`.
+- `embedding_best` · τ=0.25, k=5 · không đạt biên chất lượng · SHA‑256 `7ba94e80361ff6ca6f9eedd9341a252e3de75d63ee9d7671a3dcd783b1b81e27`.
 
 Embedding dùng 20/20 lượt mẫu có latency, p50/p95 qua client và sổ **281 / 657 ms**. Latency đầu-cuối trong bảng là ước tính bằng cách ghép latency sinh từng ca với phân phối latency đo được theo loại chấm.
 
@@ -70,9 +72,41 @@ Embedding dùng 20/20 lượt mẫu có latency, p50/p95 qua client và sổ **2
 | `fixed_strong` | 115/133 (86.47%) | 59/85 (69.41%) | 60/60 (100.00%) |
 | `rules_only` | 106/133 (79.70%) | 59/85 (69.41%) | 60/60 (100.00%) |
 | `classifier_prod` | 103/133 (77.44%) | 55/85 (64.71%) | 60/60 (100.00%) |
-| `rules_best` | 115/133 (86.47%) | 59/85 (69.41%) | 60/60 (100.00%) |
+| `rules_best` | 118/133 (88.72%) | 52/85 (61.18%) | 45/60 (75.00%) |
 | `llm_luna` | 93/133 (69.92%) | 53/85 (62.35%) | 54/60 (90.00%) |
-| `embedding_best` | 113/133 (84.96%) | 59/85 (69.41%) | 60/60 (100.00%) |
+| `embedding_best` | 93/133 (69.92%) | 52/85 (61.18%) | 54/60 (90.00%) |
+
+### N2 · Đường cong chất lượng–chi phí
+
+[CSV](QUALITY_COST_CURVE.csv) ghi từng ngưỡng, k, ánh xạ medium và baseline random 10–90%. `pareto_family` so trong từng họ, `pareto_practical` so trên mọi cấu hình và baseline triển khai được, `pareto_all` tính thêm Oracle.
+
+| Họ | Cấu hình quét | Đạt G-Core | Đạt N1 |
+| --- | ---: | ---: | ---: |
+| `rules_best` | 20 | 0 | 0 |
+| `llm_luna` | 18 | 0 | 0 |
+| `embedding_best` | 80 | 0 | 0 |
+
+Đạt G-Core gồm `oracle`.
+
+| Cấu hình đại diện mỗi điểm Pareto thực dụng | Cấu hình trùng điểm | Chi phí % strong | Accuracy % |
+| --- | ---: | ---: | ---: |
+| `rules_best` (τ=0.05) | 4 | 18.89 | 56.47 |
+| `rules_best` (τ=0.25) | 0 | 19.36 | 56.83 |
+| `rules_best` (τ=0.30) | 0 | 19.87 | 57.91 |
+| `rules_best` (τ=0.35) | 0 | 21.21 | 59.35 |
+| `rules_best` (τ=0.40) | 0 | 22.37 | 61.15 |
+| `rules_best` (τ=0.50) | 0 | 22.88 | 64.39 |
+| `rules_best` (τ=0.55) | 0 | 23.53 | 65.83 |
+| `rules_best` (τ=0.60) | 0 | 32.59 | 70.14 |
+| `rules_best` (τ=0.65) | 0 | 55.78 | 77.34 |
+| `embedding_best` (τ=0.05, k=1) | 19 | 69.06 | 78.42 |
+| `embedding_best` (τ=0.65, k=3) | 0 | 71.54 | 79.50 |
+| `embedding_best` (τ=0.60, k=5) | 0 | 75.00 | 80.94 |
+| `rules_best` (τ=0.70) | 0 | 78.39 | 82.01 |
+| `embedding_best` (τ=0.70, k=3) | 6 | 82.00 | 82.73 |
+| `rules_best` (τ=0.80) | 0 | 86.55 | 83.09 |
+| `embedding_best` (τ=0.85, k=5) | 3 | 87.05 | 83.45 |
+| `rules_best` (τ=0.95) | 0 | 95.31 | 84.17 |
 
 ## M4 · Ước phí 100 ca × 7 chiến lược
 
@@ -82,13 +116,13 @@ Embedding dùng 20/20 lượt mẫu có latency, p50/p95 qua client và sổ **2
 | `fixed_strong` | 0.082501 |
 | `rules_only` | 0.072908 |
 | `classifier_prod` | 0.082682 |
-| `rules_best` | 0.078628 |
+| `rules_best` | 0.046015 |
 | `llm_luna` | 0.064206 |
-| `embedding_best` | 0.071813 |
-| **Tổng** | **0.468322** |
+| `embedding_best` | 0.050546 |
+| **Tổng** | **0.414442** |
 
 Ước lượng bằng chi phí trung bình từng ca đo được cho mỗi chiến lược nhân 100. Các baseline dùng hai kết quả fixed. Thành phần tool, độ dài câu trả lời và lỗi provider có thể làm tổng theo sổ của lượt thật thay đổi.
 
-- SHA‑256 lock · `458da781608e7271c58ca75df945db932e408e42598504655f96af5be3018ef6`.
-- Preflight · PASS trên lock thật với đường dẫn và SHA giả cho tập test.
+- SHA‑256 lock · `9520c58d85bfd89c51ad178c82b378492791199f6de8443d40ccb086c436ff3f`.
+- Preflight · PASS với lock N1 thật và đường dẫn/SHA giả.
 - Chạy held-out · chưa thực hiện.

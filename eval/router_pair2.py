@@ -10,6 +10,7 @@ import os
 from collections import Counter, defaultdict
 from dataclasses import asdict, replace
 from decimal import Decimal
+from fractions import Fraction
 from itertools import product
 from pathlib import Path
 
@@ -17,7 +18,6 @@ from dotenv import dotenv_values
 
 from eval.compare_router_families import FAMILY_SCHEMA, LLM_THRESHOLDS, llm_profile
 from eval.fit_router_v2 import (
-    DEV_QUALITY_MARGIN,
     DIMENSIONS,
     EMBED_PRICE,
     KS,
@@ -33,7 +33,16 @@ from eval.fit_router_v2 import (
 from eval.guarded import BudgetLedger, open_ledger
 from eval.outcomes import Outcome, percentile, read_rows
 from eval.reference_scoring import REFERENCE_SCORER_V2
-from eval.router_pair2_metrics import Measurement, paired_metrics
+from eval.router_pair2_metrics import Measurement, oracle_choice, paired_metrics
+from eval.router_pair2_selection import (
+    SELECTION_RULE,
+    SELECTION_STATUSES,
+    CurvePoint,
+    eligible,
+    pareto,
+    passes_gate,
+    select,
+)
 from eval.run_clean_benchmark import (
     DEV_MAX_OUTPUT_TOKENS,
     GENERATORS,
@@ -51,14 +60,14 @@ from src.services.prompt_routing import classify_prompt
 
 CHEAP, STRONG = "gemini_flash_lite", "gpt54"
 LUNA, NANO = "gpt6_luna", "gpt54_nano"
-MODELS = {CHEAP: replace(GENERATORS[CHEAP], price_in=Decimal(".30"), price_out=Decimal("2.50")),
-          STRONG: GENERATORS[STRONG]}
+MODELS = {key: GENERATORS[key] for key in (CHEAP, STRONG)}
+HISTORICAL_FLASH_LITE = replace(MODELS[CHEAP], price_in=Decimal("0.10"), price_out=Decimal("0.40"))
 FAMILIES = ("rules_best", "llm_luna", "embedding_best")
 DATASET = Path("eval/datasets/clean_v2/dev.jsonl")
 MATRIX = Path("data/clean-v2-matrix-v2")
 ARTIFACTS = Path("data/family-best-pair2")
 LOCK = Path("data/heldout-candidate-pair2.json")
-LOCK_SCHEMA = "p135-heldout-candidate-pair2-v1"
+LOCK_SCHEMA = "p135-heldout-candidate-pair2-v2"
 FOLLOWUP_LEDGER = "pair2-followup-ledger.jsonl"
 EMBEDDING_SAMPLES = "pair2-embedding-samples.jsonl"
 GEMINI_USAGE = "pair2-gemini-usage.jsonl"
@@ -162,7 +171,7 @@ def load_outcomes(
 def historical_comparison(cases: list[dict], matrix: Path, historical: Path) -> dict:
     current = read_rows(matrix / CHEAP / f"answers_{CHEAP}.jsonl")
     prior = read_rows(historical)
-    prices = {"pair2_usd": MODELS[CHEAP], "dec01_usd": GENERATORS[CHEAP], "dec01_repriced_usd": MODELS[CHEAP]}
+    prices = {"pair2_usd": MODELS[CHEAP], "dec01_usd": HISTORICAL_FLASH_LITE, "dec01_repriced_usd": MODELS[CHEAP]}
     comparison = {}
     for method in AUTO:
         same = [case["case_id"] for case in cases if case["grading"] == method
@@ -189,22 +198,53 @@ def llm_routes(config: dict, label: dict) -> bool:
     )
 
 
-def _select(candidates: list[tuple], samples: list[Sample]) -> tuple[tuple, bool]:
-    strong_correct = sum(sample.strong.status == "correct" for sample in samples)
-    ranked = []
-    for config, routes, costs, latencies in candidates:
-        if not any(routes):
-            continue
-        chosen = [sample.strong if route else sample.cheap for sample, route in zip(samples, routes, strict=True)]
-        correct = sum(row.status == "correct" for row in chosen)
-        total = sum((a.generator_cost + b for a, b in zip(chosen, costs, strict=True)
-                     if a.generator_cost is not None and b is not None), ZERO)
-        missing = sum(a.generator_cost is None or b is None for a, b in zip(chosen, costs, strict=True))
-        ranked.append((-correct, missing, total, config, routes, costs, latencies))
-    if not ranked:
-        raise ValueError("Every candidate routes 0% to strong")
-    best = min(ranked, key=lambda item: item[:3])
-    return best[3:], -best[0] - strong_correct >= -DEV_QUALITY_MARGIN * len(samples)
+def _point(samples: list[Sample], routes: list[bool], fees: list[Decimal | None]) -> CurvePoint:
+    chosen = [sample.strong if route else sample.cheap for sample, route in zip(samples, routes, strict=True)]
+    costs = [row.generator_cost + fee if row.generator_cost is not None and fee is not None else None
+             for row, fee in zip(chosen, fees, strict=True)]
+    return CurvePoint(Fraction(sum(row.status == "correct" for row in chosen)),
+                      None if None in costs else Fraction(sum(costs, ZERO)),
+                      Fraction(sum(routes), len(samples)))
+
+
+def _scaled(value: Fraction | None, scale: int = 1) -> str | None:
+    return str(Decimal(value.numerator) * scale / Decimal(value.denominator)) if value is not None else None
+
+
+def _curve_rows(points: dict, choices: dict, baselines: dict, strong: CurvePoint, count: int) -> list[dict]:
+    # Compare practical strategies separately from the retrospective Oracle.
+    entries = [(family, config, point, index == choices[family][0], own_front)
+               for family, configs in points.items()
+               for index, ((config, point), own_front) in enumerate(zip(
+                   configs, pareto([point for _, point in configs]), strict=True,
+               ))]
+    entries.extend((name, {}, point, False, None) for name, point in baselines.items())
+    curve = [entry[2] for entry in entries]
+    practical = pareto([entry[2] for entry in entries if entry[0] != "oracle"])
+    practical_iter = iter(practical)
+    return [
+        {
+            "strategy": name,
+            "threshold": config.get("threshold", config.get("confidence_threshold")),
+            "k": config.get("k"),
+            "medium": config.get("routes", {}).get("medium"),
+            "cases": count,
+            "correct": _scaled(point.correct),
+            "strong_share_pct": _scaled(point.strong_share, 100),
+            "accuracy_pct": _scaled(point.correct / count, 100),
+            "cost_usd": _scaled(point.cost),
+            "cost_pct_strong": _scaled(point.cost / strong.cost, 100)
+            if point.cost is not None and strong.cost else None,
+            "g_core": passes_gate(point, strong, count, 5, 70),
+            "eligible_n1": name in points and eligible(point, strong, count),
+            "selected_n1": selected,
+            "selection_status": choices[name][1] if selected else None,
+            "pareto_family": own_front,
+            "pareto_practical": next(practical_iter) if name != "oracle" else None,
+            "pareto_all": global_front,
+        }
+        for (name, config, point, selected, own_front), global_front in zip(entries, pareto(curve), strict=True)
+    ]
 
 
 def _artifact(family: str, config: dict, samples: list[Sample]) -> dict:
@@ -224,6 +264,8 @@ def candidate_lock(directory: Path) -> dict:
         raise ValueError("A Pair 2 lock requires the full dev cohort")
     if report["judge"] != "none" or report["reference_scorer"] != REFERENCE_SCORER_V2:
         raise ValueError("Pair 2 requires the reference-v2 scorer and no judge")
+    if report.get("selection_rule") != SELECTION_RULE:
+        raise ValueError("Pair 2 lock requires the N1 selection rule")
     families = {}
     for family in FAMILIES:
         name = directory / f"{family}.json"
@@ -231,8 +273,12 @@ def candidate_lock(directory: Path) -> dict:
         config = item["config"]
         if (item["family"], item["cheap"], item["strong"]) != (family, CHEAP, STRONG):
             raise ValueError(f"Wrong generator pair in {family}")
-        if report["selected"][family] != {"sha256": digest, "config": config}:
+        selected = report["selected"][family]
+        if selected["sha256"] != digest or selected["config"] != config:
             raise ValueError(f"Artifact does not match dev selection: {family}")
+        selection_status = selected["selection_status"]
+        if selection_status not in SELECTION_STATUSES:
+            raise ValueError(f"Unexpected selection status: {family}")
         if family == "llm_luna":
             threshold, medium = config["confidence_threshold"], config["routes"]["medium"]
             if (item["schema"] != FAMILY_SCHEMA or threshold not in LLM_THRESHOLDS or medium not in MODELS
@@ -247,14 +293,13 @@ def candidate_lock(directory: Path) -> dict:
                     or (kind == "knn" and (item["parameters"]["k"] != k or item["embedding_dimensions"] != DIMENSIONS))):
                 raise ValueError(f"Unexpected estimator configuration: {family}")
             LearnedRouterClassifier.from_file(name, client=object(), expected_sha256=digest)
-        families[family] = {"sha256": digest, "config": config,
-                            "within_dev_margin": report["passes_dev_margin"][family]}
+        families[family] = {"sha256": digest, "config": config, "selection_status": selection_status}
     return {
         "schema": LOCK_SCHEMA, "cheap": CHEAP, "strong": STRONG, "families": families,
         "generator_models": {key: value.model for key, value in MODELS.items()},
         "generator_prices": {key: list(map(str, generator_terms(key)[0])) for key in MODELS},
         "max_output_tokens": DEV_MAX_OUTPUT_TOKENS, "classifier_prod": llm_config(NANO, .70),
-        "reference_scorer": REFERENCE_SCORER_V2, "judge": "none",
+        "reference_scorer": REFERENCE_SCORER_V2, "judge": "none", "selection_rule": SELECTION_RULE,
     }
 
 
@@ -297,6 +342,8 @@ def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Pa
     folds = grouped_folds(samples)
     samples = [sample for fold in folds for sample in fold]
     n = len(samples)
+    if not n:
+        raise ValueError("Pair 2 replay needs paired dev cases")
     zero, local = [ZERO] * n, [0.] * n
     candidates = defaultdict(list)
     embedding_costs = [sample.embedding_tokens * EMBED_PRICE / 1_000_000 for sample in samples]
@@ -327,8 +374,14 @@ def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Pa
 
     for threshold, medium in product(LLM_THRESHOLDS, MODELS):
         candidates["llm_luna"].append(classifier(LUNA, llm_config(LUNA, threshold, medium)))
-    choices = {family: _select(candidates[family], samples) for family in FAMILIES}
-    selected = {family: result[0] for family, result in choices.items()}
+    fixed_cheap = _point(samples, [False] * n, zero)
+    fixed_strong = _point(samples, [True] * n, zero)
+    points = {
+        family: [(config, _point(samples, routes, fees)) for config, routes, fees, _ in candidates[family]]
+        for family in FAMILIES
+    }
+    choices = {family: select([point for _, point in points[family]], fixed_strong, n) for family in FAMILIES}
+    selected = {family: candidates[family][choices[family][0]] for family in choices}
     routing = {
         "fixed_cheap": (None, [False] * n, zero, local), "fixed_strong": (None, [True] * n, zero, local),
         "rules_only": (None, [(classify_prompt(_regression_safe_text(sample.text)).difficulty or "hard") == "hard"
@@ -370,7 +423,25 @@ def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Pa
     for family, (config, *_) in selected.items():
         path = out / f"{family}.json"
         write_json(path, _artifact(family, config, samples))
-        saved[family] = {"sha256": sha(path), "config": config}
+        saved[family] = {"sha256": sha(path), "config": config, "selection_status": choices[family][1]}
+    baselines = {"fixed_cheap": fixed_cheap, "fixed_strong": fixed_strong}
+    for name in ("rules_only", "classifier_prod"):
+        _, routes, fees, _ = routing[name]
+        baselines[name] = _point(samples, routes, fees)
+    for share_pct in range(10, 100, 10):
+        share = Fraction(share_pct, 100)
+        baselines[f"random_{share_pct}"] = CurvePoint(
+            fixed_cheap.correct * (1 - share) + fixed_strong.correct * share,
+            fixed_cheap.cost * (1 - share) + fixed_strong.cost * share
+            if fixed_cheap.cost is not None and fixed_strong.cost is not None else None,
+            share,
+        )
+    oracle = [oracle_choice(observations["fixed_cheap"][i], observations["fixed_strong"][i]) for i in range(n)]
+    baselines["oracle"] = CurvePoint(
+        Fraction(sum(row.correct for row in oracle)),
+        Fraction(sum((row.cost for row in oracle), ZERO)) if all(row.cost is not None for row in oracle) else None,
+        Fraction(sum(row.strong for row in oracle), n),
+    )
     usage_path = matrix / GEMINI_USAGE
     observed_usage = [usage for line in usage_path.read_bytes().splitlines()
                       for usage in json.loads(line)["usage"]] if usage_path.is_file() else []
@@ -378,7 +449,8 @@ def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Pa
     report = {
         "input_cases": len(cases), "cohort": n, "fold_sizes": list(map(len, folds)), "judge": "none",
         "reference_scorer": REFERENCE_SCORER_V2, "matrix": {CHEAP: cheap_info, STRONG: strong_info},
-        "selected": saved, "passes_dev_margin": {family: result[1] for family, result in choices.items()},
+        "selected": saved, "selection_rule": SELECTION_RULE,
+        "curve": _curve_rows(points, choices, baselines, fixed_strong, n),
         "generation_latency": generation_latency, "strategies": paired_metrics(observations, len(cases)),
         "by_grading": by_grading, "classifier_overhead": classifier_overhead,
         "gemini_usage": {
