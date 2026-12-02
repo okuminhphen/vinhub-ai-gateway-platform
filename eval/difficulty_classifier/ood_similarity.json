@@ -1,0 +1,43 @@
+{
+  "heldout_project_top1_similarity": {
+    "n": 64,
+    "mean": 0.811,
+    "p05": 0.515,
+    "p50": 0.844,
+    "p95": 0.965
+  },
+  "routerbench_top1_similarity": {
+    "n": 300,
+    "mean": 0.204,
+    "p05": 0.121,
+    "p50": 0.206,
+    "p95": 0.274
+  },
+  "note": "RouterBench p95=0.274, project held-out p05=0.515: ngưỡng 'đủ gần' đặt trong khoảng này nếu hai nhóm tách được",
+  "share_above": {
+    "0.4": {
+      "project_heldout": 1.0,
+      "routerbench": 0.0
+    },
+    "0.5": {
+      "project_heldout": 0.953,
+      "routerbench": 0.0
+    },
+    "0.55": {
+      "project_heldout": 0.922,
+      "routerbench": 0.0
+    },
+    "0.6": {
+      "project_heldout": 0.891,
+      "routerbench": 0.0
+    },
+    "0.65": {
+      "project_heldout": 0.891,
+      "routerbench": 0.0
+    },
+    "0.7": {
+      "project_heldout": 0.828,
+      "routerbench": 0.0
+    }
+  }
+}
