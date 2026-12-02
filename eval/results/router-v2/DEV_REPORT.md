@@ -239,3 +239,7 @@ python -m eval.compare_final_dev --dataset $dev --matrix $matrix --original '<ma
 ```
 
 `score` nhận thêm khóa của nửa kiểm khi đủ 30 phiếu. Với lượt này đã dừng ở 17, nên chỉ tính chẩn đoán cho số phiếu đã có và giữ trạng thái chưa hiệu chuẩn.
+
+## Kết quả held-out
+
+Lượt đã publish có 116 ca tự động. Fixed-Luna đạt G-Core với 105/116 và 3,8% chi phí của Fixed-GPT-5.4. [Báo cáo và giới hạn](../heldout-final-published/11ea2775b3e2cba31c981a7d7deffe30dfe9f841bb7c2e67784871f4a53baad7/REPORT.md)
