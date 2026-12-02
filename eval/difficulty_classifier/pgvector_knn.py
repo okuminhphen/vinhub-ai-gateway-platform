@@ -71,7 +71,7 @@ def main():
         for line in res:
             sid, true, nb, sim = line.split("|")
             truth[sid] = true
-            votes.setdefault(sid, {l: 0.0 for l in LABELS})[nb] += float(sim)
+            votes.setdefault(sid, {lab: 0.0 for lab in LABELS})[nb] += float(sim)
         pred = {s: max(v, key=v.get) for s, v in votes.items()}
         acc = float(np.mean([pred[s] == truth[s] for s in truth]))
         f1 = []

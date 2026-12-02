@@ -26,7 +26,7 @@ Không đưa `eval_name` vào đầu vào của classifier (dễ làm lệch); c
 
 ## Chưa làm
 
-Huấn luyện và đánh giá classifier, so sánh `small` với `large`, chọn kho vector, nối vào `classify_prompt`.
+So sánh `small` với `large`, thử classifier mạnh hơn (MLP), nối vào `classify_prompt`.
 
 ## Kết quả thử classifier (text-embedding-3-small, test 1000 prompt)
 
