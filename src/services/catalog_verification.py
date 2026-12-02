@@ -7,7 +7,13 @@ import httpx
 
 from src.config import get_settings
 from src.models.policy import Model, Provider
-from src.services.litellm_provider import Vendor, input_token_bound, official_vendor
+from src.services.litellm_provider import (
+    OPENAI_LUNA_MODEL,
+    Vendor,
+    input_token_bound,
+    official_vendor,
+    openai_reasoning_model,
+)
 from src.services.policy_store import PolicyError
 from src.services.provider_credentials import resolve_provider_key
 
@@ -139,7 +145,7 @@ class CatalogVerifier:
             raise verification_error("MODEL_CONFIG_REQUIRED", "price")
         limit = min(output, model.context_limit - input_bound, _PROBE_OUTPUT_LIMIT)
         if vendor != "gemini":
-            reasoning = vendor == "openai" and model.model_name.startswith(("gpt-5", "o"))
+            reasoning = vendor == "openai" and openai_reasoning_model(model.model_name)
             token_parameter = "max_completion_tokens" if reasoning or vendor == "groq" else "max_tokens"
             body: dict[str, Any] = {
                 "model": model.model_name, "messages": _PROBE_MESSAGES,
@@ -148,7 +154,7 @@ class CatalogVerifier:
             family = model.model_name.split("-20", 1)[0]
             if reasoning and family in {"gpt-5", "gpt-5-nano", "gpt-5-mini"}:
                 body["reasoning_effort"] = "minimal"
-            elif reasoning and family.startswith("gpt-5.4"):
+            elif reasoning and (family == OPENAI_LUNA_MODEL or family.startswith("gpt-5.4")):
                 body["reasoning_effort"] = "none"
             elif vendor == "groq" and model.model_name.startswith("qwen/"):
                 body["reasoning_effort"] = "none"
