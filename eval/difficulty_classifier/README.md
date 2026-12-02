@@ -40,3 +40,7 @@ Phân bố test: easy 268, medium 518, hard 214; đoán theo lớp đa số đ�
 Chưa đủ để thay LLM: tín hiệu yếu, logistic regression không hơn lớp đa số về acc. Nhãn là "model nào trả lời đúng", không hoàn toàn là độ khó nội dung. Kết quả nằm trong `logreg_result.json` và `pgvector_knn_result.json`.
 
 pgvector: dùng database riêng `routerbench_difficulty` trong container Postgres của repo (`pgvector/pgvector:0.8.7-pg17`), bảng `prompt_embeddings`, chỉ mục HNSW cosine.
+
+## Báo cáo
+
+Xem `REPORT.md` (nhãn "model rẻ có đúng không", đánh giá validation và test).
