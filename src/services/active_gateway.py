@@ -326,7 +326,8 @@ class ActivePolicyGateway(Gateway):
                     max_output_tokens=cap, timeout_seconds=attempt_ms / 1000, max_input_tokens=input_bound,
                     reasoning_effort=(
                         config.generator_reasoning_effort
-                        if config.generator_reasoning_effort is not None and selected.model_name.startswith(("gpt-5", "o"))
+                        if (vendor == "openai" and config.generator_reasoning_effort is not None
+                            and selected.model_name.startswith(("gpt-5", "o")))
                         else None
                     ),
                 )

@@ -21,6 +21,7 @@ from src.api.admin_policy import PolicyServices
 from src.config import get_settings
 from src.db import migrate, open_postgres
 from src.main import app
+from src.models.f02 import ChatMessage
 from src.models.observability import TokenUsage
 from src.models.policy import ActivateRequest, Actor
 from src.services.activation import FixtureGateProvider
@@ -1059,3 +1060,45 @@ def test_simulated_timeout_fallback_restores_request_pii_without_counting_the_fa
     assert Decimal(simulated["estimated_cost_usd"]) == 0
     assert simulated["usage"]["total_tokens"] == 0
     assert actual["status"] == "success" and trace["fallback_used"]
+
+
+async def test_openai_reasoning_override_does_not_leak_into_groq(pilot, monkeypatch):
+    provider = pilot.client.post("/api/v1/admin/providers", headers=pilot.admin, json={
+        "name": "Groq", "base_url": "https://api.groq.com/openai/v1", "secret_ref": "GROQ_API_KEY",
+    })
+    assert provider.status_code == 201, provider.text
+    model = pilot.client.post("/api/v1/admin/models", headers=pilot.admin, json={
+        "provider_id": provider.json()["id"], "model_name": "openai/gpt-oss-120b", "context_limit": 8192,
+        "capabilities": {"chat": True, "max_output_tokens": 1024},
+        "price": {"price_in": "0.15", "price_out": "0.60"},
+    })
+    assert model.status_code == 201, model.text
+    oss_id = model.json()["id"]
+    openai_id = pilot.models["gpt-5-mini"]
+    draft = save_policy(pilot.client, pilot.admin, {
+        "name": "Groq reasoning regression", "application_id": pilot.app_id,
+        "rules": [{"difficulty": level, "primary_model": oss_id, "fallback_models": [openai_id]}
+                  for level in ("easy", "medium", "hard")],
+    })
+    snapshot = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
+    config = ActiveRoutingSettings(_env_file=None, external_egress_app_ids=pilot.app_id, generator_reasoning_effort="none")
+    gateway = ActivePolicyGateway(
+        pilot.settings.model_copy(update={"groq_api_key": "fixture-only"}), config, PostgresTraceStore(pilot.url),
+    )
+    messages = (ChatMessage(role="user", content="Reply OK."),)
+    routing = gateway.bind_snapshot(snapshot, pilot.app_id, messages, datetime.now(UTC))
+    calls = []
+
+    async def complete(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="OK"), finish_reason="stop")], usage=None,
+        )
+
+    monkeypatch.setattr("litellm.acompletion", complete)
+    payload = '{"messages":[{"role":"user","content":"Reply OK."}]}'
+    await routing.providers[provider.json()["id"]].invoke(oss_id, payload)
+    await routing.providers[next(m.provider_id for m in routing.policy.models if m.model_id == openai_id)].invoke(openai_id, payload)
+    assert calls[0]["model"] == "groq/openai/gpt-oss-120b"
+    assert "reasoning_effort" not in calls[0]
+    assert calls[1]["reasoning_effort"] == "none"
