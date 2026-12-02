@@ -36,7 +36,10 @@ Khi tích hợp LLM trực tiếp, mỗi ứng dụng phải tự chọn model, 
 | Bằng chứng | Chất lượng router | Fixed-strong | Kết luận G-Core |
 | --- | --- | --- | --- |
 | Held-out 25–26/11/2026 | 66% (42/64) | 86% (55/64) | Chưa đạt. Chênh lệch 13/64 ca, tương đương khoảng 20 điểm phần trăm, vượt mức 5 điểm. [Báo cáo route quality](../../eval/results/f05-route-quality/REPORT.md) |
-| Router v2 | | | |
+| Router v2 · held-out | kNN 88,8% (103/116), logistic 88,8% (103/116), Luna v4 91,4% (106/116) | 94,0% (109/116) | kNN và logistic trượt G-Core. Luna v4 thiếu 2 ca usage. Rules-only đạt, 106/116 và 62,5% phí. [Báo cáo held-out](../../eval/results/heldout-final-published/11ea2775b3e2cba31c981a7d7deffe30dfe9f841bb7c2e67784871f4a53baad7/REPORT.md) |
+| Fixed-Luna · held-out | 90,5% (105/116) | 94,0% (109/116) | Đạt. Dùng 3,8% phí Fixed-GPT-5.4 và nằm trên biên Pareto. |
+
+Khuyến nghị dùng GPT-6 Luna làm model chính, GPT-5.4 làm dự phòng khi lỗi. Router giữ cho app có khoảng chênh chất lượng giữa model rẻ và mạnh.
 
 G-Core đo hiệu quả sản phẩm. Trước khi kích hoạt, cổng F05 còn kiểm bộ tiêu chí hồi quy được duyệt cho ứng dụng và đối chiếu fingerprint runtime với bằng chứng.
 
