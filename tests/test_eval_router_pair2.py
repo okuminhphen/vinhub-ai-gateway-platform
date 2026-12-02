@@ -327,7 +327,7 @@ async def test_pair2_retries_before_router_can_fall_back(pair2_artifacts, monkey
     assert ledger.totals()["pending_calls"] == 0
     if persistent:
         assert calls == ["gpt-6-luna"] * 6
-        assert result["status"] == "provider_error"
+        assert result["status"] == "provider_error" and not result["fallback"] and not result["selected_strong"]
         assert pacer.retries == {"llm_luna": {"openai": 5}}
     else:
         assert calls == ["gpt-6-luna", "gpt-6-luna", CHEAP]

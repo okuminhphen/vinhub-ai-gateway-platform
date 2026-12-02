@@ -7,10 +7,9 @@ from time import monotonic
 
 from eval.guarded import BudgetExceededError
 from eval.provider_rate_limit import rate_limit_details
-from src.services.prompt_routing import ProviderCallError
+from src.services.prompt_routing import MonotonicClock, ProviderCallError
 
 MAX_RETRIES = 5
-MAX_RETRY_AFTER_S = 120
 MIN_PAUSE_S = {"gemini": 6.5, "openai": 0.7}
 
 
@@ -34,18 +33,10 @@ class ProviderPacer:
         self.ready: dict[str, float] = {}
         self.retries: dict[str, Counter] = {}
 
-    def timeout_ms(self, provider: str, dispatch_ms: int) -> int:
-        pause = self.pauses[provider]
-        return int((MAX_RETRIES + 1) * dispatch_ms + 1000 * ((MAX_RETRIES + 1) * pause + MAX_RETRIES * MAX_RETRY_AFTER_S) + 1000)
-
     async def call(self, provider: str, strategy: str, dispatch, *, timeout_ms: int, terminal: list):
         async with self.locks[provider]:
             for attempt in range(MAX_RETRIES + 1):
                 wait = max(0, self.ready.get(provider, 0) - self.clock())
-                if wait > MAX_RETRY_AFTER_S:
-                    exhausted = ProviderCallError("rate_limited", status_code=429)
-                    terminal.append(exhausted)
-                    raise exhausted
                 await self.sleep(wait)
                 more_delay = self.pauses[provider]
                 sent = True
@@ -61,7 +52,7 @@ class ProviderPacer:
                         raise
                     delay = retry_delay(error, attempt)
                     more_delay = max(more_delay, delay)
-                    if attempt == MAX_RETRIES or delay > MAX_RETRY_AFTER_S:
+                    if attempt == MAX_RETRIES:
                         exhausted = ProviderCallError("rate_limited", status_code=429)
                         terminal.append(exhausted)
                         raise exhausted from None
@@ -69,3 +60,19 @@ class ProviderPacer:
                     if attempt and sent:
                         self.retries.setdefault(strategy, Counter())[provider] += 1
                     self.ready[provider] = self.clock() + more_delay
+
+
+class PacedRouterClock(MonotonicClock):
+    """Để pacer quản lý timeout từng HTTP dispatch, kể cả khi Retry-After dài hơn hạn F01."""
+
+    def __init__(self) -> None:
+        self.extra_ms = 0.0
+
+    def now_ms(self) -> float:
+        return super().now_ms() - self.extra_ms
+
+    async def wait_ms(self, task: asyncio.Task, timeout_ms: float) -> bool:
+        start = super().now_ms()
+        await asyncio.wait((task,))
+        self.extra_ms += max(0, super().now_ms() - start - timeout_ms)
+        return True

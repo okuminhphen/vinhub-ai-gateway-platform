@@ -30,7 +30,7 @@ from eval.compare_router_families import (
 )
 from eval.fit_router_v2 import EMBED_PRICE, KS, TAUS
 from eval.guarded import BudgetedClassifier, BudgetedProvider, BudgetExceededError, BudgetLedger, max_cost, usage_cost
-from eval.heldout_dispatch import ProviderPacer
+from eval.heldout_dispatch import PacedRouterClock, ProviderPacer
 from eval.heldout_runs import claim, run_attempt, void_main, write_new
 from eval.judge_evidence import EVIDENCE_VERSIONS, evidence_flags
 from eval.outcomes import SCORED, bootstrap_diff
@@ -310,15 +310,9 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     routes = {level: (model, strong) if model == cheap and not fixed and pair2_terms is None else (model,)
               for level, model in mapping.items()}
 
-    models = tuple(ModelCandidate(
-        key, "eval", True,
-        pacer.timeout_ms(GENERATORS[key].vendor, GENERATOR_TIMEOUT_MS) if pacer else GENERATOR_TIMEOUT_MS, 0,
-    ) for key in (cheap, strong))
-    if pacer:
-        classifier_timeout = pacer.timeout_ms("openai", classifier_timeout)
+    models = tuple(ModelCandidate(key, "eval", True, GENERATOR_TIMEOUT_MS, 0) for key in (cheap, strong))
     policy = PolicySnapshot("heldout-final", app, models, routes, "hard",
-                            sum(model.max_latency_ms + 5000 for model in models)
-                            + (classifier_timeout if pacer else CLASSIFIER_TIMEOUT_MS), 0,
+                            2 * (GENERATOR_TIMEOUT_MS + 5000) + CLASSIFIER_TIMEOUT_MS, 0,
                             allow_external_egress=True, use_rubric_on_classifier_failure=kind in (None, "rules"))
     budgeted_provider = BudgetedProvider(inner, ledger, pair2_terms or terms, **detail)
 
@@ -335,7 +329,7 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     router_type = TimedDecisionRouter if pair2_terms is not None else PromptRouter
     router = router_type(providers={"eval": provider}, policies={app: policy}, classifier=classifier,
                          confidence_threshold=confidence, classifier_timeout_ms=classifier_timeout,
-                         response_filter=_regression_safe_text)
+                         response_filter=_regression_safe_text, clock=PacedRouterClock() if pacer else None)
     traces = []
     prompt = _regression_safe_text(row["prompt"])
     started = monotonic()
@@ -377,12 +371,13 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     cost = str(sum(measured, Decimal(0))) if system_calls and len(system_calls) == len(measured) else None
     fallback = any(len(trace.attempts) > 1 or trace.classifier_status in ("error", "timeout", "low_confidence")
                    for trace in traces)
+    generation_dispatched = pacer is None or any(entry["kind"] == "generation" for entry in calls)
     result = {"case_number": index, "strategy": strategy, "automatic": row["grading"] != "rubric",
             "status": "correct" if scored is True else ("wrong" if scored is False else
                                                         "unscored" if response_ok else "provider_error"),
             "usd": cost, "latency_ms": round((monotonic() - started) * 1000),
-            "selected_strong": bool(attempts and attempts[0].model_id == strong),
-            "fallback": fallback, "egress_blocks": guard.violations,
+            "selected_strong": bool(generation_dispatched and attempts and attempts[0].model_id == strong),
+            "fallback": fallback and generation_dispatched, "egress_blocks": guard.violations,
             "attempt_errors": [attempt.error_code for attempt in attempts if attempt.error_code]}
     if pair2_terms is not None:
         successful_attempts = [attempt for attempt in attempts if attempt.outcome == "success"] if response_ok else []

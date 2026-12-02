@@ -55,7 +55,7 @@ async def test_429_retries_with_header_and_serializes_models_at_same_provider(tm
             calls.append((model, clock()))
             if len(calls) == 1:
                 error = ProviderCallError("rate_limited", status_code=429)
-                response = httpx.Response(429, headers={"Retry-After": "15"})
+                response = httpx.Response(429, headers={"Retry-After": "150"})
                 raise error from httpx.HTTPStatusError("test", request=httpx.Request("POST", "https://example.test"),
                                                        response=response)
             return ProviderCompletion("ok", TokenUsage(prompt_tokens=1, completion_tokens=1, total_tokens=2))
@@ -69,10 +69,10 @@ async def test_429_retries_with_header_and_serializes_models_at_same_provider(tm
 
         result = await pacer.call("gemini", "strategy", dispatch, timeout_ms=2500, terminal=[])
         assert result.content == "ok"
-    assert calls == [("first", 0), ("first", 15), ("second", 21.5)]
+    assert calls == [("first", 0), ("first", 150), ("second", 156.5)]
     assert pacer.retries == {"strategy": {"gemini": 1}}
     assert ledger.call_entries()[0]["actual"] == "0"
-    assert delays == [0, 15, 6.5]
+    assert delays == [0, 150, 6.5]
 
 
 @pytest.mark.asyncio
