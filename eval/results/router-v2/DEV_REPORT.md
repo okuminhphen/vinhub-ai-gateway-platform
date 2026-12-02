@@ -124,7 +124,7 @@ Tổng lượt bổ sung **0,59767000 USD đã quyết toán**. Sổ giữ **0,7
 
 Bootstrap dùng 10.000 mẫu ghép cặp với seed `20261125`. Đối chiếu với Luna ngày 01/12 dùng đúng ID và cách chấm trên 59 ca JSON và 43 ca reference có điểm mới. Kết quả này mô tả phần ma trận quan sát được. Cổng D4 dùng lượt chạy lại và chưa có ứng viên có cận dưới lớn hơn 0.
 
-**Kết luận D4 — Fixed-Luna, router không cần trên bằng chứng dev hiện có.** Luna đạt 280/350 trong lượt có đủ độ phủ ngày 01/12. Đợt bổ sung chưa tìm được model mạnh đạt tiêu chí. Dừng trước fit và so sánh ba họ router, chờ quyết định của Phụng.
+**Kết luận D4 — Chưa kết luận được. Thiếu độ phủ và scorer reference đo sai.** GPT‑5.4 chỉ có điểm trên 102/350 ca (59 JSON, 43 reference), 0 ca tool và 0 ca rubric. Gemini 3.6 Flash trả 503 hoặc hết deadline. Cả hai lượt chạy lại Luna và mini đều thất bại. Trên 20 ca reference GPT‑5.4 trượt được Claude rà, 12 ca chứa nguyên văn đáp án chuẩn. 51/85 prompt reference dev không yêu cầu chỉ trả kết quả. So sánh theo scorer v1 trên mẫu chưa đủ độ phủ chỉ có giá trị chẩn đoán.
 
 Phiếu audit nằm ở `data/clean-v2-audit/`. GPT‑5.4 có đủ 20 mẫu reference và cả 6 ca JSON trượt có phản hồi. Ba file còn lại rỗng do model không có phản hồi mới để rà. Các phiếu được giữ cục bộ.
 
