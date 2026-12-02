@@ -1,0 +1,8 @@
+{
+  "version": "synthetic_fixture_v1",
+  "heldout_sealed": true,
+  "sha256": {
+    "dev.jsonl": "21dab5076d3e4ee72f4190935b49f0c13bba9f36d1a3a67713cbb77fbe3c88da",
+    "heldout.jsonl": "dd2f215e45e1fdc75df48ce2831c862311f38f423e8197c04e8afbff86b71d2c"
+  }
+}
