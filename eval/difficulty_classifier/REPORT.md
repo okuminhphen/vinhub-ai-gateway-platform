@@ -112,3 +112,33 @@ Lưu ý: chỉ thử một LLM nhỏ (`gpt-4o-mini`), một mẫu lời nhắc, 
 1. **Chọn kNN trên pgvector với nhãn "model rẻ có đúng không"** (hoặc logistic regression trên cùng embedding; hai cách ngang nhau trong sai số). Rẻ, nhanh, giảm khoảng 37–41% chi phí trên test.
 2. **Chưa thêm LLM nhỏ vào đường chạy.** Không cải thiện, tốn thêm tiền và độ trễ. Chỉ cân nhắc lại nếu thử lời nhắc hoặc model khác và thắng rõ trên validation.
 3. Trước khi đưa vào gateway: kiểm tra lại trên prompt thật của dự án, vì kho vector hiện chỉ gồm câu trắc nghiệm công khai.
+
+## 10. Kiểm tra trên prompt thật của dự án
+
+Mục đích: xem bộ phân loại huấn luyện trên RouterBench (kho pgvector 8000 prompt train, logistic regression và kNN) có dự đoán được "model rẻ có đúng không" trên prompt của dự án hay không. Mã: `project_check.py`, số liệu: `project_check_result.json`.
+
+Dữ liệu: kết quả có sẵn trong `eval/results` (không gọi thêm model sinh câu trả lời), nhãn `cheap_ok` là câu trả lời của model rẻ đạt (`answer_pass`). Embedding 104 prompt dự án bằng `text-embedding-3-small` (10.477 token, không đáng kể).
+
+| Bộ | Cặp model (rẻ và mạnh) | Số ca | `cheap_ok` | AUC logistic regression | AUC kNN pgvector |
+| --- | --- | --- | --- | --- | --- |
+| Held-out 64 ca | gpt-oss-120b và gpt-5.4-mini | 64 | 64,1% | 0,382 | 0,456 |
+| Clean dev | qwen3-27b và gpt-5.4-mini | 39 | 64,1% | 0,366 | 0,517 |
+| Clean dev | gemini-flash-lite và gpt-5.4-mini | 40 | 70,0% | 0,417 | 0,536 |
+
+AUC 0,5 là đoán ngẫu nhiên. Trên RouterBench test AUC là 0,69–0,71.
+
+Đọc kết quả:
+
+- **Không chuyển được.** AUC xoay quanh 0,5 (kNN 0,46–0,54) và logistic regression thấp hơn 0,5 (0,37–0,42). Với 39–64 ca, khoảng sai số khoảng ±0,15, nên đây chưa phải bằng chứng "dự đoán ngược" mà là "không có tín hiệu dùng được".
+- **Lệch miền.** RouterBench là tiếng Anh, chủ yếu câu trắc nghiệm kiến thức; prompt dự án là tiếng Việt, tác vụ JSON và tra tool. Độ khó theo kiểu "model nào sai" không giống nhau giữa hai miền. Cặp model cũng khác (gpt-3.5 và gpt-4 so với gpt-oss-120b/qwen/gemini và gpt-5.4-mini).
+- **Dư địa có thật:** gpt-5.4-mini đúng mà model rẻ sai ở 15/64 ca held-out (23%), nên định tuyến vẫn có giá trị nếu phân loại được.
+
+Giới hạn: số ca nhỏ; mỗi bộ dùng cặp model khác nhau; không có mẫu đủ lớn để huấn luyện trong miền.
+
+## 11. Khuyến nghị cập nhật
+
+Mục 9 chỉ đúng trong miền RouterBench. Trên prompt dự án, **không dùng bộ phân loại huấn luyện từ RouterBench**. Bước hợp lý:
+
+1. Tạo nhãn trong miền: chạy cặp model rẻ/mạnh thật của dự án trên một tập prompt tiếng Việt đủ lớn (vài trăm đến vài nghìn prompt, tách dev/held-out theo `lineage`) để có `cheap_ok` thật.
+2. Embed các prompt đó, dùng pgvector và kNN/logistic regression như mục 2–4, đo AUC và chi phí định tuyến trên held-out.
+3. Giữ bộ phân loại hiện có của repo (rules + LLM nhỏ) làm đối chứng cho tới khi bước 2 cho kết quả tốt hơn rõ rệt.
