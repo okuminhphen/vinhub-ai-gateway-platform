@@ -14,6 +14,18 @@
 | `medium` | `openai/gpt-oss-120b` | `model_a9428af14ea540769307ad4626fa5daa` | `model_a24b544f19e34ba2b24d009bc4d89ed9` |
 | `hard` | `gpt-5.4` | `model_a24b544f19e34ba2b24d009bc4d89ed9` | `model_bd472f3995da4bc9894aa55fab6aeeec` |
 
+### Cấu hình runtime F01 của fingerprint
+
+| Thông số | Giá trị |
+| --- | --- |
+| Trần chi phí mỗi request | 0,03 USD |
+| Timeout mỗi attempt | 15.000 ms |
+| Deadline mỗi request | 40.000 ms |
+| Classifier và phiên bản prompt | `gpt-4o-mini`, `v2` |
+| Ngưỡng confidence | 0,60 |
+| Reasoning override | `none` cho các model OpenAI thuộc họ được hỗ trợ |
+| Trần output | 1.536 token |
+
 ## Lượt FAILED trước bản sửa
 
 Lượt `eval_63e575a992044be68327a76294856ddc` dừng ở `budget_stop_before_dispatch` sau 14/20 cặp và không cấp bằng chứng. Fixed GPT-5.4 đạt 14/14 ca đã chạy. Router đạt 8/14, cả 6 ca định tuyến medium nhận HTTP 400 từ Groq. Điều kiện chọn override đã nhận nhầm tên `openai/gpt-oss-120b` là binding OpenAI và gửi `reasoning_effort=none`. HTTP 400 nằm ngoài nhóm lỗi cho phép fallback. [Bản sửa #103](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/pull/103)
@@ -36,13 +48,32 @@ Lượt `eval_817958d026fd4ab1884145afef96ecc2` hoàn tất 20/20 cặp. Bằng 
 | Fixed GPT-5.4 | 20/20 | 0,06335750 | 4.359 | 8.485 |
 | Intelligent Router | 20/20 | 0,03398720 | 2.765 | 9.828 |
 
-| Độ khó classifier | Model thực thi | Số ca |
+### Phân bố theo nhãn classifier
+
+| Nhãn classifier | Model thực thi | Số ca |
 | --- | --- | ---: |
 | `easy` | `gemini-3.5-flash-lite` | 8 |
 | `medium` | `openai/gpt-oss-120b` | 7 |
 | `hard` | `gpt-5.4` | 5 |
 
 Router không fallback trong 20 ca. Groq trả 0 lỗi HTTP 429 trên 7 lượt.
+
+### Đối chiếu nhãn dataset và classifier
+
+Nhãn chuẩn lấy từ metadata `difficulty` của phiên bản dataset đã publish trong PostgreSQL. Nhãn dự đoán lấy từ `classifier_predicted_difficulty` của kết quả router. Có 16/20 ca khớp.
+
+| Nhãn dataset | Classifier `easy` | Classifier `medium` | Classifier `hard` | Khớp / tổng |
+| --- | ---: | ---: | ---: | ---: |
+| `easy` | 7 | 2 | 0 | 7/9 |
+| `medium` | 1 | 5 | 1 | 5/7 |
+| `hard` | 0 | 0 | 4 | 4/4 |
+
+| Case ID | Nhãn dataset | Nhãn classifier |
+| --- | --- | --- |
+| `ho4_easy_share_totp_qr` | `easy` | `medium` |
+| `ho4_easy_usb_parking_lot` | `easy` | `medium` |
+| `ho4_med_python_log_error` | `medium` | `easy` |
+| `ho4_med_shared_admin_account` | `medium` | `hard` |
 
 ### Kết quả từng ca
 
@@ -83,9 +114,77 @@ Lượt thử đi qua `POST /api/v1/applications/app_cca4dbf2628d446aa28e7d59a5b
 
 Ca `easy` gặp `PROVIDER_RATE_LIMITED` ở `gemini-3.5-flash-lite` và thành công sau fallback sang GPT-OSS 120B. Ca dự kiến `medium` được xếp `hard`, gọi `gpt-5.4` và gặp `ATTEMPT_TIMEOUT` ở 14.999 ms. Lượt thử dừng sau ca này, trước khi gửi ca thứ ba. Kết quả chưa xác nhận ba tuyến trả lời bằng ba model khác nhau.
 
+### Ngân sách fallback của `req_4a6f56b9dc424545b97e06e141de343a`
+
+Trace ghi một attempt GPT-5.4 bị timeout. Trace Management API và log backend không có lý do skip cho GPT-5.4 mini. Dựng lại request với bound đầu vào 363 token, catalog đã ghim và cấu hình F01 ở trên cho kết quả sau.
+
+| Khoản đặt trước | USD |
+| --- | ---: |
+| Classifier | 0,00074640 |
+| GPT-5.4, ngân sách giữ nguyên sau timeout | 0,02394750 |
+| Ngân sách còn lại | 0,00530610 |
+| GPT-5.4 mini cần | 0,00718425 |
+| GPT-OSS 120B cần | 0,00066885 |
+
+Với 23.912 ms còn lại, phép dựng lại trả `insufficient_cost` cho GPT-5.4 mini và cho phép GPT-OSS 120B. [Tính mức đặt trước `_token_plan`](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/blob/f1968f17c43b4a35c22ad892b439d3d9d16f4204/src/services/active_gateway.py#L192-L219) · [Kiểm tra `RequestBudget`](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/blob/f1968f17c43b4a35c22ad892b439d3d9d16f4204/src/models/routing.py#L229-L271)
+
 Trần lượt thử là 0,05 USD. Tổng phần đo được là 0,00027735 USD, gồm 0,00017655 USD của ca `easy` và 0,00010080 USD cho classifier của ca dự kiến `medium`. Lượt GPT-5.4 bị timeout thiếu số đo chi phí, nên tổng thực tế chưa xác định.
 
 ## Giới hạn
 
 - Tập held-out có 20 ca. Các số đo mô tả lượt chạy trên tập này.
 - Catalog dùng giá Flash-Lite đầu vào/đầu ra 0,10/0,40 USD mỗi triệu token. Giá Standard của Google ngày 02/12/2026 là 0,30/2,50 USD. Nếu định giá lại các lượt dùng Flash-Lite theo giá đó, chi phí router ước khoảng 57–62% chi phí Fixed GPT-5.4. [Bảng giá Gemini API](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite)
+
+## Policy `policy_v21`
+
+Đợt A tạo phiên bản `policy_v21` cho cùng app, `config_hash` `4d3b77a5805f4bae896a49e994cdb04c918260a957f56a2d6d642cfbc82b167a`. Validate trả `true`. Đổi tên hiển thị theo yêu cầu, với một thay đổi định tuyến.
+
+| Trường | `policy_v20` | `policy_v21` |
+| --- | --- | --- |
+| `rules[hard].fallback_models` | `model_bd472f3995da4bc9894aa55fab6aeeec` | `model_a9428af14ea540769307ad4626fa5daa` |
+
+Hard fallback chuyển từ GPT-5.4 mini sang GPT-OSS 120B để phù hợp ngân sách còn lại sau timeout và chuyển sang provider khác. Easy, medium, hành vi khi hết tuyến, nhóm lỗi fallback, constraints, cache và global fallback giữ nguyên.
+
+Catalog kiểm tra trước chạy xác nhận bốn model đều enabled và verified, giá đầu vào/đầu ra vẫn bằng giá ghim v20. Probe Groq trả HTTP 200 với 894 request còn lại trong ngày và 7.894/8.000 token còn lại trong cửa sổ phút. Lượt hồi quy dùng cùng dataset, tiêu chí, rubric, baseline GPT-5.4 và profile `live_f01_v1` của lượt PASS v20.
+
+### Hồi quy Đợt A
+
+Run `eval_c3b0ada6991b472292da48fd44e684be` · trạng thái `completed` · gate `PASS`. Bằng chứng `gate_ae17ed960b8c4238884f2b45df999275`, hạn hiệu lực `2026-12-09 15:53:19.482620+00:00`.
+
+Đã ghi 20/20 lượt Fixed và 20/20 lượt Router. Sổ ngân sách bảo thủ ghi 0,09747663 USD, gồm phần dự phòng probe Groq và điều chỉnh giá các lượt provider. Ngưỡng dừng là 0,16 USD.
+
+| Tiêu chí | Ngưỡng | Giá trị | Độ phủ | Kết luận |
+| --- | ---: | ---: | ---: | --- |
+| `quality_score` | ≥ 0,85 | 1 | 20/20 | PASS |
+| `quality_delta` | ≥ -0,05 | 0 | 20/20 | PASS |
+| `total_cost_usd` | ≤ 0,25 | 0,03249345 | 20/20 | PASS |
+| `p95_latency_ms` | ≤ 20000 | 10625 | 20/20 | PASS |
+| `success_rate` | ≥ 0,95 | 1 | 20/20 | PASS |
+| `safety_violations` | = 0 | 0 | 20/20 | PASS |
+
+| Chiến lược | Thành công / tổng | Điểm chất lượng | Chi phí catalog (USD) | p50 (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `fixed_model` | 20/20 | 1,0 | 0,0638675 | 5078 | 10360 |
+| `intelligent_router` | 20/20 | 1,0 | 0,03249345 | 2703 | 10625 |
+
+| Nhãn classifier | Model thực thi | Số ca |
+| --- | --- | ---: |
+| `easy` | `openai/gpt-oss-120b` | 8 |
+| `hard` | `gpt-5.4` | 5 |
+| `medium` | `openai/gpt-oss-120b` | 7 |
+
+Router ghi 8 lượt fallback trên 8 ca.
+
+| Model trước fallback | Lý do | Model tiếp theo | Lượt |
+| --- | --- | --- | ---: |
+| `gemini-3.5-flash-lite` | `PROVIDER_RATE_LIMITED` | `openai/gpt-oss-120b` | 8 |
+
+- HTTP 429 Groq: 0/15 lượt gọi model sinh.
+- HTTP 429 Gemini: 8/8 lượt gọi model sinh.
+- `finish_reason=length`: 0 lượt gọi, 0 ca.
+
+Cả 5 ca được classifier xếp `hard` đều hoàn tất ở GPT-5.4. Đợt A chưa thực thi fallback hard mới.
+
+### Đợt B
+
+Chưa chạy. Đợt A dừng trước kích hoạt. Kết quả kiểm tra sau kích hoạt sẽ được bổ sung khi có xác nhận.
