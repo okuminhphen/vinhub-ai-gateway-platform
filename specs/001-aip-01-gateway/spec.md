@@ -85,7 +85,7 @@ Admin nền tảng chạy và quản lý eval. Kỹ sư AI xem kết quả có l
 
 ### Phạm vi bản đầu
 
-Bản đầu hướng tới web online có hai vai trò, tích hợp app và Playground, routing tới ít nhất ba model, fallback, dashboard và cảnh báo trên hệ thống. Che PII, bảo vệ key, HITL cho đổi policy production và hồi quy trên held-out là các ràng buộc phát hành của bản đầu. Từ ngày 29/11/2026, bản đầu thêm phân tích Pareto ở mức đọc báo cáo benchmark F05 và [cache phản hồi Gateway](../007-gateway-response-cache/spec.md). Đề xuất policy tự động, mô phỏng và phân tích trên trace thật, A/B test, preference và thông báo ra kênh ngoài nằm trong backlog sau bản G1.
+Bản đầu hướng tới web online có hai vai trò, tích hợp app và Playground, routing tới ít nhất ba model, fallback, dashboard và cảnh báo trên hệ thống. Che PII, bảo vệ key, HITL cho đổi policy production và hồi quy trên held-out là các ràng buộc phát hành của bản đầu. Từ ngày 29/11/2026, bản đầu thêm phân tích Pareto ở mức đọc báo cáo benchmark F05 và [cache phản hồi Gateway](../007-gateway-response-cache/spec.md). Từ ngày 03/12/2026, bổ sung đề xuất [nâng cấp guardrail định tuyến, quyền egress theo ứng dụng và Global Policy](../009-router-safety-global-policy/spec.md) (bản nháp chờ duyệt). Đề xuất policy tự động, mô phỏng và phân tích trên trace thật, A/B test, preference và thông báo ra kênh ngoài nằm trong backlog sau bản G1.
 
 ### Thực thể chính
 

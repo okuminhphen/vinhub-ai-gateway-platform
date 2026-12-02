@@ -77,6 +77,7 @@ class PolicyService:
                 on_exhausted=latest.on_exhausted,
                 global_fallback_models=list(latest.global_fallback_models),
                 fallback_on=latest.fallback_on,
+                injection_action=latest.injection_action,
             )
             if patch.response_cache is not None and patch.response_cache.enabled and latest.application_id is None:
                 raise PolicyError(422, "SCHEMA_VALIDATION_ERROR", "Chỉ policy theo ứng dụng mới được bật cache.")
@@ -118,6 +119,7 @@ class PolicyService:
             on_exhausted=snapshot.on_exhausted,
             global_fallback_models=list(snapshot.global_fallback_models),
             fallback_on=snapshot.fallback_on,
+            injection_action=snapshot.injection_action,
         )
         current = self._build_snapshot(snapshot.version, draft)
         return current.models == snapshot.models
@@ -323,6 +325,7 @@ class PolicyService:
             "global_fallback_models": tuple(draft.global_fallback_models),
             # Thứ tự khai báo không đổi hành vi nên chuẩn hoá để giữ cùng config_hash.
             "fallback_on": tuple(sorted(draft.fallback_on, key=FALLBACK_ERRORS.index)),
+            "injection_action": draft.injection_action,
             "models": tuple(models),
         }
         unsigned = PolicySnapshot.model_construct(config_hash="", **body)

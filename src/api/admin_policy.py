@@ -174,6 +174,7 @@ def _policy_body(v: PolicyVersion, store: PolicyStore, latest: dict | None = Non
         "on_exhausted": s.on_exhausted,
         "global_fallback_models": list(s.global_fallback_models),
         "fallback_on": list(s.fallback_on),
+        "injection_action": s.injection_action,
         "config_hash": s.config_hash,
         "created_by": v.created_by,
         "created_at": v.created_at.isoformat(),

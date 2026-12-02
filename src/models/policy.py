@@ -36,6 +36,7 @@ Role = Literal["ai_engineer", "platform_admin"]
 ProviderKind = Literal["external", "internal"]
 ProviderStatus = Literal["active", "disabled"]
 ExhaustedAction = Literal["error", "global_fallback"]
+InjectionAction = Literal["flag", "block"]
 
 # secret_ref là tên biến môi trường của backend.
 _SECRET_REF_RE = re.compile(r"[A-Z][A-Z0-9_]{0,127}")
@@ -269,6 +270,7 @@ class PolicyDraft(BaseModel):
     global_fallback_models: list[str] = Field(default_factory=list)
     # Loại lỗi được thử model dự phòng (F01-07). Mặc định là đề xuất chờ nhóm duyệt.
     fallback_on: tuple[FallbackError, ...] = FALLBACK_ERRORS
+    injection_action: InjectionAction = "flag"
 
     @model_validator(mode="after")
     def _unique_routes(self) -> PolicyDraft:
@@ -291,6 +293,7 @@ class PolicyUpdate(BaseModel):
     on_exhausted: ExhaustedAction | None = None
     global_fallback_models: list[str] | None = None
     fallback_on: tuple[FallbackError, ...] | None = None
+    injection_action: InjectionAction | None = None
 
 
 class SnapshotPrice(ModelPrice):
@@ -337,6 +340,7 @@ class PolicySnapshot(BaseModel):
     global_fallback_models: tuple[str, ...]
     # Snapshot lưu trước khi có trường này được đọc theo mặc định.
     fallback_on: tuple[FallbackError, ...] = FALLBACK_ERRORS
+    injection_action: InjectionAction = "flag"
     models: tuple[ModelSnapshot, ...]
     response_cache: ResponseCachePolicy = Field(default_factory=ResponseCachePolicy)
     config_hash: str

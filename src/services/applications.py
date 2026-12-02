@@ -61,8 +61,13 @@ def new_user(email: str, password: str, role: Role) -> User:
     return User(id=_new_id("usr"), email=email.strip().lower(), role=role, password_hash=hash_password(password))
 
 
-def new_application(user: User, name: str, description: str | None) -> Application:
-    return Application(id=_new_id("app"), owner_id=user.id, name=name.strip(), description=description)
+def new_application(
+    user: User, name: str, description: str | None, *, allow_external_egress: bool = False,
+) -> Application:
+    return Application(
+        id=_new_id("app"), owner_id=user.id, name=name.strip(), description=description,
+        allow_external_egress=allow_external_egress,
+    )
 
 
 def issue_key(app: Application, name: str, expires_at: datetime | None = None) -> tuple[ApiKey, str]:
@@ -148,8 +153,10 @@ class AppStore:
         apps = [a for a in self.apps.values() if self.can(user, a.id, "read")]
         return sorted(apps, key=lambda a: a.created_at)
 
-    def create_app(self, user: User, name: str, description: str | None) -> Application:
-        app = new_application(user, name, description)
+    def create_app(
+        self, user: User, name: str, description: str | None, *, allow_external_egress: bool = False,
+    ) -> Application:
+        app = new_application(user, name, description, allow_external_egress=allow_external_egress)
         self.apps[app.id] = app
         # Người tạo nhận đủ quyền trong cùng một thao tác (giao dịch khi chuyển sang DB)
         self.members[(app.id, user.id)] = ApplicationMember(
