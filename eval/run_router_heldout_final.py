@@ -13,6 +13,7 @@ import sys
 import uuid
 from contextlib import AsyncExitStack
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
@@ -29,6 +30,8 @@ from eval.compare_router_families import (
 )
 from eval.fit_router_v2 import EMBED_PRICE, KS, TAUS
 from eval.guarded import BudgetedClassifier, BudgetedProvider, BudgetExceededError, BudgetLedger, max_cost, usage_cost
+from eval.heldout_dispatch import ProviderPacer
+from eval.heldout_runs import claim, run_attempt, void_main, write_new
 from eval.judge_evidence import EVIDENCE_VERSIONS, evidence_flags
 from eval.outcomes import SCORED, bootstrap_diff
 from eval.pilot_data import Pilot, PilotCase
@@ -58,7 +61,7 @@ from src.models.observability import TokenUsage
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
 from src.services.active_gateway import ActiveRoutingSettings
 from src.services.learned_router import LearnedRouterClassifier
-from src.services.prompt_routing import PromptRouter
+from src.services.prompt_routing import PromptRouter, ProviderTimeoutError
 
 OUT = Path("eval/results/heldout-final")
 PUBLISHED = Path("eval/results/heldout-final-published")
@@ -71,11 +74,6 @@ FALLBACK_THRESHOLD = .20
 
 def sha(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
-
-
-def write_new(path: Path, value: dict) -> None:
-    with path.open("x", encoding="utf-8") as file:
-        file.write(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
 
 
 def production_classifier() -> dict:
@@ -193,13 +191,6 @@ def load_sealed(path: Path, expected: str) -> list[dict]:
     return rows
 
 
-def claim(out: Path, digest: str, locked: dict, count: int) -> Path:
-    run = out / digest
-    run.mkdir(parents=True, exist_ok=False)  # Giữ khóa cả khi tiến trình dừng giữa chừng.
-    write_new(run / "started.json", {"test_sha256": digest, "candidate": locked, "cases": count})
-    return run
-
-
 async def rubric_verdict(
     row: dict, answer: str, client, guard: RegressionEgress, ledger: BudgetLedger, detail: dict, *, version: str = "v1",
 ):
@@ -277,7 +268,7 @@ def strategy_plan(strategy: str, locked: dict) -> tuple[str | None, dict, dict |
 async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: LearnedRouterClassifier | None,
                    ledger: BudgetLedger,
                    inner, client, last_call: dict[str, float], *,
-                   pair2_terms=None) -> dict:
+                   pair2_terms=None, pacer: ProviderPacer | None = None) -> dict:
     cheap, strong = locked["cheap"], locked["strong"]
     fixed, mapping, config = strategy_plan(strategy, locked)
     app = row["app_id"]
@@ -285,29 +276,62 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     guard = RegressionEgress(app)
     classifier = None
     confidence, classifier_timeout = .60, CLASSIFIER_TIMEOUT_MS
+    terminal: list[Exception] = []
+
+    async def dispatch(provider, callback, timeout_ms):
+        if terminal:
+            raise terminal[0]
+        if pacer is None:
+            return await callback()
+        return await pacer.call(provider, strategy, callback, timeout_ms=timeout_ms, terminal=terminal)
+
     kind = config["kind"] if config else None
     if kind == "llm":
         confidence, classifier_timeout = config["confidence_threshold"], config["timeout_ms"]
         budgeted = BudgetedClassifier(llm_classifier(client, config), ledger, tuple(map(Decimal, config["prices"])),
                                        **detail)
-        classifier = RegressionClassifier(budgeted, guard)
+        async def classify(prompt):
+            return await dispatch("openai", partial(budgeted.classify, prompt), config["timeout_ms"])
+
+        classifier = RegressionClassifier(SimpleNamespace(model=budgeted.model, classify=classify), guard)
     elif kind in ("logistic", "knn"):
         if learned is None:
             raise ValueError("Chưa nạp estimator đã khóa")
         if kind == "knn":
-            embedding = SimpleNamespace(embeddings=BudgetedEmbeddings(client.embeddings.create, ledger, EMBED_PRICE,
-                                                                      **detail))
+            budgeted_embedding = BudgetedEmbeddings(client.embeddings.create, ledger, EMBED_PRICE, **detail)
+
+            async def embed(**options):
+                return await dispatch("openai", partial(budgeted_embedding.create, **options), CLASSIFIER_TIMEOUT_MS)
+
+            embedding = SimpleNamespace(embeddings=SimpleNamespace(create=embed))
             learned = LearnedRouterClassifier(learned.estimator, learned.threshold, client=embedding,
                                               embedding_dimensions=learned.embedding_dimensions)
         classifier = RegressionClassifier(learned, guard)
     routes = {level: (model, strong) if model == cheap and not fixed and pair2_terms is None else (model,)
               for level, model in mapping.items()}
 
-    models = tuple(ModelCandidate(key, "eval", True, GENERATOR_TIMEOUT_MS, 0) for key in (cheap, strong))
+    models = tuple(ModelCandidate(
+        key, "eval", True,
+        pacer.timeout_ms(GENERATORS[key].vendor, GENERATOR_TIMEOUT_MS) if pacer else GENERATOR_TIMEOUT_MS, 0,
+    ) for key in (cheap, strong))
+    if pacer:
+        classifier_timeout = pacer.timeout_ms("openai", classifier_timeout)
     policy = PolicySnapshot("heldout-final", app, models, routes, "hard",
-                            2 * (GENERATOR_TIMEOUT_MS + 5000) + CLASSIFIER_TIMEOUT_MS, 0,
+                            sum(model.max_latency_ms + 5000 for model in models)
+                            + (classifier_timeout if pacer else CLASSIFIER_TIMEOUT_MS), 0,
                             allow_external_egress=True, use_rubric_on_classifier_failure=kind in (None, "rules"))
-    provider = RegressionProvider(BudgetedProvider(inner, ledger, pair2_terms or terms, **detail), guard, last_call)
+    budgeted_provider = BudgetedProvider(inner, ledger, pair2_terms or terms, **detail)
+
+    async def paced_generation(model, payload):
+        guard.check(*(message["content"] for message in json.loads(payload)["messages"]))
+        try:
+            return await dispatch(GENERATORS[model].vendor, partial(budgeted_provider.invoke, model, payload),
+                                  GENERATOR_TIMEOUT_MS)
+        except TimeoutError:
+            raise ProviderTimeoutError from None
+
+    provider = (SimpleNamespace(invoke=paced_generation) if pacer
+                else RegressionProvider(budgeted_provider, guard, last_call))
     router_type = TimedDecisionRouter if pair2_terms is not None else PromptRouter
     router = router_type(providers={"eval": provider}, policies={app: policy}, classifier=classifier,
                          confidence_threshold=confidence, classifier_timeout_ms=classifier_timeout,
@@ -342,6 +366,10 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
         elif response_ok:
             scored = score_deterministic(row, answer, reference_v2=True)
     elapsed_ms = (monotonic() - started) * 1000
+    if terminal and isinstance(terminal[0], BudgetExceededError):
+        raise terminal[0]
+    if terminal:
+        scored, response_ok = None, False
     attempts = [attempt for trace in traces for attempt in trace.attempts]
     calls = [entry for entry in ledger.call_entries() if all(entry.get(k) == v for k, v in detail.items())]
     measured = [Decimal(entry["actual"]) for entry in calls if entry["kind"] != "judge" and entry["actual"] is not None]
@@ -593,6 +621,8 @@ def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
     if arguments[:1] == ["publish"]:
         return publish_main(arguments[1:])
+    if arguments[:1] == ["void"]:
+        return void_main(arguments[1:], OUT)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--families", required=True, type=Path)
     parser.add_argument("--candidate-lock", required=True, type=Path)
@@ -616,8 +646,7 @@ def main(argv: list[str] | None = None) -> int:
         if current != json.loads(args.candidate_lock.read_bytes()):
             raise ValueError("Ứng viên khác khóa")
         digest = args.expected_sha256
-        if re.fullmatch(r"[a-f0-9]{64}", digest) and (OUT / digest).exists():
-            raise ValueError("SHA-256 test đã có một lượt bắt đầu")
+        run_attempt(OUT, digest)
         rows = load_sealed(args.sealed_test, digest)
         settings, config = get_settings(), ActiveRoutingSettings()
         for app in sorted({row["app_id"] for row in rows}):

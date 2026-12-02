@@ -7,6 +7,7 @@ import pytest
 from eval import heldout_operator as operator
 from eval.fit_router_v2 import DIMENSIONS, Sample, write_json
 from eval.guarded import BudgetLedger
+from eval.heldout_dispatch import ProviderPacer
 from eval.outcomes import Outcome
 from eval.router_pair2 import (
     CHEAP,
@@ -35,7 +36,7 @@ from eval.run_router_heldout_final import evaluate
 from eval.run_router_pair2_heldout import summarize
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services.prompt_routing import ProviderOutputError, ProviderTimeoutError
+from src.services.prompt_routing import ProviderCallError, ProviderOutputError, ProviderTimeoutError
 
 
 def test_dev_strategy_cost_uses_final_successful_usage_only(tmp_path):
@@ -296,3 +297,39 @@ async def test_pair2_heldout_excludes_generator_error_and_reservation(pair2_arti
     assert Decimal(metrics["usd"]) == 0
     assert Decimal(metrics["error_retry_usd"]) == (Decimal(".000055") if has_usage else 0)
     assert bool(Decimal(metrics["pending_usd"])) is not has_usage
+@pytest.mark.parametrize("persistent", [False, True])
+async def test_pair2_retries_before_router_can_fall_back(pair2_artifacts, monkeypatch, persistent):
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", "pilot_it_helpdesk")
+    ledger = BudgetLedger(pair2_artifacts / "retry-ledger.jsonl", Decimal("1"))
+    usage = TokenUsage(prompt_tokens=100, completion_tokens=10, total_tokens=110)
+    calls = []
+
+    async def classify(**options):
+        calls.append(options["model"])
+        if len(calls) == 1 or persistent:
+            raise ProviderCallError("rate_limited", status_code=429)
+        response = '{"task_type":"conversion","difficulty":"easy","confidence":0.99}'
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=response))], usage=usage)
+
+    class Generator:
+        async def invoke(self, model, payload):
+            calls.append(model)
+            return ProviderCompletion('{"result":2}', usage)
+
+    async def sleep(_):
+        pass
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=classify)))
+    pacer = ProviderPacer({"gemini": 6.5, "openai": .7}, sleep=sleep)
+    row = {"app_id": "pilot_it_helpdesk", "grading": "json", "prompt": "Synthetic prompt", "answer": {"result": 2}}
+    result = await evaluate(row, 1, "llm_luna", candidate_lock(pair2_artifacts), None, ledger,
+                            Generator(), client, {}, pair2_terms=generator_terms, pacer=pacer)
+    assert ledger.totals()["pending_calls"] == 0
+    if persistent:
+        assert calls == ["gpt-6-luna"] * 6
+        assert result["status"] == "provider_error"
+        assert pacer.retries == {"llm_luna": {"openai": 5}}
+    else:
+        assert calls == ["gpt-6-luna", "gpt-6-luna", CHEAP]
+        assert result["status"] == "correct" and not result["fallback"]
+        assert pacer.retries == {"llm_luna": {"openai": 1}}

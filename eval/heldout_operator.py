@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -16,6 +17,7 @@ from dotenv import dotenv_values
 from psycopg import Error as PostgresError
 
 from eval.guarded import EGRESS_ENV
+from eval.heldout_runs import run_attempt
 from eval.register_pilot_apps import PILOT_APPS
 from eval.router_pair2 import ARTIFACTS as PAIR2_ARTIFACTS
 from eval.router_pair2 import LOCK_SCHEMA as PAIR2_SCHEMA
@@ -61,10 +63,12 @@ def preflight(main_repo: Path, sealed_path: Path, digest: str, budget: Decimal,
         raise ValueError("BudgetUsd phải hữu hạn và dương.")
     print("Đạt · định dạng SHA-256 và ngân sách.")
 
-    target = OUT / digest
-    if target.exists() or target.is_symlink():
-        raise ValueError("SHA-256 này đã có lượt trong eval/results/heldout-final/.")
-    print("Đạt · chưa có lượt cho SHA-256 đã truyền.")
+    lock_sha = hashlib.sha256((lock_path or LOCK).read_bytes()).hexdigest() if pair2 else None
+    try:
+        attempt = run_attempt(OUT, digest, lock_sha)
+    except FileExistsError:
+        raise ValueError("SHA-256 này đã có lượt trong eval/results/heldout-final/.") from None
+    print(f"Đạt · lượt số {attempt['attempt']} được phép theo trạng thái của SHA-256.")
 
     env = dotenv_values(main_repo / ".env", encoding="utf-8-sig")
     key = (env.get("OPENAI_API_KEY") or "").strip()
