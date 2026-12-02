@@ -22,6 +22,19 @@ export function constraintErrors(
   return errors;
 }
 
-export function rulesForSave(defaultRoutes: RoutingRule[], savedRules: RoutingRule[]): RoutingRule[] {
+export function constraintsForSave(
+  fields: ConstraintFields, existing: Constraints | null, removeQualityFloor = false,
+): Constraints {
+  return {
+    max_cost_per_request_usd: fields.budget || null,
+    max_latency_ms: fields.latency ? Number(fields.latency) : null,
+    quality_floor: removeQualityFloor ? null : (existing?.quality_floor ?? null),
+  };
+}
+
+export function rulesForSave(
+  defaultRoutes: RoutingRule[], savedRules: RoutingRule[], removeLegacyGroups = false,
+): RoutingRule[] {
+  if (removeLegacyGroups) return defaultRoutes;
   return [...defaultRoutes, ...savedRules.filter((rule) => rule.task_type !== "default")];
 }

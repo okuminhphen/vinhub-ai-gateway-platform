@@ -12,7 +12,7 @@ Admin khai báo provider, cấu hình bí mật và thêm model với capability
 
 ### Story 2 — Tạo và kiểm tra policy (P1)
 
-Trên màn Policies, Admin cấu hình model ưu tiên và chuỗi dự phòng theo thứ tự cho ba tuyến mặc định `easy`, `medium`, `hard`. Khi sửa policy có tuyến riêng theo tác vụ, editor hiện số nhóm cũ và gửi lại nguyên các tuyến đó khi lưu. Kiểm thử riêng bằng catalog mẫu. Một ứng viên tham chiếu model không tồn tại, bị tắt hoặc không có chuỗi dự phòng khả dụng báo lỗi xác định được. Policy đang chạy giữ nguyên khi sửa hoặc validate ứng viên.
+Trên màn Policies, Admin cấu hình model ưu tiên và chuỗi dự phòng theo thứ tự cho ba tuyến mặc định `easy`, `medium`, `hard`. Khi sửa policy có tuyến riêng theo tác vụ, editor liệt kê số lượng và tên các nhóm cũ. Các tuyến đó được giữ khi lưu, trừ khi Admin chọn bỏ nhóm cũ khỏi phiên bản mới. Kiểm thử riêng bằng catalog mẫu. Một ứng viên tham chiếu model không tồn tại, bị tắt hoặc không có chuỗi dự phòng khả dụng báo lỗi xác định được. Policy đang chạy giữ nguyên khi sửa hoặc validate ứng viên.
 
 ### Story 3 — Kích hoạt hoặc khôi phục policy (P1)
 
@@ -54,7 +54,7 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 
 - Form tạo policy điền trần chi phí và độ trễ từ `runtime_limits` của API. Bỏ trống dùng giới hạn server. Giá trị nhập vượt trần hiện lỗi cạnh trường và chặn lưu. Form sửa giữ các giá trị đã lưu khi mở, kể cả trường rỗng. Giá trị cũ vượt trần vẫn có thể được lưu lại nếu giữ nguyên, với giới hạn thực thi do Gateway áp dụng.
 - Form tạo mặc định chọn `medium` khi classifier thiếu tín hiệu và trả lỗi khi hết ứng viên. Mặc định tick bốn lỗi fallback gồm timeout, 429, 5xx và lỗi kết nối. Admin có thể bật thêm lỗi xác thực provider. Form sửa giữ các lựa chọn đã lưu.
-- Ô ngưỡng chất lượng ở trạng thái khóa cho tới khi có nguồn chất lượng F05. Khi lưu phiên bản mới, giá trị chất lượng cũ được gửi lại cùng policy.
+- Ô ngưỡng chất lượng ở trạng thái khóa cho tới khi có nguồn chất lượng F05. Giá trị đã lưu được giữ khi tạo phiên bản mới. Nếu Admin bấm **Bỏ ngưỡng**, phiên bản mới lưu `quality_floor: null`.
 
 ### F03-07 — Loại lỗi được fallback
 

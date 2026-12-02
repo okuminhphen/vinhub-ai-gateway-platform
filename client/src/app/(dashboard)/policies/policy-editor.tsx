@@ -5,7 +5,7 @@ import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import type { Application } from "@/lib/f02Api";
 import { difficulties, fallbackErrors, f03Api, messageOf, type CatalogModel, type Difficulty, type FallbackError,
   type PolicyInput, type PolicyVersion, type ResponseCachePolicy, type RoutingRule, type RuntimeLimits } from "@/lib/f03Api";
-import { constraintErrors, initialConstraintFields, rulesForSave } from "@/lib/policyEditor";
+import { constraintErrors, constraintsForSave, initialConstraintFields, rulesForSave } from "@/lib/policyEditor";
 
 type Option = { id: string; name: string };
 const label = "grid gap-1 text-sm font-medium";
@@ -47,8 +47,11 @@ export function PolicyEditor({ existing, models, apps, runtimeLimits, onSaved, o
   const savedConstraints = existing?.constraints ?? null;
   const [constraints, setConstraints] = useState(() => initialConstraintFields(savedConstraints, runtimeLimits));
   const invalid = constraintErrors(constraints, runtimeLimits, savedConstraints);
-  const legacyGroupCount = new Set(existing?.rules.filter((rule) => rule.task_type !== "default")
-    .map((rule) => rule.task_type)).size;
+  const legacyGroups = [...new Set(existing?.rules.filter((rule) => rule.task_type !== "default")
+    .map((rule) => rule.task_type))];
+  const [removeLegacyGroups, setRemoveLegacyGroups] = useState(false);
+  const [removeQualityFloor, setRemoveQualityFloor] = useState(false);
+  const savedQualityFloor = savedConstraints?.quality_floor ?? null;
   const [exhausted, setExhausted] = useState<PolicyInput["on_exhausted"]>(existing?.on_exhausted ?? "error");
   const [globalFallback, setGlobalFallback] = useState(existing?.global_fallback_models ?? []);
   const [fallbackOn, setFallbackOn] = useState<FallbackError[]>(
@@ -82,7 +85,7 @@ export function PolicyEditor({ existing, models, apps, runtimeLimits, onSaved, o
     }
     const values: Omit<PolicyInput, "application_id"> = {
       name: text("name"),
-      rules: rulesForSave(routes, existing?.rules ?? []),
+      rules: rulesForSave(routes, existing?.rules ?? [], removeLegacyGroups),
       uncertain_difficulty: text("uncertain_difficulty") as Difficulty,
       on_exhausted: exhausted,
       global_fallback_models: exhausted === "global_fallback" ? globalFallback : [],
@@ -92,11 +95,7 @@ export function PolicyEditor({ existing, models, apps, runtimeLimits, onSaved, o
         ttl_seconds: cacheActive ? Number(cacheTtl) : (existing?.response_cache?.ttl_seconds ?? 300),
         data_classification: cacheActive ? cacheData : (existing?.response_cache?.data_classification ?? null),
       },
-      constraints: {
-        max_cost_per_request_usd: constraints.budget || null,
-        max_latency_ms: constraints.latency ? Number(constraints.latency) : null,
-        quality_floor: savedConstraints?.quality_floor ?? null,
-      },
+      constraints: constraintsForSave(constraints, savedConstraints, removeQualityFloor),
     };
     setBusy(true);
     setError("");
@@ -159,9 +158,18 @@ export function PolicyEditor({ existing, models, apps, runtimeLimits, onSaved, o
         </fieldset>
         <fieldset className="space-y-4 rounded-md border border-[var(--line)] p-3">
           <legend className="px-1 text-sm font-semibold">Tuyến mặc định theo độ khó</legend>
-          {legacyGroupCount > 0 && <p className="text-sm text-[var(--muted)]">
-            Policy này có {legacyGroupCount} nhóm tác vụ cũ, lưu sẽ giữ nguyên.
-          </p>}
+          {legacyGroups.length > 0 && <div className="space-y-2 text-sm text-[var(--muted)]">
+            <p role="status">Policy này có {legacyGroups.length} nhóm tác vụ cũ, {removeLegacyGroups
+              ? "lưu sẽ bỏ các nhóm này." : "lưu sẽ giữ nguyên."}</p>
+            <ul className="flex flex-wrap gap-2" aria-label="Tên nhóm tác vụ cũ">
+              {legacyGroups.map((name) => <li key={name} className="max-w-full break-all rounded bg-[var(--soft)] px-2 py-1">
+                <code>{name}</code>
+              </li>)}
+            </ul>
+            <button className={btnGhost} type="button" onClick={() => setRemoveLegacyGroups(!removeLegacyGroups)}>
+              {removeLegacyGroups ? "Giữ các nhóm tác vụ cũ" : "Bỏ các nhóm tác vụ cũ"}
+            </button>
+          </div>}
           {routes.map((rule) =>
             <div key={rule.difficulty} className="grid gap-2 border-t border-[var(--line)] pt-3 sm:grid-cols-[5rem_1fr_1fr]">
               <strong className="capitalize">{rule.difficulty}</strong>
@@ -206,12 +214,20 @@ export function PolicyEditor({ existing, models, apps, runtimeLimits, onSaved, o
           <p id="runtime-limits" className="text-xs text-[var(--muted)] sm:col-span-2">
             Tối đa theo cấu hình server: {runtimeLimits.max_cost_usd} USD và {runtimeLimits.request_timeout_ms} ms. Để trống thì dùng mức này.
           </p>
-          <label className={label}>Ngưỡng chất lượng
-            <input className={input} type="number" value={savedConstraints?.quality_floor ?? ""} disabled
-              aria-describedby="quality-floor-help" />
-            <span id="quality-floor-help" className="text-xs font-normal text-[var(--muted)]">Chưa hỗ trợ, cần nguồn chất lượng F05.</span>
-          </label>
-          <label className={label}>Độ khó khi classifier thiếu tín hiệu<select className={input} name="uncertain_difficulty" defaultValue={existing?.uncertain_difficulty ?? "medium"}>
+          <div className="space-y-2">
+            <label className={label}>Ngưỡng chất lượng
+              <input className={input} type="number" value={removeQualityFloor ? "" : (savedQualityFloor ?? "")} disabled
+                aria-describedby="quality-floor-help" />
+              <span id="quality-floor-help" className="text-xs font-normal text-[var(--muted)]">Chưa hỗ trợ, cần nguồn chất lượng F05.</span>
+            </label>
+            {savedQualityFloor !== null && <>
+              {removeQualityFloor && <p role="status" className="text-xs text-[var(--muted)]">Lưu sẽ bỏ ngưỡng chất lượng cũ.</p>}
+              <button className={btnGhost} type="button" onClick={() => setRemoveQualityFloor(!removeQualityFloor)}>
+                {removeQualityFloor ? "Giữ ngưỡng" : "Bỏ ngưỡng"}
+              </button>
+            </>}
+          </div>
+          <label className={`${label} self-start`}>Độ khó khi classifier thiếu tín hiệu<select className={input} name="uncertain_difficulty" defaultValue={existing?.uncertain_difficulty ?? "medium"}>
             {difficulties.map((difficulty) => <option key={difficulty} value={difficulty}>{difficulty}</option>)}
           </select></label>
           <label className={label}>Khi hết ứng viên<select className={input} value={exhausted}

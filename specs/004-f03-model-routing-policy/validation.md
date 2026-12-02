@@ -1,5 +1,11 @@
 # Nghiệm thu F03 Models & Policies
 
+## Sửa theo review PR #100 ngày 02/12/2026
+
+- Admin duyệt preview. Edge chạy frontend production với FastAPI fixture. Form sửa liệt kê hai nhóm tác vụ và hiển thị giá trị ngưỡng chất lượng đã khóa. Admin có thể chọn bỏ hoặc giữ lại từng mục trước khi lưu. [Giao diện khi mở form](evidence/policy-editor-review-legacy-controls.png) · [Sau khi chọn bỏ cả hai mục](evidence/policy-editor-review-removal-pending.png)
+- PATCH sau khi chọn bỏ trả 200. Phiên bản mới còn đúng ba tuyến `default` và `quality_floor: null`. Đọc lại lịch sử xác nhận phiên bản cũ vẫn có hai nhóm tác vụ và ngưỡng chất lượng ban đầu. Form tạo không có hai nút bỏ khi chưa có dữ liệu cũ.
+- `.\.venv\Scripts\python.exe scripts/check_local.py` chạy với `PYTHONUTF8=1`, PostgreSQL 17 và Redis riêng cho test. Cả bảy bước đạt. Pytest có 1.288 ca đạt và một ca bỏ qua. Bước frontend chạy lint, production build, 15 test Evaluations và `test:routes` đạt 8/8, gồm hai test homepage và sáu test trong `policy-editor.test.mjs`.
+
 ## Editor tuyến mặc định ngày 02/12/2026
 
 Admin duyệt hai ảnh preview. Edge chạy bản production ở 1440 px và kiểm tra form ở 390 px. FastAPI dùng catalog và policy tổng hợp trong bộ nhớ. [Tạo policy](evidence/policy-editor-create.png) · [Sửa policy có nhóm tác vụ cũ](evidence/policy-editor-edit-legacy.png)
