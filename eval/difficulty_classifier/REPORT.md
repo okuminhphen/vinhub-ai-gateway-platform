@@ -73,3 +73,42 @@ Nhãn 3 mức dựa trên tỉ lệ model đúng nên lẫn nhiều nhiễu từ
 1. Thử `text-embedding-3-large` và MLP nhỏ (cùng nhãn, cùng chia tập).
 2. Lặp lại trên một mẫu prompt gần với traffic thật của gateway (bộ eval của dự án) trước khi nối vào `classify_prompt`.
 3. Nếu giữ hướng này, đặt kho vector trong pgvector hiện có hoặc lưu trọng số logistic regression; kết quả cho thấy chưa cần hạ tầng vector riêng.
+
+## 8. Thử LLM nhỏ + vector search (cascade)
+
+Câu hỏi: nếu lấy các prompt đã gán nhãn gần nhất trong pgvector rồi để LLM nhỏ (`gpt-4o-mini`, nhiệt độ 0, trả JSON `{"difficulty", "p_cheap_ok"}`) quyết định, có tốt hơn kNN thuần không? Mã: `cascade_eval.py`, số liệu: `cascade_result_gpt-4o-mini.json`.
+
+Thiết lập: mỗi prompt validation/test (1000 + 1000) được gửi kèm 8 láng giềng gần nhất trong tập train (kèm nhãn). Các cách được so sánh với cùng chia tập; ngưỡng và băng cascade chọn trên validation, test đo một lần. JSON hợp lệ 2000/2000 lượt. Tổng cộng khoảng 2,77 triệu token vào (khoảng 0,45 USD).
+
+Nhãn "model rẻ có đúng không" (test):
+
+| Cách | AUC | Chất lượng | Chi phí / 1000 prompt |
+| --- | --- | --- | --- |
+| Luôn dùng gpt-4 | | 0,799 | 3,29 USD |
+| kNN thuần (pgvector) | 0,690 | 0,783 | 1,95 USD |
+| LLM nhỏ + 8 láng giềng | 0,608 | 0,799 | 3,29 USD (không cắt được chi phí) |
+| Trung bình kNN và LLM | 0,666 | 0,788 | 2,55 USD |
+| Cascade | 0,690 | 0,783 | 1,95 USD |
+
+Nhãn 3 mức độ khó (test):
+
+| Cách | Accuracy | Macro-F1 |
+| --- | --- | --- |
+| kNN bỏ phiếu | 0,574 | 0,500 |
+| LLM nhỏ + láng giềng | 0,512 | 0,414 |
+| Cascade (LLM khi kNN đồng thuận dưới 0,4) | 0,587 | 0,509 |
+
+Đọc kết quả:
+
+- LLM nhỏ **kém hơn** kNN ở cả hai nhãn. Với `cheap_ok`, LLM hầu như chỉ trả 0 hoặc 1 nên xếp hạng kém; ở validation không có ngưỡng nào cắt được chi phí mà giữ chất lượng trong 2 điểm.
+- Trộn LLM vào kNN làm AUC giảm (0,666 so với 0,690).
+- Cascade cho `cheap_ok` chọn băng 0 trên validation, nghĩa là không gọi LLM lần nào: kết quả trùng kNN thuần. Với nhãn 3 mức, cascade hơn kNN 1,3 điểm accuracy (0,587 so với 0,574), nằm trong sai số của 1000 mẫu.
+- Chi phí mỗi request: embedding khoảng 0,00002 USD; thêm LLM nhỏ khoảng 1.400 token vào, khoảng 0,0002 USD (gấp khoảng 10 lần) và thêm một lượt gọi mạng.
+
+Lưu ý: chỉ thử một LLM nhỏ (`gpt-4o-mini`), một mẫu lời nhắc, 8 láng giềng. Có thể cải thiện bằng lời nhắc khác, model khác hoặc few-shot nhiều hơn, nhưng chưa có bằng chứng cho thấy đáng đầu tư so với kNN.
+
+## 9. Khuyến nghị chọn cách phân loại
+
+1. **Chọn kNN trên pgvector với nhãn "model rẻ có đúng không"** (hoặc logistic regression trên cùng embedding; hai cách ngang nhau trong sai số). Rẻ, nhanh, giảm khoảng 37–41% chi phí trên test.
+2. **Chưa thêm LLM nhỏ vào đường chạy.** Không cải thiện, tốn thêm tiền và độ trễ. Chỉ cân nhắc lại nếu thử lời nhắc hoặc model khác và thắng rõ trên validation.
+3. Trước khi đưa vào gateway: kiểm tra lại trên prompt thật của dự án, vì kho vector hiện chỉ gồm câu trắc nghiệm công khai.

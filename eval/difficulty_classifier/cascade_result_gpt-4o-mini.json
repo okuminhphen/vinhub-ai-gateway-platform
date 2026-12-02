@@ -1,0 +1,75 @@
+{
+  "model": "gpt-4o-mini",
+  "n_val": 1000,
+  "n_test": 1000,
+  "llm_invalid_json": 0,
+  "tokens": {
+    "prompt": 2765908,
+    "completion": 31516
+  },
+  "cascade_band_from_val": 0.0,
+  "cascade_llm_call_share": {
+    "val": 0.0,
+    "test": 0.0
+  },
+  "cheap_ok": {
+    "knn": {
+      "val_auc": 0.7267,
+      "test_auc": 0.6895,
+      "threshold_from_val": 0.847,
+      "test_quality": 0.7827,
+      "test_cost_usd_per_1k": 1.9481,
+      "test_cheap_share": 0.21
+    },
+    "llm": {
+      "val_auc": 0.6483,
+      "test_auc": 0.6081,
+      "threshold_from_val": Infinity,
+      "test_quality": 0.7993,
+      "test_cost_usd_per_1k": 3.2903,
+      "test_cheap_share": 0.0
+    },
+    "knn+llm_trung_binh": {
+      "val_auc": 0.7144,
+      "test_auc": 0.6662,
+      "threshold_from_val": 0.8623,
+      "test_quality": 0.788,
+      "test_cost_usd_per_1k": 2.5451,
+      "test_cheap_share": 0.217
+    },
+    "cascade": {
+      "val_auc": 0.7267,
+      "test_auc": 0.6895,
+      "threshold_from_val": 0.847,
+      "test_quality": 0.7827,
+      "test_cost_usd_per_1k": 1.9481,
+      "test_cheap_share": 0.21
+    }
+  },
+  "difficulty_3class": {
+    "knn_vote": {
+      "val_acc": 0.594,
+      "val_macro_f1": 0.5264,
+      "test_acc": 0.574,
+      "test_macro_f1": 0.5003
+    },
+    "llm": {
+      "val_acc": 0.541,
+      "val_macro_f1": 0.4547,
+      "test_acc": 0.512,
+      "test_macro_f1": 0.414
+    },
+    "cascade": {
+      "val_acc": 0.592,
+      "val_macro_f1": 0.5214,
+      "test_acc": 0.587,
+      "test_macro_f1": 0.509
+    }
+  },
+  "always_strong_test": {
+    "quality": 0.7993,
+    "cost_usd_per_1k": 3.2903,
+    "cheap_share": 0.0
+  },
+  "cascade_vote_conf_from_val": 0.4
+}
