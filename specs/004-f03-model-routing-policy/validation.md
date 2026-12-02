@@ -1,5 +1,12 @@
 # Nghiệm thu F03 Models & Policies
 
+## Editor tuyến mặc định ngày 02/12/2026
+
+Admin duyệt hai ảnh preview. Edge chạy bản production ở 1440 px và kiểm tra form ở 390 px. FastAPI dùng catalog và policy tổng hợp trong bộ nhớ. [Tạo policy](evidence/policy-editor-create.png) · [Sửa policy có nhóm tác vụ cũ](evidence/policy-editor-edit-legacy.png)
+
+- Form tạo điền đúng giới hạn do API trả, chọn bốn lỗi fallback và khóa ngưỡng chất lượng. Nhập vượt trần không phát sinh POST. Xóa hai giá trị rồi lưu gửi hai trường `null` và đúng ba tuyến mặc định.
+- Form sửa hiển thị số nhóm tác vụ cũ và các ràng buộc đã lưu. PATCH giữ nguyên từng rule ngoài `default`, gồm thứ tự fallback và giá trị ngưỡng chất lượng đã khóa.
+
 Ngày nghiệm thu 2026-11-21. Nhánh `codex/f03-models-policies` lấy `5bf58a3` làm mốc đối chiếu. Base `origin/develop` tại `a8674e7`.
 
 ## UI và quyền

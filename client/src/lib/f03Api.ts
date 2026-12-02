@@ -73,11 +73,17 @@ export type RuntimeCheck = {
   status: "match" | "drift" | "unverified";
   reason: "FINGERPRINT_MISMATCH" | "RUNTIME_UNAVAILABLE" | "EVIDENCE_UNAVAILABLE" | "FINGERPRINT_NOT_RECORDED" | null;
 };
+export type RuntimeLimits = {
+  max_cost_usd: string;
+  request_timeout_ms: number;
+  attempt_timeout_ms: number;
+};
 export type PolicyList = List<PolicyVersion> & {
   active_versions: { application_id: string | null; version: string }[];
   production_gate_available: boolean;
   runtime_drift_mode: "warn" | "off";
   runtime_checks: RuntimeCheck[];
+  runtime_limits: RuntimeLimits;
 };
 type ModelEdit = Pick<CatalogModel, "enabled" | "context_limit" | "capabilities"> & { price?: PriceInput };
 type ProviderInput = Omit<Provider, "id" | "verified_at" | "credential_last4"> & { api_key?: string };

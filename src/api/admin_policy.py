@@ -36,7 +36,7 @@ from src.models.policy import (
     ValidationResult,
 )
 from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider, policy_status
-from src.services.active_gateway import ActivePolicyGateway
+from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.services.catalog import CatalogService
 from src.services.catalog_verification import CatalogVerifier
 from src.services.evaluation_gate import GateRecordSource, GateResolver
@@ -258,7 +258,7 @@ def list_public_models(actor: ActorDep, svc: ServicesDep, readable_apps: Readabl
 # ── policies ──
 @router.get("/admin/routing-policies")
 def list_policies(
-    actor: AdminDep, svc: ServicesDep, records: RegressionRecordsDep, fingerprint: FingerprintDep,
+    request: Request, actor: AdminDep, svc: ServicesDep, records: RegressionRecordsDep, fingerprint: FingerprintDep,
 ) -> dict:
     versions = svc.policies.list_policies(actor)
     latest = svc.store.latest_regression([v.version for v in versions]) if isinstance(svc.store, PostgresPolicyStore) else {}
@@ -270,11 +270,18 @@ def list_policies(
     mode = get_settings().f03_runtime_drift_mode
     checks = check_active_policies(svc.store, records, fingerprint) if mode == "warn" else []
     log_runtime_checks(checks)
+    gateway = getattr(request.app.state, "gateway", None)
+    config = gateway._config if isinstance(gateway, ActivePolicyGateway) else ActiveRoutingSettings()
     return {
         "items": items, "next_cursor": None, "active_versions": active_versions,
         "production_gate_available": not isinstance(svc.gate, UnconfiguredGateProvider),
         "runtime_drift_mode": mode,
         "runtime_checks": [check.model_dump(mode="json") for check in checks],
+        "runtime_limits": {
+            "max_cost_usd": str(config.max_cost_usd),
+            "request_timeout_ms": config.request_timeout_ms,
+            "attempt_timeout_ms": config.attempt_timeout_ms,
+        },
     }
 
 

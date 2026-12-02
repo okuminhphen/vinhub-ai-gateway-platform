@@ -1,0 +1,27 @@
+import type { PolicyInput, RoutingRule, RuntimeLimits } from "./f03Api";
+
+type Constraints = PolicyInput["constraints"];
+type ConstraintFields = { budget: string; latency: string };
+
+export function initialConstraintFields(existing: Constraints | null, limits: RuntimeLimits): ConstraintFields {
+  if (!existing) return { budget: limits.max_cost_usd, latency: String(limits.request_timeout_ms) };
+  return { budget: existing.max_cost_per_request_usd ?? "", latency: String(existing.max_latency_ms ?? "") };
+}
+
+export function constraintErrors(
+  fields: ConstraintFields, limits: RuntimeLimits, existing: Constraints | null,
+): Partial<ConstraintFields> {
+  const errors: Partial<ConstraintFields> = {};
+  // A value already stored can be carried forward because the gateway still applies its ceiling.
+  if (fields.budget !== existing?.max_cost_per_request_usd && Number(fields.budget) > Number(limits.max_cost_usd)) {
+    errors.budget = `Trần chi phí không được vượt quá ${limits.max_cost_usd} USD/request.`;
+  }
+  if (fields.latency !== String(existing?.max_latency_ms ?? "") && Number(fields.latency) > limits.request_timeout_ms) {
+    errors.latency = `Giới hạn độ trễ không được vượt quá ${limits.request_timeout_ms} ms.`;
+  }
+  return errors;
+}
+
+export function rulesForSave(defaultRoutes: RoutingRule[], savedRules: RoutingRule[]): RoutingRule[] {
+  return [...defaultRoutes, ...savedRules.filter((rule) => rule.task_type !== "default")];
+}
