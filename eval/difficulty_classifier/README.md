@@ -27,3 +27,16 @@ Không đưa `eval_name` vào đầu vào của classifier (dễ làm lệch); c
 ## Chưa làm
 
 Huấn luyện và đánh giá classifier, so sánh `small` với `large`, chọn kho vector, nối vào `classify_prompt`.
+
+## Kết quả thử classifier (text-embedding-3-small, test 1000 prompt)
+
+Phân bố test: easy 268, medium 518, hard 214; đoán theo lớp đa số đạt acc 0,518.
+
+| Phương pháp | acc | macro-F1 |
+| --- | --- | --- |
+| Logistic regression (`train_logreg.py`, numpy) | 0,513 | 0,507 |
+| kNN trên pgvector (`pgvector_knn.py`, k=61, cosine) | 0,574 | 0,500 |
+
+Chưa đủ để thay LLM: tín hiệu yếu, logistic regression không hơn lớp đa số về acc. Nhãn là "model nào trả lời đúng", không hoàn toàn là độ khó nội dung. Kết quả nằm trong `logreg_result.json` và `pgvector_knn_result.json`.
+
+pgvector: dùng database riêng `routerbench_difficulty` trong container Postgres của repo (`pgvector/pgvector:0.8.7-pg17`), bảng `prompt_embeddings`, chỉ mục HNSW cosine.
