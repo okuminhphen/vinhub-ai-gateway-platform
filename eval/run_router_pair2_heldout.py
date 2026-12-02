@@ -27,7 +27,8 @@ def summarize(results: list[dict], expected: int) -> dict:
     for result in results:
         rows[result["strategy"]][result["case_number"]] = Measurement(
             result["status"] == "correct", Decimal(result["usd"]) if result["usd"] is not None else None,
-            Decimal(result["router_usd"]), result["latency_ms"], result["router_ms"], result["selected_strong"],
+            Decimal(result["router_usd"]) if result["router_usd"] is not None else None,
+            result["latency_ms"], result["router_ms"], result["selected_strong"],
         )
     return paired_metrics(rows, expected)
 
@@ -62,6 +63,10 @@ async def run(rows: list[dict], lock: dict, families: Path, target: Path, budget
     write_new(target / "report.json", {
         "schema": REPORT_SCHEMA, "test_sha256": target.name, "automatic_cases": len(rows),
         "metrics": summary, "candidate": lock, "ledger": {k: str(v) for k, v in ledger.totals().items()},
+        "overhead": {
+            field: str(sum((Decimal(result[field]) for result in results if result[field] is not None), Decimal(0)))
+            for field in ("error_retry_usd", "pending_usd")
+        },
     })
     return int(ledger.exhausted or len(results) != len(rows) * len(STRATEGIES))
 

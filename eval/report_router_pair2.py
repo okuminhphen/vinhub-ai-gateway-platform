@@ -26,13 +26,11 @@ def _interval(values: list[float | None] | None) -> str:
         f"{high.quantize(Decimal('.01'), rounding=ROUND_CEILING):+.2f}]"
 
 
-def cost_projection(report: dict, count: int = 100, *, include_reserves: bool = False) -> dict[str, Decimal | None]:
+def cost_projection(report: dict, count: int = 100) -> dict[str, Decimal | None]:
     results = report["strategies"]
-    reserves = report["reserved_by_strategy"]
     return {
-        name: (Decimal(results[name]["cost_usd"]) - (0 if include_reserves else Decimal(reserves[name])))
-        * count / Decimal(str(results[name]["cost_cases"]))
-        if results[name]["cost_cases"] else None
+        name: Decimal(results[name]["cost_usd"]) * count / results[name]["cases"]
+        if results[name]["cases"] and results[name]["cost_cases"] == results[name]["cases"] else None
         for name in STRATEGIES
     }
 
@@ -45,25 +43,57 @@ def render(report: dict, ledger: dict, lock_sha: str | None, preflight: str) -> 
         f"Dev Clean v2 · {report['cohort']}/{report['input_cases']} ca đối chiếu · "
         f"fold sizes {report['fold_sizes']} · `reference-v2` · judge tắt.",
         "",
-        "## L1 · Flash-Lite",
+        "## M1–M2 · Usage Flash-Lite và độ phủ dev",
         "",
-        "| Loại chấm | Ghi nhận / dự kiến | Có văn bản | Kết thúc length | Đúng / chấm được |",
-        "| --- | ---: | ---: | ---: | ---: |",
+        "| Loại chấm | Ghi nhận / dự kiến | Có văn bản | Kết thúc length | Lỗi provider cuối | Đúng / chấm được |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
     ]
     for name, row in report["matrix"]["gemini_flash_lite"]["grading"].items():
         lines.append(f"| {name} | {row['observed']}/{row['expected']} | {row['text']} | {row['length']} | "
-                     f"{row['correct']}/{row['scored']} |")
-    lines += ["", f"Sổ lượt này · quyết toán `${ledger['settled_usd']}` · chờ đối soát "
-              f"`${ledger['pending_usd']}` · tổng cam kết `${ledger['committed_usd']}` "
-              f"qua {ledger['calls']} lượt gọi. Tái dùng bản ghi GPT-5.4, Luna, Nano và embedding.",
-              ""]
-    if report["cohort"] != report["input_cases"]:
-        lines += ["Flash-Lite dừng khi phần còn lại của trần L1 0,05 USD không đủ đặt trước cho lượt gọi tiếp theo.", ""]
+                     f"{row['errors']} | {row['correct']}/{row['scored']} |")
     lines += [
-              "## L2 · So sánh trên dev", "",
-              "| Strategy | Đúng / tổng (%) | USD (% strong) | Phí router USD | p50 / p95 ms | % strong | G-Core "
+        "",
+        f"Sổ mới dùng chung trần 0,10 USD · quyết toán `${ledger['settled_usd']}` · chờ đối soát "
+        f"`${ledger['pending_usd']}` · tổng cam kết `${ledger['committed_usd']}` qua {ledger['calls']} lượt gọi. "
+        "Flash-Lite và embedding chạy ở hai tiến trình riêng. GPT-5.4 và nhãn H2 dùng lại.",
+        "",
+        "| Ma trận dev | Dự phòng USD (lượt) | Phí lỗi/retry đã quyết toán USD |",
+        "| --- | ---: | ---: |",
+    ]
+    for arm, row in (report["matrix"] | report["classifier_overhead"]).items():
+        lines.append(f"| `{arm}` | {_number(row['pending_usd'], 8)} ({row['pending_calls']}) "
+                     f"| {_number(row['error_retry_usd'], 8)} |")
+    usage = report["gemini_usage"]
+    thinking_cost = Decimal(usage["thinking_tokens"]) * Decimal("2.50") / 1_000_000
+    lines += [
+        "",
+        f"SDK ghi nhận **{usage['thinking_tokens']:,} thinking token** "
+        f"và {usage['completion_tokens']:,} output token trong {usage['responses_with_usage']} phản hồi M2 có usage. "
+        f"{usage['responses_with_thinking']} phản hồi có thinking token dương. "
+        f"Thinking token thuộc tổng output của SDK, tương đương `${thinking_cost:.8f}` ở giá 2,50 USD/1M token. "
+        "Các bản ghi trước M2 lưu tổng output token, thiếu trường tách riêng thinking. Cấu hình reasoning giữ nguyên.",
+        "",
+    ]
+    if historical := report["historical_flash_lite"]:
+        lines += [
+            "| Flash-Lite · USD trung bình trên cùng ID thành công | Số ca | 01/12 giá sổ | 01/12 tính giá Pair 2 | Pair 2 |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+        for method, row in historical.items():
+            lines.append(
+                f"| {method} | {row['matched']} | {_number(row['dec01_usd'], 8)} "
+                f"| {_number(row['dec01_repriced_usd'], 8)} | {_number(row['pair2_usd'], 8)} |"
+            )
+        lines += ["", "Giá ma trận 01/12 là 0,10/0,40 USD mỗi triệu input/output token. "
+                  "Cột quy đổi dùng giá Pair 2 0,30/2,50 USD trên cùng usage để đối chiếu lượng token.", ""]
+    if report["cohort"] != report["input_cases"]:
+        lines += ["Replay dùng các ca có kết quả ở cả hai model.", ""]
+    lines += [
+              "## M3 · So sánh trên dev", "",
+              "| Strategy | Đúng / tổng (%) | USD (% strong) | Chi phí cũ (sổ) USD | "
+              "Phí router USD | p50 / p95 ms | % strong | G-Core "
               "| CI 95% vs strong (điểm %) | CI 95% vs random cùng tỷ lệ (điểm %) |",
-              "| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |"]
+              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |"]
     for name in (*STRATEGIES, "random_50", "oracle", *(f"random_same_share/{name}" for name in ROUTERS)):
         row = results[name]
         gate = row["g_core"] if row["g_core"] is not None else row["cohort_g_core"]
@@ -71,6 +101,7 @@ def render(report: dict, ledger: dict, lock_sha: str | None, preflight: str) -> 
         lines.append(
             f"| `{name}` | {row['correct']:.8g}/{row['cases']} ({_number(row['accuracy_pct'])}%) "
             f"| {_number(row['cost_usd'], 6)} ({_number(row['cost_pct_strong'])}%) "
+            f"| {_number(row['old_cost_usd'], 6)} "
             f"| {_number(row['router_cost_usd'], 6)} | {_latency(row['latency'])} "
             f"| {_number(row['strong_share_pct'])} | {gate} | {_interval(row['bootstrap_vs_strong'])} "
             f"| {_interval(row['bootstrap_vs_random_same_share'])} |"
@@ -88,10 +119,9 @@ def render(report: dict, ledger: dict, lock_sha: str | None, preflight: str) -> 
         "G-Core yêu cầu chênh điểm với strong ≥ −5 điểm phần trăm và chi phí ≤ 70% strong trên đủ ca. "
         "Ba bản best dùng biên chọn dev −3 điểm phần trăm, loại tỷ lệ strong 0% và phá hòa bằng phí.",
         "",
-        "Chi phí gồm usage theo giá Standard và dự phòng với lượt thiếu usage. Latency replay cộng lượt sinh "
-        "đã đo với classifier H2. Hai router cục bộ không có lượt API riêng, thời gian xử lý cục bộ không "
-        "được đo trong replay. Embedding cũ thiếu latency API, vì vậy latency đầu-cuối là N/A. "
-        f"Riêng phần sinh của embedding_best có p50/p95 {_latency(report['generation_latency']['embedding_best'])} ms.",
+        "Chi phí tính theo usage của lượt thành công được dùng cho kết quả mỗi ca. Chi phí cũ dùng công thức sổ "
+        "trên cùng ca và cùng lựa chọn tuyến. Dự phòng và phí lỗi/retry đã quyết toán được ghi ở bảng riêng. "
+        "Latency replay cộng lượt sinh đã đo với classifier H2. Hai router cục bộ không có lượt API riêng.",
         "",
     ]
     if report["cohort"] != report["input_cases"]:
@@ -107,28 +137,40 @@ def render(report: dict, ledger: dict, lock_sha: str | None, preflight: str) -> 
             if config["kind"] == "llm" else f"τ={config['threshold']:.2f}"
             + (f", k={config['k']}" if config["k"] else "")
         )
-        eligible = "đạt" if report["passes_dev_margin"][name] else "không đạt"
-        lines.append(f"- `{name}` · {config_details} · {eligible} biên dev · SHA‑256 `{selected['sha256']}`.")
+        eligible = "trong biên dev" if report["passes_dev_margin"][name] else "ngoài biên dev"
+        lines.append(f"- `{name}` · {config_details} · {eligible} · SHA‑256 `{selected['sha256']}`.")
+    timing = report["embedding_sample"]
     lines += [
-        "", "## L3 · Ước phí 100 ca × 7 chiến lược", "",
-        "| Strategy | USD từ usage đã quyết toán | USD gồm dự phòng |", "| --- | ---: | ---: |",
+        "",
+        f"Embedding dùng {timing['measured']}/{timing['sent']} lượt mẫu có latency, p50/p95 qua client và sổ "
+        f"**{_latency(timing)} ms**. Latency đầu-cuối trong bảng là ước tính bằng cách ghép latency sinh từng ca "
+        "với phân phối latency đo được theo loại chấm.",
+        "",
+        "### Accuracy theo loại chấm",
+        "",
+        "| Strategy | JSON | Reference | Tool |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for name in STRATEGIES:
+        segments = report["by_grading"][name]
+        items = [f"{row['correct']}/{row['cases']} "
+                 f"({_number(Decimal(row['correct']) * 100 / row['cases'] if row['cases'] else None)}%)"
+                 for row in (segments[method] for method in ("json", "reference", "tool"))]
+        lines.append(f"| `{name}` | " + " | ".join(items) + " |")
+    lines += [
+        "", "## M4 · Ước phí 100 ca × 7 chiến lược", "",
+        "| Strategy | USD theo usage |", "| --- | ---: |",
     ]
     projected = cost_projection(report)
-    conservative = cost_projection(report, include_reserves=True)
     for name, amount in projected.items():
-        upper = conservative[name]
-        lines.append(f"| `{name}` | {_number(amount, 6)} | {_number(upper, 6)} |")
+        lines.append(f"| `{name}` | {_number(amount, 6)} |")
     estimate = sum(projected.values(), Decimal(0)) if all(value is not None for value in projected.values()) else None
-    estimate_with_reserves = sum(conservative.values(), Decimal(0)) if all(
-        value is not None for value in conservative.values()
-    ) else None
     lines += [
-        f"| **Tổng** | **{_number(estimate, 6)}** | **{_number(estimate_with_reserves, 6)}** |",
+        f"| **Tổng** | **{_number(estimate, 6)}** |",
         "",
         "Ước lượng bằng chi phí trung bình từng ca đo được cho mỗi chiến lược nhân 100. "
-        "Các baseline tính từ kết quả fixed có sẵn nên không làm tăng phí. Cột usage là mức theo phần đã "
-        "quyết toán và cột dự phòng tính thêm cận trên của các lượt chưa có usage trên dev. Thành phần tool "
-        "và độ dài câu trả lời có thể làm phí lượt thật thay đổi.",
+        "Các baseline dùng hai kết quả fixed. Thành phần tool, độ dài câu trả lời và lỗi provider "
+        "có thể làm tổng theo sổ của lượt thật thay đổi.",
         "",
         f"- SHA‑256 lock · `{lock_sha}`." if lock_sha else "- Chưa có lock đạt điều kiện.",
         f"- Preflight · {preflight}.",

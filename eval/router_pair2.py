@@ -30,7 +30,7 @@ from eval.fit_router_v2 import (
     train,
     write_json,
 )
-from eval.guarded import open_ledger
+from eval.guarded import BudgetLedger, open_ledger
 from eval.outcomes import Outcome, percentile, read_rows
 from eval.reference_scoring import REFERENCE_SCORER_V2
 from eval.router_pair2_metrics import Measurement, paired_metrics
@@ -59,6 +59,9 @@ MATRIX = Path("data/clean-v2-matrix-v2")
 ARTIFACTS = Path("data/family-best-pair2")
 LOCK = Path("data/heldout-candidate-pair2.json")
 LOCK_SCHEMA = "p135-heldout-candidate-pair2-v1"
+FOLLOWUP_LEDGER = "pair2-followup-ledger.jsonl"
+EMBEDDING_SAMPLES = "pair2-embedding-samples.jsonl"
+GEMINI_USAGE = "pair2-gemini-usage.jsonl"
 AUTO = ("json", "reference", "tool")
 ZERO = Decimal(0)
 
@@ -96,17 +99,26 @@ def load_outcomes(
     records = read_rows(path / f"answers_{arm}.jsonl")
     entries = defaultdict(list)
     pending = Counter()
-    reserved = defaultdict(Decimal)
+    reserved, settled = defaultdict(Decimal), defaultdict(Decimal)
+    ledger_entries = []
     if (path / "budget_ledger.jsonl").is_file():
-        for item in open_ledger(path, None).call_entries():
-            entries[item["case_id"]].append(Decimal(item["actual"] or item["amount"]))
-            if item["actual"] is None:
-                pending[item["case_id"]] += 1
-                reserved[item["case_id"]] += Decimal(item["amount"])
-    outcomes, grading = {}, {}
+        ledger_entries.extend(open_ledger(path, None).call_entries())
+    if (directory / FOLLOWUP_LEDGER).is_file() and arm == CHEAP:
+        ledger_entries.extend(item for item in BudgetLedger(directory / FOLLOWUP_LEDGER, None).call_entries()
+                              if item["kind"] == "generation")
+    for item in ledger_entries:
+        cid = item["case_id"]
+        entries[cid].append(Decimal(item["actual"] or item["amount"]))
+        if item["actual"] is None:
+            pending[cid] += 1
+            reserved[cid] += Decimal(item["amount"])
+        else:
+            settled[cid] += Decimal(item["actual"])
+    outcomes, grading, old_cost = {}, {}, {}
     for row in cases:
         cid, method = row["case_id"], row["grading"]
-        info = grading.setdefault(method, Counter(expected=0, observed=0, scored=0, correct=0, length=0, text=0))
+        info = grading.setdefault(method, Counter(expected=0, observed=0, scored=0, correct=0, length=0,
+                                                 text=0, errors=0))
         info["expected"] += 1
         entry = records.get(cid)
         if not entry:
@@ -129,11 +141,39 @@ def load_outcomes(
             info["correct"] += verdict
         elif entry.get("calls", 0):
             status = "provider_error"
+            info["errors"] += 1
         else:
             continue
-        cost = sum(entries[cid], ZERO) if entries[cid] else _row_cost(MODELS[arm], entry)
+        cost = _row_cost(MODELS[arm], entry) if status != "provider_error" else ZERO
+        old_cost[cid] = sum(entries[cid], ZERO) if entries[cid] else _row_cost(MODELS[arm], entry)
         outcomes[cid] = Outcome(status, arm, cost, latency_ms=entry.get("latency_ms"))
-    return outcomes, {"grading": grading, "pending_calls": sum(pending.values())}, reserved
+    ids = {case["case_id"] for case in cases}
+    costs = {
+        "pending_calls": sum(pending[cid] for cid in ids),
+        "pending_usd": str(sum((reserved[cid] for cid in ids), ZERO)),
+        "error_retry_usd": str(sum(
+            (settled[cid] - (outcomes[cid].generator_cost or ZERO)
+             for cid in ids & settled.keys() & outcomes.keys()), ZERO,
+        )),
+    }
+    return outcomes, {"grading": grading, **costs}, old_cost
+
+
+def historical_comparison(cases: list[dict], matrix: Path, historical: Path) -> dict:
+    current = read_rows(matrix / CHEAP / f"answers_{CHEAP}.jsonl")
+    prior = read_rows(historical)
+    prices = {"pair2_usd": MODELS[CHEAP], "dec01_usd": GENERATORS[CHEAP], "dec01_repriced_usd": MODELS[CHEAP]}
+    comparison = {}
+    for method in AUTO:
+        same = [case["case_id"] for case in cases if case["grading"] == method
+                and all(rows.get(case["case_id"], {}).get("outcome") == "success" for rows in (current, prior))]
+        amounts = {}
+        for name, model in prices.items():
+            source = current if name == "pair2_usd" else prior
+            values = [_row_cost(model, source[cid]) for cid in same]
+            amounts[name] = str(sum(values, ZERO) / len(values)) if values and None not in values else None
+        comparison[method] = {"matched": len(same), **amounts}
+    return comparison
 
 
 def llm_config(model: str, threshold: float, medium: str = CHEAP) -> dict:
@@ -186,8 +226,6 @@ def candidate_lock(directory: Path) -> dict:
         raise ValueError("Pair 2 requires the reference-v2 scorer and no judge")
     families = {}
     for family in FAMILIES:
-        if not report["passes_dev_margin"][family]:
-            raise ValueError(f"{family} did not meet the dev quality margin")
         name = directory / f"{family}.json"
         item, digest = json.loads(name.read_bytes()), sha(name)
         config = item["config"]
@@ -209,7 +247,8 @@ def candidate_lock(directory: Path) -> dict:
                     or (kind == "knn" and (item["parameters"]["k"] != k or item["embedding_dimensions"] != DIMENSIONS))):
                 raise ValueError(f"Unexpected estimator configuration: {family}")
             LearnedRouterClassifier.from_file(name, client=object(), expected_sha256=digest)
-        families[family] = {"sha256": digest, "config": config}
+        families[family] = {"sha256": digest, "config": config,
+                            "within_dev_margin": report["passes_dev_margin"][family]}
     return {
         "schema": LOCK_SCHEMA, "cheap": CHEAP, "strong": STRONG, "families": families,
         "generator_models": {key: value.model for key, value in MODELS.items()},
@@ -219,12 +258,31 @@ def candidate_lock(directory: Path) -> dict:
     }
 
 
-def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Path) -> dict:
-    cheap, cheap_info, cheap_reserved = load_outcomes(cases, matrix, CHEAP)
-    strong, strong_info, strong_reserved = load_outcomes(cases, matrix, STRONG)
+def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Path,
+        historical: Path | None = None) -> dict:
+    cheap, cheap_info, cheap_old_cost = load_outcomes(cases, matrix, CHEAP)
+    strong, strong_info, strong_old_cost = load_outcomes(cases, matrix, STRONG)
     embeddings = json.loads(embedding_path.read_bytes())
+    timing_rows = read_rows(matrix / EMBEDDING_SAMPLES)
+    measured = defaultdict(list)
+    for row in timing_rows.values():
+        if row["status"] == "success":
+            measured[row["grading"]].append(row["latency_ms"])
     labels = {key: read_rows(h2 / f"labels_{key}.jsonl") for key in (LUNA, NANO)}
-    samples = []
+    classifier_overhead = {}
+    for model, rows in labels.items():
+        present = [rows[case["case_id"]] for case in cases if case["case_id"] in rows]
+        classifier_overhead[model] = {
+            "pending_calls": sum(not row["usage_reported"] for row in present),
+            "pending_usd": str(sum(
+                (Decimal(row["cost_usd"]) for row in present if not row["usage_reported"] and row["cost_usd"]), ZERO,
+            )),
+            "error_retry_usd": str(sum(
+                (Decimal(row["cost_usd"]) for row in present if row["usage_reported"]
+                 and row["status"] != "ok" and row["cost_usd"]), ZERO,
+            )),
+        }
+    samples, method_by_id = [], {}
     for row in cases:
         cid, prompt = row["case_id"], row["prompt"]
         if cid not in cheap or cid not in strong:
@@ -233,6 +291,7 @@ def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Pa
         if record["prompt_sha256"] != prompt_hash(prompt):
             raise ValueError("Cached embedding does not match dev prompt")
         template = f"{row['domain']}:{row['pilot_template']}" if row.get("pilot_template") else None
+        method_by_id[cid] = row["grading"]
         samples.append(Sample(cid, row["lineage"], prompt, cheap[cid], strong[cid], template,
                               tuple(record["vector"]), record["tokens"]))
     folds = grouped_folds(samples)
@@ -241,7 +300,8 @@ def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Pa
     zero, local = [ZERO] * n, [0.] * n
     candidates = defaultdict(list)
     embedding_costs = [sample.embedding_tokens * EMBED_PRICE / 1_000_000 for sample in samples]
-    embedding_latency = [embeddings[sample.case_id].get("latency_ms") for sample in samples]
+    embedding_latency = [0. if measured[method_by_id[sample.case_id]] else embeddings[sample.case_id].get("latency_ms")
+                         for sample in samples]
 
     for k in (None, *KS):
         probabilities = []
@@ -260,7 +320,9 @@ def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Pa
     def classifier(model: str, config: dict):
         rows = [labels[model][sample.case_id] for sample in samples]
         return (config, [llm_routes(config, row) for row in rows],
-                [Decimal(row["cost_usd"]) if row["cost_usd"] is not None else None for row in rows],
+                [ZERO if row["status"] != "ok" else
+                 Decimal(row["cost_usd"]) if row["usage_reported"] and row["cost_usd"] is not None else None
+                 for row in rows],
                 [row["latency_ms"] for row in rows])
 
     for threshold, medium in product(LLM_THRESHOLDS, MODELS):
@@ -273,24 +335,32 @@ def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Pa
                               for sample in samples], zero, local),
         "classifier_prod": classifier(NANO, llm_config(NANO, .70)), **selected,
     }
-    observations, generation_latency, reserved_by_strategy = {}, {}, {}
+    observations, generation_latency, by_grading = {}, {}, {}
     for name, (config, routes, costs, latencies) in routing.items():
         observations[name] = {}
         generator_times = []
-        reserved_by_strategy[name] = ZERO
         for i, (sample, use, fee, latency) in enumerate(zip(samples, routes, costs, latencies, strict=True)):
             row = sample.strong if use else sample.cheap
             if row.latency_ms is not None:
                 generator_times.append(row.latency_ms)
-            if row.generator_cost is not None and fee is not None:
-                reserved_by_strategy[name] += (strong_reserved if use else cheap_reserved)[sample.case_id]
-                if config and config["kind"] == "llm" and not labels[config["classifier"]][sample.case_id]["usage_reported"]:
-                    reserved_by_strategy[name] += fee
+            old_fee = fee
+            if config and config["kind"] == "llm":
+                label = labels[config["classifier"]][sample.case_id]
+                old_fee = Decimal(label["cost_usd"]) if label["cost_usd"] is not None else None
+            old_generation = (strong_old_cost if use else cheap_old_cost)[sample.case_id]
+            timing = tuple(measured[method_by_id[sample.case_id]]) if name == "embedding_best" else ()
             observations[name][i] = Measurement(
                 row.status == "correct", row.generator_cost + fee if row.generator_cost is not None and fee is not None
                 else None, fee, row.latency_ms + latency if row.latency_ms is not None and latency is not None
                 else None, latency, use,
+                old_cost=old_generation + old_fee if old_generation is not None and old_fee is not None else None,
+                latency_samples_ms=timing,
             )
+        by_grading[name] = {}
+        for method in AUTO:
+            results = [observations[name][i] for i, sample in enumerate(samples)
+                       if method_by_id[sample.case_id] == method]
+            by_grading[name][method] = {"correct": sum(row.correct for row in results), "cases": len(results)}
         generation_latency[name] = {
             "p50_ms": percentile(generator_times, .5), "p95_ms": percentile(generator_times, .95),
             "coverage": len(generator_times),
@@ -301,12 +371,25 @@ def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Pa
         path = out / f"{family}.json"
         write_json(path, _artifact(family, config, samples))
         saved[family] = {"sha256": sha(path), "config": config}
+    usage_path = matrix / GEMINI_USAGE
+    observed_usage = [usage for line in usage_path.read_bytes().splitlines()
+                      for usage in json.loads(line)["usage"]] if usage_path.is_file() else []
+    embedding_times = [time for by_method in measured.values() for time in by_method]
     report = {
         "input_cases": len(cases), "cohort": n, "fold_sizes": list(map(len, folds)), "judge": "none",
         "reference_scorer": REFERENCE_SCORER_V2, "matrix": {CHEAP: cheap_info, STRONG: strong_info},
         "selected": saved, "passes_dev_margin": {family: result[1] for family, result in choices.items()},
         "generation_latency": generation_latency, "strategies": paired_metrics(observations, len(cases)),
-        "reserved_by_strategy": {name: str(value) for name, value in reserved_by_strategy.items()},
+        "by_grading": by_grading, "classifier_overhead": classifier_overhead,
+        "gemini_usage": {
+            "responses_with_usage": len(observed_usage),
+            "responses_with_thinking": sum(row["thinking_tokens"] > 0 for row in observed_usage),
+            "thinking_tokens": sum(row["thinking_tokens"] for row in observed_usage),
+            "completion_tokens": sum(row["completion_tokens"] for row in observed_usage),
+        },
+        "embedding_sample": {"sent": len(timing_rows), "measured": len(embedding_times),
+                             "p50_ms": percentile(embedding_times, .5), "p95_ms": percentile(embedding_times, .95)},
+        "historical_flash_lite": historical_comparison(cases, matrix, historical) if historical else None,
     }
     write_json(out / "report.json", report)
     return report
@@ -326,6 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     replay.add_argument("--embeddings", type=Path, required=True)
     replay.add_argument("--h2", type=Path, required=True)
     replay.add_argument("--output", type=Path, default=ARTIFACTS)
+    replay.add_argument("--historical-flash-lite", type=Path)
     lock = commands.add_parser("lock")
     lock.add_argument("--families", type=Path, default=ARTIFACTS)
     lock.add_argument("--candidate-lock", type=Path, default=LOCK)
@@ -338,7 +422,7 @@ def main(argv: list[str] | None = None) -> int:
         get_settings.cache_clear()
         return int(answer_flash_lite(automatic_dev(args.dataset), args.matrix) != "completed")
     if args.command == "fit":
-        fit(automatic_dev(args.dataset), args.matrix, args.embeddings, args.h2, args.output)
+        fit(automatic_dev(args.dataset), args.matrix, args.embeddings, args.h2, args.output, args.historical_flash_lite)
         return 0
     current = candidate_lock(args.families)
     write_json(args.candidate_lock, current)

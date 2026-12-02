@@ -9,13 +9,17 @@ Chuẩn bị trong worktree được quyền đọc artifact dev. Đặt ma tr�
 ```powershell
 $env:F01_EXTERNAL_EGRESS_APP_IDS = 'pilot_it_helpdesk,pilot_cskh'
 python -m eval.router_pair2 answers --save-dev-responses --dotenv <repo-goc>/.env
-python -m eval.router_pair2 fit --embeddings <dev-embeddings.json> --h2 <thu-muc-nhan-H2>
+python -m eval.run_router_pair2_dev gemini --save-dev-responses --dotenv <repo-goc>/.env
+python -m eval.run_router_pair2_dev embedding --dotenv <repo-goc>/.env
+python -m eval.router_pair2 fit --embeddings <dev-embeddings.json> --h2 <thu-muc-nhan-H2> --historical-flash-lite <ma-tran-01-12-answers.jsonl>
 python -m eval.router_pair2 lock
 ```
 
 Lệnh `answers` nối tiếp sổ hiện có với trần 0,05 USD, không chạy lượt lặp. Phản hồi đính kèm chỉ lưu dưới `data/`. Ledger Flash-Lite dùng giá Standard 0,30 USD input và 2,50 USD output mỗi triệu token. Áp dụng giá mới riêng cho Pair 2 để các báo cáo lịch sử giữ nguyên. [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) · [GPT-5.4](https://developers.openai.com/api/docs/models/gpt-5.4)
 
-Lệnh `fit` dùng lại cách chia năm fold theo nhóm của `fit_router_v2`. Logistic và kNN dự đoán trên fold ngoài tập fit. Nhãn Luna và Nano được đo độc lập từ H2. Lệnh chọn ứng viên theo accuracy cao nhất, có gửi strong và cách strong tối đa 3 điểm phần trăm. Chi phí dùng để phân hạng khi hòa. Nếu một họ chưa đạt biên, báo cáo vẫn giữ phép đo để phân tích và lệnh khóa từ chối chốt một bộ ba ứng viên chưa đạt.
+Hai lệnh `run_router_pair2_dev` dùng sổ mới với trần chung 0,10 USD, mỗi provider một tiến trình. Gemini chỉ chạy ca thiếu và thử lại tối đa một lần ở ca lỗi provider. Embedding đo 20 lượt dev theo loại chấm. Số token thinking quan sát được đã nằm trong tổng output token và được tính theo giá output.
+
+Lệnh `fit` dùng lại cách chia năm fold theo nhóm của `fit_router_v2`. Logistic và kNN dự đoán trên fold ngoài tập fit. Nhãn Luna và Nano dùng số đo H2. Lệnh chọn accuracy cao nhất, có gửi strong và ưu tiên biên tối đa −3 điểm phần trăm so với strong. Chi phí theo usage thành công dùng để phân hạng khi hòa. Nếu một họ ở ngoài biên, chọn cấu hình đúng nhiều nhất và ghi trạng thái đó trong báo cáo và lock. Chi phí dự phòng, phí lỗi và retry được báo riêng khỏi chi phí chiến lược.
 
 ## Bàn giao vận hành
 

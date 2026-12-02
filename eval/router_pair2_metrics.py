@@ -25,6 +25,8 @@ class Measurement:
     latency_ms: float | None
     router_ms: float | None
     strong: bool
+    old_cost: Decimal | None = None
+    latency_samples_ms: tuple[float, ...] = ()
 
 
 Weighted = tuple[Measurement, Fraction]
@@ -48,7 +50,11 @@ def _sum_known(rows: list[Weighted], field: str) -> tuple[Fraction, Fraction]:
 
 
 def _latencies(rows: list[Weighted], field: str) -> dict:
-    known = sorted((value, weight) for item, weight in rows if (value := getattr(item, field)) is not None)
+    known = sorted(
+        (value + delta, weight / (len(item.latency_samples_ms) or 1))
+        for item, weight in rows if (value := getattr(item, field)) is not None
+        for delta in item.latency_samples_ms or (0,)
+    )
     coverage = sum((weight for _, weight in known), ZERO)
 
     def percentile(fraction: Fraction) -> float | None:
@@ -108,6 +114,7 @@ def paired_metrics(
         correct = [sum((weight for item, weight in choices if item.correct), ZERO) for choices in cases.values()]
         reference = [Fraction(strong[case].correct) for case in cases]
         cost, cost_cases = _sum_known(flat, "cost")
+        old_cost, old_cost_cases = _sum_known(flat, "old_cost")
         router_cost, router_cases = _sum_known(flat, "router_cost")
         reference_cost, reference_cases = _sum_known([(strong[case], ONE) for case in cases], "cost")
         ratio = cost / reference_cost if count and cost_cases == reference_cases == count and reference_cost else None
@@ -125,6 +132,7 @@ def paired_metrics(
             "correct": float(sum(correct)), "cases": count,
             "accuracy_pct": float(sum(correct) * 100 / count) if count else None,
             "cost_usd": _usd(cost) if cost_cases else None, "cost_cases": float(cost_cases),
+            "old_cost_usd": _usd(old_cost) if old_cost_cases else None,
             "cost_pct_strong": float(ratio * 100) if ratio is not None else None,
             "router_cost_usd": _usd(router_cost) if router_cases else None, "router_cost_cases": float(router_cases),
             "latency": _latencies(flat, "latency_ms"), "router_latency": _latencies(flat, "router_ms"),

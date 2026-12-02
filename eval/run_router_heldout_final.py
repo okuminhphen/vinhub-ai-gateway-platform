@@ -357,15 +357,25 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
             "fallback": fallback, "egress_blocks": guard.violations,
             "attempt_errors": [attempt.error_code for attempt in attempts if attempt.error_code]}
     if pair2_terms is not None:
-        provider_router_calls = [entry for entry in system_calls if entry["kind"] != "generation"]
+        successful_attempts = [attempt for attempt in attempts if attempt.outcome == "success"] if response_ok else []
+        generation = None if any(attempt.usage is None for attempt in successful_attempts) else sum(
+            (usage_cost(attempt.usage, pair2_terms(attempt.model_id)[0]) for attempt in successful_attempts), Decimal(0)
+        )
+        router_cost = Decimal(0)
+        if kind in ("llm", "knn") and traces and traces[0].classifier_status in ("success", "low_confidence"):
+            price = tuple(map(Decimal, config["prices"])) if kind == "llm" else (EMBED_PRICE, Decimal(0))
+            router_usage = traces[0].classifier_usage
+            router_cost = usage_cost(router_usage, price) if router_usage is not None else None
+        total = generation + router_cost if generation is not None and router_cost is not None else None
+        pending = [Decimal(entry["amount"]) for entry in system_calls if entry["actual"] is None]
         result.update(
-            usd=str(sum((Decimal(entry["actual"] or entry["amount"]) for entry in system_calls), Decimal(0)))
-            if system_calls else None,
-            router_usd=str(sum((Decimal(entry["actual"] or entry["amount"]) for entry in provider_router_calls),
-                               Decimal(0))),
+            usd=str(total) if total is not None else None,
+            router_usd=str(router_cost) if router_cost is not None else None,
             latency_ms=round(elapsed_ms, 3),
             router_ms=(round(router.decision_ms, 3) if router.decision_ms is not None else None) if not fixed else 0,
-            unsettled_calls=sum(entry["actual"] is None for entry in system_calls),
+            unsettled_calls=len(pending),
+            pending_usd=str(sum(pending, Decimal(0))),
+            error_retry_usd=str(sum(measured, Decimal(0)) - total) if total is not None else None,
         )
     return result
 

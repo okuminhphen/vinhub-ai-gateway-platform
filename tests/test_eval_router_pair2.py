@@ -19,12 +19,37 @@ from eval.router_pair2 import (
     candidate_lock,
     generator_terms,
     llm_config,
+    load_outcomes,
     sha,
 )
 from eval.run_router_heldout_final import evaluate
 from eval.run_router_pair2_heldout import summarize
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
+from src.services.prompt_routing import ProviderOutputError, ProviderTimeoutError
+
+
+def test_dev_strategy_cost_uses_final_successful_usage_only(tmp_path):
+    matrix = tmp_path / CHEAP
+    ledger = BudgetLedger(matrix / "budget_ledger.jsonl", Decimal(".1"))
+    for case_id, actual in (("retried", None), ("retried", ".005"), ("retried", ".000055"), ("failed", ".004")):
+        call_id = ledger.reserve(Decimal(".01"), case_id=case_id, kind="generation")
+        if actual is not None:
+            ledger.settle(call_id, Decimal(actual))
+    records = [
+        {"case_id": "retried", "outcome": "success", "answer_pass": True,
+         "prompt_tokens": 100, "completion_tokens": 10},
+        {"case_id": "failed", "outcome": "provider_error", "calls": 1,
+         "prompt_tokens": 200, "completion_tokens": 40},
+    ]
+    (matrix / f"answers_{CHEAP}.jsonl").write_text("\n".join(map(json.dumps, records)), encoding="utf-8")
+    cases = [{"case_id": row["case_id"], "grading": "tool"} for row in records]
+
+    outcomes, _, _ = load_outcomes(cases, tmp_path, CHEAP)
+
+    assert outcomes["retried"].generator_cost == Decimal(".000055")
+    assert outcomes["failed"].generator_cost == 0
+    assert sum(item.generator_cost for item in outcomes.values()) == Decimal(".000055")
 
 
 def result(case, strategy, status, usd, ms, strong=False, router_ms=0):
@@ -158,6 +183,17 @@ def test_lock_rejects_incomplete_dev_coverage(pair2_artifacts):
         candidate_lock(pair2_artifacts)
 
 
+def test_lock_records_candidate_outside_margin_for_heldout(pair2_artifacts):
+    path = pair2_artifacts / "report.json"
+    report = json.loads(path.read_bytes())
+    report["passes_dev_margin"]["llm_luna"] = False
+    path.write_text(json.dumps(report), encoding="utf-8")
+
+    locked = candidate_lock(pair2_artifacts)
+
+    assert locked["families"]["llm_luna"]["within_dev_margin"] is False
+
+
 def test_preflight_accepts_pair2_lock_and_leaves_fake_file_unopened(pair2_artifacts, monkeypatch):
     root = pair2_artifacts.parent
     worktree = root / "worktree"
@@ -203,3 +239,25 @@ async def test_pair2_charges_luna_as_classifier_and_keeps_flash_lite_generator(p
     assert Decimal(metrics["router_usd"]) == Decimal(".000015")
     assert Decimal(metrics["usd"]) == Decimal(".000070")
     assert metrics["latency_ms"] >= metrics["router_ms"] >= 0
+
+
+@pytest.mark.parametrize("has_usage", [False, True])
+async def test_pair2_heldout_excludes_generator_error_and_reservation(pair2_artifacts, monkeypatch, has_usage):
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", "pilot_it_helpdesk")
+    ledger = BudgetLedger(pair2_artifacts / "ledger.jsonl", Decimal(".1"))
+    case = {"app_id": "pilot_it_helpdesk", "grading": "json", "prompt": "Test input", "answer": {"result": 2}}
+
+    class Generator:
+        async def invoke(self, model, payload):
+            if has_usage:
+                usage = TokenUsage(prompt_tokens=100, completion_tokens=10, total_tokens=110)
+                raise ProviderOutputError("empty_completion", usage)
+            raise ProviderTimeoutError
+
+    metrics = await evaluate(case, 1, "fixed_cheap", candidate_lock(pair2_artifacts), None, ledger,
+                             Generator(), None, {}, pair2_terms=generator_terms)
+
+    assert metrics["status"] == "provider_error"
+    assert Decimal(metrics["usd"]) == 0
+    assert Decimal(metrics["error_retry_usd"]) == (Decimal(".000055") if has_usage else 0)
+    assert bool(Decimal(metrics["pending_usd"])) is not has_usage
