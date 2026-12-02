@@ -189,13 +189,18 @@ def load_dev(path: Path) -> list[dict]:
     return rows
 
 
-def load_samples(cases: list[dict], matrix: Path, cheap: str, strong: str, embeddings: Path | None) -> list[Sample]:
+def load_samples(
+    cases: list[dict], matrix: Path, cheap: str, strong: str, embeddings: Path | None, *,
+    reference_v2: bool = False, judge_version: str = "v1",
+) -> list[Sample]:
     stored = json.loads(embeddings.read_bytes()) if embeddings is not None else {}
-    arms = build_generator_arms(cases, matrix)
+    arms = build_generator_arms(cases, matrix, reference_v2=reference_v2, judge_version=judge_version)
     for model in (cheap, strong):
         partition = matrix / model
         if (partition / f"answers_{model}.jsonl").is_file():
-            arms[model] = build_generator_arms(cases, partition)[model]
+            arms[model] = build_generator_arms(
+                cases, partition, reference_v2=reference_v2, judge_version=judge_version,
+            )[model]
     samples = []
     for row in cases:
         case_id = row["case_id"]

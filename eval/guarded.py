@@ -248,6 +248,8 @@ class BudgetedClassifier:
         try:
             result = await self.inner.classify(prompt)
         except Exception as error:
+            if isinstance(error, ClassifierOutputError) and error.usage is not None:
+                self.ledger.settle(call_id, usage_cost(error.usage, self.price))
             self.error = ("invalid_json_or_labels" if isinstance(error, ClassifierOutputError)
                           else getattr(error, "status_code", None) or type(error).__name__)
             raise

@@ -17,21 +17,30 @@ from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
 
-from eval.calibrate_router_judge import approved_calibration, judge_config_sha256
-from eval.fit_router_v2 import EMBED_PRICE
+from eval.calibrate_router_judge import V3_VERSIONS, approved_v3_calibration, judge_config_sha256
+from eval.compare_router_families import (
+    CHEAP,
+    FAMILIES,
+    FAMILY_SCHEMA,
+    LLM_THRESHOLDS,
+    STRONG,
+    llm_classifier,
+    llm_profile,
+)
+from eval.fit_router_v2 import EMBED_PRICE, KS, TAUS
 from eval.guarded import BudgetedClassifier, BudgetedProvider, BudgetExceededError, BudgetLedger, max_cost, usage_cost
-from eval.judge_evidence import evidence_flags
+from eval.judge_evidence import EVIDENCE_VERSIONS, evidence_flags
 from eval.outcomes import SCORED, bootstrap_diff
 from eval.pilot_data import Pilot, PilotCase
 from eval.reference_scoring import REFERENCE_SCORER_V2
 from eval.run_clean_benchmark import (
-    CLASSIFIER_MODELS,
     CLASSIFIER_TIMEOUT_MS,
     DEV_MAX_OUTPUT_TOKENS,
     GENERATOR_TIMEOUT_MS,
     GENERATORS,
     JUDGE_MODEL,
     JUDGE_PRICE,
+    RegressionClassifier,
     RegressionEgress,
     RegressionProvider,
     _live_provider,
@@ -48,15 +57,15 @@ from src.models.f02 import ChatMessage
 from src.models.observability import TokenUsage
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
 from src.services.active_gateway import ActiveRoutingSettings
-from src.services.learned_router import MODEL_SCHEMA, LearnedRouterClassifier
-from src.services.prompt_classifier import OpenAIPromptClassifier, load_classifier_prompt
+from src.services.learned_router import LearnedRouterClassifier
 from src.services.prompt_routing import PromptRouter
 
 OUT = Path("eval/results/heldout-final")
 PUBLISHED = Path("eval/results/heldout-final-published")
 ROOT = Path(__file__).resolve().parents[1]
-STRATEGIES = ("fixed_cheap", "fixed_strong", "rules_only", "classifier_v1", "classifier_prod", "router_v2")
-REPORT_SCHEMA = "p135-heldout-final-v2"
+STRATEGIES = ("fixed_cheap", "fixed_strong", "rules_only", "classifier_prod", *FAMILIES)
+REPORT_SCHEMA = "p135-heldout-final-v3"
+LOCK_SCHEMA = "p135-heldout-candidate-v3"
 FALLBACK_THRESHOLD = .20
 
 
@@ -69,42 +78,83 @@ def write_new(path: Path, value: dict) -> None:
         file.write(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
 
 
-def classifier_profiles() -> dict:
-    spec = CLASSIFIER_MODELS["gpt54_nano"]
-    return {
-        strategy: {"model": spec.model, "prompt_version": version,
-                   "prompt_sha256": sha(load_classifier_prompt(version).encode()),
-                   "confidence_threshold": confidence, "timeout_ms": timeout,
-                   "max_output_tokens": maximum, "reasoning_effort": spec.profile.reasoning_effort,
-                   "prices": [str(spec.profile.input_price), str(spec.profile.output_price)]}
-        for strategy, version, confidence, timeout, maximum in (
-            ("classifier_v1", "v1", .60, CLASSIFIER_TIMEOUT_MS, spec.profile.max_output_tokens),
-            ("classifier_prod", "v4", .70, 2500, 64),
+def production_classifier() -> dict:
+    return {**llm_profile("gpt54_nano"), "confidence_threshold": .70}
+
+
+def valid_family_config(family: str, config: dict) -> bool:
+    if not isinstance(config, dict):
+        return False
+    kind = config.get("kind")
+    if family == "rules_best" and kind == "rules":
+        return config.keys() == {"kind", "routes"} and valid_routes(config["routes"])
+    if family == "llm_best" and kind == "llm":
+        try:
+            profile = llm_profile(config["classifier"])
+        except (KeyError, ValueError):
+            return False
+        return (
+            config.keys() == (profile.keys() | {"kind", "routes", "confidence_threshold"})
+            and all(config[key] == val for key, val in profile.items())
+            and type(config["confidence_threshold"]) in (int, float)
+            and config["confidence_threshold"] in LLM_THRESHOLDS
+            and valid_routes(config["routes"]) and config["routes"]["easy"] == CHEAP
         )
+    if ((family, kind) in (("rules_best", "logistic"), ("embedding_best", "knn"))
+            and config.keys() == {"kind", "threshold", "k"}):
+        return (type(config["threshold"]) in (int, float) and config["threshold"] in TAUS
+                and (config["k"] is None if kind == "logistic" else type(config["k"]) is int and config["k"] in KS))
+    return False
+
+
+def valid_routes(routes: dict) -> bool:
+    return (isinstance(routes, dict) and routes.keys() == {"easy", "medium", "hard"}
+            and routes["hard"] == STRONG and routes["easy"] in (CHEAP, STRONG) and routes["medium"] in (CHEAP, STRONG))
+
+
+def candidate(families: Path, calibration: Path | None = None) -> dict:
+    report = json.loads((families / "report.json").read_bytes())
+    results = report["families"]
+    if results.keys() != set(FAMILIES):
+        raise ValueError("Thiếu một họ router trong báo cáo dev")
+    pinned = {}
+    for family in FAMILIES:
+        selected = results[family]["selected"]
+        if selected is None:
+            raise ValueError(f"Chưa có ứng viên dev cho {family}")
+        path = families / f"{family}.json"
+        raw = path.read_bytes()
+        data = json.loads(raw)
+        digest = sha(raw)
+        config = data["config"]
+        if (digest != selected["sha256"] or config != selected["config"]
+                or data["family"] != family or (data["cheap"], data["strong"]) != (CHEAP, STRONG)
+                or not valid_family_config(family, config)):
+            raise ValueError(f"SHA hoặc cấu hình dev sai cho {family}")
+        if config["kind"] in ("logistic", "knn"):
+            if data["kind"] != config["kind"] or data["threshold"] != config["threshold"]:
+                raise ValueError(f"Estimator khác cấu hình đã chọn cho {family}")
+            if config["kind"] == "knn" and data["parameters"]["k"] != config["k"]:
+                raise ValueError("Số láng giềng không khớp kết quả dev")
+            LearnedRouterClassifier.from_file(path, client=object(), expected_sha256=digest)
+        elif data["schema"] != FAMILY_SCHEMA:
+            raise ValueError("Sai schema họ router")
+        pinned[family] = {"config": config, "sha256": digest}
+    judge_version = calibration_sha = None
+    if calibration is not None:
+        calibration_sha, judge_version = approved_v3_calibration(calibration)
+    if report["judge_version"] != judge_version:
+        raise ValueError("Chế độ chấm phải khớp giữa dev và candidate")
+    return {
+        "schema": LOCK_SCHEMA, "families": pinned, "cheap": CHEAP, "strong": STRONG,
+        "generator_models": {key: GENERATORS[key].model for key in (CHEAP, STRONG)},
+        "generator_prices": {key: [str(GENERATORS[key].price_in), str(GENERATORS[key].price_out)]
+                             for key in (CHEAP, STRONG)},
+        "classifier_prod": production_classifier(), "judge_version": judge_version,
+        "judge_config_sha256": judge_config_sha256(judge_version) if judge_version else None,
+        "calibration_sha256": calibration_sha,
+        "reference_scorer": REFERENCE_SCORER_V2, "max_output_tokens": DEV_MAX_OUTPUT_TOKENS,
     }
-
-
-def candidate(model: Path, calibration: Path) -> dict:
-    blob = model.read_bytes()
-    data = json.loads(blob)
-    cheap, strong = data["cheap"], data["strong"]
-    if (
-        data["schema"] != MODEL_SCHEMA or data["kind"] not in ("knn", "logistic")
-        or cheap == strong or cheap not in GENERATORS or strong not in GENERATORS
-        or not 0 <= data["threshold"] <= 1
-    ):
-        raise ValueError("Artifact Router v2 không hợp lệ")
-    LearnedRouterClassifier.from_file(model, client=object(), expected_sha256=sha(blob))
-    calibration_sha256 = approved_calibration(calibration)
-    judge_version = json.loads(calibration.read_bytes()).get("judge_version", "v1")
-    return {"schema": MODEL_SCHEMA, "kind": data["kind"], "threshold": data["threshold"],
-            "model_sha256": sha(blob), "cheap": cheap, "strong": strong,
-            "generator_models": {key: GENERATORS[key].model for key in (cheap, strong)},
-            "generator_prices": {key: [str(GENERATORS[key].price_in), str(GENERATORS[key].price_out)]
-                                 for key in (cheap, strong)},
-            "classifiers": classifier_profiles(), "judge_version": judge_version,
-            "judge_config_sha256": judge_config_sha256(judge_version), "calibration_sha256": calibration_sha256,
-            "reference_scorer": REFERENCE_SCORER_V2, "max_output_tokens": DEV_MAX_OUTPUT_TOKENS}
 
 
 def load_sealed(path: Path, expected: str) -> list[dict]:
@@ -173,8 +223,9 @@ async def rubric_verdict(
                                total_tokens=result.usage.total_tokens)
             ledger.settle(call, usage_cost(usage, JUDGE_PRICE))
         content = result.choices[0].message.content
-        flags = json.loads(content)["criteria_passed"] if version == "v1" else (
-            evidence_flags(content, safe_answer, len(row["rubric"]))
+        flags = (
+            evidence_flags(content, safe_answer, len(row["rubric"]), version=version, criteria_text=row["rubric"])
+            if version in EVIDENCE_VERSIONS else json.loads(content)["criteria_passed"]
         )
         if len(flags) == len(row["rubric"]) and all(isinstance(item, bool) for item in flags):
             return all(flags)
@@ -196,35 +247,52 @@ class BoundProviders:
         return await self.providers[model_id].invoke(model_id, payload)
 
 
+def strategy_plan(strategy: str, locked: dict) -> tuple[str | None, dict, dict | None]:
+    cheap, strong = locked["cheap"], locked["strong"]
+    fixed = {"fixed_cheap": cheap, "fixed_strong": strong}.get(strategy)
+    if fixed:
+        return fixed, dict.fromkeys(("easy", "medium", "hard"), fixed), None
+    default = {"easy": cheap, "medium": cheap, "hard": strong}
+    if strategy == "rules_only":
+        return None, default, None
+    if strategy == "classifier_prod":
+        return None, default, {"kind": "llm", **locked["classifier_prod"]}
+    config = locked["families"][strategy]["config"]
+    return None, config.get("routes", default), config
+
+
 async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: LearnedRouterClassifier | None,
                    ledger: BudgetLedger,
                    inner, client, last_call: dict[str, float]) -> dict:
     cheap, strong = locked["cheap"], locked["strong"]
-    fixed = {"fixed_cheap": cheap, "fixed_strong": strong}.get(strategy)
+    fixed, mapping, config = strategy_plan(strategy, locked)
     app = row["app_id"]
     detail = {"case_number": str(index), "strategy": strategy}
     guard = RegressionEgress(app)
     classifier = None
     confidence, classifier_timeout = .60, CLASSIFIER_TIMEOUT_MS
-    if strategy in ("classifier_v1", "classifier_prod"):
-        profile = locked["classifiers"][strategy]
-        confidence, classifier_timeout = profile["confidence_threshold"], profile["timeout_ms"]
-        classifier = BudgetedClassifier(OpenAIPromptClassifier(
-            client, profile["model"], max_output_tokens=profile["max_output_tokens"],
-            reasoning_effort=profile["reasoning_effort"], prompt_version=profile["prompt_version"],
-        ), ledger, tuple(map(Decimal, profile["prices"])), **detail)
-    elif strategy == "router_v2":
+    kind = config["kind"] if config else None
+    if kind == "llm":
+        confidence, classifier_timeout = config["confidence_threshold"], config["timeout_ms"]
+        budgeted = BudgetedClassifier(llm_classifier(client, config), ledger, tuple(map(Decimal, config["prices"])),
+                                       **detail)
+        classifier = RegressionClassifier(budgeted, guard)
+    elif kind in ("logistic", "knn"):
         if learned is None:
-            raise ValueError("Chưa nạp Router v2 đã khóa")
-        embedding = SimpleNamespace(embeddings=BudgetedEmbeddings(client.embeddings.create, ledger, EMBED_PRICE, **detail))
-        classifier = LearnedRouterClassifier(learned.estimator, learned.threshold, client=embedding,
-                                             embedding_dimensions=learned.embedding_dimensions)
-    routes = {d: (fixed,) if fixed else ((strong,) if d == "hard" else (cheap, strong))
-              for d in ("easy", "medium", "hard")}
+            raise ValueError("Chưa nạp estimator đã khóa")
+        if kind == "knn":
+            embedding = SimpleNamespace(embeddings=BudgetedEmbeddings(client.embeddings.create, ledger, EMBED_PRICE,
+                                                                      **detail))
+            learned = LearnedRouterClassifier(learned.estimator, learned.threshold, client=embedding,
+                                              embedding_dimensions=learned.embedding_dimensions)
+        classifier = RegressionClassifier(learned, guard)
+    routes = {level: (model, strong) if model == cheap and not fixed else (model,)
+              for level, model in mapping.items()}
+
     models = tuple(ModelCandidate(key, "eval", True, GENERATOR_TIMEOUT_MS, 0) for key in (cheap, strong))
     policy = PolicySnapshot("heldout-final", app, models, routes, "hard",
                             2 * (GENERATOR_TIMEOUT_MS + 5000) + CLASSIFIER_TIMEOUT_MS, 0,
-                            allow_external_egress=True, use_rubric_on_classifier_failure=strategy == "rules_only")
+                            allow_external_egress=True, use_rubric_on_classifier_failure=kind in (None, "rules"))
     provider = RegressionProvider(BudgetedProvider(inner, ledger, terms, **detail), guard, last_call)
     router = PromptRouter(providers={"eval": provider}, policies={app: policy}, classifier=classifier,
                           confidence_threshold=confidence, classifier_timeout_ms=classifier_timeout,
@@ -254,7 +322,8 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
         response_ok = answer is not None
         scored = None
         if response_ok and row["grading"] == "rubric":
-            scored = await rubric_verdict(row, answer, client, guard, ledger, detail, version=locked["judge_version"])
+            if locked["judge_version"]:
+                scored = await rubric_verdict(row, answer, client, guard, ledger, detail, version=locked["judge_version"])
         elif response_ok:
             scored = score_deterministic(row, answer, reference_v2=True)
     attempts = [attempt for trace in traces for attempt in trace.attempts]
@@ -284,12 +353,14 @@ def summarize_result(results: list[dict], count: int) -> dict:
                              "cost_cases": len(cost_rows), "cost_usd": str(sum(cost_rows, Decimal(0))),
                              "strong_share": sum(row["selected_strong"] for row in rows) / len(rows) if rows else None,
                              "fallback_share": rate, "fallback_above_20_percent": rate is not None and rate > FALLBACK_THRESHOLD}
-    routed, strong = metrics["router_v2"], metrics["fixed_strong"]
-    complete = count and all(row["scored"] == count == row["cost_cases"] for row in (routed, strong))
-    metrics["g_core"] = (
-        (routed["correct"] - strong["correct"]) * 20 >= -count
-        and Decimal(routed["cost_usd"]) <= Decimal(".70") * Decimal(strong["cost_usd"])
-    ) if complete else None
+    strong_metrics = metrics["fixed_strong"]
+    for strategy in STRATEGIES:
+        routed = metrics[strategy]
+        complete = count and all(row["scored"] == count == row["cost_cases"] for row in (routed, strong_metrics))
+        routed["g_core"] = (
+            (routed["correct"] - strong_metrics["correct"]) * 20 >= -count
+            and Decimal(routed["cost_usd"]) <= Decimal(".70") * Decimal(strong_metrics["cost_usd"])
+        ) if complete else None
     fixed = {}
     for strategy in ("fixed_cheap", "fixed_strong"):
         fixed[strategy] = {row.get("case_number"): row for row in results if row["strategy"] == strategy}
@@ -307,7 +378,7 @@ def summarize_result(results: list[dict], count: int) -> dict:
         "correct": sum(c["status"] == "correct" or s["status"] == "correct" for c, s in common),
         "cost_cases": len(oracle_costs), "cost_usd": str(sum(oracle_costs, Decimal(0))),
     }
-    for name in ("rules_only", "classifier_v1", "classifier_prod", "router_v2"):
+    for name in STRATEGIES[2:]:
         p = metrics[name]["strong_share"]
         if p is not None and common:
             correct = sum((1 - p) * (c["status"] == "correct") + p * (s["status"] == "correct") for c, s in common)
@@ -324,21 +395,23 @@ def summarize_result(results: list[dict], count: int) -> dict:
         metrics[name]["pareto"] = None if point is None else not any(
             other != point and other[0] <= point[0] and other[1] >= point[1] for other in eligible.values()
         )
-    routes = {row.get("case_number"): row for row in results if row["strategy"] == "router_v2"}
-    paired = [i for i in sorted(strong_rows.keys() & routes.keys())
-              if strong_rows[i]["status"] in SCORED and routes[i]["status"] in SCORED]
-    actual = [int(routes[i]["status"] == "correct") for i in paired]
-    baseline = [int(strong_rows[i]["status"] == "correct") for i in paired]
-    metrics["quality_delta_router_vs_strong"] = {
-        "pairs": len(paired), "expected_pairs": count,
-        "delta": (sum(actual) - sum(baseline)) / len(paired) if paired else None,
-        "bootstrap_95": list(bootstrap_diff(actual, baseline)),
-    }
+    for strategy in STRATEGIES:
+        chosen = {row["case_number"]: row for row in results if row["strategy"] == strategy}
+        for baseline, reference in (("vs_fixed_cheap", cheap_rows), ("vs_fixed_strong", strong_rows)):
+            paired = [i for i in sorted(reference.keys() & chosen.keys())
+                      if reference[i]["status"] in SCORED and chosen[i]["status"] in SCORED]
+            actual = [int(chosen[i]["status"] == "correct") for i in paired]
+            control = [int(reference[i]["status"] == "correct") for i in paired]
+            metrics[strategy][baseline] = {
+                "pairs": len(paired), "expected_pairs": count,
+                "delta": (sum(actual) - sum(control)) / len(paired) if paired else None,
+                "bootstrap_95": list(bootstrap_diff(actual, control)),
+            }
     return metrics
 
 
 METRIC_KEYS = frozenset((
-    *STRATEGIES, "g_core", "oracle_pair", "quality_delta_router_vs_strong", "completed", "scored", "correct",
+    *STRATEGIES, "g_core", "oracle_pair", "vs_fixed_cheap", "vs_fixed_strong", "completed", "scored", "correct",
     "cost_cases", "cost_usd", "strong_share", "fallback_share", "fallback_above_20_percent",
     "random_same_strong_share", "expected_correct", "expected_cost_usd", "pareto", "pairs", "expected_pairs",
     "delta", "bootstrap_95",
@@ -362,25 +435,30 @@ def numeric_aggregate(value, keys: frozenset[str]) -> bool:
 
 def safe_candidate_metadata(lock: dict) -> bool:
     if not isinstance(lock, dict) or lock.keys() != {
-        "schema", "kind", "threshold", "model_sha256", "cheap", "strong", "generator_models", "generator_prices",
-        "classifiers", "judge_version", "judge_config_sha256", "calibration_sha256", "reference_scorer", "max_output_tokens",
+        "schema", "families", "cheap", "strong", "generator_models", "generator_prices",
+        "classifier_prod", "judge_version", "judge_config_sha256", "calibration_sha256",
+        "reference_scorer", "max_output_tokens",
     }:
         return False
-    cheap, strong = lock["cheap"], lock["strong"]
-    if cheap == strong or cheap not in GENERATORS or strong not in GENERATORS:
-        return False
+    judge = lock["judge_version"]
+    if judge is None:
+        judge_ok = lock["judge_config_sha256"] is None and lock["calibration_sha256"] is None
+    else:
+        judge_ok = (judge in V3_VERSIONS
+                    and lock["judge_config_sha256"] == judge_config_sha256(judge)
+                    and isinstance(lock["calibration_sha256"], str)
+                    and re.fullmatch(r"[a-f0-9]{64}", lock["calibration_sha256"]) is not None)
     return (
-        lock["schema"] == MODEL_SCHEMA and lock["kind"] in ("knn", "logistic")
-        and type(lock["threshold"]) in (int, float) and 0 <= lock["threshold"] <= 1
-        and all(re.fullmatch(r"[a-f0-9]{64}", lock[field]) for field in
-                ("model_sha256", "judge_config_sha256", "calibration_sha256"))
-        and lock["generator_models"] == {key: GENERATORS[key].model for key in (cheap, strong)}
+        lock["schema"] == LOCK_SCHEMA and (lock["cheap"], lock["strong"]) == (CHEAP, STRONG)
+        and isinstance(lock["families"], dict) and lock["families"].keys() == set(FAMILIES)
+        and all(isinstance(item, dict) and item.keys() == {"config", "sha256"}
+                and isinstance(item["sha256"], str) and re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
+                and valid_family_config(family, item["config"]) for family, item in lock["families"].items())
+        and lock["generator_models"] == {key: GENERATORS[key].model for key in (CHEAP, STRONG)}
         and lock["generator_prices"] == {key: [str(GENERATORS[key].price_in), str(GENERATORS[key].price_out)]
-                                         for key in (cheap, strong)}
-        and lock["reference_scorer"] == REFERENCE_SCORER_V2
-        and lock["judge_version"] in ("v1", "v2", "v2b")
-        and lock["judge_config_sha256"] == judge_config_sha256(lock["judge_version"])
-        and lock["classifiers"] == classifier_profiles() and lock["max_output_tokens"] == DEV_MAX_OUTPUT_TOKENS
+                                         for key in (CHEAP, STRONG)}
+        and lock["reference_scorer"] == REFERENCE_SCORER_V2 and judge_ok
+        and lock["classifier_prod"] == production_classifier() and lock["max_output_tokens"] == DEV_MAX_OUTPUT_TOKENS
     )
 
 
@@ -427,20 +505,26 @@ def publish_main(argv: list[str]) -> int:
         return 1
 
 
-async def run(rows: list[dict], locked: dict, model: Path, target: Path, budget: Decimal) -> int:
+async def run(rows: list[dict], locked: dict, families: Path, target: Path, budget: Decimal) -> int:
     inner = BoundProviders({key: _live_provider(GENERATORS[key]) for key in (locked["cheap"], locked["strong"])})
     ledger = BudgetLedger(target / "budget_ledger.jsonl", budget)
     results, last_call = [], {}
     async with AsyncExitStack() as stack:
         client = await stack.enter_async_context(_make_openai_client(30))
-        learned = LearnedRouterClassifier.from_file(model, client=client, expected_sha256=locked["model_sha256"])
+        estimators = {
+            name: LearnedRouterClassifier.from_file(families / f"{name}.json", client=client,
+                                                    expected_sha256=family["sha256"])
+            for name, family in locked["families"].items() if family["config"]["kind"] in ("logistic", "knn")
+        }
         with (target / "progress.jsonl").open("x", encoding="utf-8") as progress:
             for index, row in enumerate(rows, start=1):
+                if row["grading"] == "rubric" and locked["judge_version"] is None:
+                    continue
                 for strategy in STRATEGIES:
                     if ledger.exhausted:
                         break
                     try:
-                        result = await evaluate(row, index, strategy, locked, learned, ledger, inner, client, last_call)
+                        result = await evaluate(row, index, strategy, locked, estimators.get(strategy), ledger, inner, client, last_call)
                     except BudgetExceededError:
                         break
                     results.append(result)
@@ -456,9 +540,15 @@ async def run(rows: list[dict], locked: dict, model: Path, target: Path, budget:
                                      "automatic_cases": auto_count, "automatic_metrics": automatic,
                                      "test_sha256": target.name, "candidate": locked,
                                      "ledger": {k: str(v) for k, v in ledger.totals().items()}})
-    print(json.dumps({"g_core": metrics["g_core"], "g_core_automatic": automatic["g_core"],
-                      "cases": len(rows), "measurements": len(results)}))
-    return int(len(results) != len(rows) * len(STRATEGIES) or metrics["g_core"] is None)
+    print(json.dumps({
+        "g_core": {name: metrics[name]["g_core"] for name in STRATEGIES},
+        "g_core_automatic": {name: automatic[name]["g_core"] for name in STRATEGIES},
+        "cases": len(rows), "measurements": len(results),
+    }))
+    expected = len(rows) if locked["judge_version"] else auto_count
+    cohort = metrics if locked["judge_version"] else automatic
+    return int(len(results) != expected * len(STRATEGIES) or not expected
+               or any(cohort[name]["g_core"] is None for name in STRATEGIES))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -466,16 +556,16 @@ def main(argv: list[str] | None = None) -> int:
     if arguments[:1] == ["publish"]:
         return publish_main(arguments[1:])
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", required=True, type=Path)
+    parser.add_argument("--families", required=True, type=Path)
     parser.add_argument("--candidate-lock", required=True, type=Path)
-    parser.add_argument("--calibration", required=True, type=Path)
+    parser.add_argument("--calibration", type=Path)
     parser.add_argument("--lock", action="store_true")
     parser.add_argument("--sealed-test", type=Path)
     parser.add_argument("--expected-sha256")
     parser.add_argument("--budget-usd", type=Decimal)
     args = parser.parse_args(arguments)
     try:
-        current = candidate(args.model, args.calibration)
+        current = candidate(args.families, args.calibration)
         if args.lock:
             if args.sealed_test or args.expected_sha256:
                 parser.error("Khóa ứng viên trước khi nhận tập test")
@@ -499,7 +589,7 @@ def main(argv: list[str] | None = None) -> int:
         if not settings.openai_api_key.strip():
             raise ValueError("Thiếu cấu hình classifier")
         target = claim(OUT, digest, current, len(rows))
-        return asyncio.run(run(rows, current, args.model, target, args.budget_usd))
+        return asyncio.run(run(rows, current, args.families, target, args.budget_usd))
     except (Exception, SystemExit) as error:
         if isinstance(error, SystemExit) and error.code == 2:
             return 2
