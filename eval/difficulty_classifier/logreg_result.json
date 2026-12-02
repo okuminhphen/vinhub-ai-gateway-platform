@@ -1,0 +1,73 @@
+{
+  "baseline_majority_test_acc": 0.518,
+  "best_l2": 0.1,
+  "val_macro_f1": 0.5315,
+  "test_acc": 0.513,
+  "test_macro_f1": 0.5066,
+  "test_f1_per_class": {
+    "easy": 0.4805,
+    "medium": 0.5501,
+    "hard": 0.4893
+  },
+  "test_confusion_rows_true_cols_pred": [
+    [
+      148,
+      74,
+      46
+    ],
+    [
+      150,
+      239,
+      129
+    ],
+    [
+      50,
+      38,
+      126
+    ]
+  ],
+  "labels": [
+    "easy",
+    "medium",
+    "hard"
+  ],
+  "test_severe_error_rate_easy_vs_hard": 0.096,
+  "test_acc_by_eval_n>=15": {
+    "mmlu-high-school-biology": [
+      15,
+      0.2
+    ],
+    "hellaswag": [
+      307,
+      0.345
+    ],
+    "mmlu-high-school-psychology": [
+      16,
+      0.375
+    ],
+    "winogrande": [
+      38,
+      0.447
+    ],
+    "mmlu-miscellaneous": [
+      28,
+      0.464
+    ],
+    "mmlu-professional-law": [
+      33,
+      0.485
+    ],
+    "mmlu-moral-scenarios": [
+      23,
+      0.609
+    ],
+    "grade-school-math": [
+      196,
+      0.857
+    ],
+    "arc-challenge": [
+      37,
+      0.865
+    ]
+  }
+}

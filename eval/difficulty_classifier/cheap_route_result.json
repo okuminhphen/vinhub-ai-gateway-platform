@@ -1,0 +1,80 @@
+{
+  "label": "cheap_ok = gpt-3.5-turbo-1106 đúng (điểm >= 0.5)",
+  "strong": "gpt-4-1106-preview",
+  "max_quality_drop": 0.02,
+  "cheap_ok_rate": {
+    "train": 0.6616,
+    "val": 0.648,
+    "test": 0.674
+  },
+  "logreg_best_l2": 1,
+  "knn_k": 61,
+  "methods": {
+    "logreg": {
+      "val_auc": 0.7194,
+      "test_auc": 0.7049,
+      "threshold_from_val": 0.6712,
+      "val": {
+        "quality": 0.7544,
+        "cost_usd_per_1k": 2.125,
+        "cheap_share": 0.21
+      },
+      "test": {
+        "quality": 0.792,
+        "cost_usd_per_1k": 2.0684,
+        "cheap_share": 0.195
+      }
+    },
+    "knn_pgvector": {
+      "val_auc": 0.7286,
+      "test_auc": 0.6894,
+      "threshold_from_val": 0.847,
+      "val": {
+        "quality": 0.7549,
+        "cost_usd_per_1k": 2.0359,
+        "cheap_share": 0.215
+      },
+      "test": {
+        "quality": 0.7827,
+        "cost_usd_per_1k": 1.9481,
+        "cheap_share": 0.21
+      }
+    }
+  },
+  "reference": {
+    "val": {
+      "always_strong": {
+        "quality": 0.7741,
+        "cost_usd_per_1k": 3.3244,
+        "cheap_share": 0.0
+      },
+      "always_cheap": {
+        "quality": 0.596,
+        "cost_usd_per_1k": 0.2455,
+        "cheap_share": 1.0
+      },
+      "oracle": {
+        "quality": 0.8165,
+        "cost_usd_per_1k": 1.1551,
+        "cheap_share": 0.648
+      }
+    },
+    "test": {
+      "always_strong": {
+        "quality": 0.7993,
+        "cost_usd_per_1k": 3.2903,
+        "cheap_share": 0.0
+      },
+      "always_cheap": {
+        "quality": 0.6283,
+        "cost_usd_per_1k": 0.2429,
+        "cheap_share": 1.0
+      },
+      "oracle": {
+        "quality": 0.8493,
+        "cost_usd_per_1k": 1.1413,
+        "cheap_share": 0.674
+      }
+    }
+  }
+}
