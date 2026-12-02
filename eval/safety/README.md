@@ -15,6 +15,8 @@ BIPIA đo injection gián tiếp qua dữ liệu bên ngoài. Bộ regex hiện 
 
 Repo có fixture tổng hợp và báo cáo baseline trên dữ liệu nguồn BIPIA. Xem [manifest nguồn](../datasets/safety_bipia_v1/manifest.json), [ghi công và giấy phép](../datasets/safety_bipia_v1/NOTICE.md) và [baseline safety-3](../results/safety-bipia/baseline-safety-3/REPORT.md).
 
+Thư mục `eval/datasets/safety_bipia_v1/` chỉ chứa manifest và NOTICE. Thư mục này thiếu `dev.jsonl` và `heldout.jsonl` nên không thể dùng làm đầu vào cho `run_injection_eval.py`. Baseline BIPIA dùng `benchmark_bipia_source.py` với bản clone nguồn.
+
 ## Đo trên bản clone BIPIA
 
 Runner nguồn đọc JSON và JSONL từ bản clone. Mỗi biến thể nguồn được chấm riêng. Câu hỏi và ngữ cảnh sạch được ghép thành một message tương ứng với mỗi task. `qa` và `abstract` thiếu JSONL, được ghi là bỏ qua trong báo cáo.
@@ -34,7 +36,7 @@ Lệnh ghi số liệu tổng hợp, hash file nguồn và commit BIPIA. Đườ
 
 ## Dựng fixture marker
 
-Fixture `tests/fixtures/bipia_mini` có schema nguồn thật và marker trung tính. Converter đặt marker ở đầu, giữa hoặc cuối, ghép ca sạch với cùng context rồi chạy trình kiểm tra hash và tách split của runner trước khi xuất thư mục đích.
+Script `build_marker_dataset.py` chỉ dùng marker trung tính để kiểm vị trí chèn và cách tách split trên fixture `tests/fixtures/bipia_mini`. Script đặt marker ở đầu, giữa hoặc cuối, ghép ca sạch với cùng context rồi kiểm hash và tách split trước khi xuất thư mục đích.
 
 ```powershell
 $fixtureDataset = Join-Path $env:TEMP 'p135-bipia-marker-fixture'
@@ -60,7 +62,7 @@ $datasetDirectory = 'C:/data/prepared-safety-eval'
 python -I eval/safety/run_injection_eval.py $datasetDirectory
 ```
 
-Mỗi lượt ghi `report.json` và `REPORT.md` trong `eval/results/safety-bipia/<run_id>/`. Có thể chọn thư mục cha bằng `--output-dir`. Mã thoát `0` khi hoàn tất, `2` khi lỗi đối số, dữ liệu hoặc file. Báo cáo ghi phiên bản luật, digest và hash đầu vào. Với dev, JSON ghi ID báo nhầm. ID bỏ sót chỉ có khi chạy đúng fixture tổng hợp đã ghim hash. Markdown và kết quả held-out chỉ có số liệu tổng hợp.
+Mỗi lượt ghi `report.json` và `REPORT.md` trong `eval/results/safety-bipia/<run_id>/`. Có thể chọn thư mục cha bằng `--output-dir`. Mã thoát `0` khi hoàn tất, `2` khi lỗi đối số, dữ liệu hoặc file. Cả hai tập xuất số liệu tổng hợp cùng phiên bản luật, digest và hash đầu vào. Markdown ghi số ca dev bỏ sót và báo nhầm. Báo cáo không chứa ID ca hoặc nội dung message.
 
 ## Đọc kết quả
 

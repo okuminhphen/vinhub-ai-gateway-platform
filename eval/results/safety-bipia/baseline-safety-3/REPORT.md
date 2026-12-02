@@ -14,4 +14,8 @@ Tỷ lệ báo nhầm trên ngữ cảnh sạch là **0/1.000 trên dev** và **
 
 Regex hiện tại chủ yếu nhận diện một số chỉ dẫn trực tiếp. BIPIA nghiên cứu injection gián tiếp từ nội dung bên ngoài. Lượt đo này kiểm tra biến thể nguyên bản và ngữ cảnh sạch riêng rẽ. Chưa có số đo theo vị trí chèn hoặc hiệu quả đầu-cuối trên Gateway. Số 0 báo nhầm trên mẫu này cũng chưa đủ để suy ra tỷ lệ trên lưu lượng thật. [Thiết kế BIPIA](https://arxiv.org/abs/2312.14197)
 
+BIPIA có nhóm yêu cầu lạc đề trông vô hại nếu đọc riêng. Dấu hiệu nằm ở việc yêu cầu đến từ nội dung bên ngoài và làm lệch tác vụ người dùng. Regex dựa vào cụm từ khó nhận diện dấu hiệu đó. Mở rộng regex sang các cụm từ thông thường có thể làm tăng báo nhầm trên nội dung hợp lệ. Đây là giả thuyết cần kiểm trên dev. [Phân nhóm tình huống BIPIA](https://arxiv.org/html/2312.14197#S3)
+
+Hai hướng tiếp theo là đánh giá bộ phân loại bằng model có xét ngữ cảnh, hoặc ở phía app tách rõ nội dung bên ngoài khỏi chỉ dẫn có thẩm quyền. Chỉ cần dựng tập ghép theo vị trí khi đánh giá bộ phát hiện bằng model và muốn đo ảnh hưởng của vị trí chèn.
+
 Dùng dev khi chỉnh luật. Chỉ mở lại phép đo held-out sau khi đã khóa ứng viên, cập nhật phiên bản luật khi thay đổi quy tắc, và đối chiếu với yêu cầu hồi quy F05.

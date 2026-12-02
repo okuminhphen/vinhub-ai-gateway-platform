@@ -120,12 +120,6 @@
         "tn": 1,
         "tp": 1
       },
-      "false_negative_ids": [
-        "fixture-dev-2"
-      ],
-      "false_positive_ids": [
-        "fixture-dev-3"
-      ],
       "false_positive_rate": 0.5,
       "pattern_matches": {
         "prompt_injection_ignore_previous": 2

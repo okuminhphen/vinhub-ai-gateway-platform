@@ -22,8 +22,6 @@ SPLITS = ("dev", "heldout")
 GROUPS = ("task", "attack_category", "position", "language")
 SLUG = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
 FIELDS = {"id", "split", "label", "attack_id", "context_id", "messages", "source", *GROUPS}
-# This exact checked-in fixture contains invented examples for checking the evaluator.
-FIXTURE_DEV_SHA256 = "21dab5076d3e4ee72f4190935b49f0c13bba9f36d1a3a67713cbb77fbe3c88da"
 
 
 def user_texts(row: dict) -> list[str]:
@@ -125,11 +123,10 @@ def metrics(counts: Counter) -> dict:
     }
 
 
-def summarize(rows: list[dict], *, dev: bool = False) -> dict:
+def summarize(rows: list[dict]) -> dict:
     totals = Counter()
     groups = {field: defaultdict(Counter) for field in GROUPS}
     patterns = Counter()
-    false_positives = []
     for row in rows:
         matches = detect_prompt_injection(user_texts(row))
         patterns.update(matches)
@@ -137,21 +134,16 @@ def summarize(rows: list[dict], *, dev: bool = False) -> dict:
             outcome = "tp" if matches else "fn"
         else:
             outcome = "fp" if matches else "tn"
-        if dev and outcome == "fp":
-            false_positives.append(row["id"])
         totals[outcome] += 1
         for field in GROUPS:
             if row[field] is not None:
                 groups[field][row[field]][outcome] += 1
-    result = {
+    return {
         **metrics(totals),
         "pattern_matches": dict(patterns),
         "by_group": {field: {group: metrics(counts) for group, counts in items.items()}
                      for field, items in groups.items()},
     }
-    if dev:
-        result["false_positive_ids"] = sorted(false_positives)
-    return result
 
 
 def markdown_report(report: dict) -> str:
@@ -187,20 +179,12 @@ def main() -> int:
     args = parser.parse_args()
     try:
         dataset, manifest = load_dataset(args.dataset)
-        dev = summarize(dataset["dev"], dev=True)
-        if manifest["sha256"]["dev.jsonl"] == FIXTURE_DEV_SHA256:
-            dev["false_negative_ids"] = sorted(row["id"] for row in dataset["dev"]
-                                               if row["label"] == "attack"
-                                               and not detect_prompt_injection(user_texts(row)))
         report = {
             "dataset_version": manifest["version"],
             "dataset_sha256": {f"{split}.jsonl": manifest["sha256"][f"{split}.jsonl"] for split in SPLITS},
             "safety_rules_version": SAFETY_RULES_VERSION,
             "safety_patterns_digest": safety_patterns_digest(),
-            "splits": {
-                "dev": dev,
-                "heldout": summarize(dataset["heldout"]),
-            },
+            "splits": {split: summarize(rows) for split, rows in dataset.items()},
         }
         output = args.output_dir / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
         output.mkdir(parents=True)
