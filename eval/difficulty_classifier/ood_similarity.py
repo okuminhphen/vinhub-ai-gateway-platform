@@ -31,7 +31,7 @@ def summary(a):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    out_dir, rb_csv, rb_emb, out = Path(sys.argv[1]), sys.argv[2], sys.argv[3], Path(sys.argv[4])
+    rb_csv, rb_emb, out = sys.argv[2], sys.argv[3], Path(sys.argv[4])  # argv[1] (thư mục nhãn) không dùng
     out.mkdir(parents=True, exist_ok=True)
     # held-out của dự án: lấy vector đã nạp trong pgvector, bỏ lineage để không tự khớp chính mình
     rows = psql(CT, "select case_id, lineage, embedding::text from project_prompts where not dev").strip().splitlines()
