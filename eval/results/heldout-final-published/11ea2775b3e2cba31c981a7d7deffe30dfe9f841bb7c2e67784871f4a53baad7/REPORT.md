@@ -15,9 +15,9 @@ Nguồn số liệu là [report.json](report.json), bản tổng hợp đã publ
 | Rules best · logistic | 103/116 | 3,8% | 0,0% | 0,0% | Trượt | Không | [−6,9 đến +2,6] · 116 cặp | [−10,3 đến 0,0] · 116 cặp |
 | LLM best · Luna v4 | 106/116 | 55,7% (phí 114/116 ca) | 30,2% | 6,0% | Thiếu dữ liệu | Thiếu dữ liệu | [−3,5 đến +5,2] · 116 cặp | [−6,9 đến +1,7] · 116 cặp |
 | Embedding best · kNN | 103/116 | 7,8% | 6,0% | 0,0% | Trượt | Không | [−6,0 đến +2,6] · 116 cặp | [−11,2 đến 0,0] · 116 cặp |
-| Oracle | 113/116 | 10,7% | — | — | — | Có | — | — |
+| Oracle | 113/116 | 10,7% | — | — | — | Có | [+2,6 đến +12,1] · 116 cặp | [+0,9 đến +6,9] · 116 cặp |
 
-Tỷ lệ strong là model được chọn ở lượt sinh đầu. Chỉ số fallback gộp ca classifier không đủ confidence, timeout hoặc lỗi với ca có nhiều hơn một lượt sinh trong cùng request. Oracle được suy ra từ hai đối chứng nên tệp tổng hợp chỉ có điểm, chi phí, độ phủ chi phí và Pareto của oracle.
+Tỷ lệ strong là model được chọn ở lượt sinh đầu. Chỉ số fallback gộp ca classifier không đủ confidence, timeout hoặc lỗi với ca có nhiều hơn một lượt sinh trong cùng request. Oracle đúng khi ít nhất một đối chứng đúng. Mỗi chênh lệch ghép cặp với một đối chứng là 0 hoặc +1, và tổng số +1 bằng số câu đúng thêm. Khoảng bootstrap của oracle tính từ phân phối nhị thức chính xác của phép lấy mẫu lại với số +1 này. Tệp tổng hợp thiếu tỉ lệ gửi strong của oracle. Oracle là đối chiếu hậu nghiệm, với G-Core và fallback không áp dụng.
 
 ## Kết luận
 
