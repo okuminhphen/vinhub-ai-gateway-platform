@@ -142,3 +142,100 @@ python -m eval.run_clean_benchmark judge --dataset $dev --output-dir $matrix --g
 python -m eval.run_clean_benchmark compute --dataset $dev --output-dir $matrix
 python -m eval.export_clean_dev_audit --dataset $dev --matrix $matrix --out data/clean-v2-audit --generators gpt54 gemini36_flash gpt6_luna gpt54_mini
 ```
+
+## Kiểm tra lại Router v2 ngày 02/12/2026
+
+Lượt F2–F6 chạy từ develop `599289c` sau khi #92 đã đính chính D4. Validator báo 350 ca dev và 0 lỗi. Dataset giữ SHA-256 `a124c8561b7cfb6cbbc06f4975451d63a73b62612114cdf26f53bf86751b215d`. Prompt của corpus, scorer v1 và chấm JSON chính xác được giữ để đối chiếu.
+
+### F2 và F3 — Scorer và đường gọi
+
+Reference v2 giữ các ca v1 đạt, rồi kiểm tra kết luận sau khi chuẩn hóa markdown/LaTeX, số cuối kèm đơn vị hoặc đủ các mục của đáp án nhiều phần. Ca cần thứ tự kiểm tra thứ tự xuất hiện. So sánh lớp JSON dư khóa chỉ là chỉ số chẩn đoán. Runner Router v2 held-out ghim `reference-v2` và chỉ nhận cấu hình judge khớp hash trong lock.
+
+Hai lượt gọi mới của Luna và GPT‑5.4 đi qua PromptRouter F01, BudgetedProvider và cùng adapter OpenAI Chat Completions, `reasoning_effort=none`, `max_completion_tokens=2048`. Với tool pilot, cả hai dùng cùng system prompt và giao thức trả JSON qua message. Ma trận giữ 130 phản hồi GPT‑5.4 từ D3 đã khớp hash, gồm 102 ca tự động và 28 ca rubric. Các phản hồi đó được sinh trước thay đổi adapter qua LiteLLM. Mini chỉ có số liệu cũ và chưa tách được ảnh hưởng của adapter.
+
+### F4 — Ma trận v2
+
+Luna trả lời **278/278** ca JSON, reference và tool. GPT‑5.4 trả lời **347/350**, gồm đủ 278 ca tự động và 69/72 ca rubric. Ba ca thiếu đều hết deadline ở nhóm rubric. Hai model chạy nối tiếp, với trần tương ứng 0,10 và 1,00 USD. Không chạy lặp. Không có HTTP 429 trong lượt bổ sung.
+
+| Model | Loại chấm | V1 đúng / có điểm | V2 đúng / có điểm | Tổng ca | `length` | Chi phí sinh đo được (USD) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Luna | JSON | 119/133 | 119/133 | 133 | 0 | 0,00193260 |
+| Luna | Reference | 51/85 | 59/85 | 85 | 0 | 0,00118520 |
+| Luna | Tool | 58/60 | 58/60 | 60 | 0 | 0,00444840 |
+| Luna | Rubric | N/A | N/A | 72 | N/A | N/A |
+| GPT‑5.4 | JSON | 115/133 | 115/133 | 133 | 0 | 0,05822500 |
+| GPT‑5.4 | Reference | 48/85 | 59/85 | 85 | 0 | 0,05055750 |
+| GPT‑5.4 | Tool | 60/60 | 60/60 | 60 | 0 | 0,12057000 |
+| GPT‑5.4 | Rubric | N/A | N/A | 72 | 14 | 0,96198000 |
+| GPT‑5.4 mini · 01/12 | JSON | 114/133 | — | 133 | 0 | 0,01964100 |
+| GPT‑5.4 mini · 01/12 | Reference | 41/85 | — | 85 | 0 | 0,01472625 |
+| GPT‑5.4 mini · 01/12 | Tool | 41/60 | — | 60 | 0 | 0,03189450 |
+| GPT‑5.4 mini · 01/12 | Rubric | 53/72 | — | 72 | 7 | 0,25339350 |
+| Gemini 3.5 Flash-Lite · 01/12 | JSON | 89/133 | — | 133 | 0 | 0,00369940 |
+| Gemini 3.5 Flash-Lite · 01/12 | Reference | 42/85 | — | 85 | 0 | 0,00237880 |
+| Gemini 3.5 Flash-Lite · 01/12 | Tool | 14/59 | — | 60 | 0 | 0,00220490 |
+| Gemini 3.5 Flash-Lite · 01/12 | Rubric | 51/72 | — | 72 | 2 | 0,02681850 |
+| OSS 120B · 01/12 | JSON | 94/133 | — | 133 | 0 | 0,01006065 |
+| OSS 120B · 01/12 | Reference | 39/85 | — | 85 | 0 | 0,00726990 |
+| OSS 120B · 01/12 | Tool | 40/59 | — | 60 | 0 | 0,00981405 |
+| OSS 120B · 01/12 | Rubric | 53/72 | — | 72 | 29 | 0,06156990 |
+
+Chi phí theo nhóm lấy từ usage của ma trận, gồm phản hồi giữ lại và các lượt tool thành công. Khoản mua mới được tách ở bảng sổ dưới. Ba model 01/12 dùng scorer v1 và judge v1. Có 1 ca JSON Luna và 11 ca GPT‑5.4 đúng các trường được hỏi nhưng thừa khóa, nên điểm JSON vẫn trượt. Audit ở `data/clean-v2-audit/scorer-v2-diff.jsonl` có 8 ca Luna và 11 ca GPT‑5.4 đổi từ trượt sang đạt.
+
+### F5 — Hiệu chuẩn judge có dẫn chứng
+
+Chia 60 phiếu rubric dev theo seed `20261202`. Mỗi nửa có 30 phiếu. `rater-human` là người chấm tham chiếu. `rater-a` là LLM dùng để đối chiếu. Hai file điểm gốc giữ nguyên. GPT‑4o giữ model, nhiệt độ 0 và trả một cặp điểm–trích dẫn cho từng tiêu chí. Tiêu chí thiếu dẫn chứng trích đúng từ phản hồi được tính false.
+
+| So với người chấm | Nửa chỉnh · agreement / κ | Nửa kiểm · agreement / κ |
+| --- | ---: | ---: |
+| GPT‑4o v1 | 26/30 · 86,67% / 0,630 | 22/30 · 73,33% / 0,375 |
+| Rater-a (LLM) | 25/30 · 83,33% / 0,645 | 29/30 · 96,67% / 0,932 |
+| GPT‑4o v2 | 15/30 · 50,00% / 0,157 | Chưa đo |
+| GPT‑4o v2b | 17/30 · 56,67% / 0,229 | 8/17 · 47,06% / −0,027 · chưa đủ 30 |
+
+V2b có điểm cao hơn trên nửa chỉnh nên được dùng cho nửa kiểm. Runner dừng sau 17 phiếu khi khoản dự phòng cho lượt tiếp theo sẽ vượt trần 0,30 USD. V2b lệch người chấm ở 9 phiếu đã kiểm. Ba phiếu judge cho đạt là R018, R019, R026. Sáu phiếu judge cho trượt là R002, R004, R007, R008, R012, R014. Hai prompt đều trượt ngưỡng trên nửa chỉnh. Chưa đủ bằng chứng hiệu chuẩn trên nửa kiểm. Không có `calibration.json` hoặc lượt chấm rubric mới cho ma trận v2.
+
+### F6 — Cổng chọn model mạnh
+
+| Nhóm | Scorer | Cặp có điểm | GPT‑5.4 | Fixed-Luna | Delta GPT‑5.4 − Luna | Bootstrap 95% | G-Core Fixed-Luna |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Tự động | V1 | 278/278 | 223/278 | 228/278 | −1,80 điểm % | [−4,68; +1,08] | Đạt |
+| Tự động | V2 | 278/278 | 234/278 | 236/278 | −0,72 điểm % | [−3,96; +2,52] | Đạt |
+| Toàn bộ | V2 | 278/350 | N/A | N/A | N/A | N/A | Chưa đánh giá |
+
+Bootstrap ghép cặp 10.000 mẫu, seed `20261125`. Trên nhóm tự động, Fixed-Luna tốn 0,00756620 USD, bằng **3,30%** chi phí GPT‑5.4 (0,22935250 USD). Độ phủ điểm toàn bộ là 79,43% vì rubric chưa có judge hiệu chuẩn, dưới ngưỡng 95%.
+
+**Kết luận F6 — Fixed-Luna, router không cần trên nhóm chấm tự động.** GPT‑5.4 chưa đạt điều kiện cận dưới bootstrap lớn hơn 0. Dừng trước Phần C. Chưa chọn model mạnh, chưa fit ứng viên mới và chưa dùng tập niêm phong.
+
+### Sổ ngân sách F2–F6
+
+| Hạng mục | Đã quyết toán (USD) | Dự phòng (USD) |
+| --- | ---: | ---: |
+| Luna · 368 lượt sinh | 0,00756620 | 0 |
+| GPT‑5.4 · 312 lượt sinh mới | 0,59366250 | 0,09392750 |
+| GPT‑4o hiệu chuẩn · 77 lượt | 0,28648500 | 0 |
+| **Tổng** | **0,88771370** | **0,09392750** |
+
+Cam kết **0,98164120 / 1,80 USD**. Ba lượt GPT‑5.4 hết deadline thiếu usage được giữ dự phòng. Khoản chi D3 và 01/12 đã được ghi ở các phần trước.
+
+### Tái lập F2–F6
+
+Dùng app đã duyệt và egress tạm trong phiên. Đặt các biến như phần trước. Để tái lập lượt bổ sung, khởi tạo sổ GPT‑5.4 và chỉ chép 130 phản hồi khớp SHA‑256 từ ma trận D3 vào thư mục mới trước khi sinh. Giữ nguồn D3 và nguồn 01/12 riêng. Dùng bản sao nguyên trạng của phiếu và điểm người chấm.
+
+```powershell
+$dev = 'eval/datasets/clean_v2/dev.jsonl'
+$matrix = 'data/clean-v2-matrix-v2'
+$cal = 'data/router-judge-calibration'
+python -m eval.validate_dataset --dev $dev
+python -m eval.run_clean_benchmark answers --dataset $dev --output-dir $matrix --generators gpt6_luna --budget-usd 0.10 --grading json reference tool --save-dev-responses --use-os-env
+python -m eval.run_clean_benchmark answers --dataset $dev --output-dir $matrix --generators gpt54 --budget-usd 1.00 --save-dev-responses --use-os-env
+python -m eval.export_reference_v2_diff --dataset $dev --matrix $matrix --generators gpt6_luna gpt54
+python -m eval.calibrate_router_judge review --ballot "$cal/ballot.json" --work-dir $cal --app-id $researchApp --judge-version v2 --partition tune
+python -m eval.calibrate_router_judge review --ballot "$cal/ballot.json" --work-dir $cal --app-id $researchApp --judge-version v2b --partition tune
+python -m eval.calibrate_router_judge review --ballot "$cal/ballot.json" --work-dir $cal --app-id $researchApp --judge-version v2b --partition check
+python -m eval.calibrate_router_judge score --dev-split --ballot "$cal/ballot.json" --judge-key "$cal/judge-key.json" --ratings "$cal/rater-human.json" "$cal/rater-a.json" --out "$cal/calibration.json" --reviewed "$cal/review-v2b-tune/judge-key.json"
+python -m eval.run_clean_benchmark compute --dataset $dev --output-dir $matrix --reference-scorer v2
+python -m eval.compare_final_dev --dataset $dev --matrix $matrix --original '<ma trận 01/12>'
+```
+
+`score` nhận thêm khóa của nửa kiểm khi đủ 30 phiếu. Với lượt này đã dừng ở 17, nên chỉ tính chẩn đoán cho số phiếu đã có và giữ trạng thái chưa hiệu chuẩn.

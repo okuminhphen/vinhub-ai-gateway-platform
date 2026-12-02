@@ -548,7 +548,8 @@ async def test_judge_stops_after_consecutive_invalid_verdicts(tmp_path, monkeypa
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=bad_judge)))
     ledger = BudgetLedger(tmp_path / "budget_ledger.jsonl", Decimal("1.00"))
-    assert await benchmark.run_judge(cases, tmp_path, ledger, client=client, pause_s=0) == "provider_stopped"
+    expected = "insufficient_quota" if quota_exhausted else "provider_stopped"
+    assert await benchmark.run_judge(cases, tmp_path, ledger, client=client, pause_s=0) == expected
     assert calls == (1 if quota_exhausted else 3) and not benchmark.load_judge_reviews(tmp_path)
     assert {entry["arm"] for entry in ledger.call_entries()} == {"gpt54_mini"}
 

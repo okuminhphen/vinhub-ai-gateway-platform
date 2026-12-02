@@ -195,6 +195,7 @@ class BudgetedProvider:
         self.terms = terms  # model_id -> (giá input/output, trần token đầu ra)
         self.detail = detail
         self.last_error: int | str | None = None
+        self.last_rate_limit: dict = {}
         self.dispatched = 0
 
     async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
@@ -202,6 +203,7 @@ class BudgetedProvider:
         bound = input_token_bound(json.loads(payload)["messages"])
         call_id = self.ledger.reserve(max_cost(bound, output_cap, price), kind="generation", model=model_id, **self.detail)
         self.last_error = None
+        self.last_rate_limit = {}
         self.dispatched += 1
         try:
             completion = await self.inner.invoke(model_id, payload)
@@ -212,6 +214,7 @@ class BudgetedProvider:
             raise
         except Exception as error:  # không có usage: giữ khoản dự phòng
             self.last_error = getattr(error, "status_code", None) or type(error).__name__
+            self.last_rate_limit = getattr(error, "eval_rate_limit", {})
             raise
         if completion.usage is not None:
             self.ledger.settle(call_id, usage_cost(completion.usage, price))
