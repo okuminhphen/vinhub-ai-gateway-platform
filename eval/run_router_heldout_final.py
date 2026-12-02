@@ -247,6 +247,19 @@ class BoundProviders:
         return await self.providers[model_id].invoke(model_id, payload)
 
 
+class TimedDecisionRouter(PromptRouter):
+    """Measure the F01 route decision, including the local rubric when used."""
+
+    decision_ms: float | None = None
+
+    async def _decide(self, prompt, policy, budget):
+        started = monotonic()
+        try:
+            return await super()._decide(prompt, policy, budget)
+        finally:
+            self.decision_ms = (monotonic() - started) * 1000
+
+
 def strategy_plan(strategy: str, locked: dict) -> tuple[str | None, dict, dict | None]:
     cheap, strong = locked["cheap"], locked["strong"]
     fixed = {"fixed_cheap": cheap, "fixed_strong": strong}.get(strategy)
@@ -263,7 +276,8 @@ def strategy_plan(strategy: str, locked: dict) -> tuple[str | None, dict, dict |
 
 async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: LearnedRouterClassifier | None,
                    ledger: BudgetLedger,
-                   inner, client, last_call: dict[str, float]) -> dict:
+                   inner, client, last_call: dict[str, float], *,
+                   pair2_terms=None) -> dict:
     cheap, strong = locked["cheap"], locked["strong"]
     fixed, mapping, config = strategy_plan(strategy, locked)
     app = row["app_id"]
@@ -286,17 +300,18 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
             learned = LearnedRouterClassifier(learned.estimator, learned.threshold, client=embedding,
                                               embedding_dimensions=learned.embedding_dimensions)
         classifier = RegressionClassifier(learned, guard)
-    routes = {level: (model, strong) if model == cheap and not fixed else (model,)
+    routes = {level: (model, strong) if model == cheap and not fixed and pair2_terms is None else (model,)
               for level, model in mapping.items()}
 
     models = tuple(ModelCandidate(key, "eval", True, GENERATOR_TIMEOUT_MS, 0) for key in (cheap, strong))
     policy = PolicySnapshot("heldout-final", app, models, routes, "hard",
                             2 * (GENERATOR_TIMEOUT_MS + 5000) + CLASSIFIER_TIMEOUT_MS, 0,
                             allow_external_egress=True, use_rubric_on_classifier_failure=kind in (None, "rules"))
-    provider = RegressionProvider(BudgetedProvider(inner, ledger, terms, **detail), guard, last_call)
-    router = PromptRouter(providers={"eval": provider}, policies={app: policy}, classifier=classifier,
-                          confidence_threshold=confidence, classifier_timeout_ms=classifier_timeout,
-                          response_filter=_regression_safe_text)
+    provider = RegressionProvider(BudgetedProvider(inner, ledger, pair2_terms or terms, **detail), guard, last_call)
+    router_type = TimedDecisionRouter if pair2_terms is not None else PromptRouter
+    router = router_type(providers={"eval": provider}, policies={app: policy}, classifier=classifier,
+                         confidence_threshold=confidence, classifier_timeout_ms=classifier_timeout,
+                         response_filter=_regression_safe_text)
     traces = []
     prompt = _regression_safe_text(row["prompt"])
     started = monotonic()
@@ -326,6 +341,7 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
                 scored = await rubric_verdict(row, answer, client, guard, ledger, detail, version=locked["judge_version"])
         elif response_ok:
             scored = score_deterministic(row, answer, reference_v2=True)
+    elapsed_ms = (monotonic() - started) * 1000
     attempts = [attempt for trace in traces for attempt in trace.attempts]
     calls = [entry for entry in ledger.call_entries() if all(entry.get(k) == v for k, v in detail.items())]
     measured = [Decimal(entry["actual"]) for entry in calls if entry["kind"] != "judge" and entry["actual"] is not None]
@@ -333,13 +349,25 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     cost = str(sum(measured, Decimal(0))) if system_calls and len(system_calls) == len(measured) else None
     fallback = any(len(trace.attempts) > 1 or trace.classifier_status in ("error", "timeout", "low_confidence")
                    for trace in traces)
-    return {"case_number": index, "strategy": strategy, "automatic": row["grading"] != "rubric",
+    result = {"case_number": index, "strategy": strategy, "automatic": row["grading"] != "rubric",
             "status": "correct" if scored is True else ("wrong" if scored is False else
                                                         "unscored" if response_ok else "provider_error"),
             "usd": cost, "latency_ms": round((monotonic() - started) * 1000),
             "selected_strong": bool(attempts and attempts[0].model_id == strong),
             "fallback": fallback, "egress_blocks": guard.violations,
             "attempt_errors": [attempt.error_code for attempt in attempts if attempt.error_code]}
+    if pair2_terms is not None:
+        provider_router_calls = [entry for entry in system_calls if entry["kind"] != "generation"]
+        result.update(
+            usd=str(sum((Decimal(entry["actual"] or entry["amount"]) for entry in system_calls), Decimal(0)))
+            if system_calls else None,
+            router_usd=str(sum((Decimal(entry["actual"] or entry["amount"]) for entry in provider_router_calls),
+                               Decimal(0))),
+            latency_ms=round(elapsed_ms, 3),
+            router_ms=(round(router.decision_ms, 3) if router.decision_ms is not None else None) if not fixed else 0,
+            unsettled_calls=sum(entry["actual"] is None for entry in system_calls),
+        )
+    return result
 
 
 def summarize_result(results: list[dict], count: int) -> dict:

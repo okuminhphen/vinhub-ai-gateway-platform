@@ -3,10 +3,14 @@ param(
     [Parameter(Mandatory = $true)][string]$SealedPath,
     [Parameter(Mandatory = $true)][string]$ExpectedSha256,
     [Parameter(Mandatory = $true)][string]$BudgetUsd,
+    [string]$CandidateLock,
     [switch]$PreflightOnly
 )
 
 $ErrorActionPreference = 'Stop'
+if ($CandidateLock) {
+    $CandidateLock = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CandidateLock)
+}
 $worktree = Split-Path -Parent $PSScriptRoot
 $commonGitDir = git -C $worktree rev-parse --path-format=absolute --git-common-dir
 if ($LASTEXITCODE -ne 0 -or -not $commonGitDir) {
@@ -27,6 +31,9 @@ $operatorArgs = @(
 )
 if ($PreflightOnly) {
     $operatorArgs += '--preflight-only'
+}
+if ($CandidateLock) {
+    $operatorArgs += @('--candidate-lock', $CandidateLock)
 }
 
 $previousEgress = $env:F01_EXTERNAL_EGRESS_APP_IDS
