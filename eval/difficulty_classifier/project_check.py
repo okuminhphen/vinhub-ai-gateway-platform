@@ -45,7 +45,7 @@ def passes(path):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    root, csv_path, emb_path, ids_path, out, env = Path(sys.argv[1]), *sys.argv[2:7]
+    root, csv_path, emb_path, _ids_path, out, env = Path(sys.argv[1]), *sys.argv[2:7]
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     key = read_key(env)
