@@ -48,7 +48,14 @@ from eval.guarded import (
     open_ledger,
     usage_cost,
 )
-from eval.judge_evidence import JUDGE_V2_MAX_TOKENS, JUDGE_V2_SCHEMA, evidence_flags, evidence_prompt
+from eval.judge_evidence import (
+    EVIDENCE_VERSIONS,
+    JUDGE_V2_MAX_TOKENS,
+    JUDGE_V2_SCHEMA,
+    JUDGE_VERSIONS,
+    evidence_flags,
+    evidence_prompt,
+)
 from eval.outcomes import (
     SCORED,
     Outcome,
@@ -220,6 +227,11 @@ def load_dataset(path: Path, *, unseal_heldout: bool = False) -> list[dict]:
 def judge_config(version: str = "v1") -> tuple[str, dict, int]:
     if version == "v1":
         return JUDGE_SYSTEM_PROMPT, JUDGE_SCHEMA, JUDGE_MAX_TOKENS
+    if version == "v3b":
+        addendum = (Path(__file__).resolve().parents[1] / "prompts/prompt_eval_judge_v3b_addendum.md").read_text(
+            encoding="utf-8"
+        ).strip()
+        return JUDGE_SYSTEM_PROMPT + "\n\n" + addendum, JUDGE_SCHEMA, JUDGE_MAX_TOKENS
     return evidence_prompt(version), JUDGE_V2_SCHEMA, JUDGE_V2_MAX_TOKENS
 
 
@@ -675,8 +687,10 @@ async def run_judge(
 
             try:
                 content = res.choices[0].message.content or ""
-                passed = json.loads(content)["criteria_passed"] if version == "v1" else (
-                    evidence_flags(content, _regression_safe_text(redacted), len(criteria))
+                passed = (
+                    evidence_flags(content, _regression_safe_text(redacted), len(criteria),
+                                   version=version, criteria_text=criteria)
+                    if version in EVIDENCE_VERSIONS else json.loads(content)["criteria_passed"]
                 )
                 if not isinstance(passed, list) or len(passed) != len(criteria) or not all(
                     isinstance(x, bool) for x in passed
@@ -2018,7 +2032,7 @@ def main(argv=None) -> int:
             p.add_argument("--save-dev-responses", action="store_true")
             p.add_argument("--grading", nargs="+", choices=("json", "reference", "tool", "rubric"))
         if name in ("judge", "compute"):
-            p.add_argument("--judge-version", choices=("v1", "v2", "v2b"), default="v1")
+            p.add_argument("--judge-version", choices=JUDGE_VERSIONS, default="v1")
         if name == "judge":
             p.add_argument("--supplemental-judge", action="store_true")
         if name in ("answers", "all"):

@@ -33,6 +33,8 @@ MIN_AGREEMENT = .85
 MIN_KAPPA = .6
 SPLIT_SEED = 20261202
 CALIBRATION_V2 = "p135-judge-calibration-v2"
+CALIBRATION_V3 = "p135-judge-calibration-v3"
+V3_VERSIONS = ("v3a", "v3b")
 
 
 def sha(data: bytes) -> str:
@@ -126,7 +128,7 @@ async def review_partition(ballot: Path, directory: Path, app_id: str, version: 
         append_row(work / f"answers_{arm}.jsonl", {"case_id": sample, "outcome": "success", "response_sha256": digest})
         append_row(work / "rubric_responses.jsonl", {"arm": arm, "case_id": sample, "response_sha256": digest,
                                                    "redacted_response": response})
-    ledger = open_ledger(directory / "judge-calibration", Decimal("0.30"))
+    ledger = open_ledger(directory / "judge-calibration", Decimal(".35" if version in V3_VERSIONS else ".30"))
     outcome = await run_judge(cases, work, ledger, arm_keys=(arm,), version=version)
     reviews = load_judge_reviews(work, version=version)
     ratings = {sample: item["verdict"] for (sample, _, _), item in reviews.items()}
@@ -187,6 +189,54 @@ def score_partitions(
     return result
 
 
+def score_v3(ballot: Path, legacy_key: Path, ratings_paths: list[Path], reviewed: list[Path], out: Path) -> dict:
+    blob = ballot.read_bytes()
+    digest = sha(blob)
+    splits = ballot_split([item["sample"] for item in json.loads(blob)["items"]])
+    ids = set(splits["tune"] + splits["check"])
+    human, llm = [json.loads(path.read_bytes())["ratings"] for path in ratings_paths]
+    original = json.loads(legacy_key.read_bytes())
+    if original["ballot_sha256"] != digest or original["judge_config_sha256"] != judge_config_sha256():
+        raise ValueError("Phiếu hoặc khóa judge v1 không khớp")
+    ratings = {"v1": original["ratings"], "rater_a_llm": llm, "v3a": {}, "v3b": {}}
+    if any(set(row) != ids or any(type(value) is not bool for value in row.values())
+           for row in (human, llm, ratings["v1"])):
+        raise ValueError("Thiếu điểm cho phiếu hiệu chuẩn")
+    for path in reviewed:
+        item = json.loads(path.read_bytes())
+        version, part, scores = item["version"], item["partition"], item["ratings"]
+        if (version not in V3_VERSIONS or part not in splits or item["ballot_sha256"] != digest
+                or item["judge_config_sha256"] != judge_config_sha256(version)
+                or set(scores) != set(splits[part]) or scores.keys() & ratings[version].keys()
+                or any(type(value) is not bool for value in scores.values())):
+            raise ValueError("Điểm judge v3 sai phiên bản hoặc thiếu phiếu")
+        ratings[version].update(scores)
+
+    def metric(scores, cohort):
+        return agreement([scores[i] for i in cohort], [human[i] for i in cohort]) if set(cohort) <= scores.keys() else None
+
+    metrics = {part: {name: metric(scores, cohort) for name, scores in ratings.items()}
+               for part, cohort in {**splits, "all": sorted(ids)}.items()}
+    tune = metrics["tune"]
+    chosen = None
+    if all(tune[version] is not None for version in V3_VERSIONS):
+        def rank(version):
+            score = tune[version]
+            return score["agreement"], score["kappa"] if score["kappa"] is not None else -1
+        chosen = max(V3_VERSIONS, key=rank)
+    if any(metrics["check"][version] is not None and version != chosen for version in V3_VERSIONS):
+        raise ValueError("Chỉ được chấm nửa kiểm bằng phiên bản được chọn từ nửa chỉnh")
+    check = metrics["check"].get(chosen)
+    result = {
+        "schema": CALIBRATION_V3, "items": COUNT, "split_seed": SPLIT_SEED, "ballot_sha256": digest,
+        "judge_version": chosen, "judge_config_sha256": judge_config_sha256(chosen) if chosen else None,
+        "splits": metrics, "passed": check is not None and _passes(check),
+    }
+    if result["passed"]:
+        write_new(out, result)
+    return result
+
+
 def compute_calibration(ballot: Path, key: Path, ratings_paths: list[Path], out: Path) -> dict:
     key_raw = key.read_bytes()
     machine = json.loads(key_raw)
@@ -241,11 +291,30 @@ def approved_calibration(path: Path) -> str:
         valid = (version in ("v2", "v2b") and result.get("items") == COUNT and result.get("split_seed") == SPLIT_SEED
                  and result.get("judge_config_sha256") == judge_config_sha256(version)
                  and tune["pairs"] == check["pairs"] == COUNT // 2 and _passes(check))
+    elif result.get("schema") == CALIBRATION_V3:
+        version = result.get("judge_version")
+        metrics = result["splits"]
+        valid = (version in V3_VERSIONS and result.get("items") == COUNT and result.get("split_seed") == SPLIT_SEED
+                 and result.get("judge_config_sha256") == judge_config_sha256(version)
+                 and all(metrics[part][version]["pairs"] == count
+                         for part, count in (("tune", 30), ("check", 30), ("all", 60)))
+                 and _passes(metrics["check"][version]))
     else:
         valid = passes_calibration(result)
     if result.get("passed") is not True or not valid:
         raise ValueError("Judge chưa có calibration đạt")
     return sha(data)
+
+
+def approved_v3_calibration(path: Path) -> tuple[str, str]:
+    digest = approved_calibration(path)
+    data = path.read_bytes()
+    if sha(data) != digest:
+        raise ValueError("Calibration đã thay đổi khi đọc")
+    report = json.loads(data)
+    if report["schema"] != CALIBRATION_V3:
+        raise ValueError("Lượt này chỉ dùng calibration judge v3 đã đạt")
+    return digest, report["judge_version"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -259,12 +328,13 @@ def main(argv: list[str] | None = None) -> int:
         compute.add_argument(f"--{name}", type=Path, required=True)
     compute.add_argument("--ratings", type=Path, nargs=2, required=True)
     compute.add_argument("--dev-split", action="store_true")
+    compute.add_argument("--v3", action="store_true")
     compute.add_argument("--reviewed", type=Path, nargs="*", default=[])
     review = modes.add_parser("review")
     review.add_argument("--ballot", type=Path, required=True)
     review.add_argument("--work-dir", type=Path, required=True)
     review.add_argument("--app-id", required=True)
-    review.add_argument("--judge-version", choices=("v2", "v2b"), required=True)
+    review.add_argument("--judge-version", choices=("v2", "v2b", *V3_VERSIONS), required=True)
     review.add_argument("--partition", choices=("tune", "check"), required=True)
     args = parser.parse_args(argv)
     try:
@@ -273,6 +343,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "review":
             return asyncio.run(review_partition(args.ballot, args.work_dir, args.app_id, args.judge_version, args.partition))
+        if args.v3:
+            result = score_v3(args.ballot, args.judge_key, args.ratings, args.reviewed, args.out)
+            print(json.dumps(result))
+            return int(not result["passed"])
         if args.dev_split:
             result = score_partitions(args.ballot, args.judge_key, args.ratings, args.reviewed, args.out)
             print(json.dumps(result))
