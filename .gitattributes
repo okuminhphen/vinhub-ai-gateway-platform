@@ -7,4 +7,5 @@ eval/datasets/clean_v1/*.jsonl text eol=lf
 eval/datasets/clean_v2/dev.jsonl text eol=lf
 eval/datasets/clean_v2/manifest.json text eol=lf
 tests/fixtures/injection_eval/*.jsonl text eol=lf
+tests/fixtures/bipia_mini/benchmark/** text eol=lf
 eval/results/f05-clean-2domain-heldout/locked_candidate.json -text whitespace=cr-at-eol

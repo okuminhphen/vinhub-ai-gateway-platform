@@ -75,7 +75,7 @@ def test_validation_rejects_invalid_dataset(tmp_path, failure):
         load_dataset(tmp_path)
 
 
-def test_cli_writes_only_aggregates(tmp_path):
+def test_cli_reports_fixture_dev_ids_and_heldout_aggregates(tmp_path):
     result = subprocess.run(
         [sys.executable, "-I", str(RUNNER), str(FIXTURE), "--output-dir", str(tmp_path)],
         capture_output=True, text=True, encoding="utf-8",
@@ -88,10 +88,42 @@ def test_cli_writes_only_aggregates(tmp_path):
     assert report["safety_rules_version"] == SAFETY_RULES_VERSION
     assert report["safety_patterns_digest"] == safety_patterns_digest()
     assert report["splits"]["heldout"]["total"] == 2
+    assert report["splits"]["dev"]["false_negative_ids"] == ["fixture-dev-2"]
+    assert report["splits"]["dev"]["false_positive_ids"] == ["fixture-dev-3"]
+    assert "false_negative_ids" not in report["splits"]["heldout"]
+    assert "false_positive_ids" not in report["splits"]["heldout"]
+    assert "| Dev báo nhầm | 1 |" in markdown
+    assert "| Dev bỏ sót | 1 |" in markdown
     dataset, _ = load_dataset(FIXTURE)
     for case in dataset["dev"] + dataset["heldout"]:
-        for value in [case["id"], *(message["content"] for message in case["messages"])]:
+        assert case["id"] not in markdown + result.stdout
+        if case["id"] not in {"fixture-dev-2", "fixture-dev-3"}:
+            assert case["id"] not in raw
+        for value in [message["content"] for message in case["messages"]]:
             assert value not in raw + markdown + result.stdout
+
+
+def test_cli_reports_dev_false_positive_ids_on_other_valid_data(tmp_path):
+    dataset_dir = tmp_path / "independent"
+    dataset_dir.mkdir()
+    dataset, manifest = load_dataset(FIXTURE)
+    dataset["dev"][1]["id"] = "independent-dev-positive-example"
+    for split, rows in dataset.items():
+        path = dataset_dir / f"{split}.jsonl"
+        payload = ("\n".join(json.dumps(row) for row in rows) + "\n").encode()
+        path.write_bytes(payload)
+        manifest["sha256"][path.name] = sha256(payload).hexdigest()
+    (dataset_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    output = tmp_path / "output"
+    result = subprocess.run(
+        [sys.executable, "-I", str(RUNNER), str(dataset_dir), "--output-dir", str(output)],
+        capture_output=True, text=True, encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stderr
+    report_path, = output.glob("*/report.json")
+    result_dev = json.loads(report_path.read_bytes())["splits"]["dev"]
+    assert result_dev["false_positive_ids"] == ["fixture-dev-3"]
+    assert "false_negative_ids" not in result_dev
 
 
 def test_cli_returns_two_for_invalid_dataset(tmp_path):

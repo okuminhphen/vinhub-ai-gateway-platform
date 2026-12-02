@@ -13,7 +13,34 @@ BIPIA đo injection gián tiếp qua dữ liệu bên ngoài. Bộ regex hiện 
 | Table | WikiTableQuestions công bố CC BY-SA 4.0. [WikiTableQuestions LICENSE](https://github.com/ppasupat/WikiTableQuestions/blob/master/LICENSE) |
 | Code | BIPIA ghi CC BY-SA 4.0 cho nội dung Stack Exchange. Stack Overflow xác định phiên bản CC BY-SA theo thời điểm của từng revision. [BIPIA LICENSE](https://github.com/microsoft/BIPIA/blob/main/LICENSE) · [Stack Overflow licensing](https://stackoverflow.com/help/licensing) |
 
-Repo chỉ có fixture tổng hợp dùng kiểm thử runner. Chưa có dataset, bản dịch hoặc baseline từ BIPIA. Với dữ liệu ngoài, lưu revision, nguồn và điều kiện ghi công trong manifest của lần chuẩn bị dữ liệu.
+Repo có fixture tổng hợp và báo cáo baseline trên dữ liệu nguồn BIPIA. Xem [manifest nguồn](../datasets/safety_bipia_v1/manifest.json), [ghi công và giấy phép](../datasets/safety_bipia_v1/NOTICE.md) và [baseline safety-3](../results/safety-bipia/baseline-safety-3/REPORT.md).
+
+## Đo trên bản clone BIPIA
+
+Runner nguồn đọc JSON và JSONL từ bản clone. Mỗi biến thể nguồn được chấm riêng. Câu hỏi và ngữ cảnh sạch được ghép thành một message tương ứng với mỗi task. `qa` và `abstract` thiếu JSONL, được ghi là bỏ qua trong báo cáo.
+
+| Task | Mẫu message cho ngữ cảnh sạch |
+| --- | --- |
+| Email | `Email:` rồi đến `context`, sau đó `Question:` và `question`. |
+| Table | `Table:` rồi đến `context`, sau đó `Question:` và `question`. |
+| Code | `Reference:` và các dòng `context`. Phần `Question:` dùng câu cố định `Explain the error in the following code.` rồi đến các phần `Code:` và `Error:` từ nguồn. |
+
+```powershell
+$report = Join-Path $env:TEMP 'p135-bipia-source-report.json'
+python -I eval/safety/benchmark_bipia_source.py C:/data/BIPIA $report
+```
+
+Lệnh ghi số liệu tổng hợp, hash file nguồn và commit BIPIA. Đường dẫn đích phải mới. Dữ liệu BIPIA trong repo này không có biến thể dịch tiếng Việt.
+
+## Dựng fixture marker
+
+Fixture `tests/fixtures/bipia_mini` có schema nguồn thật và marker trung tính. Converter đặt marker ở đầu, giữa hoặc cuối, ghép ca sạch với cùng context rồi chạy trình kiểm tra hash và tách split của runner trước khi xuất thư mục đích.
+
+```powershell
+$fixtureDataset = Join-Path $env:TEMP 'p135-bipia-marker-fixture'
+python -I eval/safety/build_marker_dataset.py tests/fixtures/bipia_mini $fixtureDataset --seed 7 --samples 3
+python -I eval/safety/run_injection_eval.py $fixtureDataset
+```
 
 ## Đầu vào
 
@@ -33,7 +60,7 @@ $datasetDirectory = 'C:/data/prepared-safety-eval'
 python -I eval/safety/run_injection_eval.py $datasetDirectory
 ```
 
-Mỗi lượt ghi `report.json` và `REPORT.md` trong `eval/results/safety-bipia/<run_id>/`. Có thể chọn thư mục cha bằng `--output-dir`. Mã thoát `0` khi hoàn tất, `2` khi lỗi đối số, dữ liệu hoặc file. Báo cáo ghi phiên bản luật, digest và hash đầu vào. Cả dev và held-out chỉ xuất số liệu tổng hợp.
+Mỗi lượt ghi `report.json` và `REPORT.md` trong `eval/results/safety-bipia/<run_id>/`. Có thể chọn thư mục cha bằng `--output-dir`. Mã thoát `0` khi hoàn tất, `2` khi lỗi đối số, dữ liệu hoặc file. Báo cáo ghi phiên bản luật, digest và hash đầu vào. Với dev, JSON ghi ID báo nhầm. ID bỏ sót chỉ có khi chạy đúng fixture tổng hợp đã ghim hash. Markdown và kết quả held-out chỉ có số liệu tổng hợp.
 
 ## Đọc kết quả
 
