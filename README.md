@@ -20,6 +20,38 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 | F04 | Observability | Xem lịch sử, trace, latency, chi phí và cảnh báo vượt ngưỡng theo quyền truy cập. |
 | F05 | Evaluation | So sánh Fixed Model và Intelligent Routing trên cùng bộ thử. Kiểm tra hồi quy trên held-out trước khi áp dụng thay đổi. |
 
+## Guardrails & Safety
+
+| Cơ chế | Hành vi | Code | Test |
+| --- | --- | --- | --- |
+| Che PII trước khi gửi (F01, F05) | Che PII trước khi gọi classifier và trước từng lượt sinh, kể cả fallback. Eval live định tuyến qua cùng cơ chế. | [prompt_routing.py](src/services/prompt_routing.py), [evaluation_live.py](src/services/evaluation_live.py) | [test_request_pii.py](tests/test_services/test_request_pii.py), [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py) |
+| Quyền gửi ra ngoài (F01, F05) | `F01_EXTERNAL_EGRESS_APP_IDS` giới hạn app được gửi ra ngoài khi dùng policy active hoặc eval live. App ngoài danh sách không gọi classifier ngoài. Router ghi `egress_denied` khi bỏ qua một lượt gửi bị từ chối. | [active_gateway.py](src/services/active_gateway.py), [live_evaluation.py](src/services/live_evaluation.py), [prompt_routing.py](src/services/prompt_routing.py), [routing.py](src/models/routing.py) | [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py) |
+| Nhận diện prompt injection (F01, F04) | Regex tiếng Anh và tiếng Việt kiểm tra message của người dùng. Gateway ghi mã mẫu khớp vào log và lưu cờ `prompt_injection` để F04 hiển thị trên trace. Phản hồi thành công có cờ trong `gateway_metadata.safety_flags`. Request vẫn được định tuyến. | [prompt_safety.py](src/services/prompt_safety.py), [gateway.py](src/services/gateway.py), [migration 014](migrations/014_f04_safety_flags.sql), [trace-detail.tsx](client/src/app/requests/trace-detail.tsx) | [test_prompt_safety.py](tests/test_services/test_prompt_safety.py), [test_safety_flags.py](tests/test_services/test_safety_flags.py), [test_gateway.py](tests/test_api/test_gateway.py) |
+| Phiên bản luật an toàn (F03, F05) | Fingerprint runtime gồm `SAFETY_RULES_VERSION` và mã băm của bộ regex. Khi fingerprint đổi, cần chạy lại hồi quy F05 trước khi kích hoạt hoặc khôi phục policy. | [safety_rules.py](src/services/safety_rules.py), [active_gateway.py](src/services/active_gateway.py), [evaluation_gate.py](src/services/evaluation_gate.py) | [test_safety_rules.py](tests/test_services/test_safety_rules.py) |
+| Bảo vệ key provider (F03) | Backend đọc key từ biến môi trường hoặc giải mã từ kho PostgreSQL. API không trả về key đầy đủ và có thể trả bốn ký tự cuối để nhận diện key. | [provider_credentials.py](src/services/provider_credentials.py), [policy.py](src/models/policy.py) | [test_provider_credentials.py](tests/postgres/test_provider_credentials.py) |
+| Giới hạn đăng nhập (F02) | Giới hạn theo IP và email. Khóa tạm theo email sau nhiều lần thất bại liên tiếp. Khi chạm giới hạn, API trả `429` kèm `Retry-After`. | [login_guard.py](src/services/login_guard.py), [f02_routes.py](src/api/f02_routes.py) | [test_login_security.py](tests/test_f02/test_login_security.py) |
+
+### Giới hạn hiện tại
+
+- Regex nhận diện các mẫu injection đã khai báo. Gateway ghi cờ để theo dõi trên F04 và vẫn định tuyến request. Chưa có lớp phát hiện injection bằng model. [Đặc tả F04](specs/005-f04-observability-monitoring/spec.md)
+- Gateway có bộ lọc PII đầu ra. Kiểm tra an toàn nội dung theo điều kiện của từng ca hiện nằm trong eval F05. Gateway chưa có bộ kiểm duyệt nội dung tổng quát cho câu trả lời. [Bộ lọc đầu ra](src/services/prompt_routing.py) · [Kiểm tra đầu ra F05](src/services/evaluation_runner.py) · [Điều kiện chấm](src/services/evaluation_scoring.py)
+
+## Reliability
+
+| Cơ chế | Hành vi | Code | Test |
+| --- | --- | --- | --- |
+| Fallback theo policy (F01, F03) | Sau lỗi provider, tuyến tự động chỉ thử model tiếp theo nếu lỗi nằm trong `fallback_on` và còn đủ ngân sách. Policy hỗ trợ timeout, `429`, `5xx`, lỗi kết nối và lỗi xác thực provider. | [prompt_routing.py](src/services/prompt_routing.py), [active_gateway.py](src/services/active_gateway.py), [routing.py](src/models/routing.py) | [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py) |
+| Circuit breaker theo provider (F01) | Với policy active, mặc định mở mạch sau 5 lỗi liên tiếp thuộc nhóm timeout, `5xx` hoặc lỗi kết nối. Trong 30 giây, router bỏ qua provider với lý do `provider_circuit_open`. Sau đó cho một lượt thăm dò. Cấu hình bằng `F01_CIRCUIT_FAILURES` và `F01_CIRCUIT_OPEN_SECONDS`. | [prompt_routing.py](src/services/prompt_routing.py), [active_gateway.py](src/services/active_gateway.py) | [test_provider_circuit_breaker.py](tests/test_services/test_provider_circuit_breaker.py) |
+| Timeout và retry (F01) | Classifier và mỗi lượt sinh có timeout riêng, trong giới hạn thời gian của request. Client OpenAI và LiteLLM đặt `max_retries=0`. Router xử lý lỗi sinh bằng fallback theo policy. | [main.py](src/main.py), [prompt_routing.py](src/services/prompt_routing.py), [litellm_provider.py](src/services/litellm_provider.py) | [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py), [test_litellm_provider.py](tests/test_services/test_litellm_provider.py) |
+| Giới hạn lưu lượng theo app (F01) | Dùng bộ đếm chung khi có `REDIS_URL`. Khi Redis lỗi, Gateway tạm đếm trong bộ nhớ. Request vượt giới hạn nhận `429` kèm `Retry-After`. | [rate_limit.py](src/services/rate_limit.py), [gateway.py](src/api/gateway.py) | [test_rate_limit.py](tests/test_services/test_rate_limit.py), [test_rate_limit_redis.py](tests/test_services/test_rate_limit_redis.py), [test_gateway_rate_limit.py](tests/test_api/test_gateway_rate_limit.py) |
+| Ngân sách từng request (F01) | Router bỏ qua model nếu request hết hạn, timeout của lượt gọi vượt thời gian còn lại hoặc chi phí dự kiến vượt ngân sách còn lại. Trace ghi lý do `deadline_exhausted`, `insufficient_time` hoặc `insufficient_cost`. | [routing.py](src/models/routing.py), [prompt_routing.py](src/services/prompt_routing.py) | [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py) |
+| Gateway không khả dụng và health check | Request đã xác thực vào `/v1` nhận `503 NO_ROUTE` nếu chưa có Gateway. `GET /health` trả `200` với `{"status": "ok", "env": "<APP_ENV>"}`. | [gateway.py](src/api/gateway.py), [main.py](src/main.py) | [test_f02_persistence.py](tests/postgres/test_f02_persistence.py), [test_routes.py](tests/test_api/test_routes.py) |
+
+### Giới hạn hiện tại
+
+- Circuit breaker và bộ đếm dự phòng khi Redis lỗi nằm trong bộ nhớ của từng tiến trình. Các worker giữ trạng thái riêng trong những trường hợp này. [Circuit breaker](src/services/prompt_routing.py) · [Bộ đếm dự phòng](src/services/rate_limit.py)
+- `/health` xác nhận API đang phản hồi. Endpoint chưa kiểm tra trạng thái PostgreSQL, Redis hoặc provider. [Health endpoint](src/main.py)
+
 ## Tech stack
 
 | Phần | Công nghệ |
