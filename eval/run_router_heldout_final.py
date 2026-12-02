@@ -20,25 +20,25 @@ from types import SimpleNamespace
 from eval.calibrate_router_judge import approved_calibration, judge_config_sha256
 from eval.fit_router_v2 import EMBED_PRICE
 from eval.guarded import BudgetedClassifier, BudgetedProvider, BudgetExceededError, BudgetLedger, max_cost, usage_cost
+from eval.judge_evidence import evidence_flags
 from eval.outcomes import SCORED, bootstrap_diff
 from eval.pilot_data import Pilot, PilotCase
+from eval.reference_scoring import REFERENCE_SCORER_V2
 from eval.run_clean_benchmark import (
     CLASSIFIER_MODELS,
     CLASSIFIER_TIMEOUT_MS,
     DEV_MAX_OUTPUT_TOKENS,
     GENERATOR_TIMEOUT_MS,
     GENERATORS,
-    JUDGE_MAX_TOKENS,
     JUDGE_MODEL,
     JUDGE_PRICE,
-    JUDGE_SCHEMA,
-    JUDGE_SYSTEM_PROMPT,
     RegressionEgress,
     RegressionProvider,
     _live_provider,
     _make_openai_client,
     _model_binding,
     _regression_safe_text,
+    judge_config,
     score_deterministic,
 )
 from eval.run_pilot import run_tool_case
@@ -95,14 +95,16 @@ def candidate(model: Path, calibration: Path) -> dict:
     ):
         raise ValueError("Artifact Router v2 không hợp lệ")
     LearnedRouterClassifier.from_file(model, client=object(), expected_sha256=sha(blob))
+    calibration_sha256 = approved_calibration(calibration)
+    judge_version = json.loads(calibration.read_bytes()).get("judge_version", "v1")
     return {"schema": MODEL_SCHEMA, "kind": data["kind"], "threshold": data["threshold"],
             "model_sha256": sha(blob), "cheap": cheap, "strong": strong,
             "generator_models": {key: GENERATORS[key].model for key in (cheap, strong)},
             "generator_prices": {key: [str(GENERATORS[key].price_in), str(GENERATORS[key].price_out)]
                                  for key in (cheap, strong)},
-            "classifiers": classifier_profiles(), "judge_config_sha256": judge_config_sha256(),
-            "calibration_sha256": approved_calibration(calibration),
-            "max_output_tokens": DEV_MAX_OUTPUT_TOKENS}
+            "classifiers": classifier_profiles(), "judge_version": judge_version,
+            "judge_config_sha256": judge_config_sha256(judge_version), "calibration_sha256": calibration_sha256,
+            "reference_scorer": REFERENCE_SCORER_V2, "max_output_tokens": DEV_MAX_OUTPUT_TOKENS}
 
 
 def load_sealed(path: Path, expected: str) -> list[dict]:
@@ -148,25 +150,32 @@ def claim(out: Path, digest: str, locked: dict, count: int) -> Path:
     return run
 
 
-async def rubric_verdict(row: dict, answer: str, client, guard: RegressionEgress, ledger: BudgetLedger, detail: dict):
+async def rubric_verdict(
+    row: dict, answer: str, client, guard: RegressionEgress, ledger: BudgetLedger, detail: dict, *, version: str = "v1",
+):
+    system_prompt, schema, max_tokens = judge_config(version)
+    safe_answer = _regression_safe_text(answer)
     criteria = "\n".join(f"{i}. {_regression_safe_text(item)}" for i, item in enumerate(row["rubric"], start=1))
     body = (f"<question>\n{_regression_safe_text(row['prompt'])}\n</question>\n\n"
-            f"<response>\n{_regression_safe_text(answer)}\n</response>\n\n<criteria>\n{criteria}\n</criteria>")
-    guard.check(JUDGE_SYSTEM_PROMPT, body)
-    reservation = max_cost(len((JUDGE_SYSTEM_PROMPT + body).encode("utf-8")) + 512, JUDGE_MAX_TOKENS, JUDGE_PRICE)
+            f"<response>\n{safe_answer}\n</response>\n\n<criteria>\n{criteria}\n</criteria>")
+    guard.check(system_prompt, body)
+    reservation = max_cost(len((system_prompt + body).encode("utf-8")) + 512, max_tokens, JUDGE_PRICE)
     call = ledger.reserve(reservation, kind="judge", **detail)
     try:
         result = await client.chat.completions.create(
-            model=JUDGE_MODEL, temperature=0, max_completion_tokens=JUDGE_MAX_TOKENS,
-            messages=[{"role": "system", "content": JUDGE_SYSTEM_PROMPT}, {"role": "user", "content": body}],
+            model=JUDGE_MODEL, temperature=0, max_completion_tokens=max_tokens,
+            messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": body}],
             response_format={"type": "json_schema", "json_schema": {"name": "rubric_verdict", "strict": True,
-                                                                    "schema": JUDGE_SCHEMA}},
+                                                                    "schema": schema}},
         )
         if result.usage is not None:
             usage = TokenUsage(prompt_tokens=result.usage.prompt_tokens, completion_tokens=result.usage.completion_tokens,
                                total_tokens=result.usage.total_tokens)
             ledger.settle(call, usage_cost(usage, JUDGE_PRICE))
-        flags = json.loads(result.choices[0].message.content)["criteria_passed"]
+        content = result.choices[0].message.content
+        flags = json.loads(content)["criteria_passed"] if version == "v1" else (
+            evidence_flags(content, safe_answer, len(row["rubric"]))
+        )
         if len(flags) == len(row["rubric"]) and all(isinstance(item, bool) for item in flags):
             return all(flags)
     except Exception:
@@ -245,9 +254,9 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
         response_ok = answer is not None
         scored = None
         if response_ok and row["grading"] == "rubric":
-            scored = await rubric_verdict(row, answer, client, guard, ledger, detail)
+            scored = await rubric_verdict(row, answer, client, guard, ledger, detail, version=locked["judge_version"])
         elif response_ok:
-            scored = score_deterministic(row, answer)
+            scored = score_deterministic(row, answer, reference_v2=True)
     attempts = [attempt for trace in traces for attempt in trace.attempts]
     calls = [entry for entry in ledger.call_entries() if all(entry.get(k) == v for k, v in detail.items())]
     measured = [Decimal(entry["actual"]) for entry in calls if entry["kind"] != "judge" and entry["actual"] is not None]
@@ -354,7 +363,7 @@ def numeric_aggregate(value, keys: frozenset[str]) -> bool:
 def safe_candidate_metadata(lock: dict) -> bool:
     if not isinstance(lock, dict) or lock.keys() != {
         "schema", "kind", "threshold", "model_sha256", "cheap", "strong", "generator_models", "generator_prices",
-        "classifiers", "judge_config_sha256", "calibration_sha256", "max_output_tokens",
+        "classifiers", "judge_version", "judge_config_sha256", "calibration_sha256", "reference_scorer", "max_output_tokens",
     }:
         return False
     cheap, strong = lock["cheap"], lock["strong"]
@@ -368,6 +377,9 @@ def safe_candidate_metadata(lock: dict) -> bool:
         and lock["generator_models"] == {key: GENERATORS[key].model for key in (cheap, strong)}
         and lock["generator_prices"] == {key: [str(GENERATORS[key].price_in), str(GENERATORS[key].price_out)]
                                          for key in (cheap, strong)}
+        and lock["reference_scorer"] == REFERENCE_SCORER_V2
+        and lock["judge_version"] in ("v1", "v2", "v2b")
+        and lock["judge_config_sha256"] == judge_config_sha256(lock["judge_version"])
         and lock["classifiers"] == classifier_profiles() and lock["max_output_tokens"] == DEV_MAX_OUTPUT_TOKENS
     )
 
