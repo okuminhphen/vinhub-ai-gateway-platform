@@ -1,7 +1,7 @@
 # Chuẩn bị lượt held-out Router v2
 
 Cặp đánh giá là GPT-6 Luna (`gpt6_luna`, cheap) và GPT-5.4 (`gpt54`, strong).
-PR chuẩn bị này dừng ở dữ liệu dev. Nhóm duyệt ứng viên, trần chi phí và chế độ chấm trước khi khóa.
+Ứng viên đã được khóa sau khi Claude review. Lượt niêm phong do Phụng vận hành.
 
 ## H1 · Hiệu chuẩn GPT-4o trên dev
 
@@ -69,41 +69,57 @@ $env:F01_EXTERNAL_EGRESS_APP_IDS = 'pilot_it_helpdesk,pilot_cskh'
 
 ## H4 · Khóa, chạy và công bố sau khi có duyệt
 
-Khóa ứng viên trước khi nhận tập niêm phong. Runner đối chiếu báo cáo fit, cấu hình và SHA-256 của cả ba artifact. Khóa ghim model, bảng giá, scorer `reference-v2` và cấu hình classifier production. Profile production là GPT-5.4 nano, prompt v4, confidence 0,70, timeout 2.500 ms, trần 64 token. Judge chỉ được ghim khi hiệu chuẩn v3 đạt và cùng chế độ với lượt fit.
+Khóa ứng viên đã được tạo offline ở `data/heldout-candidate.json`. Khóa ghim cấu hình và SHA-256 của ba artifact, model, bảng giá và scorer `reference-v2`. Profile production là GPT-5.4 nano, prompt v4, confidence 0,70, timeout 2.500 ms và trần 64 token đầu ra. Chế độ đã duyệt có `judge_version: null`.
 
 ```powershell
 python -m eval.run_router_heldout_final --lock --families data/family-best --candidate-lock data/heldout-candidate.json
 ```
 
-Chỉ người vận hành được giao chạy lệnh dưới đây, sau khi duyệt chi phí và xác nhận app có quyền egress tạm thời. Nếu dùng judge v3 đã đạt, thêm cùng `--calibration` cho cả lệnh khóa và lệnh chạy. Chế độ hiện tại bỏ qua ca rubric và báo G-Core toàn bộ là thiếu độ phủ.
+SHA-256 của khóa đã tạo là `ce01251fd97cd204dbee5f92f00c2156daee51f2195b8bb2c703afdfe11c2c47`. Lệnh khóa từ chối ghi đè lên tệp đã có.
+
+### Kiểm tra và chạy bằng PowerShell
+
+Chạy từ worktree chứa `data/family-best/` và khóa đã duyệt. Script dùng Python ở `.venv` của repo gốc, đọc `OPENAI_API_KEY` và `DATABASE_URL` từ `.env` của repo gốc, rồi cấp egress cho `pilot_it_helpdesk,pilot_cskh` trong phiên gọi. Sau khi thoát, script khôi phục allowlist của phiên gọi.
+
+Kiểm tra offline với đường dẫn giả ở ngoài repo, SHA giả định và ngân sách mẫu. `-PreflightOnly` chỉ kiểm tra đường dẫn, định dạng SHA, ngân sách, trạng thái lượt theo SHA, khóa, key và trạng thái hai app trong PostgreSQL. Chế độ này kết thúc trước khi mở nội dung tệp hoặc gọi runner.
 
 ```powershell
-python -m eval.run_router_heldout_final --families data/family-best --candidate-lock data/heldout-candidate.json --sealed-test <tệp-ngoài-repo> --expected-sha256 <sha-256> --budget-usd <trần-USD-đã-duyệt>
+$fixturePath = Join-Path ([IO.Path]::GetTempPath()) ('p135-preflight-only-' + [guid]::NewGuid().ToString('n') + '.jsonl')
+./eval/run_heldout_operator.ps1 -SealedPath $fixturePath -ExpectedSha256 ('b' * 64) -BudgetUsd '0.60' -PreflightOnly
 ```
 
-Bảy chiến lược là `fixed_cheap`, `fixed_strong`, `rules_only`, `classifier_prod`, `rules_best`, `llm_best` và `embedding_best`. G-Core tính riêng từng chiến lược, trên nhóm tự động và toàn bộ, với chênh lệch chất lượng ít nhất −5 điểm phần trăm so với Fixed-strong và phí generator + router tối đa 70% của Fixed-strong. Mỗi chiến lược có bootstrap theo cặp 95% so với cả hai baseline trên nhóm cùng đủ điểm.
-
-### Ước tính phí cho 160 ca × 7 chiến lược
-
-Giả sử 160 ca có đặc tính như 278 ca tự động. Lấy chi phí thực theo model đã chọn trên từng ca dev (gồm các lượt sinh của tool), cộng chi phí classifier và embedding của đúng cấu hình rồi nhân với 160/278. Phần router dùng dự phòng cho lượt thiếu usage. Ước tính chưa tính lượt phát sinh nếu fallback khi chạy thật. Judge bằng 0 USD ở chế độ hiện tại vì rubric chưa hiệu chuẩn.
-
-| Chiến lược | Sinh (USD) | Router (USD) | Judge (USD) |
-| --- | ---: | ---: | ---: |
-| fixed_cheap | 0,00435 | 0 | 0 |
-| fixed_strong | 0,13200 | 0 | 0 |
-| rules_only | 0,10975 | 0 | 0 |
-| classifier_prod | 0,09977 | 0,02427 | 0 |
-| rules_best | 0,00547 | 0 | 0 |
-| llm_best | 0,07558 | 0,01105 | 0 |
-| embedding_best | 0,01463 | 0,00024 | 0 |
-| **Tổng** | **0,44155** | **0,03556** | **0** |
-
-Tổng ước tính **0,47711 USD**. Đây là ước tính từ ma trận dev. Nếu 160 ca có rubric, số ca chạy ở chế độ tự động sẽ thấp hơn 160, còn G-Core toàn bộ chưa đủ độ phủ.
-
-Tiến độ và báo cáo nằm ở `eval/results/heldout-final/<sha-256>/`, bị Git bỏ qua. Tiến độ dùng số thứ tự ca và metadata. Lượt đã bắt đầu giữ khóa ngay cả khi tiến trình dừng. Cùng SHA test chỉ chạy một lần.
+Phụng chạy lượt thật bằng đường dẫn tuyệt đối ngoài repo và SHA đã xác nhận, với trần USD của lượt được duyệt.
 
 ```powershell
-python -m eval.run_router_heldout_final publish --sha256 <sha-256>
+./eval/run_heldout_operator.ps1 -SealedPath $sealedPath -ExpectedSha256 $sealedSha -BudgetUsd $approvedBudget
+```
+
+Sau preflight, script gọi runner bằng lệnh tương đương bên dưới và in đường dẫn báo cáo cùng lệnh publish.
+
+```powershell
+python -m eval.run_router_heldout_final --families data/family-best --candidate-lock data/heldout-candidate.json --sealed-test $sealedPath --expected-sha256 $sealedSha --budget-usd $approvedBudget
+```
+
+Bảy chiến lược là `fixed_cheap`, `fixed_strong`, `rules_only`, `classifier_prod`, `rules_best`, `llm_best` và `embedding_best`. G-Core tính theo từng chiến lược. Cổng chất lượng yêu cầu chênh lệch ít nhất −5 điểm phần trăm so với Fixed-strong, còn phí generator + router tối đa 70% của Fixed-strong. Báo cáo tính bootstrap theo cặp 95% với cả hai baseline trên nhóm cùng đủ điểm.
+
+### Ước tính phí theo số ca tự động
+
+Khi judge tắt, runner chỉ chạy các ca không phải rubric. G-Core áp dụng cho nhóm tự động. G-Core toàn bộ thiếu độ phủ nếu bộ test có rubric.
+
+Chi phí dự kiến bằng chi phí trung bình cho một ca tự động trên dev nhân với số ca tự động thực tế. Trên 278 ca dev, tổng phí của bảy chiến lược trung bình là **0,00275971 USD phí sinh** và **0,00022226 USD phí router** cho mỗi ca. Phí judge bằng 0 USD. Phí sinh lấy từ ma trận đã đo, gồm các lượt sinh của tool. Phí router gồm classifier, embedding và khoản dự phòng khi thiếu usage.
+
+| Số ca tự động (ví dụ) | Sinh (USD) | Router (USD) | Judge (USD) | Tổng (USD) |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 0,27597 | 0,02223 | 0 | 0,29820 |
+| 120 | 0,33116 | 0,02667 | 0 | 0,35784 |
+| 160 | 0,44155 | 0,03556 | 0 | 0,47711 |
+
+Số ca tự động chưa biết trước. Trần USD của lượt thật cần dư cho chi phí fallback và retry nếu phát sinh. Runner chặn chạy lại cùng SHA ngay khi lượt đã bắt đầu, kể cả khi hết ngân sách hoặc tiến trình dừng giữa chừng.
+
+Tiến độ và báo cáo nằm ở `eval/results/heldout-final/<sha-256>/`, bị Git bỏ qua. Tiến độ dùng số thứ tự ca và metadata.
+
+```powershell
+python -m eval.run_router_heldout_final publish --sha256 $sealedSha
 ```
 
 Lệnh kiểm whitelist và sao chép riêng báo cáo tổng hợp sang `eval/results/heldout-final-published/<sha-256>/` để có thể commit.
