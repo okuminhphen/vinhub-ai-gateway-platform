@@ -4,6 +4,8 @@ Attempt **2** hoàn tất **700/700 lượt đo** trên **100 ca tự động**.
 
 [Báo cáo JSON đã công bố](report.json).
 
+Kết luận bổ sung cho các dòng thiếu usage nằm trong [phụ lục G-Core theo cận chi phí](G_CORE_BOUNDS.md).
+
 ## Kết quả
 
 G-Core yêu cầu chất lượng giảm tối đa 5 điểm phần trăm và chi phí tối đa 70% so với Fixed GPT-5.4, với đủ số đo chi phí trên toàn bộ cohort.

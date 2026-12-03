@@ -129,3 +129,7 @@ Embedding dùng 20/20 lượt mẫu có latency, p50/p95 qua client và sổ **2
 ## Held-out lượt 2
 
 Attempt 2 đã hoàn tất 700 lượt đo bằng chế độ dùng chung câu trả lời. Ước tính M4 tính riêng phí từng chiến lược, còn sổ của lượt thật ghi chi phí dispatch thực tế. [Báo cáo held-out Pair 2](../heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9987e03f65edaac7270606/REPORT.md).
+
+### G-Core theo cận chi phí
+
+Phụ lục dùng sổ đã lưu để đưa ra kết luận khi một số lượt gọi thiếu usage. [Lượt 1 · Fixed-Luna](../heldout-final-published/11ea2775b3e2cba31c981a7d7deffe30dfe9f841bb7c2e67784871f4a53baad7/G_CORE_BOUNDS.md) · [Lượt 2 · Pair 2](../heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9987e03f65edaac7270606/G_CORE_BOUNDS.md)
