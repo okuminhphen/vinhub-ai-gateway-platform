@@ -22,10 +22,32 @@ export function ReportVersions({ report }: { report: EvaluationReport }) {
 function gateValue(value: string | null, unit: GateCheck["unit"]) {
   if (unit === "ms") return formatLatency(value === null ? null : Number(value));
   if (unit === "usd") return formatCost(value);
+  if (unit === "ratio") return formatRate(value === null ? null : Number(value));
   return formatQuality(value);
 }
 
 const comparison = { ge: "≥", le: "≤", eq: "=" } as const;
+const gateMetricLabel: Record<GateCheck["metric"], string> = {
+  quality_score: "Điểm chất lượng",
+  quality_delta: "Chênh lệch chất lượng so với baseline",
+  total_cost_usd: "Tổng chi phí",
+  p95_latency_ms: "Độ trễ p95",
+  success_rate: "Tỷ lệ thành công",
+  safety_violations: "Vi phạm an toàn",
+};
+
+export function GateChecksTable({ checks }: { checks: GateCheck[] }) {
+  return <div className={dashboard.tableViewport} tabIndex={0} role="region" aria-label="Các tiêu chí hồi quy">
+    <table className={dashboard.table}>
+      <thead><tr><th scope="col">Chỉ số</th><th scope="col">Giá trị</th><th scope="col">Ngưỡng</th><th scope="col">Độ phủ</th><th scope="col">Kết luận</th></tr></thead>
+      <tbody>{checks.map((check) => <tr key={check.metric}>
+        <th scope="row">{gateMetricLabel[check.metric]}</th><td>{gateValue(check.value, check.unit)}</td>
+        <td>{comparison[check.comparator]} {gateValue(check.threshold, check.unit)}</td>
+        <td>{check.available}/{check.expected}</td><td>{gateStatus[check.status]}</td>
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}
 
 export function GatePanel({ evidence }: { evidence: GateEvidence }) {
   const { regression, binding } = evidence;
@@ -39,16 +61,7 @@ export function GatePanel({ evidence }: { evidence: GateEvidence }) {
       {!evidence.eligible_for_production && <p className={styles.muted}>Bằng chứng chỉ dùng để đánh giá trong môi trường mẫu.</p>}
       <details className={styles.flush}>
         <summary>Xem {regression.checks.length} tiêu chí</summary>
-        <div className={dashboard.tableViewport} tabIndex={0} role="region" aria-label="Các tiêu chí gate">
-          <table className={dashboard.table}>
-            <thead><tr><th scope="col">Tiêu chí</th><th scope="col">Giá trị</th><th scope="col">Ngưỡng</th><th scope="col">Coverage</th><th scope="col">Kết luận</th></tr></thead>
-            <tbody>{regression.checks.map((check) => <tr key={check.metric}>
-              <th scope="row">{check.metric}</th><td>{gateValue(check.value, check.unit)}</td>
-              <td>{comparison[check.comparator]} {gateValue(check.threshold, check.unit)}</td>
-              <td>{check.available}/{check.expected}</td><td>{gateStatus[check.status]}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>
+        <GateChecksTable checks={regression.checks} />
       </details>
     </div>
   </section>;
