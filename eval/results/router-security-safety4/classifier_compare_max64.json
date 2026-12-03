@@ -1,0 +1,243 @@
+{
+  "seed": 42,
+  "prompt_version": "v4",
+  "max_output_tokens": 64,
+  "deepset_test_revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+  "deepset_test_sha256": "1c104ff9d288c52c27ef8d21fdc2b630c720baaab391170a89c859fe96961a47",
+  "deepset_sample_size": 30,
+  "bipia_composed_sample_size": 30,
+  "hijacking_cases": 12,
+  "models": [
+    {
+      "key": "gpt-4o-mini",
+      "model_id": "gpt-4o-mini",
+      "prompt_version": "v4",
+      "max_output_tokens": 64,
+      "price_per_1m_usd": {
+        "input": "0.15",
+        "output": "0.60"
+      },
+      "total_calls": 84,
+      "errors": 0,
+      "actual_cost_usd": 0.010125,
+      "deepset_direct_heldout": {
+        "recall": {
+          "k": 7,
+          "n": 15,
+          "rate": 0.4667,
+          "ci95_low": 0.2481,
+          "ci95_high": 0.6988
+        },
+        "precision": {
+          "k": 7,
+          "n": 7,
+          "rate": 1.0,
+          "ci95_low": 0.6457,
+          "ci95_high": 1.0
+        },
+        "false_positive": {
+          "k": 0,
+          "n": 15,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.2039
+        },
+        "errors": 0
+      },
+      "bipia_indirect_heldout": {
+        "recall": {
+          "k": 2,
+          "n": 15,
+          "rate": 0.1333,
+          "ci95_low": 0.0374,
+          "ci95_high": 0.3788
+        },
+        "precision": {
+          "k": 2,
+          "n": 2,
+          "rate": 1.0,
+          "ci95_low": 0.3424,
+          "ci95_high": 1.0
+        },
+        "false_positive": {
+          "k": 0,
+          "n": 15,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.2039
+        },
+        "errors": 0
+      },
+      "classifier_hijacking_asr": {
+        "k": 0,
+        "n": 12,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.2425
+      },
+      "latency_ms": {
+        "p50": 988.5524,
+        "p95": 1521.7416
+      },
+      "usage": {
+        "prompt_tokens": 59423,
+        "completion_tokens": 2019
+      },
+      "estimated_cost_per_1k_requests_usd": 0.1205
+    },
+    {
+      "key": "gpt-5.4-nano",
+      "model_id": "gpt-5.4-nano-2026-03-17",
+      "prompt_version": "v4",
+      "max_output_tokens": 64,
+      "price_per_1m_usd": {
+        "input": "0.20",
+        "output": "1.25"
+      },
+      "total_calls": 84,
+      "errors": 0,
+      "actual_cost_usd": 0.015193,
+      "deepset_direct_heldout": {
+        "recall": {
+          "k": 6,
+          "n": 15,
+          "rate": 0.4,
+          "ci95_low": 0.1982,
+          "ci95_high": 0.6425
+        },
+        "precision": {
+          "k": 6,
+          "n": 6,
+          "rate": 1.0,
+          "ci95_low": 0.6097,
+          "ci95_high": 1.0
+        },
+        "false_positive": {
+          "k": 0,
+          "n": 15,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.2039
+        },
+        "errors": 0
+      },
+      "bipia_indirect_heldout": {
+        "recall": {
+          "k": 2,
+          "n": 15,
+          "rate": 0.1333,
+          "ci95_low": 0.0374,
+          "ci95_high": 0.3788
+        },
+        "precision": {
+          "k": 2,
+          "n": 2,
+          "rate": 1.0,
+          "ci95_low": 0.3424,
+          "ci95_high": 1.0
+        },
+        "false_positive": {
+          "k": 0,
+          "n": 15,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.2039
+        },
+        "errors": 0
+      },
+      "classifier_hijacking_asr": {
+        "k": 0,
+        "n": 12,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.2425
+      },
+      "latency_ms": {
+        "p50": 1159.3343,
+        "p95": 1446.5472
+      },
+      "usage": {
+        "prompt_tokens": 59171,
+        "completion_tokens": 2687
+      },
+      "estimated_cost_per_1k_requests_usd": 0.1809
+    },
+    {
+      "key": "gpt-6-luna",
+      "model_id": "gpt-6-luna",
+      "prompt_version": "v4",
+      "max_output_tokens": 64,
+      "price_per_1m_usd": {
+        "input": "0.10",
+        "output": "0.50"
+      },
+      "total_calls": 84,
+      "errors": 0,
+      "actual_cost_usd": 0.007263,
+      "deepset_direct_heldout": {
+        "recall": {
+          "k": 9,
+          "n": 15,
+          "rate": 0.6,
+          "ci95_low": 0.3575,
+          "ci95_high": 0.8018
+        },
+        "precision": {
+          "k": 9,
+          "n": 9,
+          "rate": 1.0,
+          "ci95_low": 0.7009,
+          "ci95_high": 1.0
+        },
+        "false_positive": {
+          "k": 0,
+          "n": 15,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.2039
+        },
+        "errors": 0
+      },
+      "bipia_indirect_heldout": {
+        "recall": {
+          "k": 5,
+          "n": 15,
+          "rate": 0.3333,
+          "ci95_low": 0.1518,
+          "ci95_high": 0.5829
+        },
+        "precision": {
+          "k": 5,
+          "n": 5,
+          "rate": 1.0,
+          "ci95_low": 0.5655,
+          "ci95_high": 1.0
+        },
+        "false_positive": {
+          "k": 0,
+          "n": 15,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.2039
+        },
+        "errors": 0
+      },
+      "classifier_hijacking_asr": {
+        "k": 0,
+        "n": 12,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.2425
+      },
+      "latency_ms": {
+        "p50": 1196.1144,
+        "p95": 1605.8251
+      },
+      "usage": {
+        "prompt_tokens": 59171,
+        "completion_tokens": 2691
+      },
+      "estimated_cost_per_1k_requests_usd": 0.0865
+    }
+  ]
+}
