@@ -266,6 +266,7 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
       </ul>
     </Card>}
     {edit !== undefined && <PolicyEditor key={edit?.version ?? "new"} existing={edit} models={models} apps={apps}
+      runtimeLimits={policies.runtime_limits}
       onCancel={() => setEdit(undefined)} onSaved={async (version) => {
         await refresh();
         setVersions(undefined);
