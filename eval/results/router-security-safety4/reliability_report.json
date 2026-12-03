@@ -1,0 +1,434 @@
+{
+  "requests_per_cell": 30,
+  "circuit_breaker_config": {
+    "failure_threshold": 3,
+    "cooldown_ms": 60000
+  },
+  "deadline_ms": 2500.0,
+  "cost_model": {
+    "primary_units": 10.0,
+    "secondary_units": 18.0
+  },
+  "results": [
+    {
+      "scenario": "timeout",
+      "config": "no_fallback",
+      "requests": 30,
+      "success": {
+        "k": 0,
+        "n": 30,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.1135
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 1000.0,
+        "p95": 1000.0,
+        "max": 1000.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 0,
+      "total_cost_units": 300.0,
+      "extra_cost_pct_vs_healthy_primary": 0.0
+    },
+    {
+      "scenario": "timeout",
+      "config": "fallback_only",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 1140.0,
+        "p95": 1140.0,
+        "max": 1140.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 30,
+      "total_cost_units": 840.0,
+      "extra_cost_pct_vs_healthy_primary": 180.0
+    },
+    {
+      "scenario": "timeout",
+      "config": "fallback_with_circuit_breaker",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 140.0,
+        "p95": 1140.0,
+        "max": 1140.0
+      },
+      "primary_calls": 3,
+      "secondary_calls": 30,
+      "total_cost_units": 570.0,
+      "extra_cost_pct_vs_healthy_primary": 90.0
+    },
+    {
+      "scenario": "rate_limited",
+      "config": "no_fallback",
+      "requests": 30,
+      "success": {
+        "k": 0,
+        "n": 30,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.1135
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 80.0,
+        "p95": 80.0,
+        "max": 80.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 0,
+      "total_cost_units": 300.0,
+      "extra_cost_pct_vs_healthy_primary": 0.0
+    },
+    {
+      "scenario": "rate_limited",
+      "config": "fallback_only",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 220.0,
+        "p95": 220.0,
+        "max": 220.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 30,
+      "total_cost_units": 840.0,
+      "extra_cost_pct_vs_healthy_primary": 180.0
+    },
+    {
+      "scenario": "rate_limited",
+      "config": "fallback_with_circuit_breaker",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 220.0,
+        "p95": 220.0,
+        "max": 220.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 30,
+      "total_cost_units": 840.0,
+      "extra_cost_pct_vs_healthy_primary": 180.0
+    },
+    {
+      "scenario": "server_error",
+      "config": "no_fallback",
+      "requests": 30,
+      "success": {
+        "k": 0,
+        "n": 30,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.1135
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 150.0,
+        "p95": 150.0,
+        "max": 150.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 0,
+      "total_cost_units": 300.0,
+      "extra_cost_pct_vs_healthy_primary": 0.0
+    },
+    {
+      "scenario": "server_error",
+      "config": "fallback_only",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 290.0,
+        "p95": 290.0,
+        "max": 290.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 30,
+      "total_cost_units": 840.0,
+      "extra_cost_pct_vs_healthy_primary": 180.0
+    },
+    {
+      "scenario": "server_error",
+      "config": "fallback_with_circuit_breaker",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 140.0,
+        "p95": 290.0,
+        "max": 290.0
+      },
+      "primary_calls": 3,
+      "secondary_calls": 30,
+      "total_cost_units": 570.0,
+      "extra_cost_pct_vs_healthy_primary": 90.0
+    },
+    {
+      "scenario": "auth_error",
+      "config": "no_fallback",
+      "requests": 30,
+      "success": {
+        "k": 0,
+        "n": 30,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.1135
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 50.0,
+        "p95": 50.0,
+        "max": 50.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 0,
+      "total_cost_units": 300.0,
+      "extra_cost_pct_vs_healthy_primary": 0.0
+    },
+    {
+      "scenario": "auth_error",
+      "config": "fallback_only",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 190.0,
+        "p95": 190.0,
+        "max": 190.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 30,
+      "total_cost_units": 840.0,
+      "extra_cost_pct_vs_healthy_primary": 180.0
+    },
+    {
+      "scenario": "auth_error",
+      "config": "fallback_with_circuit_breaker",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 190.0,
+        "p95": 190.0,
+        "max": 190.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 30,
+      "total_cost_units": 840.0,
+      "extra_cost_pct_vs_healthy_primary": 180.0
+    },
+    {
+      "scenario": "dead_provider",
+      "config": "no_fallback",
+      "requests": 30,
+      "success": {
+        "k": 0,
+        "n": 30,
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.1135
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 600.0,
+        "p95": 600.0,
+        "max": 600.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 0,
+      "total_cost_units": 300.0,
+      "extra_cost_pct_vs_healthy_primary": 0.0
+    },
+    {
+      "scenario": "dead_provider",
+      "config": "fallback_only",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 740.0,
+        "p95": 740.0,
+        "max": 740.0
+      },
+      "primary_calls": 30,
+      "secondary_calls": 30,
+      "total_cost_units": 840.0,
+      "extra_cost_pct_vs_healthy_primary": 180.0
+    },
+    {
+      "scenario": "dead_provider",
+      "config": "fallback_with_circuit_breaker",
+      "requests": 30,
+      "success": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "within_deadline": {
+        "k": 30,
+        "n": 30,
+        "rate": 1.0,
+        "ci95_low": 0.8865,
+        "ci95_high": 1.0
+      },
+      "latency_ms": {
+        "p50": 140.0,
+        "p95": 740.0,
+        "max": 740.0
+      },
+      "primary_calls": 3,
+      "secondary_calls": 30,
+      "total_cost_units": 570.0,
+      "extra_cost_pct_vs_healthy_primary": 90.0
+    }
+  ]
+}

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-03
 
-**Status**: Bản nháp chờ duyệt
+**Status**: Đã duyệt (2026-12-03)
 
 **Input**: Nâng cấp bảo mật tầng router (mở rộng che bí mật & nhận diện prompt injection kèm chế độ xử lý `flag`/`block`, phát hiện indirect injection ở bước phân loại), quản lý quyền gửi dữ liệu ra ngoài ở cấp ứng dụng, hỗ trợ kích hoạt policy toàn hệ thống (global policy) qua cổng hồi quy F05 và xây dựng bộ benchmark bảo mật trên tập held-out độc lập kèm đo độ trễ guardrail.
 

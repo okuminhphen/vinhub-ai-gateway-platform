@@ -68,7 +68,9 @@ cp .env.example .env
 | `POSTGRES_PASSWORD` | `.env` | Đặt trước khi khởi động hạ tầng Docker. |
 | `AUTH_SECRET` | `.env` | Ký access token Dashboard. Production yêu cầu chuỗi riêng dài ít nhất 32 ký tự. |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | `.env` phía backend | Dùng khi môi trường được phép gọi provider tương ứng. |
-| `F01_EXTERNAL_EGRESS_APP_IDS` | `.env` | Danh sách app đã được duyệt gửi dữ liệu ra provider trong chế độ active policy. |
+| `F01_EXTERNAL_EGRESS_APP_IDS` | `.env` | Danh sách app được duyệt gửi dữ liệu ra provider (dùng song song với cờ `allow_external_egress` theo từng app trong bảng `applications`, Admin bật/tắt trên màn Applications). |
+| `F02_DEFAULT_EXTERNAL_EGRESS` | `.env` | Mặc định `false` (fail-closed). Đặt `true` nếu môi trường demo cho phép app mới tạo gửi dữ liệu ra provider ngoài. |
+| `F01_CLASSIFIER_DETECT_INJECTION` | `.env` | Mặc định `false`. Bật `true` để bộ phân loại đánh giá thêm rủi ro indirect prompt injection (đổi `f01_runtime_hash`, cần chạy lại hồi quy F05). |
 | `LIVE_DEMO_ENABLED` | `.env` | Mặc định `false`. Bật theo quickstart nếu chạy chế độ demo local riêng. |
 | `NEXT_PUBLIC_API_BASE_URL` | `client/.env.local` | Đổi địa chỉ backend của frontend nếu khác mặc định `http://localhost:8000`. |
 | `AI_LOG_API_KEY` | `.env` | Key cá nhân trên Phoenix để gửi log AI phục vụ chấm bài. |
