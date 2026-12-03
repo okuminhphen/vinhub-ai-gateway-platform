@@ -120,10 +120,12 @@ class LiveEvaluationResolver:
         snapshot = candidate.snapshot
         egress_apps = parse_external_egress_apps(self.config.external_egress_app_ids)
         if snapshot.application_id is not None:
-            scope = (snapshot.application_id,)
+            eval_app_ids = (snapshot.application_id,)
+            scope = eval_app_ids
         else:
-            scope = tuple(sorted({case.application_id for case in dataset.cases}))
-        if not scope or any(app_id not in egress_apps for app_id in scope):
+            eval_app_ids = tuple(sorted({case.application_id for case in dataset.cases}))
+            scope = ("global",) if request.kind == "regression" else eval_app_ids
+        if not eval_app_ids or any(app_id not in egress_apps for app_id in eval_app_ids):
             raise EvaluationValidationError("Candidate scope is outside F01_EXTERNAL_EGRESS_APP_IDS")
 
         with policy_transaction(self.settings.database_url) as store:
@@ -138,9 +140,9 @@ class LiveEvaluationResolver:
                 raise EvaluationValidationError("Platform Admin actor is required")
             active_rows = store.conn.execute(
                 "SELECT id FROM applications WHERE id = ANY(%s) AND status = 'active'",
-                (list(scope),),
+                (list(eval_app_ids),),
             ).fetchall()
-            if {row["id"] for row in active_rows} != set(scope):
+            if {row["id"] for row in active_rows} != set(eval_app_ids):
                 raise EvaluationValidationError("All scoped applications must be active")
             quality_bindings = {}
             if request.kind == "benchmark":
