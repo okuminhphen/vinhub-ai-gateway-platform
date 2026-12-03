@@ -12,8 +12,10 @@ from src.config import Settings
 from src.main import app
 from src.models.policy import GateReport
 from src.services.activation import FixtureGateProvider
+from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.services.applications import seed_store
 from src.services.catalog_verification import CatalogVerifier
+from src.services.observability import InMemoryTraceStore
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 
 
@@ -81,6 +83,46 @@ async def test_requires_auth_and_admin_role(client, services, auth_headers):
     r = await client.get("/api/v1/admin/models", headers=engineer)
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "FORBIDDEN"
+
+
+async def test_policy_list_reports_limits_of_the_running_gateway(client, services, auth_headers, monkeypatch):
+    admin, _, _ = auth_headers
+    config = ActiveRoutingSettings(max_cost_usd="0.031", request_timeout_ms=17300, attempt_timeout_ms=4100)
+    gateway = ActivePolicyGateway(Settings(_env_file=None), config, InMemoryTraceStore())
+    monkeypatch.setattr(app.state, "gateway", gateway, raising=False)
+    monkeypatch.setenv("F01_MAX_COST_USD", "0.07")
+
+    response = await client.get("/api/v1/admin/routing-policies", headers=admin)
+
+    assert response.status_code == 200
+    assert response.json()["runtime_limits"] == {
+        "max_cost_usd": "0.031", "request_timeout_ms": 17300, "attempt_timeout_ms": 4100,
+    }
+
+
+async def test_policy_list_uses_current_environment_without_an_active_gateway(client, services, auth_headers, monkeypatch):
+    admin, _, _ = auth_headers
+    monkeypatch.setattr(app.state, "gateway", None, raising=False)
+    url = "/api/v1/admin/routing-policies"
+    for cost, request_ms, attempt_ms in (("0.012", 15000, 3300), ("0.023", 18000, 4200)):
+        monkeypatch.setenv("F01_MAX_COST_USD", cost)
+        monkeypatch.setenv("F01_REQUEST_TIMEOUT_MS", str(request_ms))
+        monkeypatch.setenv("F01_ATTEMPT_TIMEOUT_MS", str(attempt_ms))
+        response = await client.get(url, headers=admin)
+
+        assert response.status_code == 200
+        assert response.json()["runtime_limits"] == {
+            "max_cost_usd": cost, "request_timeout_ms": request_ms, "attempt_timeout_ms": attempt_ms,
+        }
+
+
+async def test_policy_runtime_limits_are_admin_only(client, services, auth_headers):
+    _, engineer, _ = auth_headers
+
+    response = await client.get("/api/v1/admin/routing-policies", headers=engineer)
+
+    assert response.status_code == 403
+    assert "runtime_limits" not in response.json()
 
 
 async def test_gemini_key_is_rejected_without_echo_or_audit(client, services, auth_headers):

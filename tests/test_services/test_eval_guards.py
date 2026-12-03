@@ -149,23 +149,27 @@ def test_call_that_could_pass_the_ceiling_is_not_dispatched(tmp_path):
 
 
 def test_retry_needs_its_own_reservation(tmp_path):
-    ledger = BudgetLedger(tmp_path / "retry.jsonl", one_call_cost(tmp_path) * Decimal("1.5"))
+    reservation = one_call_cost(tmp_path)
+    ledger = BudgetLedger(tmp_path / "retry.jsonl", reservation)
     provider = FakeProvider(RateLimitedError(), "ok")
-    assert generate(tmp_path, provider, [make_case("one"), make_case("two")], ledger) == "budget_stopped"
-    assert len(provider.payloads) == 1 and ledger.totals()["pending_calls"] == 1
-    # Ca đã gửi một lượt là lỗi provider, ca chưa gửi là chưa chạy.
+    assert generate(tmp_path, provider, [make_case("one")], ledger) == "completed"
+    assert len(provider.payloads) == 2 and ledger.totals()["pending_calls"] == 0
+    refused, retry = ledger.call_entries()
+    assert refused["actual"] == "0" and refused["call_id"] != retry["call_id"]
+    assert Decimal(retry["amount"]) == reservation
     rows = read_rows(tmp_path / "answers_mini54.jsonl")
-    assert set(rows) == {"one"} and rows["one"]["outcome"] == "provider_error" and rows["one"]["error"] == 429
+    assert rows["one"]["outcome"] == "success"
 
 
-def test_classifier_retry_refused_by_budget_keeps_the_provider_error(tmp_path):
+def test_classifier_rate_limit_releases_reservation_before_retry(tmp_path):
     requests = []
     probe = ledger_at(tmp_path / "probe")
     label(tmp_path / "probe", classifier_client([], statuses=[429, 429]), [make_case("probe")], probe)
-    one = probe.totals()["pending_usd"] / 2
-    ledger = ledger_at(tmp_path / "run", str(one * Decimal("1.5")))
-    status = label(tmp_path / "run", classifier_client(requests, statuses=[429]), [make_case("one")], ledger)
-    assert status == "budget_stopped" and len(requests) == 1
+    one = Decimal(probe.call_entries()[0]["amount"])
+    ledger = ledger_at(tmp_path / "run", str(one))
+    status = label(tmp_path / "run", classifier_client(requests, statuses=[429, 429]), [make_case("one")], ledger)
+    assert status == "completed" and len(requests) == 2
+    assert ledger.totals()["committed_usd"] == 0
     assert read_rows(tmp_path / "run" / "labels_nano54.jsonl")["one"]["error"] == 429
 
 
@@ -418,9 +422,9 @@ def test_live_refuses_to_start_when_the_worst_case_exceeds_the_ceiling(tmp_path,
 def test_budget_stop_inside_a_live_case_is_reported_as_not_run(tmp_path, monkeypatch):
     monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", medium.APP_ID)
     classifier_only = medium.worst_case_cost([make_case("case-medium")])["calls"][0]["classifier_usd"]
-    # Classifier lỗi 429 nên khoản dự phòng của nó còn treo, không còn chỗ cho lượt sinh câu trả lời.
+    # HTTP 500 thiếu usage giữ khoản dự phòng, nên không còn chỗ cho lượt sinh.
     status, sent, classifier_requests = live_run(
-        tmp_path, monkeypatch, ledger_limit=classifier_only, classifier_statuses=[429])
+        tmp_path, monkeypatch, ledger_limit=classifier_only, classifier_statuses=[500])
     assert status == "budget_stopped" and sent == [] and len(classifier_requests) == 1
     assert read_rows(tmp_path / "gateway_old_policy.jsonl")["case-medium"]["outcome"] == "budget_stopped"
     report = medium.live_report(tmp_path, [make_case("case-medium")], heldout_dir=tmp_path)

@@ -310,6 +310,8 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
 
 **Trạng thái cấu hình runtime.** `GET /api/v1/admin/routing-policies` trả thêm `runtime_drift_mode` (`warn` hoặc `off`) và `runtime_checks[]`, mỗi phần tử cho một scope đang có policy active: `{application_id, version, evaluation_run_id, status, reason}`. `status` là `match`, `drift` hoặc `unverified`; `reason` là `FINGERPRINT_MISMATCH`, `RUNTIME_UNAVAILABLE`, `EVIDENCE_UNAVAILABLE`, `FINGERPRINT_NOT_RECORDED` hoặc `null`. `GET /api/v1/routing-policy/active` trả thêm `runtime_check: {status, reason}` cạnh `active` (`null` khi tắt báo cáo; response `{"active": null}` không đổi). Trạng thái chỉ để báo cáo: Gateway không chặn request, còn activate và rollback vẫn trả `409` với `SNAPSHOT_MISMATCH` khi bằng chứng không khớp cấu hình đang chạy. Nhóm chốt chỉ cảnh báo, không chặn traffic (đã duyệt ngày 29/11/2026).
 
+**Giới hạn server.** `GET /api/v1/admin/routing-policies` trả `runtime_limits` cho Platform Admin, gồm `max_cost_usd` (chuỗi thập phân USD/request), `request_timeout_ms` (số nguyên ms cho toàn request) và `attempt_timeout_ms` (số nguyên ms cấu hình cho mỗi lượt gọi). API đọc cấu hình của Active Policy Gateway đang chạy. Khi gateway đó chưa được khởi tạo, API đọc cấu hình F01 từ môi trường. Giá trị policy có thể siết thêm giới hạn của server.
+
 **Policy create request:**
 ```json
 {

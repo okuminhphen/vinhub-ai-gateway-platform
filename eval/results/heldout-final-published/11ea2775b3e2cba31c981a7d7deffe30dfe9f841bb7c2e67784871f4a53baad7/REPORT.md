@@ -4,6 +4,8 @@ Lượt đánh giá dùng GPT-6 Luna và GPT-5.4, bảy chiến lược và orac
 
 Nguồn số liệu là [report.json](report.json), bản tổng hợp đã publish. G-Core yêu cầu chất lượng cách Fixed-GPT-5.4 tối đa 5 điểm phần trăm và tổng phí sinh + router tối đa 70% chi phí của đối chứng đó.
 
+Kết luận bổ sung cho các dòng thiếu usage nằm trong [phụ lục G-Core theo cận chi phí](G_CORE_BOUNDS.md).
+
 ## Kết quả trên ca tự động
 
 | Chiến lược | Đúng/có điểm | Chi phí so với Fixed-GPT-5.4 | Gửi strong | Fallback | G-Core | Pareto | Bootstrap 95% với Fixed-Luna (đpt) | Bootstrap 95% với Fixed-GPT-5.4 (đpt) |

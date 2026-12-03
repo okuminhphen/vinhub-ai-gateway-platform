@@ -12,7 +12,7 @@ Admin khai báo provider, cấu hình bí mật và thêm model với capability
 
 ### Story 2 — Tạo và kiểm tra policy (P1)
 
-Admin khai báo model ưu tiên theo loại tác vụ và độ khó, các ràng buộc và chuỗi dự phòng. Kiểm thử riêng bằng catalog mẫu. Một ứng viên tham chiếu model không tồn tại, bị tắt hoặc không có chuỗi dự phòng khả dụng báo lỗi xác định được. Policy đang chạy giữ nguyên khi sửa hoặc validate ứng viên.
+Trên màn Policies, Admin cấu hình model ưu tiên và chuỗi dự phòng theo thứ tự cho ba tuyến mặc định `easy`, `medium`, `hard`. Khi sửa policy có tuyến riêng theo tác vụ, editor liệt kê số lượng và tên các nhóm cũ. Các tuyến đó được giữ khi lưu, trừ khi Admin chọn bỏ nhóm cũ khỏi phiên bản mới. Kiểm thử riêng bằng catalog mẫu. Một ứng viên tham chiếu model không tồn tại, bị tắt hoặc không có chuỗi dự phòng khả dụng báo lỗi xác định được. Policy đang chạy giữ nguyên khi sửa hoặc validate ứng viên.
 
 ### Story 3 — Kích hoạt hoặc khôi phục policy (P1)
 
@@ -50,9 +50,15 @@ Admin xem bằng chứng hồi quy của ứng viên, xác nhận rồi mới k�
 
 Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endpoint chính thức, mã hóa key và lưu phiên bản theo provider. Màn hình chỉ hiện dấu nhận biết đã che. Xác minh catalog, F01 và lượt chạy F05 dùng cùng tham chiếu đã ghim. Nếu provider đang được policy active sử dụng, Admin tạo kết nối ứng viên riêng để đổi key qua policy mới và cổng F05. Việc xác minh thất bại giữ cấu hình trước đó.
 
+### F03-05 đến F03-07 — Giới hạn và mặc định trong editor
+
+- Form tạo policy điền trần chi phí và độ trễ từ `runtime_limits` của API. Bỏ trống dùng giới hạn server. Giá trị nhập vượt trần hiện lỗi cạnh trường và chặn lưu. Form sửa giữ các giá trị đã lưu khi mở, kể cả trường rỗng. Giá trị cũ vượt trần vẫn có thể được lưu lại nếu giữ nguyên, với giới hạn thực thi do Gateway áp dụng.
+- Form tạo mặc định chọn `medium` khi classifier thiếu tín hiệu và trả lỗi khi hết ứng viên. Mặc định tick bốn lỗi fallback gồm timeout, 429, 5xx và lỗi kết nối. Admin có thể bật thêm lỗi xác thực provider. Form sửa giữ các lựa chọn đã lưu.
+- Ô ngưỡng chất lượng ở trạng thái khóa cho tới khi có nguồn chất lượng F05. Giá trị đã lưu được giữ khi tạo phiên bản mới. Nếu Admin bấm **Bỏ ngưỡng**, phiên bản mới lưu `quality_floor: null`.
+
 ### F03-07 — Loại lỗi được fallback
 
-- Policy draft và snapshot có `fallback_on`: tập con của `timeout`, `rate_limited` (HTTP 429), `server_error` (HTTP 5xx), `connection` và `auth` (HTTP 401/403 từ provider). Policy mới mặc định bật cả năm loại. Danh sách đã lưu trong snapshot tiếp tục có hiệu lực. Lỗi 400, lỗi nội dung và lỗi chưa phân loại không cấu hình được. API trả `422` khi gửi giá trị ngoài danh sách. [Hành vi F01-07](../002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
+- Policy draft và snapshot có `fallback_on`: tập con của `timeout`, `rate_limited` (HTTP 429), `server_error` (HTTP 5xx), `connection` và `auth` (HTTP 401/403 từ provider). API tạo policy bật cả năm loại khi bỏ trường `fallback_on`. Danh sách đã lưu trong snapshot tiếp tục có hiệu lực. Lỗi 400, lỗi nội dung và lỗi chưa phân loại không cấu hình được. API trả `422` khi gửi giá trị ngoài danh sách. [Hành vi F01-07](../002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
 - Validate báo `FALLBACK_ERRORS_EMPTY` khi danh sách rỗng và `DUPLICATE_FALLBACK_ERROR` khi trùng, cùng `path=fallback_on`. Yêu cầu có ít nhất một loại (đã duyệt ngày 29/11/2026).
 - `fallback_on` thuộc `config_hash`, nên đổi giá trị tạo cấu hình mới và cần bằng chứng hồi quy mới. Thứ tự khai báo được chuẩn hoá. PATCH bỏ trống trường này thì kế thừa phiên bản mới nhất.
 - Trường lưu trong `snapshot_config` JSONB, không cần migration. Snapshot cũ thiếu trường này được đọc theo mặc định và giữ nguyên `config_hash` đã lưu.

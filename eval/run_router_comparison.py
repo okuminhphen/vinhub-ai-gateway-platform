@@ -37,7 +37,7 @@ from uuid import uuid4
 
 from openai import AsyncOpenAI
 
-from eval.guarded import BudgetedClassifier, BudgetExceededError, BudgetLedger, max_cost
+from eval.guarded import BudgetedClassifier, BudgetExceededError, BudgetLedger, max_cost, settle_failed_call
 from eval.pilot_data import Pilot
 from eval.routing_suite import TASK_MAP, RoutingSuite, _normalized
 from src.config import get_settings
@@ -456,7 +456,11 @@ class BudgetedEmbeddings:
             raise ValueError("Không xác minh được PII đã được che trong dữ liệu embedding")
         bound = input_token_bound([{"content": item} for item in cleaned])
         call_id = self._ledger.reserve(max_cost(bound, 0, self._price), kind="embedding", model=model, **self._detail)
-        result = await self._create(model=model, input=cleaned, **options)
+        try:
+            result = await self._create(model=model, input=cleaned, **options)
+        except Exception as error:
+            settle_failed_call(self._ledger, call_id, error, self._price)
+            raise
         if result.usage is not None:
             self._ledger.settle(call_id, max_cost(result.usage.prompt_tokens, 0, self._price))
         return result
