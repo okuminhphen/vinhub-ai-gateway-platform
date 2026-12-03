@@ -137,8 +137,9 @@ class GeneratorArm:
 GENERATORS: dict[str, GeneratorArm] = {
     "gpt6_luna": GeneratorArm("gpt6_luna", "openai", "gpt-6-luna", "none", Decimal(".10"), Decimal(".50"), .7),
     "oss120": GeneratorArm("oss120", "groq", "openai/gpt-oss-120b", "low", Decimal(".15"), Decimal(".60"), 5.),
+    # Standard pricing checked 2026-12-02: https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
     "gemini_flash_lite": GeneratorArm(
-        "gemini_flash_lite", "gemini", "gemini-3.5-flash-lite", None, Decimal("0.10"), Decimal("0.40"), 4.2
+        "gemini_flash_lite", "gemini", "gemini-3.5-flash-lite", None, Decimal("0.30"), Decimal("2.50"), 4.2
     ),
     "qwen3_27b": GeneratorArm(
         "qwen3_27b", "groq", "qwen/qwen3.8-27b", "none", Decimal("0.20"), Decimal("0.60"), 5.0
@@ -394,6 +395,8 @@ async def run_generator_arm(
     provider=None,
     repetition: int | None = None,
     save_dev_responses: bool = False,
+    retry_rate_limits: bool = True,
+    row_metadata: dict | None = None,
 ) -> str:
     """Chạy một model trả lời cố định qua PromptRouter + BudgetedProvider."""
     if save_dev_responses and (
@@ -443,6 +446,7 @@ async def run_generator_arm(
         router = PromptRouter(providers={"eval": budgeted}, policies={app_id: policy})
         if case["grading"] == "tool":
             row = await run_dev_tool(case, app_id, router, arm.key, budgeted, save_dev_responses=save_dev_responses)
+            row.update(row_metadata or {})
             append_row(path, row)
             if ledger.exhausted:
                 return "budget_stopped"
@@ -457,7 +461,7 @@ async def run_generator_arm(
         waited = 0.0
         result = trace = error_code = None
         is_rate_limit = False
-        for attempt in range(3):
+        for attempt in range(3 if retry_rate_limits else 1):
             sent_before = budgeted.dispatched
             latest = await router.route_prompt(
                 caller,
@@ -477,7 +481,8 @@ async def run_generator_arm(
                 and sent.usage is not None
                 and sent.usage.total_tokens == 0
             )
-            if ledger.exhausted or quota_exhausted(budgeted.last_rate_limit) or not is_rate_limit or attempt >= len(retry_waits):
+            if (not retry_rate_limits or ledger.exhausted or quota_exhausted(budgeted.last_rate_limit)
+                    or not is_rate_limit or attempt >= len(retry_waits)):
                 break
             wait_s = retry_waits[attempt] if retry_wait == 15.0 else retry_wait
             wait_s = max(wait_s, budgeted.last_rate_limit.get("retry_after_seconds", 0))
@@ -541,6 +546,7 @@ async def run_generator_arm(
             row["answer_pass_v2"] = score_deterministic(case, result.answer, reference_v2=True)
             if case["grading"] == "json":
                 row["json_requested_keys_with_extras"] = json_extra_keys(result.answer, case["answer"])
+        row.update(row_metadata or {})
         append_row(path, row)
 
         if ledger.exhausted:

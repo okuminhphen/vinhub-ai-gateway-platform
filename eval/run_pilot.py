@@ -23,6 +23,7 @@ from src.services.prompt_routing import PromptRouter, ProviderTimeoutError
 
 STRATEGIES = ("fixed-cheap", "fixed-strong", "rules-only", "llm-router")
 TOOL_PROTOCOL = 'Để gọi tool, trả một JSON dạng {"name":"tên_tool","arguments":{"record_id":"mã hồ sơ"}}.'
+MAX_TOOL_TURNS = 4
 Turn = Callable[[tuple[ChatMessage, ...]], Awaitable[str | None]]
 
 
@@ -32,7 +33,7 @@ async def run_tool_case(pilot: Pilot, case: PilotCase, turn: Turn) -> dict:
         ChatMessage(role="user", content=case.prompt),
     )
     observed = []
-    for _ in range(4):
+    for _ in range(MAX_TOOL_TURNS):
         reply = await turn(messages)
         if reply is None:
             return {"outcome": "provider_error", "tool_calls": observed}
