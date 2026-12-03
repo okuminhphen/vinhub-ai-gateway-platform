@@ -311,9 +311,18 @@ class ActivePolicyGateway(Gateway):
         ])
         if input_bound > self._config.max_input_tokens:
             raise RoutingError(400, "VALIDATION_ERROR", "The input exceeds the gateway token reservation")
+        return self.plan_snapshot(record, app_id, at, input_bound=input_bound)
 
+    def plan_snapshot(
+        self, record: PolicyVersion, app_id: str, at: datetime, *, input_bound: int | None = None,
+    ) -> RequestRouting:
+        """Build dispatch bindings without calling providers. Default to the configured input ceiling."""
         snapshot = record.snapshot
+        if snapshot.application_id not in (None, app_id):
+            raise RoutingError(503, "NO_ROUTE", "Routing policy does not match the application")
         config = self._config
+        if input_bound is None:
+            input_bound = config.max_input_tokens
         constraints = snapshot.constraints
         request_ms = min(constraints.max_latency_ms or config.request_timeout_ms, config.request_timeout_ms)
         # Reserve time for classification and a possible second provider attempt.

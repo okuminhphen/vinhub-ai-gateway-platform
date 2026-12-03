@@ -334,6 +334,10 @@ Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, k
 
 `injection_action` tùy chọn khi tạo (mặc định `"flag"`, chấp nhận `"flag"` hoặc `"block"`) và khi PATCH (bỏ trống kế thừa giá trị đã lưu). Trường này nằm trong snapshot và `config_hash`, nên thay đổi giữa `flag` và `block` sinh phiên bản mới và bắt buộc qua cổng hồi quy F05 + xác nhận Admin trước khi kích hoạt.
 
+**Đề xuất fallback theo app (FR-011).** `GET /api/v1/admin/applications/{application_id}/policy-recommendations?days=7` dành cho Platform Admin. `days` từ 1 đến 30. Kết quả chỉ đọc, gồm `application_id`, `window_start`, `window_end`, `scanned_traces`, `truncated`, `policy_id`, `policy_version`, `config_hash` và `proposal`.
+
+`status` là `no_app_policy` khi app chưa có phiên bản active riêng, `no_supported_signal` khi mẫu chưa đủ bằng chứng cho quy tắc timeout/ngân sách, hoặc `proposed` khi có đúng một diff. `proposal` ghi `task_type`, `difficulty`, `primary_model`, `fallback_before`, `fallback_after`, số request theo tuyến, số timeout chưa phục hồi, số lượt thành công đã quan sát của ứng viên, tối đa năm trace ID cho mỗi nhóm và các khoản ngân sách USD dạng chuỗi thập phân. Ngân sách áp dụng phép tính F01 tại trần đầu vào hiện tại. Bằng chứng này phục vụ tạo draft và kiểm thử, còn cổng kích hoạt dùng hồi quy held-out hiện có. App thiếu hoặc tắt trả `404`. Khi nguồn F04 hoặc ActivePolicyGateway thiếu, app có policy riêng trả `503`. [Đặc tả FR-011](../specs/006-f05-evaluation-optimization/spec.md#fr-011-sau-g1--đề-xuất-fallback-từ-lịch-sử-của-một-app)
+
 **Policy response:**
 ```json
 {
