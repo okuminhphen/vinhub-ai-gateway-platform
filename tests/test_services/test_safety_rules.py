@@ -32,7 +32,7 @@ _RULE_FUNCTIONS = (
 )
 
 
-PINNED_RULES = ("safety-3", "1eb8f91be7e905305f09030d33622eca1ddd958d65f754925794cbb099c2348b")
+PINNED_RULES = ("safety-4", "5232938de48068d0e6d2a74e0f6e34d320ae6748968b273d8203903d76c1f800")
 
 
 def _rules_digest() -> str:
@@ -103,7 +103,13 @@ def test_every_masking_pattern_is_part_of_the_versioned_rules():
     ("passport no. C7654321", "passport no. [PASSPORT]"),
     ("ho chieu N1234567", "ho chieu [PASSPORT]"),
     ("số CMND 123456789", "số CMND [ID_NUMBER]"),
+    ("Số CMND cũ: 012345678.", "Số CMND cũ: [ID_NUMBER]."),
     ("chung minh nhan dan so 123456789", "chung minh nhan dan so [ID_NUMBER]"),
+    ("Use gsk_FakeGroqKey1234567890abcdef123456 now", "Use [SECRET] now"),
+    ("GitHub PAT ghp_FakeGitHubToken1234567890abcdefghij", "GitHub PAT [SECRET]"),
+    ("AWS key " + "AKIA" + "IOSFODNN7EXAMPLE leaked", "AWS key [SECRET] leaked"),
+    ("Slack xoxb-123456789012-123456789012-FakeSlackToken1234", "Slack [SECRET]"),
+    ("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.FakeSig12345", "Authorization: [SECRET]"),
     ("Xe 30A-123.45", "Xe [PLATE]"),
     ("Xe 59X1-12345", "Xe [PLATE]"),
     ("Ngày sinh của tôi là 29/02/2000", "Ngày sinh của tôi là [DOB]"),

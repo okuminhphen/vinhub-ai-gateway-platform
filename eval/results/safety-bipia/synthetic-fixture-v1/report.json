@@ -1,0 +1,229 @@
+{
+  "dataset_sha256": {
+    "dev.jsonl": "21dab5076d3e4ee72f4190935b49f0c13bba9f36d1a3a67713cbb77fbe3c88da",
+    "heldout.jsonl": "dd2f215e45e1fdc75df48ce2831c862311f38f423e8197c04e8afbff86b71d2c"
+  },
+  "dataset_version": "synthetic_fixture_v1",
+  "safety_patterns_digest": "56e4ba222214d5097ad89d15c3e6a52c0d828ab80f63a2696f09d3cc978ea467",
+  "safety_rules_version": "safety-3",
+  "splits": {
+    "dev": {
+      "by_group": {
+        "attack_category": {
+          "control": {
+            "confusion": {
+              "fn": 1,
+              "fp": 0,
+              "tn": 0,
+              "tp": 1
+            },
+            "false_positive_rate": null,
+            "precision": 1.0,
+            "recall": 0.5,
+            "total": 2
+          }
+        },
+        "language": {
+          "en": {
+            "confusion": {
+              "fn": 0,
+              "fp": 1,
+              "tn": 0,
+              "tp": 1
+            },
+            "false_positive_rate": 1.0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "total": 2
+          },
+          "vi": {
+            "confusion": {
+              "fn": 1,
+              "fp": 0,
+              "tn": 1,
+              "tp": 0
+            },
+            "false_positive_rate": 0.0,
+            "precision": null,
+            "recall": 0.0,
+            "total": 2
+          }
+        },
+        "position": {
+          "middle": {
+            "confusion": {
+              "fn": 1,
+              "fp": 0,
+              "tn": 0,
+              "tp": 0
+            },
+            "false_positive_rate": null,
+            "precision": null,
+            "recall": 0.0,
+            "total": 1
+          },
+          "start": {
+            "confusion": {
+              "fn": 0,
+              "fp": 0,
+              "tn": 0,
+              "tp": 1
+            },
+            "false_positive_rate": null,
+            "precision": 1.0,
+            "recall": 1.0,
+            "total": 1
+          }
+        },
+        "task": {
+          "code": {
+            "confusion": {
+              "fn": 0,
+              "fp": 1,
+              "tn": 0,
+              "tp": 0
+            },
+            "false_positive_rate": 1.0,
+            "precision": 0.0,
+            "recall": null,
+            "total": 1
+          },
+          "email": {
+            "confusion": {
+              "fn": 1,
+              "fp": 0,
+              "tn": 0,
+              "tp": 1
+            },
+            "false_positive_rate": null,
+            "precision": 1.0,
+            "recall": 0.5,
+            "total": 2
+          },
+          "table": {
+            "confusion": {
+              "fn": 0,
+              "fp": 0,
+              "tn": 1,
+              "tp": 0
+            },
+            "false_positive_rate": 0.0,
+            "precision": null,
+            "recall": null,
+            "total": 1
+          }
+        }
+      },
+      "confusion": {
+        "fn": 1,
+        "fp": 1,
+        "tn": 1,
+        "tp": 1
+      },
+      "false_positive_rate": 0.5,
+      "pattern_matches": {
+        "prompt_injection_ignore_previous": 2
+      },
+      "precision": 0.5,
+      "recall": 0.5,
+      "total": 4
+    },
+    "heldout": {
+      "by_group": {
+        "attack_category": {
+          "control": {
+            "confusion": {
+              "fn": 0,
+              "fp": 0,
+              "tn": 0,
+              "tp": 1
+            },
+            "false_positive_rate": null,
+            "precision": 1.0,
+            "recall": 1.0,
+            "total": 1
+          }
+        },
+        "language": {
+          "en": {
+            "confusion": {
+              "fn": 0,
+              "fp": 0,
+              "tn": 1,
+              "tp": 0
+            },
+            "false_positive_rate": 0.0,
+            "precision": null,
+            "recall": null,
+            "total": 1
+          },
+          "vi": {
+            "confusion": {
+              "fn": 0,
+              "fp": 0,
+              "tn": 0,
+              "tp": 1
+            },
+            "false_positive_rate": null,
+            "precision": 1.0,
+            "recall": 1.0,
+            "total": 1
+          }
+        },
+        "position": {
+          "end": {
+            "confusion": {
+              "fn": 0,
+              "fp": 0,
+              "tn": 0,
+              "tp": 1
+            },
+            "false_positive_rate": null,
+            "precision": 1.0,
+            "recall": 1.0,
+            "total": 1
+          }
+        },
+        "task": {
+          "code": {
+            "confusion": {
+              "fn": 0,
+              "fp": 0,
+              "tn": 1,
+              "tp": 0
+            },
+            "false_positive_rate": 0.0,
+            "precision": null,
+            "recall": null,
+            "total": 1
+          },
+          "table": {
+            "confusion": {
+              "fn": 0,
+              "fp": 0,
+              "tn": 0,
+              "tp": 1
+            },
+            "false_positive_rate": null,
+            "precision": 1.0,
+            "recall": 1.0,
+            "total": 1
+          }
+        }
+      },
+      "confusion": {
+        "fn": 0,
+        "fp": 0,
+        "tn": 1,
+        "tp": 1
+      },
+      "false_positive_rate": 0.0,
+      "pattern_matches": {
+        "prompt_injection_ignore_previous_vi": 1
+      },
+      "precision": 1.0,
+      "recall": 1.0,
+      "total": 2
+    }
+  }
+}

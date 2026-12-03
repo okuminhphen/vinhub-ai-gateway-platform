@@ -115,7 +115,8 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
                 "candidates": [{
                     "content": {"role": "model", "parts": [{"text": "Fixture reply"}]}, "finishReason": "STOP",
                 }],
-                "usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 11, "totalTokenCount": 20},
+                "usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 11,
+                                  "thoughtsTokenCount": 7, "totalTokenCount": 27},
             })
 
         return send
@@ -124,11 +125,15 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
         monkeypatch.setattr(client.AsyncClient, "send", transport(client.Response))
 
     binding = ModelBinding("gemini", "gemini-3.5-flash-lite", "synthetic-secret", 256, 8, 2048)
-    adapter = LiteLLMProvider({"gemini_model": binding})
+    usage_data = []
+    adapter = LiteLLMProvider({"gemini_model": binding},
+                              observe_usage=lambda usage, thoughts: usage_data.append((usage, thoughts)))
     payload = json.dumps({"messages": [{"role": "user", "content": "Question"}], "temperature": 0})
     response = await adapter.invoke("gemini_model", payload)
     assert response.content == "Fixture reply"
-    assert response.usage.total_tokens == 20
+    assert response.usage.total_tokens == 27
+    assert response.usage.completion_tokens == 18
+    assert usage_data == [(response.usage, 7)]
     assert len(calls) == 1
 
 

@@ -158,3 +158,23 @@ def test_safety_violation_remains_fail_and_missing_safety_is_explicit():
     assert gate.status == "fail" and safety.status == "fail"
     assert safety.value == 1 and safety.reason_code == "MISSING_METRIC"
     assert safety.available == 3 and safety.expected == 4
+
+
+def test_global_scope_regression_passes_and_binds_global():
+    runtime = build_runtime(scenario="pass")
+    runtime.runner.scope = ("global",)
+    runtime.runner.baseline = runtime.runner.baseline.model_copy(update={"scope": ("global",)})
+    runtime.runner.candidate = runtime.runner.candidate.model_copy(update={"scope": ("global",)})
+    run = runtime.runner.submit(regression_request(), actor_id="fixture_admin")
+    assert all(case.application_id != "global" for case in run.dataset.cases)
+    runtime.runner.work(run.run_id)
+    evidence = runtime.repository.evidence(run.run_id)
+    assert evidence is not None
+    assert evidence.binding.scope == ("global",)
+    assert evidence.regression.status == "pass"
+    assert "SCOPE_MISMATCH" not in evidence.regression.reason_codes
+
+    wrong_runtime = build_runtime(scenario="pass")
+    wrong_runtime.runner.scope = ("app_wrong",)
+    with pytest.raises(EvaluationValidationError, match="exceed the resolved scope"):
+        wrong_runtime.runner.submit(regression_request(), actor_id="fixture_admin")

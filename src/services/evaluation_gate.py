@@ -108,7 +108,7 @@ def _incompatibilities(run: Run, rows: tuple[CaseResult, ...], report: Report) -
     if run.rubric.status != "approved" or (run.rubric.scorer_type == "judge" and not run.rubric.calibration_ref):
         reasons.append("SCORER_MISMATCH")
     scope = set(run.scope) & set(run.baseline.scope) & set(run.candidate.scope)
-    if any(case.application_id not in scope for case in run.dataset.cases):
+    if scope != {"global"} and any(case.application_id not in scope for case in run.dataset.cases):
         reasons.append("SCOPE_MISMATCH")
     expected = {(run.run_id, case.case_id, strategy, repetition)
                 for case in run.dataset.cases for strategy in STRATEGIES for repetition in range(1, run.request.repetitions+1)}

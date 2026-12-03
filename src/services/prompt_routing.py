@@ -266,11 +266,19 @@ class MonotonicClock:
 # ---------------------------------------------------------------------------
 
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# Bí mật nhận diện được trong payload và phản hồi, gồm key Gateway do F02 cấp.
+# Bí mật nhận diện được trong payload và phản hồi, gồm key Gateway do F02 cấp
+# và các prefix phổ biến của nhà cung cấp LLM, GitHub, AWS, Slack, Bearer JWT.
 _SECRET_RE = re.compile(
-    r"(?i)(?<![\w-])(?:(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|gw_[A-Za-z0-9_-]{43,}"
+    r"(?<![\w-])(?:"
+    r"(?i:(?:sk|pk|rk)-[A-Za-z0-9_-]{6,}|gw_[A-Za-z0-9_-]{43,}|gsk_[A-Za-z0-9_-]{20,}"
     r"|AIza[A-Za-z0-9_-]{20,}|AQ\.[A-Za-z0-9_.-]{20,})"
-    r"|(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+"
+    r"|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}"
+    r"|AKIA[0-9A-Z]{16}(?![A-Za-z0-9])"
+    r"|xox[baprs]-[A-Za-z0-9-]{10,}"
+    r"|(?i:Bearer[ \t]+)eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"
+    r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"
+    r")"
+    r"|(?i:(?<!\w)(?:api[_-]?key|token|secret|password)\s*[=:]\s*\S+)"
 )
 
 PayloadGuard = Callable[[str, ModelCandidate, PolicySnapshot, int], OutboundPayload]
@@ -323,8 +331,8 @@ _TAX_ID_RE = _labelled_pattern(
     r"(?<![\w.-])[0-9]{10}(?:-[0-9]{3})?(?![\w-]|\.[0-9])",
 )
 _LEGACY_ID_RE = _labelled_pattern(
-    r"CMND|CMT(?:ND)?|chứng[ \t]+minh(?:[ \t]+nhân[ \t]+dân|[ \t]+thư)"
-    r"|chung[ \t]+minh(?:[ \t]+nhan[ \t]+dan|[ \t]+thu)",
+    r"(?:CMND|CMT(?:ND)?|chứng[ \t]+minh(?:[ \t]+nhân[ \t]+dân|[ \t]+thư)"
+    r"|chung[ \t]+minh(?:[ \t]+nhan[ \t]+dan|[ \t]+thu))(?:[ \t]+(?:cũ|cu|mới|moi))?",
     r"(?<![\w.-])[0-9]{9}(?![\w]|[.-][0-9])",
 )
 _PLATE_RE = re.compile(r"(?i)(?<![\w-])[0-9]{2}[A-Z][0-9]?[ -][0-9]{3}\.?[0-9]{2}(?![\w-]|\.[0-9])")

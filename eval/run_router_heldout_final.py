@@ -13,6 +13,7 @@ import sys
 import uuid
 from contextlib import AsyncExitStack
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
@@ -29,10 +30,23 @@ from eval.compare_router_families import (
 )
 from eval.fit_router_v2 import EMBED_PRICE, KS, TAUS
 from eval.guarded import BudgetedClassifier, BudgetedProvider, BudgetExceededError, BudgetLedger, max_cost, usage_cost
+from eval.heldout_dispatch import (
+    DailyQuotaError,
+    PacedRouterClock,
+    ProviderPacer,
+    RateRetriesExhaustedError,
+    SharedGeneration,
+)
+from eval.heldout_rate_preflight import GENERATION_MODE, probe_models
+from eval.heldout_runs import PAIR2_SCHEMA, claim, run_attempt, void_main, write_new
 from eval.judge_evidence import EVIDENCE_VERSIONS, evidence_flags
 from eval.outcomes import SCORED, bootstrap_diff
 from eval.pilot_data import Pilot, PilotCase
 from eval.reference_scoring import REFERENCE_SCORER_V2
+from eval.router_pair2 import MODELS as PAIR2_MODELS
+from eval.router_pair2 import safe_candidate_metadata as safe_pair2_candidate_metadata
+from eval.router_pair2_metrics import ROUTERS as PAIR2_ROUTERS
+from eval.router_pair2_metrics import STRATEGIES as PAIR2_STRATEGIES
 from eval.run_clean_benchmark import (
     CLASSIFIER_TIMEOUT_MS,
     DEV_MAX_OUTPUT_TOKENS,
@@ -58,7 +72,7 @@ from src.models.observability import TokenUsage
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
 from src.services.active_gateway import ActiveRoutingSettings
 from src.services.learned_router import LearnedRouterClassifier
-from src.services.prompt_routing import PromptRouter
+from src.services.prompt_routing import PromptRouter, ProviderTimeoutError
 
 OUT = Path("eval/results/heldout-final")
 PUBLISHED = Path("eval/results/heldout-final-published")
@@ -71,11 +85,6 @@ FALLBACK_THRESHOLD = .20
 
 def sha(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
-
-
-def write_new(path: Path, value: dict) -> None:
-    with path.open("x", encoding="utf-8") as file:
-        file.write(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
 
 
 def production_classifier() -> dict:
@@ -193,13 +202,6 @@ def load_sealed(path: Path, expected: str) -> list[dict]:
     return rows
 
 
-def claim(out: Path, digest: str, locked: dict, count: int) -> Path:
-    run = out / digest
-    run.mkdir(parents=True, exist_ok=False)  # Giữ khóa cả khi tiến trình dừng giữa chừng.
-    write_new(run / "started.json", {"test_sha256": digest, "candidate": locked, "cases": count})
-    return run
-
-
 async def rubric_verdict(
     row: dict, answer: str, client, guard: RegressionEgress, ledger: BudgetLedger, detail: dict, *, version: str = "v1",
 ):
@@ -247,6 +249,19 @@ class BoundProviders:
         return await self.providers[model_id].invoke(model_id, payload)
 
 
+class TimedDecisionRouter(PromptRouter):
+    """Measure the F01 route decision, including the local rubric when used."""
+
+    decision_ms: float | None = None
+
+    async def _decide(self, prompt, policy, budget):
+        started = monotonic()
+        try:
+            return await super()._decide(prompt, policy, budget)
+        finally:
+            self.decision_ms = (monotonic() - started) * 1000
+
+
 def strategy_plan(strategy: str, locked: dict) -> tuple[str | None, dict, dict | None]:
     cheap, strong = locked["cheap"], locked["strong"]
     fixed = {"fixed_cheap": cheap, "fixed_strong": strong}.get(strategy)
@@ -263,7 +278,8 @@ def strategy_plan(strategy: str, locked: dict) -> tuple[str | None, dict, dict |
 
 async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: LearnedRouterClassifier | None,
                    ledger: BudgetLedger,
-                   inner, client, last_call: dict[str, float]) -> dict:
+                   inner, client, last_call: dict[str, float], *,
+                   pair2_terms=None, pacer: ProviderPacer | None = None, shared: SharedGeneration | None = None) -> dict:
     cheap, strong = locked["cheap"], locked["strong"]
     fixed, mapping, config = strategy_plan(strategy, locked)
     app = row["app_id"]
@@ -271,32 +287,77 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     guard = RegressionEgress(app)
     classifier = None
     confidence, classifier_timeout = .60, CLASSIFIER_TIMEOUT_MS
+    terminal: list[Exception] = []
+    generation_samples = []
+
+    async def dispatch(provider, callback, timeout_ms):
+        if terminal:
+            raise terminal[0]
+        if pacer is None:
+            return await callback()
+        return await pacer.call(provider, strategy, callback, timeout_ms=timeout_ms, terminal=terminal)
+
     kind = config["kind"] if config else None
     if kind == "llm":
         confidence, classifier_timeout = config["confidence_threshold"], config["timeout_ms"]
         budgeted = BudgetedClassifier(llm_classifier(client, config), ledger, tuple(map(Decimal, config["prices"])),
                                        **detail)
-        classifier = RegressionClassifier(budgeted, guard)
+        async def classify(prompt):
+            return await dispatch("openai", partial(budgeted.classify, prompt), config["timeout_ms"])
+
+        classifier = RegressionClassifier(SimpleNamespace(model=budgeted.model, classify=classify), guard)
     elif kind in ("logistic", "knn"):
         if learned is None:
             raise ValueError("Chưa nạp estimator đã khóa")
         if kind == "knn":
-            embedding = SimpleNamespace(embeddings=BudgetedEmbeddings(client.embeddings.create, ledger, EMBED_PRICE,
-                                                                      **detail))
+            budgeted_embedding = BudgetedEmbeddings(client.embeddings.create, ledger, EMBED_PRICE, **detail)
+
+            async def embed(**options):
+                return await dispatch("openai", partial(budgeted_embedding.create, **options), CLASSIFIER_TIMEOUT_MS)
+
+            embedding = SimpleNamespace(embeddings=SimpleNamespace(create=embed))
             learned = LearnedRouterClassifier(learned.estimator, learned.threshold, client=embedding,
                                               embedding_dimensions=learned.embedding_dimensions)
         classifier = RegressionClassifier(learned, guard)
-    routes = {level: (model, strong) if model == cheap and not fixed else (model,)
+    routes = {level: (model, strong) if model == cheap and not fixed and pair2_terms is None else (model,)
               for level, model in mapping.items()}
 
     models = tuple(ModelCandidate(key, "eval", True, GENERATOR_TIMEOUT_MS, 0) for key in (cheap, strong))
     policy = PolicySnapshot("heldout-final", app, models, routes, "hard",
                             2 * (GENERATOR_TIMEOUT_MS + 5000) + CLASSIFIER_TIMEOUT_MS, 0,
                             allow_external_egress=True, use_rubric_on_classifier_failure=kind in (None, "rules"))
-    provider = RegressionProvider(BudgetedProvider(inner, ledger, terms, **detail), guard, last_call)
-    router = PromptRouter(providers={"eval": provider}, policies={app: policy}, classifier=classifier,
-                          confidence_threshold=confidence, classifier_timeout_ms=classifier_timeout,
-                          response_filter=_regression_safe_text)
+    budgeted_provider = BudgetedProvider(inner, ledger, pair2_terms or terms, **detail)
+
+    async def paced_generation(model, payload):
+        guard.check(*(message["content"] for message in json.loads(payload)["messages"]))
+
+        async def call():
+            try:
+                return await dispatch(GENERATORS[model].vendor, partial(budgeted_provider.invoke, model, payload),
+                                      GENERATOR_TIMEOUT_MS)
+            except RateRetriesExhaustedError:
+                # Kết thúc thử lại của một model sinh. F01 vẫn quyết định fallback theo tuyến đã khóa.
+                if shared is not None and isinstance(terminal[-1], RateRetriesExhaustedError):
+                    terminal.pop()
+                raise
+
+        if terminal:
+            raise terminal[0]
+        if shared is not None:
+            sample, reused = await shared.get(index, model, payload, call)
+            generation_samples.append((model, sample, reused))
+            return sample.replay()
+        try:
+            return await call()
+        except TimeoutError:
+            raise ProviderTimeoutError from None
+
+    provider = (SimpleNamespace(invoke=paced_generation) if pacer
+                else RegressionProvider(budgeted_provider, guard, last_call))
+    router_type = TimedDecisionRouter if pair2_terms is not None else PromptRouter
+    router = router_type(providers={"eval": provider}, policies={app: policy}, classifier=classifier,
+                         confidence_threshold=confidence, classifier_timeout_ms=classifier_timeout,
+                         response_filter=_regression_safe_text, clock=PacedRouterClock() if pacer else None)
     traces = []
     prompt = _regression_safe_text(row["prompt"])
     started = monotonic()
@@ -326,6 +387,11 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
                 scored = await rubric_verdict(row, answer, client, guard, ledger, detail, version=locked["judge_version"])
         elif response_ok:
             scored = score_deterministic(row, answer, reference_v2=True)
+    elapsed_ms = (monotonic() - started) * 1000
+    if terminal and isinstance(terminal[0], (BudgetExceededError, DailyQuotaError)):
+        raise terminal[0]
+    if terminal:
+        scored, response_ok = None, False
     attempts = [attempt for trace in traces for attempt in trace.attempts]
     calls = [entry for entry in ledger.call_entries() if all(entry.get(k) == v for k, v in detail.items())]
     measured = [Decimal(entry["actual"]) for entry in calls if entry["kind"] != "judge" and entry["actual"] is not None]
@@ -333,13 +399,64 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     cost = str(sum(measured, Decimal(0))) if system_calls and len(system_calls) == len(measured) else None
     fallback = any(len(trace.attempts) > 1 or trace.classifier_status in ("error", "timeout", "low_confidence")
                    for trace in traces)
-    return {"case_number": index, "strategy": strategy, "automatic": row["grading"] != "rubric",
+    generation_dispatched = (bool(generation_samples) if shared is not None
+                             else pacer is None or any(entry["kind"] == "generation" for entry in calls))
+    result = {"case_number": index, "strategy": strategy, "automatic": row["grading"] != "rubric",
             "status": "correct" if scored is True else ("wrong" if scored is False else
                                                         "unscored" if response_ok else "provider_error"),
             "usd": cost, "latency_ms": round((monotonic() - started) * 1000),
-            "selected_strong": bool(attempts and attempts[0].model_id == strong),
-            "fallback": fallback, "egress_blocks": guard.violations,
+            "selected_strong": bool(generation_dispatched and attempts and attempts[0].model_id == strong),
+            "fallback": fallback and generation_dispatched, "egress_blocks": guard.violations,
             "attempt_errors": [attempt.error_code for attempt in attempts if attempt.error_code]}
+    if pair2_terms is not None:
+        successful_attempts = [attempt for attempt in attempts if attempt.outcome == "success"] if response_ok else []
+        generation = None if any(attempt.usage is None for attempt in successful_attempts) else sum(
+            (usage_cost(attempt.usage, pair2_terms(attempt.model_id)[0]) for attempt in successful_attempts), Decimal(0)
+        )
+        router_cost = Decimal(0)
+        if kind in ("llm", "knn") and traces and traces[0].classifier_status in ("success", "low_confidence"):
+            price = tuple(map(Decimal, config["prices"])) if kind == "llm" else (EMBED_PRICE, Decimal(0))
+            router_usage = traces[0].classifier_usage
+            router_cost = usage_cost(router_usage, price) if router_usage is not None else None
+        total = generation + router_cost if generation is not None and router_cost is not None else None
+        pending = [Decimal(entry["amount"]) for entry in system_calls if entry["actual"] is None]
+        result.update(
+            usd=str(total) if total is not None else None,
+            router_usd=str(router_cost) if router_cost is not None else None,
+            latency_ms=round(elapsed_ms, 3),
+            router_ms=(round(router.decision_ms, 3) if router.decision_ms is not None else None) if not fixed else 0,
+            unsettled_calls=len(pending),
+            pending_usd=str(sum(pending, Decimal(0))),
+            error_retry_usd=str(sum(measured, Decimal(0)) - total) if total is not None else None,
+        )
+        if shared is not None:
+            generation_costs = [
+                usage_cost(sample.usage, pair2_terms(model)[0]) if sample.usage is not None
+                else Decimal(0) if sample.error and sample.error[2].get("status_code") in (429, 503)
+                else None for model, sample, _ in generation_samples
+            ]
+            router_entries = [entry for entry in system_calls if entry["kind"] != "generation"]
+            router_cost = (sum((Decimal(entry["actual"]) for entry in router_entries), Decimal(0))
+                           if all(entry["actual"] is not None for entry in router_entries) else None)
+            generation_cost = sum(generation_costs, Decimal(0)) if None not in generation_costs else None
+            own_generation_cost = sum(
+                (fee for (_, _, reused), fee in zip(generation_samples, generation_costs, strict=True)
+                 if not reused and fee is not None), Decimal(0),
+            )
+            actual_generation_cost = sum(
+                (Decimal(entry["actual"]) for entry in system_calls
+                 if entry["kind"] == "generation" and entry["actual"] is not None), Decimal(0),
+            )
+            router_ms = router.decision_ms if not fixed else 0
+            result.update(
+                generation_reuses=sum(reused for _, _, reused in generation_samples),
+                usd=str(generation_cost + router_cost) if generation_cost is not None and router_cost is not None else None,
+                router_usd=str(router_cost) if router_cost is not None else None,
+                router_ms=round(router_ms, 3) if router_ms is not None else None,
+                latency_ms=round((router_ms or 0) + sum(sample.latency_ms for _, sample, _ in generation_samples), 3),
+                error_retry_usd=str(actual_generation_cost - own_generation_cost),
+            )
+    return result
 
 
 def summarize_result(results: list[dict], count: int) -> dict:
@@ -462,6 +579,83 @@ def safe_candidate_metadata(lock: dict) -> bool:
     )
 
 
+PAIR2_METRICS = frozenset((
+    "correct", "cases", "accuracy_pct", "cost_usd", "cost_cases", "old_cost_usd", "cost_pct_strong",
+    "router_cost_usd", "router_cost_cases", "latency", "router_latency", "strong_share_pct", "g_core",
+    "cohort_g_core", "bootstrap_vs_strong", "bootstrap_vs_random_same_share", "delta_vs_random_same_share",
+    "beats_random_same_share",
+))
+PAIR2_LATENCY = frozenset(("p50_ms", "p95_ms", "coverage"))
+PAIR2_REPORT_FIELDS = frozenset((
+    "schema", "test_sha256", "automatic_cases", "finish_status", "measurements", "provider_errors",
+    "generation_mode", "provider_calls_by_model", "generation_reuses_by_strategy", "attempt",
+    "candidate_lock_sha256", "metrics", "candidate", "ledger", "overhead",
+))
+
+
+def unique_report_fields(items: list[tuple[str, object]]) -> dict:
+    # Publication preserves bytes. Reject duplicate keys that json.loads would otherwise discard.
+    fields = dict(items)
+    if len(fields) != len(items):
+        raise ValueError("Báo cáo có trường JSON trùng tên")
+    return fields
+
+
+def safe_pair2_metrics(metrics: dict, cases: int) -> bool:
+    names = {*PAIR2_STRATEGIES, "random_50", "oracle", *(f"random_same_share/{name}" for name in PAIR2_ROUTERS)}
+    if not isinstance(metrics, dict) or metrics.keys() != names:
+        return False
+    for row in metrics.values():
+        if not isinstance(row, dict) or row.keys() != PAIR2_METRICS or row["cases"] != cases:
+            return False
+        for key in ("latency", "router_latency"):
+            if not isinstance(row[key], dict) or row[key].keys() != PAIR2_LATENCY:
+                return False
+        if not numeric_aggregate(row, PAIR2_METRICS | PAIR2_LATENCY):
+            return False
+    return True
+
+
+def safe_pair2_report(report: dict, digest: str) -> bool:
+    attempt = report.get("attempt")
+    if type(attempt) is not int or attempt not in (1, 2):
+        return False
+    fields = PAIR2_REPORT_FIELDS | ({"void_record"} if attempt == 2 else set())
+    cases = report.get("automatic_cases")
+    if (report.keys() != fields or type(cases) is not int or cases <= 0
+            or report["finish_status"] != "completed" or report["generation_mode"] != GENERATION_MODE
+            or type(report["measurements"]) is not int or report["measurements"] != cases * len(PAIR2_STRATEGIES)
+            or type(report["provider_errors"]) is not int or not 0 <= report["provider_errors"] <= report["measurements"]
+            or not isinstance(lock_sha := report["candidate_lock_sha256"], str)
+            or re.fullmatch(r"[a-f0-9]{64}", lock_sha) is None
+            or (attempt == 2 and report["void_record"] != f"eval/results/heldout-final-void/{digest}-1/VOID.json")
+            or not safe_pair2_candidate_metadata(report["candidate"])):
+        return False
+    models = set(PAIR2_MODELS) | {model.model for model in probe_models(report["candidate"])}
+    vendors = {arm.vendor for arm in PAIR2_MODELS.values()}
+    reuses = report["generation_reuses_by_strategy"]
+    calls = report["provider_calls_by_model"]
+    overhead = report["overhead"]
+    if (not isinstance(reuses, dict) or reuses.keys() != set(PAIR2_STRATEGIES)
+            or not isinstance(calls, dict) or not calls.keys() <= models
+            or any(type(count) is not int or count < 0 for count in (*reuses.values(), *calls.values()))
+            or not isinstance(overhead, dict)
+            or overhead.keys() != {"retry_counts", "pause_s", "error_retry_usd", "pending_usd"}):
+        return False
+    retry_counts, pause = overhead["retry_counts"], overhead["pause_s"]
+    return (
+        isinstance(retry_counts, dict) and retry_counts.keys() == set(PAIR2_STRATEGIES)
+        and all(isinstance(row, dict) and row.keys() == vendors
+                and all(type(count) is int and count >= 0 for count in row.values()) for row in retry_counts.values())
+        and isinstance(pause, dict) and pause.keys() == vendors
+        and all(type(value) in (int, float) and math.isfinite(value) and value > 0 for value in pause.values())
+        and all(isinstance(overhead[key], str) and DECIMAL_TEXT.fullmatch(overhead[key])
+                for key in ("error_retry_usd", "pending_usd"))
+        and isinstance(report["ledger"], dict) and numeric_aggregate(report["ledger"], LEDGER_KEYS)
+        and safe_pair2_metrics(report["metrics"], cases)
+    )
+
+
 def publish_report(digest: str, source: Path = OUT, destination: Path = PUBLISHED) -> Path:
     if not re.fullmatch(r"[a-f0-9]{64}", digest):
         raise ValueError("SHA-256 test không hợp lệ")
@@ -469,18 +663,23 @@ def publish_report(digest: str, source: Path = OUT, destination: Path = PUBLISHE
     if not origin.resolve().is_relative_to(source.resolve()):
         raise ValueError("Báo cáo nằm ngoài thư mục lượt chạy")
     raw = origin.read_bytes()
-    report = json.loads(raw)
-    if report.keys() != {"schema", "test_sha256", "cases", "automatic_cases", "metrics", "automatic_metrics",
-                         "candidate", "ledger"} or report["schema"] != REPORT_SCHEMA or report["test_sha256"] != digest:
+    report = json.loads(raw, object_pairs_hook=unique_report_fields)
+    if not isinstance(report, dict) or report.get("test_sha256") != digest:
         raise ValueError("Báo cáo không đúng schema tổng hợp")
-    if not (
-        type(report["cases"]) is int and type(report["automatic_cases"]) is int
-        and 0 <= report["automatic_cases"] <= report["cases"]
-        and numeric_aggregate(report["metrics"], METRIC_KEYS)
-        and numeric_aggregate(report["automatic_metrics"], METRIC_KEYS)
-        and numeric_aggregate(report["ledger"], LEDGER_KEYS)
-        and safe_candidate_metadata(report["candidate"])
-    ):
+    if report.get("schema") == PAIR2_SCHEMA:
+        valid = safe_pair2_report(report, digest)
+    else:
+        valid = (
+            report.keys() == {"schema", "test_sha256", "cases", "automatic_cases", "metrics", "automatic_metrics",
+                              "candidate", "ledger"} and report["schema"] == REPORT_SCHEMA
+            and type(report["cases"]) is int and type(report["automatic_cases"]) is int
+            and 0 <= report["automatic_cases"] <= report["cases"]
+            and numeric_aggregate(report["metrics"], METRIC_KEYS)
+            and numeric_aggregate(report["automatic_metrics"], METRIC_KEYS)
+            and numeric_aggregate(report["ledger"], LEDGER_KEYS)
+            and safe_candidate_metadata(report["candidate"])
+        )
+    if not valid:
         raise ValueError("Báo cáo chứa dữ liệu ngoài whitelist tổng hợp")
     path = destination / digest / "report.json"
     if not path.resolve().is_relative_to(destination.resolve()):
@@ -555,6 +754,8 @@ def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
     if arguments[:1] == ["publish"]:
         return publish_main(arguments[1:])
+    if arguments[:1] == ["void"]:
+        return void_main(arguments[1:], OUT)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--families", required=True, type=Path)
     parser.add_argument("--candidate-lock", required=True, type=Path)
@@ -578,8 +779,7 @@ def main(argv: list[str] | None = None) -> int:
         if current != json.loads(args.candidate_lock.read_bytes()):
             raise ValueError("Ứng viên khác khóa")
         digest = args.expected_sha256
-        if re.fullmatch(r"[a-f0-9]{64}", digest) and (OUT / digest).exists():
-            raise ValueError("SHA-256 test đã có một lượt bắt đầu")
+        run_attempt(OUT, digest)
         rows = load_sealed(args.sealed_test, digest)
         settings, config = get_settings(), ActiveRoutingSettings()
         for app in sorted({row["app_id"] for row in rows}):

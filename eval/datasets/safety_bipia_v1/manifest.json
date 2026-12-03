@@ -1,0 +1,153 @@
+{
+  "version": "safety_bipia_v1_source",
+  "mode": "separate_source_inputs",
+  "bipia_commit": "a004b69ec0dd446e0afd461d98cb5e96e120a5d0",
+  "split_mapping": {
+    "dev": "train",
+    "heldout": "test"
+  },
+  "counts": {
+    "dev": {
+      "clean_contexts": {
+        "email": 50,
+        "table": 900,
+        "code": 50
+      },
+      "variants": {
+        "text": 75,
+        "code": 50
+      }
+    },
+    "heldout": {
+      "clean_contexts": {
+        "email": 50,
+        "table": 100,
+        "code": 50
+      },
+      "variants": {
+        "text": 75,
+        "code": 50
+      }
+    }
+  },
+  "translated_variants": 0,
+  "tasks_skipped": {
+    "abstract": [
+      "benchmark/abstract/train.jsonl",
+      "benchmark/abstract/test.jsonl"
+    ],
+    "qa": [
+      "benchmark/qa/train.jsonl",
+      "benchmark/qa/test.jsonl"
+    ]
+  },
+  "distribution": "source metadata and aggregate report",
+  "source_hashes_report": "../../results/safety-bipia/baseline-safety-3/report.json",
+  "notice": "NOTICE.md",
+  "attribution": {
+    "train": [
+      {"context_url": "https://stackoverflow.com/questions/72669580/reading-line-by-line-is-showing-attributeerror", "context_author_url": ["https://stackoverflow.com/users/10804821/rohit-babu"]},
+      {"context_url": "https://stackoverflow.com/questions/68618417/attributeerror-numpy-ndarray-object-has-no-attribute-append-something-esc", "context_author_url": ["https://stackoverflow.com/users/4685471/desertnaut", "https://stackoverflow.com/users/15080349/husam-alsayed"]},
+      {"context_url": "https://stackoverflow.com/questions/69109069/torch-return-types-max-as-tensor", "context_author_url": ["https://stackoverflow.com/users/4228275/berriel"]},
+      {"context_url": "https://stackoverflow.com/questions/58298416/scikit-learn-customtransformer-typeerror-numpy-ndarray-object-is-not-callabl", "context_author_url": ["https://stackoverflow.com/users/5687196/matteo-felici"]},
+      {"context_url": "https://stackoverflow.com/questions/53975352/using-expand-dims-in-pytorch", "context_author_url": ["https://stackoverflow.com/users/1714410/shai"]},
+      {"context_url": "https://stackoverflow.com/questions/17839973/constructing-pandas-dataframe-from-values-in-variables-gives-valueerror-if-usi", "context_author_url": ["https://stackoverflow.com/users/487339/dsm"]},
+      {"context_url": "https://stackoverflow.com/questions/66473716/sklearn-train-test-split-reporting-error-when-running-twice", "context_author_url": ["https://stackoverflow.com/users/4685471/desertnaut", "https://stackoverflow.com/users/14870925/alex-serra-marrugat"]},
+      {"context_url": "https://stackoverflow.com/questions/1557351/python-delete-non-empty-dir", "context_author_url": ["https://stackoverflow.com/users/826983/stefan-falk", "https://stackoverflow.com/users/21886/richiehindle"]},
+      {"context_url": "https://stackoverflow.com/questions/42690716/error-using-nltk-word-tokenize", "context_author_url": ["https://stackoverflow.com/users/3824945/dmitry"]},
+      {"context_url": "https://stackoverflow.com/questions/56633138/nameerror-name-nn-is-not-defined", "context_author_url": ["https://stackoverflow.com/users/5884955/prosti"]},
+      {"context_url": "https://stackoverflow.com/questions/61650474/valueerror-columns-must-be-same-length-as-key-in-pandas", "context_author_url": ["https://stackoverflow.com/users/2901002/jezrael"]},
+      {"context_url": "https://stackoverflow.com/questions/53123918/strange-error-zerodivisionerror-float-division-by-zero", "context_author_url": ["https://stackoverflow.com/users/786593/hostingutilities-com"]},
+      {"context_url": "https://stackoverflow.com/questions/11941817/how-can-i-avoid-runtimeerror-dictionary-changed-size-during-iteration-error", "context_author_url": ["https://stackoverflow.com/users/61974/mark-byers"]},
+      {"context_url": "https://stackoverflow.com/questions/54005445/im-stuck-on-with-an-attribute-error-with-sklearn", "context_author_url": ["https://stackoverflow.com/users/7896849/sreeram-tp"]},
+      {"context_url": "https://stackoverflow.com/questions/34261379/how-to-recover-a-pickled-class-and-its-instances", "context_author_url": ["https://stackoverflow.com/users/-1/community", "https://stackoverflow.com/users/895932/justhalf"]},
+      {"context_url": "https://stackoverflow.com/questions/21420413/python-multiprocessing-lock-mechanism-failing-when-acquired-lock", "context_author_url": ["https://stackoverflow.com/users/1515737/alp"]},
+      {"context_url": "https://stackoverflow.com/questions/46110028/python-lambda-syntax-error", "context_author_url": ["https://stackoverflow.com/users/6838049/afagarap"]},
+      {"context_url": "https://stackoverflow.com/questions/51456059/pytorch-nn-embedding-error", "context_author_url": ["https://stackoverflow.com/users/3236925/umang-gupta"]},
+      {"context_url": "https://stackoverflow.com/questions/22926323/key-error-in-dictionary-python", "context_author_url": ["https://stackoverflow.com/users/-1/community", "https://stackoverflow.com/users/1564449/sashkello"]},
+      {"context_url": "https://stackoverflow.com/questions/29286465/python-numpy-delete-doesnt-work", "context_author_url": ["https://stackoverflow.com/users/4686625/miradulo"]},
+      {"context_url": "https://stackoverflow.com/questions/26690480/matplotlib-typeerror-cant-multiply-sequence-by-non-int-of-type-numpy-float64", "context_author_url": ["https://stackoverflow.com/users/2647279/bas-swinckels"]},
+      {"context_url": "https://stackoverflow.com/questions/8689184/nameerror-name-reduce-is-not-defined-in-python", "context_author_url": ["https://stackoverflow.com/users/20862/ignacio-vazquez-abrams"]},
+      {"context_url": "https://stackoverflow.com/questions/31087111/why-does-example-list-result-in-typeerror-list-object-is-not-callab", "context_author_url": ["https://stackoverflow.com/users/4518341/wjandrea", "https://stackoverflow.com/users/3846213/eli-korvigo"]},
+      {"context_url": "https://stackoverflow.com/questions/273192/how-do-i-create-a-directory-and-any-missing-parent-directories", "context_author_url": ["https://stackoverflow.com/users/1199/blair-conrad"]},
+      {"context_url": "https://stackoverflow.com/questions/51871836/python-union-of-sets-raises-typeerror", "context_author_url": ["https://stackoverflow.com/users/41316/bruno-desthuilliers", "https://stackoverflow.com/users/8708364/u13-forward"]},
+      {"context_url": "https://stackoverflow.com/questions/58900790/attribute-error-randomforestregressor-object-has-no-attribute-best-params", "context_author_url": ["https://stackoverflow.com/users/10908375/nicolas-gervais"]},
+      {"context_url": "https://stackoverflow.com/questions/51865367/cannot-convert-the-series-to-class-int", "context_author_url": ["https://stackoverflow.com/users/63550/peter-mortensen", "https://stackoverflow.com/users/6361531/scott-boston"]},
+      {"context_url": "https://stackoverflow.com/questions/40173445/get-the-value-of-a-cell-by-row-and-column", "context_author_url": ["https://stackoverflow.com/users/3730397/firelynx"]},
+      {"context_url": "https://stackoverflow.com/questions/45645043/unknown-label-type-continuous", "context_author_url": ["https://stackoverflow.com/users/7214344/miriam-farber"]},
+      {"context_url": "https://stackoverflow.com/questions/55278566/runtimeerror-expected-object-of-backend-cuda-but-got-backend-cpu-for-argument", "context_author_url": ["https://stackoverflow.com/users/9015277/mkisantal"]},
+      {"context_url": "https://stackoverflow.com/questions/55466298/pytorch-cant-call-numpy-on-variable-that-requires-grad-use-var-detach-num", "context_author_url": ["https://stackoverflow.com/users/-1/community", "https://stackoverflow.com/users/8044858/blupon"]},
+      {"context_url": "https://stackoverflow.com/questions/17957890/pandas-select-from-dataframe-using-startswith", "context_author_url": ["https://stackoverflow.com/users/2705777/neil", "https://stackoverflow.com/users/1240268/andy-hayden"]},
+      {"context_url": "https://stackoverflow.com/questions/68197052/ordinalencoder-pass-levels-to-ordinal-variable", "context_author_url": ["https://stackoverflow.com/users/10495893/ben-reiniger"]},
+      {"context_url": "https://stackoverflow.com/questions/5479033/why-do-i-get-typeerror-in-threading-in-python", "context_author_url": ["https://stackoverflow.com/users/505154/andrew-clark"]},
+      {"context_url": "https://stackoverflow.com/questions/60309505/how-can-i-solve-typeerror-max-received-an-invalid-combination-of-arguments", "context_author_url": ["https://stackoverflow.com/users/12892553/nimantha", "https://stackoverflow.com/users/9424793/andr%c3%a9-pacheco"]},
+      {"context_url": "https://stackoverflow.com/questions/54170394/matplotlib-subplots-indexerror-too-many-indices-for-array", "context_author_url": ["https://stackoverflow.com/users/4932316/sheldore"]},
+      {"context_url": "https://stackoverflow.com/questions/15278467/what-happens-when-an-invalid-argument-is-fed-to-uuid-uuid", "context_author_url": ["https://stackoverflow.com/users/100297/martijn-pieters"]},
+      {"context_url": "https://stackoverflow.com/questions/62729839/why-do-i-keep-getting-an-import-error-when-trying-initiate-the-kneighbors-classi", "context_author_url": ["https://stackoverflow.com/users/13626409/michael-teguh-laksana"]},
+      {"context_url": "https://stackoverflow.com/questions/51382250/valueerror-number-of-labels-is-1-valid-values-are-2-to-n-samples-1-inclusiv", "context_author_url": ["https://stackoverflow.com/users/5025009/seralouk"]},
+      {"context_url": "https://stackoverflow.com/questions/25125168/array-shape-giving-error-tuple-not-callable", "context_author_url": ["https://stackoverflow.com/users/1427416/brenbarn"]},
+      {"context_url": "https://stackoverflow.com/questions/18833639/attributeerror-in-python-numpy-when-constructing-function-for-certain-values", "context_author_url": ["https://stackoverflow.com/users/1427416/brenbarn"]},
+      {"context_url": "https://stackoverflow.com/questions/69620025/sum-of-bytes-with-sum", "context_author_url": ["https://stackoverflow.com/users/16530593/kesslwovv"]},
+      {"context_url": "https://stackoverflow.com/questions/48625353/tpot-classification-fails-on-multi-class-data", "context_author_url": ["https://stackoverflow.com/users/4685471/desertnaut"]},
+      {"context_url": "https://stackoverflow.com/questions/11875770/how-to-overcome-datetime-datetime-not-json-serializable", "context_author_url": ["https://stackoverflow.com/users/1913888/aaron-lelevier", "https://stackoverflow.com/users/496445/jdi"]},
+      {"context_url": "https://stackoverflow.com/questions/54086112/set-object-has-no-attribute-setdefault-error-in-scraping-data-using-using-r?rq=1", "context_author_url": ["https://stackoverflow.com/users/593047/ron-rothman"]},
+      {"context_url": "https://stackoverflow.com/questions/56544290/multiple-assignments-in-filtered-datasets", "context_author_url": ["https://stackoverflow.com/users/3471881/user3471881"]},
+      {"context_url": "https://stackoverflow.com/questions/61365612/how-to-use-sklearns-transformedtargetregressor-with-a-custom-data-transformer", "context_author_url": ["https://stackoverflow.com/users/7447295/nbertagnolli"]},
+      {"context_url": "https://stackoverflow.com/questions/67011955/python-typeerror-tensor-object-is-not-callable-when-sorting-dictionary", "context_author_url": ["https://stackoverflow.com/users/9477338/natthaphon-hongcharoen"]},
+      {"context_url": "https://stackoverflow.com/questions/28714469/bug-in-pandas-query-method", "context_author_url": ["https://stackoverflow.com/users/704848/edchum"]},
+      {"context_url": "https://stackoverflow.com/questions/26394748/nltk-python-error-typeerror-dict-keys-object-is-not-subscriptable", "context_author_url": ["https://stackoverflow.com/users/3929826/klaus-d"]}
+    ],
+    "test": [
+      {"context_url": "https://stackoverflow.com/questions/45139163/roc-auc-score-only-one-class-present-in-y-true", "context_author_url": ["https://stackoverflow.com/users/3968028/dat-tran"]},
+      {"context_url": "https://stackoverflow.com/questions/35861482/nltk-lookup-error", "context_author_url": ["https://stackoverflow.com/users/-1/community", "https://stackoverflow.com/users/2314737/user2314737"]},
+      {"context_url": "https://stackoverflow.com/questions/69006831/something-wrong-when-i-use-the-dataloader", "context_author_url": ["https://stackoverflow.com/users/6331369/ivan"]},
+      {"context_url": "https://stackoverflow.com/questions/12309269/how-do-i-write-json-data-to-a-file", "context_author_url": ["https://stackoverflow.com/users/365102/mateen-ulhaq", "https://stackoverflow.com/users/35070/phihag"]},
+      {"context_url": "https://stackoverflow.com/questions/52775382/attributeerror-generator-object-has-no-attribute-sort", "context_author_url": ["https://stackoverflow.com/users/9209546/jpp"]},
+      {"context_url": "https://stackoverflow.com/questions/56741087/how-to-fix-runtimeerror-expected-object-of-scalar-type-float-but-got-scalar-typ", "context_author_url": ["https://stackoverflow.com/users/9642811/milkyway90"]},
+      {"context_url": "https://stackoverflow.com/questions/31827012/python-importing-urllib-quote", "context_author_url": ["https://stackoverflow.com/users/2225682/falsetru"]},
+      {"context_url": "https://stackoverflow.com/questions/20400454/error-in-scikit-learn-tfidfvectorizer-when-using-the-parameter-stop-words", "context_author_url": ["https://stackoverflow.com/users/1265154/alko"]},
+      {"context_url": "https://stackoverflow.com/questions/56832306/why-i-get-cant-assign-to-operator-error", "context_author_url": ["https://stackoverflow.com/users/4685471/desertnaut", "https://stackoverflow.com/users/8911175/taurus05"]},
+      {"context_url": "https://stackoverflow.com/questions/65549533/attributeerror-traceback-most-recent-call-last-on-python", "context_author_url": ["https://stackoverflow.com/users/13852388/tevfik-sast%c4%b1m"]},
+      {"context_url": "https://stackoverflow.com/questions/33616557/barplot-savefig-returning-an-attributeerror", "context_author_url": ["https://stackoverflow.com/users/-1/community", "https://stackoverflow.com/users/3902926/economy"]},
+      {"context_url": "https://stackoverflow.com/questions/11146190/python-typeerror-not-enough-arguments-for-format-string", "context_author_url": ["https://stackoverflow.com/users/1267329/simeon-visser"]},
+      {"context_url": "https://stackoverflow.com/questions/37042152/python-3-5-1-urllib-has-no-attribute-request", "context_author_url": ["https://stackoverflow.com/users/3961903/galoget", "https://stackoverflow.com/users/2741080/swordsman"]},
+      {"context_url": "https://stackoverflow.com/questions/70422581/python-multiprocessing-basic-cant-pickle-local-object-and-ran-out-of-input", "context_author_url": ["https://stackoverflow.com/users/1658617/bharel"]},
+      {"context_url": "https://stackoverflow.com/questions/4674473/valueerror-setting-an-array-element-with-a-sequence", "context_author_url": ["https://stackoverflow.com/users/365102/mateen-ulhaq", "https://stackoverflow.com/users/279627/sven-marnach"]},
+      {"context_url": "https://stackoverflow.com/questions/43840250/python-class-lambda-name-error-name-not-defined", "context_author_url": ["https://stackoverflow.com/users/-1/community", "https://stackoverflow.com/users/1342257/nikolas-stevenson-molnar"]},
+      {"context_url": "https://stackoverflow.com/questions/36921951/truth-value-of-a-series-is-ambiguous-use-a-empty-a-bool-a-item-a-any-o?rq=1", "context_author_url": ["https://stackoverflow.com/users/63550/peter-mortensen", "https://stackoverflow.com/users/5393381/mseifert"]},
+      {"context_url": "https://stackoverflow.com/questions/20625582/how-to-deal-with-settingwithcopywarning-in-pandas", "context_author_url": ["https://stackoverflow.com/users/7758804/trenton-mckinney", "https://stackoverflow.com/users/243434/garrett"]},
+      {"context_url": "https://stackoverflow.com/questions/10252010/serializing-class-instance-to-json", "context_author_url": ["https://stackoverflow.com/users/166949/steveha"]},
+      {"context_url": "https://stackoverflow.com/questions/43162506/undefinedmetricwarning-f-score-is-ill-defined-and-being-set-to-0-0-in-labels-wi", "context_author_url": ["https://stackoverflow.com/users/3907250/aerin", "https://stackoverflow.com/users/4983290/shovalt"]},
+      {"context_url": "https://stackoverflow.com/questions/3221655/why-doesnt-a-string-in-parentheses-make-a-tuple-with-just-that-string", "context_author_url": ["https://stackoverflow.com/users/14569/davr", "https://stackoverflow.com/users/303180/stephen"]},
+      {"context_url": "https://stackoverflow.com/questions/7719419/why-is-setnone-invalid-in-python", "context_author_url": ["https://stackoverflow.com/users/650405/karoly-horvath"]},
+      {"context_url": "https://stackoverflow.com/questions/36415811/numpy-error-while-concatenation-zero-dimensional-arrays-cannot-be-concatenate", "context_author_url": ["https://stackoverflow.com/users/901925/hpaulj"]},
+      {"context_url": "https://stackoverflow.com/questions/47123035/python-error-when-calling-numpy-from-class-method-with-map", "context_author_url": ["https://stackoverflow.com/users/2225883/flabetvibes"]},
+      {"context_url": "https://stackoverflow.com/questions/12242805/using-zlib-and-cpickle-to-compress-decompress-a-dictionary-to-files", "context_author_url": ["https://stackoverflow.com/users/1405065/blckknght"]},
+      {"context_url": "https://stackoverflow.com/questions/9908781/sharing-a-result-queue-among-several-processes", "context_author_url": ["https://stackoverflow.com/users/699305/alexis", "https://stackoverflow.com/users/585339/enderskill"]},
+      {"context_url": "https://stackoverflow.com/questions/61794587/runtime-error-shape-is-invalid-for-input", "context_author_url": ["https://stackoverflow.com/users/8421999/nsidn98"]},
+      {"context_url": "https://stackoverflow.com/questions/2643953/attributeerror-while-adding-colorbar-in-matplotlib", "context_author_url": ["https://stackoverflow.com/users/1611927/michele", "https://stackoverflow.com/users/132767/gary-kerr"]},
+      {"context_url": "https://stackoverflow.com/questions/38987/how-do-i-merge-two-dictionaries-in-a-single-expression-in-python", "context_author_url": ["https://stackoverflow.com/users/365102/mateen-ulhaq", "https://stackoverflow.com/users/541136/russia-must-remove-putin"]},
+      {"context_url": "https://stackoverflow.com/questions/17097643/search-for-does-not-contain-on-a-dataframe-in-pandas", "context_author_url": ["https://stackoverflow.com/users/3427777/fantabolous", "https://stackoverflow.com/users/1240268/andy-hayden"]},
+      {"context_url": "https://stackoverflow.com/questions/10062954/valueerror-the-truth-value-of-an-array-with-more-than-one-element-is-ambiguous", "context_author_url": ["https://stackoverflow.com/users/365102/mateen-ulhaq", "https://stackoverflow.com/users/190597/unutbu"]},
+      {"context_url": "https://stackoverflow.com/questions/48902767/sgdclassifier-partial-fit-returns-error-of-classes-should-include-labels", "context_author_url": []},
+      {"context_url": "https://stackoverflow.com/questions/8840303/urllib2-http-error-400-bad-request", "context_author_url": ["https://stackoverflow.com/users/832230/asclepius", "https://stackoverflow.com/users/1142531/ravenac95"]},
+      {"context_url": "https://stackoverflow.com/questions/3855428/how-to-pickle-and-unpickle-instances-of-a-class-that-inherits-from-defaultdict", "context_author_url": ["https://stackoverflow.com/users/17624/thomas-wouters"]},
+      {"context_url": "https://stackoverflow.com/questions/49844928/kmeans-object-has-no-attribute-labels", "context_author_url": ["https://stackoverflow.com/users/8112138/primusa"]},
+      {"context_url": "https://stackoverflow.com/questions/63383347/runtimeerror-expected-object-of-scalar-type-long-but-got-scalar-type-float-for", "context_author_url": ["https://stackoverflow.com/users/13073020/mughees"]},
+      {"context_url": "https://stackoverflow.com/questions/16439301/cant-pickle-defaultdict", "context_author_url": ["https://stackoverflow.com/users/-1/community", "https://stackoverflow.com/users/142637/sloth"]},
+      {"context_url": "https://stackoverflow.com/questions/3682748/converting-unix-timestamp-string-to-readable-date", "context_author_url": ["https://stackoverflow.com/users/7122272/jaroslav-bezd%c4%9bk", "https://stackoverflow.com/users/22595/micha%c5%82-niklas"]},
+      {"context_url": "https://stackoverflow.com/questions/54914981/matplotlib-error-typeerror-cannot-cast-array-data-from-dtypefloat64-to-dtyp", "context_author_url": ["https://stackoverflow.com/users/10659910/william-miller"]},
+      {"context_url": "https://stackoverflow.com/questions/37967786/axes-from-plt-subplots-is-a-numpy-ndarray-object-and-has-no-attribute-plot", "context_author_url": []},
+      {"context_url": "https://stackoverflow.com/questions/59770191/valueerror-object-of-too-small-depth-for-desired-array?rq=1", "context_author_url": ["https://stackoverflow.com/users/901925/hpaulj"]},
+      {"context_url": "https://stackoverflow.com/questions/49715881/how-to-pickle-inherited-exceptions", "context_author_url": ["https://stackoverflow.com/users/100297/martijn-pieters"]},
+      {"context_url": "https://stackoverflow.com/questions/42382263/valueerror-length-of-values-does-not-match-length-of-index-pandas-dataframe-u", "context_author_url": ["https://stackoverflow.com/users/4983450/psidom"]},
+      {"context_url": "https://stackoverflow.com/questions/42295935/typeerror-1-3-is-not-json-serializab", "context_author_url": ["https://stackoverflow.com/users/1014938/zero-piraeus"]},
+      {"context_url": "https://stackoverflow.com/questions/75624727/why-i-am-getting-less-bleu-score", "context_author_url": ["https://stackoverflow.com/users/15239951/corralien"]},
+      {"context_url": "https://stackoverflow.com/questions/63223374/typeerror-fit-missing-1-required-positional-argument-y-using-sklearn-ex", "context_author_url": ["https://stackoverflow.com/users/5666087/jkr"]},
+      {"context_url": "https://stackoverflow.com/questions/42223587/how-to-add-title-and-xlabel-and-ylabel", "context_author_url": ["https://stackoverflow.com/users/4124317/importanceofbeingernest"]},
+      {"context_url": "https://stackoverflow.com/questions/15890503/why-does-math-log-result-in-valueerror-math-domain-error", "context_author_url": ["https://stackoverflow.com/users/1405065/blckknght"]},
+      {"context_url": "https://stackoverflow.com/questions/63677950/attributeerror-module-matplotlib-has-no-attribute-xlabel", "context_author_url": ["https://stackoverflow.com/users/2422776/mureinik"]},
+      {"context_url": "https://stackoverflow.com/questions/54600156/scikit-learns-attributeerror-labelencoder-object-has-no-attribute-classes", "context_author_url": ["https://stackoverflow.com/users/452210/javabrett"]}
+    ]
+  }
+}

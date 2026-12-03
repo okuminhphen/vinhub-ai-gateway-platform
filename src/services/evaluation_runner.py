@@ -129,7 +129,7 @@ class EvaluationRunner:
             )
 
         allowed = set(scope) & set(baseline.scope) & set(candidate.scope)
-        if any(case.application_id not in allowed for case in dataset.cases):
+        if allowed != {"global"} and any(case.application_id not in allowed for case in dataset.cases):
             raise EvaluationValidationError("Dataset applications exceed the resolved scope")
         run = Run(
             run_id=f"eval_{uuid4().hex}", actor_id=actor_id, request=request, execution_mode=self.execution_mode,

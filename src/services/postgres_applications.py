@@ -135,13 +135,15 @@ class PostgresApplicationStore:
                 WHERE owner_id = %s AND lower(name) = lower(%s) AND id IS DISTINCT FROM %s
             """, (owner_id, name.strip(), exclude_id)).fetchone() is not None
 
-    def create_app(self, user: User, name: str, description: str | None) -> Application:
-        app = new_application(user, name, description)
+    def create_app(
+        self, user: User, name: str, description: str | None, *, allow_external_egress: bool = False,
+    ) -> Application:
+        app = new_application(user, name, description, allow_external_egress=allow_external_egress)
         try:
             with open_postgres(self._url) as conn:
                 conn.execute("""
-                    INSERT INTO applications (id, owner_id, name, description, status, created_at)
-                    VALUES (%(id)s, %(owner_id)s, %(name)s, %(description)s, %(status)s, %(created_at)s)
+                    INSERT INTO applications (id, owner_id, name, description, status, allow_external_egress, created_at)
+                    VALUES (%(id)s, %(owner_id)s, %(name)s, %(description)s, %(status)s, %(allow_external_egress)s, %(created_at)s)
                 """, app.model_dump())
                 conn.execute("""
                     INSERT INTO application_members (application_id, user_id, can_read, can_manage, can_use_playground)
@@ -158,9 +160,18 @@ class PostgresApplicationStore:
             with open_postgres(self._url) as conn:
                 row = conn.execute("""
                     UPDATE applications
-                    SET name = coalesce(%s, name), description = coalesce(%s, description), status = coalesce(%s, status)
+                    SET name = coalesce(%s, name),
+                        description = coalesce(%s, description),
+                        status = coalesce(%s, status),
+                        allow_external_egress = coalesce(%s, allow_external_egress)
                     WHERE id = %s RETURNING *
-                """, (changes.get("name"), changes.get("description"), changes.get("status"), app.id)).fetchone()
+                """, (
+                    changes.get("name"),
+                    changes.get("description"),
+                    changes.get("status"),
+                    changes.get("allow_external_egress"),
+                    app.id,
+                )).fetchone()
         except UniqueViolation as error:
             if error.diag.constraint_name == "applications_owner_name_idx":
                 raise ApplicationNameConflictError from None

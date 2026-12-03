@@ -24,9 +24,10 @@ class F05GateProvider:
             return None
         binding = approval.binding
         snapshot = candidate.snapshot
+        expected_scope = (snapshot.application_id,) if snapshot.application_id is not None else ("global",)
         if (binding.policy_id != candidate.policy_id or binding.policy_version != candidate.version
                 or approval.f03_config_hash != snapshot.config_hash
-                or (snapshot.application_id is not None and binding.scope != (snapshot.application_id,))):
+                or binding.scope != expected_scope):
             raise conflict("EVIDENCE_VERSION_MISMATCH", "Cấu hình hồi quy không khớp với phiên bản policy.")
 
         try:

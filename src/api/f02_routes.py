@@ -118,11 +118,17 @@ def create_application(
     if store.name_taken(body.name, user.id):
         raise ApiError(409, message="Application name already exists")
     try:
-        app = store.create_app(user, body.name, body.description)
+        app = store.create_app(
+            user, body.name, body.description,
+            allow_external_egress=get_settings().f02_default_external_egress,
+        )
     except ApplicationNameConflictError:
         raise ApiError(409, message="Application name already exists") from None
-    store.record_audit(audit_event(user, "application.create", "application", app.id,
-                                   application_id=app.id, details={"name": app.name}))
+    store.record_audit(audit_event(
+        user, "application.create", "application", app.id,
+        application_id=app.id,
+        details={"name": app.name, "allow_external_egress": app.allow_external_egress},
+    ))
     return _app_out(app)
 
 
@@ -139,10 +145,15 @@ def update_application(
     store: ApplicationStore = Depends(get_store),
 ):
     app = require_app(app_id, "manage", user, store)
+    if body.allow_external_egress is not None and user.role != "platform_admin":
+        raise ApiError(403, "FORBIDDEN", "Only Platform Admin can change external egress permission")
     if body.name is not None and store.name_taken(body.name, app.owner_id, exclude_id=app.id):
         raise ApiError(409, message="Application name already exists")
     try:
-        updated = store.update_app(app, name=body.name, description=body.description, status=body.status)
+        updated = store.update_app(
+            app, name=body.name, description=body.description, status=body.status,
+            allow_external_egress=body.allow_external_egress,
+        )
     except ApplicationNameConflictError:
         raise ApiError(409, message="Application name already exists") from None
     _audit_app_update(store, user, app, updated)
@@ -158,6 +169,12 @@ def _audit_app_update(store: ApplicationStore, user: User, before, after) -> Non
     if before.status != after.status:
         action = "application.disable" if after.status == "disabled" else "application.enable"
         store.record_audit(audit_event(user, action, "application", after.id, application_id=after.id))
+    if before.allow_external_egress != after.allow_external_egress:
+        store.record_audit(audit_event(
+            user, "application.egress_updated", "application", after.id,
+            application_id=after.id,
+            details={"before": before.allow_external_egress, "after": after.allow_external_egress},
+        ))
 
 
 @router.get("/applications/{app_id}/keys", response_model=list[KeyOut])

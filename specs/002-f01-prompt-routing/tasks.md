@@ -72,3 +72,8 @@ Mentor yêu cầu so LLM routing hiện tại với rule-based và embedding-bas
 ## Phạm vi demo theo từng bước
 
 US1 là mốc demo đầu cho ba mức độ khó và lựa chọn model. US2 thêm bằng chứng fallback và ngân sách. US3 hoàn thành kiểm soát egress và quyền đọc trace. Chốt `002` sau khi đủ ba nhóm nghiệm thu. Các mục tiếp theo về Gateway API, classifier đầy đủ, LiteLLM và Playground/Trace nằm trong bảng đối chiếu PRD. [Spec F01](spec.md#đối-chiếu-yêu-cầu-f01-trong-g1)
+
+## Đề xuất sau Demo Day
+
+- [ ] **T028 · Bỏ lượt classifier khi mọi tuyến dùng cùng một chuỗi model.** Kiểm tra cả tuyến mặc định, tuyến theo task type và tuyến an toàn. Khi chuỗi primary và fallback theo thứ tự giống nhau, giữ nguyên egress, kiểm tra an toàn, giới hạn ngân sách, fallback và khả năng truy vết. Đo p95, phí và kết quả hồi quy trước khi áp dụng.
+- [ ] **T029 · Tránh dùng GPT-5.4 nano v4 với ngưỡng 0,70 làm cấu hình mặc định cho policy mới.** Lượt held-out ghi nhận 51,7% ca rơi vào fallback theo số đo của runner, gồm tuyến an toàn do classifier không đủ confidence hoặc lỗi. Tổng phí bằng 101,2% Fixed-GPT-5.4. Khi app có lý do dùng router, đánh giá lại model, prompt và ngưỡng trên dev trước khi chốt cấu hình. [Báo cáo held-out](../../eval/results/heldout-final-published/11ea2775b3e2cba31c981a7d7deffe30dfe9f841bb7c2e67784871f4a53baad7/REPORT.md)

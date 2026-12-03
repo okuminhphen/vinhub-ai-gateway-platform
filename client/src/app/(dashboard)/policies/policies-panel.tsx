@@ -7,6 +7,7 @@ import { getEvaluationRun, type EvaluationRunView } from "@/lib/evaluations";
 import { getToken, type Application } from "@/lib/f02Api";
 import { fallbackErrors, f03Api, messageOf, type Activation, type CatalogModel, type PolicyList, type PolicyValidation,
   type PolicyVersion, type RuntimeCheck } from "@/lib/f03Api";
+import { GateChecksTable } from "../../evaluations/report-panels";
 import { PolicyEditor } from "./policy-editor";
 
 const policyStatus = {
@@ -160,12 +161,20 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
         onChange={(event) => { setRunId(event.target.value); setReport(undefined); confirm(false); }} /></label>
       <button className={btnGhost} type="submit" disabled={busy || !runId.trim()}>Kiểm tra báo cáo</button>
     </form>
-    {report && <p role="status" className="text-sm">
-      {report.regression?.status.toUpperCase() ?? report.status}
-      {report.execution_mode === "fixture" && " · Dữ liệu mẫu (fixture)"}
-      {expired && report.execution_mode !== "fixture" && " · Bằng chứng đã hết hiệu lực."}
-      {!eligible && " · Chưa có bằng chứng đủ điều kiện kích hoạt."}
-    </p>}
+    {report && <div className="min-w-0 space-y-2">
+      <p role="status" className="text-sm">
+        <strong>{report.regression?.status.toUpperCase() ?? "Hoàn tất"}</strong>
+        {report.execution_mode === "fixture" && " · Dữ liệu mẫu (fixture)"}
+        {expired && report.execution_mode !== "fixture" && " · Bằng chứng đã hết hiệu lực."}
+        {!eligible && " · Chưa có bằng chứng đủ điều kiện kích hoạt."}
+      </p>
+      <p className="break-words text-sm text-[var(--muted)]">
+        Dataset {report.report.dataset_version} · Baseline {report.report.baseline.baseline_model_id}
+      </p>
+      {report.regression && report.regression.checks.length > 0
+        ? <GateChecksTable checks={report.regression.checks} />
+        : <p className="text-sm text-[var(--muted)]">Báo cáo chưa có số đo theo tiêu chí hồi quy.</p>}
+    </div>}
     <p className="text-sm text-[var(--muted)]">
       Người duyệt bộ tiêu chí · {(report ? readApprover(report.report.criteria) : policy.criteria_approved_by) ?? "Chưa ghi nhận"}
     </p>
@@ -266,6 +275,7 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
       </ul>
     </Card>}
     {edit !== undefined && <PolicyEditor key={edit?.version ?? "new"} existing={edit} models={models} apps={apps}
+      runtimeLimits={policies.runtime_limits}
       onCancel={() => setEdit(undefined)} onSaved={async (version) => {
         await refresh();
         setVersions(undefined);

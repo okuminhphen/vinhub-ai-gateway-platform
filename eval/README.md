@@ -10,6 +10,10 @@
 
 Chạy `make eval` để tạo báo cáo hồi quy F05 tổng hợp trong `data/evaluation/fixture/`. Dùng `make eval-strict` để trả mã thoát 1 khi cổng hồi quy trượt. Hai lệnh chạy fixture offline. [Báo cáo F05 cho G1](results/report.md) lưu bằng chứng định tuyến P-135.
 
+## Eval nhận diện prompt injection
+
+Runner offline đo cờ nhận diện của Gateway trên dữ liệu JSONL đã gán nhãn và xuất số liệu tổng hợp theo tập. [Cách chạy, định dạng và nguồn tham khảo](safety/README.md).
+
 ## Routing benchmark F05
 
 `run_routing_eval.py` dùng chung dịch vụ benchmark với API và ghi output theo run ID. `--mode fixture` dùng execution/scorer/clock/price giả lập theo [quickstart](../specs/006-f05-evaluation-optimization/quickstart.md). `--mode live` dùng cấu hình provider và app của môi trường chạy.

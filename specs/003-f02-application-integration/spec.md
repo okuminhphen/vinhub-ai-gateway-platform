@@ -56,3 +56,5 @@ Người giao việc đã duyệt ảnh trước và sau trên desktop 1440 px v
 ### F02-06 · Hiển thị chi phí theo lượt
 
 Playground và Trace hiện Chi phí tổng, Lượt sinh và Lượt phân loại theo số đo đã lưu. Khi thiếu số đo, chi phí tổng hiển thị Chưa có dữ liệu kèm nhãn chỉ rõ loại lượt thiếu phí. Với model chọn thủ công, giao diện bỏ mục lượt phân loại nếu Gateway chưa gọi lượt đó. [Hợp đồng Playground](../../docs/Contracts.md)
+
+Mỗi ứng dụng có thêm thuộc tính `allow_external_egress` (mặc định `false`, chỉ Platform Admin được thay đổi và có lịch sử audit `application.egress_updated`) theo [Đặc tả 009 — Nâng cấp Guardrail & Global Policy](../009-router-safety-global-policy/spec.md).

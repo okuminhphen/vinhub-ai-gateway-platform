@@ -140,7 +140,7 @@ async def test_classifier_suite_stops_at_the_ceiling_and_resume_shares_it(monkey
 
     def respond(request):
         sent.append(request.content)
-        return httpx.Response(429, json={"error": {"message": "synthetic"}})
+        return httpx.Response(500, json={"error": {"message": "synthetic"}})
 
     monkeypatch.setattr(classifier_eval, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(
         **(kwargs | {"http_client": httpx.AsyncClient(transport=httpx.MockTransport(respond))}),
@@ -154,7 +154,7 @@ async def test_classifier_suite_stops_at_the_ceiling_and_resume_shares_it(monkey
     await classifier_eval.run("v1", None, probe, budget_usd=Decimal(1), selected_case_ids=frozenset({"first"}))
     ledger = [json.loads(line) for line in (probe / "budget_ledger.jsonl").read_text(encoding="utf-8").splitlines()]
     one_call, = [Decimal(event["amount"]) for event in ledger if event["event"] == "reserve"]
-    ceiling = one_call * Decimal("1.5")  # đủ đúng một lượt: lượt 429 giữ nguyên khoản dự phòng
+    ceiling = one_call * Decimal("1.5")  # HTTP 500 thiếu usage giữ nguyên khoản dự phòng.
     sent.clear()
     tmp_path = tmp_path / "run"
     assert await classifier_eval.run("v1", None, tmp_path, budget_usd=ceiling) == 1
