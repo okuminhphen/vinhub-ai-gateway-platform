@@ -427,6 +427,7 @@ def test_f05_gate_provider_enforces_global_scope_for_global_policy():
         wrong_provider.get_report("run_1", candidate=global_v, now=now)
     assert err.value.code == "CONFLICT"
     assert err.value.details["reason"] == "EVIDENCE_VERSION_MISMATCH"
+    assert wrong_resolver.calls == 0
 
     ok_resolver = _FakeResolver()
     ok_provider = F05GateProvider(

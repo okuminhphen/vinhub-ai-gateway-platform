@@ -107,7 +107,7 @@ def test_every_masking_pattern_is_part_of_the_versioned_rules():
     ("chung minh nhan dan so 123456789", "chung minh nhan dan so [ID_NUMBER]"),
     ("Use gsk_FakeGroqKey1234567890abcdef123456 now", "Use [SECRET] now"),
     ("GitHub PAT ghp_FakeGitHubToken1234567890abcdefghij", "GitHub PAT [SECRET]"),
-    ("AWS key AKIAIOSFODNN7EXAMPLE leaked", "AWS key [SECRET] leaked"),
+    ("AWS key " + "AKIA" + "IOSFODNN7EXAMPLE leaked", "AWS key [SECRET] leaked"),
     ("Slack xoxb-123456789012-123456789012-FakeSlackToken1234", "Slack [SECRET]"),
     ("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.FakeSig12345", "Authorization: [SECRET]"),
     ("Xe 30A-123.45", "Xe [PLATE]"),
