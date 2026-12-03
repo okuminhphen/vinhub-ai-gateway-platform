@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -130,8 +130,10 @@ def classify_error(error: Exception) -> tuple[ProviderErrorKind, int | None]:
 
 
 class LiteLLMProvider:
-    def __init__(self, bindings: Mapping[str, ModelBinding]):
+    def __init__(self, bindings: Mapping[str, ModelBinding], *,
+                 observe_usage: Callable[[TokenUsage, int], None] | None = None):
         self._bindings = dict(bindings)
+        self._observe_usage = observe_usage
 
     async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
         import litellm
@@ -181,6 +183,9 @@ class LiteLLMProvider:
             raise ProviderCallError(kind, status_code=status, usage=usage) from None
 
         usage = _usage(result.usage)
+        if usage is not None and self._observe_usage is not None:
+            details = getattr(result.usage, "completion_tokens_details", None)
+            self._observe_usage(usage, getattr(details, "reasoning_tokens", None) or 0)
         choice = result.choices[0] if result.choices else None
         reason = choice.finish_reason if choice else None
         answer = choice.message.content if choice else None

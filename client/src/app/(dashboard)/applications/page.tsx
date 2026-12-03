@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { useSessionUser } from "@/components/AppShell";
 import { Card, ConfirmDialog, DataTable, ErrorNote, Modal, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Integration, KeyCreated, KeyMeta } from "@/lib/f02Api";
@@ -148,6 +149,7 @@ function GenerateKeyModal({
 }
 
 function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Application) => void }) {
+  const isAdmin = useSessionUser()?.role === "platform_admin";
   const [keys, setKeys] = useState<KeyMeta[]>([]);
   const [guide, setGuide] = useState<Integration | null>(null);
   const [error, setError] = useState("");
@@ -190,6 +192,16 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
     setBusy(false);
   }
 
+  async function toggleEgress() {
+    setBusy(true);
+    try {
+      onChanged(await f02Api.updateApp(app.id, { allow_external_egress: !app.allow_external_egress }));
+    } catch (e) {
+      setError(msg(e));
+    }
+    setBusy(false);
+  }
+
   async function revoke(key: KeyMeta) {
     setBusy(true);
     try {
@@ -206,13 +218,23 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
     <Card className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold">{app.name}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold">{app.name}</h2>
+            <StatusBadge tone={app.allow_external_egress ? "green" : "gray"}>
+              {app.allow_external_egress ? "Egress: Bật" : "Egress: Tắt"}
+            </StatusBadge>
+          </div>
           <p className="text-sm text-[var(--muted)]">{app.description || "No description"}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link className={btnPrimary} href={{ pathname: "/playground", query: { application_id: app.id } }}>
             Try in Playground
           </Link>
+          {isAdmin && (
+            <button className={btnGhost} onClick={toggleEgress} disabled={busy}>
+              {app.allow_external_egress ? "Tắt Egress" : "Bật Egress"}
+            </button>
+          )}
           <button className={btnGhost} onClick={toggleStatus} disabled={busy}>
             {app.status === "active" ? "Disable app" : "Enable app"}
           </button>

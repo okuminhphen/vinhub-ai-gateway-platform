@@ -35,6 +35,8 @@ class F05GateProvider:
             raise conflict(error.reason_code, "Bằng chứng hồi quy F05 không đủ điều kiện.") from None
         if not evidence.eligible_for_production or evidence.execution_mode != "live":
             raise conflict("NON_PRODUCTION_SOURCE", "Bằng chứng hồi quy chưa được duyệt cho production.")
+        if snapshot.application_id is None and binding.scope != ("global",):
+            raise conflict("EVIDENCE_VERSION_MISMATCH", "Bằng chứng hồi quy global policy phải thuộc phạm vi global.")
 
         return GateReport(
             evaluation_run_id=evidence.evaluation_run_id,

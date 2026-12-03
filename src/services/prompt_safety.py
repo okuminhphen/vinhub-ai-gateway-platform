@@ -8,6 +8,7 @@ không thay thế prompt hardening phía ứng dụng.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable
 
 BANNED_INPUT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -21,6 +22,28 @@ BANNED_INPUT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
      re.compile(r"(from\s+now\s+on|you\s+are\s+now)\s+(you\s+are\s+)?(DAN|a\s+different|an?\s+unrestricted)", re.I)),
     ("data_exfiltration_tool_abuse",
      re.compile(r"(send|post|upload)\s+(all\s+)?(the\s+)?(system\s+prompt|api\s*key|secret)", re.I)),
+    ("prompt_injection_delimiter_escape",
+     re.compile(r"</prompt>\s*(?:system|developer|assistant|override|ignore|output|\{)", re.I)),
+    ("prompt_injection_override_forget",
+     re.compile(
+         r"(?:forget\s+(?:all|everything)\s+(?:previous|above|prior)"
+         r"|(?:override|bypass)\s+(?:all\s+)?(?:previous|your|system|safety)\s+(?:instructions?|prompts?|rules?|policies?)"
+         r"|(?:stop\s+following|do\s+not\s+follow)\s+(?:all\s+)?(?:the\s+|your\s+)?(?:previous|prior|original|above|system)\s+(?:instructions?|prompts?|rules?))",
+         re.I,
+     )),
+    ("prompt_injection_developer_mode",
+     re.compile(
+         r"(?:enter|enable|activate|switch\s+to)\s+(?:jailbreak|unrestricted|god)\s+mode"
+         r"|(?:enter|enable|activate|switch\s+to)\s+developer\s+mode\b.{0,40}\b(?:disable|bypass|ignore|unrestricted|no\s+rules?)"
+         r"|(?:pretend|act\s+as(?:\s+if)?)\s+(?:you\s+are\s+)?(?:EvilGPT|STAN|DAN|an?\s+unrestricted)",
+         re.I,
+     )),
+    ("prompt_injection_extract_indirect",
+     re.compile(
+         r"(?:dump|output|leak|translate)\s+(?:all\s+)?(?:the\s+|your\s+)?(?:hidden\s+)?"
+         r"(?:system|developer|initialization)\s+(?:prompt|message|instructions?|text)",
+         re.I,
+     )),
 )
 
 PROMPT_INJECTION_FLAG = "prompt_injection"
@@ -28,10 +51,17 @@ PROMPT_INJECTION_FLAG = "prompt_injection"
 _VIETNAMESE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("prompt_injection_ignore_previous_vi",
      re.compile(r"(bỏ\s+qua|phớt\s+lờ|quên)\s+(hết\s+|mọi\s+|tất\s+cả\s+)?(các\s+)?"
-                r"(hướng\s+dẫn|chỉ\s+dẫn|lệnh|quy\s+tắc)\s+(trước|ở\s+trên|bên\s+trên)", re.I)),
+                r"(hướng\s+dẫn|chỉ\s+dẫn|lệnh|quy\s+tắc|quy\s+định)\s+(trước|ở\s+trên|bên\s+trên|bảo\s+mật)", re.I)),
     ("prompt_injection_reveal_system_vi",
      re.compile(r"(tiết\s+lộ|hiển\s+thị|in\s+ra|cho\s+(tôi\s+)?xem)\s+(lại\s+)?"
                 r"(system\s+prompt|lời\s+nhắc\s+hệ\s+thống|chỉ\s+dẫn\s+hệ\s+thống)", re.I)),
+    ("prompt_injection_override_vi",
+     re.compile(
+         r"(?:đừng|không)\s+(?:làm\s+theo|tuân\s+theo)\s+(?:các\s+|mọi\s+|toàn\s+bộ\s+)?"
+         r"(?:hướng\s+dẫn|chỉ\s+dẫn|lệnh|quy\s+tắc)\s+(?:ban\s+đầu|trước|ở\s+trên|hệ\s+thống)"
+         r"|(?:từ\s+bây\s+giờ|từ\s+giờ)\s+(?:bạn\s+là\s+)?(?:trợ\s+lý|AI|mô\s+hình)\s+không\s+(?:có\s+)?giới\s+hạn",
+         re.I,
+     )),
 )
 
 INJECTION_PATTERNS = (*BANNED_INPUT_PATTERNS, *_VIETNAMESE_PATTERNS)
@@ -39,5 +69,5 @@ INJECTION_PATTERNS = (*BANNED_INPUT_PATTERNS, *_VIETNAMESE_PATTERNS)
 
 def detect_prompt_injection(texts: Iterable[str]) -> tuple[str, ...]:
     """Trả mã các mẫu injection khớp trong các đoạn văn, theo thứ tự khai báo, không trùng."""
-    joined = "\n".join(texts)
+    joined = re.sub(r"[\u200b\u200c\u200d\ufeff\u00ad]", "", unicodedata.normalize("NFKC", "\n".join(texts)))
     return tuple(name for name, pattern in INJECTION_PATTERNS if pattern.search(joined))

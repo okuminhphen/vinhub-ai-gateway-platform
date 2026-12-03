@@ -1,0 +1,36 @@
+{
+  "n": 10000,
+  "seed": 20261202,
+  "token_counter": "tiktoken cl100k_base",
+  "split_sizes": {
+    "train": 8000,
+    "val": 1000,
+    "test": 1000
+  },
+  "difficulty_by_split": {
+    "test": {
+      "easy": 268,
+      "hard": 214,
+      "medium": 518
+    },
+    "train": {
+      "easy": 2143,
+      "hard": 1715,
+      "medium": 4142
+    },
+    "val": {
+      "easy": 268,
+      "hard": 214,
+      "medium": 518
+    }
+  },
+  "tokens_total": 1938702,
+  "tokens_mean": 193.9,
+  "tokens_p95": 331,
+  "tokens_max": 1026,
+  "embedding_cost_usd": {
+    "text-embedding-3-small": 0.0388,
+    "text-embedding-3-large": 0.252
+  },
+  "n_eval_names": 86
+}

@@ -194,6 +194,21 @@ class Gateway:
             )
         safety_flags: tuple[SafetyFlag, ...] = (PROMPT_INJECTION_FLAG,) if injection_patterns else ()
         bypass = self._cache_bypass(routing, caller, messages)
+        if injection_patterns and policy.injection_action == "block":
+            blocked = RequestTrace(
+                id=request_id, application_id=policy.app_id, created_at=created_at, status="error",
+                error_code="SAFETY_BLOCKED", estimated_cost_usd=Decimal(0),
+                latency_ms=int(self.clock.now_ms() - started_ms),
+                cache="bypass" if bypass is not None else None,
+                cache_bypass_reason=bypass, safety_flags=safety_flags,
+            )
+            saved = await self._save_trace(blocked)
+            self._emit_trace(saved, None, started_ms)
+            raise RoutingError(
+                400, "SAFETY_BLOCKED", "Request blocked by prompt injection safety policy",
+                request_id=request_id,
+                cache_metadata=self._cache_metadata(saved),
+            )
         if simulated_timeout_ms is not None and bypass is None:
             bypass = "client"
         cache = self.response_cache

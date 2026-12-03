@@ -207,6 +207,7 @@ async def lifespan(app: FastAPI):
                         max_output_tokens=active_config.classifier_max_output,
                         reasoning_effort=classifier_reasoning_effort(active_config.classifier_model),
                         prompt_version=active_config.classifier_prompt_version,
+                        detect_injection=active_config.classifier_detect_injection,
                     )
                 cache = None
                 if active_config.response_cache_key and active_config.response_cache_redis_url:
