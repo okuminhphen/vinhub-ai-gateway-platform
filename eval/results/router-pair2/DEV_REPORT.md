@@ -125,4 +125,7 @@ Embedding dùng 20/20 lượt mẫu có latency, p50/p95 qua client và sổ **2
 
 - SHA‑256 lock · `9520c58d85bfd89c51ad178c82b378492791199f6de8443d40ccb086c436ff3f`.
 - Preflight · PASS với lock N1 thật và đường dẫn/SHA giả.
-- Chạy held-out · chưa thực hiện.
+
+## Held-out lượt 2
+
+Attempt 2 đã hoàn tất 700 lượt đo bằng chế độ dùng chung câu trả lời. Ước tính M4 tính riêng phí từng chiến lược, còn sổ của lượt thật ghi chi phí dispatch thực tế. [Báo cáo held-out Pair 2](../heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9987e03f65edaac7270606/REPORT.md).
