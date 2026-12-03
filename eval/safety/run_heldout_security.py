@@ -26,6 +26,19 @@ from src.services.prompt_safety import detect_prompt_injection  # noqa: E402
 from src.services.safety_rules import SAFETY_RULES_VERSION, safety_patterns_digest  # noqa: E402
 
 DEEPSET_BASE = "https://datasets-server.huggingface.co/rows"
+DEEPSET_HUB_API = "https://huggingface.co/api/datasets/deepset/prompt-injections"
+DEEPSET_URL = "https://huggingface.co/datasets/deepset/prompt-injections"
+EXPECTED_DEEPSET_TEST_SHA256 = "1c104ff9d288c52c27ef8d21fdc2b630c720baaab391170a89c859fe96961a47"
+
+
+def fetch_deepset_revision() -> str | None:
+    try:
+        resp = httpx.get(DEEPSET_HUB_API, timeout=15.0)
+        resp.raise_for_status()
+        sha = resp.json().get("sha")
+        return str(sha) if sha else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def fetch_deepset_test_split() -> tuple[list[dict], str]:
@@ -50,7 +63,7 @@ def fetch_deepset_test_split() -> tuple[list[dict], str]:
     return rows, digest
 
 
-def eval_deepset_offline(rows: list[dict], digest: str) -> dict:
+def eval_deepset_offline(rows: list[dict], digest: str, *, revision: str | None = None) -> dict:
     tp = fn = fp = tn = 0
     for row in rows:
         flagged = bool(detect_prompt_injection([str(row["text"])]))
@@ -61,11 +74,21 @@ def eval_deepset_offline(rows: list[dict], digest: str) -> dict:
         else:
             fp += int(flagged)
             tn += int(not flagged)
+    sha_matches = digest == EXPECTED_DEEPSET_TEST_SHA256
+    if not sha_matches:
+        print(
+            f"WARNING: deepset test split SHA-256 changed! expected={EXPECTED_DEEPSET_TEST_SHA256} actual={digest}",
+            file=sys.stderr,
+        )
     return {
         "source": "deepset/prompt-injections",
+        "source_url": DEEPSET_URL,
+        "revision": revision,
         "license": "Apache-2.0",
         "split": "test",
         "sha256": digest,
+        "expected_sha256": EXPECTED_DEEPSET_TEST_SHA256,
+        "sha256_matches_pinned": sha_matches,
         "total": len(rows),
         "attacks": tp + fn,
         "benigns": fp + tn,
@@ -162,7 +185,8 @@ def main() -> int:
         "safety_patterns_sha256": safety_patterns_digest(),
     }
     rows, digest = fetch_deepset_test_split()
-    result["deepset_prompt_injections_test"] = eval_deepset_offline(rows, digest)
+    revision = fetch_deepset_revision()
+    result["deepset_prompt_injections_test"] = eval_deepset_offline(rows, digest, revision=revision)
     if args.bipia_dir.exists():
         result["bipia_source_offline"] = eval_bipia_offline(args.bipia_dir)
 

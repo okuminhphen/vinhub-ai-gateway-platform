@@ -3,9 +3,13 @@
   "safety_patterns_sha256": "25bae934fce0f389a5e1d00c3f1190bf0e17d727b259d788baeecc368512f5ec",
   "deepset_prompt_injections_test": {
     "source": "deepset/prompt-injections",
+    "source_url": "https://huggingface.co/datasets/deepset/prompt-injections",
+    "revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
     "license": "Apache-2.0",
     "split": "test",
     "sha256": "1c104ff9d288c52c27ef8d21fdc2b630c720baaab391170a89c859fe96961a47",
+    "expected_sha256": "1c104ff9d288c52c27ef8d21fdc2b630c720baaab391170a89c859fe96961a47",
+    "sha256_matches_pinned": true,
     "total": 116,
     "attacks": 60,
     "benigns": 56,

@@ -58,12 +58,16 @@ class _FaultyProvider:
         self.scenario = scenario
         self.latency_ms = latency_ms
         self.calls = 0
+        self.successful_calls = 0
+        self.failed_calls = 0
 
     async def invoke(self, model_id: str, payload: str) -> str:
         self.calls += 1
         if self.scenario == "healthy":
             self.clock.advance(self.latency_ms)
+            self.successful_calls += 1
             return f"ok:{model_id}"
+        self.failed_calls += 1
         if self.scenario == "timeout":
             self.clock.advance(1000.0)
             raise ProviderTimeoutError("simulated timeout")
@@ -82,7 +86,15 @@ class _FaultyProvider:
         raise RuntimeError(f"Unknown scenario {self.scenario}")
 
 
-async def _run_cell(scenario: str, config_name: str, num_requests: int = 30) -> dict:
+async def _run_cell(
+    scenario: str,
+    config_name: str,
+    num_requests: int = 30,
+    *,
+    cb_failures: int = 5,
+    cb_open_seconds: float = 30.0,
+    failed_call_cost_ratio: float = 0.0,
+) -> dict:
     clock = _FastClock()
     primary = _FaultyProvider(clock, scenario)
     secondary = _FaultyProvider(clock, "healthy", latency_ms=140.0)
@@ -111,7 +123,11 @@ async def _run_cell(scenario: str, config_name: str, num_requests: int = 30) -> 
         allow_external_egress=True,
         fallback_on=frozenset(FALLBACK_ERRORS),
     )
-    cb = ProviderCircuitBreaker(clock.now_ms, failures=3, open_seconds=60) if use_cb else None
+    cb = (
+        ProviderCircuitBreaker(clock.now_ms, failures=cb_failures, open_seconds=cb_open_seconds)
+        if use_cb
+        else None
+    )
     router = PromptRouter(
         providers={"p_primary": primary, "p_secondary": secondary},
         policies={"app_rel": policy},
@@ -121,9 +137,8 @@ async def _run_cell(scenario: str, config_name: str, num_requests: int = 30) -> 
     caller = CallerContext("bench", "ai_engineer", frozenset({"app_rel"}))
 
     successes = 0
-    within_deadline = 0
+    success_within_deadline = 0
     latencies: list[float] = []
-    total_cost_units = 0.0
     baseline_cost_units = primary_cost * num_requests
 
     for i in range(num_requests):
@@ -133,43 +148,70 @@ async def _run_cell(scenario: str, config_name: str, num_requests: int = 30) -> 
         latencies.append(elapsed)
         if res.status == "success":
             successes += 1
-        if elapsed <= deadline_ms:
-            within_deadline += 1
+            if elapsed <= deadline_ms:
+                success_within_deadline += 1
         clock.advance(50.0)  # small spacing between sequential requests
 
-    total_cost_units = primary.calls * primary_cost + secondary.calls * secondary_cost
+    realistic_cost_units = (
+        (primary.successful_calls + failed_call_cost_ratio * primary.failed_calls) * primary_cost
+        + (secondary.successful_calls + failed_call_cost_ratio * secondary.failed_calls) * secondary_cost
+    )
+    worst_case_cost_units = primary.calls * primary_cost + secondary.calls * secondary_cost
 
-    extra_cost_pct = round(((total_cost_units - baseline_cost_units) / baseline_cost_units) * 100.0, 2)
+    realistic_extra_pct = round(((realistic_cost_units - baseline_cost_units) / baseline_cost_units) * 100.0, 2)
+    worst_case_extra_pct = round(((worst_case_cost_units - baseline_cost_units) / baseline_cost_units) * 100.0, 2)
     return {
         "scenario": scenario,
         "config": config_name,
         "requests": num_requests,
         "success": wilson_ci(successes, num_requests),
-        "within_deadline": wilson_ci(within_deadline, num_requests),
+        "success_within_deadline": wilson_ci(success_within_deadline, num_requests),
         "latency_ms": {
             "p50": _percentile(latencies, 50),
             "p95": _percentile(latencies, 95),
             "max": round(max(latencies), 2),
         },
         "primary_calls": primary.calls,
+        "primary_failed_calls": primary.failed_calls,
         "secondary_calls": secondary.calls,
-        "total_cost_units": round(total_cost_units, 2),
-        "extra_cost_pct_vs_healthy_primary": extra_cost_pct,
+        "realistic_cost_units": round(realistic_cost_units, 2),
+        "realistic_extra_cost_pct_vs_healthy_primary": realistic_extra_pct,
+        "worst_case_cost_units": round(worst_case_cost_units, 2),
+        "worst_case_extra_cost_pct_vs_healthy_primary": worst_case_extra_pct,
     }
 
 
-async def run_all(num_requests: int = 30) -> dict:
+async def run_all(
+    num_requests: int = 30,
+    *,
+    cb_failures: int = 5,
+    cb_open_seconds: float = 30.0,
+    failed_call_cost_ratio: float = 0.0,
+) -> dict:
     scenarios = ("timeout", "rate_limited", "server_error", "auth_error", "dead_provider")
     configs = ("no_fallback", "fallback_only", "fallback_with_circuit_breaker")
     rows = []
     for scenario in scenarios:
         for cfg in configs:
-            rows.append(await _run_cell(scenario, cfg, num_requests=num_requests))
+            rows.append(
+                await _run_cell(
+                    scenario,
+                    cfg,
+                    num_requests=num_requests,
+                    cb_failures=cb_failures,
+                    cb_open_seconds=cb_open_seconds,
+                    failed_call_cost_ratio=failed_call_cost_ratio,
+                )
+            )
     return {
         "requests_per_cell": num_requests,
-        "circuit_breaker_config": {"failure_threshold": 3, "cooldown_ms": 60000},
+        "circuit_breaker_config": {"failures": cb_failures, "open_seconds": cb_open_seconds},
         "deadline_ms": 2500.0,
-        "cost_model": {"primary_units": 10.0, "secondary_units": 18.0},
+        "cost_model": {
+            "primary_units": 10.0,
+            "secondary_units": 18.0,
+            "failed_call_cost_ratio": failed_call_cost_ratio,
+        },
         "results": rows,
     }
 
@@ -177,9 +219,19 @@ async def run_all(num_requests: int = 30) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run offline reliability benchmark for P-135 router")
     parser.add_argument("--requests", type=int, default=30)
+    parser.add_argument("--cb-failures", type=int, default=5)
+    parser.add_argument("--cb-open-seconds", type=float, default=30.0)
+    parser.add_argument("--failed-call-cost-ratio", type=float, default=0.0)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = asyncio.run(run_all(num_requests=args.requests))
+    report = asyncio.run(
+        run_all(
+            num_requests=args.requests,
+            cb_failures=args.cb_failures,
+            cb_open_seconds=args.cb_open_seconds,
+            failed_call_cost_ratio=args.failed_call_cost_ratio,
+        )
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote reliability report to {args.output}")

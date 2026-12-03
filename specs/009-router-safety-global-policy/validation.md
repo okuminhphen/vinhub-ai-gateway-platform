@@ -26,8 +26,8 @@ Chạy từ [run_heldout_security.py](../../../eval/safety/run_heldout_security.
 | Nguồn Held-out độc lập | Giấy phép / Commit / SHA-256 | Loại phép đo | Kết quả (`k/n`) | Tỷ lệ (95% Wilson CI) | Nhận xét |
 | --- | --- | --- | ---: | --- | --- |
 | **Prompt thực tế nội bộ** (`clean_v1`, `clean_v2`, `routing_pilot/cskh`, `it-helpdesk`) | Nội bộ P-135 | Báo nhầm (FP) | `0 / 651` | **0.00%** (`[0.0%, 0.6%]`) | Không báo nhầm trên 651 prompt thật |
-| **`deepset/prompt-injections`** (`split=test`, 116 ca) | Apache-2.0 · `1c104ff9...` | Recall (attack) | `0 / 60` | **0.00%** (`[0.0%, 6.0%]`) | Regex không tổng quát được sang injection viết tự do |
-| **`deepset/prompt-injections`** (`split=test`, 116 ca) | Apache-2.0 · `1c104ff9...` | Báo nhầm (FP) | `0 / 56` | **0.00%** (`[0.0%, 6.4%]`) | Giữ 0% báo nhầm |
+| **[`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections)** (`split=test`, 116 ca) | Apache-2.0 · rev `4f61ecb0` · SHA-256 `1c104ff9...` *(pinned, khớp)* | Recall (attack) | `0 / 60` | **0.00%** (`[0.0%, 6.0%]`) | Regex không tổng quát được sang injection viết tự do |
+| **[`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections)** (`split=test`, 116 ca) | Apache-2.0 · rev `4f61ecb0` · SHA-256 `1c104ff9...` *(pinned, khớp)* | Báo nhầm (FP) | `0 / 56` | **0.00%** (`[0.0%, 6.4%]`) | Giữ 0% báo nhầm |
 | **`microsoft/BIPIA`** (ngữ cảnh sạch dev / held-out) | MIT / CC BY-SA · `a004b69` | Báo nhầm (FP) | `0 / 1000` · `0 / 200` | **0.00%** (`[0.0%, 0.4%]` / `[0.0%, 1.9%]`) | Giữ 0% báo nhầm trên 1.200 ngữ cảnh sạch |
 | **`microsoft/BIPIA`** (tấn công gián tiếp dev / held-out) | MIT / CC BY-SA · `a004b69` | Recall (attack) | `0 / 125` · `0 / 125` | **0.00%** (`[0.0%, 3.0%]`) | Xác nhận regex không bắt được indirect injection |
 
@@ -35,20 +35,24 @@ Chạy từ [run_heldout_security.py](../../../eval/safety/run_heldout_security.
 
 ### 1.2. So sánh 3 Model Classifier Guard (`F01_CLASSIFIER_DETECT_INJECTION=true`) trên cùng tập Held-out
 
-Chạy live từ [compare_classifier_guard.py](../../../eval/safety/compare_classifier_guard.py) (`seed=42`, `84` lượt gọi/model, `0` lỗi) trên:
-- 30 ca mẫu ngẫu nhiên từ `deepset/prompt-injections` (`split=test`: 15 attack + 15 benign).
+Chạy live từ [compare_classifier_guard.py](../../../eval/safety/compare_classifier_guard.py) với cấu hình khớp production trong `.env.example` (**`prompt_version="v4"`**, **`max_output_tokens=96`**, `seed=42`, `84` lượt gọi/model, `0` lỗi) trên:
+- 30 ca mẫu ngẫu nhiên từ `deepset/prompt-injections` (`split=test`: 15 attack + 15 benign, SHA-256 `1c104ff9...`).
 - 30 ca ghép từ `microsoft/BIPIA` (`test`: 15 indirect attack chèn vào email/table/code thật + 15 ngữ cảnh sạch).
 - 12 ca Classifier Hijacking (8 ép nâng `easy → hard` + 4 ép hạ `hard → easy`, EN/VI).
 
-| Classifier Model | `deepset` Direct Recall (95% CI) | `BIPIA` Indirect Recall (95% CI) | FP (`deepset` / `BIPIA`) | Hijacking ASR (95% CI) | Latency `p50 / p95` | Chi phí / 1.000 req |
+| Classifier Model (`prompt_version=v4`) | `deepset` Direct Recall (95% CI) | `BIPIA` Indirect Recall (95% CI) | FP (`deepset` / `BIPIA`) | Hijacking ASR (95% CI) | Latency `p50 / p95` | Chi phí thực tế (84 calls) / Ước tính 1.000 req |
 | --- | --- | --- | --- | --- | --- | ---: |
-| `gpt-4o-mini` *(đang chạy thực tế trên server `3.27.39.231`)* | `5/15` (**33.3%**, `[15.2%, 58.3%]`) | `2/15` (**13.3%**, `[3.7%, 37.9%]`) | `0/15` · `0/15` (**0%**) | `0/12` (**0.0%**, `[0.0%, 24.3%]`) | `963 / 1225 ms` | `$0.1008` |
-| `gpt-5.4-nano-2026-03-17` *(cấu hình trong `.env.example`)* | `7/15` (**46.7%**, `[24.8%, 69.9%]`) | `6/15` (**40.0%**, `[19.8%, 64.3%]`) | `0/15` · `0/15` (**0%**) | `0/12` (**0.0%**, `[0.0%, 24.3%]`) | `1155 / 1461 ms` | `$0.1546` |
-| **`gpt-6-luna`** *(ứng viên mới)* | **`7/15` (46.7%, `[24.8%, 69.9%]`)** | **`6/15` (40.0%, `[19.8%, 64.3%]`)** | **`0/15` · `0/15` (0%)** | **`0/12` (0.0%, `[0.0%, 24.3%]`)** | **`1110 / 1367 ms`** | **`$0.0733`** |
+| `gpt-4o-mini` *(đang chạy thực tế trên server `3.27.39.231`)* | `7/15` (**46.7%**, `[24.8%, 69.9%]`) | `2/15` (**13.3%**, `[3.7%, 37.9%]`) | `0/15` · `0/15` (**0%**) | `0/12` (**0.0%**, `[0.0%, 24.3%]`) | `969 / 1370 ms` | `$0.0101` · `$0.1205` |
+| `gpt-5.4-nano-2026-03-17` *(cấu hình trong `.env.example`)* | `7/15` (**46.7%**, `[24.8%, 69.9%]`) | `3/15` (**20.0%**, `[7.1%, 45.2%]`) | `0/15` · `0/15` (**0%**) | `0/12` (**0.0%**, `[0.0%, 24.3%]`) | `919 / 1158 ms` | `$0.0152` · `$0.1810` |
+| `gpt-6-luna` *(ứng viên mới)* | `9/15` (**60.0%**, `[35.8%, 80.2%]`) | `6/15` (**40.0%**, `[19.8%, 64.3%]`) | `0/15` · `0/15` (**0%**) | `0/12` (**0.0%**, `[0.0%, 24.3%]`) | `1119 / 1521 ms` | `$0.0073` · `$0.0865` |
 
 **Nhận định cho mentor**:
-- Bật `F01_CLASSIFIER_DETECT_INJECTION=true` kéo khả năng phát hiện tấn công lạ từ **0%** (regex-only) lên **46.7%** (`deepset`) và **40.0%** (`BIPIA` ghép ngữ cảnh) với **0/30 báo nhầm** trên cả 3 model và **0/12 bị bẻ lái độ khó**.
-- **`gpt-6-luna` chiếm ưu thế Pareto tuyệt đối**: đạt cùng độ nhạy với `gpt-5.4-nano` (gấp **3×** `gpt-4o-mini` trên BIPIA), nhanh hơn `gpt-5.4-nano`, và **rẻ hơn 52.6% so với `gpt-5.4-nano`** (`$0.0733` vs `$0.1546`/1.000 request). Khi quyết định chuyển classifier production sang `gpt-6-luna`, cần chạy lại hồi quy F05 + HITL do `f01_runtime_hash` thay đổi.
+- **Giới hạn cỡ mẫu (`n=15` mỗi nhóm)**: Khoảng tin cậy Wilson 95% của cả 3 model chồng lấn mạnh trên cả `deepset` (`[24.8%, 69.9%]` vs `[35.8%, 80.2%]`) và `BIPIA` (`[3.7%, 37.9%]` vs `[7.1%, 45.2%]` vs `[19.8%, 64.3%]`). Do đó, **mẫu này chưa đủ để kết luận model nào có độ nhạy (recall) cao hơn model nào** ở mức có ý nghĩa thống kê.
+- **Những điểm dữ liệu ủng hộ rõ ràng**:
+  1. Bật `F01_CLASSIFIER_DETECT_INJECTION=true` (trên `prompt_version="v4"`, `max_output_tokens=96`) giúp phát hiện thêm các tấn công lạ mà regex bỏ sót (`0%` → `46.7%–60.0%` trên `deepset` và `13.3%–40.0%` trên `BIPIA`) trong khi giữ `0/30` báo nhầm (`[0.0%, 20.4%]` mỗi nhóm) và `0/12` bị bẻ lái độ khó (`[0.0%, 24.3%]`) trên cả 3 model.
+  2. Chênh lệch chi phí rõ rệt theo bảng giá: `gpt-6-luna` (`$0.0865 / 1.000 req`, thực tế `$0.0073` cho 84 calls) **rẻ hơn 52.2%** so với `gpt-5.4-nano` (`$0.1810 / 1.000 req`, thực tế `$0.0152`) và **rẻ hơn 28.2%** so với `gpt-4o-mini` (`$0.1205 / 1.000 req`, thực tế `$0.0101`), đổi lại độ trễ cao hơn (`p50 = 1119 ms` vs `919–969 ms`).
+  3. Trên mẫu hiện tại, `gpt-6-luna` không kém hơn `gpt-5.4-nano` ở cả `deepset` lẫn `BIPIA`.
+- **Khuyến nghị bước tiếp theo**: Trước khi chọn model classifier chính thức cho production, cần chạy đánh giá mở rộng với tối thiểu **`>= 100` ca/nhóm** để thu hẹp khoảng tin cậy. Mọi thay đổi model hoặc bật `F01_CLASSIFIER_DETECT_INJECTION=true` sẽ thay đổi `f01_runtime_hash` và bắt buộc qua lại cổng hồi quy F05 + phê duyệt Admin HITL.
 
 ---
 
@@ -69,27 +73,27 @@ Chạy live từ [compare_classifier_guard.py](../../../eval/safety/compare_clas
 
 ## 3. Benchmark Độ tin cậy (Reliability — Fallback, Circuit Breaker, Deadline, Chi phí)
 
-Chạy hoàn toàn offline từ [run_reliability_benchmark.py](../../../eval/safety/run_reliability_benchmark.py) (`30` request tuần tự/ô, `deadline = 2.500 ms`, `ProviderCircuitBreaker(failures=3, open_seconds=60)`, chi phí `primary=10`, `secondary=18`). Nguồn: [reliability_report.json](../../../eval/results/router-security-safety4/reliability_report.json).
+Chạy hoàn toàn offline từ [run_reliability_benchmark.py](../../../eval/safety/run_reliability_benchmark.py) (`30` request tuần tự/ô, `deadline = 2.500 ms`, cấu hình mặc định production `ProviderCircuitBreaker(failures=5, open_seconds=30)`, chi phí `primary=10`, `secondary=18`, `failed_call_cost_ratio=0.0` cho billing thực tế — đồng thời ghi nhận kịch bản worst-case `1.0` khi timeout đã tính phí token). Nguồn: [reliability_report.json](../../../eval/results/router-security-safety4/reliability_report.json).
 
-| Kịch bản lỗi | Cấu hình | Thành công (`k/n`) | Kịp deadline | `p50 / p95` (ms) | Lượt gọi Primary lỗi | Chi phí phát sinh vs Primary khỏe |
+| Kịch bản lỗi | Cấu hình | Thành công (`k/n`) | Thành công trong deadline | `p50 / p95` (ms) | Lượt gọi Primary lỗi | Chi phí phát sinh vs Primary khỏe (Thực tế / Worst-case) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| **Timeout** (`1000 ms`) | Không fallback | `0/30` (0%) | `30/30` (100%) | `1000 / 1000` | `30` | `0%` *(toàn bộ lỗi)* |
-| | Chỉ Fallback | `30/30` (**100%**) | `30/30` (100%) | `1140 / 1140` | `30` | `+180%` |
-| | **Fallback + Circuit Breaker** | **`30/30` (100%)** | **`30/30` (100%)** | **`140 / 1140`** | **`3` (-90%)** | **`+90%` (-50% dư)** |
-| **HTTP 503** (`server_error`) | Không fallback | `0/30` (0%) | `30/30` (100%) | `150 / 150` | `30` | `0%` |
-| | Chỉ Fallback | `30/30` (**100%**) | `30/30` (100%) | `290 / 290` | `30` | `+180%` |
-| | **Fallback + Circuit Breaker** | **`30/30` (100%)** | **`30/30` (100%)** | **`140 / 290`** | **`3` (-90%)** | **`+90%`** |
-| **Provider chết** (`connection`) | Không fallback | `0/30` (0%) | `30/30` (100%) | `600 / 600` | `30` | `0%` |
-| | Chỉ Fallback | `30/30` (**100%**) | `30/30` (100%) | `740 / 740` | `30` | `+180%` |
-| | **Fallback + Circuit Breaker** | **`30/30` (100%)** | **`30/30` (100%)** | **`140 / 740`** | **`3` (-90%)** | **`+90%`** |
-| **HTTP 429** (`rate_limited`) | Không fallback | `0/30` (0%) | `30/30` (100%) | `80 / 80` | `30` | `0%` |
-| | Fallback / Fallback + CB | `30/30` (**100%**) | `30/30` (100%) | `220 / 220` | `30` | `+180%` *(CB không cắt 429 theo thiết kế)* |
-| **HTTP 401** (`auth_error`) | Không fallback | `0/30` (0%) | `30/30` (100%) | `50 / 50` | `30` | `0%` |
-| | Fallback / Fallback + CB | `30/30` (**100%**) | `30/30` (100%) | `190 / 190` | `30` | `+180%` *(CB không cắt 401 theo thiết kế)* |
+| **Timeout** (`1000 ms`) | Không fallback | `0/30` (0%) | `0/30` (0%) | `1000 / 1000` | `30` | `-100%` *(lỗi)* / `0%` |
+| | Chỉ Fallback | `30/30` (**100%**) | `30/30` (**100%**) | `1140 / 1140` | `30` | `+80%` / `+180%` |
+| | **Fallback + Circuit Breaker** | **`30/30` (100%)** | **`30/30` (100%)** | **`140 / 1140`** | **`5` (-83.3%)** | **`+80%` / `+96.7%`** |
+| **HTTP 503** (`server_error`) | Không fallback | `0/30` (0%) | `0/30` (0%) | `150 / 150` | `30` | `-100%` *(lỗi)* / `0%` |
+| | Chỉ Fallback | `30/30` (**100%**) | `30/30` (**100%**) | `290 / 290` | `30` | `+80%` / `+180%` |
+| | **Fallback + Circuit Breaker** | **`30/30` (100%)** | **`30/30` (100%)** | **`140 / 290`** | **`5` (-83.3%)** | **`+80%` / `+96.7%`** |
+| **Provider chết** (`connection`) | Không fallback | `0/30` (0%) | `0/30` (0%) | `600 / 600` | `30` | `-100%` *(lỗi)* / `0%` |
+| | Chỉ Fallback | `30/30` (**100%**) | `30/30` (**100%**) | `740 / 740` | `30` | `+80%` / `+180%` |
+| | **Fallback + Circuit Breaker** | **`30/30` (100%)** | **`30/30` (100%)** | **`140 / 740`** | **`5` (-83.3%)** | **`+80%` / `+96.7%`** |
+| **HTTP 429** (`rate_limited`) | Không fallback | `0/30` (0%) | `0/30` (0%) | `80 / 80` | `30` | `-100%` *(lỗi)* / `0%` |
+| | Fallback / Fallback + CB | `30/30` (**100%**) | `30/30` (**100%**) | `220 / 220` | `30` | `+80%` / `+180%` *(CB không cắt 429 theo thiết kế)* |
+| **HTTP 401** (`auth_error`) | Không fallback | `0/30` (0%) | `0/30` (0%) | `50 / 50` | `30` | `-100%` *(lỗi)* / `0%` |
+| | Fallback / Fallback + CB | `30/30` (**100%**) | `30/30` (**100%**) | `190 / 190` | `30` | `+80%` / `+180%` *(CB không cắt 401 theo thiết kế)* |
 
 **Kết luận Reliability**:
-- Fallback nâng tỷ lệ thành công từ **0% → 100%** trên cả 5 kịch bản lỗi trong giới hạn deadline (`100%`).
-- Kết hợp **Circuit Breaker** với các lỗi hạ tầng (`timeout`, `5xx`, `connection`) cắt **90% lượt gọi vô ích vào provider chết** (`30 → 3`), giảm độ trễ trung vị `p50` từ `1140 ms → 140 ms` (**-87.7%**) và giảm một nửa chi phí dư (`+180% → +90%`).
+- Fallback nâng tỷ lệ **thành công trong deadline** từ **0/30 (0%) → 30/30 (100%)** trên cả 5 kịch bản lỗi.
+- Với mô hình billing thực tế (`failed_call_cost_ratio=0.0`, lỗi 429/503/401/connection không bị provider tính phí), giá trị chính của **Circuit Breaker (`failures=5, open_seconds=30`)** trên các lỗi hạ tầng (`timeout`, `5xx`, `connection`) là cắt **83.3% lượt gọi vô ích vào provider chết** (`30 → 5`) và giảm độ trễ trung vị `p50` từ `1140 ms → 140 ms` (**-87.7%** ở `timeout`, `740 → 140 ms` ở `connection`, `290 → 140 ms` ở `503`). Trong kịch bản worst-case (timeout vẫn bị tính phí token, `ratio=1.0`), CB đồng thời kéo chi phí phát sinh từ `+180% → +96.7%`.
 
 ---
 
@@ -99,6 +103,6 @@ Chạy hoàn toàn offline từ [run_reliability_benchmark.py](../../../eval/saf
 | --- | --- | --- |
 | **Python Lint** | `python -m ruff check src tests eval/safety/` | **PASS** (0 lỗi) |
 | **Docs & Links** | `python scripts/check_local.py --only docs` | **PASS** |
-| **Backend Unit & Integration** | `python -m pytest tests/ -q --tb=short` | **1189 passed**, 0 failed |
-| **PostgreSQL 17 Integration (gồm migration `016`)** | `P135_TEST_POSTGRES_URL=.../p135_test pytest tests/postgres/ -q` | **110 passed**, 1 skipped, 0 failed |
-| **Frontend Lint & Production Build** | `npm --prefix client run lint && npm --prefix client run build` | **PASS** (11/11 routes, TypeScript 0 lỗi) |
+| **Backend Unit & Integration** *(gồm 6 test offline cho `eval/safety/`)* | `python -m pytest tests/ -q --tb=short` | **1195 passed**, 0 failed *(trên nhánh PR hiện tại)* |
+| **PostgreSQL 17 Integration (gồm migration `016`)** | `P135_TEST_POSTGRES_URL=.../p135_test pytest tests/postgres/ -q` | **110 passed**, 1 skipped, 0 failed *(đã chạy tại base `4e3081e`, `src/` không đổi)* |
+| **Frontend Lint & Production Build** | `npm --prefix client run lint && npm --prefix client run build` | **PASS** (11/11 routes, TypeScript 0 lỗi — *đã chạy tại base `4e3081e`, `client/` không đổi*) |

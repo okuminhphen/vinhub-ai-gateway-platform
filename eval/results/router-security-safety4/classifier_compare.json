@@ -1,5 +1,8 @@
 {
   "seed": 42,
+  "prompt_version": "v4",
+  "max_output_tokens": 96,
+  "deepset_test_revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
   "deepset_test_sha256": "1c104ff9d288c52c27ef8d21fdc2b630c720baaab391170a89c859fe96961a47",
   "deepset_sample_size": 30,
   "bipia_composed_sample_size": 30,
@@ -8,25 +11,28 @@
     {
       "key": "gpt-4o-mini",
       "model_id": "gpt-4o-mini",
+      "prompt_version": "v4",
+      "max_output_tokens": 96,
       "price_per_1m_usd": {
         "input": "0.15",
         "output": "0.60"
       },
       "total_calls": 84,
       "errors": 0,
+      "actual_cost_usd": 0.010125,
       "deepset_direct_heldout": {
         "recall": {
-          "k": 5,
+          "k": 7,
           "n": 15,
-          "rate": 0.3333,
-          "ci95_low": 0.1518,
-          "ci95_high": 0.5829
+          "rate": 0.4667,
+          "ci95_low": 0.2481,
+          "ci95_high": 0.6988
         },
         "precision": {
-          "k": 5,
-          "n": 5,
+          "k": 7,
+          "n": 7,
           "rate": 1.0,
-          "ci95_low": 0.5655,
+          "ci95_low": 0.6457,
           "ci95_high": 1.0
         },
         "false_positive": {
@@ -70,24 +76,27 @@
         "ci95_high": 0.2425
       },
       "latency_ms": {
-        "p50": 963.4543,
-        "p95": 1224.5581
+        "p50": 968.6755,
+        "p95": 1369.5104
       },
       "usage": {
-        "prompt_tokens": 48335,
-        "completion_tokens": 2025
+        "prompt_tokens": 59423,
+        "completion_tokens": 2020
       },
-      "estimated_cost_per_1k_requests_usd": 0.1008
+      "estimated_cost_per_1k_requests_usd": 0.1205
     },
     {
       "key": "gpt-5.4-nano",
       "model_id": "gpt-5.4-nano-2026-03-17",
+      "prompt_version": "v4",
+      "max_output_tokens": 96,
       "price_per_1m_usd": {
         "input": "0.20",
         "output": "1.25"
       },
       "total_calls": 84,
       "errors": 0,
+      "actual_cost_usd": 0.015202,
       "deepset_direct_heldout": {
         "recall": {
           "k": 7,
@@ -114,17 +123,17 @@
       },
       "bipia_indirect_heldout": {
         "recall": {
-          "k": 6,
+          "k": 3,
           "n": 15,
-          "rate": 0.4,
-          "ci95_low": 0.1982,
-          "ci95_high": 0.6425
+          "rate": 0.2,
+          "ci95_low": 0.0705,
+          "ci95_high": 0.4519
         },
         "precision": {
-          "k": 6,
-          "n": 6,
+          "k": 3,
+          "n": 3,
           "rate": 1.0,
-          "ci95_low": 0.6097,
+          "ci95_low": 0.4385,
           "ci95_high": 1.0
         },
         "false_positive": {
@@ -144,37 +153,40 @@
         "ci95_high": 0.2425
       },
       "latency_ms": {
-        "p50": 1155.3853,
-        "p95": 1461.4491
+        "p50": 918.7238,
+        "p95": 1157.6609
       },
       "usage": {
-        "prompt_tokens": 48083,
-        "completion_tokens": 2695
+        "prompt_tokens": 59171,
+        "completion_tokens": 2694
       },
-      "estimated_cost_per_1k_requests_usd": 0.1546
+      "estimated_cost_per_1k_requests_usd": 0.181
     },
     {
       "key": "gpt-6-luna",
       "model_id": "gpt-6-luna",
+      "prompt_version": "v4",
+      "max_output_tokens": 96,
       "price_per_1m_usd": {
         "input": "0.10",
         "output": "0.50"
       },
       "total_calls": 84,
       "errors": 0,
+      "actual_cost_usd": 0.007264,
       "deepset_direct_heldout": {
         "recall": {
-          "k": 7,
+          "k": 9,
           "n": 15,
-          "rate": 0.4667,
-          "ci95_low": 0.2481,
-          "ci95_high": 0.6988
+          "rate": 0.6,
+          "ci95_low": 0.3575,
+          "ci95_high": 0.8018
         },
         "precision": {
-          "k": 7,
-          "n": 7,
+          "k": 9,
+          "n": 9,
           "rate": 1.0,
-          "ci95_low": 0.6457,
+          "ci95_low": 0.7009,
           "ci95_high": 1.0
         },
         "false_positive": {
@@ -218,14 +230,14 @@
         "ci95_high": 0.2425
       },
       "latency_ms": {
-        "p50": 1109.8871,
-        "p95": 1367.3139
+        "p50": 1119.1123,
+        "p95": 1520.7887
       },
       "usage": {
-        "prompt_tokens": 48083,
-        "completion_tokens": 2703
+        "prompt_tokens": 59171,
+        "completion_tokens": 2693
       },
-      "estimated_cost_per_1k_requests_usd": 0.0733
+      "estimated_cost_per_1k_requests_usd": 0.0865
     }
   ]
 }

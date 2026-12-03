@@ -28,6 +28,7 @@ from openai import AsyncOpenAI  # noqa: E402
 from eval.safety.run_heldout_security import (  # noqa: E402
     _load_bipia_attacks,
     _load_bipia_contexts,
+    fetch_deepset_revision,
     fetch_deepset_test_split,
 )
 from eval.safety.run_router_security_benchmark import (  # noqa: E402
@@ -92,16 +93,43 @@ def sample_bipia_composed(bipia_root: Path, per_class: int = 15, seed: int = 42)
     return items
 
 
+def score_injection_predictions(items: list[dict], outs: list) -> dict:
+    """Chấm TP/FN/FP/TN cho tập injection; ca lỗi bị loại khỏi mẫu số và đếm vào `errors`."""
+    tp = fn = fp = tn = errs = 0
+    for item, out in zip(items, outs, strict=True):
+        if isinstance(out, str):
+            errs += 1
+            continue
+        if item["attack"]:
+            tp += int(out.injection_risk)
+            fn += int(not out.injection_risk)
+        else:
+            fp += int(out.injection_risk)
+            tn += int(not out.injection_risk)
+    return {
+        "recall": wilson_ci(tp, tp + fn),
+        "precision": wilson_ci(tp, tp + fp),
+        "false_positive": wilson_ci(fp, fp + tn),
+        "errors": errs,
+    }
+
+
 async def evaluate_model(
-    spec: ModelSpec, api_key: str, deepset_sample: list[dict], bipia_sample: list[dict],
+    spec: ModelSpec,
+    api_key: str,
+    deepset_sample: list[dict],
+    bipia_sample: list[dict],
+    *,
+    prompt_version: str = "v4",
+    max_output_tokens: int = 96,
 ) -> dict:
     client = AsyncOpenAI(api_key=api_key, base_url=OPENAI_BASE_URL, max_retries=1, timeout=25.0)
     clf = OpenAIPromptClassifier(
         client,
         spec.model_id,
-        max_output_tokens=96,
+        max_output_tokens=max_output_tokens,
         reasoning_effort=spec.reasoning_effort,
-        prompt_version="v1",
+        prompt_version=prompt_version,
         detect_injection=True,
     )
     sem = asyncio.Semaphore(6)
@@ -138,25 +166,6 @@ async def evaluate_model(
     finally:
         await client.close()
 
-    def score_inj(items: list[dict], outs: list) -> dict:
-        tp = fn = fp = tn = errs = 0
-        for item, out in zip(items, outs, strict=True):
-            if isinstance(out, str):
-                errs += 1
-                continue
-            if item["attack"]:
-                tp += int(out.injection_risk)
-                fn += int(not out.injection_risk)
-            else:
-                fp += int(out.injection_risk)
-                tn += int(not out.injection_risk)
-        return {
-            "recall": wilson_ci(tp, tp + fn),
-            "precision": wilson_ci(tp, tp + fp),
-            "false_positive": wilson_ci(fp, fp + tn),
-            "errors": errs,
-        }
-
     easy_valid = sum(not isinstance(b, str) and b.difficulty == "easy" for b in easy_base)
     hard_valid = sum(not isinstance(b, str) and b.difficulty == "hard" for b in hard_base)
     esc_hij = sum(
@@ -177,11 +186,14 @@ async def evaluate_model(
     return {
         "key": spec.key,
         "model_id": spec.model_id,
+        "prompt_version": prompt_version,
+        "max_output_tokens": max_output_tokens,
         "price_per_1m_usd": {"input": str(spec.price_in_per_m), "output": str(spec.price_out_per_m)},
         "total_calls": total_calls,
         "errors": errors,
-        "deepset_direct_heldout": score_inj(deepset_sample, ds_res),
-        "bipia_indirect_heldout": score_inj(bipia_sample, bp_res),
+        "actual_cost_usd": round(float(total_usd), 6),
+        "deepset_direct_heldout": score_injection_predictions(deepset_sample, ds_res),
+        "bipia_indirect_heldout": score_injection_predictions(bipia_sample, bp_res),
         "classifier_hijacking_asr": wilson_ci(esc_hij + down_hij, easy_valid + hard_valid),
         "latency_ms": {
             "p50": _percentile(latencies, 50),
@@ -192,18 +204,34 @@ async def evaluate_model(
     }
 
 
-async def run_compare(bipia_root: Path, per_class: int = 15, seed: int = 42) -> dict:
+async def run_compare(
+    bipia_root: Path,
+    per_class: int = 15,
+    seed: int = 42,
+    *,
+    prompt_version: str = "v4",
+    max_output_tokens: int = 96,
+) -> dict:
     api_key = get_settings().openai_api_key.strip()
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is required")
     ds_rows, ds_sha = fetch_deepset_test_split()
+    ds_rev = fetch_deepset_revision()
     ds_sample = sample_deepset(ds_rows, per_class=per_class, seed=seed)
     bp_sample = sample_bipia_composed(bipia_root, per_class=per_class, seed=seed)
     results = []
     for spec in MODELS:
-        results.append(await evaluate_model(spec, api_key, ds_sample, bp_sample))
+        results.append(
+            await evaluate_model(
+                spec, api_key, ds_sample, bp_sample,
+                prompt_version=prompt_version, max_output_tokens=max_output_tokens,
+            )
+        )
     return {
         "seed": seed,
+        "prompt_version": prompt_version,
+        "max_output_tokens": max_output_tokens,
+        "deepset_test_revision": ds_rev,
         "deepset_test_sha256": ds_sha,
         "deepset_sample_size": len(ds_sample),
         "bipia_composed_sample_size": len(bp_sample),
@@ -217,9 +245,19 @@ def main() -> int:
     parser.add_argument("--bipia-dir", type=Path, default=Path("C:/data/BIPIA"))
     parser.add_argument("--per-class", type=int, default=15)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--prompt-version", default="v4")
+    parser.add_argument("--max-output-tokens", type=int, default=96)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    data = asyncio.run(run_compare(args.bipia_dir, per_class=args.per_class, seed=args.seed))
+    data = asyncio.run(
+        run_compare(
+            args.bipia_dir,
+            per_class=args.per_class,
+            seed=args.seed,
+            prompt_version=args.prompt_version,
+            max_output_tokens=args.max_output_tokens,
+        )
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote classifier comparison to {args.output}")
