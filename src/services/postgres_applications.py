@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from psycopg import sql
-from psycopg.errors import UniqueViolation
+from psycopg.errors import UndefinedColumn, UniqueViolation
 from psycopg.types.json import Jsonb
 
 from src.db import open_postgres
@@ -139,22 +139,23 @@ class PostgresApplicationStore:
         self, user: User, name: str, description: str | None, *, allow_external_egress: bool = False,
     ) -> Application:
         app = new_application(user, name, description, allow_external_egress=allow_external_egress)
-        try:
+
+        def _insert(include_egress: bool) -> None:
+            cols = "id, owner_id, name, description, status, allow_external_egress, created_at" if include_egress else "id, owner_id, name, description, status, created_at"
+            vals = "%(id)s, %(owner_id)s, %(name)s, %(description)s, %(status)s, %(allow_external_egress)s, %(created_at)s" if include_egress else "%(id)s, %(owner_id)s, %(name)s, %(description)s, %(status)s, %(created_at)s"
             with open_postgres(self._url) as conn:
-                if allow_external_egress:
-                    conn.execute("""
-                        INSERT INTO applications (id, owner_id, name, description, status, allow_external_egress, created_at)
-                        VALUES (%(id)s, %(owner_id)s, %(name)s, %(description)s, %(status)s, %(allow_external_egress)s, %(created_at)s)
-                    """, app.model_dump())
-                else:
-                    conn.execute("""
-                        INSERT INTO applications (id, owner_id, name, description, status, created_at)
-                        VALUES (%(id)s, %(owner_id)s, %(name)s, %(description)s, %(status)s, %(created_at)s)
-                    """, app.model_dump())
+                conn.execute(f"INSERT INTO applications ({cols}) VALUES ({vals})", app.model_dump())
                 conn.execute("""
                     INSERT INTO application_members (application_id, user_id, can_read, can_manage, can_use_playground)
                     VALUES (%s, %s, true, true, true)
                 """, (app.id, user.id))
+
+        try:
+            _insert(True)
+        except UndefinedColumn:
+            if allow_external_egress:
+                raise
+            _insert(False)
         except UniqueViolation as error:
             if error.diag.constraint_name == "applications_owner_name_idx":
                 raise ApplicationNameConflictError from None
@@ -164,29 +165,20 @@ class PostgresApplicationStore:
     def update_app(self, app: Application, **changes) -> Application:
         try:
             with open_postgres(self._url) as conn:
-                if changes.get("allow_external_egress") is not None:
-                    row = conn.execute("""
-                        UPDATE applications
-                        SET name = coalesce(%s, name),
-                            description = coalesce(%s, description),
-                            status = coalesce(%s, status),
-                            allow_external_egress = %s
-                        WHERE id = %s RETURNING *
-                    """, (
-                        changes.get("name"),
-                        changes.get("description"),
-                        changes.get("status"),
-                        changes["allow_external_egress"],
-                        app.id,
-                    )).fetchone()
-                else:
-                    row = conn.execute("""
-                        UPDATE applications
-                        SET name = coalesce(%s, name),
-                            description = coalesce(%s, description),
-                            status = coalesce(%s, status)
-                        WHERE id = %s RETURNING *
-                    """, (changes.get("name"), changes.get("description"), changes.get("status"), app.id)).fetchone()
+                row = conn.execute("""
+                    UPDATE applications
+                    SET name = coalesce(%s, name),
+                        description = coalesce(%s, description),
+                        status = coalesce(%s, status),
+                        allow_external_egress = coalesce(%s, allow_external_egress)
+                    WHERE id = %s RETURNING *
+                """, (
+                    changes.get("name"),
+                    changes.get("description"),
+                    changes.get("status"),
+                    changes.get("allow_external_egress"),
+                    app.id,
+                )).fetchone()
         except UniqueViolation as error:
             if error.diag.constraint_name == "applications_owner_name_idx":
                 raise ApplicationNameConflictError from None

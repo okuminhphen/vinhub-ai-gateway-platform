@@ -124,8 +124,11 @@ def create_application(
         )
     except ApplicationNameConflictError:
         raise ApiError(409, message="Application name already exists") from None
-    store.record_audit(audit_event(user, "application.create", "application", app.id,
-                                   application_id=app.id, details={"name": app.name}))
+    store.record_audit(audit_event(
+        user, "application.create", "application", app.id,
+        application_id=app.id,
+        details={"name": app.name, "allow_external_egress": app.allow_external_egress},
+    ))
     return _app_out(app)
 
 

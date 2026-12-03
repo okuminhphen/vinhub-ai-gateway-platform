@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
@@ -36,6 +37,7 @@ _PRICE_SCALE = Decimal(1_000_000)
 # Integer nanodollars keep budget comparisons exact, with reservations rounded upward.
 _COST_SCALE = Decimal(1_000_000_000)
 Price = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+logger = logging.getLogger(__name__)
 
 
 def classifier_reasoning_effort(model: str) -> str | None:
@@ -291,7 +293,8 @@ class ActivePolicyGateway(Gateway):
                     "SELECT allow_external_egress FROM applications WHERE id = %s AND status = 'active'",
                     (app_id,),
                 ).fetchone()
-        except Exception:  # noqa: BLE001 — fail-closed if schema predates migration 016 or DB unavailable
+        except Exception as exc:  # noqa: BLE001 — fail-closed if schema predates migration 016 or DB unavailable
+            logger.warning("f01 app_egress_lookup_failed app_id=%s error=%s", app_id, type(exc).__name__)
             return False
         return bool(row and row["allow_external_egress"])
 
