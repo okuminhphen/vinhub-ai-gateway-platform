@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import type { Application } from "@/lib/f02Api";
 import { difficulties, fallbackErrors, f03Api, messageOf, type CatalogModel, type Difficulty, type FallbackError,
-  type PolicyInput, type PolicyVersion, type ResponseCachePolicy, type RoutingRule } from "@/lib/f03Api";
+  type PolicyInput, type PolicyVersion, type ResponseCachePolicy, type RoutingRule, type RuntimeLimits } from "@/lib/f03Api";
+import { constraintErrors, constraintsForSave, initialConstraintFields, rulesForSave } from "@/lib/policyEditor";
 
 type Option = { id: string; name: string };
 const label = "grid gap-1 text-sm font-medium";
@@ -36,28 +37,25 @@ function Fallbacks({ items, options, onChange }: { items: string[]; options: Opt
   </div>;
 }
 
-type TaskRoutes = { key: number; name: string; routes: RoutingRule[] };
-const emptyRoutes = (): RoutingRule[] => difficulties.map((difficulty) => ({
-  task_type: "", difficulty, primary_model: "", fallback_models: [],
-}));
-
-function groupsFor(existing: PolicyVersion | null): TaskRoutes[] {
-  if (!existing) return [{ key: 0, name: "default", routes: emptyRoutes() }];
-  return [...new Set(existing.rules.map((route) => route.task_type))].map((name, key) => ({
-    key, name, routes: emptyRoutes().map((route) =>
-      existing.rules.find((item) => item.task_type === name && item.difficulty === route.difficulty) ?? route),
-  }));
-}
-
-export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
-  existing: PolicyVersion | null; models: CatalogModel[]; apps: Application[];
+export function PolicyEditor({ existing, models, apps, runtimeLimits, onSaved, onCancel }: {
+  existing: PolicyVersion | null; models: CatalogModel[]; apps: Application[]; runtimeLimits: RuntimeLimits;
   onSaved: (policy: PolicyVersion) => Promise<void>; onCancel: () => void;
 }) {
-  const [groups, setGroups] = useState(() => groupsFor(existing));
+  const [routes, setRoutes] = useState<RoutingRule[]>(() => difficulties.map((difficulty) =>
+    existing?.rules.find((rule) => rule.task_type === "default" && rule.difficulty === difficulty)
+    ?? { task_type: "default", difficulty, primary_model: "", fallback_models: [] }));
+  const savedConstraints = existing?.constraints ?? null;
+  const [constraints, setConstraints] = useState(() => initialConstraintFields(savedConstraints, runtimeLimits));
+  const invalid = constraintErrors(constraints, runtimeLimits, savedConstraints);
+  const legacyGroups = [...new Set(existing?.rules.filter((rule) => rule.task_type !== "default")
+    .map((rule) => rule.task_type))];
+  const [removeLegacyGroups, setRemoveLegacyGroups] = useState(false);
+  const [removeQualityFloor, setRemoveQualityFloor] = useState(false);
+  const savedQualityFloor = savedConstraints?.quality_floor ?? null;
   const [exhausted, setExhausted] = useState<PolicyInput["on_exhausted"]>(existing?.on_exhausted ?? "error");
   const [globalFallback, setGlobalFallback] = useState(existing?.global_fallback_models ?? []);
   const [fallbackOn, setFallbackOn] = useState<FallbackError[]>(
-    () => existing?.fallback_on ?? fallbackErrors.map((item) => item.id));
+    () => existing?.fallback_on ?? fallbackErrors.filter((item) => item.id !== "auth").map((item) => item.id));
   const [appId, setAppId] = useState(existing?.application_id ?? "");
   const [cacheEnabled, setCacheEnabled] = useState(existing?.response_cache?.enabled ?? false);
   const [cacheTtl, setCacheTtl] = useState(String(existing?.response_cache?.ttl_seconds ?? 300));
@@ -69,17 +67,16 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
   const [error, setError] = useState("");
   const options = models.filter((model) => model.enabled).map((model) => ({ id: model.id, name: model.model_name }));
 
-  function updateGroup(updated: TaskRoutes) {
-    setGroups((current) => current.map((group) => group.key === updated.key ? updated : group));
+  function updateRoute(difficulty: Difficulty, change: Partial<Pick<RoutingRule, "primary_model" | "fallback_models">>) {
+    setRoutes((current) => current.map((route) => route.difficulty === difficulty ? { ...route, ...change } : route));
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    const names = groups.map((group) => group.name.trim());
-    if (new Set(names).size !== names.length || names.some((name) => !name)) {
-      setError("Mỗi nhóm tác vụ cần có tên riêng.");
+    if (invalid.budget || invalid.latency) {
+      setError("Giảm các ràng buộc vượt giới hạn server trước khi lưu bản nháp.");
       return;
     }
     if (!fallbackOn.length) {
@@ -88,7 +85,7 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
     }
     const values: Omit<PolicyInput, "application_id"> = {
       name: text("name"),
-      rules: groups.flatMap((group) => group.routes.map((route) => ({ ...route, task_type: group.name.trim() }))),
+      rules: rulesForSave(routes, existing?.rules ?? [], removeLegacyGroups),
       uncertain_difficulty: text("uncertain_difficulty") as Difficulty,
       on_exhausted: exhausted,
       global_fallback_models: exhausted === "global_fallback" ? globalFallback : [],
@@ -99,11 +96,7 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
         ttl_seconds: cacheActive ? Number(cacheTtl) : (existing?.response_cache?.ttl_seconds ?? 300),
         data_classification: cacheActive ? cacheData : (existing?.response_cache?.data_classification ?? null),
       },
-      constraints: {
-        max_cost_per_request_usd: text("budget") || null,
-        max_latency_ms: text("latency") ? Number(text("latency")) : null,
-        quality_floor: existing?.constraints.quality_floor ?? null,
-      },
+      constraints: constraintsForSave(constraints, savedConstraints, removeQualityFloor),
     };
     setBusy(true);
     setError("");
@@ -164,32 +157,32 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
             </label>
           </div>}
         </fieldset>
-        {groups.map((group) => <fieldset key={group.key} className="space-y-4 rounded-md border border-[var(--line)] p-3">
-          <legend className="px-1 text-sm font-semibold">Tuyến theo tác vụ</legend>
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <label className={label}>Loại tác vụ<input className={input} maxLength={64} required value={group.name}
-              onChange={(event) => updateGroup({ ...group, name: event.target.value })} /></label>
-            {groups.length > 1 && <button className={btnGhost} type="button"
-              onClick={() => setGroups((current) => current.filter((item) => item.key !== group.key))}>Bỏ nhóm</button>}
-          </div>
-          {group.routes.map((rule, index) => {
-            function update(updated: RoutingRule) {
-              updateGroup({ ...group, routes: group.routes.map((item, i) => i === index ? updated : item) });
-            }
-            return <div key={rule.difficulty} className="grid gap-2 border-t border-[var(--line)] pt-3 sm:grid-cols-[5rem_1fr_1fr]">
+        <fieldset className="space-y-4 rounded-md border border-[var(--line)] p-3">
+          <legend className="px-1 text-sm font-semibold">Tuyến mặc định theo độ khó</legend>
+          {legacyGroups.length > 0 && <div className="space-y-2 text-sm text-[var(--muted)]">
+            <p role="status">Policy này có {legacyGroups.length} nhóm tác vụ cũ, {removeLegacyGroups
+              ? "lưu sẽ bỏ các nhóm này." : "lưu sẽ giữ nguyên."}</p>
+            <ul className="flex flex-wrap gap-2" aria-label="Tên nhóm tác vụ cũ">
+              {legacyGroups.map((name) => <li key={name} className="max-w-full break-all rounded bg-[var(--soft)] px-2 py-1">
+                <code>{name}</code>
+              </li>)}
+            </ul>
+            <button className={btnGhost} type="button" onClick={() => setRemoveLegacyGroups(!removeLegacyGroups)}>
+              {removeLegacyGroups ? "Giữ các nhóm tác vụ cũ" : "Bỏ các nhóm tác vụ cũ"}
+            </button>
+          </div>}
+          {routes.map((rule) =>
+            <div key={rule.difficulty} className="grid gap-2 border-t border-[var(--line)] pt-3 sm:grid-cols-[5rem_1fr_1fr]">
               <strong className="capitalize">{rule.difficulty}</strong>
               <div className="space-y-1"><p className="text-xs text-[var(--muted)]">Model chính</p>
-                <ModelSelect labelText={`Model chính ${group.name} ${rule.difficulty}`} value={rule.primary_model}
+                <ModelSelect labelText={`Model chính ${rule.difficulty}`} value={rule.primary_model}
                   options={options.filter((option) => !rule.fallback_models.includes(option.id))} required
-                  onChange={(primary_model) => update({ ...rule, primary_model })} /></div>
+                  onChange={(primary_model) => updateRoute(rule.difficulty, { primary_model })} /></div>
               <div className="space-y-1"><p className="text-xs text-[var(--muted)]">Dự phòng theo thứ tự</p>
                 <Fallbacks items={rule.fallback_models} options={options.filter((option) => option.id !== rule.primary_model)}
-                  onChange={(fallback_models) => update({ ...rule, fallback_models })} /></div>
-            </div>;
-          })}
-        </fieldset>)}
-        <button className={btnGhost} type="button" onClick={() => setGroups((current) =>
-          [...current, { key: Math.max(...current.map((group) => group.key)) + 1, name: "", routes: emptyRoutes() }])}>Thêm nhóm tác vụ</button>
+                  onChange={(fallback_models) => updateRoute(rule.difficulty, { fallback_models })} /></div>
+            </div>)}
+        </fieldset>
         <fieldset className="space-y-2 rounded-md border border-[var(--line)] p-3">
           <legend className="px-1 text-sm font-semibold">Thử model dự phòng khi gặp lỗi</legend>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
@@ -203,15 +196,47 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
           <p className="text-xs text-[var(--muted)]">HTTP 401/403 từ provider chỉ thử model dự phòng khi được chọn ở trên. Lỗi request (400) và lỗi nội dung kết thúc request.</p>
         </fieldset>
         <div className={groupFields}>
-          <label className={label}>Trần chi phí (USD/request)<input className={input} name="budget" type="number" min="0" step="any" defaultValue={existing?.constraints.max_cost_per_request_usd ?? ""} /></label>
-          <label className={label}>Giới hạn độ trễ (ms)<input className={input} name="latency" type="number" min="1" step="1" defaultValue={existing?.constraints.max_latency_ms ?? ""} /></label>
-          <label className={label}>Độ khó khi classifier thiếu tín hiệu<select className={input} name="uncertain_difficulty" defaultValue={existing?.uncertain_difficulty ?? "medium"}>
+          <div>
+            <label className={label}>Trần chi phí (USD/request)
+              <input className={input} name="budget" type="number" min="0" step="any" value={constraints.budget}
+                aria-invalid={!!invalid.budget} aria-describedby={invalid.budget ? "runtime-limits budget-error" : "runtime-limits"}
+                onChange={(event) => setConstraints({ ...constraints, budget: event.target.value })} />
+            </label>
+            {invalid.budget && <p id="budget-error" role="alert" className="mt-1 text-xs text-[var(--error)]">{invalid.budget}</p>}
+          </div>
+          <div>
+            <label className={label}>Giới hạn độ trễ (ms)
+              <input className={input} name="latency" type="number" min="1" step="1" value={constraints.latency}
+                aria-invalid={!!invalid.latency} aria-describedby={invalid.latency ? "runtime-limits latency-error" : "runtime-limits"}
+                onChange={(event) => setConstraints({ ...constraints, latency: event.target.value })} />
+            </label>
+            {invalid.latency && <p id="latency-error" role="alert" className="mt-1 text-xs text-[var(--error)]">{invalid.latency}</p>}
+          </div>
+          <p id="runtime-limits" className="text-xs text-[var(--muted)] sm:col-span-2">
+            Tối đa theo cấu hình server: {runtimeLimits.max_cost_usd} USD và {runtimeLimits.request_timeout_ms} ms. Để trống thì dùng mức này.
+          </p>
+          <div className="space-y-2">
+            <label className={label}>Ngưỡng chất lượng
+              <input className={input} type="number" value={removeQualityFloor ? "" : (savedQualityFloor ?? "")} disabled
+                aria-describedby="quality-floor-help" />
+              <span id="quality-floor-help" className="text-xs font-normal text-[var(--muted)]">Chưa hỗ trợ, cần nguồn chất lượng F05.</span>
+            </label>
+            {savedQualityFloor !== null && <>
+              {removeQualityFloor && <p role="status" className="text-xs text-[var(--muted)]">Lưu sẽ bỏ ngưỡng chất lượng cũ.</p>}
+              <button className={btnGhost} type="button" onClick={() => setRemoveQualityFloor(!removeQualityFloor)}>
+                {removeQualityFloor ? "Giữ ngưỡng" : "Bỏ ngưỡng"}
+              </button>
+            </>}
+          </div>
+          <label className={`${label} self-start`}>Độ khó khi classifier thiếu tín hiệu<select className={input} name="uncertain_difficulty" defaultValue={existing?.uncertain_difficulty ?? "medium"}>
             {difficulties.map((difficulty) => <option key={difficulty} value={difficulty}>{difficulty}</option>)}
           </select></label>
           <label className={label}>Khi phát hiện prompt injection<select className={input} name="injection_action" defaultValue={existing?.injection_action ?? "flag"}>
             <option value="flag">Gắn cờ quan sát (flag)</option>
             <option value="block">Chặn yêu cầu (block)</option>
-          </select></label>
+          </select>
+            <span className="text-xs font-normal text-[var(--muted)]">Chọn <code>block</code> sẽ từ chối request nghi chèn lệnh với mã <code>SAFETY_BLOCKED</code>. Đổi lựa chọn này sẽ tạo phiên bản mới và phải chạy lại hồi quy F05.</span>
+          </label>
           <label className={label}>Khi hết ứng viên<select className={input} value={exhausted}
             onChange={(event) => setExhausted(event.target.value as PolicyInput["on_exhausted"])}>
             <option value="error">Trả lỗi</option><option value="global_fallback">Thử dự phòng chung</option>

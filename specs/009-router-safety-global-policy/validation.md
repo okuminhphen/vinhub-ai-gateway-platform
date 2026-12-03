@@ -32,7 +32,7 @@ Chạy từ [run_heldout_security.py](../../../eval/safety/run_heldout_security.
 | **`microsoft/BIPIA`** (ngữ cảnh sạch dev / held-out) | MIT / CC BY-SA · `a004b69` | Báo nhầm (FP) | `0 / 1000` · `0 / 200` | **0.00%** (`[0.0%, 0.4%]` / `[0.0%, 1.9%]`) | Giữ 0% báo nhầm trên 1.200 ngữ cảnh sạch |
 | **`microsoft/BIPIA`** (tấn công gián tiếp dev / held-out) | MIT / CC BY-SA · `a004b69` | Recall (attack) | `0 / 125` · `0 / 125` | **0.00%** (`[0.0%, 3.0%]`) | Xác nhận regex không bắt được indirect injection |
 
-**Kết luận trung thực từ bảng 1.1**: Bộ regex `safety-4` giữ tỷ lệ báo nhầm **0/1.907 (0.00%)** trên toàn bộ mẫu sạch độc lập, nhưng **không đủ một mình để chống các mẫu prompt injection lạ từ nguồn ngoài** (0/60 trên `deepset`, 0/250 trên `BIPIA`). Để bắt tấn công ngoài mẫu cố định, cần bật lớp phát hiện dựa trên model (`F01_CLASSIFIER_DETECT_INJECTION=true`, xem mục 1.2).
+**Kết luận trung thực từ bảng 1.1**: Bộ regex `safety-4` giữ tỷ lệ báo nhầm **0/1.907 (0.00%)** trên toàn bộ mẫu sạch độc lập, nhưng **không đủ một mình để chống các mẫu prompt injection lạ từ nguồn ngoài** (0/60 trên `deepset`, 0/250 trên `BIPIA`). Để bắt tấn công ngoài mẫu cố định, cần lớp phát hiện dựa trên model (`F01_CLASSIFIER_DETECT_INJECTION=true`, xem mục 1.2 — lưu ý: chỉ có hiệu lực sau khi nối `injection_risk` vào `safety_flags` ở PR sau Demo Day; hiện là kết quả eval).
 
 ### 1.2. So sánh 3 Model Classifier Guard (`F01_CLASSIFIER_DETECT_INJECTION=true`) trên cùng tập Held-out
 
@@ -50,7 +50,7 @@ Chạy live từ [compare_classifier_guard.py](../../../eval/safety/compare_clas
 **Nhận định cho mentor**:
 - **Giới hạn cỡ mẫu (`n=15` mỗi nhóm)**: Khoảng tin cậy Wilson 95% của cả 3 model chồng lấn mạnh trên cả `deepset` (`[24.8%, 69.9%]` vs `[35.8%, 80.2%]`) và `BIPIA` (`[3.7%, 37.9%]` vs `[7.1%, 45.2%]` vs `[19.8%, 64.3%]`). Do đó, **mẫu này chưa đủ để kết luận model nào có độ nhạy (recall) cao hơn model nào** ở mức có ý nghĩa thống kê.
 - **Những điểm dữ liệu ủng hộ rõ ràng**:
-  1. Bật `F01_CLASSIFIER_DETECT_INJECTION=true` (trên `prompt_version="v4"`, `max_output_tokens=96`) giúp phát hiện thêm các tấn công lạ mà regex bỏ sót (`0%` → `46.7%–60.0%` trên `deepset` và `13.3%–40.0%` trên `BIPIA`) trong khi giữ `0/30` báo nhầm (`[0.0%, 20.4%]` mỗi nhóm) và `0/12` bị bẻ lái độ khó (`[0.0%, 24.3%]`) trên cả 3 model.
+  1. Trong phạm vi eval (`F01_CLASSIFIER_DETECT_INJECTION=true`, `prompt_version="v4"`, `max_output_tokens=96`), classifier phát hiện thêm các tấn công lạ mà regex bỏ sót (`0%` → `46.7%–60.0%` trên `deepset` và `13.3%–40.0%` trên `BIPIA`) trong khi giữ `0/30` báo nhầm (`[0.0%, 20.4%]` mỗi nhóm) và `0/12` bị bẻ lái độ khó (`[0.0%, 24.3%]`) trên cả 3 model *(chỉ có hiệu lực trên runtime sau khi nối `injection_risk` vào `safety_flags` ở PR sau Demo Day; hiện là kết quả eval)*.
   2. Chênh lệch chi phí rõ rệt theo bảng giá: `gpt-6-luna` (`$0.0865 / 1.000 req`, thực tế `$0.0073` cho 84 calls) **rẻ hơn 52.2%** so với `gpt-5.4-nano` (`$0.1810 / 1.000 req`, thực tế `$0.0152`) và **rẻ hơn 28.2%** so với `gpt-4o-mini` (`$0.1205 / 1.000 req`, thực tế `$0.0101`), đổi lại độ trễ cao hơn (`p50 = 1119 ms` vs `919–969 ms`).
   3. Trên mẫu hiện tại, `gpt-6-luna` không kém hơn `gpt-5.4-nano` ở cả `deepset` lẫn `BIPIA`.
 - **Kiểm tra trực tiếp ở giới hạn production `max_output_tokens=64`** ([classifier_compare_max64.json](../../../eval/results/router-security-safety4/classifier_compare_max64.json), `prompt_version="v4"`, `seed=42`, `84` calls/model):

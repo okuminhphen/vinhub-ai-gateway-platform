@@ -1,5 +1,7 @@
 # P-135 · Báo cáo đánh giá định tuyến G1
 
+[Bằng chứng hồi quy cho `policy_v20` và `policy_v21`](policy-v20-3tier/REPORT.md)
+
 Cập nhật ngày 30/11/2026. Phạm vi bằng chứng live là PhungAPP – IT Helpdesk. Hồ sơ tổng hợp số đo đã có từ F05 và biên bản nghiệm thu thủ công. [PRD G1](../../docs/g1/PRD.md) · [Biên bản F05](../../specs/006-f05-evaluation-optimization/validation.md)
 
 ## 1. Mục tiêu và phương pháp F05
