@@ -323,7 +323,7 @@ class ActivePolicyGateway(Gateway):
             cost_limit = min(cost_limit, constraints.max_cost_per_request_usd)
         allow_egress = self._app_allows_egress(app_id)
         pinned = {model.id: model for model in snapshot.models}
-        models, bindings, prices = [], {}, []
+        models, bindings, prices, names = [], {}, [], {}
         if allow_egress and constraints.quality_floor is None and pinned:
             deadline = at + timedelta(milliseconds=request_ms)
             for provider, model in self._read_catalog(list(pinned)):
@@ -352,6 +352,7 @@ class ActivePolicyGateway(Gateway):
                         else None
                     ),
                 )
+                names[model.id] = (vendor, selected.model_name)
                 prices.extend(_trace_prices(selected))
         if self.classifier_model_id:
             # Giá classifier lấy từ F01_CLASSIFIER_PRICE_*, giống bảng giá F05 dùng cho lượt gọi phụ.
@@ -380,4 +381,5 @@ class ActivePolicyGateway(Gateway):
         adapter = LiteLLMProvider(bindings)
         return RequestRouting(
             policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices), policy_name=snapshot.name,
+            model_names=names,
         )

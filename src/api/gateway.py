@@ -1,19 +1,19 @@
 """OpenAI-compatible HTTP endpoints with F02 application-key authentication."""
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from psycopg import OperationalError
-from pydantic import Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from src.api.deps import get_store
 from src.api.errors import ApiError, new_request_id
 from src.config import get_settings
-from src.models.f02 import CallerContext, PlaygroundRequest
+from src.models.f02 import CallerContext, ChatMessage, PlaygroundRequest
 from src.services.applications import ApplicationStore
 from src.services.gateway import Gateway
 from src.services.playground import RoutingError
@@ -60,6 +60,14 @@ def _error(
 class CompletionRequest(PlaygroundRequest):
     model: str = Field(min_length=1, max_length=128)
     stream: StrictBool = False
+
+
+class RouteRequest(BaseModel):
+    """POST /v1/route: chỉ hội thoại và provider mà người gọi có key. Không nhận key provider."""
+
+    model_config = ConfigDict(extra="forbid")
+    messages: list[ChatMessage] = Field(min_length=1)
+    providers: list[Literal["openai", "gemini"]] | None = Field(default=None, min_length=1, max_length=2)
 
 
 def gateway_caller(
@@ -141,3 +149,16 @@ async def completions(request: Request, body: CompletionRequest, caller: Caller)
             "x-fallback-used": str(result["gateway_metadata"]["fallback_used"]).lower(),
         },
     )
+
+
+@router.post("/v1/route")
+async def route_only(request: Request, body: RouteRequest, caller: Caller):
+    """Chọn model theo policy mà không gọi model; người gọi tự gọi provider bằng key của họ."""
+    await enforce_rate_limit(request, caller)
+    result = await get_gateway(request).decide(
+        caller,
+        body.messages,
+        providers=frozenset(body.providers) if body.providers else None,
+        request_id=request.state.request_id,
+    )
+    return JSONResponse(result, headers={"x-routed-model": result["model"]})

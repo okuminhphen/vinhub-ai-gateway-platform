@@ -689,6 +689,18 @@ class _Decision:
     classifier_error_code: ClassifierErrorCode | None = None
 
 
+@dataclass(frozen=True)
+class RoutePlan:
+    """Quyết định định tuyến không kèm lượt gọi provider: route[0] là model chính, phần còn lại là dự phòng."""
+
+    policy_version: str
+    difficulty: Difficulty
+    source: str
+    task_type: str | None
+    confidence: float | None
+    route: tuple[str, ...]
+
+
 class PromptRouter:
     """Điểm gọi F01 phía server: route_prompt và read_trace."""
 
@@ -815,6 +827,36 @@ class PromptRouter:
             request_id, app_id, policy.version, difficulty, len(trace.attempts), final_status,
         )  # fmt: skip
         return result
+
+    async def plan_route(self, app_id: str, prompt: str, *, started_ms: float | None = None) -> RoutePlan | None:
+        """Chỉ phân loại prompt và chọn chuỗi model theo policy, KHÔNG gọi provider (POST /v1/route).
+
+        Người gọi tự gọi model bằng key provider của họ. Trả None khi app không có policy.
+        Model bị chặn hoặc không an toàn theo policy bị bỏ khỏi chuỗi, như khi dispatch thật.
+        """
+        policy = self._policies.get(app_id)
+        if policy is None or policy.app_id != app_id or not prompt.strip():
+            return None
+        budget = RequestBudget.start(self._clock.now_ms() if started_ms is None else started_ms, policy)
+        decision = await self._decide(prompt, policy, budget)
+        route = policy.route_for(decision.difficulty, decision.task_type if decision.source == "llm" else None)
+        candidates = {model.model_id: model for model in policy.models}
+        usable = tuple(
+            model_id for model_id in route
+            if model_id in candidates and self._policy_skip(candidates[model_id], policy) is None
+        )
+        logger.info(
+            "f01 route_only app=%s policy=%s difficulty=%s source=%s models=%d",
+            app_id, policy.version, decision.difficulty, decision.source, len(usable),
+        )  # fmt: skip
+        return RoutePlan(
+            policy_version=policy.version,
+            difficulty=decision.difficulty,
+            source=decision.source,
+            task_type=decision.task_type,
+            confidence=decision.confidence,
+            route=usable,
+        )
 
     async def _decide(self, prompt: str, policy: PolicySnapshot, budget: RequestBudget) -> _Decision:
         """Chọn nhãn: Small LLM khi đủ tin cậy, nhãn an toàn khi dưới ngưỡng, rubric khi classifier lỗi.

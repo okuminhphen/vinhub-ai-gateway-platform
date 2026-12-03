@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from itertools import chain
@@ -77,6 +77,8 @@ class RequestRouting:
     activation_id: str | None = None
     preview: bool = False
     policy_name: str | None = None
+    # model_id trong catalog -> (vendor, tên model phía provider). Trống thì /v1/route dùng provider_id và model_id.
+    model_names: Mapping[str, tuple[str, str]] = field(default_factory=dict)
 
 
 class Gateway:
@@ -292,6 +294,67 @@ class Gateway:
             result.answer, result.finish_reason, trace,
             dashboard=dashboard, policy_name=routing.policy_name,
         )
+
+    async def decide(
+        self,
+        caller: CallerContext,
+        messages: list[ChatMessage],
+        *,
+        providers: frozenset[str] | None = None,
+        request_id: str | None = None,
+    ) -> dict:
+        """POST /v1/route: phân loại và chọn model theo policy, KHÔNG gọi provider.
+
+        Người gọi tự gọi model bằng key provider của họ; Gateway không nhận key đó.
+        Chỉ trả model thuộc `providers` (nếu có); dự phòng giữ cùng provider với model chính.
+        """
+        messages = self._strip_fault_tag(messages)
+        prompt = next((msg.content for msg in reversed(messages) if msg.role == "user" and msg.content.strip()), None)
+        if prompt is None:
+            raise RoutingError(400, "VALIDATION_ERROR", "At least one non-empty user message is required")
+        request_id = request_id or f"route_{uuid4().hex}"
+        routing = await self._resolve(caller, messages, datetime.now(UTC))
+        policy = routing.policy
+        router = PromptRouter(
+            providers=routing.providers,
+            policies={policy.app_id: policy},
+            clock=self.clock,
+            classifier=self.classifier,
+            confidence_threshold=self.confidence_threshold,
+            classifier_timeout_ms=self.classifier_timeout_ms,
+        )
+        plan = await router.plan_route(policy.app_id, prompt)
+        if plan is None:
+            raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application", request_id=request_id)
+        candidates = {model.model_id: model for model in policy.models}
+        routed = [
+            routing.model_names.get(model_id) or (candidates[model_id].provider_id, model_id)
+            for model_id in plan.route
+            if model_id in candidates and candidates[model_id].provider_id in routing.providers
+            and (policy.allow_external_egress or not candidates[model_id].external)
+        ]
+        eligible = [(vendor, name) for vendor, name in routed if providers is None or vendor in providers]
+        if not eligible:
+            raise RoutingError(
+                503, "NO_ROUTE", "No eligible model for the requested providers", request_id=request_id,
+            )
+        vendor = eligible[0][0]
+        names = list(dict.fromkeys(name for v, name in eligible if v == vendor))
+        logger.info(
+            "f01 route_only request=%s app=%s policy=%s provider=%s model=%s fallbacks=%d",
+            request_id, policy.app_id, plan.policy_version, vendor, names[0], len(names) - 1,
+        )  # fmt: skip
+        return {
+            "request_id": request_id,
+            "provider": vendor,
+            "model": names[0],
+            "fallbacks": names[1:],
+            "reason": _ROUTING_REASONS.get(plan.source, plan.source),
+            "task_type": plan.task_type,
+            "difficulty": plan.difficulty,
+            "confidence": plan.confidence,
+            "policy_version": plan.policy_version,
+        }
 
     def _cache_bypass(
         self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
