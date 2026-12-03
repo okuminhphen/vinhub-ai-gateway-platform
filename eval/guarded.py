@@ -2,8 +2,8 @@
 
 Mọi lượt gọi đi qua đường F01 dùng chung (`PromptRouter` + `LiteLLMProvider` / `OpenAIPromptClassifier`).
 Router quyết định egress theo app và che PII trên payload của từng lượt, kể cả retry và fallback.
-Hai wrapper ở đây giữ trước chi phí tối đa cho đúng payload sắp gửi và chỉ quyết toán khi có usage.
-Lượt thiếu usage (timeout, lỗi, bị hủy) giữ nguyên khoản dự phòng để chờ đối soát.
+Hai wrapper ở đây giữ trước chi phí tối đa cho đúng payload sắp gửi. HTTP 429/503 thiếu usage
+quyết toán 0 theo F01-07. Lượt khác thiếu usage giữ nguyên khoản dự phòng để chờ đối soát.
 """
 
 from __future__ import annotations
@@ -41,6 +41,14 @@ def usage_cost(usage: TokenUsage, price: tuple[Decimal, Decimal]) -> Decimal:
 
 def max_cost(input_bound: int, max_output: int, price: tuple[Decimal, Decimal]) -> Decimal:
     return (input_bound * price[0] + max_output * price[1]) / _MILLION
+
+
+def settle_failed_call(ledger: BudgetLedger, call_id: str, error: Exception, price: tuple[Decimal, Decimal]) -> None:
+    usage = getattr(error, "usage", None)
+    if isinstance(usage, TokenUsage):
+        ledger.settle(call_id, usage_cost(usage, price))
+    elif getattr(error, "status_code", None) in (429, 503):
+        ledger.settle(call_id, Decimal(0))
 
 
 class BudgetExceededError(RuntimeError):
@@ -209,12 +217,12 @@ class BudgetedProvider:
             completion = await self.inner.invoke(model_id, payload)
         except (ProviderOutputError, ProviderTimeoutError) as error:
             self.last_error = error.code if isinstance(error, ProviderOutputError) else "ProviderTimeoutError"
-            if error.usage is not None:
-                self.ledger.settle(call_id, usage_cost(error.usage, price))
+            settle_failed_call(self.ledger, call_id, error, price)
             raise
-        except Exception as error:  # không có usage: giữ khoản dự phòng
+        except Exception as error:
             self.last_error = getattr(error, "status_code", None) or type(error).__name__
             self.last_rate_limit = getattr(error, "eval_rate_limit", {})
+            settle_failed_call(self.ledger, call_id, error, price)
             raise
         if completion.usage is not None:
             self.ledger.settle(call_id, usage_cost(completion.usage, price))
@@ -248,8 +256,7 @@ class BudgetedClassifier:
         try:
             result = await self.inner.classify(prompt)
         except Exception as error:
-            if isinstance(error, ClassifierOutputError) and error.usage is not None:
-                self.ledger.settle(call_id, usage_cost(error.usage, self.price))
+            settle_failed_call(self.ledger, call_id, error, self.price)
             self.error = ("invalid_json_or_labels" if isinstance(error, ClassifierOutputError)
                           else getattr(error, "status_code", None) or type(error).__name__)
             raise

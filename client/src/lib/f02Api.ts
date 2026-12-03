@@ -9,6 +9,7 @@ export type Application = {
   name: string;
   description: string | null;
   status: AppStatus;
+  allow_external_egress?: boolean;
   created_at: string;
 };
 export type KeyMeta = { id: string; name: string; prefix: string; created_at: string; revoked_at: string | null };
@@ -124,7 +125,7 @@ const real = {
   listApps: () => requestApi<Application[]>("GET", "/applications"),
   createApp: (name: string, description: string | null) =>
     requestApi<Application>("POST", "/applications", { name, description }),
-  updateApp: (id: string, patch: Partial<Pick<Application, "name" | "description" | "status">>) =>
+  updateApp: (id: string, patch: Partial<Pick<Application, "name" | "description" | "status" | "allow_external_egress">>) =>
     requestApi<Application>("PATCH", `/applications/${id}`, patch),
   listKeys: (appId: string) => requestApi<KeyMeta[]>("GET", `/applications/${appId}/keys`),
   createKey: (appId: string, name: string) => requestApi<KeyCreated>("POST", `/applications/${appId}/keys`, { name }),

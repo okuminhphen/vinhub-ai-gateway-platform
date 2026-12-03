@@ -115,10 +115,11 @@ def write_progress(stream: TextIO, case_id: str, strategy: str, repetition: int,
 class CandidateExecutor:
     def __init__(
         self, settings: Settings, config: ActiveRoutingSettings, candidate: PolicyVersion, *,
-        dispatch_interval_ms: int = 0,
+        dispatch_interval_ms: int = 0, eval_app_id: str | None = None,
     ) -> None:
         self.settings, self.config, self.candidate = settings, config, candidate
         self.dispatch_interval_ms = dispatch_interval_ms
+        self.eval_app_id = eval_app_id
         self._next_dispatch = 0.0
         self._loop: asyncio.Runner | None = None
         self.classifier_id = classifier_model_identifier(config.classifier_model) if self.uses_classifier else None
@@ -139,8 +140,9 @@ class CandidateExecutor:
         return bool(self.config.classifier_model and resolve_classifier_api_key(self.settings, self.config))
 
     async def _execute(self, request: ExecutionRequest) -> ExecutionOutcome:
+        actual_app_id = self.eval_app_id if request.application_id == "global" and self.eval_app_id else request.application_id
         application = await asyncio.to_thread(
-            PostgresApplicationStore(self.settings.database_url).get_app, request.application_id,
+            PostgresApplicationStore(self.settings.database_url).get_app, actual_app_id,
         )
         if application is None or application.status != "active":
             return ExecutionOutcome(outcome="error", safe_error_code="INVALID_EXECUTION")
@@ -156,23 +158,34 @@ class CandidateExecutor:
                     api_key=classifier_key, base_url=OPENAI_BASE_URL, max_retries=0,
                     timeout=self.config.classifier_timeout_ms / 1000,
                 ))
-                classifier = OpenAIPromptClassifier(
-                    client, self.config.classifier_model, max_output_tokens=self.config.classifier_max_output,
-                    reasoning_effort=classifier_reasoning_effort(self.config.classifier_model),
-                    prompt_version=self.config.classifier_prompt_version,
-                )
+                classifier_kwargs: dict = {
+                    "max_output_tokens": self.config.classifier_max_output,
+                    "reasoning_effort": classifier_reasoning_effort(self.config.classifier_model),
+                    "prompt_version": self.config.classifier_prompt_version,
+                }
+                if self.config.classifier_detect_injection:
+                    classifier_kwargs["detect_injection"] = True
+                classifier = OpenAIPromptClassifier(client, self.config.classifier_model, **classifier_kwargs)
             gateway = ActivePolicyGateway(self.settings, self.config, InMemoryTraceStore(), classifier=classifier)
             messages = [ChatMessage(role=item.role, content=item.content) for item in request.messages]
             routing = await asyncio.to_thread(
-                gateway.bind_snapshot, self.candidate, request.application_id, messages, datetime.now(UTC),
+                gateway.bind_snapshot, self.candidate, actual_app_id, messages, datetime.now(UTC),
             )
+            allowed_egress = set(parse_external_egress_apps(self.config.external_egress_app_ids))
+            if application.allow_external_egress:
+                allowed_egress.add(actual_app_id)
             executor = IsolatedGatewayExecutor(
                 routing.policy, routing.providers, classifier=classifier, classifier_model_id=self.classifier_id,
-                allowed_external_egress_apps=parse_external_egress_apps(self.config.external_egress_app_ids),
+                allowed_external_egress_apps=frozenset(allowed_egress),
                 confidence_threshold=self.config.confidence_threshold,
                 classifier_timeout_ms=self.config.classifier_timeout_ms,
             )
-            return await executor.run_case(request)
+            run_request = (
+                request.model_copy(update={"application_id": actual_app_id})
+                if actual_app_id != request.application_id
+                else request
+            )
+            return await executor.run_case(run_request)
 
     def execute(self, request: ExecutionRequest) -> ExecutionOutcome:
         if self.dispatch_interval_ms:
@@ -194,14 +207,25 @@ def _read_approved_file(path: Path, expected_sha256: str | None) -> bytes:
     return raw
 
 
+def _app_has_egress(settings: Settings, config: ActiveRoutingSettings, app_id: str | None) -> bool:
+    if not app_id:
+        return False
+    if app_id in parse_external_egress_apps(config.external_egress_app_ids):
+        return True
+    if not is_postgres(settings.database_url):
+        return False
+    app = PostgresApplicationStore(settings.database_url).get_app(app_id)
+    return bool(app and app.status == "active" and app.allow_external_egress)
+
+
 def prepare_run(args, settings: Settings, config: ActiveRoutingSettings, candidate: PolicyVersion, existing):
     if getattr(args, "transient_retry_delay_ms", 0) != 0:
         raise EvaluationValidationError("Held-out regression must disable retries of the same model")
     snapshot = candidate.snapshot
-    app_id = snapshot.application_id
-    if app_id not in parse_external_egress_apps(config.external_egress_app_ids):
+    eval_app_id = snapshot.application_id or getattr(args, "eval_app_id", None)
+    if not _app_has_egress(settings, config, eval_app_id):
         raise EvaluationValidationError("Candidate is outside the configured application egress scope")
-    scope = (app_id,)
+    scope = (snapshot.application_id,) if snapshot.application_id is not None else ("global",)
     repository = InMemoryEvaluationRepository()
     dataset_sha256 = getattr(args, "dataset_sha256", None)
     criteria_sha256 = getattr(args, "criteria_sha256", None)
@@ -243,7 +267,9 @@ def prepare_run(args, settings: Settings, config: ActiveRoutingSettings, candida
     repository.put_config("criteria", criteria.version, criteria)
     repository.put_config("rubric", rubric.version, rubric)
     dispatch_interval_ms = getattr(args, "dispatch_interval_ms", 0)
-    executor = CandidateExecutor(settings, config, candidate, dispatch_interval_ms=dispatch_interval_ms)
+    executor = CandidateExecutor(
+        settings, config, candidate, dispatch_interval_ms=dispatch_interval_ms, eval_app_id=eval_app_id,
+    )
     dispatch = {"dispatch_interval_ms": dispatch_interval_ms, "transient_retry_delay_ms": 0} if dispatch_interval_ms else {}
     bindings = tuple(ModelBinding(model_id=item.id, revision=item.catalog_revision) for item in snapshot.models)
     prices = tuple(price for item in snapshot.models for price in _trace_prices(item))
@@ -310,6 +336,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Execute or purge production F05 regression evidence")
     parser.add_argument("--policy-id")
     parser.add_argument("--version")
+    parser.add_argument("--eval-app-id", help="Active application with egress permission for global policy regression")
     parser.add_argument("--actor-id")
     parser.add_argument("--baseline")
     parser.add_argument("--dataset", type=Path)
@@ -357,10 +384,13 @@ def run_regression(parser: argparse.ArgumentParser, args: argparse.Namespace, se
         policies = PolicyService(store, CatalogService.for_store(store))
         if not policies.check_snapshot(candidate.snapshot).valid:
             parser.error("The candidate does not match the current catalog")
+        eval_app_id = candidate.snapshot.application_id or args.eval_app_id
+        if not eval_app_id:
+            parser.error("Pass --eval-app-id when running regression for a global policy")
         scope = store.conn.execute("""
             SELECT 1 FROM applications a, users u
             WHERE a.id=%s AND a.status='active' AND u.id=%s AND u.role='platform_admin'
-        """, (candidate.snapshot.application_id, args.actor_id)).fetchone()
+        """, (eval_app_id, args.actor_id)).fetchone()
         if scope is None:
             parser.error("An active scoped application and Platform Admin are required")
         existing = PostgresRegressionStore(store.conn).approval_for(candidate)

@@ -39,6 +39,7 @@ export type ResponseCachePolicy = {
   ttl_seconds: number;
   data_classification: "synthetic" | "internal_non_sensitive" | null;
 };
+export type InjectionAction = "flag" | "block";
 export type PolicyInput = {
   name: string;
   application_id: string | null;
@@ -47,6 +48,7 @@ export type PolicyInput = {
   on_exhausted: "error" | "global_fallback";
   global_fallback_models: string[];
   fallback_on: FallbackError[];
+  injection_action?: InjectionAction;
   response_cache: ResponseCachePolicy;
   constraints: {
     max_cost_per_request_usd: string | null;

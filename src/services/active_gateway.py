@@ -14,7 +14,7 @@ from pydantic import AwareDatetime, Field, SecretStr, field_validator, model_val
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.config import Settings
-from src.db import open_postgres
+from src.db import is_postgres, open_postgres
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import ModelPrice as TracePrice
 from src.models.policy import Model, ModelSnapshot, PolicyVersion, Provider
@@ -70,6 +70,7 @@ class ActiveRoutingSettings(BaseSettings):
     classifier_model: str = "gpt-4o-mini"
     classifier_provider_id: str = ""
     classifier_prompt_version: ClassifierPromptVersion = "v1"
+    classifier_detect_injection: bool = False
     generator_reasoning_effort: str | None = None
     classifier_timeout_ms: int = Field(default=4000, gt=0, le=5000)
     confidence_threshold: float = Field(default=0.6, ge=0, le=1)
@@ -124,6 +125,8 @@ class ActiveRoutingSettings(BaseSettings):
             exclude.add("response_pii_filter_overrides")
         if not self.classifier_provider_id:
             exclude.add("classifier_provider_id")
+        if not self.classifier_detect_injection:
+            exclude.add("classifier_detect_injection")
         if self.generator_reasoning_effort is None:
             exclude.add("generator_reasoning_effort")
         payload = {
@@ -277,6 +280,21 @@ class ActivePolicyGateway(Gateway):
             activation_id=record.activation_id, preview=preview,
         )
 
+    def _app_allows_egress(self, app_id: str) -> bool:
+        if app_id in self._egress_apps:
+            return True
+        if not is_postgres(self._database_url):
+            return False
+        try:
+            with open_postgres(self._database_url) as connection:
+                row = connection.execute(
+                    "SELECT allow_external_egress FROM applications WHERE id = %s AND status = 'active'",
+                    (app_id,),
+                ).fetchone()
+        except Exception:  # noqa: BLE001 — fail-closed if schema predates migration 016 or DB unavailable
+            return False
+        return bool(row and row["allow_external_egress"])
+
     def bind_snapshot(
         self, record: PolicyVersion, app_id: str, messages: list[ChatMessage], at: datetime,
     ) -> RequestRouting:
@@ -300,7 +318,7 @@ class ActivePolicyGateway(Gateway):
         cost_limit = config.max_cost_usd
         if constraints.max_cost_per_request_usd is not None:
             cost_limit = min(cost_limit, constraints.max_cost_per_request_usd)
-        allow_egress = app_id in self._egress_apps
+        allow_egress = self._app_allows_egress(app_id)
         pinned = {model.id: model for model in snapshot.models}
         models, bindings, prices = [], {}, []
         if allow_egress and constraints.quality_floor is None and pinned:
@@ -353,7 +371,8 @@ class ActivePolicyGateway(Gateway):
             task_routes=task_routes, uncertain_difficulty=snapshot.uncertain_difficulty,
             max_latency_ms=request_ms, max_cost_units=int(cost_limit * _COST_SCALE), allow_external_egress=allow_egress,
             classifier_cost_units=self._classifier_cost, use_rubric_on_classifier_failure=False,
-            fallback_on=frozenset(snapshot.fallback_on), numbered_pii=True, response_pii_filter=config.pii_mode_for(app_id),
+            fallback_on=frozenset(snapshot.fallback_on), injection_action=snapshot.injection_action,
+            numbered_pii=True, response_pii_filter=config.pii_mode_for(app_id),
         )
         adapter = LiteLLMProvider(bindings)
         return RequestRouting(

@@ -38,6 +38,7 @@ Khi tích hợp LLM trực tiếp, mỗi ứng dụng phải tự chọn model, 
 | Held-out 25–26/11/2026 | 66% (42/64) | 86% (55/64) | Chưa đạt. Chênh lệch 13/64 ca, tương đương khoảng 20 điểm phần trăm, vượt mức 5 điểm. [Báo cáo route quality](../../eval/results/f05-route-quality/REPORT.md) |
 | Router v2 · held-out | kNN 88,8% (103/116), logistic 88,8% (103/116), Luna v4 91,4% (106/116) | 94,0% (109/116) | kNN và logistic trượt G-Core. Luna v4 thiếu 2 ca usage. Rules-only đạt, 106/116 và 62,5% phí. [Báo cáo held-out](../../eval/results/heldout-final-published/11ea2775b3e2cba31c981a7d7deffe30dfe9f841bb7c2e67784871f4a53baad7/REPORT.md) |
 | Fixed-Luna · held-out | 90,5% (105/116) | 94,0% (109/116) | Đạt. Dùng 3,8% phí Fixed-GPT-5.4 và nằm trên biên Pareto. |
+| Held-out lượt 2 · Pair 2 | Rules-only 87,0% (87/100) | 88,0% (88/100) | Chưa có router chứng minh đạt. Rules-only dùng 79,82% phí, classifier production và Luna v4 thiếu usage. Oracle đạt 91/100 với 54,71% phí. [Báo cáo lượt 2](../../eval/results/heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9987e03f65edaac7270606/REPORT.md) |
 
 Khuyến nghị dùng GPT-6 Luna làm model chính, GPT-5.4 làm dự phòng khi lỗi. Router giữ cho app có khoảng chênh chất lượng giữa model rẻ và mạnh.
 

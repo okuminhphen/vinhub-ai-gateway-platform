@@ -20,6 +20,8 @@ Báo cáo tổng hợp số liệu thực nghiệm trích trực tiếp từ Pos
 | `medium` | `qwen/qwen3.8-27b` (`model_d967fdbd617747c6acd9529085b6a410`) | Groq | `$0.20` in / `$0.60` out | `gpt-5.4-mini` → `gemini-3.5-flash-lite` |
 | `hard` | `gpt-5.4-mini` (`model_bd472f3995da4bc9894aa55fab6aeeec`) | OpenAI | `$0.75` in / `$4.50` out | `qwen/qwen3.8-27b` |
 
+Giá Flash-Lite 0,10/0,40 USD trong bảng là giá đã ghi ở snapshot `policy_v15`. Benchmark Pair 2 dùng 0,30/2,50 USD mỗi triệu token đầu vào/đầu ra. [Đính chính trong báo cáo dev Pair 2](../../eval/results/router-pair2/DEV_REPORT.md)
+
 - **Ràng buộc an toàn & ngân sách**: `max_cost_per_request_usd = $0.03`, `max_latency_ms = 40,000 ms`, `on_exhausted = global_fallback` (`gpt-5.4-mini`), `generator_reasoning_effort = none`.
 
 ---

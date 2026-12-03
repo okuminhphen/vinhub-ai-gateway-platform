@@ -36,6 +36,7 @@ class Application(BaseModel):
     name: str
     description: str | None = None
     status: AppStatus = "active"
+    allow_external_egress: bool = False
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -108,6 +109,7 @@ class ApplicationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
     status: AppStatus | None = None
+    allow_external_egress: bool | None = None
 
 
 class ApplicationOut(BaseModel):
@@ -115,6 +117,7 @@ class ApplicationOut(BaseModel):
     name: str
     description: str | None
     status: AppStatus
+    allow_external_egress: bool = False
     created_at: datetime
 
 

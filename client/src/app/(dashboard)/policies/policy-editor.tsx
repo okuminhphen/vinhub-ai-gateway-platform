@@ -93,6 +93,7 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
       on_exhausted: exhausted,
       global_fallback_models: exhausted === "global_fallback" ? globalFallback : [],
       fallback_on: fallbackOn,
+      injection_action: (text("injection_action") || "flag") as NonNullable<PolicyInput["injection_action"]>,
       response_cache: {
         enabled: cacheActive,
         ttl_seconds: cacheActive ? Number(cacheTtl) : (existing?.response_cache?.ttl_seconds ?? 300),
@@ -206,6 +207,10 @@ export function PolicyEditor({ existing, models, apps, onSaved, onCancel }: {
           <label className={label}>Giới hạn độ trễ (ms)<input className={input} name="latency" type="number" min="1" step="1" defaultValue={existing?.constraints.max_latency_ms ?? ""} /></label>
           <label className={label}>Độ khó khi classifier thiếu tín hiệu<select className={input} name="uncertain_difficulty" defaultValue={existing?.uncertain_difficulty ?? "medium"}>
             {difficulties.map((difficulty) => <option key={difficulty} value={difficulty}>{difficulty}</option>)}
+          </select></label>
+          <label className={label}>Khi phát hiện prompt injection<select className={input} name="injection_action" defaultValue={existing?.injection_action ?? "flag"}>
+            <option value="flag">Gắn cờ quan sát (flag)</option>
+            <option value="block">Chặn yêu cầu (block)</option>
           </select></label>
           <label className={label}>Khi hết ứng viên<select className={input} value={exhausted}
             onChange={(event) => setExhausted(event.target.value as PolicyInput["on_exhausted"])}>

@@ -9,3 +9,4 @@ eval/datasets/clean_v2/manifest.json text eol=lf
 tests/fixtures/injection_eval/*.jsonl text eol=lf
 tests/fixtures/bipia_mini/benchmark/** text eol=lf
 eval/results/f05-clean-2domain-heldout/locked_candidate.json -text whitespace=cr-at-eol
+eval/results/heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9987e03f65edaac7270606/report.json -text whitespace=cr-at-eol
