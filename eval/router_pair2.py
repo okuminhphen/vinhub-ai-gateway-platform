@@ -294,6 +294,10 @@ def candidate_lock(directory: Path) -> dict:
                 raise ValueError(f"Unexpected estimator configuration: {family}")
             LearnedRouterClassifier.from_file(name, client=object(), expected_sha256=digest)
         families[family] = {"sha256": digest, "config": config, "selection_status": selection_status}
+    return candidate_metadata(families)
+
+
+def candidate_metadata(families: dict) -> dict:
     return {
         "schema": LOCK_SCHEMA, "cheap": CHEAP, "strong": STRONG, "families": families,
         "generator_models": {key: value.model for key, value in MODELS.items()},
@@ -301,6 +305,36 @@ def candidate_lock(directory: Path) -> dict:
         "max_output_tokens": DEV_MAX_OUTPUT_TOKENS, "classifier_prod": llm_config(NANO, .70),
         "reference_scorer": REFERENCE_SCORER_V2, "judge": "none", "selection_rule": SELECTION_RULE,
     }
+
+
+def safe_candidate_metadata(lock: dict) -> bool:
+    """Whitelist the publishable lock without consulting local dev or held-out artifacts."""
+    if not isinstance(lock, dict) or not isinstance(families := lock.get("families"), dict):
+        return False
+    if families.keys() != set(FAMILIES) or lock != candidate_metadata(families):
+        return False
+    for family, item in families.items():
+        if (not isinstance(item, dict) or item.keys() != {"sha256", "config", "selection_status"}
+                or not isinstance(digest := item["sha256"], str)
+                or len(digest) != 64 or any(digit not in "0123456789abcdef" for digit in digest)
+                or not isinstance(item["selection_status"], str) or item["selection_status"] not in SELECTION_STATUSES
+                or not isinstance(config := item["config"], dict)):
+            return False
+        if family == "llm_luna":
+            options = config.get("routes")
+            threshold = config.get("confidence_threshold")
+            if (not isinstance(options, dict) or not isinstance(medium := options.get("medium"), str)
+                    or medium not in MODELS or threshold not in LLM_THRESHOLDS
+                    or config != llm_config(LUNA, threshold, medium)):
+                return False
+        else:
+            k = config.get("k")
+            kind = "logistic" if family == "rules_best" else "knn"
+            if (config.keys() != {"kind", "threshold", "k"} or config["kind"] != kind
+                    or config["threshold"] not in TAUS
+                    or (k is not None if kind == "logistic" else type(k) is not int or k not in KS)):
+                return False
+    return True
 
 
 def fit(cases: list[dict], matrix: Path, embedding_path: Path, h2: Path, out: Path,

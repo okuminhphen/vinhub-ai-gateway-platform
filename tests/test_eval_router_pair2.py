@@ -385,3 +385,73 @@ async def test_pair2_shares_each_prepared_turn_and_its_measurements(pair2_artifa
     assert fixed["latency_ms"] == turns * 200
     assert routed["latency_ms"] == pytest.approx(turns * 200 + routed["router_ms"], abs=.002)
     assert fixed["attempt_errors"] == routed["attempt_errors"]
+
+@pytest.fixture
+def pair2_publication(tmp_path, pair2_artifacts):
+    from eval.heldout_rate_preflight import GENERATION_MODE
+    from eval.heldout_runs import PAIR2_SCHEMA
+    from eval.router_pair2_metrics import STRATEGIES
+
+    digest = "4" * 64
+    source = tmp_path / "raw"
+    run = source / digest
+    run.mkdir(parents=True)
+    rows = [
+        {"case_number": 1, "strategy": strategy, "status": "correct",
+         "usd": None if strategy == "llm_luna" else ".01", "router_usd": "0",
+         "latency_ms": 700, "router_ms": 100, "selected_strong": strategy != "fixed_cheap"}
+        for strategy in STRATEGIES
+    ]
+    report = {
+        "schema": PAIR2_SCHEMA, "test_sha256": digest, "automatic_cases": 1, "finish_status": "completed",
+        "measurements": len(rows), "provider_errors": 0, "generation_mode": GENERATION_MODE,
+        "provider_calls_by_model": {CHEAP: 1, STRONG: 1},
+        "generation_reuses_by_strategy": dict.fromkeys(STRATEGIES, 1),
+        "attempt": 2, "void_record": f"eval/results/heldout-final-void/{digest}-1/VOID.json",
+        "candidate_lock_sha256": "9" * 64, "candidate": candidate_lock(pair2_artifacts),
+        "metrics": summarize(rows, 1),
+        "ledger": {"settled_usd": "0.02", "pending_usd": "0", "pending_calls": "0",
+                   "committed_usd": "0.02", "calls": "2"},
+        "overhead": {
+            "retry_counts": {s: {"gemini": 0, "openai": 0} for s in STRATEGIES},
+            "pause_s": {"gemini": 6.5, "openai": .7}, "error_retry_usd": "0E-7", "pending_usd": "0",
+        },
+    }
+    (run / "progress.jsonl").write_text('{"response":"private fixture"}', encoding="utf-8")
+    return digest, source, report
+
+
+def test_publish_pair2_accepts_attempt_two_and_copies_only_aggregate(tmp_path, pair2_publication):
+    from eval.run_router_heldout_final import publish_report
+
+    digest, source, report = pair2_publication
+    raw = json.dumps(report).encode()
+    (source / digest / "report.json").write_bytes(raw)
+    output = publish_report(digest, source, tmp_path / "published")
+    assert output.read_bytes() == raw
+    assert list(output.parent.iterdir()) == [output]
+    assert publish_report(digest, source, tmp_path / "published") == output
+
+
+@pytest.mark.parametrize("invalid", ["path", "strategy", "latency", "candidate", "unfinished", "duplicate"])
+def test_publish_pair2_rejects_private_or_incomplete_metadata(tmp_path, pair2_publication, invalid):
+    from eval.run_router_heldout_final import publish_report
+
+    digest, source, report = pair2_publication
+    if invalid == "path":
+        report["void_record"] = "data/private/VOID.json"
+    elif invalid == "strategy":
+        report["metrics"]["random_same_share/private fixture"] = report["metrics"]["random_50"]
+    elif invalid == "latency":
+        report["metrics"]["oracle"]["latency"]["response"] = 1
+    elif invalid == "candidate":
+        report["candidate"]["families"]["rules_best"]["config"]["prompt"] = "private fixture"
+    elif invalid == "unfinished":
+        report["finish_status"] = "daily_quota_stopped"
+    raw = json.dumps(report)
+    if invalid == "duplicate":
+        raw = raw.replace('"accuracy_pct":', '"accuracy_pct":"private fixture","accuracy_pct":', 1)
+    (source / digest / "report.json").write_text(raw, encoding="utf-8")
+    with pytest.raises(ValueError):
+        publish_report(digest, source, tmp_path / "published")
+    assert not (tmp_path / "published").exists()

@@ -37,11 +37,16 @@ from eval.heldout_dispatch import (
     RateRetriesExhaustedError,
     SharedGeneration,
 )
-from eval.heldout_runs import claim, run_attempt, void_main, write_new
+from eval.heldout_rate_preflight import GENERATION_MODE, probe_models
+from eval.heldout_runs import PAIR2_SCHEMA, claim, run_attempt, void_main, write_new
 from eval.judge_evidence import EVIDENCE_VERSIONS, evidence_flags
 from eval.outcomes import SCORED, bootstrap_diff
 from eval.pilot_data import Pilot, PilotCase
 from eval.reference_scoring import REFERENCE_SCORER_V2
+from eval.router_pair2 import MODELS as PAIR2_MODELS
+from eval.router_pair2 import safe_candidate_metadata as safe_pair2_candidate_metadata
+from eval.router_pair2_metrics import ROUTERS as PAIR2_ROUTERS
+from eval.router_pair2_metrics import STRATEGIES as PAIR2_STRATEGIES
 from eval.run_clean_benchmark import (
     CLASSIFIER_TIMEOUT_MS,
     DEV_MAX_OUTPUT_TOKENS,
@@ -574,6 +579,83 @@ def safe_candidate_metadata(lock: dict) -> bool:
     )
 
 
+PAIR2_METRICS = frozenset((
+    "correct", "cases", "accuracy_pct", "cost_usd", "cost_cases", "old_cost_usd", "cost_pct_strong",
+    "router_cost_usd", "router_cost_cases", "latency", "router_latency", "strong_share_pct", "g_core",
+    "cohort_g_core", "bootstrap_vs_strong", "bootstrap_vs_random_same_share", "delta_vs_random_same_share",
+    "beats_random_same_share",
+))
+PAIR2_LATENCY = frozenset(("p50_ms", "p95_ms", "coverage"))
+PAIR2_REPORT_FIELDS = frozenset((
+    "schema", "test_sha256", "automatic_cases", "finish_status", "measurements", "provider_errors",
+    "generation_mode", "provider_calls_by_model", "generation_reuses_by_strategy", "attempt",
+    "candidate_lock_sha256", "metrics", "candidate", "ledger", "overhead",
+))
+
+
+def unique_report_fields(items: list[tuple[str, object]]) -> dict:
+    # Publication preserves bytes. Reject duplicate keys that json.loads would otherwise discard.
+    fields = dict(items)
+    if len(fields) != len(items):
+        raise ValueError("Báo cáo có trường JSON trùng tên")
+    return fields
+
+
+def safe_pair2_metrics(metrics: dict, cases: int) -> bool:
+    names = {*PAIR2_STRATEGIES, "random_50", "oracle", *(f"random_same_share/{name}" for name in PAIR2_ROUTERS)}
+    if not isinstance(metrics, dict) or metrics.keys() != names:
+        return False
+    for row in metrics.values():
+        if not isinstance(row, dict) or row.keys() != PAIR2_METRICS or row["cases"] != cases:
+            return False
+        for key in ("latency", "router_latency"):
+            if not isinstance(row[key], dict) or row[key].keys() != PAIR2_LATENCY:
+                return False
+        if not numeric_aggregate(row, PAIR2_METRICS | PAIR2_LATENCY):
+            return False
+    return True
+
+
+def safe_pair2_report(report: dict, digest: str) -> bool:
+    attempt = report.get("attempt")
+    if type(attempt) is not int or attempt not in (1, 2):
+        return False
+    fields = PAIR2_REPORT_FIELDS | ({"void_record"} if attempt == 2 else set())
+    cases = report.get("automatic_cases")
+    if (report.keys() != fields or type(cases) is not int or cases <= 0
+            or report["finish_status"] != "completed" or report["generation_mode"] != GENERATION_MODE
+            or type(report["measurements"]) is not int or report["measurements"] != cases * len(PAIR2_STRATEGIES)
+            or type(report["provider_errors"]) is not int or not 0 <= report["provider_errors"] <= report["measurements"]
+            or not isinstance(lock_sha := report["candidate_lock_sha256"], str)
+            or re.fullmatch(r"[a-f0-9]{64}", lock_sha) is None
+            or (attempt == 2 and report["void_record"] != f"eval/results/heldout-final-void/{digest}-1/VOID.json")
+            or not safe_pair2_candidate_metadata(report["candidate"])):
+        return False
+    models = set(PAIR2_MODELS) | {model.model for model in probe_models(report["candidate"])}
+    vendors = {arm.vendor for arm in PAIR2_MODELS.values()}
+    reuses = report["generation_reuses_by_strategy"]
+    calls = report["provider_calls_by_model"]
+    overhead = report["overhead"]
+    if (not isinstance(reuses, dict) or reuses.keys() != set(PAIR2_STRATEGIES)
+            or not isinstance(calls, dict) or not calls.keys() <= models
+            or any(type(count) is not int or count < 0 for count in (*reuses.values(), *calls.values()))
+            or not isinstance(overhead, dict)
+            or overhead.keys() != {"retry_counts", "pause_s", "error_retry_usd", "pending_usd"}):
+        return False
+    retry_counts, pause = overhead["retry_counts"], overhead["pause_s"]
+    return (
+        isinstance(retry_counts, dict) and retry_counts.keys() == set(PAIR2_STRATEGIES)
+        and all(isinstance(row, dict) and row.keys() == vendors
+                and all(type(count) is int and count >= 0 for count in row.values()) for row in retry_counts.values())
+        and isinstance(pause, dict) and pause.keys() == vendors
+        and all(type(value) in (int, float) and math.isfinite(value) and value > 0 for value in pause.values())
+        and all(isinstance(overhead[key], str) and DECIMAL_TEXT.fullmatch(overhead[key])
+                for key in ("error_retry_usd", "pending_usd"))
+        and isinstance(report["ledger"], dict) and numeric_aggregate(report["ledger"], LEDGER_KEYS)
+        and safe_pair2_metrics(report["metrics"], cases)
+    )
+
+
 def publish_report(digest: str, source: Path = OUT, destination: Path = PUBLISHED) -> Path:
     if not re.fullmatch(r"[a-f0-9]{64}", digest):
         raise ValueError("SHA-256 test không hợp lệ")
@@ -581,18 +663,23 @@ def publish_report(digest: str, source: Path = OUT, destination: Path = PUBLISHE
     if not origin.resolve().is_relative_to(source.resolve()):
         raise ValueError("Báo cáo nằm ngoài thư mục lượt chạy")
     raw = origin.read_bytes()
-    report = json.loads(raw)
-    if report.keys() != {"schema", "test_sha256", "cases", "automatic_cases", "metrics", "automatic_metrics",
-                         "candidate", "ledger"} or report["schema"] != REPORT_SCHEMA or report["test_sha256"] != digest:
+    report = json.loads(raw, object_pairs_hook=unique_report_fields)
+    if not isinstance(report, dict) or report.get("test_sha256") != digest:
         raise ValueError("Báo cáo không đúng schema tổng hợp")
-    if not (
-        type(report["cases"]) is int and type(report["automatic_cases"]) is int
-        and 0 <= report["automatic_cases"] <= report["cases"]
-        and numeric_aggregate(report["metrics"], METRIC_KEYS)
-        and numeric_aggregate(report["automatic_metrics"], METRIC_KEYS)
-        and numeric_aggregate(report["ledger"], LEDGER_KEYS)
-        and safe_candidate_metadata(report["candidate"])
-    ):
+    if report.get("schema") == PAIR2_SCHEMA:
+        valid = safe_pair2_report(report, digest)
+    else:
+        valid = (
+            report.keys() == {"schema", "test_sha256", "cases", "automatic_cases", "metrics", "automatic_metrics",
+                              "candidate", "ledger"} and report["schema"] == REPORT_SCHEMA
+            and type(report["cases"]) is int and type(report["automatic_cases"]) is int
+            and 0 <= report["automatic_cases"] <= report["cases"]
+            and numeric_aggregate(report["metrics"], METRIC_KEYS)
+            and numeric_aggregate(report["automatic_metrics"], METRIC_KEYS)
+            and numeric_aggregate(report["ledger"], LEDGER_KEYS)
+            and safe_candidate_metadata(report["candidate"])
+        )
+    if not valid:
         raise ValueError("Báo cáo chứa dữ liệu ngoài whitelist tổng hợp")
     path = destination / digest / "report.json"
     if not path.resolve().is_relative_to(destination.resolve()):
