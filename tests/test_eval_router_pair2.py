@@ -244,7 +244,12 @@ def test_preflight_accepts_pair2_lock_and_leaves_fake_file_unopened(pair2_artifa
     monkeypatch.chdir(worktree)
     monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", "pilot_it_helpdesk,pilot_cskh")
     monkeypatch.setattr(operator, "require_egress_app", lambda *args: None)
-    monkeypatch.setattr(operator.subprocess, "run", lambda *args, **kwargs: pytest.fail("Runner was launched"))
+    def probe_only(command, **kwargs):
+        assert command[3] == "preflight"
+        assert str(fake) not in command and "--sealed-test" not in command
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(operator.subprocess, "run", probe_only)
     assert operator.main(["--main-repo", str(root), "--sealed-path", str(fake), "--expected-sha256", "f" * 64,
                           "--budget-usd", "1", "--candidate-lock", str(lock), "--preflight-only"]) == 0
 
@@ -333,3 +338,50 @@ async def test_pair2_retries_before_router_can_fall_back(pair2_artifacts, monkey
         assert calls == ["gpt-6-luna", "gpt-6-luna", CHEAP]
         assert result["status"] == "correct" and not result["fallback"]
         assert pacer.retries == {"llm_luna": {"openai": 1}}
+@pytest.mark.parametrize("grading", ["json", "tool", "error"])
+async def test_pair2_shares_each_prepared_turn_and_its_measurements(pair2_artifacts, monkeypatch, grading):
+    from eval.heldout_dispatch import SharedGeneration
+
+    monkeypatch.setenv("F01_EXTERNAL_EGRESS_APP_IDS", "pilot_it_helpdesk")
+    ledger = BudgetLedger(pair2_artifacts / "shared-ledger.jsonl", Decimal(1))
+    lock = candidate_lock(pair2_artifacts)
+    usage = TokenUsage(prompt_tokens=100, completion_tokens=10, total_tokens=110)
+    sent = []
+    now = 0
+    tool_call = {"name": "lookup_record", "arguments": {"record_id": "IT-999"}}
+
+    class Generator:
+        async def invoke(self, model, payload):
+            nonlocal now
+            assert model == CHEAP
+            sent.append(payload)
+            now += .2
+            if grading == "error":
+                raise ProviderCallError("server_error", status_code=503, usage=usage)
+            content = json.dumps(tool_call) if grading == "tool" and len(sent) == 1 else '{"result":2}'
+            return ProviderCompletion(content, usage)
+
+    async def classify(**options):
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+            content='{"task_type":"conversion","difficulty":"easy","confidence":0.99}'))], usage=usage)
+
+    async def sleep(_):
+        pass
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=classify)))
+    pacer = ProviderPacer({"gemini": 6.5, "openai": .7}, sleep=sleep)
+    shared = SharedGeneration(clock=lambda: now)
+    row = {"app_id": "pilot_it_helpdesk", "domain": "it-helpdesk", "grading": "tool" if grading == "tool" else "json",
+           "prompt": "Fixture", "answer": {"result": 2}, "calls": [tool_call]}
+    kwargs = {"pair2_terms": generator_terms, "pacer": pacer, "shared": shared}
+    fixed = await evaluate(row, 1, "fixed_cheap", lock, None, ledger, Generator(), client, {}, **kwargs)
+    routed = await evaluate(row, 1, "llm_luna", lock, None, ledger, Generator(), client, {}, **kwargs)
+    turns = 2 if grading == "tool" else 1
+    assert len(sent) == turns and ledger.totals()["calls"] == turns + 1
+    assert routed["generation_reuses"] == turns and fixed["generation_reuses"] == 0
+    assert fixed["status"] == routed["status"] == ("provider_error" if grading == "error" else "correct")
+    assert Decimal(fixed["usd"]) == turns * Decimal(".000055")
+    assert Decimal(routed["usd"]) == Decimal(fixed["usd"]) + Decimal(".000015")
+    assert fixed["latency_ms"] == turns * 200
+    assert routed["latency_ms"] == pytest.approx(turns * 200 + routed["router_ms"], abs=.002)
+    assert fixed["attempt_errors"] == routed["attempt_errors"]

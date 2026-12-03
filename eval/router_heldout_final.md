@@ -124,26 +124,38 @@ python -m eval.run_router_heldout_final publish --sha256 $sealedSha
 
 Lệnh kiểm whitelist và sao chép riêng báo cáo tổng hợp sang `eval/results/heldout-final-published/<sha-256>/` để có thể commit.
 
-## Vận hành Pair 2 khi provider giới hạn tốc độ
+## Vận hành Pair 2 với lượt sinh dùng chung
 
-Chạy từ worktree chứa thư mục artifact, khóa Pair 2 và lịch sử lượt trước. Dùng cấu hình PostgreSQL và key theo phiên vận hành, với allowlist `F01_EXTERNAL_EGRESS_APP_IDS=pilot_it_helpdesk,pilot_cskh`. Lệnh probe xác minh hai app active và chỉ gửi câu tổng hợp ngắn. Dùng số ca tự động đã biết để ước tính. Nếu biết số ca tool thì truyền thêm `--tool-cases`, nếu thiếu thì lấy cận trên là toàn bộ số ca tự động.
+Pair 2 chạy Fixed-cheap và Fixed-strong trước cho mỗi ca. Các router vẫn tự phân loại và chọn tuyến. Khi một chiến lược gửi đúng payload đã che PII đến đúng model trong cùng ca, runner dùng lại phản hồi, usage và độ trễ lần gọi thật. Ca tool dùng lại từng lượt theo chuỗi payload, rồi vẫn thực hiện tool và chấm theo cách cũ. Lỗi provider cũng dùng lại. F01 vẫn áp dụng fallback theo tuyến đã khóa. Cách đo trên cùng bộ câu trả lời theo model tương tự phương pháp của [RouterBench](https://arxiv.org/abs/2403.12031). Pair 2 dùng cách này để giảm lượt Flash-Lite trong hạn mức miễn phí 500 lượt/ngày của project.
+
+Bộ lưu chỉ tồn tại trong bộ nhớ của từng ca. Báo cáo có `generation_mode: shared_per_case_model`, số lượt gọi thật theo model và số lần dùng lại theo chiến lược. Chi phí mỗi chiến lược gồm phí router thật và phí theo usage của lượt sinh nó dùng. Độ trễ gồm thời gian router thật cộng thời gian đã đo của các lượt sinh đó, kể cả chờ hạ tầng. Sổ ngân sách ghi mỗi cuộc gọi thật một lần.
+
+### Kiểm tra trước khi chạy
+
+Chạy từ worktree `router-pair2` có khóa, artifact và lịch sử void. Người vận hành cung cấp đường dẫn và SHA tập thử. Với `-PreflightOnly`, có thể dùng đường dẫn không tồn tại bên ngoài repo và SHA giả 64 ký tự. Script chỉ kiểm cấu hình, quyền egress, khóa và gửi probe tổng hợp có trần **0,01 USD**.
 
 ```powershell
-python -m eval.run_router_pair2_heldout preflight --families data/family-best-pair2 --candidate-lock data/heldout-candidate-pair2.json --automatic-cases 100
+./eval/run_heldout_operator.ps1 -SealedPath $sealedPath -ExpectedSha256 $sealedSha -BudgetUsd $approvedBudget -CandidateLock data/heldout-candidate-pair2.json -AutomaticCases 100 -ToolCases $approvedToolCount -ProviderDailyLimit 'gemini=500' -ProviderDailyRemaining "gemini=$geminiRemaining" -RatePreflight data/pair2-rate-preflight/approved.json -PreflightOnly
 ```
 
-Preflight gọi mỗi model trong khóa tối đa một lần, gồm hai model sinh, hai classifier và model embedding. Trần chung là **0,02 USD**. Nếu một probe trả 429, runner dừng preflight ngay. Hạn mức ngày đọc được phải đủ cho ước tính lượt gọi tối đa của từng model. Header vắng mặt nghĩa là chưa xác minh được hạn mức đó. Báo cáo in HTTP status, hạn mức đọc được, số lượt dự kiến, nhịp gọi và ước tính thời gian từ độ trễ probe, **chưa tính retry**. Biên bản và sổ nằm trong `data/pair2-rate-preflight/`. Một lượt preflight khác cần đường dẫn `--output` riêng và ngân sách được duyệt.
+`-ToolCases` nhận số lượng ca tool đã được xác nhận. Nếu bỏ qua, preflight lấy cận trên là toàn bộ số ca tự động. `-ProviderDailyRemaining` nhận số lượt còn lại do người vận hành xác minh, dùng khi provider thiếu header hạn mức còn lại. Mặc định Gemini là 500 lượt/ngày. Lệnh Python tương ứng nhận `--provider-daily-limit gemini=500` và `--provider-daily-remaining gemini=<số còn lại>`.
 
-Runner Pair 2 yêu cầu preflight đạt với đúng SHA khóa. Theo mặc định, nó dùng `data/pair2-rate-preflight/report.json`. Nếu đặt tên khác, truyền `--rate-preflight <report.json>` khi gọi runner trực tiếp. Mỗi provider có một luồng tuần tự cho cả lượt sinh, classifier và embedding. Khoảng nghỉ tối thiểu của Gemini là 6,5 giây hoặc chậm hơn nếu header RPM yêu cầu. Khi gặp HTTP 429, runner thử lại tối đa 5 lần với backoff lũy thừa và chờ ít nhất `Retry-After` nếu có. Báo cáo đếm retry theo chiến lược và provider trong `overhead.retry_counts`. Thời gian quan sát gồm cả lúc chờ hạ tầng.
+Preflight ước lượng một lượt sinh ở cận dưới và tối đa bốn lượt cho mỗi ca tool ở cận trên, mỗi model có chuỗi riêng. Phần OpenAI cộng lượt của Nano, Luna và embedding cho từng ca. Cận trên cộng 10% dự phòng retry, làm tròn lên theo provider. Preflight dừng nếu cận trên vượt 80% số lượt còn lại hoặc chưa xác minh được số dư Gemini. Thời gian ước tính dựa trên nhịp gọi và độ trễ probe, chưa tính retry.
 
-Retry này thuộc hạ tầng đo. Trong F01, một lượt logic vẫn có đúng một model và chính sách fallback giữ nguyên. Chỉ khi cạn retry mới ghi `provider_error` cho HTTP 429. Hạn gọi của model hoặc classifier vẫn áp dụng cho từng lượt HTTP. Sổ quyết toán 0 USD cho HTTP 429/503 thiếu usage theo F01-07. Lỗi khác thiếu usage tiếp tục giữ khoản dự phòng.
+Sau khi preflight đạt, chạy với đường dẫn và SHA thật cùng biên bản vừa tạo.
+
+```powershell
+./eval/run_heldout_operator.ps1 -SealedPath $sealedPath -ExpectedSha256 $sealedSha -BudgetUsd $approvedBudget -CandidateLock data/heldout-candidate-pair2.json -RatePreflight data/pair2-rate-preflight/approved.json
+```
+
+Runner kiểm SHA khóa và quota trước khi gửi dữ liệu. Mỗi provider có một luồng gọi. Gemini nghỉ tối thiểu 6,5 giây hoặc chậm hơn nếu header RPM yêu cầu. HTTP 429 do tốc độ được thử lại tối đa 5 lần theo backoff và `Retry-After`. Đây là retry của hạ tầng đo, trước khi F01 xử lý lỗi theo policy. HTTP 429 có quota ngày hoặc yêu cầu chờ quá 120 giây làm runner dừng ngay với lý do `hết hạn mức ngày`. Khi Gemini báo hết quota ngày ở preflight, giờ reset dự kiến được in theo giờ Việt Nam, chuyển từ nửa đêm giờ Pacific. [Tài liệu hạn mức Gemini](https://ai.google.dev/gemini-api/docs/rate-limits)
 
 ### Hủy lượt hỏng và chạy lại
 
-Chỉ dùng `void` cho lượt Pair 2 đã dừng vì ngân sách hoặc có hơn 5% kết quả `provider_error`. Lượt hoàn tất không thể void. Với lượt cũ chưa lưu SHA khóa, truyền tệp khóa gốc để đối chiếu nội dung đã lưu trước khi tính SHA. Tham số `--results-dir` dùng khi cần chỉ thẳng vào thư mục kết quả của worktree chứa lượt hỏng.
+Dùng `void` cho lượt Pair 2 chưa hoàn tất vì hết ngân sách, quota ngày hoặc có hơn 5% kết quả `provider_error`. Với lượt cũ chưa lưu SHA khóa, truyền tệp khóa gốc để đối chiếu. `--results-dir` chỉ đến thư mục kết quả của worktree chứa lượt hỏng khi chạy lệnh từ nơi khác.
 
 ```powershell
 python -m eval.run_router_heldout_final void --sha256 $sealedSha --reason $reason --candidate-lock data/heldout-candidate-pair2.json
 ```
 
-Lệnh chuyển cả thư mục sang `eval/results/heldout-final-void/<sha>-<lần>/` và ghi `VOID.json` với lý do, SHA khóa, thời điểm, số lượt và tổng sổ. Thư mục này bị Git bỏ qua. Sau khi preflight đạt, chạy lại ở cùng worktree tối đa một lần và dùng đúng tệp khóa theo SHA đã lưu. Báo cáo mới có `attempt: 2` và `void_record` trỏ tới biên bản.
+Lệnh chuyển thư mục sang `eval/results/heldout-final-void/<sha>-<lần>/`. `VOID.json` ghi lý do, SHA khóa, thời điểm, số lượt và tổng sổ. Thư mục bị Git bỏ qua. Chạy lại cùng SHA tối đa một lần với đúng khóa và cùng lịch sử void. Báo cáo mới ghi `attempt: 2` và đường dẫn `void_record`.

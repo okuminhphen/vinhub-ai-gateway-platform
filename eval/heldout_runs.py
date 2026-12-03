@@ -74,6 +74,7 @@ def void_run(out: Path, digest: str, reason: str, lock_path: Path | None = None)
             errors += json.loads(line)["status"] == "provider_error"
     expected = started["cases"] * len(STRATEGIES)
     stopped_by_budget = report.get("finish_status") == "budget_stopped" and rows < expected
+    stopped_by_quota = report.get("finish_status") == "daily_quota_stopped" and rows < expected
     if "finish_status" not in report and 0 <= rows < expected:
         # Runner trước O4 không ghi lỗi reserve. Đối chiếu biên còn lại với sổ chốt của báo cáo cũ.
         largest = max((Decimal(call["amount"]) for call in ledger.call_entries()), default=Decimal(0))
@@ -82,8 +83,8 @@ def void_run(out: Path, digest: str, reason: str, lock_path: Path | None = None)
             and totals["committed_usd"] + largest > ledger.limit
         )
     excess_errors = bool(rows and Decimal(errors) / rows > VOID_ERROR_RATE)
-    if not stopped_by_budget and not excess_errors:
-        raise ValueError("Chỉ void lượt dừng vì ngân sách hoặc có hơn 5% provider_error")
+    if not stopped_by_budget and not stopped_by_quota and not excess_errors:
+        raise ValueError("Chỉ void lượt dừng vì ngân sách, hạn mức ngày hoặc có hơn 5% provider_error")
     lock_sha = started.get("candidate_lock_sha256")
     if lock_sha is None:
         if lock_path is None:
@@ -102,7 +103,8 @@ def void_run(out: Path, digest: str, reason: str, lock_path: Path | None = None)
     receipt = {
         "reason": reason, "candidate_lock_sha256": lock_sha, "test_sha256": digest, "attempt": attempt,
         "time_utc": datetime.now(UTC).isoformat(), "measurements": rows, "expected_measurements": expected,
-        "provider_errors": errors, "budget_stopped": stopped_by_budget, "budget_limit_usd": str(ledger.limit),
+        "provider_errors": errors, "budget_stopped": stopped_by_budget, "daily_quota_stopped": stopped_by_quota,
+        "budget_limit_usd": str(ledger.limit),
         "ledger": {key: str(value) for key, value in totals.items()},
     }
     write_new(receipt_path, receipt)

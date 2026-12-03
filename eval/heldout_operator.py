@@ -17,6 +17,7 @@ from dotenv import dotenv_values
 from psycopg import Error as PostgresError
 
 from eval.guarded import EGRESS_ENV
+from eval.heldout_rate_preflight import PREFLIGHT_REPORT
 from eval.heldout_runs import run_attempt
 from eval.register_pilot_apps import PILOT_APPS
 from eval.router_pair2 import ARTIFACTS as PAIR2_ARTIFACTS
@@ -110,6 +111,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget-usd", required=True)
     parser.add_argument("--candidate-lock", type=Path)
     parser.add_argument("--preflight-only", action="store_true")
+    parser.add_argument("--automatic-cases", type=int, default=100)
+    parser.add_argument("--tool-cases", type=int)
+    parser.add_argument("--provider-daily-limit", action="append", default=[])
+    parser.add_argument("--provider-daily-remaining", action="append", default=[])
+    parser.add_argument("--rate-preflight", type=Path, default=PREFLIGHT_REPORT)
     args = parser.parse_args(argv)
     digest = args.expected_sha256.lower()
     try:
@@ -125,17 +131,32 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, RuntimeError):
         print("Dừng preflight · không thể kiểm tra đường dẫn hoặc đọc cấu hình repo.", file=sys.stderr)
         return 1
-    if args.preflight_only:
-        print("Preflight đạt. Tệp niêm phong chưa được mở.")
-        return 0
-
-    print("Preflight đạt. Bắt đầu lượt đánh giá.", flush=True)
     families, pair2 = candidate_files(lock_path)
+    if args.preflight_only:
+        if not pair2:
+            print("Preflight đạt. Tệp niêm phong chưa được mở.")
+            return 0
+        print("Đã kiểm cấu hình và quyền của app. Tệp niêm phong chưa được mở.", flush=True)
+        command = [
+            sys.executable, "-m", "eval.run_router_pair2_heldout", "preflight",
+            "--families", str(families), "--candidate-lock", str(lock_path),
+            "--automatic-cases", str(args.automatic_cases), "--output", str(args.rate_preflight),
+        ]
+        if args.tool_cases is not None:
+            command += ["--tool-cases", str(args.tool_cases)]
+        for option, values in (("--provider-daily-limit", args.provider_daily_limit),
+                               ("--provider-daily-remaining", args.provider_daily_remaining)):
+            for value in values:
+                command += [option, value]
+        return subprocess.run(command, env=env, check=False).returncode
+
+    print("Đã kiểm cấu hình. Kiểm preflight trước khi bắt đầu lượt đánh giá.", flush=True)
     runner = "eval.run_router_pair2_heldout" if pair2 else "eval.run_router_heldout_final"
     result = subprocess.run([
         sys.executable, "-m", runner, "--families", str(families),
         "--candidate-lock", str(lock_path), "--sealed-test", str(args.sealed_path),
         "--expected-sha256", digest, "--budget-usd", str(budget),
+        *(["--rate-preflight", str(args.rate_preflight)] if pair2 else []),
     ], env=env, check=False)
     report = (OUT / digest / "report.json").resolve()
     status = "đã tạo" if report.is_file() else "chưa tạo"

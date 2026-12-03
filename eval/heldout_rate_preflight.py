@@ -5,28 +5,33 @@ import asyncio
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime, time, timedelta, timezone
 from decimal import Decimal
-from math import isfinite
+from math import ceil, isfinite
 from pathlib import Path
 from time import monotonic
+from zoneinfo import ZoneInfo
 
 import httpx
 
 from eval.fit_router_v2 import EMBED_PRICE
 from eval.guarded import BudgetLedger, max_cost
-from eval.heldout_dispatch import MIN_PAUSE_S
+from eval.heldout_dispatch import MIN_PAUSE_S, rate_error
 from eval.heldout_runs import write_new
 from eval.register_pilot_apps import PILOT_APPS
 from eval.router_pair2 import MODELS, candidate_lock
 from eval.router_pair2_metrics import STRATEGIES
+from eval.run_pilot import MAX_TOOL_TURNS
 from eval.run_router_comparison import require_egress_app
 from src.config import get_settings
 from src.services.active_gateway import ActiveRoutingSettings
 from src.services.embedding_classifier import DEFAULT_EMBEDDING_MODEL
 from src.services.litellm_provider import GEMINI_ENDPOINT, OPENAI_ENDPOINT, input_token_bound
 
-PROBE_CAP = Decimal(".02")
-PREFLIGHT_REPORT = Path("data/pair2-rate-preflight/report.json")
+PROBE_CAP = Decimal(".01")
+PREFLIGHT_REPORT = Path("data/pair2-rate-preflight/shared.json")
+GENERATION_MODE = "shared_per_case_model"
+DEFAULT_DAILY_LIMITS = {"gemini": 500}
 PROBE_TEXT = "Say OK."
 PROBE_OUTPUT = 16
 LIMIT_HEADERS = {
@@ -72,40 +77,79 @@ def estimate_load(cases: int, tool_cases: int, pauses: dict, probes: list[dict],
                   models: list[ProbeModel]) -> dict:
     if not 0 <= tool_cases <= cases or cases <= 0:
         raise ValueError("Số ca tool phải nằm trong số ca tự động dương")
-    # Mỗi chiến lược có tối đa bốn lượt sinh trên ca tool, ba chiến lược có thêm một lượt phân loại.
-    turns = cases + 3 * tool_cases
+    # Một chuỗi sinh cho mỗi model, tối đa bốn lượt trên ca tool. Router vẫn chạy riêng.
+    turns = cases + (MAX_TOOL_TURNS - 1) * tool_cases
     count = len(STRATEGIES)
-    auxiliary = len(models) - len(MODELS)
-    totals = count * turns + auxiliary * cases
-    max_generator = (count - 1) * turns
-    vendor_max = {"gemini": max_generator, "openai": max_generator + auxiliary * cases}
-    model_max = {model.model: max_generator if index < len(MODELS) else cases
-                 for index, model in enumerate(models)}
-    # Runner hiện tuần tự theo ca/chiến lược. Cộng nhịp Gemini cho kịch bản có nhiều lượt Gemini nhất.
+    vendor_min = {vendor: 0 for vendor in pauses}
+    vendor_max = vendor_min.copy()
+    model_max = {}
+    for index, model in enumerate(models):
+        vendor_min[model.vendor] += cases
+        model_max[model.model] = turns if index < len(MODELS) else cases
+        vendor_max[model.vendor] += model_max[model.model]
+    # Dự phòng theo số lượt không retry. Runner chặn tại trần 80% nếu retry vượt dự kiến.
+    reserves = {vendor: ceil(maximum / 10) for vendor, maximum in vendor_max.items()}
+    estimates = {
+        vendor: {"min": vendor_min[vendor], "max_without_retries": maximum,
+                 "retry_reserve": reserves[vendor], "max_with_retry_reserve": maximum + reserves[vendor]}
+        for vendor, maximum in vendor_max.items()
+    }
     typical_latency = {vendor: max((p["latency_s"] for p in probes if p["provider"] == vendor), default=0)
                        for vendor in pauses}
-    def seconds(gemini_calls, openai_calls):
-        return round(gemini_calls * (pauses["gemini"] + typical_latency["gemini"])
-                     + openai_calls * (pauses["openai"] + typical_latency["openai"]))
 
-    estimate = {
+    def seconds(counts):
+        return round(sum(number * (pauses[vendor] + typical_latency[vendor]) for vendor, number in counts.items()))
+
+    return {
         "automatic_cases": cases, "tool_cases_ceiling": tool_cases, "strategy_cases": count * cases,
-        "min_calls": (count + auxiliary) * cases, "max_calls_without_retries": totals,
+        "min_calls": sum(vendor_min.values()), "max_calls_without_retries": sum(vendor_max.values()),
         "max_calls_by_provider": vendor_max, "max_calls_by_model": model_max,
-        "estimated_seconds": [seconds(cases, (count - 1 + auxiliary) * cases),
-                              seconds(max_generator, totals - max_generator)],
+        "provider_calls": estimates, "estimated_seconds": [seconds(vendor_min), seconds(vendor_max)],
     }
-    return estimate
 
 
-def quota_blockers(probes: list[dict], estimate: dict) -> list[str]:
-    blockers = []
+def quota_plan(probes: list[dict], estimate: dict, daily_limits: dict, remaining: dict) -> tuple[list, list, dict]:
+    blockers, unknown, caps = [], [], {}
+    # Nếu hạn mức đã biết cũng nhỏ hơn nhu cầu thì báo ngay dù header số dư còn thiếu.
+    for provider, limit in daily_limits.items():
+        if estimate["provider_calls"][provider]["max_with_retry_reserve"] > limit * 4 // 5:
+            blockers.append(provider)
+        if provider in remaining:
+            used_for_probes = sum(probe["provider"] == provider for probe in probes)
+            caps[provider] = max(0, min(remaining[provider], limit) - used_for_probes) * 4 // 5
+        elif provider not in {probe["provider"] for probe in probes if "remaining_requests_today" in probe["limits"]}:
+            unknown.append(provider)
     for probe in probes:
         limits = probe["limits"]
+        model_max = estimate["max_calls_by_model"][probe["model"]]
         daily = limits.get("remaining_requests_today", limits.get("requests_per_day"))
-        if daily is not None and daily < estimate["max_calls_by_model"][probe["model"]]:
+        if daily is not None and model_max + ceil(model_max / 10) > daily * 4 // 5:
             blockers.append(probe["model"])
-    return blockers
+        if probe["provider"] == "gemini" and "remaining_requests_today" in limits:
+            cap = min(limits["remaining_requests_today"], daily_limits.get("gemini", float("inf"))) * 4 // 5
+            caps["gemini"] = min(caps.get("gemini", cap), cap)
+    for provider, cap in caps.items():
+        if estimate["provider_calls"][provider]["max_with_retry_reserve"] > cap and provider not in blockers:
+            blockers.append(provider)
+    return blockers, unknown, caps
+
+
+def provider_counts(items: list[str], defaults: dict, *, allow_zero: bool = False) -> dict:
+    counts = defaults.copy()
+    for item in items:
+        provider, _, count = item.partition("=")
+        if provider not in MIN_PAUSE_S or not count.isascii() or not count.isdecimal():
+            raise ValueError("Hạn mức phải có dạng gemini=500 hoặc openai=500")
+        if not allow_zero and int(count) == 0:
+            raise ValueError("Hạn mức ngày phải dương")
+        counts[provider] = int(count)
+    return counts
+
+
+def gemini_reset_vietnam(now: datetime | None = None) -> str:
+    pacific = ZoneInfo("America/Los_Angeles")
+    tomorrow = (now or datetime.now(UTC)).astimezone(pacific).date() + timedelta(days=1)
+    return datetime.combine(tomorrow, time(), pacific).astimezone(timezone(timedelta(hours=7))).isoformat()
 
 
 async def probe(client: httpx.AsyncClient, settings, model: ProbeModel, ledger: BudgetLedger) -> dict:
@@ -158,12 +202,22 @@ async def probe(client: httpx.AsyncClient, settings, model: ProbeModel, ledger: 
         ledger.settle(call, max_cost(usage["input_tokens"], usage["output_tokens"], model.prices))
     elif response.status_code in (429, 503):
         ledger.settle(call, Decimal(0))
-    return {"model": model.model, "provider": model.vendor, "http_status": response.status_code,
-            "latency_s": latency, "limits": limits}
+    result = {"model": model.model, "provider": model.vendor, "http_status": response.status_code,
+              "latency_s": latency, "limits": limits}
+    if response.status_code == 429:
+        error = httpx.HTTPStatusError("probe rejected", request=httpx.Request("POST", url), response=response)
+        daily, delay = rate_error(error)
+        result.update(daily_quota=daily, retry_after_seconds=delay)
+        if daily and model.vendor == "gemini":
+            result["reset_vietnam"] = gemini_reset_vietnam()
+    return result
 
 
 async def rate_preflight(lock: dict, lock_sha: str, settings, ledger: BudgetLedger,
-                         cases: int, tool_cases: int) -> dict:
+                         cases: int, tool_cases: int, daily_limits: dict | None = None,
+                         remaining: dict | None = None) -> dict:
+    daily_limits = DEFAULT_DAILY_LIMITS if daily_limits is None else daily_limits
+    remaining = remaining or {}
     probes = []
     pauses = {**MIN_PAUSE_S}
     for arm in MODELS.values():
@@ -182,21 +236,26 @@ async def rate_preflight(lock: dict, lock_sha: str, settings, ledger: BudgetLedg
             if rpm:
                 pauses[model.vendor] = max(pauses[model.vendor], 60 / rpm)
             status = result["http_status"]
-            if status is None or not 200 <= status < 300 or quota_blockers([result], planned):
+            if status is None or not 200 <= status < 300 or quota_plan(probes, planned, daily_limits, remaining)[0]:
                 break
     estimate = estimate_load(cases, tool_cases, pauses, probes, models)
-    blockers = quota_blockers(probes, estimate)
+    blockers, unknown, caps = quota_plan(probes, estimate, daily_limits, remaining)
     return {
+        "generation_mode": GENERATION_MODE, "daily_limits": daily_limits, "reported_remaining": remaining,
+        "daily_call_caps": caps, "unknown_daily_remaining": unknown,
         "candidate_lock_sha256": lock_sha, "passed": len(probes) == len(models)
-        and all(200 <= (item["http_status"] or 0) < 300 for item in probes) and not blockers and not ledger.exhausted,
+        and all(200 <= (item["http_status"] or 0) < 300 for item in probes)
+        and not blockers and not unknown and not ledger.exhausted,
         "probes": probes, "pause_s": pauses, "estimate": estimate, "insufficient_daily_quota": blockers,
         "ledger": {key: str(value) for key, value in ledger.totals().items()},
     }
 
 
-def load_preflight(path: Path, sha: str, lock: dict, cases: int, tool_cases: int) -> dict:
+def load_preflight(path: Path, sha: str, lock: dict, cases: int | None = None,
+                   tool_cases: int | None = None) -> tuple[dict, dict]:
     report = json.loads(path.read_bytes())
-    if not report["passed"] or report["candidate_lock_sha256"] != sha:
+    if (not report["passed"] or report["candidate_lock_sha256"] != sha
+            or report.get("generation_mode") != GENERATION_MODE):
         raise ValueError("Cần preflight đạt cho cùng SHA khóa")
     models = probe_models(lock)
     if [(p["provider"], p["model"]) for p in report["probes"]] != [(m.vendor, m.model) for m in models]:
@@ -207,9 +266,13 @@ def load_preflight(path: Path, sha: str, lock: dict, cases: int, tool_cases: int
     if any(not isfinite(value) or value <= 0 for value in measured.values()):
         raise ValueError("Nhịp đo trong preflight không hợp lệ")
     pauses = {vendor: max(MIN_PAUSE_S[vendor], measured[vendor]) for vendor in MIN_PAUSE_S}
-    if quota_blockers(report["probes"], estimate_load(cases, tool_cases, pauses, report["probes"], models)):
-        raise ValueError("Hạn mức ngày đo được không đủ cho lượt chạy")
-    return pauses
+    cases = report["estimate"]["automatic_cases"] if cases is None else cases
+    tool_cases = report["estimate"]["tool_cases_ceiling"] if tool_cases is None else tool_cases
+    estimate = estimate_load(cases, tool_cases, pauses, report["probes"], models)
+    blockers, unknown, caps = quota_plan(report["probes"], estimate, report["daily_limits"], report["reported_remaining"])
+    if blockers or unknown:
+        raise ValueError("Hạn mức ngày đo được không đủ hoặc chưa được xác minh")
+    return pauses, caps
 
 
 def preflight_main(argv: list[str]) -> int:
@@ -218,11 +281,17 @@ def preflight_main(argv: list[str]) -> int:
     parser.add_argument("--candidate-lock", required=True, type=Path)
     parser.add_argument("--automatic-cases", required=True, type=int)
     parser.add_argument("--tool-cases", type=int)
+    parser.add_argument("--provider-daily-limit", action="append", default=[])
+    parser.add_argument("--provider-daily-remaining", action="append", default=[])
     parser.add_argument("--output", default=PREFLIGHT_REPORT, type=Path)
     options = parser.parse_args(argv)
     tool_cases = options.tool_cases if options.tool_cases is not None else options.automatic_cases
     try:
         lock, digest = locked_candidate(options.families, options.candidate_lock)
+        daily_limits = provider_counts(options.provider_daily_limit, DEFAULT_DAILY_LIMITS)
+        remaining = provider_counts(options.provider_daily_remaining, {}, allow_zero=True)
+        if any(provider not in daily_limits or left > daily_limits[provider] for provider, left in remaining.items()):
+            raise ValueError("Số dư ngày phải nằm trong hạn mức đã khai báo")
         estimate_load(options.automatic_cases, tool_cases, MIN_PAUSE_S, [], probe_models(lock))
         if not options.output.resolve().is_relative_to(Path("data").resolve()):
             raise ValueError("Chỉ lưu preflight dưới data/ của worktree")
@@ -234,9 +303,13 @@ def preflight_main(argv: list[str]) -> int:
         if options.output.exists():
             raise ValueError("Đã có biên bản preflight tại đường dẫn này")
         ledger = BudgetLedger(options.output.with_suffix(".budget.jsonl"), PROBE_CAP)
-        report = asyncio.run(rate_preflight(lock, digest, settings, ledger, options.automatic_cases, tool_cases))
+        report = asyncio.run(rate_preflight(lock, digest, settings, ledger, options.automatic_cases, tool_cases,
+                                            daily_limits, remaining))
         write_new(options.output, report)
         print(json.dumps(report, ensure_ascii=False))
+        for item in report["probes"]:
+            if item.get("reset_vietnam"):
+                print(f"Gemini hết hạn mức ngày · giờ reset dự kiến tại Việt Nam: {item['reset_vietnam']}")
         return int(not report["passed"])
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, SystemExit):
         print("Dừng preflight · kiểm tra khóa, số ca, egress, provider hoặc ngân sách probe.")

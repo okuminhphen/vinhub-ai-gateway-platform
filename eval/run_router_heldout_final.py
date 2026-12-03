@@ -30,7 +30,13 @@ from eval.compare_router_families import (
 )
 from eval.fit_router_v2 import EMBED_PRICE, KS, TAUS
 from eval.guarded import BudgetedClassifier, BudgetedProvider, BudgetExceededError, BudgetLedger, max_cost, usage_cost
-from eval.heldout_dispatch import PacedRouterClock, ProviderPacer
+from eval.heldout_dispatch import (
+    DailyQuotaError,
+    PacedRouterClock,
+    ProviderPacer,
+    RateRetriesExhaustedError,
+    SharedGeneration,
+)
 from eval.heldout_runs import claim, run_attempt, void_main, write_new
 from eval.judge_evidence import EVIDENCE_VERSIONS, evidence_flags
 from eval.outcomes import SCORED, bootstrap_diff
@@ -268,7 +274,7 @@ def strategy_plan(strategy: str, locked: dict) -> tuple[str | None, dict, dict |
 async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: LearnedRouterClassifier | None,
                    ledger: BudgetLedger,
                    inner, client, last_call: dict[str, float], *,
-                   pair2_terms=None, pacer: ProviderPacer | None = None) -> dict:
+                   pair2_terms=None, pacer: ProviderPacer | None = None, shared: SharedGeneration | None = None) -> dict:
     cheap, strong = locked["cheap"], locked["strong"]
     fixed, mapping, config = strategy_plan(strategy, locked)
     app = row["app_id"]
@@ -277,6 +283,7 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     classifier = None
     confidence, classifier_timeout = .60, CLASSIFIER_TIMEOUT_MS
     terminal: list[Exception] = []
+    generation_samples = []
 
     async def dispatch(provider, callback, timeout_ms):
         if terminal:
@@ -318,9 +325,25 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
 
     async def paced_generation(model, payload):
         guard.check(*(message["content"] for message in json.loads(payload)["messages"]))
+
+        async def call():
+            try:
+                return await dispatch(GENERATORS[model].vendor, partial(budgeted_provider.invoke, model, payload),
+                                      GENERATOR_TIMEOUT_MS)
+            except RateRetriesExhaustedError:
+                # Kết thúc thử lại của một model sinh. F01 vẫn quyết định fallback theo tuyến đã khóa.
+                if shared is not None and isinstance(terminal[-1], RateRetriesExhaustedError):
+                    terminal.pop()
+                raise
+
+        if terminal:
+            raise terminal[0]
+        if shared is not None:
+            sample, reused = await shared.get(index, model, payload, call)
+            generation_samples.append((model, sample, reused))
+            return sample.replay()
         try:
-            return await dispatch(GENERATORS[model].vendor, partial(budgeted_provider.invoke, model, payload),
-                                  GENERATOR_TIMEOUT_MS)
+            return await call()
         except TimeoutError:
             raise ProviderTimeoutError from None
 
@@ -360,7 +383,7 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
         elif response_ok:
             scored = score_deterministic(row, answer, reference_v2=True)
     elapsed_ms = (monotonic() - started) * 1000
-    if terminal and isinstance(terminal[0], BudgetExceededError):
+    if terminal and isinstance(terminal[0], (BudgetExceededError, DailyQuotaError)):
         raise terminal[0]
     if terminal:
         scored, response_ok = None, False
@@ -371,7 +394,8 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
     cost = str(sum(measured, Decimal(0))) if system_calls and len(system_calls) == len(measured) else None
     fallback = any(len(trace.attempts) > 1 or trace.classifier_status in ("error", "timeout", "low_confidence")
                    for trace in traces)
-    generation_dispatched = pacer is None or any(entry["kind"] == "generation" for entry in calls)
+    generation_dispatched = (bool(generation_samples) if shared is not None
+                             else pacer is None or any(entry["kind"] == "generation" for entry in calls))
     result = {"case_number": index, "strategy": strategy, "automatic": row["grading"] != "rubric",
             "status": "correct" if scored is True else ("wrong" if scored is False else
                                                         "unscored" if response_ok else "provider_error"),
@@ -400,6 +424,33 @@ async def evaluate(row: dict, index: int, strategy: str, locked: dict, learned: 
             pending_usd=str(sum(pending, Decimal(0))),
             error_retry_usd=str(sum(measured, Decimal(0)) - total) if total is not None else None,
         )
+        if shared is not None:
+            generation_costs = [
+                usage_cost(sample.usage, pair2_terms(model)[0]) if sample.usage is not None
+                else Decimal(0) if sample.error and sample.error[2].get("status_code") in (429, 503)
+                else None for model, sample, _ in generation_samples
+            ]
+            router_entries = [entry for entry in system_calls if entry["kind"] != "generation"]
+            router_cost = (sum((Decimal(entry["actual"]) for entry in router_entries), Decimal(0))
+                           if all(entry["actual"] is not None for entry in router_entries) else None)
+            generation_cost = sum(generation_costs, Decimal(0)) if None not in generation_costs else None
+            own_generation_cost = sum(
+                (fee for (_, _, reused), fee in zip(generation_samples, generation_costs, strict=True)
+                 if not reused and fee is not None), Decimal(0),
+            )
+            actual_generation_cost = sum(
+                (Decimal(entry["actual"]) for entry in system_calls
+                 if entry["kind"] == "generation" and entry["actual"] is not None), Decimal(0),
+            )
+            router_ms = router.decision_ms if not fixed else 0
+            result.update(
+                generation_reuses=sum(reused for _, _, reused in generation_samples),
+                usd=str(generation_cost + router_cost) if generation_cost is not None and router_cost is not None else None,
+                router_usd=str(router_cost) if router_cost is not None else None,
+                router_ms=round(router_ms, 3) if router_ms is not None else None,
+                latency_ms=round((router_ms or 0) + sum(sample.latency_ms for _, sample, _ in generation_samples), 3),
+                error_retry_usd=str(actual_generation_cost - own_generation_cost),
+            )
     return result
 
 
