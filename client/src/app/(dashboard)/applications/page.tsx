@@ -155,6 +155,7 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
   const [error, setError] = useState("");
   const [generating, setGenerating] = useState(false);
   const [revoking, setRevoking] = useState<KeyMeta | null>(null);
+  const [confirmingEgress, setConfirmingEgress] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -196,6 +197,7 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
     setBusy(true);
     try {
       onChanged(await f02Api.updateApp(app.id, { allow_external_egress: !app.allow_external_egress }));
+      setConfirmingEgress(false);
     } catch (e) {
       setError(msg(e));
     }
@@ -221,7 +223,7 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">{app.name}</h2>
             <StatusBadge tone={app.allow_external_egress ? "green" : "gray"}>
-              {app.allow_external_egress ? "Egress: Bật" : "Egress: Tắt"}
+              {app.allow_external_egress ? "External egress: Enabled" : "External egress: Disabled"}
             </StatusBadge>
           </div>
           <p className="text-sm text-[var(--muted)]">{app.description || "No description"}</p>
@@ -231,8 +233,8 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
             Try in Playground
           </Link>
           {isAdmin && (
-            <button className={btnGhost} onClick={toggleEgress} disabled={busy}>
-              {app.allow_external_egress ? "Tắt Egress" : "Bật Egress"}
+            <button className={btnGhost} onClick={() => setConfirmingEgress(true)} disabled={busy}>
+              {app.allow_external_egress ? "Disable egress" : "Enable egress"}
             </button>
           )}
           <button className={btnGhost} onClick={toggleStatus} disabled={busy}>
@@ -291,6 +293,20 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
 
       {generating && (
         <GenerateKeyModal appId={app.id} onClose={() => setGenerating(false)} onCreated={() => void load()} />
+      )}
+      {confirmingEgress && (
+        <ConfirmDialog
+          title={app.allow_external_egress ? "Disable external egress?" : "Enable external egress?"}
+          message={
+            app.allow_external_egress
+              ? `Các request của app "${app.name}" sẽ không còn được gửi tới nhà cung cấp LLM bên ngoài. Thao tác này được ghi nhận vào nhật ký kiểm toán.`
+              : `Dữ liệu (đã che PII) của app "${app.name}" sẽ được gửi tới nhà cung cấp LLM bên ngoài. Thao tác này được ghi nhận vào nhật ký kiểm toán.`
+          }
+          confirmLabel={app.allow_external_egress ? "Disable egress" : "Enable egress"}
+          busy={busy}
+          onConfirm={() => void toggleEgress()}
+          onCancel={() => setConfirmingEgress(false)}
+        />
       )}
       {revoking && (
         <ConfirmDialog

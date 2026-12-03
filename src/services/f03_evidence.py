@@ -24,9 +24,10 @@ class F05GateProvider:
             return None
         binding = approval.binding
         snapshot = candidate.snapshot
+        expected_scope = (snapshot.application_id,) if snapshot.application_id is not None else ("global",)
         if (binding.policy_id != candidate.policy_id or binding.policy_version != candidate.version
                 or approval.f03_config_hash != snapshot.config_hash
-                or (snapshot.application_id is not None and binding.scope != (snapshot.application_id,))):
+                or binding.scope != expected_scope):
             raise conflict("EVIDENCE_VERSION_MISMATCH", "Cấu hình hồi quy không khớp với phiên bản policy.")
 
         try:
@@ -35,8 +36,6 @@ class F05GateProvider:
             raise conflict(error.reason_code, "Bằng chứng hồi quy F05 không đủ điều kiện.") from None
         if not evidence.eligible_for_production or evidence.execution_mode != "live":
             raise conflict("NON_PRODUCTION_SOURCE", "Bằng chứng hồi quy chưa được duyệt cho production.")
-        if snapshot.application_id is None and binding.scope != ("global",):
-            raise conflict("EVIDENCE_VERSION_MISMATCH", "Bằng chứng hồi quy global policy phải thuộc phạm vi global.")
 
         return GateReport(
             evaluation_run_id=evidence.evaluation_run_id,

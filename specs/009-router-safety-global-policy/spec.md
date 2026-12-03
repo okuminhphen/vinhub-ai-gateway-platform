@@ -46,6 +46,9 @@ Platform Admin tạo và kích hoạt một phiên bản policy toàn hệ thố
 
 ### User Story 3 - Phát hiện tấn công gián tiếp (Indirect Injection) ở bước phân loại (Priority: P2)
 
+> [!NOTE]
+> **Trạng thái hiện tại (trước 06/12)**: Cờ `F01_CLASSIFIER_DETECT_INJECTION` (mặc định `false`) và trường `LLMClassification.injection_risk` hiện ở trạng thái **thử nghiệm (chỉ parse & phục vụ eval)**, **chưa nối vào `safety_flags` hay luồng `flag`/`block`** trên runtime. Việc nối tín hiệu này vào luồng xử lý production sẽ thực hiện trong một PR riêng sau Demo Day.
+
 Khi prompt chứa nội dung bên ngoài có ẩn chỉ dẫn lạc đề (kiểu indirect prompt injection), bộ phân loại của Gateway đánh giá đồng thời độ khó và tín hiệu rủi ro injection mà không cần thêm vòng gọi mạng riêng, giúp nâng khả năng phát hiện vượt giới hạn của luật chuỗi ký tự cố định.
 
 **Why this priority**: Các cuộc tấn công gián tiếp ẩn trong email, bảng biểu hoặc đoạn mã không thể bắt bằng luật cố định mà không làm tăng báo nhầm; kết hợp ở bước phân loại giúp tăng độ phủ bảo mật mà vẫn giữ độ trễ ổn định.

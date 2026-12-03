@@ -2,7 +2,7 @@ import { apiBase } from "./api";
 
 export type RequestStatus = "success" | "error" | "cancelled";
 export const requestErrorCodes = [
-  "PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",
+  "PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION", "SAFETY_BLOCKED",
 ] as const;
 export const attemptErrorCodes = [
   "PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "SIMULATED_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",

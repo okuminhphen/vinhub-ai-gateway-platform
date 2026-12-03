@@ -152,10 +152,20 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
 
     users = PostgresApplicationStore(postgres_url)
     admin_user = users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
-    application = users.create_app(admin_user, "Develop demo app", None)
-    # Seed the legacy row using its schema. The new store requires the 012 column.
+    # Seed legacy rows using the 001 schema. The new store requires the 012/016 columns.
+    from src.services.applications import new_application
+
+    application = new_application(admin_user, "Develop demo app", None)
     key, raw_key = issue_key(application, "Develop integration")
     with open_postgres(postgres_url) as conn:
+        conn.execute("""
+            INSERT INTO applications (id, owner_id, name, description, status, created_at)
+            VALUES (%(id)s, %(owner_id)s, %(name)s, %(description)s, %(status)s, %(created_at)s)
+        """, application.model_dump())
+        conn.execute("""
+            INSERT INTO application_members (application_id, user_id, can_read, can_manage, can_use_playground)
+            VALUES (%s, %s, true, true, true)
+        """, (application.id, admin_user.id))
         conn.execute("""
             INSERT INTO api_keys (id, application_id, name, key_hash, prefix, created_at)
             VALUES (%(id)s, %(application_id)s, %(name)s, %(key_hash)s, %(prefix)s, %(created_at)s)

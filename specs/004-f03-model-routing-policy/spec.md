@@ -89,3 +89,4 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 ## Assumptions
 
 - Tập model, độ ưu tiên giữa các mục tiêu và cách xác định hiệu lực bằng chứng chốt cùng F01/F05 trong plan. Màn quản trị theo [Wireframe G1](../../docs/g1/Wireframe_UI_Flow.md). Fixture gate dùng để kiểm tra phát triển F03; điều kiện phát hành dùng kết quả F05 thật.
+- Cấu hình `injection_action` (`flag`/`block` trong `config_hash`) và quy trình kích hoạt Global Policy (`scope=("global",)` qua cổng hồi quy F05) được mô tả tại [Đặc tả 009 — Nâng cấp Guardrail & Global Policy](../009-router-safety-global-policy/spec.md).

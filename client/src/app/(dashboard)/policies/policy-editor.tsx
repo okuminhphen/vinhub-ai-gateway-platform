@@ -234,7 +234,9 @@ export function PolicyEditor({ existing, models, apps, runtimeLimits, onSaved, o
           <label className={label}>Khi phát hiện prompt injection<select className={input} name="injection_action" defaultValue={existing?.injection_action ?? "flag"}>
             <option value="flag">Gắn cờ quan sát (flag)</option>
             <option value="block">Chặn yêu cầu (block)</option>
-          </select></label>
+          </select>
+            <span className="text-xs font-normal text-[var(--muted)]">Chọn <code>block</code> sẽ từ chối request nghi chèn lệnh với mã <code>SAFETY_BLOCKED</code>. Đổi lựa chọn này sẽ tạo phiên bản mới và phải chạy lại hồi quy F05.</span>
+          </label>
           <label className={label}>Khi hết ứng viên<select className={input} value={exhausted}
             onChange={(event) => setExhausted(event.target.value as PolicyInput["on_exhausted"])}>
             <option value="error">Trả lỗi</option><option value="global_fallback">Thử dự phòng chung</option>

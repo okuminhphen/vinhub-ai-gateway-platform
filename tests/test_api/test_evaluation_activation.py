@@ -28,6 +28,7 @@ def create_candidate(services, actor):
         services.store.models[model_id] = services.store.models.pop(model.id).model_copy(update={"id": model_id})
     return services.policies.create_policy(actor, PolicyDraft.model_validate({
         "name": "Fixture candidate",
+        "application_id": "app_001",
         "rules": [
             {"difficulty": difficulty, "primary_model": primary, "fallback_models": [fallback]}
             for difficulty, primary, fallback in (
@@ -73,9 +74,9 @@ def test_f02_admin_reads_f05_report_and_f03_requires_valid_evidence_and_confirma
             assert services.activation.history(actor) == history
 
         def run_eval(version, scenario="pass"):
-            previous = services.activation.get_active_snapshot()
+            previous = services.activation.get_active_snapshot("app_001")
             runtime = build_runtime(
-                scenario=scenario, app_ids=tuple(store.apps),
+                scenario=scenario, app_ids=("app_001",),
                 policy_binding=(version.policy_id, version.version, version.snapshot.config_hash),
             )
             gate.add_source(runtime, version)
@@ -90,7 +91,7 @@ def test_f02_admin_reads_f05_report_and_f03_requires_valid_evidence_and_confirma
             assert report["regression"]["status"] == scenario
             assert report["evidence"]["binding"]["policy_version"] == version.version
             assert report["evidence"]["eligible_for_production"] is False
-            assert services.activation.get_active_snapshot() == previous
+            assert services.activation.get_active_snapshot("app_001") == previous
             return runtime, run_id
 
         rejected(candidate.version, "eval_missing", "EVIDENCE_MISSING")
@@ -125,7 +126,7 @@ def test_f02_admin_reads_f05_report_and_f03_requires_valid_evidence_and_confirma
         accepted = activation(candidate.version, run_id, True)
         assert accepted.status_code == 200, accepted.text
         assert accepted.json()["actor_id"] == actor.id
-        assert services.activation.get_active_snapshot().version == candidate.version
+        assert services.activation.get_active_snapshot("app_001").version == candidate.version
 
         _, newer_id = run_eval(newer)
         updated = activation(newer.version, newer_id, True)
@@ -140,4 +141,4 @@ def test_f02_admin_reads_f05_report_and_f03_requires_valid_evidence_and_confirma
         assert rolled_back.status_code == 200, rolled_back.text
         assert rolled_back.json()["action"] == "rollback"
         assert rolled_back.json()["previous_version"] == newer.version
-        assert services.activation.get_active_snapshot().version == candidate.version
+        assert services.activation.get_active_snapshot("app_001").version == candidate.version
