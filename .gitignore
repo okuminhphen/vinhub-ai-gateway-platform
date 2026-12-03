@@ -18,6 +18,8 @@ env/
 .env.production
 /eval/results/f05-pilot/
 /eval/results/router-comparison/
+/eval/results/heldout-final/
+/eval/results/heldout-final-void/
 
 # IDE
 .vscode/

@@ -7,7 +7,8 @@ from math import isfinite
 
 
 def rate_limit_details(error: Exception) -> dict[str, str | float | None]:
-    if getattr(error, "status_code", None) != 429:
+    response = getattr(error, "response", None)
+    if (getattr(error, "status_code", None) or getattr(response, "status_code", None)) != 429:
         return {}
     body = getattr(error, "body", None)
     payload = body.get("error", body) if isinstance(body, dict) else {}
@@ -18,7 +19,6 @@ def rate_limit_details(error: Exception) -> dict[str, str | float | None]:
         value = payload.get(key)
         if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", value):
             details[key] = value
-    response = getattr(error, "response", None)
     header = getattr(response, "headers", {}).get("Retry-After")
     if header:
         try:

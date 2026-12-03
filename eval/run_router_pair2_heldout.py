@@ -6,20 +6,24 @@ import argparse
 import asyncio
 import json
 import os
+import sys
 from decimal import Decimal
 from pathlib import Path
 
 from eval.guarded import BudgetExceededError, BudgetLedger
-from eval.router_pair2 import AUTO, MODELS, candidate_lock, generator_terms
+from eval.heldout_dispatch import ProviderPacer
+from eval.heldout_rate_preflight import PREFLIGHT_REPORT, load_preflight, locked_candidate, preflight_main
+from eval.heldout_runs import PAIR2_SCHEMA, VOID_ERROR_RATE, claim, run_attempt, write_new
+from eval.router_pair2 import AUTO, MODELS, generator_terms
 from eval.router_pair2_metrics import STRATEGIES, Measurement, paired_metrics
 from eval.run_clean_benchmark import _live_provider, _make_openai_client
 from eval.run_router_comparison import require_egress_app
-from eval.run_router_heldout_final import OUT, BoundProviders, claim, evaluate, load_sealed, write_new
+from eval.run_router_heldout_final import OUT, BoundProviders, evaluate, load_sealed
 from src.config import get_settings
 from src.services.active_gateway import ActiveRoutingSettings
 from src.services.learned_router import LearnedRouterClassifier
 
-REPORT_SCHEMA = "p135-heldout-pair2-v1"
+REPORT_SCHEMA = PAIR2_SCHEMA
 
 
 def summarize(results: list[dict], expected: int) -> dict:
@@ -33,9 +37,11 @@ def summarize(results: list[dict], expected: int) -> dict:
     return paired_metrics(rows, expected)
 
 
-async def run(rows: list[dict], lock: dict, families: Path, target: Path, budget: Decimal) -> int:
+async def run(rows: list[dict], lock: dict, families: Path, target: Path, budget: Decimal,
+              pauses: dict[str, float]) -> int:
     provider = BoundProviders({key: _live_provider(arm) for key, arm in MODELS.items()})
     ledger = BudgetLedger(target / "budget_ledger.jsonl", budget)
+    pacer = ProviderPacer(pauses)
     results, last_call = [], {}
     async with _make_openai_client(30) as client:
         estimators = {
@@ -50,7 +56,7 @@ async def run(rows: list[dict], lock: dict, families: Path, target: Path, budget
                         break
                     try:
                         result = await evaluate(row, index, strategy, lock, estimators.get(strategy), ledger, provider,
-                                                client, last_call, pair2_terms=generator_terms)
+                                                client, last_call, pair2_terms=generator_terms, pacer=pacer)
                     except BudgetExceededError:
                         break
                     results.append(result)
@@ -60,41 +66,58 @@ async def run(rows: list[dict], lock: dict, families: Path, target: Path, budget
                 if ledger.exhausted:
                     break
     summary = summarize(results, len(rows))
+    expected = len(rows) * len(STRATEGIES)
+    errors = sum(row["status"] == "provider_error" for row in results)
+    if len(results) < expected:
+        finish_status = "budget_stopped" if ledger.exhausted else "interrupted"
+    else:
+        finish_status = "provider_error" if Decimal(errors) / expected > VOID_ERROR_RATE else "completed"
+    started = json.loads((target / "started.json").read_bytes())
     write_new(target / "report.json", {
         "schema": REPORT_SCHEMA, "test_sha256": target.name, "automatic_cases": len(rows),
+        "finish_status": finish_status, "measurements": len(results), "provider_errors": errors,
+        **{key: started[key] for key in ("attempt", "void_record", "candidate_lock_sha256") if key in started},
         "metrics": summary, "candidate": lock, "ledger": {k: str(v) for k, v in ledger.totals().items()},
         "overhead": {
-            field: str(sum((Decimal(result[field]) for result in results if result[field] is not None), Decimal(0)))
-            for field in ("error_retry_usd", "pending_usd")
+            "retry_counts": {strategy: {vendor: pacer.retries.get(strategy, {}).get(vendor, 0) for vendor in pauses}
+                             for strategy in STRATEGIES},
+            "pause_s": pauses,
+            **{field: str(sum((Decimal(result[field]) for result in results if result[field] is not None), Decimal(0)))
+               for field in ("error_retry_usd", "pending_usd")},
         },
     })
-    return int(ledger.exhausted or len(results) != len(rows) * len(STRATEGIES))
+    return int(ledger.exhausted or finish_status != "completed")
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments[:1] == ["preflight"]:
+        return preflight_main(arguments[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--families", required=True, type=Path)
     parser.add_argument("--candidate-lock", required=True, type=Path)
     parser.add_argument("--sealed-test", required=True, type=Path)
     parser.add_argument("--expected-sha256", required=True)
     parser.add_argument("--budget-usd", required=True, type=Decimal)
-    args = parser.parse_args(argv)
+    parser.add_argument("--rate-preflight", default=PREFLIGHT_REPORT, type=Path)
+    args = parser.parse_args(arguments)
     try:
-        current = candidate_lock(args.families)
-        if current != json.loads(args.candidate_lock.read_bytes()):
-            raise ValueError("Candidate differs from lock")
+        current, lock_sha = locked_candidate(args.families, args.candidate_lock)
+        run_attempt(OUT, args.expected_sha256, lock_sha)
         if not args.budget_usd.is_finite() or args.budget_usd <= 0:
             raise ValueError("Budget must be positive and finite")
         rows = [row for row in load_sealed(args.sealed_test, args.expected_sha256) if row["grading"] in AUTO]
         if not rows:
             raise ValueError("No automatically graded cases")
+        pauses = load_preflight(args.rate_preflight, lock_sha, current, len(rows),
+                                sum(row["grading"] == "tool" for row in rows))
         settings, config = get_settings(), ActiveRoutingSettings()
         for app in sorted({row["app_id"] for row in rows}):
             require_egress_app(app, settings, config)
         if not settings.openai_api_key.strip() or not settings.gemini_api_key.strip():
             raise ValueError("Missing provider configuration")
-        target = claim(OUT, args.expected_sha256, current, len(rows))
-        return asyncio.run(run(rows, current, args.families, target, args.budget_usd))
+        target = claim(OUT, args.expected_sha256, current, len(rows), lock_sha=lock_sha)
+        return asyncio.run(run(rows, current, args.families, target, args.budget_usd, pauses))
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, SystemExit):
         # Keep provider payloads and sealed cases out of operator output.
         print("Dừng Pair 2 · kiểm tra khóa, dữ liệu niêm phong, egress, provider hoặc ngân sách.")
