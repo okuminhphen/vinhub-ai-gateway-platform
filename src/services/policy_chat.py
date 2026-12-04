@@ -18,7 +18,9 @@ from src.services.prompt_routing import redact_pii
 
 
 class read_policy_context(ScopedInput):  # noqa: N801
-    """Read policy scope, current preferences and the allowed catalog for this app."""
+    """Read active routing rules, fallback conditions and hard trace evidence for a named model."""
+
+    model_ref: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._ /-]*$")
 
 
 class read_routing_metrics(ScopedInput):  # noqa: N801
@@ -181,25 +183,57 @@ def _grounded_answer(outputs: dict) -> str:
         }
         return reasons.get(proposal.get("reason"), "Lịch sử hiện tại chưa đủ bằng chứng để đề xuất đổi fallback.")
     metrics = outputs.get("read_routing_metrics")
-    if metrics is not None:
-        return (
-            f"Đã đọc {metrics['requests']} request của phiên bản đang chạy. Có {metrics['cost_coverage']} request "
-            f"có số liệu chi phí và {metrics['latency_coverage']} request có latency."
-        )
     context = outputs.get("read_policy_context")
-    if context:
-        previous = context.get("previous_proposal", {})
-        estimates = previous.get("evidence", {}).get("estimates")
-        if estimates and previous.get("status") != "stale":
-            return (
-                "Trong đề xuất đang xem, sau khi dự trù cho model chính, F01 còn "
-                f"{estimates['remaining_budget_usd']} USD. Fallback hiện tại cần dự trù "
-                f"{estimates['current_fallback_reservation_usd']} USD, ứng viên cần "
-                f"{estimates['proposed_fallback_reservation_usd']} USD. Đây là số dự trù ngân sách."
-            )
-        return "Mình đã đọc ngữ cảnh policy và preference của ứng dụng. Bạn muốn tối ưu hay tạo policy đầu tiên?"
+    if context and ("model_evidence" in context or metrics is None):
+        return _context_answer(context)
+    if metrics is not None:
+        filters = metrics["filters"]
+        labels = [f"{filters['days']} ngày"]
+        if filters.get("difficulty"):
+            labels.append(f"độ khó {filters['difficulty']}")
+        if filters.get("model_id"):
+            labels.append(f"model {filters['model_id']}")
+        scope = ", ".join(labels)
+        count = metrics["requests"]
+        if not count:
+            return f"Chưa có request đủ điều kiện trong mẫu ({scope}). Chưa có tỷ lệ lỗi, chi phí hoặc độ trễ để báo cáo."
+        errors = sum(metrics["error_counts"].values())
+        return (f"Đã đọc {count} request ({scope}). Tỷ lệ lỗi {errors / count:.1%} ({errors}/{count}). "
+                f"Độ phủ chi phí {metrics['cost_coverage']}/{count}, độ phủ độ trễ {metrics['latency_coverage']}/{count}.")
     trace = outputs.get("read_trace_metadata")
     if trace:
         return f"Trace {trace['id']} có trạng thái {trace['status']}."
     return "Trợ lý chưa đọc được dữ liệu cho câu hỏi này."
 
+
+
+def _context_answer(context: dict) -> str:
+    rules = [rule for rule in context.get("active_rules", []) if rule["difficulty"] == "hard"]
+    rules.sort(key=lambda rule: rule["task_type"] != "default")
+    statements = []
+    for rule in rules:
+        fallbacks = ", ".join(rule["fallback_models"]) or "chưa cấu hình"
+        task = f" ({rule['task_type']})" if rule["task_type"] != "default" else ""
+        statements.append(f"Tuyến hard{task} dùng {rule['primary_model']} làm model chính, dự phòng: {fallbacks}.")
+    if rules and context.get("fallback_on"):
+        statements.append(f"Điều kiện fallback: {', '.join(context['fallback_on'])}.")
+    if evidence := context.get("model_evidence"):
+        model, count = evidence["model"], evidence["requests"]
+        if model is None:
+            statements.append("Chưa xác định được model được hỏi trong catalog có thể đối chiếu.")
+        elif count:
+            statements.append(f"Có {count} trace hard trong mẫu 7 ngày ghi nhận lượt thử {model}.")
+        else:
+            statements.append(f"Chưa thấy trace hard đủ điều kiện trong mẫu 7 ngày có lượt thử {model}.")
+        if evidence.get("truncated"):
+            statements.append("Mẫu đã chạm giới hạn, nên số trên chỉ phản ánh phần đã đọc.")
+    previous = context.get("previous_proposal", {})
+    estimates = previous.get("evidence", {}).get("estimates")
+    if estimates and previous.get("status") != "stale":
+        statements.append(
+            f"Trong đề xuất đang xem, sau khi dự trù cho model chính, F01 còn "
+            f"{estimates['remaining_budget_usd']} USD. Fallback hiện tại cần dự trù "
+            f"{estimates['current_fallback_reservation_usd']} USD, ứng viên cần "
+            f"{estimates['proposed_fallback_reservation_usd']} USD."
+        )
+    return " ".join(statements) or "Chưa có tuyến hard trong policy đang áp dụng."

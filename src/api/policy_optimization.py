@@ -175,9 +175,9 @@ def delete_chat(
 def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None) -> dict:
     allowed_traces = {}
 
-    def context() -> dict:
+    def context(model_ref: str | None = None) -> dict:
         with advisor_transaction(url, app_id, request) as advisor:
-            data = advisor.context()
+            data = advisor.context(model_ref)
             if previous:
                 proposal = _current(advisor, advisor.store.proposal(previous))
                 data["previous_proposal"] = {
@@ -190,7 +190,7 @@ def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None
         with advisor_transaction(url, app_id, request) as advisor:
             data, rows = advisor.metrics(**filters)
         allowed_traces.update({row.id: row for row in rows[:5]})
-        return data
+        return {**data, "filters": filters}
 
     def trace(request_id: str) -> dict:
         row = allowed_traces.get(request_id)
