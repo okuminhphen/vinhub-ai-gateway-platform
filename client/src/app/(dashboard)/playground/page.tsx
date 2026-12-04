@@ -10,28 +10,29 @@ import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Completion } from "@/lib/f02Api";
 import { requestTraceHref } from "@/lib/observability";
+import { tr } from "@/lib/i18n";
 
 const MAX_PROMPT = 5000;
 const PROMPT_EXAMPLES = [
   {
-    label: "Tính hạn phản hồi SLA",
+    get label() { return tr("Tính hạn phản hồi SLA", "Compute SLA deadline"); },
     text: "Ticket INC-204 được tạo lúc 09:10. Theo SLA, bộ phận IT phải phản hồi trong 30 phút kể từ lúc tạo ticket. Hạn phản hồi là mấy giờ? Chỉ trả lời theo định dạng HH:mm.",
   },
   {
-    label: "Bàn giao ticket cuối ca",
+    get label() { return tr("Bàn giao ticket cuối ca", "End-of-shift handover"); },
     text: "Ghi chú cuối ca: INC-204 VPN đã khôi phục và ticket đã đóng; INC-207 máy in tầng 3 chưa xử lý, Linh kiểm tra lúc 14:00; INC-211 chờ người dùng xác nhận đã vào được tài khoản, Nam theo dõi lúc 15:00. Viết bàn giao cho ca sau. Chỉ liệt kê ticket còn mở, mỗi dòng gồm mã ticket, người phụ trách, giờ và việc tiếp theo. Sắp xếp theo giờ.",
   },
   {
-    label: "Ưu tiên xử lý sự cố",
+    get label() { return tr("Ưu tiên xử lý sự cố", "Prioritise incidents"); },
     text: "Bạn là trưởng ca IT, chỉ có hai kỹ sư trực. VPN lỗi khiến 25 nhân viên từ xa không làm việc được. Cùng lúc, cổng thanh toán chập chờn, 15% giao dịch thất bại trong 10 phút. Ưu tiên một sự cố, phân công hai kỹ sư và nêu điều kiện đổi ưu tiên. Trả lời trong 3 gạch đầu dòng ngắn.",
   },
 ];
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : "Có lỗi xảy ra.");
+const msg = (e: unknown) => (e instanceof Error ? e.message : tr("Có lỗi xảy ra.", "Something went wrong."));
 
 export default function PlaygroundPage() {
   return (
-    <Suspense fallback={<p role="status" className="text-sm">Đang mở Playground…</p>}>
+    <Suspense fallback={<p role="status" className="text-sm">{tr("Đang mở Playground…", "Opening Playground…")}</p>}>
       <Playground />
     </Suspense>
   );
@@ -126,7 +127,7 @@ function Playground() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">API Playground</h1>
-          <p className="text-sm text-[var(--muted)]">Gửi yêu cầu bằng danh tính ứng dụng của bạn.</p>
+          <p className="text-sm text-[var(--muted)]">{tr("Gửi yêu cầu bằng danh tính ứng dụng của bạn.", "Send requests using your application's identity.")}</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-sm">
@@ -138,7 +139,7 @@ function Playground() {
               disabled={loading || !apps?.length}
               aria-describedby={invalidApp || app?.status === "disabled" ? "playground-app-status" : undefined}
             >
-              <option value="" disabled>{apps === null && !appLoadError ? "Đang tải…" : "Chọn ứng dụng"}</option>
+              <option value="" disabled>{apps === null && !appLoadError ? tr("Đang tải…", "Loading…") : tr("Chọn ứng dụng", "Choose an application")}</option>
               {(apps ?? []).map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -168,20 +169,20 @@ function Playground() {
       </div>
 
       <ErrorNote message={appLoadError} />
-      <ErrorNote message={models?.error ? `Không tải được danh sách model. ${models.error}` : ""} />
+      <ErrorNote message={models?.error ? tr(`Không tải được danh sách model. ${models.error}`, `Could not load the model list. ${models.error}`) : ""} />
       {activeAppId && models === null && (
-        <p id="playground-model-status" className="text-sm text-[var(--muted)]" role="status">Đang tải model của ứng dụng…</p>
+        <p id="playground-model-status" className="text-sm text-[var(--muted)]" role="status">{tr("Đang tải model của ứng dụng…", "Loading the application's models…")}</p>
       )}
       {apps?.length === 0 && !invalidApp && (
         <Card>
-          <p className="text-sm">Bạn chưa có application nào. Hãy tạo một application ở trang Applications &amp; Keys trước.</p>
+          <p className="text-sm">{tr("Bạn chưa có application nào. Hãy tạo một application ở trang Applications & Keys trước.", "You have no applications yet. Create one on the Applications & Keys page first.")}</p>
         </Card>
       )}
       {(invalidApp || app?.status === "disabled") && (
         <p id="playground-app-status" role="status" className="rounded-md bg-[var(--review)] px-3 py-2 text-sm">
           {invalidApp
-            ? "Không tìm thấy ứng dụng trong phạm vi bạn được cấp. Hãy chọn ứng dụng hợp lệ để gửi request."
-            : "Ứng dụng này đã bị tắt. Hãy chọn ứng dụng đang hoạt động để gửi request."}
+            ? tr("Không tìm thấy ứng dụng trong phạm vi bạn được cấp. Hãy chọn ứng dụng hợp lệ để gửi request.", "Application not found in your scope. Choose a valid application to send a request.")
+            : tr("Ứng dụng này đã bị tắt. Hãy chọn ứng dụng đang hoạt động để gửi request.", "This application is disabled. Choose an active application to send a request.")}
         </p>
       )}
 
@@ -189,7 +190,7 @@ function Playground() {
         <Card className="space-y-3">
           <form onSubmit={send} className="space-y-3">
             <fieldset disabled={loading} className="min-w-0">
-              <legend className="mb-2 text-sm font-medium">Prompt mẫu</legend>
+              <legend className="mb-2 text-sm font-medium">{tr("Prompt mẫu", "Sample prompts")}</legend>
               <div className="flex flex-wrap gap-2">
                 {PROMPT_EXAMPLES.map((example) => (
                   <button
@@ -210,7 +211,7 @@ function Playground() {
                 value={prompt}
                 maxLength={MAX_PROMPT}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Phân tích nguyên nhân lỗi 502 trong hệ microservices…"
+                placeholder={tr("Phân tích nguyên nhân lỗi 502 trong hệ microservices…", "Analyse the cause of 502 errors in a microservices system…")}
               />
             </label>
             <div className="flex items-center gap-2">
@@ -238,7 +239,7 @@ function Playground() {
               className="min-h-24 whitespace-pre-wrap rounded-md border border-[var(--line)] bg-[var(--canvas)] p-3 text-sm"
               aria-live="polite"
             >
-              {loading ? "Đang chờ phản hồi…" : (answer ?? <span className="text-[var(--muted)]">Chưa có phản hồi.</span>)}
+              {loading ? tr("Đang chờ phản hồi…", "Waiting for a response…") : (answer ?? <span className="text-[var(--muted)]">{tr("Chưa có phản hồi.", "No response yet.")}</span>)}
             </div>
           </div>
         </Card>

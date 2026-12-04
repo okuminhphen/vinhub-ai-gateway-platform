@@ -8,12 +8,13 @@ import { formatQuality, strategyName } from "./evaluation-format";
 import styles from "./evaluation.module.css";
 import type { ReportAccess } from "./report-access";
 import { errorMessage } from "./use-run-history";
+import { tr } from "@/lib/i18n";
 
 const exclusionLabel: Record<ParetoExclusion, string> = {
-  INCOMPATIBLE_BENCHMARK: "Khác điều kiện benchmark",
-  MISSING_METRIC: "Thiếu số đo",
-  INCOMPLETE_COVERAGE: "Độ phủ chưa đủ",
-  EXECUTION_ERROR: "Có lỗi thực thi",
+  get INCOMPATIBLE_BENCHMARK() { return tr("Khác điều kiện benchmark", "Different benchmark conditions"); },
+  get MISSING_METRIC() { return tr("Thiếu số đo", "Missing measurements"); },
+  get INCOMPLETE_COVERAGE() { return tr("Độ phủ chưa đủ", "Insufficient coverage"); },
+  get EXECUTION_ERROR() { return tr("Có lỗi thực thi", "Execution errors"); },
 };
 
 function resultHref(point: ParetoPoint, appId?: string) {
@@ -51,7 +52,7 @@ export function ParetoPanel({ access, report, onUnavailable }: {
     event.preventDefault();
     const ids = [...new Set(input.trim().split(/[,\s]+/).filter(Boolean))];
     if (ids.length > 8 || ids.some((id) => !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id))) {
-      setFormError("Nhập tối đa 8 mã báo cáo hợp lệ.");
+      setFormError(tr("Nhập tối đa 8 mã báo cáo hợp lệ.", "Enter at most 8 valid report IDs."));
       return;
     }
     setFormError("");
@@ -61,24 +62,24 @@ export function ParetoPanel({ access, report, onUnavailable }: {
   const points = visible?.data?.points ?? [];
   const frontier = points.filter((point) => point.status === "frontier").length;
 
-  return <section className={dashboard.panel} aria-label="Biên Pareto">
+  return <section className={dashboard.panel} aria-label={tr("Biên Pareto", "Pareto frontier")}>
     <div className={dashboard.panelHeading}>
-      <h2>Biên Pareto</h2><span>{visible?.data ? `${frontier}/${points.length} điểm trên biên` : "Chi phí · P95 · Quality"}</span>
+      <h2>{tr("Biên Pareto", "Pareto frontier")}</h2><span>{visible?.data ? tr(`${frontier}/${points.length} điểm trên biên`, `${frontier}/${points.length} points on frontier`) : tr("Chi phí · P95 · Quality", "Cost · P95 · Quality")}</span>
     </div>
     <form className={`${styles.body} ${dashboard.filters}`} onSubmit={submit}>
-      <label className={dashboard.field}>Mã báo cáo đối chiếu
+      <label className={dashboard.field}>{tr("Mã báo cáo đối chiếu", "Comparison report IDs")}{" "}
         <input value={input} onChange={(event) => setInput(event.target.value)} maxLength={1040}
-          placeholder="Tối đa 8 mã, cách nhau bằng dấu phẩy" />
+          placeholder={tr("Tối đa 8 mã, cách nhau bằng dấu phẩy", "Up to 8 IDs, separated by commas")} />
       </label>
-      <div className={styles.actions}><button type="submit">So sánh báo cáo</button></div>
+      <div className={styles.actions}><button type="submit">{tr("So sánh báo cáo", "Compare reports")}</button></div>
     </form>
     {formError && <p className={dashboard.empty} role="alert">{formError}</p>}
-    {!visible && <p className={dashboard.empty} role="status">Đang đọc số đo đã lưu…</p>}
+    {!visible && <p className={dashboard.empty} role="status">{tr("Đang đọc số đo đã lưu…", "Reading saved measurements…")}</p>}
     {visible?.error && <p className={dashboard.empty} role="alert">{visible.error}</p>}
-    {visible?.data && <div className={dashboard.tableViewport} tabIndex={0} role="region" aria-label="Bảng Pareto">
+    {visible?.data && <div className={dashboard.tableViewport} tabIndex={0} role="region" aria-label={tr("Bảng Pareto", "Pareto table")}>
       <table className={dashboard.table}>
-        <thead><tr><th scope="col">Chiến lược và nguồn</th><th scope="col">Chi phí</th><th scope="col">P95</th>
-          <th scope="col">Quality</th><th scope="col">Kết luận</th></tr></thead>
+        <thead><tr><th scope="col">{tr("Chiến lược và nguồn", "Strategy and source")}</th><th scope="col">{tr("Chi phí", "Cost")}</th><th scope="col">P95</th>
+          <th scope="col">Quality</th><th scope="col">{tr("Kết luận", "Verdict")}</th></tr></thead>
         <tbody>{points.map((point) => {
           const { summary } = point;
           return <tr key={`${point.report_id}:${point.strategy}`}>
@@ -90,9 +91,9 @@ export function ParetoPanel({ access, report, onUnavailable }: {
             <td>{formatLatency(summary.p95_latency_ms)}<br /><small>{summary.coverage.latency.available}/{summary.coverage.latency.expected} · {summary.source.latency}</small></td>
             <td>{formatQuality(summary.quality_score)}<br /><small>{summary.coverage.quality.available}/{summary.coverage.quality.expected} · {summary.source.quality}</small></td>
             <td>
-              {point.status === "frontier" ? <span className={dashboard.status} data-status="success">Trên biên</span>
-                : point.status === "dominated" && point.dominated_by ? <>Bị trội<br /><small>{strategyName[point.dominated_by.strategy]} · {point.dominated_by.report_id}</small></>
-                  : <>Loại khỏi biên<br /><small>{point.exclusions.map((reason) => exclusionLabel[reason]).join(" · ")}</small></>}
+              {point.status === "frontier" ? <span className={dashboard.status} data-status="success">{tr("Trên biên", "On frontier")}</span>
+                : point.status === "dominated" && point.dominated_by ? <>{tr("Bị trội", "Dominated")}<br /><small>{strategyName[point.dominated_by.strategy]} · {point.dominated_by.report_id}</small></>
+                  : <>{tr("Loại khỏi biên", "Excluded")}<br /><small>{point.exclusions.map((reason) => exclusionLabel[reason]).join(" · ")}</small></>}
             </td>
           </tr>;
         })}</tbody>

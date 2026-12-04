@@ -9,15 +9,16 @@ import { fallbackErrors, f03Api, messageOf, type Activation, type CatalogModel, 
   type PolicyVersion, type RuntimeCheck } from "@/lib/f03Api";
 import { GateChecksTable } from "../../evaluations/report-panels";
 import { PolicyEditor } from "./policy-editor";
+import { tr } from "@/lib/i18n";
 
 const policyStatus = {
-  draft: ["Bản nháp", "gray"],
-  evaluating: ["Đang đánh giá", "amber"],
-  passed: ["Hồi quy đạt", "green"],
-  failed: ["Hồi quy trượt", "red"],
-  expired: ["Bằng chứng hết hiệu lực", "amber"],
-  active: ["Đang áp dụng", "green"],
-  superseded: ["Đã thay thế", "gray"],
+  get draft() { return [tr("Bản nháp", "Draft"), "gray"] as const; },
+  get evaluating() { return [tr("Đang đánh giá", "Evaluating"), "amber"] as const; },
+  get passed() { return [tr("Hồi quy đạt", "Regression passed"), "green"] as const; },
+  get failed() { return [tr("Hồi quy trượt", "Regression failed"), "red"] as const; },
+  get expired() { return [tr("Bằng chứng hết hiệu lực", "Evidence expired"), "amber"] as const; },
+  get active() { return [tr("Đang áp dụng", "Active"), "green"] as const; },
+  get superseded() { return [tr("Đã thay thế", "Superseded"), "gray"] as const; },
 } as const;
 
 function PolicyStatusBadge({ status }: { status: PolicyVersion["status"] }) {
@@ -26,32 +27,32 @@ function PolicyStatusBadge({ status }: { status: PolicyVersion["status"] }) {
 }
 
 const unverifiedReasons: Record<Exclude<RuntimeCheck["reason"], null | "FINGERPRINT_MISMATCH">, string> = {
-  RUNTIME_UNAVAILABLE: "backend không chạy chế độ policy active",
-  EVIDENCE_UNAVAILABLE: "không còn đọc được bằng chứng hồi quy",
-  FINGERPRINT_NOT_RECORDED: "bằng chứng không ghi cấu hình runtime",
+  get RUNTIME_UNAVAILABLE() { return tr("backend không chạy chế độ policy active", "the backend is not running in active-policy mode"); },
+  get EVIDENCE_UNAVAILABLE() { return tr("không còn đọc được bằng chứng hồi quy", "the regression evidence can no longer be read"); },
+  get FINGERPRINT_NOT_RECORDED() { return tr("bằng chứng không ghi cấu hình runtime", "the evidence does not record the runtime configuration"); },
 };
 
 function RuntimeStatus({ check }: { check?: RuntimeCheck }) {
-  if (!check) return <span className="text-[var(--muted)]">Không kiểm tra</span>;
-  if (check.status === "match") return <StatusBadge tone="green">Khớp bằng chứng</StatusBadge>;
-  if (check.status === "drift") return <StatusBadge tone="red">Lệch bằng chứng</StatusBadge>;
-  return <span className="flex flex-wrap items-center gap-2"><StatusBadge tone="amber">Chưa xác minh</StatusBadge>
+  if (!check) return <span className="text-[var(--muted)]">{tr("Không kiểm tra", "Not checked")}</span>;
+  if (check.status === "match") return <StatusBadge tone="green">{tr("Khớp bằng chứng", "Matches evidence")}</StatusBadge>;
+  if (check.status === "drift") return <StatusBadge tone="red">{tr("Lệch bằng chứng", "Differs from evidence")}</StatusBadge>;
+  return <span className="flex flex-wrap items-center gap-2"><StatusBadge tone="amber">{tr("Chưa xác minh", "Not verified")}</StatusBadge>
     {check.reason && check.reason !== "FINGERPRINT_MISMATCH" &&
       <span className="text-xs text-[var(--muted)]">{unverifiedReasons[check.reason]}</span>}</span>;
 }
 
 async function readRegression(policy: PolicyVersion, runId: string, signal?: AbortSignal) {
   const token = getToken();
-  if (!token) throw new Error("Vui lòng đăng nhập lại.");
+  if (!token) throw new Error(tr("Vui lòng đăng nhập lại.", "Please sign in again."));
   const result = await getEvaluationRun(token, runId, undefined, signal);
-  if (result.status !== "completed") throw new Error("Lượt hồi quy chưa hoàn tất.");
+  if (result.status !== "completed") throw new Error(tr("Lượt hồi quy chưa hoàn tất.", "The regression run has not finished."));
   const { report, evidence } = result;
   if (result.run_id !== runId || report.run_id !== runId || report.kind !== "regression"
       || report.policy_id !== policy.id || report.policy_version !== policy.version
       || (evidence && (evidence.binding.policy_id !== policy.id || evidence.binding.policy_version !== policy.version
         || evidence.evaluation_run_id !== runId || evidence.report_id !== report.report_id
         || evidence.binding.candidate_snapshot_hash !== report.candidate_snapshot_hash))) {
-    throw new Error("Báo cáo hồi quy không khớp phiên bản policy đang kiểm tra.");
+    throw new Error(tr("Báo cáo hồi quy không khớp phiên bản policy đang kiểm tra.", "The regression report does not match the policy version being checked."));
   }
   return result;
 }
@@ -72,7 +73,7 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
   const [reason, setReason] = useState("");
   const action = policy.status === "superseded" ? "rollback" : "activate";
   const reasonValid = reason.trim().length >= 10;
-  const actionLabel = action === "rollback" ? "Khôi phục phiên bản" : "Kích hoạt phiên bản";
+  const actionLabel = action === "rollback" ? tr("Khôi phục phiên bản", "Restore version") : tr("Kích hoạt phiên bản", "Activate version");
   const [busy, setBusy] = useState(Boolean(initialRunId));
   const [error, setError] = useState("");
 
@@ -128,7 +129,7 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
     if (!evidence?.valid_until || Date.parse(evidence.valid_until) <= Date.now()) {
       setReportCheckedAt(Date.now());
       confirm(false);
-      throw new Error("Bằng chứng hồi quy đã hết hiệu lực.");
+      throw new Error(tr("Bằng chứng hồi quy đã hết hiệu lực.", "The regression evidence has expired."));
     }
     await f03Api.activate(policy, report.run_id, reason.trim(), action);
     await refresh();
@@ -138,15 +139,15 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
   return <Card className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="font-semibold">{policy.name}</h2><code className="text-xs">{policy.version}</code></div>
-      <button className={btnGhost} type="button" onClick={close}>Đóng</button>
+      <button className={btnGhost} type="button" onClick={close}>{tr("Đóng", "Close")}</button>
     </div>
-    <p className="text-sm">Thử model dự phòng khi: {fallbackErrors.filter((item) => policy.fallback_on.includes(item.id))
-      .map((item) => item.label).join(", ") || "không có loại lỗi nào"}.</p>
+    <p className="text-sm">{tr("Thử model dự phòng khi:", "Try the fallback model on:")}{" "}{fallbackErrors.filter((item) => policy.fallback_on.includes(item.id))
+      .map((item) => item.label).join(", ") || tr("không có loại lỗi nào", "no error types")}.</p>
     <button className={btnGhost} disabled={busy} type="button" onClick={() => void perform(async () => {
       setValidation(await f03Api.validate(policy));
       confirm(false);
-    })}>Kiểm tra cấu hình</button>
-    {validation && (validation.valid ? <p role="status">Cấu hình hợp lệ.</p> :
+    })}>{tr("Kiểm tra cấu hình", "Check configuration")}</button>
+    {validation && (validation.valid ? <p role="status">{tr("Cấu hình hợp lệ.", "Configuration is valid.")}</p> :
       <ul role="alert" className="list-disc space-y-1 pl-5 text-sm text-[var(--error)]">
         {validation.issues.map((issue) => <li key={issue.code + issue.path}><code>{issue.path}</code> · {issue.message}</li>)}
       </ul>)}
@@ -157,40 +158,40 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
           kind: "regression", policy_id: policy.id, policy_version: policy.version,
         } }}>Run Regression</Link>}
       </div>
-      <label className="grid gap-1 text-sm">Mã lượt chạy hồi quy<input className={input} value={runId} required disabled={busy}
+      <label className="grid gap-1 text-sm">{tr("Mã lượt chạy hồi quy", "Regression run ID")}<input className={input} value={runId} required disabled={busy}
         onChange={(event) => { setRunId(event.target.value); setReport(undefined); confirm(false); }} /></label>
-      <button className={btnGhost} type="submit" disabled={busy || !runId.trim()}>Kiểm tra báo cáo</button>
+      <button className={btnGhost} type="submit" disabled={busy || !runId.trim()}>{tr("Kiểm tra báo cáo", "Check report")}</button>
     </form>
     {report && <div className="min-w-0 space-y-2">
       <p role="status" className="text-sm">
-        <strong>{report.regression?.status.toUpperCase() ?? "Hoàn tất"}</strong>
-        {report.execution_mode === "fixture" && " · Dữ liệu mẫu (fixture)"}
-        {expired && report.execution_mode !== "fixture" && " · Bằng chứng đã hết hiệu lực."}
-        {!eligible && " · Chưa có bằng chứng đủ điều kiện kích hoạt."}
+        <strong>{report.regression?.status.toUpperCase() ?? tr("Hoàn tất", "Completed")}</strong>
+        {report.execution_mode === "fixture" && tr(" · Dữ liệu mẫu (fixture)", " · Sample data (fixture)")}
+        {expired && report.execution_mode !== "fixture" && tr(" · Bằng chứng đã hết hiệu lực.", " · Evidence has expired.")}
+        {!eligible && tr(" · Chưa có bằng chứng đủ điều kiện kích hoạt.", " · No evidence eligible for activation yet.")}
       </p>
       <p className="break-words text-sm text-[var(--muted)]">
         Dataset {report.report.dataset_version} · Baseline {report.report.baseline.baseline_model_id}
       </p>
       {report.regression && report.regression.checks.length > 0
         ? <GateChecksTable checks={report.regression.checks} />
-        : <p className="text-sm text-[var(--muted)]">Báo cáo chưa có số đo theo tiêu chí hồi quy.</p>}
+        : <p className="text-sm text-[var(--muted)]">{tr("Báo cáo chưa có số đo theo tiêu chí hồi quy.", "The report has no measurements for the regression criteria.")}</p>}
     </div>}
     <p className="text-sm text-[var(--muted)]">
-      Người duyệt bộ tiêu chí · {(report ? readApprover(report.report.criteria) : policy.criteria_approved_by) ?? "Chưa ghi nhận"}
+      {tr("Người duyệt bộ tiêu chí ·", "Criteria approved by ·")}{" "}{(report ? readApprover(report.report.criteria) : policy.criteria_approved_by) ?? tr("Chưa ghi nhận", "Not recorded")}
     </p>
     {report && <p className="text-sm text-[var(--muted)]">
-      Người duyệt rubric · {readApprover(report.report.rubric) ?? "Chưa ghi nhận"}
+      {tr("Người duyệt rubric ·", "Rubric approved by ·")}{" "}{readApprover(report.report.rubric) ?? tr("Chưa ghi nhận", "Not recorded")}
     </p>}
     <label className="grid gap-1 text-sm">
-      Lý do xác nhận
+      {tr("Lý do xác nhận", "Confirmation reason")}{" "}
       <textarea className={input} value={reason} minLength={10} maxLength={500} rows={2}
         aria-describedby="policy-reason-help" onChange={(event) => { setReason(event.target.value); confirm(false); }} />
-      <span id="policy-reason-help" className="text-xs text-[var(--muted)]">Tối thiểu 10 ký tự. Lý do sẽ được lưu vào lịch sử.</span>
+      <span id="policy-reason-help" className="text-xs text-[var(--muted)]">{tr("Tối thiểu 10 ký tự. Lý do sẽ được lưu vào lịch sử.", "At least 10 characters. The reason is saved to history.")}</span>
     </label>
     <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={confirmed} onChange={(event) => confirm(event.target.checked)}
         disabled={busy || !eligible || !validation?.valid || policy.status === "active"} />
-      Xác nhận {action === "rollback" ? "khôi phục" : "áp dụng"} phiên bản {policy.version}
+      {tr("Xác nhận", "Confirm")}{" "}{action === "rollback" ? tr("khôi phục", "restore") : tr("áp dụng", "apply")}{" "}{tr("phiên bản", "version")}{" "}{policy.version}
     </label>
     <button className={btnPrimary} disabled={busy || !eligible || !validation?.valid || !confirmed || !reasonValid || policy.status === "active"}
       type="button" onClick={() => void activate()}>{actionLabel}</button>
@@ -233,44 +234,43 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">Routing Policies</h2>
         <button className={btnPrimary} disabled={!models.some((model) => model.enabled)} type="button"
-          onClick={() => { setReview(undefined); setEdit(null); }}>Tạo policy</button>
+          onClick={() => { setReview(undefined); setEdit(null); }}>{tr("Tạo policy", "Create policy")}</button>
       </div>
       {!policies.production_gate_available && <p role="status" className="mb-4 text-sm text-[var(--muted)]">
-        Chưa có nguồn hồi quy production từ F05. Cổng kích hoạt và khôi phục đang đóng.
+        {tr("Chưa có nguồn hồi quy production từ F05. Cổng kích hoạt và khôi phục đang đóng.", "No production regression source from F05 yet. Activation and restore are closed.")}{" "}
       </p>}
       {drifted.length > 0 && <p role="alert" className="mb-4 rounded-md border border-[var(--error)] bg-[var(--error-bg)] px-3 py-2 text-sm text-[var(--error)]">
-        Cấu hình đang chạy khác bằng chứng hồi quy của {drifted.map((check) => check.version).join(", ")}.
-        Gateway vẫn phục vụ request. Chạy lại hồi quy trên cấu hình hiện tại trước khi kích hoạt hoặc khôi phục.
+        {tr("Cấu hình đang chạy khác bằng chứng hồi quy của", "The running configuration differs from the regression evidence of")}{" "}{drifted.map((check) => check.version).join(", ")}{tr(". Gateway vẫn phục vụ request. Chạy lại hồi quy trên cấu hình hiện tại trước khi kích hoạt hoặc khôi phục.", ". The Gateway still serves requests. Rerun the regression on the current configuration before activating or restoring.")}{" "}
       </p>}
       <DataTable rows={policies.active_versions} rowKey={(row) => row.application_id ?? "global"}
-        empty="Chưa có phiên bản production được kích hoạt." columns={[
-          { header: "Phạm vi đang áp dụng", cell: (row) => row.application_id ? appNames.get(row.application_id) ?? row.application_id : "Toàn hệ thống" },
-          { header: "Phiên bản đang áp dụng", cell: (row) => <code>{row.version}</code> },
-          { header: "Cấu hình runtime", cell: (row) => <RuntimeStatus check={runtimeChecks.get(row.application_id)} /> },
+        empty={tr("Chưa có phiên bản production được kích hoạt.", "No production version has been activated.")} columns={[
+          { header: tr("Phạm vi đang áp dụng", "Active scope"), cell: (row) => row.application_id ? appNames.get(row.application_id) ?? row.application_id : tr("Toàn hệ thống", "Whole system") },
+          { header: tr("Phiên bản đang áp dụng", "Active version"), cell: (row) => <code>{row.version}</code> },
+          { header: tr("Cấu hình runtime", "Runtime configuration"), cell: (row) => <RuntimeStatus check={runtimeChecks.get(row.application_id)} /> },
         ]} />
-      <DataTable rows={policies.items} rowKey={(policy) => policy.id} empty="Chưa có policy." columns={[
+      <DataTable rows={policies.items} rowKey={(policy) => policy.id} empty={tr("Chưa có policy.", "No policies yet.")} columns={[
         { header: "Policy", cell: (row) => <strong>{row.name}</strong> },
-        { header: "Phạm vi", cell: (row) => row.application_id ? appNames.get(row.application_id) ?? row.application_id : "Toàn hệ thống" },
-        { header: "Phiên bản mới nhất", cell: (row) => <code>{row.version}</code> },
-        { header: "Trạng thái", cell: (row) => <PolicyStatusBadge status={row.status} /> },
-        { header: "Hồi quy gần nhất", cell: (row) => <code>{row.latest_evaluation_run_id ?? "—"}</code> },
-        { header: "Thao tác", cell: (row) => <div className="flex gap-2">
-          <button className={btnGhost} type="button" onClick={() => inspect(row)}>Kiểm tra</button>
-          <button className={btnGhost} type="button" onClick={() => { setReview(undefined); setEdit(row); }}>Sửa</button>
-          <button className={btnGhost} disabled={loadingHistory} type="button" onClick={() => void showVersions(row)}>Phiên bản</button>
+        { header: tr("Phạm vi", "Scope"), cell: (row) => row.application_id ? appNames.get(row.application_id) ?? row.application_id : tr("Toàn hệ thống", "Whole system") },
+        { header: tr("Phiên bản mới nhất", "Latest version"), cell: (row) => <code>{row.version}</code> },
+        { header: tr("Trạng thái", "Status"), cell: (row) => <PolicyStatusBadge status={row.status} /> },
+        { header: tr("Hồi quy gần nhất", "Latest regression"), cell: (row) => <code>{row.latest_evaluation_run_id ?? "—"}</code> },
+        { header: tr("Thao tác", "Actions"), cell: (row) => <div className="flex gap-2">
+          <button className={btnGhost} type="button" onClick={() => inspect(row)}>{tr("Kiểm tra", "Check")}</button>
+          <button className={btnGhost} type="button" onClick={() => { setReview(undefined); setEdit(row); }}>{tr("Sửa", "Edit")}</button>
+          <button className={btnGhost} disabled={loadingHistory} type="button" onClick={() => void showVersions(row)}>{tr("Phiên bản", "Version")}</button>
         </div> },
       ]} />
     </Card>
     <ErrorNote message={error} />
     {versions && <Card className="space-y-3">
-      <div className="flex items-center justify-between gap-3"><h2 className="font-semibold">Phiên bản · {versions.name}</h2>
-        <button className={btnGhost} type="button" onClick={() => setVersions(undefined)}>Đóng</button></div>
+      <div className="flex items-center justify-between gap-3"><h2 className="font-semibold">{tr("Phiên bản ·", "Versions ·")}{" "}{versions.name}</h2>
+        <button className={btnGhost} type="button" onClick={() => setVersions(undefined)}>{tr("Đóng", "Close")}</button></div>
       <ul className="space-y-2">
         {versions.items.map((version) => <li className="flex flex-wrap items-center gap-2" key={version.version}>
           <code>{version.version}</code>
           <PolicyStatusBadge status={version.status} />
           {version.latest_evaluation_run_id && <code>{version.latest_evaluation_run_id}</code>}
-          <button className={btnGhost} type="button" onClick={() => inspect(version)}>Kiểm tra</button>
+          <button className={btnGhost} type="button" onClick={() => inspect(version)}>{tr("Kiểm tra", "Check")}</button>
         </li>)}
       </ul>
     </Card>}
@@ -287,14 +287,14 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
       await refresh();
     }} close={() => setReview(undefined)} />}
     <Card>
-      <h2 className="mb-4 font-semibold">Lịch sử kích hoạt</h2>
-      <DataTable rows={history} rowKey={(row) => row.id} empty="Chưa có lượt kích hoạt." columns={[
-        { header: "Thao tác", cell: (row) => row.action === "activate" ? "Kích hoạt" : "Khôi phục" },
-        { header: "Phiên bản", cell: (row) => <code>{row.previous_version ? row.previous_version + " → " : ""}{row.version}</code> },
-        { header: "Người xác nhận", cell: (row) => row.actor_id },
-        { header: "Lượt hồi quy", cell: (row) => <code>{row.evaluation_run_id}</code> },
-        { header: "Lý do", cell: (row) => row.reason ?? "Chưa ghi nhận" },
-        { header: "Thời điểm", cell: (row) => new Date(row.created_at).toLocaleString("vi-VN") },
+      <h2 className="mb-4 font-semibold">{tr("Lịch sử kích hoạt", "Activation history")}</h2>
+      <DataTable rows={history} rowKey={(row) => row.id} empty={tr("Chưa có lượt kích hoạt.", "No activations yet.")} columns={[
+        { header: tr("Thao tác", "Actions"), cell: (row) => row.action === "activate" ? tr("Kích hoạt", "Activate") : tr("Khôi phục", "Restore") },
+        { header: tr("Phiên bản", "Version"), cell: (row) => <code>{row.previous_version ? row.previous_version + " → " : ""}{row.version}</code> },
+        { header: tr("Người xác nhận", "Confirmed by"), cell: (row) => row.actor_id },
+        { header: tr("Lượt hồi quy", "Regression run"), cell: (row) => <code>{row.evaluation_run_id}</code> },
+        { header: tr("Lý do", "Reason"), cell: (row) => row.reason ?? tr("Chưa ghi nhận", "Not recorded") },
+        { header: tr("Thời điểm", "Time"), cell: (row) => new Date(row.created_at).toLocaleString("vi-VN") },
       ]} />
     </Card>
   </div>;

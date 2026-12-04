@@ -8,9 +8,10 @@ import {
   type ProgressMark,
   type ReportQuery,
 } from "@/lib/evaluations";
+import { tr } from "@/lib/i18n";
 
 export function errorMessage(error: unknown) {
-  return error instanceof EvaluationHttpError ? error.message : "Không kết nối được API Evaluation. Hãy thử lại.";
+  return error instanceof EvaluationHttpError ? error.message : tr("Không kết nối được API Evaluation. Hãy thử lại.", "Could not reach the Evaluation API. Please try again.");
 }
 
 type RunRead = { key: string; view?: EvaluationRunView; error?: string; stalled?: boolean };

@@ -35,6 +35,7 @@ import {
 } from "./run-setup";
 import { RunProgress } from "./run-progress";
 import { errorMessage, useRun } from "./use-run-history";
+import { tr } from "@/lib/i18n";
 
 const defaultQuery: ReportQuery = { group_by: "task_type" };
 
@@ -101,7 +102,7 @@ export function EvaluationPage() {
 
   if (!user || !token) return null;
   if (user.role !== "platform_admin") {
-    return <div className={dashboard.notice} role="alert">Chỉ Platform Admin được mở Evaluation.</div>;
+    return <div className={dashboard.notice} role="alert">{tr("Chỉ Platform Admin được mở Evaluation.", "Only Platform Admins can open Evaluation.")}</div>;
   }
 
   const isLive = liveCheck.options?.execution_mode === "live";
@@ -112,11 +113,11 @@ export function EvaluationPage() {
 
   return <div className={styles.stack}>
     <header className={dashboard.header}>
-      <div><h1>Routing Evaluation</h1><p>So sánh Fixed Model và Intelligent Routing</p></div>
+      <div><h1>Routing Evaluation</h1><p>{tr("So sánh Fixed Model và Intelligent Routing", "Compare Fixed Model and Intelligent Routing")}</p></div>
     </header>
-    {candidate && <p className={dashboard.notice}>Ứng viên hồi quy <strong>{candidate.id || "—"}</strong> · <code>{candidate.version || "—"}</code></p>}
+    {candidate && <p className={dashboard.notice}>{tr("Ứng viên hồi quy", "Regression candidate")}{" "}<strong>{candidate.id || "—"}</strong> · <code>{candidate.version || "—"}</code></p>}
     {!liveCheck.done
-      ? <p className={dashboard.notice} role="status">Đang kiểm tra nguồn Evaluation…</p>
+      ? <p className={dashboard.notice} role="status">{tr("Đang kiểm tra nguồn Evaluation…", "Checking the Evaluation source…")}</p>
       : canOpen
         ? <EvaluationWorkspace
             key={JSON.stringify([user.id, isLive, regression, policyId, policyVersion, reportRun])}
@@ -130,8 +131,8 @@ export function EvaluationPage() {
             reportRun={reportRun}
           />
         : <p className={dashboard.notice} role="status">{g1DemoEnabled
-            ? "Nguồn Evaluation mẫu chưa hỗ trợ đúng policy và phiên bản này."
-            : "Nguồn hồi quy live chưa được cấu hình cho môi trường này."}</p>}
+            ? tr("Nguồn Evaluation mẫu chưa hỗ trợ đúng policy và phiên bản này.", "The sample Evaluation source does not support this policy version.")
+            : tr("Nguồn hồi quy live chưa được cấu hình cho môi trường này.", "Live regression is not configured in this environment.")}</p>}
   </div>;
 }
 
@@ -285,7 +286,7 @@ function EvaluationWorkspace({
       setResume(undefined);
     } catch (error) {
       setResume({ runId, pending: false, error: error instanceof EvaluationHttpError && error.status === 409
-        ? "Chưa thể chạy tiếp: lượt này vẫn đang được xử lý, đã hoàn tất, hoặc cấu hình runtime đã đổi."
+        ? tr("Chưa thể chạy tiếp: lượt này vẫn đang được xử lý, đã hoàn tất, hoặc cấu hình runtime đã đổi.", "Cannot resume: this run is still processing, already finished, or the runtime configuration changed.")
         : errorMessage(error) });
     }
     // Đọc lại trạng thái và bắt đầu tự hỏi lại từ đầu.
@@ -311,22 +312,21 @@ function EvaluationWorkspace({
 
   return <div className={styles.workspace}>
     <div className={styles.stack}>
-      <RunHistory entries={entries} selected={selected} onSelect={selectRun} />
       <RunSetup datasets={datasets} dataset={dataset} kind={kind} locked={submitting} lockKind={lockKind} live={liveSetup}
         onKind={(next) => { clearRetry(); setKind(next); setChosenDataset(""); }}
         onDataset={(key) => { clearRetry(); setChosenDataset(key); }} onSubmit={() => void submit()} />
-      {!datasetRead && <p role="status" className={dashboard.notice}>Đang tải dataset…</p>}
+      {!datasetRead && <p role="status" className={dashboard.notice}>{tr("Đang tải dataset…", "Loading datasets…")}</p>}
       {datasetRead?.error && <div className={dashboard.notice} role="alert">
-        <p>{datasetRead.error}</p><button className={dashboard.textButton} type="button" onClick={() => { setDatasetRead(undefined); setDatasetRetry(datasetRetry + 1); }}>Tải lại dataset</button>
+        <p>{datasetRead.error}</p><button className={dashboard.textButton} type="button" onClick={() => { setDatasetRead(undefined); setDatasetRetry(datasetRetry + 1); }}>{tr("Tải lại dataset", "Reload datasets")}</button>
       </div>}
-      {submitting && <p role="status" className={dashboard.notice}>Đang gửi lượt chạy…</p>}
+      {submitting && <p role="status" className={dashboard.notice}>{tr("Đang gửi lượt chạy…", "Submitting run…")}</p>}
       {submitError && <p role="alert" className={dashboard.notice}>{submitError}</p>}
     </div>
     <div className={styles.stack}>
-      {!selected && <p className={dashboard.notice}>Chọn dataset và chạy đánh giá để xem kết quả tại đây.</p>}
-      {selected && !read && !view && <p className={dashboard.notice} role="status">Đang tải lượt chạy…</p>}
+      {!selected && <p className={dashboard.notice}>{tr("Chọn dataset và chạy đánh giá để xem kết quả tại đây.", "Choose a dataset and run an evaluation to see results here.")}</p>}
+      {selected && !read && !view && <p className={dashboard.notice} role="status">{tr("Đang tải lượt chạy…", "Loading run…")}</p>}
       {read?.error && <div className={dashboard.notice} role="alert">
-        <p>{read.error}</p><button className={dashboard.textButton} type="button" onClick={() => setRefresh(refresh + 1)}>Tải lại lượt chạy</button>
+        <p>{read.error}</p><button className={dashboard.textButton} type="button" onClick={() => setRefresh(refresh + 1)}>{tr("Tải lại lượt chạy", "Reload run")}</button>
       </div>}
       {view && (view.status === "completed"
         ? <CompletedRun key={view.run_id} token={token} view={view} query={query} onQuery={setQuery} loading={!read} />
@@ -335,5 +335,6 @@ function EvaluationWorkspace({
             resumeError={resume?.runId === view.run_id ? resume.error : undefined}
             onResume={() => void resumeRun(view.run_id)} />)}
     </div>
+    <RunHistory entries={entries} selected={selected} onSelect={selectRun} />
   </div>;
 }

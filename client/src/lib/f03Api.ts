@@ -1,4 +1,5 @@
 import { requestApi } from "./f02Api";
+import { tr } from "./i18n";
 
 export type Provider = {
   id: string;
@@ -27,10 +28,10 @@ export const difficulties = ["easy", "medium", "hard"] as const;
 export type Difficulty = (typeof difficulties)[number];
 export type RoutingRule = { task_type: string; difficulty: Difficulty; primary_model: string; fallback_models: string[] };
 export const fallbackErrors = [
-  { id: "timeout", label: "Hết thời gian chờ" },
+  { id: "timeout", get label() { return tr("Hết thời gian chờ", "Timeout"); } },
   { id: "rate_limited", label: "HTTP 429" },
   { id: "server_error", label: "HTTP 5xx" },
-  { id: "connection", label: "Lỗi kết nối" },
+  { id: "connection", get label() { return tr("Lỗi kết nối", "Connection error"); } },
   { id: "auth", label: "HTTP 401/403" },
 ] as const;
 export type FallbackError = (typeof fallbackErrors)[number]["id"];
@@ -121,4 +122,4 @@ export const f03Api = {
   history: () => requestApi<List<Activation>>("GET", policyPath + "/activations"),
 };
 
-export const messageOf = (error: unknown) => error instanceof Error ? error.message : "Yêu cầu không thành công.";
+export const messageOf = (error: unknown) => error instanceof Error ? error.message : tr("Yêu cầu không thành công.", "The request failed.");

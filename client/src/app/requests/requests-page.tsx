@@ -16,6 +16,7 @@ import { RequestTable } from "../_observability/request-table";
 import styles from "../_observability/dashboard.module.css";
 import { TraceDetail } from "./trace-detail";
 import traceStyles from "./requests.module.css";
+import { tr } from "@/lib/i18n";
 
 type ReadResult<T> = { key: string } & ({ data: T } | { error: number | "network" });
 
@@ -56,7 +57,7 @@ function readStatus(value: string | null): RequestStatus | undefined {
 }
 
 export default function RequestsPage() {
-  return <Suspense fallback={<p role="status">Đang mở Request Traces…</p>}><RequestTraces /></Suspense>;
+  return <Suspense fallback={<p role="status">{tr("Đang mở Request Traces…", "Opening Request Traces…")}</p>}><RequestTraces /></Suspense>;
 }
 
 function RequestTraces() {
@@ -98,11 +99,11 @@ function RequestTraces() {
       <header className={styles.header}>
         <div>
           <h1>Request Traces</h1>
-          <p>Tra cứu request và theo dõi từng lượt gọi model</p>
+          <p>{tr("Tra cứu request và theo dõi từng lượt gọi model", "Search requests and follow each model call")}</p>
         </div>
       </header>
 
-      <section className={styles.filters} aria-label="Bộ lọc Request Traces">
+      <section className={styles.filters} aria-label={tr("Bộ lọc Request Traces", "Request Traces filters")}>
         <FilterFields
           apps={apps}
           values={{ application_id: application_id ?? "",
@@ -110,9 +111,9 @@ function RequestTraces() {
           onChange={(field, value) => update({ [field]: value || undefined })}
         >
           <label className={styles.field}>
-            Trạng thái request
+            {tr("Trạng thái request", "Request status")}{" "}
             <select value={status ?? ""} onChange={(event) => update({ status: readStatus(event.target.value) })}>
-              <option value="">Mọi trạng thái</option>
+              <option value="">{tr("Mọi trạng thái", "All statuses")}</option>
               {Object.entries(requestStatus).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label>
@@ -120,37 +121,37 @@ function RequestTraces() {
             Fallback
             <select value={fallback_used === undefined ? "" : String(fallback_used)}
               onChange={(event) => update({ fallback_used: event.target.value === "" ? undefined : event.target.value === "true" })}>
-              <option value="">Mọi request</option>
-              <option value="true">Đã fallback</option>
-              <option value="false">Không fallback</option>
+              <option value="">{tr("Mọi request", "All requests")}</option>
+              <option value="true">{tr("Đã fallback", "Used fallback")}</option>
+              <option value="false">{tr("Không fallback", "No fallback")}</option>
             </select>
           </label>
           <label className={styles.field}>
-            Mã lỗi request
+            {tr("Mã lỗi request", "Request error code")}{" "}
             <select value={error_code ?? ""} onChange={(event) => update({ error_code: readOption(requestErrorCodes, event.target.value) })}>
-              <option value="">Mọi mã lỗi</option>
+              <option value="">{tr("Mọi mã lỗi", "All error codes")}</option>
               {requestErrorCodes.map((code) => <option key={code}>{code}</option>)}
             </select>
           </label>
           <label className={styles.field}>
-            Trạng thái lượt gọi
+            {tr("Trạng thái lượt gọi", "Call status")}{" "}
             <select value={attempt_status ?? ""} onChange={(event) => update({ attempt_status: readOption(attemptStatuses, event.target.value) })}>
-              <option value="">Mọi trạng thái</option>
+              <option value="">{tr("Mọi trạng thái", "All statuses")}</option>
               {attemptStatuses.map((id) => <option key={id} value={id}>{attemptLabels[id]}</option>)}
             </select>
           </label>
           <label className={styles.field}>
-            Mã lỗi lượt gọi
+            {tr("Mã lỗi lượt gọi", "Call error code")}{" "}
             <select value={attempt_error_code ?? ""}
               onChange={(event) => update({ attempt_error_code: readOption(attemptErrorCodes, event.target.value) })}>
-              <option value="">Mọi mã lỗi</option>
+              <option value="">{tr("Mọi mã lỗi", "All error codes")}</option>
               {attemptErrorCodes.map((code) => <option key={code}>{code}</option>)}
             </select>
           </label>
           <label className={styles.field}>
-            Cờ an toàn
+            {tr("Cờ an toàn", "Safety flags")}{" "}
             <select value={safety_flag ?? ""} onChange={(event) => update({ safety_flag: readOption(safetyFlags, event.target.value) })}>
-              <option value="">Mọi request</option>
+              <option value="">{tr("Mọi request", "All requests")}</option>
               {safetyFlags.map((flag) => <option key={flag} value={flag}>{safetyFlagLabels[flag]}</option>)}
             </select>
           </label>
@@ -160,23 +161,23 @@ function RequestTraces() {
       <div className={traceStyles.split}>
         <section id="trace-list" className={styles.panel} aria-labelledby="trace-list-heading">
           <div className={styles.panelHeading}>
-            <h2 id="trace-list-heading">Lịch sử request</h2>
+            <h2 id="trace-list-heading">{tr("Lịch sử request", "Request history")}</h2>
           </div>
-          {!validWindow && <p className={styles.empty} role="alert">Chọn ngày bắt đầu trước ngày kết thúc.</p>}
-          {validWindow && !historyResult && <p className={styles.empty} role="status">Đang tải lịch sử…</p>}
+          {!validWindow && <p className={styles.empty} role="alert">{tr("Chọn ngày bắt đầu trước ngày kết thúc.", "Choose a start date before the end date.")}</p>}
+          {validWindow && !historyResult && <p className={styles.empty} role="status">{tr("Đang tải lịch sử…", "Loading history…")}</p>}
           {validWindow && historyResult && "error" in historyResult && (
             <div className={styles.empty} role="alert">
-              {historyResult.error === 404 ? "Không tìm thấy ứng dụng." : "Không tải được lịch sử. "}
-              {historyResult.error !== 404 && <button className={styles.textButton} onClick={history.retry}>Tải lại</button>}
+              {historyResult.error === 404 ? tr("Không tìm thấy ứng dụng.", "Application not found.") : tr("Không tải được lịch sử. ", "Could not load history. ")}
+              {historyResult.error !== 404 && <button className={styles.textButton} onClick={history.retry}>{tr("Tải lại", "Reload")}</button>}
             </div>
           )}
           {validWindow && page && (
             <>
-              <RequestTable rows={page.items} label="Bảng lịch sử request" compact
+              <RequestTable rows={page.items} label={tr("Bảng lịch sử request", "Request history table")} compact
                 selectedId={requestId} requestHref={(id) => requestTraceHref(id, location)} />
               {(cursor || page.next_cursor) && (
-                <nav className={traceStyles.pagination} aria-label="Phân trang lịch sử request">
-                  {cursor && <Link href={goToPage()} scroll={false} className={styles.requestLink}>Trang đầu</Link>}
+                <nav className={traceStyles.pagination} aria-label={tr("Phân trang lịch sử request", "Request history pagination")}>
+                  {cursor && <Link href={goToPage()} scroll={false} className={styles.requestLink}>{tr("Trang đầu", "First page")}</Link>}
                   {page.next_cursor && <Link href={goToPage(page.next_cursor)} scroll={false} className={styles.requestLink}>Trang sau</Link>}
                 </nav>
               )}

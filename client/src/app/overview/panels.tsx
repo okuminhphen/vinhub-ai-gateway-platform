@@ -4,37 +4,39 @@ import { requestHistoryHref, type MetricsFilters, type MetricsSummary, type Mode
 import { decimals, formatCost, formatLatency, formatRate, integer } from "../_observability/format";
 import { RequestTable } from "../_observability/request-table";
 import styles from "../_observability/dashboard.module.css";
+import { tr } from "@/lib/i18n";
+import { EmptyState } from "@/components/ui";
 
 function classifierLine({ classifier_cost_usd, classifier_cost_coverage: coverage }: MetricsSummary) {
   if (classifier_cost_usd === undefined) return undefined;
   const partial = coverage && coverage.available < coverage.total
-    ? ` · ${coverage.available}/${coverage.total} lượt có phí` : "";
-  return `trong đó classifier: ${formatCost(classifier_cost_usd)}${partial}`;
+    ? tr(` · ${coverage.available}/${coverage.total} lượt có phí`, ` · ${coverage.available}/${coverage.total} calls with cost`) : "";
+  return tr(`trong đó classifier: ${formatCost(classifier_cost_usd)}${partial}`, `including classifier: ${formatCost(classifier_cost_usd)}${partial}`);
 }
 
 export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; filters: MetricsFilters }) {
   const { coverage } = summary;
   const metrics = [
-    { name: "Requests", value: integer.format(summary.total_requests), detail: `${formatRate(summary.success_rate)} thành công` },
+    { name: "Requests", value: integer.format(summary.total_requests), detail: tr(`${formatRate(summary.success_rate)} thành công`, `${formatRate(summary.success_rate)} successful`) },
     {
-      name: "Chi phí ước tính",
+      name: tr("Chi phí ước tính", "Estimated cost"),
       value: formatCost(summary.total_cost_usd),
-      detail: `${coverage.cost_attempts.available}/${coverage.cost_attempts.total} lượt có chi phí`,
+      detail: tr(`${coverage.cost_attempts.available}/${coverage.cost_attempts.total} lượt có chi phí`, `${coverage.cost_attempts.available}/${coverage.cost_attempts.total} calls with cost`),
       extra: classifierLine(summary),
     },
     {
       name: "P95 latency",
       value: formatLatency(summary.p95_latency_ms),
-      detail: `${coverage.latency.available}/${coverage.latency.total} request có số đo`,
+      detail: tr(`${coverage.latency.available}/${coverage.latency.total} request có số đo`, `${coverage.latency.available}/${coverage.latency.total} requests measured`),
     },
-    { name: "Tỷ lệ lỗi", value: formatRate(summary.error_rate), detail: `${summary.error_count} request lỗi`,
-      href: requestHistoryHref({ ...filters, status: "error" }), action: "Xem request lỗi" },
+    { name: tr("Tỷ lệ lỗi", "Error rate"), value: formatRate(summary.error_rate), detail: tr(`${summary.error_count} request lỗi`, `${summary.error_count} failed requests`),
+      href: requestHistoryHref({ ...filters, status: "error" }), action: tr("Xem request lỗi", "View failed requests") },
     { name: "Fallback", value: formatRate(summary.fallback_rate), detail: `${summary.fallback_count} request fallback`,
       href: requestHistoryHref({ ...filters, fallback_used: true }), action: "Xem request fallback" },
   ];
 
   return (
-    <dl className={styles.metrics} aria-label="Chỉ số tổng quan">
+    <dl className={styles.metrics} aria-label={tr("Chỉ số tổng quan", "Summary metrics")}>
       {metrics.map(({ name, value, detail, extra, href, action }) => (
         <div key={name} className={styles.metric}>
           <dt>{name}</dt>
@@ -54,7 +56,7 @@ export function CacheMetricsPanel({ summary }: { summary: MetricsSummary }) {
   return <section className={styles.panel} aria-labelledby="overview-cache">
     <div className={styles.panelHeading}>
       <h2 id="overview-cache">Cache Gateway</h2>
-      <span>{cache ? `Tỷ lệ hit ${formatRate(cache.hit_rate)}` : "Chưa có dữ liệu cache từ API"}</span>
+      <span>{cache ? tr(`Tỷ lệ hit ${formatRate(cache.hit_rate)}`, `Hit rate ${formatRate(cache.hit_rate)}`) : tr("Chưa có dữ liệu cache từ API", "No cache data from the API yet")}</span>
     </div>
     <dl className={styles.secondaryMetrics}>
       {fields.map(([label, count]) => <div key={label}>
@@ -69,14 +71,14 @@ export function ScopeMeasurements({ summary }: { summary: MetricsSummary }) {
   const fields = [
     ["Token input", tokens(summary.prompt_tokens)],
     ["Token output", tokens(summary.completion_tokens)],
-    ["Tổng token", tokens(summary.total_tokens)],
-    ["Chi phí trung bình / request", formatCost(summary.average_cost_usd)],
-    ["Latency trung bình", formatLatency(summary.average_latency_ms)],
+    [tr("Tổng token", "Total tokens"), tokens(summary.total_tokens)],
+    [tr("Chi phí trung bình / request", "Average cost / request"), formatCost(summary.average_cost_usd)],
+    [tr("Latency trung bình", "Average latency"), formatLatency(summary.average_latency_ms)],
     ["P50 latency", formatLatency(summary.p50_latency_ms)],
   ];
   return (
     <details className={styles.panel}>
-      <summary className={styles.disclosure}>Số đo bổ sung</summary>
+      <summary className={styles.disclosure}>{tr("Số đo bổ sung", "Additional metrics")}</summary>
       <dl className={styles.secondaryMetrics}>
         {fields.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
       </dl>
@@ -94,31 +96,31 @@ export function RecentRequests({
   return (
     <section className={styles.panel} aria-labelledby="overview-recent">
       <div className={styles.panelHeading}>
-        <h2 id="overview-recent">Request gần đây</h2>
-        <Link href={historyHref} className={styles.requestLink}>Xem tất cả trace</Link>
+        <h2 id="overview-recent">{tr("Request gần đây", "Recent requests")}</h2>
+        <Link href={historyHref} className={styles.requestLink}>{tr("Xem tất cả trace", "View all traces")}</Link>
       </div>
-      <RequestTable rows={rows} label="Bảng request gần đây" requestHref={requestHref} />
+      <RequestTable rows={rows} label={tr("Bảng request gần đây", "Recent requests table")} requestHref={requestHref} />
     </section>
   );
 }
 
 const qualitySourceLabels = {
-  fixture: "Benchmark F05 (dữ liệu thử)",
+  get fixture() { return tr("Benchmark F05 (dữ liệu thử)", "F05 benchmark (test data)"); },
   live: "Benchmark F05",
-  imported_benchmark: "Benchmark F05 (nhập)",
+  get imported_benchmark() { return tr("Benchmark F05 (nhập)", "F05 benchmark (imported)"); },
 };
 
 export function ModelBreakdown({ models }: { models: ModelMetrics[] }) {
   return (
     <section className={styles.panel} aria-labelledby="overview-breakdown">
-      <div className={styles.panelHeading}><h2 id="overview-breakdown">Chi tiết theo model</h2></div>
+      <div className={styles.panelHeading}><h2 id="overview-breakdown">{tr("Chi tiết theo model", "Breakdown by model")}</h2></div>
       {models.length ? (
-        <div className={styles.tableViewport} tabIndex={0} role="region" aria-label="Bảng số đo theo model">
+        <div className={styles.tableViewport} tabIndex={0} role="region" aria-label={tr("Bảng số đo theo model", "Metrics by model table")}>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">Model</th><th scope="col">Lượt gọi</th><th scope="col">Token</th>
-                <th scope="col">Chi phí</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">Chất lượng</th>
+                <th scope="col">Model</th><th scope="col">{tr("Lượt gọi", "Calls")}</th><th scope="col">Token</th>
+                <th scope="col">{tr("Chi phí", "Cost")}</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">{tr("Chất lượng", "Quality")}</th>
               </tr>
             </thead>
             <tbody>
@@ -145,7 +147,7 @@ export function ModelBreakdown({ models }: { models: ModelMetrics[] }) {
           </table>
         </div>
       ) : (
-        <p className={styles.empty}>Chưa có lượt gọi model.</p>
+        <EmptyState href="/playground" action={tr("Gửi thử trong Playground", "Try one in the Playground")}>{tr("Chưa có lượt gọi model.", "No model calls yet.")}</EmptyState>
       )}
     </section>
   );

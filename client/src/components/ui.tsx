@@ -1,6 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { Icon } from "./icons";
+
+/** Khung trống thống nhất: icon, lời nhắn và một liên kết tới bước tiếp theo nếu có. */
+export function EmptyState({ children, href, action }: { children: ReactNode; href?: string; action?: string }) {
+  return (
+    <div className="m-2 flex flex-col items-center gap-2 rounded-lg border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
+      <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Icon name="inbox" className="h-5 w-5" /></span>
+      <div>{children}</div>
+      {href && action && <Link href={href} className="font-medium text-[var(--ink)] underline underline-offset-4">{action}</Link>}
+    </div>
+  );
+}
 
 export const btn =
   "inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -51,7 +64,7 @@ export function DataTable<T>({
   onRowClick?: (row: T) => void;
   selectedKey?: string;
 }) {
-  if (!rows.length) return <div className="py-8 text-center text-sm text-[var(--muted)]">{empty}</div>;
+  if (!rows.length) return <EmptyState>{empty}</EmptyState>;
   return (
     <div className="overflow-x-auto">
       <table className="min-w-full whitespace-nowrap text-left text-sm">

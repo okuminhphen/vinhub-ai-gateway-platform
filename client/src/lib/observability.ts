@@ -1,4 +1,5 @@
 import { apiBase } from "./api";
+import { tr } from "./i18n";
 
 export type RequestStatus = "success" | "error" | "cancelled";
 export const requestErrorCodes = [
@@ -219,7 +220,7 @@ export class ObservabilityHttpError extends Error {
   readonly status: number;
 
   constructor(status: number) {
-    super(status === 404 ? "Không tìm thấy tài nguyên." : "Không tải được dữ liệu theo dõi.");
+    super(status === 404 ? tr("Không tìm thấy tài nguyên.", "Resource not found.") : tr("Không tải được dữ liệu theo dõi.", "Could not load monitoring data."));
     this.name = "ObservabilityHttpError";
     this.status = status;
   }

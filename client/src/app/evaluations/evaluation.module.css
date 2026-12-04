@@ -1,9 +1,4 @@
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(14rem, .85fr) minmax(0, 2fr);
-  align-items: start;
-  gap: 1rem;
-}
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .stack { display: grid; gap: 1rem; min-width: 0; }
 .body { padding: 0 1rem 1rem; }
 .muted { color: var(--muted); font-size: .8125rem; }
@@ -22,7 +17,11 @@
 .versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .65rem 1rem; margin-block: .75rem; }
 .versions dt { color: var(--muted); font-size: .75rem; }
 .versions dd { font-size: .8125rem; overflow-wrap: anywhere; }
-.body .field { margin-bottom: .75rem; }
+.body .field { margin-bottom: 0; }
+.setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin-top: .75rem; }
+.setup > :global(*) { min-width: 0; }
+.setup > p, .setup > dl, .setup > button { grid-column: 1 / -1; margin: 0; }
+.setup > button { justify-self: start; min-width: 12rem; }
 .body label { min-width: 0; }
 .body select { text-overflow: ellipsis; }
 .history { display: grid; gap: .4rem; }
@@ -42,7 +41,3 @@
 .progress { width: 100%; height: .7rem; accent-color: var(--accent); margin-block: .65rem; }
 .caseLink { min-height: 1.75rem; }
 .flush { margin-top: .75rem; }
-
-@media (max-width: 58rem) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
-}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import styles from "../_observability/dashboard.module.css";
+import { tr } from "@/lib/i18n";
 
 export type DailyPoint = {
   date: string;
@@ -128,7 +129,7 @@ export function DailyLineChart({
     };
   }, [rows, positions, maximum, active]);
 
-  if (!point) return <p className={styles.empty}>Không có request trong khoảng đã chọn.</p>;
+  if (!point) return <p className={styles.empty}>{tr("Không có request trong khoảng đã chọn.", "No requests in the selected range.")}</p>;
 
   const tickLabels = Array.from({ length: 5 }, (_, index) => formatAxis(maximum * (4 - index) / 4));
   const middle = Math.round((rows.length - 1) / 2);
@@ -148,7 +149,7 @@ export function DailyLineChart({
         </div>
         <div
           className={styles.trendPlot} tabIndex={0} role="group"
-          aria-label={`${label} theo ngày UTC. Dùng phím mũi tên trái hoặc phải để xem từng ngày.`}
+          aria-label={tr(`${label} theo ngày UTC. Dùng phím mũi tên trái hoặc phải để xem từng ngày.`, `${label} by UTC day. Use the left or right arrow keys to step through days.`)}
           onKeyDown={(event) => {
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
             event.preventDefault();
@@ -178,9 +179,9 @@ export function DailyLineChart({
         </div>
       </div>
       <details className={styles.trendDetails}>
-        <summary>Xem bảng số liệu</summary>
-        <table className={styles.trendTable} aria-label={`${label} theo ngày UTC`}>
-          <thead><tr><th scope="col">Ngày UTC</th><th scope="col">{label}</th><th scope="col">Độ bao phủ</th></tr></thead>
+        <summary>{tr("Xem bảng số liệu", "View data table")}</summary>
+        <table className={styles.trendTable} aria-label={tr(`${label} theo ngày UTC`, `${label} by UTC day`)}>
+          <thead><tr><th scope="col">{tr("Ngày UTC", "UTC day")}</th><th scope="col">{label}</th><th scope="col">{tr("Độ bao phủ", "Coverage")}</th></tr></thead>
           <tbody>{rows.map((row) => (
             <tr key={row.date}><th scope="row">{row.date}</th><td>{row.display}</td><td>{row.coverage ?? "—"}</td></tr>
           ))}</tbody>

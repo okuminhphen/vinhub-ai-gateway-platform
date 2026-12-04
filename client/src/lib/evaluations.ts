@@ -1,4 +1,5 @@
 import { apiBase } from "./api";
+import { tr } from "./i18n";
 
 /** Decimal values remain strings so zero, missing values and currency retain their meaning. */
 export type DecimalString = string;
@@ -194,11 +195,11 @@ export const isStalled = (mark: ProgressMark, now: number) => now - mark.since >
 
 export class EvaluationHttpError extends Error {
   constructor(readonly status: number, readonly code?: string, readonly requestId?: string) {
-    super(status === 404 ? "Không tìm thấy báo cáo hoặc bạn chưa được chia sẻ quyền xem."
-      : status === 401 ? "Vui lòng đăng nhập để tiếp tục."
-      : status === 403 ? "Bạn không có quyền thực hiện thao tác này."
-      : status === 409 ? "Dữ liệu hoặc phiên bản đã thay đổi. Hãy kiểm tra lại lượt chạy."
-      : "Không thể hoàn tất thao tác Evaluation. Hãy thử lại.");
+    super(status === 404 ? tr("Không tìm thấy báo cáo hoặc bạn chưa được chia sẻ quyền xem.", "Report not found, or it has not been shared with you.")
+      : status === 401 ? tr("Vui lòng đăng nhập để tiếp tục.", "Please sign in to continue.")
+      : status === 403 ? tr("Bạn không có quyền thực hiện thao tác này.", "You do not have permission to do this.")
+      : status === 409 ? tr("Dữ liệu hoặc phiên bản đã thay đổi. Hãy kiểm tra lại lượt chạy.", "The data or version has changed. Check the run again.")
+      : tr("Không thể hoàn tất thao tác Evaluation. Hãy thử lại.", "Could not complete the Evaluation action. Please try again."));
     this.name = "EvaluationHttpError";
   }
 }

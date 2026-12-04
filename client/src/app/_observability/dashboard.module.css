@@ -131,6 +131,10 @@
 
 .metric + .metric { border-inline-start: 1px solid var(--line); }
 .metric dt, .metricDetail { font-size: 0.75rem; color: var(--muted); }
+.metric dt::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; margin-inline-end: 0.4rem; border-radius: 2px; background: var(--hue-1); }
+.metric:nth-child(4n + 2) dt::before { background: var(--hue-2); }
+.metric:nth-child(4n + 3) dt::before { background: var(--hue-3); }
+.metric:nth-child(4n + 4) dt::before { background: var(--hue-4); }
 
 .metric dd:not(.metricDetail) {
   font-size: clamp(1.125rem, 2vw, 1.5rem);

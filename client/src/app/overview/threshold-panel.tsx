@@ -7,6 +7,7 @@ import {
 import styles from "../_observability/dashboard.module.css";
 import { alertLabels, alertValue } from "./alert-labels";
 import alertStyles from "./alerts.module.css";
+import { tr } from "@/lib/i18n";
 
 function ThresholdForm({
   apps, editing, busy, save, cancel,
@@ -34,44 +35,44 @@ function ThresholdForm({
   }
 
   return (
-    <form onSubmit={submit} aria-label={editing ? "Sửa ngưỡng" : "Thêm ngưỡng"}>
+    <form onSubmit={submit} aria-label={editing ? tr("Sửa ngưỡng", "Edit threshold") : tr("Thêm ngưỡng", "Add threshold")}>
       <fieldset className={alertStyles.ruleForm} disabled={busy}>
-        <legend>{editing ? "Sửa ngưỡng" : "Thêm ngưỡng"}</legend>
+        <legend>{editing ? tr("Sửa ngưỡng", "Edit threshold") : tr("Thêm ngưỡng", "Add threshold")}</legend>
         {editing ? (
           <p className={alertStyles.ruleScope}>{alertLabels[editing.metric]} · <ApplicationName id={editing.application_id} /></p>
         ) : (
           <>
             <label className={styles.field}>
-              Chỉ số
+              {tr("Chỉ số", "Metric")}{" "}
               <select name="metric" value={metric} onChange={(event) => setMetric(
                 event.target.value === "p95_latency_ms" ? "p95_latency_ms" : "total_cost_usd",
               )}>
-                <option value="total_cost_usd">Tổng chi phí</option>
+                <option value="total_cost_usd">{tr("Tổng chi phí", "Total cost")}</option>
                 <option value="p95_latency_ms">P95 latency</option>
               </select>
             </label>
             <label className={styles.field}>
-              Phạm vi ngưỡng
+              {tr("Phạm vi ngưỡng", "Threshold scope")}{" "}
               <select name="scope">
-                <option value="">Toàn hệ thống</option>
+                <option value="">{tr("Toàn hệ thống", "Whole system")}</option>
                 {apps.map((app) => <option key={app} value={app}>{names.app(app)}</option>)}
               </select>
             </label>
           </>
         )}
         <label className={styles.field}>
-          Ngưỡng ({metric === "total_cost_usd" ? "USD" : "ms"})
+          {tr("Ngưỡng (", "Threshold (")}{metric === "total_cost_usd" ? "USD" : "ms"})
           <input name="threshold" type="number" min="0.00000001" step="any" required defaultValue={editing?.threshold} />
         </label>
         <label className={styles.field}>
-          Cửa sổ đo
+          {tr("Cửa sổ đo", "Measurement window")}{" "}
           <select name="window" defaultValue={editing?.window_hours ?? 1}>
-            <option value={1}>1 giờ</option><option value={24}>24 giờ</option>
+            <option value={1}>{tr("1 giờ", "1 hour")}</option><option value={24}>{tr("24 giờ", "24 hours")}</option>
           </select>
         </label>
         <div className={alertStyles.actions}>
-          <button type="submit" className="button button-primary">{editing ? "Lưu thay đổi" : "Tạo ngưỡng"}</button>
-          {editing && <button type="button" className="button button-secondary" onClick={cancel}>Hủy sửa</button>}
+          <button type="submit" className="button button-primary">{editing ? tr("Lưu thay đổi", "Save changes") : tr("Tạo ngưỡng", "Create threshold")}</button>
+          {editing && <button type="button" className="button button-secondary" onClick={cancel}>{tr("Hủy sửa", "Cancel editing")}</button>}
         </div>
       </fieldset>
     </form>
@@ -110,13 +111,13 @@ export function ThresholdPanel({ token, apps }: { token: string; apps: readonly 
         ? current?.map((rule) => rule.id === result.id ? result : rule)
         : [...(current ?? []), result]);
       if (editing?.id === id) setEditing(undefined);
-      setFeedback({ text: id ? "Đã cập nhật ngưỡng." : "Đã tạo ngưỡng." });
+      setFeedback({ text: id ? tr("Đã cập nhật ngưỡng.", "Threshold updated.") : tr("Đã tạo ngưỡng.", "Threshold created.") });
       return true;
     } catch (error) {
       setFeedback({
         text: error instanceof ObservabilityHttpError && error.status === 422
-          ? "Nhập ngưỡng dương với tối đa 8 chữ số thập phân."
-          : "Không xác nhận được thao tác. Hãy tải lại trước khi thử lại.",
+          ? tr("Nhập ngưỡng dương với tối đa 8 chữ số thập phân.", "Enter a positive threshold with at most 8 decimal places.")
+          : tr("Không xác nhận được thao tác. Hãy tải lại trước khi thử lại.", "Could not confirm the action. Reload before trying again."),
         error: true,
       });
       return false;
@@ -127,16 +128,16 @@ export function ThresholdPanel({ token, apps }: { token: string; apps: readonly 
 
   return (
     <details className={alertStyles.management}>
-      <summary className={styles.disclosure}>Quản lý ngưỡng cảnh báo</summary>
+      <summary className={styles.disclosure}>{tr("Quản lý ngưỡng cảnh báo", "Manage alert thresholds")}</summary>
       <div className={alertStyles.managementBody}>
-        <p className={alertStyles.hint}>Mỗi cửa sổ dùng ngưỡng có hiệu lực lúc cửa sổ bắt đầu.</p>
+        <p className={alertStyles.hint}>{tr("Mỗi cửa sổ dùng ngưỡng có hiệu lực lúc cửa sổ bắt đầu.", "Each window uses the threshold in effect when it started.")}</p>
         {loadError && <p role="alert" className={alertStyles.hint}>
-          Không tải được ngưỡng. <button className={styles.textButton} onClick={() => {
+          {tr("Không tải được ngưỡng.", "Could not load thresholds.")}{" "}<button className={styles.textButton} onClick={() => {
             setLoadError(false);
             setReload((value) => value + 1);
-          }}>Tải lại</button>
+          }}>{tr("Tải lại", "Reload")}</button>
         </p>}
-        {!loadError && !rules && <p role="status" className={alertStyles.hint}>Đang tải ngưỡng…</p>}
+        {!loadError && !rules && <p role="status" className={alertStyles.hint}>{tr("Đang tải ngưỡng…", "Loading thresholds…")}</p>}
         {rules && (
           <>
             <ThresholdForm key={editing?.id ?? "create"} apps={apps} editing={editing} busy={busy}
@@ -146,33 +147,33 @@ export function ThresholdPanel({ token, apps }: { token: string; apps: readonly 
               cancel={() => setEditing(undefined)} />
             {feedback && <p role={feedback.error ? "alert" : "status"} className={alertStyles.feedback}>{feedback.text}</p>}
             {rules.length ? (
-              <div className={styles.tableViewport} tabIndex={0} role="region" aria-label="Bảng ngưỡng cảnh báo">
+              <div className={styles.tableViewport} tabIndex={0} role="region" aria-label={tr("Bảng ngưỡng cảnh báo", "Alert thresholds table")}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th scope="col">Chỉ số</th><th scope="col">Phạm vi</th><th scope="col">Ngưỡng</th>
-                      <th scope="col">Cửa sổ</th><th scope="col">Trạng thái</th><th scope="col">Phiên bản</th>
-                      <th scope="col">Thao tác</th>
+                      <th scope="col">{tr("Chỉ số", "Metric")}</th><th scope="col">{tr("Phạm vi", "Scope")}</th><th scope="col">{tr("Ngưỡng", "Threshold")}</th>
+                      <th scope="col">{tr("Cửa sổ", "Window")}</th><th scope="col">{tr("Trạng thái", "Status")}</th><th scope="col">{tr("Phiên bản", "Version")}</th>
+                      <th scope="col">{tr("Thao tác", "Actions")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rules.map((rule) => {
-                      const scope = rule.application_id ? names.app(rule.application_id) : "Toàn hệ thống";
+                      const scope = rule.application_id ? names.app(rule.application_id) : tr("Toàn hệ thống", "Whole system");
                       const label = `${alertLabels[rule.metric]} · ${scope}`;
                       return (
                         <tr key={rule.id}>
                           <th scope="row">{alertLabels[rule.metric]}</th>
                           <td><ApplicationName id={rule.application_id} /></td><td>{alertValue(rule.threshold, rule.unit)}</td>
-                          <td>{rule.window_hours} giờ</td><td>{rule.enabled ? "Đang bật" : "Đã tắt"}</td>
+                          <td>{rule.window_hours}{" "}{tr("giờ", "hours")}</td><td>{rule.enabled ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled")}</td>
                           <td>v{rule.version}</td>
                           <td>
                             <div className={alertStyles.rowActions}>
                               <button type="button" className={styles.textButton} disabled={busy}
-                                aria-label={`Sửa ${label}`} onClick={() => setEditing(rule)}>Sửa</button>
+                                aria-label={tr(`Sửa ${label}`, `Edit ${label}`)} onClick={() => setEditing(rule)}>{tr("Sửa", "Edit")}</button>
                               <button type="button" className={styles.textButton} disabled={busy}
-                                aria-label={`${rule.enabled ? "Tắt" : "Bật"} ${label}`}
+                                aria-label={tr(`${rule.enabled ? "Tắt" : "Bật"} ${label}`, `${rule.enabled ? "Disable" : "Enable"} ${label}`)}
                                 onClick={() => void save(rule.id, { enabled: !rule.enabled })}>
-                                {rule.enabled ? "Tắt" : "Bật"}
+                                {rule.enabled ? tr("Tắt", "Disable") : tr("Bật", "Enable")}
                               </button>
                             </div>
                           </td>
@@ -182,7 +183,7 @@ export function ThresholdPanel({ token, apps }: { token: string; apps: readonly 
                   </tbody>
                 </table>
               </div>
-            ) : <p className={alertStyles.hint}>Chưa có ngưỡng cảnh báo.</p>}
+            ) : <p className={alertStyles.hint}>{tr("Chưa có ngưỡng cảnh báo.", "No alert thresholds yet.")}</p>}
           </>
         )}
       </div>

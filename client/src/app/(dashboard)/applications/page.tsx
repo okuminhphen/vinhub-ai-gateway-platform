@@ -7,8 +7,9 @@ import { useSessionUser } from "@/components/AppShell";
 import { Card, ConfirmDialog, DataTable, ErrorNote, Modal, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Integration, KeyCreated, KeyMeta } from "@/lib/f02Api";
+import { tr } from "@/lib/i18n";
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : "Có lỗi xảy ra.");
+const msg = (e: unknown) => (e instanceof Error ? e.message : tr("Có lỗi xảy ra.", "Something went wrong."));
 const fmt = (iso: string) => new Date(iso).toLocaleString("vi-VN");
 
 async function copy(text: string) {
@@ -112,7 +113,7 @@ function GenerateKeyModal({
     return (
       <Modal title="Key created">
         <p className="mb-2 rounded-md bg-[var(--review)] p-3 text-sm">
-          Đây là lần <strong>duy nhất</strong> bạn thấy key đầy đủ. Hãy sao chép và lưu ở nơi an toàn. Nếu mất, hãy tạo key mới.
+          {tr("Đây là lần", "This is the")}{" "}<strong>{tr("duy nhất", "only time")}</strong>{" "}{tr("bạn thấy key đầy đủ. Hãy sao chép và lưu ở nơi an toàn. Nếu mất, hãy tạo key mới.", "you will see the full key. Copy it and store it safely. If you lose it, create a new key.")}{" "}
         </p>
         <code className="block break-all rounded-md border border-[var(--line)] bg-[var(--canvas)] p-3 text-sm" data-testid="new-key">
           {created.key}
@@ -254,7 +255,7 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
         <DataTable
           rows={keys}
           rowKey={(k) => k.id}
-          empty="Chưa có key nào. Bấm Generate Key để tạo."
+          empty={tr("Chưa có key nào. Bấm Generate Key để tạo.", "No keys yet. Press Generate Key to create one.")}
           columns={[
             { header: "Name", cell: (k) => k.name },
             { header: "Prefix", cell: (k) => <code>{k.prefix}…</code> },
@@ -274,7 +275,7 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
             },
           ]}
         />
-        <p className="mt-2 text-xs text-[var(--muted)]">* Key đầy đủ chỉ hiển thị một lần ngay sau khi tạo.</p>
+        <p className="mt-2 text-xs text-[var(--muted)]">{tr("* Key đầy đủ chỉ hiển thị một lần ngay sau khi tạo.", "* The full key is shown only once, right after creation.")}</p>
       </div>
 
       {guide && (
@@ -299,8 +300,8 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
           title={app.allow_external_egress ? "Disable external egress?" : "Enable external egress?"}
           message={
             app.allow_external_egress
-              ? `Các request của app "${app.name}" sẽ không còn được gửi tới nhà cung cấp LLM bên ngoài. Thao tác này được ghi nhận vào nhật ký kiểm toán.`
-              : `Dữ liệu (đã che PII) của app "${app.name}" sẽ được gửi tới nhà cung cấp LLM bên ngoài. Thao tác này được ghi nhận vào nhật ký kiểm toán.`
+              ? tr(`Các request của app "${app.name}" sẽ không còn được gửi tới nhà cung cấp LLM bên ngoài. Thao tác này được ghi nhận vào nhật ký kiểm toán.`, `Requests from app "${app.name}" will no longer be sent to external LLM providers. This action is recorded in the audit log.`)
+              : tr(`Dữ liệu (đã che PII) của app "${app.name}" sẽ được gửi tới nhà cung cấp LLM bên ngoài. Thao tác này được ghi nhận vào nhật ký kiểm toán.`, `Data (PII masked) from app "${app.name}" will be sent to external LLM providers. This action is recorded in the audit log.`)
           }
           confirmLabel={app.allow_external_egress ? "Disable egress" : "Enable egress"}
           busy={busy}
@@ -311,7 +312,7 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
       {revoking && (
         <ConfirmDialog
           title="Revoke key?"
-          message={`Key "${revoking.name}" (${revoking.prefix}…) sẽ bị chặn ngay và không thể khôi phục.`}
+          message={tr(`Key "${revoking.name}" (${revoking.prefix}…) sẽ bị chặn ngay và không thể khôi phục.`, `Key "${revoking.name}" (${revoking.prefix}…) will be blocked immediately and cannot be restored.`)}
           confirmLabel="Revoke"
           busy={busy}
           onConfirm={() => void revoke(revoking)}
@@ -354,7 +355,7 @@ export default function ApplicationsPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-semibold">Applications &amp; API Keys</h1>
-          <p className="text-sm text-[var(--muted)]">Quản lý ứng dụng và Gateway key của bạn.</p>
+          <p className="text-sm text-[var(--muted)]">{tr("Quản lý ứng dụng và Gateway key của bạn.", "Manage your applications and Gateway keys.")}</p>
         </div>
         <button className={btnPrimary} onClick={() => setCreating(true)}>
           + Create App
@@ -370,7 +371,7 @@ export default function ApplicationsPage() {
             rowKey={(a) => a.id}
             selectedKey={selectedId}
             onRowClick={(a) => setSelectedId(a.id)}
-            empty="Chưa có application nào. Bấm + Create App để bắt đầu."
+            empty={tr("Chưa có application nào. Bấm + Create App để bắt đầu.", "No applications yet. Press + Create App to start.")}
             columns={[
               { header: "App name", cell: (a) => <span className="font-medium">{a.name}</span> },
               {

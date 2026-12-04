@@ -1,10 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { ErrorNote, btnPrimary, input } from "@/components/ui";
+import { ErrorNote } from "@/components/ui";
 import { ApiClientError, f02Api } from "@/lib/f02Api";
+import { useLanguage } from "@/lib/i18n";
+import { Logo } from "@/components/icons";
+import landing from "../landing.module.css";
+
+// Trang đăng nhập luôn dùng nền tối với thẻ sáng, không đổi theo theme của dashboard.
+const field = "h-12 w-full rounded-lg border border-[#6b7f94] bg-white px-3.5 text-base text-[#07182b]";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,6 +19,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const { language } = useLanguage();
+  const text = (vi: string, en: string) => (language === "en" ? en : vi);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -28,32 +38,52 @@ export default function LoginPage() {
     } catch (err) {
       setError(
         err instanceof ApiClientError && err.status === 401
-          ? "Email hoặc mật khẩu không đúng."
+          ? text("Email hoặc mật khẩu không đúng.", "Incorrect email or password.")
           : err instanceof Error
             ? err.message
-            : "Đăng nhập không thành công.",
+            : text("Đăng nhập không thành công.", "Sign in failed."),
       );
       setLoading(false);
     }
   }
 
+  const eyeLabel = showPassword ? text("Ẩn mật khẩu", "Hide password") : text("Hiện mật khẩu", "Show password");
+
   return (
-    <main className="grid min-h-dvh place-items-center p-4">
-      <div className="w-full max-w-sm">
-        <h1 className="mb-6 text-center text-2xl font-semibold text-[var(--accent)]">SmartRoute AI Gateway</h1>
-        <form onSubmit={submit} className="space-y-4 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-6">
-          <h2 className="text-lg font-semibold">Sign in</h2>
-          <label className="block text-sm">
+    <main className={`${landing.hero} grid min-h-dvh place-items-center overflow-hidden p-4`}>
+      <div className={landing.shapes} aria-hidden="true"><i /><i /><i /><i /></div>
+      <div className="relative w-full max-w-[420px]">
+        <div className="mb-7 text-center">
+          <h1 className="text-3xl"><Link href="/" aria-label="SmartRoute"><Logo className="text-3xl" /></Link></h1>
+          <p className="text-[#a5f3fc]">{text("AI Gateway · một API cho mọi model", "AI Gateway · one API for every model")}</p>
+        </div>
+        <form onSubmit={submit} className="space-y-4 rounded-[20px] bg-white p-9 text-[#07182b] shadow-[0_40px_90px_rgba(6,8,30,0.5)]">
+          <h2 className="text-2xl font-semibold">{text("Đăng nhập", "Sign in")}</h2>
+          <label className="block text-sm font-medium">
             Email
-            <input className={`${input} mt-1`} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input className={`${field} mt-1.5`} type="email" autoComplete="username" placeholder="example@gmail.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
-          <label className="block text-sm">
-            Password
-            <input className={`${input} mt-1`} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          </label>
+          <div className="text-sm font-medium">
+            <label htmlFor="password">{text("Mật khẩu", "Password")}</label>
+            <div className="relative mt-1.5">
+              <input id="password" className={`${field} pr-12`} type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder={text("Nhập mật khẩu", "Enter your password")} required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" aria-label={eyeLabel} title={eyeLabel} onClick={() => setShowPassword((v) => !v)} className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-lg text-[#45607a]">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  {showPassword ? (
+                    <>
+                      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </>
+                  ) : (
+                    <path d="M2 9c3 4 6 6 10 6s7-2 10-6M5 13l-2 3M12 15v4M19 13l2 3" />
+                  )}
+                </svg>
+              </button>
+            </div>
+          </div>
           <ErrorNote message={error} />
-          <button className={`${btnPrimary} w-full`} type="submit" disabled={loading}>
-            {loading ? "Signing in…" : "Sign in"}
+          <button className="h-12 w-full rounded-lg bg-[#22d3ee] font-bold text-[#0a1030] hover:bg-[#67e8f9] disabled:opacity-60" type="submit" disabled={loading}>
+            {loading ? text("Đang đăng nhập…", "Signing in…") : text("Đăng nhập", "Sign in")}
           </button>
         </form>
       </div>
