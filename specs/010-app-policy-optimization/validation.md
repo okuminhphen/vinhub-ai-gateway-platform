@@ -154,8 +154,23 @@ Cả ba ca cũ dùng trọn 450 completion token cho suy luận. LangChain loạ
 
 ## Kiểm chứng lại E2 sau khi sửa
 
-- Bản chạy dev dùng image `p135-dev-backend:advisor-fix-37ebdc1` đã healthy và có migration `021_f05_advisor_chat_model_calls.sql`. Trước khi đổi image, đã sao lưu DB và kiểm danh mục bằng `pg_restore --list`. Dashboard build từ worktree sửa Advisor tại `http://localhost:3519/policies`.
-- Runtime khớp fingerprint `22a87e063e59ea46603784e59f40aaf510be395c6686743bcf7e75c31f6e25ea`. DB ghi PhungAPP active `policy_v23` và Global active `policy_v22`. Tuyến hard mặc định của v23 dùng `gpt-5.4`, dự phòng `openai/gpt-oss-120b`.
-- Probe đã dùng khoảng **0,00137805 USD**. Lượt E2 mới có trần **0,05 USD**. Trước khi bàn giao dashboard, DB có 0 bản ghi gọi model Advisor sau migration. Ba câu E2 chờ Phụng gửi qua tab Admin. Chi phí các lượt chat ngày 04/12 không có usage để đối chiếu.
-- Fixture PostgreSQL xác nhận ghi từng lần gọi model, replay không ghi trùng, phiên xóa cùng telemetry, chi phí null khi không đo được, và che email trước khi model nhận cũng như trước khi lưu. Frontend đã xác nhận riêng ba trạng thái chat, tải lại phiên và bố cục di động.
-- Chi phí chat lưu riêng theo app. Nếu muốn đưa vào F04, cần chốt phép cộng trong Overview, cách biểu diễn coverage thiếu và quy tắc đưa vào ngưỡng cảnh báo. Giữ một nguồn chi phí để tránh tính hai lần.
+- Dev chạy image `p135-dev-backend:advisor-fix-37ebdc1` ở trạng thái healthy, với migration `021_f05_advisor_chat_model_calls.sql`. Trước khi đổi image, đã sao lưu DB và kiểm danh mục bằng `pg_restore --list`. Dashboard build từ worktree sửa Advisor ở cổng 3519.
+- Fingerprint trước và sau E2 là `22a87e063e59ea46603784e59f40aaf510be395c6686743bcf7e75c31f6e25ea`. PhungAPP vẫn active `policy_v23`. Global active `policy_v22` lúc chuẩn bị, sau đó có bản ghi kích hoạt `policy_v24` lúc 05:49:05 ngày 05/12/2026 giờ Việt Nam, với run `eval_a0c546a37ea94dc484b495837cef19c4`. Đợt test Advisor không thực hiện thao tác kích hoạt hay khôi phục policy.
+- Ba câu ban đầu được gửi trong **My APP**. Kết quả lần lượt là `blocked/no_app_policy`, `answered` cho ngữ cảnh policy và `answered` cho metrics. Phiên `chat_4adddcb73ae0473d84dd23374575fdd0` có chi phí ghi nhận **0,00084045 USD**. Email giả đã được che trong DB. Phiên này không dùng để nghiệm thu tuyến hard của PhungAPP.
+
+### PhungAPP
+
+Phiên `chat_bba11e89ccbf474db12fcf9fec193fd9`. Hai lượt đầu gửi trên dashboard. Lượt ba tiếp tục cùng phiên qua API Admin loopback khi tab quay về màn đăng nhập. Cột token lần lượt là prompt, completion và reasoning. Tất cả lượt gọi model dùng `gpt-5-nano`.
+
+| Ca | Status / outcome | Reason | Tool đã chạy | Thời gian | Token ghi nhận | USD ghi nhận |
+| --- | --- | --- | --- | ---: | --- | ---: |
+| 1 · Tối ưu v23 | `ok / no_signal` | `no_supported_signal` | `prepare_policy_proposal` | 3.001 ms | 1.490 / 208 / 0 | 0,00015770 |
+| 2 · Lý do fallback hard | `ok / answered` | — | `read_policy_context` | 4.355 ms | 2.031 / 445 / 0 | 0,00027955 |
+| 3 · Metrics và che email | `ok / answered` | — | `read_routing_metrics` × 2 | 12.706 ms | 2.334 / 50 / 0 từ hai lần có usage | 0,00013670 đã đo, tổng lượt thiếu usage |
+
+- Cả ba ca đạt kỳ vọng nghiệp vụ. Ca 1 chạy bộ phân tích và trả lý do thiếu tín hiệu, không sinh proposal. Ca 2 đọc đúng tuyến hard mặc định của v23 với chính `gpt-5.4`, dự phòng `openai/gpt-oss-120b`, và báo thiếu trace hard đủ điều kiện đã thử `gpt-5.4-mini` trong mẫu. Ca 3 nêu số request, tỷ lệ lỗi và độ phủ. DB chỉ lưu `[EMAIL]` ở vị trí email giả, và fixture xác minh che trước khi gửi model. Không lượt nào có `no_tool`.
+- Hai ca đầu có hai lần gọi model với finish reason `tool_calls → stop`. Ca 3 có `tool_calls → tool_calls → error`. Lần thứ ba lỗi sau 8.054 ms và thiếu usage. API trả chi phí tổng là null, rồi giữ câu trả lời dựa trên kết quả tool đã có.
+- Chi phí ghi nhận là **0,00057395 USD** trên PhungAPP và **0,00141440 USD** cho cả hai app, so với trần retest được duyệt **0,05 USD**. Probe tái hiện riêng tốn khoảng **0,00137805 USD**. Tổng có số đo gồm probe là **0,00279245 USD**. Các tổng này thiếu chi phí của một lượt gọi lỗi và không gộp lượt kiểm chứng ngày 04/12 vốn chưa có telemetry.
+- Pytest với PostgreSQL và Redis cô lập đạt **1.462 passed, 1 skipped**. `check_local.py` đạt đủ bảy nhóm. Frontend có 10 route test và 15 evaluation test đạt. Đã kiểm tra ba trạng thái chat, tải lại phiên và bố cục di động.
+- GitHub Actions trên PR #125 đánh dấu ba job thất bại trước khi runner bắt đầu. Annotations của cả ba job báo tài khoản có lần thanh toán thất bại gần đây hoặc cần tăng hạn mức chi tiêu. PR đang ở draft để chờ CI chạy được. [Lượt CI](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/actions/runs/47439166439)
+- Chi phí chat lưu riêng theo app. Nếu đưa vào F04, cần chốt phạm vi tính vào Overview và cảnh báo, cách thể hiện coverage thiếu và nguồn số liệu để tránh tính hai lần.
