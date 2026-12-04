@@ -85,13 +85,13 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 | ID | Yêu cầu |
 | --- | --- |
 | FR-001 | Mỗi lần phân tích, chat, preference, proposal, thử nghiệm hoặc gửi cảnh báo có đúng một app đã xác thực. Admin chỉ làm việc trên app thuộc phạm vi quản trị. |
-| FR-002 | Chatbot hỗ trợ intent tối ưu và tạo mới, tự chọn công cụ đã cấp để đọc bằng chứng, giữ ngữ cảnh theo app và trả thẻ có policy trước/sau hoặc ghi rõ chưa có policy để so. |
+| FR-002 | Chatbot hỗ trợ intent tối ưu và tạo mới, tự chọn công cụ đã cấp để đọc bằng chứng, giữ ngữ cảnh theo app và trả thẻ có policy trước/sau hoặc ghi rõ chưa có policy để so. Lỗi tool hoàn tất lượt chat với trạng thái an toàn để Admin tiếp tục hỏi. |
 | FR-003 | Diff có đúng snapshot nguồn, version/hash, preference, cửa sổ, phạm vi mẫu, kết quả kiểm tra và các trace được phép. Trình bày riêng số thực đo, ước tính và dữ kiện thiếu. |
 | FR-004 | Lượt tối ưu pilot chỉ đề xuất thay phần tử fallback đầu của một rule khi có bằng chứng phù hợp với cơ chế timeout/ngân sách. Chọn từ catalog và quyền app, ưu tiên mô hình đã có bằng chứng thành công. Không dùng held-out để chọn ứng viên. |
-| FR-005 | Lập lịch mặc định mỗi 24 giờ theo app bật tính năng, phân tích bằng logic kiểm thử được và ghi lý do bỏ qua. Retry và trùng kỳ không mở proposal trùng. Đường định kỳ không gọi LLM. |
+| FR-005 | Lập lịch mặc định mỗi 24 giờ theo app bật tính năng, phân tích bằng logic kiểm thử được và ghi lý do bỏ qua. Retry và trùng kỳ không mở proposal trùng. Đường định kỳ không gọi LLM. Nếu có draft mới hơn bản active hoặc đã có đề xuất tương đương đang chờ, worker ghi lý do và bỏ qua. |
 | FR-006 | Lưu preference version theo app, tách ràng buộc bắt buộc khỏi ưu tiên. Ghi người đổi và thời điểm. Thay đổi preference bắt buộc có xác nhận lưu riêng. Chat có phạm vi Admin/app và xóa được. |
 | FR-007 | Proposal tạo mới trên app thiếu lịch sử chỉ dùng mẫu, catalog và benchmark đã duyệt. Kết quả phải ghi giả định, tình trạng kế thừa global nếu có và bài kiểm tra cần chạy. Proposal áp dụng riêng cho app. |
-| FR-008 | Admin có hai hành động rõ ràng là tạo draft hoặc bỏ qua. Hệ thống tái kiểm scope và base, lưu kết quả cùng audit và trả cùng draft khi retry cùng quyết định. Chatbot chỉ đề xuất và validate. |
+| FR-008 | Admin có hai hành động rõ ràng là tạo draft hoặc bỏ qua. Hệ thống tái kiểm scope và base, lưu kết quả cùng audit và trả cùng draft khi retry cùng quyết định. Chatbot chỉ đề xuất và validate. Admin có thể bỏ qua đề xuất đã cũ và việc tạo draft từ đề xuất đó bị từ chối. |
 | FR-009 | Mọi thao tác bật live B hoặc kích hoạt giữ yêu cầu held-out PASS, còn hiệu lực và đúng snapshot/runtime. Admin duyệt riêng việc thử và xác nhận riêng việc kích hoạt. Hỗ trợ quy tắc người duyệt thứ hai khi môi trường yêu cầu. |
 | FR-010 | Một app có tối đa một thử đang chạy. Ghim hai snapshot và định nghĩa traffic, đơn vị phân nhóm, tỷ lệ, thời hạn, cap, chỉ số và điều kiện dừng trước khi thử. Mỗi request chạy một nhánh. Tạo hoặc bắt đầu thử live cần đủ Gateway key phân biệt theo tỷ lệ gán và số mẫu tối thiểu. |
 | FR-011 | Giữ bằng chứng A/B cho cả request thành công và lỗi. Dừng cấp B khi guardrail chạm, hết hạn, vượt cap hoặc bằng chứng mất hiệu lực. Sau đó hệ thống dùng A cho request mới khi A vẫn là active. Các ràng buộc F01 áp dụng như nhau cho hai nhánh. |

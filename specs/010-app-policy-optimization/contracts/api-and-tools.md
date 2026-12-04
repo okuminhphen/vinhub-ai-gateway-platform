@@ -31,7 +31,7 @@ Tool không nhận user ID hoặc app ID. App và actor được bind ở đầu
 | `read_trace_metadata` | `request_id` thuộc kết quả tool hiện tại | Trạng thái, routing, attempt và cost metadata đã lọc. |
 | `prepare_policy_proposal` | `mode` là optimize/bootstrap, preference tạm giới hạn cho lượt hỏi | Output bộ phân tích, candidate và validation. Candidate không được dùng làm version F03 tại bước này. |
 
-Chat tối đa ba vòng tool mỗi lượt cho pilot. Lỗi gọi model trả trạng thái rõ, proposal đã có vẫn đọc được. Trước khi hiện thẻ, backend kiểm lại app, proposal và base hiện tại. LLM không được trả một proposal ID chưa có, tự điền số đo hoặc đổi diff đã được kiểm. Backend lưu proposal đủ schema và render UI từ dữ liệu có kiểu. Tiêu đề và diễn giải có thể sinh từ LLM.
+Chat tối đa ba vòng tool mỗi lượt cho pilot. Lỗi gọi model trả trạng thái rõ, proposal đã có vẫn đọc được. Một lượt gặp lỗi tool trả `200` với `status=tool_error`, ghi lượt vào phiên và có thể tiếp tục chat. Lỗi xảy ra ngoài vòng tool nhả claim để client retry cùng key. Trước khi hiện thẻ, backend kiểm lại app, proposal và base hiện tại. LLM không được trả một proposal ID chưa có, tự điền số đo hoặc đổi diff đã được kiểm. Backend lưu proposal đủ schema và render UI từ dữ liệu có kiểu. Tiêu đề và diễn giải có thể sinh từ LLM.
 
 ## 3. Thử nghiệm và quyết định final
 
