@@ -151,3 +151,11 @@ Probe dùng đúng cấu hình dev `gpt-5-nano` ngày 05/12/2026. Mỗi hàng l�
 | `minimal`, 1.024 token, `required` | Metrics | `tool_calls` | 546 / 20 / 0 | Có | 1 |
 
 Cả ba ca cũ dùng trọn 450 completion token cho suy luận. LangChain loại `temperature` khỏi payload GPT-5 và provider không trả lỗi tham số. Thêm `required` riêng chưa vượt qua giới hạn 450 token. Chọn `minimal` và 1.024 token để giữ khoảng trống cho tool call. Kết hợp này chọn đúng tool tối ưu, còn ca metrics cần hướng dẫn chọn tool chính xác hơn. Tổng chi phí suy ra từ usage và giá catalog là **0,00137805 USD**, dưới trần 0,02 USD. Chi phí các lượt E2 ngày 04/12 vẫn thiếu số đo.
+
+## Kiểm chứng lại E2 sau khi sửa
+
+- Bản chạy dev dùng image `p135-dev-backend:advisor-fix-37ebdc1` đã healthy và có migration `021_f05_advisor_chat_model_calls.sql`. Trước khi đổi image, đã sao lưu DB và kiểm danh mục bằng `pg_restore --list`. Dashboard build từ worktree sửa Advisor tại `http://localhost:3519/policies`.
+- Runtime khớp fingerprint `22a87e063e59ea46603784e59f40aaf510be395c6686743bcf7e75c31f6e25ea`. DB ghi PhungAPP active `policy_v23` và Global active `policy_v22`. Tuyến hard mặc định của v23 dùng `gpt-5.4`, dự phòng `openai/gpt-oss-120b`.
+- Probe đã dùng khoảng **0,00137805 USD**. Lượt E2 mới có trần **0,05 USD**. Trước khi bàn giao dashboard, DB có 0 bản ghi gọi model Advisor sau migration. Ba câu E2 chờ Phụng gửi qua tab Admin. Chi phí các lượt chat ngày 04/12 không có usage để đối chiếu.
+- Fixture PostgreSQL xác nhận ghi từng lần gọi model, replay không ghi trùng, phiên xóa cùng telemetry, chi phí null khi không đo được, và che email trước khi model nhận cũng như trước khi lưu. Frontend đã xác nhận riêng ba trạng thái chat, tải lại phiên và bố cục di động.
+- Chi phí chat lưu riêng theo app. Nếu muốn đưa vào F04, cần chốt phép cộng trong Overview, cách biểu diễn coverage thiếu và quy tắc đưa vào ngưỡng cảnh báo. Giữ một nguồn chi phí để tránh tính hai lần.
