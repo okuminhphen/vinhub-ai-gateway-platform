@@ -334,6 +334,10 @@ Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, k
 
 `injection_action` tùy chọn khi tạo (mặc định `"flag"`, chấp nhận `"flag"` hoặc `"block"`) và khi PATCH (bỏ trống kế thừa giá trị đã lưu). Trường này nằm trong snapshot và `config_hash`, nên thay đổi giữa `flag` và `block` sinh phiên bản mới và bắt buộc qua cổng hồi quy F05 + xác nhận Admin trước khi kích hoạt.
 
+**Đề xuất fallback theo app (FR-011).** `GET /api/v1/admin/applications/{application_id}/policy-recommendations?days=7` dành cho Platform Admin. `days` từ 1 đến 30. Kết quả chỉ đọc, gồm `application_id`, `window_start`, `window_end`, `scanned_traces`, `truncated`, `policy_id`, `policy_version`, `config_hash` và `proposal`.
+
+`status` là `no_app_policy` khi app chưa có phiên bản active riêng, `no_supported_signal` khi mẫu chưa đủ bằng chứng cho quy tắc timeout/ngân sách, hoặc `proposed` khi có đúng một diff. `proposal` ghi `task_type`, `difficulty`, `primary_model`, `fallback_before`, `fallback_after`, số request theo tuyến, số timeout chưa phục hồi, số lượt thành công đã quan sát của ứng viên, tối đa năm trace ID cho mỗi nhóm và các khoản ngân sách USD dạng chuỗi thập phân. Ngân sách áp dụng phép tính F01 tại trần đầu vào hiện tại. Bằng chứng này phục vụ tạo draft và kiểm thử, còn cổng kích hoạt dùng hồi quy held-out hiện có. App thiếu hoặc tắt trả `404`. Khi nguồn F04 hoặc ActivePolicyGateway thiếu, app có policy riêng trả `503`. [Đặc tả FR-011](../specs/006-f05-evaluation-optimization/spec.md#fr-011-sau-g1--đề-xuất-fallback-từ-lịch-sử-của-một-app)
+
 **Policy response:**
 ```json
 {
@@ -359,6 +363,27 @@ Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, k
 Backend chỉ đổi policy active sau khi Admin xác nhận và F05 có bằng chứng `pass` còn hiệu lực cho đúng snapshot, dataset held-out và bộ tiêu chí. Thiếu bằng chứng, bằng chứng hết hạn, sai cấu hình hoặc không đạt trả `409 CONFLICT` với lý do trong `error.details.reason`. Khi `F03_REQUIRE_SECOND_APPROVER=true`, Admin đã duyệt bộ tiêu chí của lượt hồi quy không được xác nhận kích hoạt hoặc khôi phục bằng lượt đó. Trường hợp này trả `409 CONFLICT` với `error.details.reason=SECOND_APPROVER_REQUIRED`. Bằng chứng cũ chưa có người duyệt vẫn qua các kiểm tra hiện hành.
 
 Khôi phục dùng cùng cổng với phiên bản cũ đã lưu. Backend ghi lý do, người xác nhận, lượt hồi quy, phiên bản cũ/mới và thời điểm trong cùng giao dịch cập nhật phiên bản active và audit. Request đang xử lý giữ snapshot đã chụp.
+
+
+### Policy Advisor và thử nghiệm routing theo app
+
+Đường quản trị dưới `/api/v1/admin/applications/{application_id}` dùng quyền Platform Admin.
+Các response của Advisor và A/B có `Cache-Control: no-store`. Các thao tác chat, duyệt proposal và bắt đầu/dừng thử nghiệm nhận `Idempotency-Key`.
+
+| Tài nguyên | Thao tác |
+| --- | --- |
+| `policy-chat` | Gửi tin nhắn, trả `session_id`, trạng thái tool, trả lời và `proposal_id` nếu có. Lỗi tool trả `200` với `status=tool_error` và hoàn tất lượt hiện tại. Đọc hoặc xóa phiên tại `policy-chat/{session_id}` theo actor và app. |
+| `policy-preferences` | Đọc preference. PATCH cần `expected_version` và `confirmed`. |
+| `policy-proposals` | Liệt kê, đọc snapshot trước/sau và bằng chứng. Quyết định tại `policy-proposals/{id}/decision` lưu audit và có thể tạo draft F03. |
+| `routing-experiments` | Lưu manifest với A là policy hiệu lực và B là draft của app. Admin xác nhận riêng qua `/{id}/start` hoặc `/{id}/stop`. Đọc mẫu, độ phủ, chênh lệch và lý do chưa kết luận tại `/{id}`. |
+| `alert-destinations` | Đọc và cập nhật opt-in theo kênh email/Slack. API chỉ trả tham chiếu đích đã cấu hình. |
+| `alert-deliveries` | Đọc kết quả gửi từng kênh, bao gồm retry, lỗi và trạng thái chưa xác nhận. |
+
+Tạo hoặc bắt đầu A/B live với `assignment_unit=gateway_key` yêu cầu tối thiểu `ceil(10000 * max(5, min_samples_per_arm) / min(share_bps, 10000 - share_bps))` Gateway key phân biệt. Nếu thiếu, API trả `422 EXPERIMENT_UNDERPOWERED` với `required_keys` và `provided_keys`. Với `assignment_unit=request`, Gateway gán theo ID request do server tạo. Danh sách `eligible_key_ids` rỗng hoặc được bỏ qua cho phép tất cả Gateway key đang hiệu lực của app tham gia, còn danh sách có phần tử chỉ cho phép các ID đã liệt kê. Cả hai chế độ live chỉ nhận traffic xác thực bằng Gateway key của app đã opt-in và cùng yêu cầu gate held-out đã duyệt. Playground đi theo policy active và nằm ngoài mẫu.
+
+Báo cáo A/B trả `results.assignment_unit` và dùng đơn vị này để kiểm số mẫu quan sát và SRM. `results.warnings` có `request_unit_shared_clients` với live theo request để ghi nhận một client có thể gặp cả A và B. Cảnh báo này không làm mất delta. Báo cáo cũng trả `results.reservations.pending`, `results.reservations.unknown_usage` và `results.cost_coverage_complete`. Nếu cost là chỉ số chính và độ phủ chưa đủ, delta để trống. Sau 150 giây, job F04 thử đối chiếu trace đã lưu. Nếu chưa có trace, job giữ phần dự trù và ghi `unknown_usage`.
+
+Trace F04 có thể có `experiment` với ID thử nghiệm, nhánh được gán, nhánh phục vụ, version/hash phục vụ và lý do lệch. Các trace cũ có trường này rỗng. Kết quả thử live và kết quả tạo draft đều dẫn về luồng xác nhận kích hoạt F03. [Hợp đồng Spec Kit 010](../specs/010-app-policy-optimization/contracts/api-and-tools.md)
 
 ### 3.4. F04 — Monitoring & Trace
 

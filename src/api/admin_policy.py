@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import timedelta
 from functools import lru_cache
 from os import getenv
 from typing import Annotated
@@ -12,12 +13,13 @@ from fastapi import APIRouter, Depends, Query, Response
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 
-from src.api.deps import get_current_user, get_readable_app_ids
+from src.api.deps import get_current_user, get_readable_app_ids, get_store
 from src.api.errors import error_response
 from src.api.evaluations import EvaluationSources
 from src.config import get_settings
 from src.db import is_postgres
 from src.models.f02 import User
+from src.models.observability import Identifier
 from src.models.policy import (
     ActivateRequest,
     ActivationRecord,
@@ -37,11 +39,14 @@ from src.models.policy import (
 )
 from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider, policy_status
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.services.applications import ApplicationStore
 from src.services.catalog import CatalogService
 from src.services.catalog_verification import CatalogVerifier
 from src.services.evaluation_gate import GateRecordSource, GateResolver
 from src.services.f03_evidence import F05GateProvider
+from src.services.observability import TraceQuery
 from src.services.policy import PolicyService
+from src.services.policy_recommendations import PolicyRecommendations, recommend_fallback
 from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
 from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
 from src.services.postgres_regression import PostgresRegressionStore
@@ -257,6 +262,49 @@ def list_public_models(actor: ActorDep, svc: ServicesDep, readable_apps: Readabl
 
 
 # ── policies ──
+@router.get("/admin/applications/{application_id}/policy-recommendations")
+def app_policy_recommendations(
+    application_id: Identifier, request: Request, response: Response, _actor: AdminDep, svc: ServicesDep,
+    apps: Annotated[ApplicationStore, Depends(get_store)],
+    days: Annotated[int, Query(ge=1, le=30)] = 7,
+) -> PolicyRecommendations:
+    application = apps.get_app(application_id)
+    if application is None or application.status != "active":
+        raise not_found("application")
+    response.headers["Cache-Control"] = "no-store"
+    end = svc.store.now()
+    result = PolicyRecommendations(
+        application_id=application_id, window_start=end - timedelta(days=days), window_end=end, status="no_app_policy",
+    )
+    record = svc.activation.get_active_version(application_id)
+    if record is None or record.snapshot.application_id != application_id:
+        return result
+
+    gateway = getattr(request.app.state, "gateway", None)
+    sources = getattr(request.app.state, "observability_sources", None)
+    if not isinstance(gateway, ActivePolicyGateway) or sources is None:
+        raise PolicyError(503, "SERVICE_UNAVAILABLE", "Policy recommendation data is unavailable")
+    plan = gateway.plan_snapshot(record, application_id, end).policy
+    sample_limit = 1000
+    traces = sources.store.snapshot(frozenset({application_id}), TraceQuery(
+        start=result.window_start, end=end, recorded_before=end, limit=sample_limit + 1,
+    ))
+    verified = {
+        model.model_id for model in plan.models
+        if svc.catalog.model_issue(model.model_id, end, require_verification=True) is None
+    }
+    proposal = recommend_fallback(record, plan, traces[:sample_limit], verified)
+    return result.model_copy(update={
+        "status": "proposed" if proposal else "no_supported_signal",
+        "policy_id": record.policy_id,
+        "policy_version": record.version,
+        "config_hash": record.snapshot.config_hash,
+        "scanned_traces": min(len(traces), sample_limit),
+        "truncated": len(traces) > sample_limit,
+        "proposal": proposal,
+    })
+
+
 @router.get("/admin/routing-policies")
 def list_policies(
     request: Request, actor: AdminDep, svc: ServicesDep, records: RegressionRecordsDep, fingerprint: FingerprintDep,

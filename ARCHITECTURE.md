@@ -6,7 +6,7 @@ P-135 là AI Agent Gateway định tuyến request qua nhiều nhà cung cấp. 
 
 ## Hiện trạng
 
-Cập nhật theo `develop` ngày 04/12/2026.
+Cập nhật theo `develop` và phạm vi pilot của Spec 010 ngày 04/12/2026.
 
 | Phần | Trạng thái |
 |---|---|
@@ -18,6 +18,8 @@ Cập nhật theo `develop` ngày 04/12/2026.
 | Redis | Bộ đếm rate limit theo app và kho cache phản hồi mã hóa, có TTL theo policy. |
 | Langfuse | Xuất metadata trace qua OTLP khi được cấu hình. Cache hit có span gốc và liên kết trace nguồn. |
 | Evaluation | Benchmark và hồi quy, quality D08 và biên Pareto từ báo cáo benchmark đã lưu. |
+| Policy Advisor và A/B | Admin xem đề xuất theo app, duyệt tạo draft và quản lý thử nghiệm. Kết quả live đủ mẫu có thể làm bằng chứng cho phân tích kỳ sau. |
+| Cảnh báo ngoài | Worker gửi metadata của cảnh báo chi phí qua email/Slack đã bật cho app. |
 
 ```mermaid
 flowchart LR
@@ -63,6 +65,9 @@ Backend là **modular monolith**. Các phần F01–F05 cùng chạy trong một
 | F03 Model & Policy | `src/api/admin_policy.py` | `catalog.py`, `catalog_verification.py`, `policy.py`, `policy_store.py`, `postgres_policy_store.py`, `activation.py`, `provider_credentials.py`, `f03_evidence.py`, `runtime_drift.py` |
 | F04 Observability | `src/api/observability.py` | `observability.py`, `observability_access.py`, `postgres_observability.py`, `langfuse_telemetry.py` |
 | F05 Evaluation | `src/api/evaluations.py` | `evaluation_*.py`, `live_evaluation.py`, `postgres_evaluation_repository.py`, `postgres_regression.py` |
+| F05 Policy Advisor | `src/api/policy_optimization.py` | `policy_optimization.py`, `policy_chat.py`, `postgres_policy_optimization.py` |
+| F01/F05 A/B routing | `src/api/routing_experiments.py` | `routing_experiments.py`, `postgres_routing_experiments.py`, `active_gateway.py` |
+| F04 Cảnh báo ngoài | `src/api/observability.py` | `postgres_observability.py`, `alert_delivery.py` |
 
 ### Cấu trúc và chiều phụ thuộc
 
@@ -93,6 +98,15 @@ Kế hoạch ban đầu có cây `src/modules/<feature>/` với SQLAlchemy và A
 5. F05 chạy regression trên dữ liệu held-out và snapshot ứng viên. F03 chỉ đổi policy active của app hoặc toàn hệ thống khi bằng chứng đạt, còn hiệu lực, đúng snapshot và fingerprint runtime, có xác nhận Admin. Request đang chạy tiếp tục dùng snapshot đã chụp. Evaluation tính biên Pareto chi phí × p95 × chất lượng từ báo cáo benchmark theo quyền đọc. [Spec Pareto](specs/008-routing-pareto/spec.md)
 
 PostgreSQL lưu user, app, key hash, catalog, giá, policy version, request, attempts, cảnh báo và dữ liệu eval. Job cảnh báo và retention chạy qua `scripts/run_f04_jobs.py`, cần lịch chạy định kỳ khi triển khai. Eval live hiện chạy trong tiến trình API. Rate limit Gateway dùng bộ đếm chung trong Redis khi có `REDIS_URL`; Redis lỗi thì tạm đếm trong bộ nhớ từng tiến trình. Lúc khởi động và khi đọc trạng thái policy, backend so fingerprint runtime (cấu hình F01, prompt classifier, quy tắc an toàn) với bằng chứng hồi quy của policy active và chỉ cảnh báo khi lệch (`F03_RUNTIME_DRIFT_MODE`).
+
+### Luồng Policy Advisor, A/B và cảnh báo ngoài
+
+1. Platform Admin chọn app trong **Policies**. Advisor dùng policy đang áp dụng, preference và metadata lịch sử F04 để lập đề xuất. Chat kiểm quyền egress và che PII trước khi gọi LLM. Tool chỉ đọc metadata theo phạm vi app. Job `python -m src.manage_policy_optimization analyze` dùng cùng bộ phân tích cho mỗi kỳ UTC và không gọi LLM.
+2. Admin mở đề xuất, đối chiếu bằng chứng rồi duyệt tạo draft hoặc bỏ qua. Draft muốn trở thành active phải qua xác nhận của Admin và hồi quy F03/F05.
+3. Khi Admin duyệt A/B với bằng chứng held-out đúng phiên bản và fingerprint, Gateway gán nhánh ổn định theo đơn vị thử nghiệm. Live chỉ áp dụng cho app được bật. Request thử nghiệm bỏ qua cache. Gateway đặt trước ngân sách cho nhánh B và ghi nhánh gán, nhánh phục vụ vào trace. Đối soát ledger chạy sau khi trace F04 đã commit.
+4. F04 ghi cảnh báo vượt ngân sách và tạo outbox trong cùng giao dịch. Worker gửi metadata tới kênh đã bật, theo dõi trạng thái và lịch thử lại. Các đích gửi và credential nằm ở server.
+
+[Spec 010](specs/010-app-policy-optimization/spec.md) · [Hướng dẫn vận hành](specs/010-app-policy-optimization/quickstart.md)
 
 ## Frontend
 

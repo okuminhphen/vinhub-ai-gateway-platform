@@ -105,6 +105,11 @@ cp .env.example .env
 | `F02_DEFAULT_EXTERNAL_EGRESS` | `.env` | Mặc định `false` (fail-closed). Đặt `true` nếu môi trường demo cho phép app mới tạo gửi dữ liệu ra provider ngoài. |
 | `F01_CLASSIFIER_DETECT_INJECTION` | `.env` | Mặc định `false`. Bật `true` để bộ phân loại đánh giá thêm rủi ro indirect prompt injection (đổi `f01_runtime_hash`, cần chạy lại hồi quy F05). |
 | `LIVE_DEMO_ENABLED` | `.env` | Mặc định `false`. Bật theo quickstart nếu chạy chế độ demo local riêng. |
+| `F05_ROUTING_EXPERIMENT_LIVE_APPS` | Gateway | Danh sách ID app được phép chạy A/B live, phân cách bằng dấu phẩy. Để trống thì tắt A/B live. |
+| `F04_ALERT_EMAIL_DESTINATIONS`, `F04_ALERT_SLACK_DESTINATIONS` | Management API và worker cảnh báo | Mỗi biến là một JSON object ánh xạ `destination_ref` sang địa chỉ email hoặc URL webhook. Mặc định `{}`. |
+| `F04_ALERT_SMTP_HOST`, `F04_ALERT_SMTP_PORT`, `F04_ALERT_SMTP_FROM` | Worker cảnh báo | Cần cho kênh email. SMTP SSL dùng cổng mặc định `465`. |
+| `F04_ALERT_SMTP_USERNAME`, `F04_ALERT_SMTP_PASSWORD` | Worker cảnh báo | Điền khi máy chủ SMTP yêu cầu xác thực. |
+| `F04_ALERT_DASHBOARD_URL` | Worker cảnh báo | Tùy chọn URL dashboard HTTPS để đính kèm vào thông báo. |
 | `NEXT_PUBLIC_API_BASE_URL` | `client/.env.local` | Đổi địa chỉ backend của frontend nếu khác mặc định `http://localhost:8000`. |
 | `AI_LOG_API_KEY` | `.env` | Key cá nhân trên Phoenix để gửi log AI phục vụ chấm bài. |
 
@@ -135,7 +140,13 @@ Trên macOS hoặc Linux, chạy `make run` hoặc `python scripts/run_dev.py` t
 | Dashboard | |
 | Gateway | |
 
-`render.yaml` khai báo Gateway, dashboard Next.js, PostgreSQL và hai cron F04 dùng chung DB. Cron cảnh báo chạy mỗi 5 phút. Cron retention chạy hằng ngày lúc 02:00 giờ Việt Nam. Cấu hình `NEXT_PUBLIC_API_BASE_URL` trỏ tới Gateway HTTPS trước lúc build dashboard và `CORS_ORIGINS` trỏ tới origin dashboard. Điền giá trị cấu hình và secret được yêu cầu trong Render. Đặt URL Gateway ở GitHub Actions secret `P135_BACKEND_URL` rồi chạy workflow **Smoke online** để kiểm tra `/health`.
+`render.yaml` khai báo Gateway, dashboard Next.js, PostgreSQL và ba cron dùng chung DB. `p135-alerts` đánh giá và gửi cảnh báo mỗi 5 phút. `p135-retention` dọn dữ liệu hằng ngày lúc 02:00 giờ Việt Nam. `p135-policy-analysis` chạy phân tích hằng ngày lúc 07:15 giờ Việt Nam, tức 00:15 UTC, cho những app đã bật lịch. [Lịch cron trên Render](https://render.com/docs/cronjobs)
+
+Production trên AWS EC2 cần service Compose riêng để chạy job nền. Xem [lịch job và cấu hình thông báo trên EC2](docs/deploy/https.md#job-nền-trên-ec2).
+
+Cấu hình `NEXT_PUBLIC_API_BASE_URL` trỏ tới Gateway HTTPS trước lúc build dashboard và `CORS_ORIGINS` trỏ tới origin dashboard. Trên Render, điền cùng danh sách đích cảnh báo cho `p135-gateway` và `p135-alerts`. Điền cấu hình gửi ở `p135-alerts` và cấp cho `p135-policy-analysis` cùng tham số ngân sách, token, timeout, quyền egress và credential liên quan của Gateway để tái lập dự trù F01. Worker dùng các tham số đó để tính đề xuất và không gọi provider.
+
+Với Blueprint đã tồn tại, bổ sung các biến `sync: false` mới trong mục Environment của từng dịch vụ. Đặt URL Gateway ở GitHub Actions secret `P135_BACKEND_URL` để workflow **Smoke online** kiểm tra `/health`. [Tham chiếu Blueprint](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
 
 ### Dev dùng bằng chứng policy_v18
 

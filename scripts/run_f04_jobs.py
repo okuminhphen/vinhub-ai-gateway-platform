@@ -17,6 +17,8 @@ if __package__ in {None, ""}:
 
 from src.config import get_settings
 from src.db import is_postgres, migrate
+from src.manage_policy_optimization import run_analysis
+from src.services.alert_delivery import deliver_pending
 from src.services.postgres_observability import (
     DEFAULT_LATE_GRACE_MINUTES,
     DEFAULT_RETENTION_DAYS,
@@ -24,6 +26,7 @@ from src.services.postgres_observability import (
     PostgresTraceStore,
     PostgresVersionedPricing,
 )
+from src.services.postgres_routing_experiments import recover_reservations
 
 
 def _write_result(command: str, **data: object) -> None:
@@ -41,6 +44,17 @@ def evaluate_alerts(url: str, grace: int) -> None:
         created_count=len(created),
         alerts=[alert.model_dump(mode="json") for alert in created],
     )
+
+
+def evaluate_and_deliver(url: str, grace: int) -> None:
+    evaluate_alerts(url, grace)
+    _write_result("deliver-alerts", processed=deliver_pending(url, limit=25))
+    _write_result("recover-experiment-reservations", **recover_reservations(url))
+
+
+def analyze_policies(url: str) -> None:
+    results = run_analysis(url)
+    _write_result("analyze-policies", statuses=results)
 
 
 def purge_expired(url: str, retention: int) -> None:
@@ -107,12 +121,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="F04 Observability alert evaluation and retention jobs")
     sub = parser.add_subparsers(dest="command", required=True)
     _alert_options(sub.add_parser("evaluate-alerts", help="Evaluate closed UTC alert windows (T030/T031)"))
+    _alert_options(sub.add_parser("evaluate-and-deliver", help="Evaluate F04 windows and drain the notification outbox"))
     _retention_options(sub.add_parser("purge-expired", help="Purge expired traces and alerts (T030/T032)"))
     schedule = sub.add_parser("schedule", help="Run both jobs periodically outside the API process")
     _alert_options(schedule)
     _retention_options(schedule)
     schedule.add_argument("--alert-every-seconds", type=_positive, default=300)
     schedule.add_argument("--purge-every-seconds", type=_positive, default=86400)
+    schedule.add_argument("--policy-optimization", action="store_true")
     schedule.add_argument("--runs", type=_positive, help="Stop after this many runs per job (local verification)")
     args = parser.parse_args(argv)
     if getattr(args, "late_grace_minutes", 0) < 0:
@@ -125,13 +141,18 @@ def main(argv: list[str] | None = None) -> int:
     migrate(url)
     if args.command == "evaluate-alerts":
         evaluate_alerts(url, args.late_grace_minutes)
+    elif args.command == "evaluate-and-deliver":
+        evaluate_and_deliver(url, args.late_grace_minutes)
     elif args.command == "purge-expired":
         purge_expired(url, args.retention_days)
     else:
-        return run_schedule({
-            "evaluate-alerts": (args.alert_every_seconds, partial(evaluate_alerts, url, args.late_grace_minutes)),
+        jobs = {
+            "evaluate-alerts": (args.alert_every_seconds, partial(evaluate_and_deliver, url, args.late_grace_minutes)),
             "purge-expired": (args.purge_every_seconds, partial(purge_expired, url, args.retention_days)),
-        }, args.runs)
+        }
+        if args.policy_optimization:
+            jobs["analyze-policies"] = (900, partial(analyze_policies, url))
+        return run_schedule(jobs, args.runs)
     return 0
 
 

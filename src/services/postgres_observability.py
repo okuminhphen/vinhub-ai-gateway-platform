@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from logging import getLogger
 from uuid import uuid4
 
 from psycopg import Connection, Error, sql
@@ -22,6 +23,7 @@ from src.models.observability import (
     RequestTrace,
 )
 from src.models.policy import Model, Provider
+from src.services.alert_delivery import enqueue_alert
 from src.services.catalog import catalog_revision
 from src.services.evaluation_quality import observation_matches_policy
 from src.services.observability import (
@@ -36,6 +38,9 @@ from src.services.observability import (
     pending_windows,
 )
 from src.services.observability_access import AppScope, CallerContext, NotFoundError, read_scope
+from src.services.postgres_routing_experiments import settle_trace
+
+logger = getLogger(__name__)
 
 DEFAULT_RETENTION_DAYS = 30
 DEFAULT_LATE_GRACE_MINUTES = 10
@@ -46,13 +51,13 @@ _INSERT_REQUEST = """
         selected_model_id, actual_model_id, policy_version_id, routing_reason, fallback_models,
         fallback_used, pii_masked_count, latency_ms, cost_usd, error_code,
         prompt_tokens, completion_tokens, total_tokens, cache, cache_bypass_reason, cache_source_request_id,
-        safety_flags
+        safety_flags, experiment
     ) VALUES (
         %(id)s, %(application_id)s, %(created_at)s, %(status)s, %(task_type)s, %(difficulty)s, %(confidence)s,
         %(selected_model)s, %(actual_model)s, %(policy_version)s, %(reason)s, %(fallback_models)s,
         %(fallback_used)s, %(pii_masked_count)s, %(latency_ms)s, %(estimated_cost_usd)s, %(error_code)s,
         %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s,
-        %(cache)s, %(cache_bypass_reason)s, %(cache_source_request_id)s, %(safety_flags)s::text[]
+        %(cache)s, %(cache_bypass_reason)s, %(cache_source_request_id)s, %(safety_flags)s::text[], %(experiment)s
     ) ON CONFLICT (id) DO NOTHING RETURNING id
 """
 _INSERT_ATTEMPT = """
@@ -143,6 +148,7 @@ class PostgresTraceStore:
         routing = payload.pop("routing") or dict.fromkeys(("selected_model", "actual_model", "policy_version", "reason"))
         routing["fallback_models"] = Jsonb(routing["fallback_models"]) if "fallback_models" in routing else None
         usage = payload.pop("usage") or dict.fromkeys(_TOKEN_FIELDS)
+        payload["experiment"] = Jsonb(payload["experiment"]) if trace.experiment else None
         attempts = payload.pop("attempts")
         auxiliary_calls = payload.pop("auxiliary_calls")
         payload["safety_flags"] = list(payload["safety_flags"])  # psycopg đổi list thành mảng, tuple thành record
@@ -169,6 +175,14 @@ class PostgresTraceStore:
         except Error:
             # Do not expose SQL diagnostics, connection settings or invalid metadata to callers.
             raise TraceWriteError("Could not commit request and attempts") from None
+        if trace.experiment is not None:
+            try:
+                with open_postgres(self._url) as conn:
+                    settle_trace(conn, trace)
+            except Exception as exc:
+                # Trace and provider result have already succeeded. Recovery can reconcile the ledger.
+                code = getattr(exc, "sqlstate", None) or type(exc).__name__
+                logger.warning("routing_experiment_settlement_failed code=%s", code)
         return trace
 
     def snapshot(self, scope: AppScope, query: TraceQuery = TraceQuery()) -> tuple[RequestTrace, ...]:
@@ -546,7 +560,9 @@ class PostgresAlertMonitor:
                             ),
                         ).fetchone()
                         if inserted is not None:
-                            created.append(_decode_alert(inserted))
+                            alert = _decode_alert(inserted)
+                            enqueue_alert(conn, alert)
+                            created.append(alert)
                 if windows:
                     conn.execute(
                         """

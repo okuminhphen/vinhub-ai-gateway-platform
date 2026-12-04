@@ -81,7 +81,7 @@ Admin nền tảng chạy và quản lý eval. Kỹ sư AI xem kết quả có l
 - **FR-008 (F04)** — Dashboard hiển thị chi phí, độ trễ và chất lượng theo model, với nguồn đo chất lượng và tình trạng thiếu dữ liệu. Hệ thống cảnh báo khi chi phí hoặc độ trễ vượt ngân sách cấu hình.
 - **FR-009 (F05)** — So sánh Fixed Model và Intelligent Router trên cùng tập test và cùng cách chấm. Kiểm định mọi thay đổi cấu hình định tuyến, prompt/model hoặc quy tắc chặn an toàn trên tập held-out trước khi áp dụng. Ghi lại baseline, phiên bản ứng viên, dataset, kết quả và quyết định. Thiếu bằng chứng hoặc không đạt ngưỡng sẽ chặn áp dụng.
 - **FR-010 (F05, nâng cao)** — Đánh giá và mô phỏng các phương án định tuyến bằng trace thực tế được phép sử dụng. Ưu tiên chi phí và độ trễ thấp hơn, chất lượng cao hơn. Hiển thị các phương án trên đường biên Pareto và bằng chứng cho các điểm suy thoái hoặc dấu hiệu rủi ro bảo mật cần kiểm tra.
-- **FR-011 (F03–F05, nâng cao)** — Đề xuất policy từ metrics lịch sử, hỗ trợ A/B test, lưu preference theo từng ứng dụng và gửi cảnh báo qua kênh email hoặc Slack được cấu hình. Policy được đề xuất tiếp tục phải đạt hồi quy và qua HITL trước khi áp dụng production.
+- **FR-011 (F03–F05, nâng cao)** — Đề xuất policy từ metrics lịch sử, hỗ trợ A/B test, lưu preference theo từng ứng dụng và gửi cảnh báo qua kênh email hoặc Slack được cấu hình. Policy được đề xuất tiếp tục phải đạt hồi quy và qua HITL trước khi áp dụng production. [Đặc tả tối ưu policy theo app](../010-app-policy-optimization/spec.md)
 
 ### Phạm vi bản đầu
 

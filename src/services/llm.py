@@ -28,7 +28,7 @@ _TASK_TO_SETTING = {
 }
 
 
-def get_llm(task_type: TaskType = "generate") -> ChatOpenAI:
+def get_llm(task_type: TaskType = "generate", **client_options) -> ChatOpenAI:
     """Trả về LLM phù hợp với loại task (cascade router).
 
     Args:
@@ -55,4 +55,5 @@ def get_llm(task_type: TaskType = "generate") -> ChatOpenAI:
         model=model_name,
         api_key=settings.openai_api_key,
         temperature=temperature,
+        **client_options,
     )

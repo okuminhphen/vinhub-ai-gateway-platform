@@ -39,6 +39,14 @@ Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu 
 
 **Dữ liệu chính** gồm Dataset Version, Evaluation Case, Evaluation Run, Case Result, Evaluation Report, Regression Criteria và Gate Evidence.
 
+### FR-011 sau G1 — Đề xuất fallback từ lịch sử của một app
+
+Platform Admin chọn một app và xem tối đa một đề xuất cho policy riêng đang active. Hệ thống đọc tối đa 1.000 trace gần nhất của app trong 7 ngày mặc định (có thể chọn 1–30 ngày), chỉ dùng lượt Auto của đúng phiên bản. Kết quả mang khoảng thời gian, số trace đã quét và cờ cắt mẫu.
+
+Tín hiệu đầu tiên là model chính gặp timeout thật, request kết thúc `NO_ROUTE` và chưa gọi fallback. Phép thử dùng giới hạn đầu vào F01 vì trace không giữ prompt. Hệ thống chỉ đề xuất khi fallback đầu đã cấu hình vượt phần ngân sách còn lại trong phép thử, còn một model khác provider trong snapshot có bằng chứng đã trả lời thành công cho app và đủ ngân sách lẫn thời gian. Số mẫu theo tuyến và lượt thành công của ứng viên được báo riêng. Bằng chứng của ứng viên ở tuyến khác chỉ dùng chọn model để thử.
+
+Đề xuất xác định policy ID, phiên bản, hash, một rule và danh sách fallback trước/sau, kèm trace và số tiền đặt trước. Admin dùng diff trong luồng F03 để tạo draft. Cần thử ca timeout và đạt hồi quy held-out cho draft trước khi Admin xác nhận kích hoạt. Tiến trình phân tích chỉ đọc metadata F04 và catalog, không gọi provider.
+
 ## Success Criteria
 
 - Hai chiến lược chạy cùng tập case; báo cáo có giá trị hoặc `N/A` kèm nguồn phù hợp cho quality/cost/latency, có ca lỗi và đọc lại được sau khi cấu hình thay đổi.
