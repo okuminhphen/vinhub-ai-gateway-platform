@@ -1,5 +1,16 @@
 # Bàn giao eval định tuyến AIP-01
 
+## Hiện trạng 04/12/2026
+
+1. **Lập ma trận fixed trên dev Clean v2.** Tập có 350 ca, gồm 278 ca chấm tự động. [Dev Router v2](../results/router-v2/DEV_REPORT.md) · [Dev Pair 2](../results/router-pair2/DEV_REPORT.md)
+2. **Quyết định có đáng dùng router.** Với Luna/GPT-5.4, oracle đúng 245/278 so với Fixed-Luna 236/278, nên giữ Fixed-Luna làm lựa chọn trên dev. Với Flash-Lite/GPT-5.4, oracle đúng 247/278 so với Fixed Flash-Lite 157/278, nên thử router. [Luna/GPT-5.4](../router_heldout_final.md#kết-quả-dev-ngày-02122026) · [Pair 2](../results/router-pair2/DEV_REPORT.md)
+3. **So router trên dev rồi khóa ứng viên.** So rules, logistic, classifier LLM (GPT-5.4 nano, GPT-6 Luna) và kNN embedding với random cùng tỷ lệ gửi model mạnh và oracle. Khóa cấu hình và artifact bằng SHA-256 trước held-out. [So sánh và khóa lượt 1](../router_heldout_final.md) · [Đối chứng dev Pair 2](../results/router-pair2/DEV_REPORT.md)
+4. **Công bố kết quả held-out niêm phong sau khi khóa.** Lượt 1 chấm 116 ca tự động. Pair 2 chấm 100 ca tự động ở attempt 2, sau khi attempt 1 bị hủy vì quota và ngân sách. Mỗi tập có một kết quả công bố. [Báo cáo lượt 1](../results/heldout-final-published/11ea2775b3e2cba31c981a7d7deffe30dfe9f841bb7c2e67784871f4a53baad7/REPORT.md) · [Cận G-Core lượt 1](../results/heldout-final-published/11ea2775b3e2cba31c981a7d7deffe30dfe9f841bb7c2e67784871f4a53baad7/G_CORE_BOUNDS.md) · [Báo cáo Pair 2](../results/heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9987e03f65edaac7270606/REPORT.md) · [Cận G-Core Pair 2](../results/heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9987e03f65edaac7270606/G_CORE_BOUNDS.md)
+
+Bốn bước đã hoàn tất. Các mục dưới đây lưu lại bối cảnh của đợt bàn giao cũ.
+
+## Bối cảnh lịch sử
+
 Cập nhật 26/11/2026. Mục tiêu là chọn classifier cho F01 bằng bằng chứng F05, theo thứ tự **chất lượng > chi phí > độ trễ**. GPT‑5.4 nano v1 là baseline hiện tại của eval. Cấu hình mặc định trong repo vẫn là `F01_CLASSIFIER_MODEL=gpt-4o-mini`. Đọc [prompt giao việc cho Claude Opus](CLAUDE_PROMPT.md) để tiếp tục.
 
 ## Hiểu đúng hai phép đo
@@ -29,7 +40,11 @@ python -m eval.run_classifier_eval --help
 
 [Cách chạy live, F05 fixture và các tham số](../README.md). Groq dùng `GROQ_API_KEY`, Gemini dùng `GEMINI_API_KEY` và OpenAI dùng `OPENAI_API_KEY` trong môi trường của worktree chạy eval. Với luồng Gateway, catalog và app scope phải xác minh trước khi bật egress ở `F01_EXTERNAL_EGRESS_APP_IDS`. Đọc `--help` của runner để đối chiếu tham số. CLI sản phẩm và evidence dùng đường dẫn tương đối từ root. Các script thử nhanh và logs cục bộ nằm ở `eval/results/f05-pilot/` nếu có trên máy từng chạy. Fresh checkout có dataset, entry point chính thức và evidence bên dưới.
 
-## Kết quả đã có
+<a name="kết-quả-đã-có"></a>
+
+## Lịch sử · Kết quả đã có
+
+Ghi nhận ngày 26/11/2026, đã được thay bằng các bước ở trên.
 
 Vòng 25/11 đã đối chiếu lại đúng GPT‑5.4 nano v1 trên 48 ca xác nhận và so các chiến lược trên 64 ca text held-out. Trên held-out, GPT‑5.4 mini fixed đạt 55/64, rules-only đạt 44/64 và cả Nano lẫn Qwen đạt 42/64. Kết quả này cập nhật đánh giá khả năng áp dụng routing của pilot. [Báo cáo vòng mới](../results/f05-route-quality/REPORT.md) · [Dữ liệu tổng hợp](../results/f05-heldout-e2e/report.json).
 
@@ -44,7 +59,9 @@ Vòng 25/11 đã đối chiếu lại đúng GPT‑5.4 nano v1 trên 48 ca xác 
 
 Trong pilot, easy/medium đi GPT‑OSS 120B. Hard, confidence thấp hơn 0,6 hoặc classifier lỗi đi GPT‑5.4 mini. Timeout classifier 4.000 ms. Cặp này thuộc cấu hình thí nghiệm. Báo cáo matrix ghi 1 kết quả GPT‑OSS 120B chưa quan sát được do 429. Số 85,4% là kết quả pilot trên 48 ca, còn nhãn difficulty khớp và chất lượng lựa chọn là hai chỉ số khác nhau. Phí theo token usage và đơn giá của lượt chạy. Đọc source, coverage và lỗi trước khi so các số.
 
-## Việc tiếp theo
+## Lịch sử · Việc tiếp theo
+
+Ghi nhận ngày 26/11/2026, đã được thay bằng các bước ở trên.
 
 PhungAPP dùng cấu hình F01 và D08 đã duyệt ngày 29/11/2026. Draft `policy_v18` đã validate F03. Dự phòng cả hai lượt hard vừa cap ở 15/15 ca dev. Lượt held-out `eval_dccddbeed30f465f8df8f7c0a210ad78` đạt 59/60, p95 2.297 ms, 0 vi phạm an toàn và chi phí ứng viên 0,01623135 USD. Fixed Gemini chỉ hoàn tất 48/60, nên cổng trả `insufficient_data`. Active vẫn là `policy_v15`. Lượt chạy lại `eval_8198e6f06b434a808f7a39429d990a59` đạt 58/60 nhưng cổng trả `fail` do một vi phạm an toàn. Fixed Gemini có 47/60 ca chấm được và ứng viên thiếu số đo chi phí ở một ca. [Validation và các chỉ tiêu](../../specs/006-f05-evaluation-optimization/validation.md#kết-quả-held-out-v18--29112026)
 

@@ -1,3 +1,5 @@
+Bản chụp ngày 27/11/2026. Bản hiện hành: [docs/architecture_diagram.md](../architecture_diagram.md)
+
 # Sơ đồ kiến trúc AIP-01 AI Agent Gateway
 
 P-135 cho phép ứng dụng nội bộ gọi nhiều nhà cung cấp LLM qua một API. Dashboard Next.js hỗ trợ tích hợp, giám sát và quản trị chính sách. Backend FastAPI tổ chức nghiệp vụ theo các module F01–F05. PostgreSQL lưu ứng dụng, danh mục model, phiên bản policy và trace. [Đặc tả AIP-01](../../specs/001-aip-01-gateway/spec.md) · [Các module và hợp đồng tích hợp](../../specs/001-aip-01-gateway/feature-map.md)
