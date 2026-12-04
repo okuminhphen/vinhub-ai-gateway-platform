@@ -1,3 +1,5 @@
+Lỗi thời từ 04/12/2026. Không dùng để giao việc mới; xem hiện trạng ở [README.md](README.md#hiện-trạng-04122026) cùng thư mục.
+
 # Prompt giao Claude Opus
 
 ```text
