@@ -83,6 +83,12 @@ services:
         sync: false
       - key: F03_REQUIRE_SECOND_APPROVER
         sync: false
+      - key: F05_ROUTING_EXPERIMENT_LIVE_APPS
+        sync: false
+      - key: F04_ALERT_EMAIL_DESTINATIONS
+        sync: false
+      - key: F04_ALERT_SLACK_DESTINATIONS
+        sync: false
 
   - type: web
     name: p135-dashboard
@@ -114,6 +120,22 @@ services:
         fromDatabase:
           name: p135-postgres
           property: connectionString
+      - key: F04_ALERT_EMAIL_DESTINATIONS
+        sync: false
+      - key: F04_ALERT_SLACK_DESTINATIONS
+        sync: false
+      - key: F04_ALERT_SMTP_HOST
+        sync: false
+      - key: F04_ALERT_SMTP_FROM
+        sync: false
+      - key: F04_ALERT_SMTP_USERNAME
+        sync: false
+      - key: F04_ALERT_SMTP_PASSWORD
+        sync: false
+      - key: F04_ALERT_DASHBOARD_URL
+        sync: false
+      - key: F04_ALERT_SMTP_PORT
+        value: "465"
 
   - type: cron
     name: p135-retention
@@ -128,6 +150,54 @@ services:
         fromDatabase:
           name: p135-postgres
           property: connectionString
+
+  - type: cron
+    name: p135-policy-analysis
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: singapore
+    autoDeployTrigger: off
+    schedule: "15 0 * * *"
+    dockerCommand: python -m src.manage_policy_optimization analyze
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: p135-postgres
+          property: connectionString
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: PROVIDER_CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: F01_EXTERNAL_EGRESS_APP_IDS
+        sync: false
+      - key: F01_CLASSIFIER_MODEL
+        sync: false
+      - key: F01_CLASSIFIER_PROMPT_VERSION
+        sync: false
+      - key: F01_CLASSIFIER_PROVIDER_ID
+        sync: false
+      - key: F01_CLASSIFIER_PRICE_IN
+        sync: false
+      - key: F01_CLASSIFIER_PRICE_OUT
+        sync: false
+      - key: F01_MAX_INPUT_TOKENS
+        sync: false
+      - key: F01_DEFAULT_OUTPUT_TOKENS
+        sync: false
+      - key: F01_MAX_OUTPUT_TOKENS
+        sync: false
+      - key: F01_MAX_COST_USD
+        sync: false
+      - key: F01_REQUEST_TIMEOUT_MS
+        sync: false
+      - key: F01_ATTEMPT_TIMEOUT_MS
+        sync: false
 
 databases:
   - name: p135-postgres
