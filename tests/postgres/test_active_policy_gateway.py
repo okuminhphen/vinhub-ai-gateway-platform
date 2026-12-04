@@ -1100,5 +1100,5 @@ async def test_openai_reasoning_override_does_not_leak_into_groq(pilot, monkeypa
     await routing.providers[provider.json()["id"]].invoke(oss_id, payload)
     await routing.providers[next(m.provider_id for m in routing.policy.models if m.model_id == openai_id)].invoke(openai_id, payload)
     assert calls[0]["model"] == "groq/openai/gpt-oss-120b"
-    assert "reasoning_effort" not in calls[0]
+    assert calls[0]["reasoning_effort"] == "low"
     assert calls[1]["reasoning_effort"] == "none"
