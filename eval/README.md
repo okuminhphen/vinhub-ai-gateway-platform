@@ -14,6 +14,12 @@ Chạy `make eval` để tạo báo cáo hồi quy F05 tổng hợp trong `data/
 
 Runner offline đo cờ nhận diện của Gateway trên dữ liệu JSONL đã gán nhãn và xuất số liệu tổng hợp theo tập. [Cách chạy, định dạng và nguồn tham khảo](safety/README.md).
 
+## Quy trình eval định tuyến
+
+Lập ma trận fixed trên dev rồi so hai model cố định với oracle để quyết định có đáng thử router.
+So các router trên cùng dev với đối chứng, khóa ứng viên bằng SHA-256 và đánh giá trên held-out niêm phong.
+Xem [hiện trạng 04/12/2026 và bằng chứng của bốn bước](handoff/README.md#hiện-trạng-04122026).
+
 ## Routing benchmark F05
 
 `run_routing_eval.py` dùng chung dịch vụ benchmark với API và ghi output theo run ID. `--mode fixture` dùng execution/scorer/clock/price giả lập theo [quickstart](../specs/006-f05-evaluation-optimization/quickstart.md). `--mode live` dùng cấu hình provider và app của môi trường chạy.

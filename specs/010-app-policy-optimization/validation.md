@@ -71,5 +71,6 @@ Checkpoint trước review là `c9574e4`. Review chạy trong worktree `codex/ap
 
 - Merge `origin/develop` tại `a96cd4d` vào nhánh pilot trong commit `48587a3`. Merge tự động, gồm cập nhật classifier Luna và mặc định reasoning của Groq GPT-OSS.
 - `python -m pytest tests/ -v --tb=short` với PostgreSQL 17 và Redis cô lập đạt **1.434 passed, 1 skipped**. Ca skip là benchmark cache Q9 tùy chọn.
+- `python scripts/check_local.py` đạt toàn bộ bước. Sau đó đồng bộ thêm `origin/develop` tại `fbaa49a`. Phần đồng bộ này chỉ đổi Markdown và được kiểm lại bằng secrets, lint và docs.
 - Kiểm tra cấu hình YAML và chạy hai lệnh của cron phân tích, cảnh báo trên DB cô lập. Không có đích gửi trong lần thử.
 - `deploy/https/compose.yml` vốn chưa có tiến trình F04 trên `develop`. Cron phân tích hằng ngày được khai báo trong `render.yaml`. Checklist thực thi duy nhất nằm trong [tasks.md](tasks.md).

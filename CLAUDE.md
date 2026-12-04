@@ -12,7 +12,7 @@
 - **Hai API** — Gateway OpenAI-compatible ở `/v1` (`/v1/models`, `/v1/chat/completions`, xác thực bằng Gateway key). Management API cho dashboard ở `/api/v1` (access token người dùng).
 - **Lưu trữ** — `DATABASE_URL` là PostgreSQL thì backend tự chạy `migrations/*.sql` lúc khởi động. Không có PostgreSQL thì dữ liệu nằm trong bộ nhớ từ `seed_store()` và mất khi restart; production bắt buộc PostgreSQL.
 - **Mock-first** — Test dùng fixture LLM ở `tests/conftest.py` và `tests/fixtures/`. Test PostgreSQL ở `tests/postgres/`, bị bỏ qua khi thiếu `P135_TEST_POSTGRES_URL`.
-- **Tiếp quản eval định tuyến AIP-01** — [Hiện trạng và bằng chứng](eval/handoff/README.md) · [Prompt giao việc](eval/handoff/CLAUDE_PROMPT.md)
+- [Hiện trạng eval định tuyến](eval/handoff/README.md#hiện-trạng-04122026)
 
 ## Lệnh hay dùng (Windows PowerShell)
 
@@ -32,8 +32,9 @@ Chạy `scripts/check_local.py` trước khi push. Các bước và tùy chọn 
 
 - **Hành vi hiện tại** — Xác minh trong code và test. Dùng spec chung và spec tính năng để xác định hành vi cần triển khai. [Spec chung](docs/team-spec.md)
 - **Gateway (F01)** — Gateway và Playground dùng chung `src/services/gateway.py`. Lúc khởi động, `src/main.py` chọn `LocalDemoGateway` khi `LIVE_DEMO_ENABLED=true` (chỉ ở development), nếu không thì `ActivePolicyGateway`. Cả hai đều cần PostgreSQL; thiếu gateway thì `/v1` trả `503 NO_ROUTE`.
-- **Egress và PII** — Quyền gửi ra provider ngoài = cột `applications.allow_external_egress` (app đang active; chỉ Platform Admin đổi, có audit) OR `F01_EXTERNAL_EGRESS_APP_IDS`. Che PII trước mọi lượt gọi provider, kể cả classifier, fallback và eval live. Key provider chỉ nằm ở server (`provider_credentials.py`), không trả về client.
+- **Egress và PII** — App có quyền gửi ra provider ngoài nếu nằm trong `F01_EXTERNAL_EGRESS_APP_IDS` hoặc đang active và có `allow_external_egress=true`. Platform Admin bật hoặc tắt cờ trên Applications, có audit. Che PII trước mọi lượt gọi provider, kể cả classifier, fallback và eval live. Key provider chỉ nằm ở server (`provider_credentials.py`), không trả về client.
 - **Policy production (F03/F05)** — Kích hoạt hoặc khôi phục policy cần bằng chứng hồi quy F05 đạt, đúng snapshot ứng viên và đúng fingerprint runtime, cùng xác nhận của Admin. Fingerprint gồm cấu hình F01 từ env, prompt classifier và `SAFETY_RULES_VERSION`; đổi một trong số đó làm bằng chứng cũ hết khớp. Lệch chỉ cảnh báo trên màn Policies, không chặn traffic.
+- **Global Policy (F03/F05)** — App chưa có policy riêng đang active dùng Global Policy. Hồi quy global cần `--eval-app-id` trỏ tới một app active có quyền egress.
 - **Fallback (F01-07)** — Chỉ thử model dự phòng với loại lỗi trong `fallback_on` của policy (mặc định bật cả năm loại lỗi gồm timeout, 429, 5xx, lỗi kết nối và lỗi xác thực provider). Eval F05 phải dùng đúng `fallback_on` của ứng viên.
 - **Rate limit** — Đếm chung trong Redis khi có `REDIS_URL`, Redis lỗi thì tạm đếm trong bộ nhớ.
 - **Cache phản hồi (F01/F04)** — App bật cache theo policy F03 và key gắn lần kích hoạt, fingerprint runtime và nội dung đã che PII. Cache hit có request ID mới, nguồn trace, usage rỗng và chi phí 0. Langfuse ghi root span cho hit.
