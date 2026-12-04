@@ -40,7 +40,7 @@ export type Proposal = {
 export type ChatTurn = {
   session_id: string;
   answer: string;
-  status: "ok" | "model_unavailable" | "tool_limit";
+  status: "ok" | "model_unavailable" | "tool_limit" | "tool_error";
   tools: string[];
   proposal_id: string | null;
 };

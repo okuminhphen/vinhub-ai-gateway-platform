@@ -95,7 +95,7 @@ class Proposal(BaseModel):
 class ChatTurn(BaseModel):
     session_id: str
     answer: str
-    status: Literal["ok", "model_unavailable", "tool_limit"]
+    status: Literal["ok", "model_unavailable", "tool_limit", "tool_error"]
     tools: list[str]
     proposal_id: str | None = None
 

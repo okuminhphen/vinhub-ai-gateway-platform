@@ -189,6 +189,13 @@ class OptimizationStore:
         """, (self.app_id, actor, session_id, key, digest)).fetchone()
         return row["claimed_at"]
 
+    def release_turn(self, actor: str, session_id: str, key: str, claimed_at: datetime) -> None:
+        self.conn.execute("""
+            DELETE FROM f05_policy_chat_turns
+            WHERE application_id = %s AND actor_id = %s AND session_id = %s AND idempotency_key = %s
+                AND claimed_at = %s AND response IS NULL
+        """, (self.app_id, actor, session_id, key, claimed_at))
+
     def finish_turn(
         self, actor: str, session_id: str, key: str, claimed_at: datetime, message: str, turn: dict,
     ) -> None:

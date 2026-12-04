@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 import pytest
+from psycopg import OperationalError
 
 from src.db import open_postgres
 from src.main import app
@@ -168,3 +169,37 @@ def test_bootstrap_checks_template_and_current_catalog_and_chat_timeout(f03_clie
     monkeypatch.setitem(app.state._state, "policy_advisor_model", Unavailable())
     assert ask("timeout")["status"] == "model_unavailable"
     assert read_active_snapshot(url, app_id).version == global_policy["version"]
+
+
+@pytest.mark.parametrize("failure", ["policy", "database", "outside_tool"])
+def test_chat_tool_and_setup_failures_leave_session_retryable(f03_client, monkeypatch, failure):  # noqa: F811
+    from src.services.policy_optimization import PolicyAdvisor
+    from src.services.policy_store import PolicyError
+
+    client, admin, _, _, app_id = f03_client
+    url = _advisor(app_id) + "/policy-chat"
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", PolicyToolModel())
+    first = client.post(url, headers={**admin, "Idempotency-Key": "first"}, json={"message": "Bắt đầu"}).json()
+    payload = {"session_id": first["session_id"], "message": "Tối ưu"}
+    headers = {**admin, "Idempotency-Key": "retry"}
+    with monkeypatch.context() as patch:
+        error = (PolicyError(409, "INTERNAL", "private diagnostic") if failure == "policy"
+                 else OperationalError("private diagnostic"))
+
+        def fail(*args, **kwargs):
+            raise error
+
+        if failure == "outside_tool":
+            patch.setattr("src.api.policy_optimization._chat_model", fail)
+        else:
+            patch.setattr(PolicyAdvisor, "prepare", fail)
+        failed = client.post(url, headers=headers, json=payload)
+        assert "private diagnostic" not in failed.text
+        if failure == "outside_tool":
+            assert failed.status_code == 503
+        else:
+            assert failed.status_code == 200 and failed.json()["status"] == "tool_error"
+    retried = client.post(url, headers=headers, json=payload)
+    assert retried.status_code == 200
+    next_turn = client.post(url, headers={**admin, "Idempotency-Key": "next"}, json=payload)
+    assert next_turn.status_code == 200 and next_turn.json()["session_id"] == first["session_id"]

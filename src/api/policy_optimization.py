@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from contextlib import contextmanager
+from logging import getLogger
 from typing import Annotated
 from uuid import uuid4
 
@@ -38,6 +39,8 @@ from src.services.policy_store import PolicyError, not_found
 from src.services.postgres_policy_optimization import OptimizationStore
 from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
 from src.services.prompt_routing import redact_pii
+
+logger = getLogger(__name__)
 
 
 class AdvisorRoute(APIRoute):
@@ -242,25 +245,36 @@ def post_chat(
         session = store.chat(actor.id, session_id, lock=True)
         claimed_at = store.claim_turn(actor.id, session_id, key, digest)
 
-    model = _chat_model(request, application_id)
-    previous = next((entry["proposal_id"] for entry in reversed(session["messages"]) if entry.get("proposal_id")), None)
-    handlers = _tool_handlers(request, url, application_id, previous)
-    result = run_policy_chat(model, session["messages"], sanitized, handlers) if model else (
-        ChatResult("Mô hình hỗ trợ đang không khả dụng cho ứng dụng này.", "model_unavailable", [])
-    )
-    proposal_id = result.proposal_id
-    if proposal_id is None and result.status == "ok":
-        proposal_id = previous
-    if proposal_id:
-        with advisor_transaction(url, application_id, request) as advisor:
-            proposal = _current(advisor, advisor.store.proposal(proposal_id))
-            if proposal.status == "stale":
-                proposal_id = None
-    turn = ChatTurn(session_id=session_id, answer=result.answer, status=result.status,
-                    tools=result.tools, proposal_id=proposal_id)
-    with open_postgres(url) as conn:
-        OptimizationStore(conn, application_id).finish_turn(
-            actor.id, session_id, key, claimed_at, sanitized, turn.model_dump(mode="json"),
+    try:
+        model = _chat_model(request, application_id)
+        previous = next((entry["proposal_id"] for entry in reversed(session["messages"]) if entry.get("proposal_id")), None)
+        handlers = _tool_handlers(request, url, application_id, previous)
+        result = run_policy_chat(model, session["messages"], sanitized, handlers) if model else (
+            ChatResult("Mô hình hỗ trợ đang không khả dụng cho ứng dụng này.", "model_unavailable", [])
         )
-    return turn
+        proposal_id = result.proposal_id
+        if proposal_id is None and result.status == "ok":
+            proposal_id = previous
+        if proposal_id:
+            with advisor_transaction(url, application_id, request) as advisor:
+                proposal = _current(advisor, advisor.store.proposal(proposal_id))
+                if proposal.status == "stale":
+                    proposal_id = None
+        turn = ChatTurn(session_id=session_id, answer=result.answer, status=result.status,
+                        tools=result.tools, proposal_id=proposal_id)
+        with open_postgres(url) as conn:
+            OptimizationStore(conn, application_id).finish_turn(
+                actor.id, session_id, key, claimed_at, sanitized, turn.model_dump(mode="json"),
+            )
+        return turn
 
+    except Exception as exc:
+        try:
+            with open_postgres(url) as conn:
+                OptimizationStore(conn, application_id).release_turn(actor.id, session_id, key, claimed_at)
+        except Exception as cleanup_error:
+            logger.warning("policy_chat_claim_release_failed error=%s", type(cleanup_error).__name__)
+        if isinstance(exc, (PolicyError, ApiError)):
+            raise
+        logger.warning("policy_chat_turn_failed error=%s", type(exc).__name__)
+        raise PolicyError(503, "CHAT_UNAVAILABLE", "Trợ lý chưa thể hoàn tất lượt chat. Vui lòng thử lại.") from None

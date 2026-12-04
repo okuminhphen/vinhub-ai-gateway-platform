@@ -5,10 +5,13 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from psycopg import Error as DatabaseError
 from pydantic import Field, ValidationError
 
 from src.models.observability import Identifier
 from src.models.policy_optimization import Mode, PreferenceOverrides, ScopedInput
+from src.services.playground import RoutingError
+from src.services.policy_store import PolicyError
 from src.services.prompt_routing import redact_pii
 
 
@@ -74,13 +77,24 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
     used = []
     result = {}
     proposal_id = None
+    tool_failed = False
+
+    def finish(status: str) -> ChatResult:
+        if tool_failed:
+            return ChatResult(
+                "Một công cụ của trợ lý gặp lỗi. Bạn có thể gửi lại câu hỏi.", "tool_error", used, proposal_id,
+            )
+        return ChatResult(_grounded_answer(result), status, used, proposal_id)
+
     for _ in range(3):
         try:
             reply = model.invoke(messages)
         except Exception:  # Provider exceptions can contain request content.
+            if tool_failed:
+                return finish("tool_error")
             return ChatResult("Mô hình hỗ trợ đang không khả dụng.", "model_unavailable", used, proposal_id)
         if not isinstance(reply, AIMessage) or not reply.tool_calls:
-            return ChatResult(_grounded_answer(result), "ok", used, proposal_id)
+            return finish("ok")
         if len(reply.tool_calls) > 4:
             break
         messages.append(reply.model_copy(update={"content": ""}))
@@ -89,15 +103,28 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
             try:
                 schema = SCHEMAS[name]
                 handler = tools[name]
-                data = handler(**schema.model_validate(args).model_dump())
-                used.append(name)
-                result[name] = data
-                if name == "prepare_policy_proposal" and data.get("proposal_id"):
-                    proposal_id = data["proposal_id"]
+                params = schema.model_validate(args).model_dump()
             except (KeyError, ValidationError):
                 data = {"error": "tool_or_input_not_allowed"}
+            else:
+                used.append(name)
+                try:
+                    data = handler(**params)
+                    serialized = json.dumps(data, ensure_ascii=False)
+                except (PolicyError, RoutingError):
+                    tool_failed, data = True, {"error": "tool_operation_failed"}
+                except DatabaseError:
+                    tool_failed, data = True, {"error": "tool_data_unavailable"}
+                except Exception:  # A tool boundary must never export its exception contents.
+                    tool_failed, data = True, {"error": "tool_failed"}
+                else:
+                    result[name] = data
+                    if name == "prepare_policy_proposal" and data.get("proposal_id"):
+                        proposal_id = data["proposal_id"]
+                    messages.append(ToolMessage(content=serialized, tool_call_id=call["id"]))
+                    continue
             messages.append(ToolMessage(content=json.dumps(data, ensure_ascii=False), tool_call_id=call["id"]))
-    return ChatResult(_grounded_answer(result), "tool_limit", used, proposal_id)
+    return finish("tool_limit")
 
 
 def _grounded_answer(outputs: dict) -> str:

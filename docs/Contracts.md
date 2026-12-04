@@ -372,7 +372,7 @@ Các response của Advisor và A/B có `Cache-Control: no-store`. Các thao tá
 
 | Tài nguyên | Thao tác |
 | --- | --- |
-| `policy-chat` | Gửi tin nhắn, trả `session_id`, trạng thái tool, trả lời và `proposal_id` nếu có. Đọc hoặc xóa phiên tại `policy-chat/{session_id}` theo actor và app. |
+| `policy-chat` | Gửi tin nhắn, trả `session_id`, trạng thái tool, trả lời và `proposal_id` nếu có. Lỗi tool trả `200` với `status=tool_error` và hoàn tất lượt hiện tại. Đọc hoặc xóa phiên tại `policy-chat/{session_id}` theo actor và app. |
 | `policy-preferences` | Đọc preference. PATCH cần `expected_version` và `confirmed`. |
 | `policy-proposals` | Liệt kê, đọc snapshot trước/sau và bằng chứng. Quyết định tại `policy-proposals/{id}/decision` lưu audit và có thể tạo draft F03. |
 | `routing-experiments` | Lưu manifest với A là policy hiệu lực và B là draft của app. Admin xác nhận riêng qua `/{id}/start` hoặc `/{id}/stop`. Đọc mẫu, độ phủ, chênh lệch và lý do chưa kết luận tại `/{id}`. |
