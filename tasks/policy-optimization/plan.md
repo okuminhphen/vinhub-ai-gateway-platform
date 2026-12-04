@@ -1,6 +1,6 @@
 # Kế hoạch triển khai tối ưu routing policy theo ứng dụng
 
-Bản bàn giao để cập nhật spec và chia việc. Phạm vi gồm chatbot dành cho Platform Admin, phân tích metrics định kỳ, thử A/B routing, cảnh báo ngân sách qua email/Slack, duyệt policy và lưu preference theo app. Đặc tả AIP-01 đã xếp các chức năng này vào FR-011 sau G1. [Đặc tả AIP-01](../../specs/001-aip-01-gateway/spec.md) · [Checklist triển khai](todo.md)
+Bản bàn giao để cập nhật spec và chia việc. Phạm vi gồm chatbot dành cho Platform Admin, phân tích metrics định kỳ, thử A/B routing, cảnh báo ngân sách qua email/Slack, duyệt policy và lưu preference theo app. Đặc tả AIP-01 đã xếp các chức năng này vào FR-011 sau G1. [Đặc tả AIP-01](../../specs/001-aip-01-gateway/spec.md) · [Checklist triển khai Spec Kit](../../specs/010-app-policy-optimization/tasks.md)
 
 ## 1. Kết quả cần demo
 

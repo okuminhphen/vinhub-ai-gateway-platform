@@ -65,3 +65,11 @@ Checkpoint trước review là `c9574e4`. Review chạy trong worktree `codex/ap
 - Chạy fixture trên schema PostgreSQL mới. Migration 020 bổ sung thời điểm đặt trước và giữ nguyên checksum 017–019 đã dùng bởi demo local. DB đã áp dụng 017–019 chỉ cần chạy thêm migration 020, DB fixture sạch dùng được từ đầu.
 - Dữ liệu thiếu usage tiếp tục giữ khoản dự trù vì lượt gọi có thể đã phát sinh phí. Job đối soát không tự mở lại thử nghiệm đã dừng do cap.
 - Chế độ live vẫn cần F05 held-out, đúng fingerprint và phê duyệt Admin. Chưa chạy A/B với traffic thật hoặc gửi email/Slack thật. Cách sinh lời giải thích của chatbot và giới hạn SMTP SSL thuộc phạm vi review sau.
+
+
+## Kiểm tra sau khi đồng bộ develop cho PR 116
+
+- Merge `origin/develop` tại `a96cd4d` vào nhánh pilot trong commit `48587a3`. Merge tự động, gồm cập nhật classifier Luna và mặc định reasoning của Groq GPT-OSS.
+- `python -m pytest tests/ -v --tb=short` với PostgreSQL 17 và Redis cô lập đạt **1.434 passed, 1 skipped**. Ca skip là benchmark cache Q9 tùy chọn.
+- Kiểm tra cấu hình YAML và chạy hai lệnh của cron phân tích, cảnh báo trên DB cô lập. Không có đích gửi trong lần thử.
+- `deploy/https/compose.yml` vốn chưa có tiến trình F04 trên `develop`. Cron phân tích hằng ngày được khai báo trong `render.yaml`. Checklist thực thi duy nhất nằm trong [tasks.md](tasks.md).

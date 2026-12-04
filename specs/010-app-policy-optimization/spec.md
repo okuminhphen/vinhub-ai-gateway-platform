@@ -2,7 +2,7 @@
 
 **Feature Branch** `codex/app-policy-recommendations`  
 **Created** 2026-12-04  
-**Status** Draft
+**Status** Implemented (pilot)
 
 Platform Admin xem đề xuất dựa trên metrics lịch sử cho từng ứng dụng, duyệt draft, so sánh routing A/B và nhận cảnh báo vượt ngân sách. Chatbot và phân tích định kỳ dùng cùng bằng chứng. Preference theo ứng dụng và kết quả thử nghiệm giúp hệ thống tính lại đề xuất ở các vòng sau. Đây là phần mở rộng sau G1 của AIP-01 FR-011. [AIP-01](../001-aip-01-gateway/spec.md) · [Kế hoạch đã chốt](../../tasks/policy-optimization/plan.md)
 
