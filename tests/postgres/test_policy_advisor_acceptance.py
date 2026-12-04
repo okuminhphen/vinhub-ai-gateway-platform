@@ -63,7 +63,7 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
     assert proposal["evidence"]["estimates"]["remaining_budget_usd"] is not None
 
     class Followup:
-        def invoke(self, messages):
+        def invoke(self, messages, *, tool_choice):
             if messages[-1].type == "tool":
                 assert "req_fixture_fail" in messages[-1].content
                 return AIMessage(content="")

@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from src.models.policy import PolicyDraft, ValidationResult
 
 Mode = Literal["optimize", "bootstrap"]
+ChatStatus = Literal["ok", "model_unavailable", "tool_limit", "tool_error", "no_tool"]
+ChatOutcome = Literal["proposal_ready", "no_signal", "blocked", "answered", "no_tool", "tool_error", "model_unavailable"]
 ProposalStatus = Literal["pending_review", "draft_created", "dismissed", "stale"]
 ConfirmationReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
 
@@ -95,7 +97,9 @@ class Proposal(BaseModel):
 class ChatTurn(BaseModel):
     session_id: str
     answer: str
-    status: Literal["ok", "model_unavailable", "tool_limit", "tool_error"]
+    status: ChatStatus
+    outcome: ChatOutcome | None = None
+    reason: str | None = None
     tools: list[str]
     proposal_id: str | None = None
 

@@ -255,18 +255,21 @@ def post_chat(
         previous = next((entry["proposal_id"] for entry in reversed(session["messages"]) if entry.get("proposal_id")), None)
         handlers = _tool_handlers(request, url, application_id, previous)
         result = run_policy_chat(model, session["messages"], sanitized, handlers) if model else (
-            ChatResult("Mô hình hỗ trợ đang không khả dụng cho ứng dụng này.", "model_unavailable", [])
+            ChatResult("Mô hình hỗ trợ đang không khả dụng cho ứng dụng này.", "model_unavailable", [], "model_unavailable")
         )
         proposal_id = result.proposal_id
-        if proposal_id is None and result.status == "ok":
+        if proposal_id is None and result.outcome == "answered":
             proposal_id = previous
         if proposal_id:
             with advisor_transaction(url, application_id, request) as advisor:
                 proposal = _current(advisor, advisor.store.proposal(proposal_id))
                 if proposal.status == "stale":
                     proposal_id = None
+                    result.answer = "Policy hoặc cấu hình vừa đổi. Hãy gửi lại câu hỏi để kiểm tra phiên bản mới."
+                    result.outcome = "blocked"
+                    result.reason = "proposal_context_changed"
         turn = ChatTurn(session_id=session_id, answer=result.answer, status=result.status,
-                        tools=result.tools, proposal_id=proposal_id)
+                        tools=result.tools, proposal_id=proposal_id, outcome=result.outcome, reason=result.reason)
         with open_postgres(url) as conn:
             OptimizationStore(conn, application_id).finish_turn(
                 actor.id, session_id, key, claimed_at, sanitized, turn.model_dump(mode="json"),

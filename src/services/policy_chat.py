@@ -11,7 +11,7 @@ from psycopg import Error as DatabaseError
 from pydantic import Field, ValidationError
 
 from src.models.observability import Identifier
-from src.models.policy_optimization import Mode, PreferenceOverrides, ScopedInput
+from src.models.policy_optimization import ChatOutcome, ChatStatus, Mode, PreferenceOverrides, ScopedInput
 from src.services.playground import RoutingError
 from src.services.policy_store import PolicyError
 from src.services.prompt_routing import redact_pii
@@ -60,15 +60,17 @@ def advisor_model_options(model: str) -> dict:
 
 
 class ChatModel(Protocol):
-    def invoke(self, messages) -> AIMessage: ...
+    def invoke(self, messages, *, tool_choice: str) -> AIMessage: ...
 
 
 @dataclass
 class ChatResult:
     answer: str
-    status: str
+    status: ChatStatus
     tools: list[str]
+    outcome: ChatOutcome
     proposal_id: str | None = None
+    reason: str | None = None
 
 
 @cache
@@ -94,20 +96,30 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
     proposal_id = None
     tool_failed = False
 
-    def finish(status: str) -> ChatResult:
+    def finish(status: ChatStatus) -> ChatResult:
         if tool_failed:
             return ChatResult(
-                "Một công cụ của trợ lý gặp lỗi. Bạn có thể gửi lại câu hỏi.", "tool_error", used, proposal_id,
+                "Một công cụ của trợ lý gặp lỗi. Bạn có thể gửi lại câu hỏi.", "tool_error", used, "tool_error",
             )
-        return ChatResult(_grounded_answer(result), status, used, proposal_id)
+        if not result:
+            return ChatResult("Trợ lý chưa đọc được dữ liệu cho câu hỏi này.", "no_tool", used, "no_tool")
+        reason = result.get("prepare_policy_proposal", {}).get("reason")
+        outcome: ChatOutcome = "answered"
+        if proposal_id:
+            outcome = "proposal_ready"
+        elif reason == "no_supported_signal":
+            outcome = "no_signal"
+        elif reason:
+            outcome = "blocked"
+        return ChatResult(_grounded_answer(result), status, used, outcome, proposal_id, reason)
 
-    for _ in range(3):
+    for step in range(3):
         try:
-            reply = model.invoke(messages)
+            reply = model.invoke(messages, tool_choice="required" if step == 0 else "auto")
         except Exception:  # Provider exceptions can contain request content.
-            if tool_failed:
-                return finish("tool_error")
-            return ChatResult("Mô hình hỗ trợ đang không khả dụng.", "model_unavailable", used, proposal_id)
+            if tool_failed or result:
+                return finish("ok")
+            return ChatResult("Mô hình hỗ trợ đang không khả dụng.", "model_unavailable", used, "model_unavailable")
         if not isinstance(reply, AIMessage) or not reply.tool_calls:
             return finish("ok")
         if len(reply.tool_calls) > 4:
@@ -133,9 +145,12 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
                 except Exception:  # A tool boundary must never export its exception contents.
                     tool_failed, data = True, {"error": "tool_failed"}
                 else:
-                    result[name] = data
-                    if name == "prepare_policy_proposal" and data.get("proposal_id"):
-                        proposal_id = data["proposal_id"]
+                    if "error" in data:
+                        tool_failed = True
+                    else:
+                        result[name] = data
+                        if name == "prepare_policy_proposal" and data.get("proposal_id"):
+                            proposal_id = data["proposal_id"]
                     messages.append(ToolMessage(content=serialized, tool_call_id=call["id"]))
                     continue
             messages.append(ToolMessage(content=json.dumps(data, ensure_ascii=False), tool_call_id=call["id"]))
@@ -183,5 +198,8 @@ def _grounded_answer(outputs: dict) -> str:
                 f"{estimates['proposed_fallback_reservation_usd']} USD. Đây là số dự trù ngân sách."
             )
         return "Mình đã đọc ngữ cảnh policy và preference của ứng dụng. Bạn muốn tối ưu hay tạo policy đầu tiên?"
-    return "Bạn có thể hỏi mình cách tối ưu policy hiện tại hoặc tạo policy đầu tiên."
+    trace = outputs.get("read_trace_metadata")
+    if trace:
+        return f"Trace {trace['id']} có trạng thái {trace['status']}."
+    return "Trợ lý chưa đọc được dữ liệu cho câu hỏi này."
 
