@@ -30,6 +30,11 @@ Chúng tôi sẽ phản hồi trong vòng 7 ngày làm việc.
 - Gateway che PII (email, số điện thoại Việt Nam, CCCD, số thẻ qua kiểm tra Luhn, bí mật nhận diện được) trước **mọi** lượt gọi ra ngoài: classifier, model chính, fallback và eval live. Không che được an toàn thì không gửi.
 - Phản hồi của model được lọc lại trước khi trả về. Trace F04 chỉ lưu metadata và số mục đã che, không lưu nội dung prompt.
 
+### Đích nhận cảnh báo (F04)
+
+- Mật khẩu `F04_ALERT_SMTP_PASSWORD` và các URL webhook trong `F04_ALERT_SLACK_DESTINATIONS` là bí mật. Lưu tại máy chủ hoặc kho secret của môi trường triển khai, ngoài Git và cấu hình frontend.
+- Management API trả tham chiếu đích `destination_ref` cùng kênh và trạng thái cấu hình. Giá trị đích, URL webhook và thông tin đăng nhập SMTP nằm ở phía server. Outbox chỉ giữ tham chiếu và metadata của cảnh báo chi phí.
+
 ### Tài khoản dashboard
 
 - Đăng nhập có giới hạn tần suất và khoá tạm sau nhiều lần sai. Đăng xuất, khoá tài khoản hoặc đổi mật khẩu thu hồi mọi access token đang có.

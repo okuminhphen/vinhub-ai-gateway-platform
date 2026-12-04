@@ -70,6 +70,11 @@ cp .env.example .env
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | `.env` phía backend | Dùng khi môi trường được phép gọi provider tương ứng. |
 | `F01_EXTERNAL_EGRESS_APP_IDS` | `.env` | Danh sách app đã được duyệt gửi dữ liệu ra provider trong chế độ active policy. |
 | `LIVE_DEMO_ENABLED` | `.env` | Mặc định `false`. Bật theo quickstart nếu chạy chế độ demo local riêng. |
+| `F05_ROUTING_EXPERIMENT_LIVE_APPS` | Gateway | Danh sách ID app được phép chạy A/B live, phân cách bằng dấu phẩy. Để trống thì tắt A/B live. |
+| `F04_ALERT_EMAIL_DESTINATIONS`, `F04_ALERT_SLACK_DESTINATIONS` | Management API và worker cảnh báo | Mỗi biến là một JSON object ánh xạ `destination_ref` sang địa chỉ email hoặc URL webhook. Mặc định `{}`. |
+| `F04_ALERT_SMTP_HOST`, `F04_ALERT_SMTP_PORT`, `F04_ALERT_SMTP_FROM` | Worker cảnh báo | Cần cho kênh email. SMTP SSL dùng cổng mặc định `465`. |
+| `F04_ALERT_SMTP_USERNAME`, `F04_ALERT_SMTP_PASSWORD` | Worker cảnh báo | Điền khi máy chủ SMTP yêu cầu xác thực. |
+| `F04_ALERT_DASHBOARD_URL` | Worker cảnh báo | Tùy chọn URL dashboard HTTPS để đính kèm vào thông báo. |
 | `NEXT_PUBLIC_API_BASE_URL` | `client/.env.local` | Đổi địa chỉ backend của frontend nếu khác mặc định `http://localhost:8000`. |
 | `AI_LOG_API_KEY` | `.env` | Key cá nhân trên Phoenix để gửi log AI phục vụ chấm bài. |
 
