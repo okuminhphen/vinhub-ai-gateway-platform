@@ -1,0 +1,175 @@
+"""Tool-calling with bounded context, server-owned candidates and grounded replies."""
+
+import json
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+from typing import Protocol
+
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from psycopg import Error as DatabaseError
+from pydantic import Field, ValidationError
+
+from src.models.observability import Identifier
+from src.models.policy_optimization import Mode, PreferenceOverrides, ScopedInput
+from src.services.playground import RoutingError
+from src.services.policy_store import PolicyError
+from src.services.prompt_routing import redact_pii
+
+
+class read_policy_context(ScopedInput):  # noqa: N801
+    """Read policy scope, current preferences and the allowed catalog for this app."""
+
+
+class read_routing_metrics(ScopedInput):  # noqa: N801
+    """Read app-scoped routing counts, latency and cost coverage."""
+
+    days: int = Field(default=7, ge=1, le=30)
+    difficulty: str | None = Field(default=None, pattern="^(easy|medium|hard)$")
+    model_id: Identifier | None = None
+
+
+class read_trace_metadata(ScopedInput):  # noqa: N801
+    """Read safe metadata for a request ID returned by a tool during this turn."""
+
+    request_id: Identifier
+
+
+class prepare_policy_proposal(ScopedInput):  # noqa: N801
+    """Compute and validate a proposal for the current app. This does not create a policy version."""
+
+    mode: Mode
+    preferences: PreferenceOverrides | None = None
+
+
+SCHEMAS = {schema.__name__: schema for schema in (
+    read_policy_context, read_routing_metrics, read_trace_metadata, prepare_policy_proposal,
+)}
+
+
+class ChatModel(Protocol):
+    def invoke(self, messages) -> AIMessage: ...
+
+
+@dataclass
+class ChatResult:
+    answer: str
+    status: str
+    tools: list[str]
+    proposal_id: str | None = None
+
+
+@cache
+def load_policy_advisor_prompt() -> str:
+    return (Path(__file__).resolve().parents[2] / "prompts" / "policy_advisor.md").read_text(encoding="utf-8").strip()
+
+
+def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: dict) -> ChatResult:
+    messages = [SystemMessage(content=load_policy_advisor_prompt())]
+    context = []
+    left = 8000
+    for entry in reversed(history[-12:]):
+        cls = HumanMessage if entry["role"] == "user" else AIMessage
+        content = entry.get("content", entry.get("answer", ""))[:left]
+        context.append(cls(content=content))
+        left -= len(content)
+        if not left:
+            break
+    messages.extend(reversed(context))
+    messages.append(HumanMessage(content=redact_pii(message)))
+    used = []
+    result = {}
+    proposal_id = None
+    tool_failed = False
+
+    def finish(status: str) -> ChatResult:
+        if tool_failed:
+            return ChatResult(
+                "Một công cụ của trợ lý gặp lỗi. Bạn có thể gửi lại câu hỏi.", "tool_error", used, proposal_id,
+            )
+        return ChatResult(_grounded_answer(result), status, used, proposal_id)
+
+    for _ in range(3):
+        try:
+            reply = model.invoke(messages)
+        except Exception:  # Provider exceptions can contain request content.
+            if tool_failed:
+                return finish("tool_error")
+            return ChatResult("Mô hình hỗ trợ đang không khả dụng.", "model_unavailable", used, proposal_id)
+        if not isinstance(reply, AIMessage) or not reply.tool_calls:
+            return finish("ok")
+        if len(reply.tool_calls) > 4:
+            break
+        messages.append(reply.model_copy(update={"content": ""}))
+        for call in reply.tool_calls:
+            name, args = call["name"], call["args"]
+            try:
+                schema = SCHEMAS[name]
+                handler = tools[name]
+                params = schema.model_validate(args).model_dump()
+            except (KeyError, ValidationError):
+                data = {"error": "tool_or_input_not_allowed"}
+            else:
+                used.append(name)
+                try:
+                    data = handler(**params)
+                    serialized = json.dumps(data, ensure_ascii=False)
+                except (PolicyError, RoutingError):
+                    tool_failed, data = True, {"error": "tool_operation_failed"}
+                except DatabaseError:
+                    tool_failed, data = True, {"error": "tool_data_unavailable"}
+                except Exception:  # A tool boundary must never export its exception contents.
+                    tool_failed, data = True, {"error": "tool_failed"}
+                else:
+                    result[name] = data
+                    if name == "prepare_policy_proposal" and data.get("proposal_id"):
+                        proposal_id = data["proposal_id"]
+                    messages.append(ToolMessage(content=serialized, tool_call_id=call["id"]))
+                    continue
+            messages.append(ToolMessage(content=json.dumps(data, ensure_ascii=False), tool_call_id=call["id"]))
+    return finish("tool_limit")
+
+
+def _grounded_answer(outputs: dict) -> str:
+    proposal = outputs.get("prepare_policy_proposal", {})
+    if proposal.get("proposal_id"):
+        if proposal["mode"] == "bootstrap":
+            return "Mình đã chuẩn bị policy riêng từ mẫu global đã duyệt. Thẻ bên dưới ghi giả định và bước hồi quy."
+        return (
+            "Các trace ghi nhận model chính timeout. Khi phát lại ngân sách F01, lượt gọi model chính giữ khoản "
+            "dự trù khiến fallback hiện tại vượt số dư. Model đề xuất có lượt thành công trong lịch sử, thuộc "
+            "provider khác và vừa số dư dự trù. Thẻ bên dưới ghi riêng bằng chứng quan sát và khoản dự trù."
+        )
+    if proposal:
+        reasons = {
+            "proposal_context_changed": "Policy, catalog hoặc preference vừa đổi. Hãy gửi lại câu hỏi để tính lại.",
+            "pending_draft_exists": (
+                "Ứng dụng đã có phiên bản chờ duyệt. Mở draft mới nhất trong bảng Routing Policies "
+                "để kiểm tra và xử lý trước khi tạo đề xuất tối ưu tiếp theo."
+            ),
+            "no_app_policy": "Ứng dụng chưa có policy riêng. Bạn có thể hỏi về việc tạo policy đầu tiên.",
+            "app_policy_exists": "Ứng dụng đã có policy riêng. Bạn có thể yêu cầu tối ưu policy đang chạy.",
+            "no_approved_template": "Chưa có mẫu policy đã duyệt để tạo đề xuất cho ứng dụng này.",
+            "app_gateway_unavailable": "Ứng dụng chưa có cấu hình Gateway phù hợp để lập đề xuất.",
+        }
+        return reasons.get(proposal.get("reason"), "Lịch sử hiện tại chưa đủ bằng chứng để đề xuất đổi fallback.")
+    metrics = outputs.get("read_routing_metrics")
+    if metrics is not None:
+        return (
+            f"Đã đọc {metrics['requests']} request của phiên bản đang chạy. Có {metrics['cost_coverage']} request "
+            f"có số liệu chi phí và {metrics['latency_coverage']} request có latency."
+        )
+    context = outputs.get("read_policy_context")
+    if context:
+        previous = context.get("previous_proposal", {})
+        estimates = previous.get("evidence", {}).get("estimates")
+        if estimates and previous.get("status") != "stale":
+            return (
+                "Trong đề xuất đang xem, sau khi dự trù cho model chính, F01 còn "
+                f"{estimates['remaining_budget_usd']} USD. Fallback hiện tại cần dự trù "
+                f"{estimates['current_fallback_reservation_usd']} USD, ứng viên cần "
+                f"{estimates['proposed_fallback_reservation_usd']} USD. Đây là số dự trù ngân sách."
+            )
+        return "Mình đã đọc ngữ cảnh policy và preference của ứng dụng. Bạn muốn tối ưu hay tạo policy đầu tiên?"
+    return "Bạn có thể hỏi mình cách tối ưu policy hiện tại hoặc tạo policy đầu tiên."
+

@@ -145,6 +145,10 @@ export type ModelCall = {
 };
 
 export type RequestTrace = RequestHistoryItem & {
+  experiment?: {
+    experiment_id: string; assigned_arm: "A" | "B"; served_arm: "A" | "B";
+    served_policy_version: string; served_config_hash: string; mismatch_reason: string | null;
+  } | null;
   cache?: "hit" | "miss" | "bypass" | null;
   classification: {
     task_type: string;

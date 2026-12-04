@@ -108,6 +108,10 @@ class PolicyService:
                 for version in reversed(self._meta(policy_id).versions)
             ]
 
+    def preview_draft(self, draft: PolicyDraft) -> PolicySnapshot:
+        """Build the catalog-bound snapshot without creating a version or audit event."""
+        return self._build_snapshot("policy_preview", draft)
+
     def matches_catalog(self, snapshot: PolicySnapshot) -> bool:
         draft = PolicyDraft(
             name=snapshot.name,

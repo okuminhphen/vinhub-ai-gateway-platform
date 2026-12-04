@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     # F03: báo khi cấu hình runtime khác bằng chứng hồi quy của policy active. Không chặn request.
     f03_runtime_drift_mode: Literal["warn", "off"] = "warn"
 
+    # Live experiments are disabled until the application is explicitly opted in.
+    f05_routing_experiment_live_apps: str = ""
+
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"
 

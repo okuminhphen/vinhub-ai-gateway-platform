@@ -86,7 +86,7 @@ export function setToken(token: string | null) {
   }
 }
 
-export async function requestApi<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function requestApi<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   const token = getToken();
   let res: Response;
   try {
@@ -95,6 +95,7 @@ export async function requestApi<T>(method: string, path: string, body?: unknown
       headers: {
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(120_000),

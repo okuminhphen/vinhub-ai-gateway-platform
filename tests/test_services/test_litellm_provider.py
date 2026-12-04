@@ -142,8 +142,9 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
     ("openai", "gpt-5-mini", None, "minimal"),
     ("openai", "gpt-5.4-mini", None, "low"),
     ("openai", "gpt-5.4-mini", "none", "none"),
-    ("groq", "openai/gpt-oss-120b", "low", "low"),
-    ("groq", "openai/gpt-oss-120b", None, None),
+    ("groq", "openai/gpt-oss-120b", "medium", "medium"),
+    ("groq", "openai/gpt-oss-120b", None, "low"),
+    ("groq", "openai/gpt-oss-20b", None, "low"),
     ("groq", "qwen/qwen3.8-27b", None, "none"),
 ])
 async def test_reasoning_effort_is_one_the_model_accepts(monkeypatch, vendor, model, override, expected):

@@ -4,9 +4,13 @@
 
 **Created**: 2026-12-03
 
-**Status**: Bản nháp chờ duyệt
+**Status**: Đã duyệt 04/12/2026 (Phụng), thuộc phạm vi G1
 
 **Input**: Nâng cấp bảo mật tầng router (mở rộng che bí mật & nhận diện prompt injection kèm chế độ xử lý `flag`/`block`, phát hiện indirect injection ở bước phân loại), quản lý quyền gửi dữ liệu ra ngoài ở cấp ứng dụng, hỗ trợ kích hoạt policy toàn hệ thống (global policy) qua cổng hồi quy F05 và xây dựng bộ benchmark bảo mật trên tập held-out độc lập kèm đo độ trễ guardrail.
+
+## Hiện trạng triển khai 04/12/2026
+
+FR-001–003 đã có mã che PII và bí mật, chuẩn hóa và nhận diện prompt injection, cùng chế độ `flag`/`block` theo policy. Với FR-004, classifier mới phân tích trường `injection_risk` khi bật `F01_CLASSIFIER_DETECT_INJECTION`. Gateway chưa dùng tín hiệu này cho `flag` hoặc `block`. FR-005–007 đã có cờ egress theo app, hồi quy và kích hoạt Global Policy, cùng phiên bản quy tắc `safety-4` trong fingerprint runtime. FR-008 có runner và báo cáo benchmark cho các nhóm chỉ số. Mức đạt các tiêu chí nghiệm thu cần đối chiếu với báo cáo kiểm chứng.
 
 ## User Scenarios & Testing *(mandatory)*
 

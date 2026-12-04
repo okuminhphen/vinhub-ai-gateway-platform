@@ -15,6 +15,7 @@ from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import (
     CacheBypassReason,
     Classification,
+    ExperimentAttribution,
     RequestAttempt,
     RequestTrace,
     RoutingMetadata,
@@ -77,6 +78,8 @@ class RequestRouting:
     activation_id: str | None = None
     preview: bool = False
     policy_name: str | None = None
+    config_hash: str | None = None
+    experiment: ExperimentAttribution | None = None
 
 
 class Gateway:
@@ -136,6 +139,12 @@ class Gateway:
     ) -> RequestRouting:
         return RequestRouting(self._policy(caller), self.providers, self.pricing)
 
+    async def _experiment_routing(
+        self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
+        created_at: datetime, request_id: str,
+    ) -> RequestRouting:
+        return routing
+
     async def models(self, caller: CallerContext) -> tuple[str, ...]:
         return self._available_models(await self._resolve(caller, [], datetime.now(UTC)))
 
@@ -168,6 +177,9 @@ class Gateway:
         created_at = datetime.now(UTC)
         started_ms = self.clock.now_ms()
         routing = await self._resolve(caller, messages, created_at)
+        request_id = request_id or f"req_{uuid4().hex}"
+        if model == "auto" and not has_fault_tag and not routing.preview:
+            routing = await self._experiment_routing(routing, caller, messages, created_at, request_id)
         policy = routing.policy
         dashboard = caller.source == "dashboard"
         available = self._available_models(routing)
@@ -184,7 +196,6 @@ class Gateway:
             classifier_timeout_ms=self.classifier_timeout_ms,
             circuit_breaker=self.circuit_breaker,
         )
-        request_id = request_id or f"req_{uuid4().hex}"
         # Chỉ ghi nhận: request vẫn được định tuyến. Log mã mẫu, không log nội dung prompt.
         injection_patterns = detect_prompt_injection(msg.content for msg in messages if msg.role == "user")
         if injection_patterns:
@@ -200,7 +211,7 @@ class Gateway:
                 error_code="SAFETY_BLOCKED", estimated_cost_usd=Decimal(0),
                 latency_ms=int(self.clock.now_ms() - started_ms),
                 cache="bypass" if bypass is not None else None,
-                cache_bypass_reason=bypass, safety_flags=safety_flags,
+                cache_bypass_reason=bypass, safety_flags=safety_flags, experiment=routing.experiment,
             )
             saved = await self._save_trace(blocked)
             self._emit_trace(saved, None, started_ms)
@@ -250,12 +261,12 @@ class Gateway:
             )
         except asyncio.CancelledError:
             try:
-                await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags)
+                await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags, routing.experiment)
             except RoutingError:
                 pass  # Preserve cancellation even if trace storage failed.
             raise
 
-        trace = await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags)
+        trace = await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags, routing.experiment)
         if result.error_code:
             status, code = _ERRORS[result.error_code]
             raise RoutingError(
@@ -296,6 +307,8 @@ class Gateway:
     def _cache_bypass(
         self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
     ) -> CacheBypassReason | None:
+        if routing.experiment:
+            return "experiment"
         if routing.preview:
             return "preview"
         if not routing.cache_policy or not routing.cache_policy.response_cache.enabled:
@@ -326,6 +339,7 @@ class Gateway:
     async def _record_trace(
         self, router: PromptRouter, request_id: str, created_at: datetime, started_ms: float, pricing: VersionedPricing,
         bypass: CacheBypassReason | None, safety_flags: tuple[SafetyFlag, ...],
+        experiment: ExperimentAttribution | None = None,
     ) -> RequestTrace | None:
         trace = router.traces.get(request_id)
         if trace is None:
@@ -336,6 +350,7 @@ class Gateway:
         )
         record = record.model_copy(update={
             "cache": "bypass" if bypass else "miss", "cache_bypass_reason": bypass, "safety_flags": safety_flags,
+            "experiment": experiment,
         })
         saved = await self._save_trace(pricing.price_trace(self._annotate(record)))
         self._emit_trace(saved, trace, started_ms)

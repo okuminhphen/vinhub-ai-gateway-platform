@@ -125,7 +125,8 @@ function Overview({ initial }: { initial: OverviewFilters }) {
           <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
             requestHref={(id) => requestTraceHref(id, query)} />
           <MetricsCharts summary={data.summary} from={from} to={to} />
-          <AlertsPanel token={token} isAdmin={user?.role === "platform_admin"} filters={query} apps={apps} />
+          <AlertsPanel token={token} isAdmin={user?.role === "platform_admin"} filters={query} apps={apps}
+            missingCosts={data.summary.coverage.cost_requests.total - data.summary.coverage.cost_requests.available} />
           <ScopeMeasurements summary={data.summary} />
           <ModelBreakdown models={data.models} />
         </>

@@ -6,6 +6,7 @@ import { useSessionUser } from "@/components/AppShell";
 import { ErrorNote, btnGhost } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import { f03Api, messageOf, type PolicyVersion } from "@/lib/f03Api";
+import { PolicyAdvisorPanel } from "./policy-advisor";
 import { PoliciesPanel } from "./policies-panel";
 import { tr } from "@/lib/i18n";
 
@@ -25,6 +26,7 @@ function AdminPolicies() {
 function PoliciesWorkspace({ policyId, version, runId }: {
   policyId: string | null; version: string | null; runId: string | null;
 }) {
+  const actorId = useSessionUser()?.id;
   const [linked, setLinked] = useState<{ policy?: PolicyVersion; error?: string }>();
   const hasLink = policyId !== null || version !== null || runId !== null;
 
@@ -63,6 +65,7 @@ function PoliciesWorkspace({ policyId, version, runId }: {
       ? <ErrorNote message={tr("Liên kết thiếu policy hoặc phiên bản.", "The link is missing a policy or version.")} />
       : linked?.error ? <ErrorNote message={linked.error} />
       : !linked && <p role="status">{tr("Đang mở phiên bản policy từ báo cáo…", "Opening the policy version from the report…")}</p>)}
+    {data && actorId && !hasLink && <PolicyAdvisorPanel apps={data.apps} policies={data.policies.items} actorId={actorId} refresh={refresh} />}
     {data && (!hasLink || !policyId || !version || linked) && <PoliciesPanel {...data} refresh={refresh}
       linked={linked?.policy ? { policy: linked.policy, runId: runId ?? "" } : undefined} />}
   </div>;

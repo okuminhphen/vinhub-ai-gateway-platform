@@ -145,10 +145,14 @@ def _version_from_row(row: DictRow) -> PolicyVersion:
 def read_candidate_snapshot(url: str, policy_id: str, version: str) -> PolicyVersion | None:
     """F05 reads an exact saved candidate before building its execution binding."""
     with open_postgres(url) as conn:
-        row = conn.execute("""
-            SELECT * FROM routing_policy_versions
-            WHERE policy_id = %s AND version = %s AND NOT (snapshot_config ? 'local_demo')
-        """, (policy_id, version)).fetchone()
+        return read_candidate_in_transaction(conn, policy_id, version)
+
+
+def read_candidate_in_transaction(conn: Connection[DictRow], policy_id: str, version: str) -> PolicyVersion | None:
+    row = conn.execute("""
+        SELECT * FROM routing_policy_versions
+        WHERE policy_id = %s AND version = %s AND NOT (snapshot_config ? 'local_demo')
+    """, (policy_id, version)).fetchone()
     return _version_from_row(row) if row else None
 
 
