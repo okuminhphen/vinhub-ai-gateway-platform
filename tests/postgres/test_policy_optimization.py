@@ -32,9 +32,7 @@ def test_chat_draft_approval_and_session_scope(f03_client, postgres_settings, mo
     with open_postgres(url) as conn:
         conn.execute("INSERT INTO f03_active_policy (scope_key, version) VALUES ('global', %s)",
                      (global_policy["version"],))
-    gateway = ActivePolicyGateway(postgres_settings, ActiveRoutingSettings(), InMemoryTraceStore())
-    monkeypatch.setattr(gateway, "_app_allows_egress", lambda _: True)
-    monkeypatch.setattr(app.state, "gateway", gateway, raising=False)
+    monkeypatch.setattr(app.state.gateway, "_app_allows_egress", lambda _: True)
     llm = PolicyToolModel()
     monkeypatch.setattr(app.state, "policy_advisor_model", llm, raising=False)
     path = _advisor(app_id)
@@ -117,9 +115,7 @@ def test_preference_confirmation_and_analysis_lease(f03_client, postgres_setting
 def test_bootstrap_checks_template_and_current_catalog_and_chat_timeout(f03_client, postgres_settings, monkeypatch):  # noqa: F811
     client, admin, _, models, app_id = f03_client
     url = postgres_settings.database_url
-    gateway = ActivePolicyGateway(postgres_settings, ActiveRoutingSettings(), InMemoryTraceStore())
-    monkeypatch.setattr(gateway, "_app_allows_egress", lambda _: True)
-    monkeypatch.setitem(app.state._state, "gateway", gateway)
+    monkeypatch.setattr(app.state.gateway, "_app_allows_egress", lambda _: True)
     monkeypatch.setitem(app.state._state, "policy_advisor_model", PolicyToolModel())
     path = _advisor(app_id)
 
@@ -203,3 +199,32 @@ def test_chat_tool_and_setup_failures_leave_session_retryable(f03_client, monkey
     assert retried.status_code == 200
     next_turn = client.post(url, headers={**admin, "Idempotency-Key": "next"}, json=payload)
     assert next_turn.status_code == 200 and next_turn.json()["session_id"] == first["session_id"]
+
+
+def test_chat_analysis_reads_without_blocking_writes_and_rechecks_preferences(f03_client, postgres_settings, monkeypatch):  # noqa: F811
+    from src.services.policy_optimization import PolicyAdvisor
+
+    client, admin, _, models, app_id = f03_client
+    url = postgres_settings.database_url
+    global_policy = save_policy(client, admin, policy_body(models))
+    monkeypatch.setattr(app.state.gateway, "_app_allows_egress", lambda _: True)
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", PolicyToolModel())
+    with open_postgres(url) as conn:
+        conn.execute("INSERT INTO f03_active_policy (scope_key, version) VALUES ('global', %s)",
+                     (global_policy["version"],))
+    compute = PolicyAdvisor.prepare
+
+    def preferences_change_after_computing(self, *args, **kwargs):
+        result = compute(self, *args, **kwargs)
+        with open_postgres(url) as conn:
+            unlocked = conn.execute("SELECT pg_try_advisory_xact_lock(135, 2) AS unlocked").fetchone()
+            assert unlocked["unlocked"]
+        assert client.patch(_advisor(app_id) + "/policy-preferences", headers=admin,
+                            json={"confirmed": True, "expected_version": 0, "objective": "latency"}).is_success
+        return result
+
+    monkeypatch.setattr(PolicyAdvisor, "prepare", preferences_change_after_computing)
+    result = client.post(_advisor(app_id) + "/policy-chat", headers={**admin, "Idempotency-Key": "race"},
+                         json={"message": "Tạo policy"})
+    assert result.is_success and "vừa đổi" in result.json()["answer"]
+    assert client.get(_advisor(app_id) + "/policy-proposals", headers=admin).json()["items"] == []

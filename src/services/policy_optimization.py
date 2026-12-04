@@ -252,12 +252,23 @@ class PolicyAdvisor:
             candidate_hash=snapshot.config_hash, diff=diff, evidence=evidence, validation=validation,
             eligible=validation.valid and not unmet,
         )
+        return proposal, evidence
+
+    def persist_prepared(self, proposal: Proposal) -> tuple[Proposal | None, dict]:
+        """Recheck the inputs under the app and F03 write locks before storing a computed proposal."""
+        self.store.lock()
+        if proposal.base and self._latest_version_changed(proposal.base):
+            return None, {"reason": "pending_draft_exists"}
+        if self.is_stale(proposal):
+            return None, {"reason": "proposal_context_changed"}
         digest = PolicySnapshot.compute_hash({
-            "app": self.app_id, "mode": mode, "effective": proposal.effective, "preferences": preferences.version,
-            "rule": RULE_VERSION, "diff": diff, "catalog": catalog_hash,
-            "applied_preferences": evidence["applied_preferences"],
+            "app": self.app_id, "mode": proposal.mode, "effective": proposal.effective,
+            "preferences": proposal.preference_version, "rule": proposal.rule_version,
+            "diff": proposal.diff, "catalog": proposal.catalog_hash,
+            "applied_preferences": proposal.evidence["applied_preferences"],
         })
-        return self.store.save_proposal(proposal, digest, self.is_stale), evidence
+        persisted = self.store.save_proposal(proposal, digest, self.is_stale)
+        return persisted, persisted.evidence
 
     def _latest_version_changed(self, base: PolicyReference | PolicyVersion) -> bool:
         policy = self.policies.store.policies.get(base.policy_id)

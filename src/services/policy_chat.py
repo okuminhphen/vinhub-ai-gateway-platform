@@ -139,6 +139,7 @@ def _grounded_answer(outputs: dict) -> str:
         )
     if proposal:
         reasons = {
+            "proposal_context_changed": "Policy, catalog hoặc preference vừa đổi. Hãy gửi lại câu hỏi để tính lại.",
             "pending_draft_exists": (
                 "Ứng dụng đã có phiên bản chờ duyệt. Mở draft mới nhất trong bảng Routing Policies "
                 "để kiểm tra và xử lý trước khi tạo đề xuất tối ưu tiếp theo."

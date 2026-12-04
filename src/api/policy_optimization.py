@@ -201,9 +201,12 @@ def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None
         })
 
     def prepare(mode, preferences) -> dict:
-        with advisor_transaction(url, app_id, request, write=True) as advisor:
-            overrides = PreferenceOverrides.model_validate(preferences) if preferences else None
+        overrides = PreferenceOverrides.model_validate(preferences) if preferences else None
+        with advisor_transaction(url, app_id, request) as advisor:
             proposal, evidence = advisor.prepare(mode, overrides=overrides)
+        if proposal:
+            with advisor_transaction(url, app_id, request, write=True) as advisor:
+                proposal, evidence = advisor.persist_prepared(proposal)
         if proposal:
             return {"proposal_id": proposal.id, "mode": mode, "diff": proposal.diff,
                     "eligible": proposal.eligible, "evidence": proposal.evidence}

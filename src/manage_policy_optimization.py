@@ -11,7 +11,7 @@ from src.services.activation import ActivationService
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings, resolve_classifier_api_key
 from src.services.catalog import CatalogService
 from src.services.policy import PolicyService
-from src.services.policy_optimization import PolicyAdvisor
+from src.services.policy_optimization import PolicyAdvisor, reference
 from src.services.postgres_observability import PostgresTraceStore
 from src.services.postgres_policy_optimization import OptimizationStore
 from src.services.postgres_policy_store import policy_transaction
@@ -43,19 +43,28 @@ def analyze(
             if not OptimizationStore(conn, app_id).claim_analysis(period, owner):
                 continue
         try:
-            with policy_transaction(url, write=True) as db:
+            with policy_transaction(url) as db:
                 store = OptimizationStore(db.conn, app_id)
-                store.lock()
                 policies = PolicyService(db, CatalogService.for_store(db))
                 advisor = PolicyAdvisor(store, policies, ActivationService(db, policies), traces, gateway)
                 if store.preference().scheduled:
                     proposal, evidence = advisor.prepare("optimize", end=period)
                 else:
                     proposal, evidence = None, {"reason": "schedule_disabled"}
+            with policy_transaction(url, write=True) as db:
+                store = OptimizationStore(db.conn, app_id)
+                store.lock()
+                policies = PolicyService(db, CatalogService.for_store(db))
+                advisor = PolicyAdvisor(store, policies, ActivationService(db, policies), traces, gateway)
+                if not store.preference().scheduled:
+                    proposal, evidence = None, {"reason": "schedule_disabled"}
+                elif proposal:
+                    proposal, evidence = advisor.persist_prepared(proposal)
                 status = "completed" if proposal else "skipped"
+                active = reference(advisor.active())
                 saved = store.finish_analysis(period, owner, status, {
                     "period_end": period.isoformat(), "proposal_id": proposal.id if proposal else None,
-                    "effective": advisor.context()["effective"], "preference_version": store.preference().version,
+                    "effective": active.model_dump(mode="json") if active else None, "preference_version": store.preference().version,
                     **evidence,
                 })
                 if not saved:
