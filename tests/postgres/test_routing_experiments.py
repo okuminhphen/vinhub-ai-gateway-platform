@@ -1,7 +1,9 @@
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from math import ceil
 from statistics import median
+from threading import Barrier
 from time import perf_counter
 from uuid import uuid4
 
@@ -40,8 +42,15 @@ def test_fixture_trial_gate_cache_and_concurrent_cost_cap(pilot, monkeypatch):  
 
     included = [uuid4() for _ in range(10)]
     chosen = iter(value for value in included if assign(trial["id"], f"req_{value.hex}", 9999)[0] == "B")
+    both_dispatched = Barrier(2)
+
+    async def complete_after_both_admissions(**kwargs):
+        await asyncio.to_thread(both_dispatched.wait, 5)
+        return await pilot.llm.complete(**kwargs)
+
     with monkeypatch.context() as patch:
         patch.setattr("src.services.gateway.uuid4", lambda: next(chosen))
+        patch.setattr("litellm.acompletion", complete_after_both_admissions)
         with ThreadPoolExecutor(max_workers=2) as pool:
             requests = list(pool.map(lambda _: send(pilot, EASY), range(2)))
 
