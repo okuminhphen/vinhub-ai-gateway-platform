@@ -42,9 +42,9 @@ Khi tích hợp LLM trực tiếp, mỗi ứng dụng phải tự chọn model, 
 
 Trong lượt 1, Fixed-Luna đạt G-Core với 105/116 ca và 3,8% chi phí Fixed-GPT-5.4. Router LLM đạt theo cận chi phí 57,82–58,83%. Trong lượt 2, mọi router đều trượt.
 
-Policy demo PhungAPP đang chạy `policy_v21`. Ba model chính theo độ khó là Gemini 3.5 Flash-Lite (`easy`), GPT-OSS 120B (`medium`) và GPT-5.4 (`hard`). Model dự phòng tương ứng là GPT-OSS 120B, GPT-5.4 và GPT-OSS 120B. Ngày 02/12, Phụng chốt cấu hình model sinh của demo không dùng GPT-6 Luna vì Fixed-Luna không minh họa được định tuyến theo độ khó.
+Policy demo PhungAPP đang chạy `policy_v23`. Ba model chính theo độ khó là Gemini 3.5 Flash-Lite (`easy`), GPT-OSS 120B (`medium`) và GPT-5.4 (`hard`). Model dự phòng tương ứng là GPT-OSS 120B, GPT-5.4 và GPT-OSS 120B. Ngày 02/12, Phụng chốt cấu hình model sinh của demo không dùng GPT-6 Luna vì Fixed-Luna không minh họa được định tuyến theo độ khó.
 
-Cổng hồi quy F05 của `policy_v21` đạt 6/6 tiêu chí, với chi phí router 0,03160195 USD và Fixed-GPT-5.4 0,0636125 USD trên cùng 20 ca. Báo cáo `report_eval_9bfa325b16ba4e4890997b607844805f` thuộc run `eval_9bfa325b16ba4e4890997b607844805f`. Bằng chứng `gate_fe46148b2f2f4aacaaa2ecc702b20eb1` còn hiệu lực đến 16:09:04 ngày 11/12/2026 (UTC+7). Đây là kết quả cổng kích hoạt cho policy và fingerprint cụ thể. G-Core được đo riêng trong bảng trên.
+Cổng hồi quy F05 của `policy_v23` đạt 6/6 tiêu chí, với chi phí router 0,03076 USD và Fixed-GPT-5.4 0,0645275 USD trên cùng 20 ca. Báo cáo `report_eval_1ac1b88ce8dd4ba2b672ff35dc3ec417` thuộc run `eval_1ac1b88ce8dd4ba2b672ff35dc3ec417`. Bằng chứng `gate_1d24305389354e1f84efe2078a39f00b` còn hiệu lực đến 17:22:02 ngày 11/12/2026 (UTC+7). Đây là kết quả cổng kích hoạt cho policy và fingerprint cụ thể. G-Core được đo riêng trong bảng trên.
 
 ## 3. Người dùng và phân quyền
 
