@@ -5,6 +5,7 @@ from statistics import median
 from time import perf_counter
 
 from src.api.admin_policy import get_policy_gate
+from src.db import open_postgres
 from src.main import app
 from src.services.activation import FixtureGateProvider
 from src.services.gateway import Gateway
@@ -62,16 +63,33 @@ def test_live_trial_requires_opt_in(pilot):  # noqa: F811
     activate_fixture(pilot.url, old)
     candidate = draft_for(pilot)
     path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
-    result = pilot.client.post(path, headers=pilot.admin, json={
+    payload = {
         "policy_id": candidate["id"], "version": candidate["version"], "held_out_run_id": "missing",
-        "mode": "live", "assignment_unit": "gateway_key", "eligible_key_ids": ["key_fixture"],
-        "share_bps": 1000, "cost_cap_usd": "0.01", "ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
-    })
+        "mode": "live", "assignment_unit": "gateway_key", "eligible_key_ids": [f"key_{i}" for i in range(3)],
+        "share_bps": 5000, "min_samples_per_arm": 5, "cost_cap_usd": "0.01",
+        "ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+    }
+    rejected = pilot.client.post(path, headers=pilot.admin, json=payload)
+    assert rejected.status_code == 422
+    assert rejected.json()["error"]["details"] == {"required_keys": 10, "provided_keys": 3}
+    result = pilot.client.post(path, headers=pilot.admin, json={**payload, "eligible_key_ids": [f"key_{i}" for i in range(10)]})
     assert result.status_code == 201
     start = pilot.client.post(f"{path}/{result.json()['id']}/start",
                              headers={**pilot.admin, "Idempotency-Key": "live_start"},
                              json={"confirm": True, "manifest_version": 1, "reason": "Approve live trial with fixture"})
     assert start.status_code == 409 and start.json()["error"]["code"] == "EXPERIMENT_OPT_IN_REQUIRED"
+    # Start must independently reject a previously saved underpowered draft.
+    with open_postgres(pilot.url) as conn:
+        conn.execute("""
+            UPDATE f05_routing_experiments SET manifest = jsonb_set(manifest, '{min_samples_per_arm}', '6')
+            WHERE id = %s
+        """, (result.json()["id"],))
+    rejected_start = pilot.client.post(f"{path}/{result.json()['id']}/start",
+                                       headers={**pilot.admin, "Idempotency-Key": "underpowered_start"},
+                                       json={"confirm": True, "manifest_version": 1, "reason": "Review live fixture"})
+    assert rejected_start.status_code == 422
+    assert rejected_start.json()["error"]["code"] == "EXPERIMENT_UNDERPOWERED"
+
 
 
 

@@ -45,7 +45,21 @@ def select_experiment(conn, app_id: str, experiment_id: str, *, lock: bool = Fal
     return row
 
 
+def check_live_population(body: ExperimentInput) -> None:
+    if body.mode != "live":
+        return
+    smaller_arm_bps = min(body.share_bps, 10000 - body.share_bps)
+    required = ceil(10000 * max(5, body.min_samples_per_arm) / smaller_arm_bps)
+    provided = len(set(body.eligible_key_ids))
+    if provided < required:
+        raise PolicyError(
+            422, "EXPERIMENT_UNDERPOWERED", f"Live A/B cần tối thiểu {required} Gateway key khác nhau với cấu hình này.",
+            {"required_keys": required, "provided_keys": provided},
+        )
+
+
 def create_experiment(conn, actor: Actor, app_id: str, body: ExperimentInput, policies, activation, fingerprint: str):
+    check_live_population(body)
     active = activation.get_active_version(app_id)
     candidate = policies.get_version(actor, body.policy_id, body.version)
     now = policies.store.now()
@@ -82,6 +96,7 @@ def decide_experiment(
     if action == "start":
         if row["status"] != "draft" or manifest.version_number != body.manifest_version:
             raise conflict("EXPERIMENT_STALE", "This experiment is no longer a current draft.")
+        check_live_population(manifest)
         now = policies.store.now()
         if manifest.ends_at <= now or manifest.runtime_fingerprint != fingerprint:
             raise conflict("EXPERIMENT_STALE", "The runtime fingerprint or experiment window changed.")

@@ -50,6 +50,10 @@ type ArmSummary = {
   cost_coverage: number; latency_coverage: number; p95_ms: number | null;
   error_rate: number | null; cost_per_request: string | null; quality: number | null;
 };
+export function minimumLiveKeys(shareBps: number, samples: number): number {
+  return Math.ceil(10000 * Math.max(5, samples) / Math.min(shareBps, 10000 - shareBps));
+}
+
 export type ExperimentMode = "fixture" | "live";
 export type ExperimentInput = {
   policy_id: string; version: string; held_out_run_id: string; mode: ExperimentMode;

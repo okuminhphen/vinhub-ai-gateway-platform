@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { newIdempotencyKey } from "@/lib/evaluations";
 import { messageOf, type PolicyVersion } from "@/lib/f03Api";
-import { advisorApi, type Experiment, type ExperimentInput, type ExperimentMode } from "@/lib/policy-optimization";
+import { advisorApi, minimumLiveKeys, type Experiment, type ExperimentInput, type ExperimentMode } from "@/lib/policy-optimization";
 
 const labels = { draft: "Chờ duyệt", running: "Đang chạy", stopped: "Đã dừng", completed: "Đã kết thúc" };
 const reasonLabels: Record<string, string> = {
@@ -23,6 +23,10 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
   const [reports, setReports] = useState<Pick<Experiment, "id" | "status">[]>([]);
   const [selected, select] = useState("");
   const [report, setReport] = useState<Experiment>();
+  const [share, setShare] = useState("10");
+  const [samples, setSamples] = useState("30");
+  const minimumKeys = share && samples && Number(share) > 0 && Number(share) < 100
+    ? minimumLiveKeys(Math.round(Number(share) * 100), Number(samples)) : null;
   const [mode, setMode] = useState<ExperimentMode>("live");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -157,11 +161,14 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
           <label>Chế độ<select className={input} value={mode} onChange={(event) => setMode(event.target.value as ExperimentMode)}>
             <option value="live">Live</option><option value="fixture">Fixture</option>
           </select></label>
-          {mode === "live" && <label>ID các Gateway key đủ điều kiện<input className={input} name="keys" required /></label>}
-          <label>Tỷ lệ B (%)<input className={input} name="share" type="number" defaultValue="10" min=".01" max="99.99" step=".01" required /></label>
+          {mode === "live" && <label>ID các Gateway key đủ điều kiện
+            <input className={input} name="keys" required />
+            {minimumKeys !== null && <small>Tối thiểu {minimumKeys} key khác nhau. Manifest hỗ trợ tối đa 100 key.</small>}
+          </label>}
+          <label>Tỷ lệ B (%)<input className={input} name="share" type="number" value={share} onChange={(event) => setShare(event.target.value)} min=".01" max="99.99" step=".01" required /></label>
           <label>Trần chi phí B (USD)<input className={input} name="cap" type="number" min=".00000001" step="any" required /></label>
           <label>Thời gian (giờ)<input className={input} name="hours" type="number" defaultValue="24" min="1" max="336" required /></label>
-          <label>Đơn vị tối thiểu mỗi nhánh<input className={input} name="samples" type="number" defaultValue="30" min="2" max="10000" required /></label>
+          <label>Đơn vị tối thiểu mỗi nhánh<input className={input} name="samples" type="number" value={samples} onChange={(event) => setSamples(event.target.value)} min="2" max="10000" required /></label>
           <label>Ngưỡng tỷ lệ lỗi B<input className={input} name="max_error" type="number" defaultValue=".20" min=".001" max="1" step="any" required /></label>
           <label>Chỉ số chính<select className={input} name="metric">
             {Object.entries(metrics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

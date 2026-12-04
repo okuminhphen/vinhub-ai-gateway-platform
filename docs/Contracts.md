@@ -379,6 +379,8 @@ Các response của Advisor và A/B có `Cache-Control: no-store`. Các thao tá
 | `alert-destinations` | Đọc và cập nhật opt-in theo kênh email/Slack. API chỉ trả tham chiếu đích đã cấu hình. |
 | `alert-deliveries` | Đọc kết quả gửi từng kênh, bao gồm retry, lỗi và trạng thái chưa xác nhận. |
 
+Tạo hoặc bắt đầu A/B live yêu cầu tối thiểu `ceil(10000 * max(5, min_samples_per_arm) / min(share_bps, 10000 - share_bps))` Gateway key phân biệt. Nếu thiếu, API trả `422 EXPERIMENT_UNDERPOWERED` với `required_keys` và `provided_keys`. Báo cáo vẫn kiểm mẫu đã quan sát và SRM.
+
 Trace F04 có thể có `experiment` với ID thử nghiệm, nhánh được gán, nhánh phục vụ, version/hash phục vụ và lý do lệch. Các trace cũ có trường này rỗng. Kết quả thử live và kết quả tạo draft đều dẫn về luồng xác nhận kích hoạt F03. [Hợp đồng Spec Kit 010](../specs/010-app-policy-optimization/contracts/api-and-tools.md)
 
 ### 3.4. F04 — Monitoring & Trace
