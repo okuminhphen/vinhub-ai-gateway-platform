@@ -215,12 +215,12 @@ function ProposalCard({ app, proposal, onDecision }: { app: string; proposal: Pr
       {proposal.evidence.assumptions?.map((value) => <p key={value}>{value}</p>)}
     </details>
     {!proposal.eligible && <ErrorNote message={[...proposal.validation.issues.map((item) => item.message), ...proposal.evidence.unmet_preferences].join(" · ")} />}
-    {proposal.status === "pending_review" && <div className="space-y-2">
+    {["pending_review", "stale"].includes(proposal.status) && <div className="space-y-2">
       <label className="block">Lý do quyết định
         <textarea className={input} value={reason} minLength={10} maxLength={500} onChange={(event) => setReason(event.target.value)} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={btnPrimary} disabled={!proposal.eligible || busy || reason.trim().length < 10}
+        <button type="button" className={btnPrimary} disabled={proposal.status !== "pending_review" || !proposal.eligible || busy || reason.trim().length < 10}
           onClick={() => void decide("create_draft")}>Xác nhận tạo draft</button>
         <button type="button" className={btnGhost} disabled={busy || reason.trim().length < 10}
           onClick={() => void decide("dismiss")}>Bỏ qua đề xuất</button>

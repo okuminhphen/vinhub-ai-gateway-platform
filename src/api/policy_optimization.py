@@ -136,16 +136,22 @@ def read_proposal(
         return _current(advisor, advisor.store.proposal(proposal_id))
 
 
-@router.post("/policy-proposals/{proposal_id}/decision")
+@router.post("/policy-proposals/{proposal_id}/decision", response_model=Decision)
 def decide_proposal(
     application_id: Identifier, proposal_id: Identifier, body: DecisionInput, key: Key,
     actor: AdminDep, readable: ReadableAppsDep, svc: ServicesDep, request: Request,
-) -> Decision:
+) -> Decision | Response:
     app_scope(application_id, readable)
     if not isinstance(svc.store, PostgresPolicyStore):
         raise PolicyError(503, "SERVICE_UNAVAILABLE", "Policy Advisor requires PostgreSQL.")
     advisor = request_advisor(OptimizationStore(svc.store.conn, application_id), svc.policies, svc.activation, request)
-    return advisor.decision(actor, proposal_id, body, key)
+    try:
+        return advisor.decision(actor, proposal_id, body, key)
+    except PolicyError as exc:
+        if exc.code != "PROPOSAL_STALE":
+            raise
+        # Returning the conflict lets the F03 transaction commit the stale marker.
+        return policy_error_handler(request, exc)
 
 
 @router.get("/policy-chat/{session_id}")

@@ -83,6 +83,17 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
     })
     assert decision.status_code == 409 and decision.json()["error"]["code"] == "PROPOSAL_STALE"
     assert client.get(endpoint, headers=admin).json()["status"] == "stale"
+    with open_postgres(pilot.url) as conn:
+        row = conn.execute("SELECT status FROM f05_policy_proposals WHERE id = %s", (turn["proposal_id"],)).fetchone()
+        assert row["status"] == "stale"
+    dismiss_headers = {**admin, "Idempotency-Key": "dismiss-stale"}
+    dismissal = {"action": "dismiss", "expected_base_version": active["version"],
+                 "expected_base_hash": active["config_hash"], "expected_preference_version": 0,
+                 "reason": "Dismiss stale fixture proposal"}
+    dismissed = client.post(endpoint + "/decision", headers=dismiss_headers, json=dismissal)
+    assert dismissed.is_success
+    assert client.post(endpoint + "/decision", headers=dismiss_headers, json=dismissal).json() == dismissed.json()
+    assert client.get(endpoint, headers=admin).json()["status"] == "dismissed"
     assert len(pilot.llm.calls) == 0
 
 

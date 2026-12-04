@@ -133,6 +133,19 @@ def test_bootstrap_checks_template_and_current_catalog_and_chat_timeout(f03_clie
                      (global_policy["version"],))
     before_change = ask("old_catalog")
     assert before_change["proposal_id"]
+    # Simulate a stale candidate at the same deduplication fingerprint.
+    with open_postgres(url) as conn:
+        conn.execute("""
+            UPDATE f05_policy_proposals SET payload = jsonb_set(payload, '{candidate_hash}', to_jsonb('old'::text))
+            WHERE id = %s
+        """, (before_change["proposal_id"],))
+    renewed = ask("same_fingerprint")
+    assert renewed["proposal_id"] != before_change["proposal_id"]
+    with open_postgres(url) as conn:
+        rows = conn.execute("SELECT id, status, fingerprint FROM f05_policy_proposals ORDER BY status").fetchall()
+        assert len(rows) == 2 and rows[0]["fingerprint"] == rows[1]["fingerprint"]
+        assert {row["status"] for row in rows} == {"pending_review", "stale"}
+    before_change = renewed
     disabled = client.patch(f"/api/v1/admin/models/{models[1]['id']}", headers=admin, json={"enabled": False})
     assert disabled.is_success
     assert client.get(path + "/policy-proposals/" + before_change["proposal_id"], headers=admin).json()["status"] == "stale"

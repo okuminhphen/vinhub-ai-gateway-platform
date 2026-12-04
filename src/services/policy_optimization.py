@@ -255,7 +255,7 @@ class PolicyAdvisor:
             "rule": RULE_VERSION, "diff": diff, "catalog": catalog_hash,
             "applied_preferences": evidence["applied_preferences"],
         })
-        return self.store.save_proposal(proposal, digest), evidence
+        return self.store.save_proposal(proposal, digest, self.is_stale), evidence
 
     def is_stale(self, proposal: Proposal) -> bool:
         current = self.active()
@@ -278,16 +278,20 @@ class PolicyAdvisor:
         if proposal.decision is not None:
             raise conflict("DECISION_CONFLICT", "This proposal already has a decision.")
         base = proposal.base
-        if ((body.expected_base_version, body.expected_base_hash, body.expected_preference_version)
-                != (base.version if base else None, base.config_hash if base else None, proposal.preference_version)
-                or self.is_stale(proposal)):
-            raise conflict("PROPOSAL_STALE", "The active policy, catalog, preferences or latest draft changed.")
         draft = None
         if body.action == "create_draft":
+            if proposal.status == "stale" or self.is_stale(proposal):
+                self.store.mark_stale(proposal_id)
+                raise conflict("PROPOSAL_STALE", "The active policy, catalog, preferences or latest draft changed.")
+            if (body.expected_base_version, body.expected_base_hash, body.expected_preference_version) != (
+                base.version if base else None, base.config_hash if base else None, proposal.preference_version,
+            ):
+                raise conflict("PROPOSAL_STALE", "The supplied preconditions do not match the proposal.")
             if not proposal.eligible or not self.policies.check_snapshot(self.policies.preview_draft(proposal.after)).valid:
                 raise conflict("PROPOSAL_INELIGIBLE", "The candidate has unresolved validation or preference constraints.")
             if base is None:
                 if any(v.snapshot.application_id == self.app_id for v in self.policies.list_policies(actor)):
+                    self.store.mark_stale(proposal_id)
                     raise conflict("PROPOSAL_STALE", "This application already has a draft.")
                 draft = self.policies.create_policy(actor, proposal.after)
             else:

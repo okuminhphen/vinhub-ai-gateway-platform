@@ -1,5 +1,6 @@
 """Persistence for the policy advisor. Connections are owned by the caller."""
 
+from collections.abc import Callable
 from datetime import datetime
 
 from psycopg import Connection
@@ -41,22 +42,28 @@ class OptimizationStore:
         """, (self.app_id, expected + 1, actor, Jsonb(settings.model_dump(mode="json")))).fetchone()
         return Preference(**settings.model_dump(), **row)
 
-    def save_proposal(self, proposal: Proposal, fingerprint: str) -> Proposal:
-        row = self.conn.execute("""
+    def save_proposal(self, proposal: Proposal, fingerprint: str, is_stale: Callable[[Proposal], bool]) -> Proposal:
+        self.lock()
+        existing = self.conn.execute("""
+            SELECT id FROM f05_policy_proposals
+            WHERE application_id = %s AND fingerprint = %s AND status = 'pending_review'
+        """, (self.app_id, fingerprint)).fetchone()
+        if existing is not None:
+            pending = self.proposal(existing["id"])
+            if not is_stale(pending):
+                return pending
+            self.mark_stale(pending.id)
+        self.conn.execute("""
             INSERT INTO f05_policy_proposals (application_id, id, fingerprint, payload)
             VALUES (%s, %s, %s, %s)
-            ON CONFLICT (application_id, fingerprint) WHERE status = 'pending_review'
-            DO NOTHING RETURNING id
-        """, (self.app_id, proposal.id, fingerprint, Jsonb(proposal.model_dump(mode="json")))).fetchone()
-        if row is None:
-            existing = self.conn.execute("""
-                SELECT id FROM f05_policy_proposals
-                WHERE application_id = %s AND fingerprint = %s AND status = 'pending_review'
-            """, (self.app_id, fingerprint)).fetchone()
-            if existing is None:
-                raise conflict("PROPOSAL_STALE", "Recompute the proposal.")
-            return self.proposal(existing["id"])
+        """, (self.app_id, proposal.id, fingerprint, Jsonb(proposal.model_dump(mode="json"))))
         return proposal
+
+    def mark_stale(self, proposal_id: str) -> None:
+        self.conn.execute("""
+            UPDATE f05_policy_proposals SET status = 'stale'
+            WHERE application_id = %s AND id = %s AND status = 'pending_review'
+        """, (self.app_id, proposal_id))
 
     def proposal(self, proposal_id: str) -> Proposal:
         row = self.conn.execute("""
