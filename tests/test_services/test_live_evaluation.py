@@ -311,6 +311,7 @@ def test_classifier_reasoning_effort_and_max_output_by_model():
     assert classifier_reasoning_effort("gpt-4o-mini") is None
     assert classifier_reasoning_effort("gpt-5-nano") == "minimal"
     assert classifier_reasoning_effort("gpt-5.4-nano") == "none"
+    assert classifier_reasoning_effort("gpt-6-luna") == "none"
 
     cfg_4o = ActiveRoutingSettings(classifier_model="gpt-4o-mini")
     assert cfg_4o.classifier_max_output == 64
