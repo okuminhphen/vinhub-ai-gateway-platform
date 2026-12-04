@@ -1,3 +1,4 @@
+import pytest
 from langchain_core.messages import AIMessage
 
 from src.models.policy_optimization import ChatInput, PreferenceInput
@@ -60,3 +61,25 @@ def test_chat_uses_the_versioned_advisor_prompt():
             return AIMessage(content="")
 
     assert run_policy_chat(Fake(), [], "Optimize", {}).status == "ok"
+
+
+@pytest.mark.parametrize(("model", "options"), [
+    ("gpt-5-nano-2025-08-07", {"max_tokens": 1024, "reasoning_effort": "minimal", "use_temperature": False}),
+    ("gpt-5.4-mini", {"max_tokens": 1024, "reasoning_effort": "none", "use_temperature": False}),
+    ("o4-mini", {"max_tokens": 1024, "reasoning_effort": "low", "use_temperature": False}),
+    ("gpt-4o-mini", {"max_tokens": 450}),
+])
+def test_advisor_model_configuration(model, options):
+    from src.services.policy_chat import advisor_model_options
+
+    assert advisor_model_options(model) == options
+
+
+def test_llm_temperature_is_only_omitted_for_explicit_opt_out(monkeypatch):
+    from src.services import llm
+
+    monkeypatch.setattr(llm, "ChatOpenAI", dict)
+    assert llm.get_llm("classify")["temperature"] == 0.0
+    configured = llm.get_llm("classify", use_temperature=False, reasoning_effort="minimal")
+    assert "temperature" not in configured
+    assert configured["reasoning_effort"] == "minimal"

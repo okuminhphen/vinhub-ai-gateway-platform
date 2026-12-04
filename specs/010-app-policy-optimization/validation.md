@@ -133,3 +133,21 @@ Checkpoint trước review là `c9574e4`. Review chạy trong worktree `codex/ap
 - Giữ image PR trên dev để tái hiện và bàn giao lỗi. Dùng Gateway v23 và worker cho phần demo đã kiểm chứng. Chờ Advisor vượt lại E2 và các mục live còn thiếu trước khi lấy lượt này làm bằng chứng merge.
 - Sửa bước chọn tác vụ để yêu cầu tối ưu rõ ràng luôn chạy `prepare_policy_proposal` qua luồng đã xác thực. Với câu hỏi về hard fallback, đọc rule đang active và dữ liệu liên quan rồi nêu phần có bằng chứng. Trả trạng thái riêng khi không chạy được tool và hiển thị lý do khi đã chạy tool nhưng dữ liệu chưa đủ.
 - Bổ sung telemetry metadata cho mỗi lượt chat để đối chiếu model, tool, thời lượng và usage. Chạy lại ba ca E2, kiểm che PII và phân biệt ca thiếu tín hiệu hợp lệ với ca chưa chạy tool.
+
+## Tái hiện lỗi chọn tool của Advisor
+
+Probe dùng đúng cấu hình dev `gpt-5-nano` ngày 05/12/2026. Mỗi hàng là lượt model đầu tiên, không thực thi tool. Cột token lần lượt là prompt, completion và suy luận.
+
+| Biến thể | Ca | Finish reason | Token | Content rỗng | Tool call |
+| --- | --- | --- | --- | --- | --- |
+| Cấu hình cũ | Tối ưu | `length` | 535 / 450 / 450 | Có | 0 |
+| Cấu hình cũ | Fallback hard | `length` | 541 / 450 / 450 | Có | 0 |
+| Cấu hình cũ | Metrics | `length` | 546 / 450 / 450 | Có | 0 |
+| `minimal`, 450 token | Tối ưu | `tool_calls` | 535 / 20 / 0 | Có | 1 |
+| 1.024 token | Tối ưu | `tool_calls` | 535 / 949 / 896 | Có | 2 |
+| `required`, 450 token | Tối ưu | `length` | 535 / 450 / 450 | Có | 0 |
+| `minimal`, 1.024 token, `required` | Tối ưu | `tool_calls` | 535 / 30 / 0 | Có | 1 |
+| `minimal`, 1.024 token, `required` | Fallback hard | `tool_calls` | 541 / 20 / 0 | Có | 1 |
+| `minimal`, 1.024 token, `required` | Metrics | `tool_calls` | 546 / 20 / 0 | Có | 1 |
+
+Cả ba ca cũ dùng trọn 450 completion token cho suy luận. LangChain loại `temperature` khỏi payload GPT-5 và provider không trả lỗi tham số. Thêm `required` riêng chưa vượt qua giới hạn 450 token. Chọn `minimal` và 1.024 token để giữ khoảng trống cho tool call. Kết hợp này chọn đúng tool tối ưu, còn ca metrics cần hướng dẫn chọn tool chính xác hơn. Tổng chi phí suy ra từ usage và giá catalog là **0,00137805 USD**, dưới trần 0,02 USD. Chi phí các lượt E2 ngày 04/12 vẫn thiếu số đo.

@@ -28,7 +28,7 @@ _TASK_TO_SETTING = {
 }
 
 
-def get_llm(task_type: TaskType = "generate", **client_options) -> ChatOpenAI:
+def get_llm(task_type: TaskType = "generate", *, use_temperature: bool = True, **client_options) -> ChatOpenAI:
     """Trả về LLM phù hợp với loại task (cascade router).
 
     Args:
@@ -51,9 +51,6 @@ def get_llm(task_type: TaskType = "generate", **client_options) -> ChatOpenAI:
     # Judge cần temperature thấp để chấm điểm ổn định, không sáng tạo.
     temperature = 0.0 if task_type in ("classify", "judge") else settings.llm_temperature
 
-    return ChatOpenAI(
-        model=model_name,
-        api_key=settings.openai_api_key,
-        temperature=temperature,
-        **client_options,
-    )
+    if use_temperature:
+        client_options = {"temperature": temperature, **client_options}
+    return ChatOpenAI(model=model_name, api_key=settings.openai_api_key, **client_options)

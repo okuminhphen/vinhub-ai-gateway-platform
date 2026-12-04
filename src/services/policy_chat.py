@@ -47,6 +47,18 @@ SCHEMAS = {schema.__name__: schema for schema in (
 )}
 
 
+def advisor_model_options(model: str) -> dict:
+    if model.startswith(("o1", "o3", "o4")):
+        effort = "low"
+    elif model.startswith("gpt-5.") or model == "gpt-6-luna":
+        effort = "none"
+    elif model == "gpt-5" or model.startswith("gpt-5-"):
+        effort = "minimal"
+    else:
+        return {"max_tokens": 450}
+    return {"max_tokens": 1024, "reasoning_effort": effort, "use_temperature": False}
+
+
 class ChatModel(Protocol):
     def invoke(self, messages) -> AIMessage: ...
 

@@ -33,7 +33,7 @@ from src.services.active_gateway import ActivePolicyGateway
 from src.services.catalog import CatalogService
 from src.services.llm import get_llm
 from src.services.policy import PolicyService
-from src.services.policy_chat import SCHEMAS, ChatResult, run_policy_chat
+from src.services.policy_chat import SCHEMAS, ChatResult, advisor_model_options, run_policy_chat
 from src.services.policy_optimization import PolicyAdvisor
 from src.services.policy_store import PolicyError, not_found
 from src.services.postgres_policy_optimization import OptimizationStore
@@ -221,10 +221,12 @@ def _chat_model(request: Request, app_id: str):
     if override is not None and get_settings().app_env == "test":
         return override
     gateway = getattr(request.app.state, "gateway", None)
+    settings = get_settings()
     if not (isinstance(gateway, ActivePolicyGateway) and gateway.app_allows_egress(app_id)
-            and get_settings().openai_api_key):
+            and settings.openai_api_key):
         return None
-    return get_llm("classify", timeout=8, max_retries=0, max_tokens=450).bind_tools(list(SCHEMAS.values()))
+    options = advisor_model_options(settings.model_classify)
+    return get_llm("classify", timeout=8, max_retries=0, **options).bind_tools(list(SCHEMAS.values()))
 
 
 @router.post("/policy-chat")
