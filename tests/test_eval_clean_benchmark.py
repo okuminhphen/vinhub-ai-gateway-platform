@@ -35,6 +35,105 @@ from src.services.prompt_classifier import TASK_TYPES
 from src.services.prompt_routing import ProviderTimeoutError
 
 
+def test_step_two_displays_end_to_end_and_classifier_latency():
+    strategy = {
+        "correct": 1, "scored_cases": 1, "accuracy_on_scored": 1.0, "strong_only": {"missed": 0, "total": 0},
+        "oracle_match": 1, "oracle_eligible": 1, "oracle_match_rate": 1.0,
+        "total_cost_usd": "0.01", "cost_saved_vs_strong_pct": 0,
+    }
+    report = {
+        "dataset_cases": 1, "determinable_3arm_cases": 1, "strong_only": {"count": 0, "case_ids": []},
+        "strategies": {
+            "rules_only": strategy | {"p50_ms": 782, "p95_ms": 8750},
+            "gpt54_nano_v1": strategy | {"p50_ms": 1751, "p95_ms": 9781},
+        },
+        "groups": {},
+        "labels": {"gpt54_nano_v1": {
+            "valid_labels": 1, "cases": 1, "confident_labels": 1, "difficulty_match": 1,
+            "difficulty_match_on_valid": 1.0, "p50_ms": 969, "p95_ms": 1094,
+        }},
+        "threshold_sensitivity": {},
+        "policy_comparison": {"configurations": []},
+    }
+
+    markdown = benchmark.render_markdown_report(report)
+    rows = {line.split("|")[1].strip(): line for line in markdown.splitlines() if line.startswith("|")}
+
+    assert rows["Chiến lược / Classifier"].endswith("| p50 / p95 end-to-end (ms) | p50 / p95 classifier (ms) |")
+    assert rows["`gpt54_nano_v1`"].endswith("| 1751 / 9781 | 969 / 1094 |")
+    assert rows["`rules_only`"].endswith("| 782 / 8750 | — |")
+
+
+@pytest.fixture
+def sensitivity_report():
+    cell = {"correct": 1, "scored_cases": 1, "accuracy": 1.0, "strong_only_missed": 0, "total_cost_usd": "0.01"}
+    return {
+        "dataset_cases": 1, "determinable_3arm_cases": 1, "strong_only": {"count": 0, "case_ids": []},
+        "strategies": {}, "groups": {}, "labels": {}, "policy_comparison": {"configurations": []},
+        "threshold_sensitivity": {"nano_v1": {"0.80": cell, "0.60": cell, "0.70": cell}},
+    }
+
+
+def test_sensitivity_renders_only_the_three_saved_thresholds(sensitivity_report):
+    markdown = benchmark.render_markdown_report(sensitivity_report)
+
+    header = next(line for line in markdown.splitlines() if line.startswith("| Classifier |"))
+    assert [cell.split("`")[1] for cell in header.split("|")[2:-1]] == ["T=0.60", "T=0.70", "T=0.80"]
+
+
+def test_sensitivity_displays_missing_classifier_threshold(sensitivity_report):
+    thresholds = sensitivity_report["threshold_sensitivity"]
+    thresholds["nano_v2"] = {"0.60": thresholds["nano_v1"]["0.60"], "0.90": thresholds["nano_v1"]["0.80"]}
+
+    markdown = benchmark.render_markdown_report(sensitivity_report)
+
+    rows = {line.split("|")[1].strip(): line.split("|")[2:-1] for line in markdown.splitlines() if line.startswith("|")}
+    assert rows["`nano_v1`"][-1].strip() == "—"
+    assert [cell.strip() for cell in rows["`nano_v2`"][1:3]] == ["—", "—"]
+    assert "1/1" in rows["`nano_v2`"][-1]
+
+
+@pytest.mark.parametrize("empty_diagnostics", [False, True], ids=["missing", "empty"])
+def test_render_omits_generator_diagnostics_without_data(sensitivity_report, empty_diagnostics):
+    if empty_diagnostics:
+        sensitivity_report["dev_generator_diagnostics"] = {}
+
+    assert "Cắt đầu ra và độ ổn định" not in benchmark.render_markdown_report(sensitivity_report)
+
+
+def test_render_displays_saved_generator_diagnostics(sensitivity_report):
+    sensitivity_report["dev_generator_diagnostics"] = {
+        "gpt54_mini": {
+            "length": 2, "rows": 10, "repeat_runs": 4,
+            "changed": 1, "repeat_comparable": 4, "change_rate": 0.25,
+        },
+    }
+
+    markdown = benchmark.render_markdown_report(sensitivity_report)
+
+    assert "## Cắt đầu ra và độ ổn định" in markdown
+    assert "| gpt54_mini | 2/10 | 4 | 1/4 | 25.0% |" in markdown.splitlines()
+
+
+def test_render_writes_only_markdown_from_saved_report(tmp_path, monkeypatch, sensitivity_report):
+    report_path = tmp_path / "report.json"
+    report_path.write_bytes(json.dumps(sensitivity_report, indent=4).encode("utf-8"))
+    original_sha = hashlib.sha256(report_path.read_bytes()).hexdigest()
+
+    def unexpected_call(*_args, **_kwargs):
+        pytest.fail("render must only read saved metrics")
+
+    monkeypatch.setattr(benchmark, "compute_report", unexpected_call)
+    monkeypatch.setattr(benchmark, "load_dataset", unexpected_call)
+    monkeypatch.setattr(benchmark, "_sync_dotenv_provider_keys", unexpected_call)
+
+    assert benchmark.main(["render", "--output-dir", str(tmp_path)]) == 0
+
+    assert hashlib.sha256(report_path.read_bytes()).hexdigest() == original_sha
+    assert {path.name for path in tmp_path.iterdir()} == {"REPORT.md", "report.json"}
+    assert (tmp_path / "REPORT.md").read_text(encoding="utf-8") == benchmark.render_markdown_report(sensitivity_report)
+
+
 def test_clean_suite_invariants(tmp_path):
     manifest = build_clean_suite(tmp_path)
     assert manifest["heldout_sealed"] is True

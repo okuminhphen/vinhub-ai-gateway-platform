@@ -1,0 +1,381 @@
+{
+  "scope": "new synthetic text cases; scoring and live execution pending",
+  "dataset": "eval/datasets/g3_heldout_v1/cases.jsonl",
+  "dataset_sha256": "ac5737b7f71099b9e5f7c4e4166f5b3063bb97235b16aa6e64d29eba272f812c",
+  "scorer": "eval.pilot_data.score_answer",
+  "scorer_sha256": "30013a9ca72be48568f145703fa9451b3ba32769b71f97903abf9b1e95d66daa",
+  "cases": [
+    "g3-cskh-balance",
+    "g3-cskh-callback",
+    "g3-cskh-carrier",
+    "g3-cskh-channel",
+    "g3-cskh-coupon",
+    "g3-cskh-cutoff",
+    "g3-cskh-duplicate",
+    "g3-cskh-exchange",
+    "g3-cskh-fees",
+    "g3-cskh-freeze",
+    "g3-cskh-identity",
+    "g3-cskh-invoice",
+    "g3-cskh-lost",
+    "g3-cskh-loyalty",
+    "g3-cskh-merchant",
+    "g3-cskh-partial",
+    "g3-cskh-pickup",
+    "g3-cskh-pickup-code",
+    "g3-cskh-priority",
+    "g3-cskh-promised",
+    "g3-cskh-received",
+    "g3-cskh-refund",
+    "g3-cskh-replacement",
+    "g3-cskh-return",
+    "g3-cskh-routing",
+    "g3-cskh-split",
+    "g3-cskh-tier",
+    "g3-cskh-track",
+    "g3-cskh-voucher",
+    "g3-cskh-warranty",
+    "g3-it-helpdesk-alerts",
+    "g3-it-helpdesk-audit",
+    "g3-it-helpdesk-backup",
+    "g3-it-helpdesk-battery",
+    "g3-it-helpdesk-cache",
+    "g3-it-helpdesk-cert",
+    "g3-it-helpdesk-db",
+    "g3-it-helpdesk-deploy",
+    "g3-it-helpdesk-disk",
+    "g3-it-helpdesk-dns",
+    "g3-it-helpdesk-endpoint",
+    "g3-it-helpdesk-handoff",
+    "g3-it-helpdesk-identity",
+    "g3-it-helpdesk-image",
+    "g3-it-helpdesk-latency",
+    "g3-it-helpdesk-license",
+    "g3-it-helpdesk-log",
+    "g3-it-helpdesk-mail",
+    "g3-it-helpdesk-maintenance",
+    "g3-it-helpdesk-monitor",
+    "g3-it-helpdesk-network",
+    "g3-it-helpdesk-ownership",
+    "g3-it-helpdesk-patch",
+    "g3-it-helpdesk-printer",
+    "g3-it-helpdesk-quota",
+    "g3-it-helpdesk-rotate",
+    "g3-it-helpdesk-sla",
+    "g3-it-helpdesk-storage",
+    "g3-it-helpdesk-sync",
+    "g3-it-helpdesk-vpn"
+  ],
+  "domains": {
+    "it-helpdesk": 30,
+    "cskh": 30
+  },
+  "legacy_cases_checked": 390,
+  "router_lock_sha256": "559a7c054cd98eeb050d5593e792a34d95d744e2b455de7541e2b10374963727",
+  "offline_picks_by_tier": {
+    "cheap": 48,
+    "strong": 12
+  },
+  "offline_picks": {
+    "g3-it-helpdesk-cert": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.8263517197869151
+    },
+    "g3-it-helpdesk-maintenance": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7531075528261868
+    },
+    "g3-it-helpdesk-storage": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.49825228676695626
+    },
+    "g3-it-helpdesk-printer": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6114307681965878
+    },
+    "g3-it-helpdesk-network": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.4013139852552507
+    },
+    "g3-it-helpdesk-backup": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6845355622748385
+    },
+    "g3-it-helpdesk-latency": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.3774398363472047
+    },
+    "g3-it-helpdesk-deploy": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6974412344623818
+    },
+    "g3-it-helpdesk-sla": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.4713109318066966
+    },
+    "g3-it-helpdesk-identity": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.737823489629416
+    },
+    "g3-it-helpdesk-alerts": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6270234665777576
+    },
+    "g3-it-helpdesk-license": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.478171843344095
+    },
+    "g3-it-helpdesk-disk": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.5977650605476637
+    },
+    "g3-it-helpdesk-mail": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7629532219641949
+    },
+    "g3-it-helpdesk-cache": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.4505918563512012
+    },
+    "g3-it-helpdesk-endpoint": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7562836419120499
+    },
+    "g3-it-helpdesk-vpn": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6273166538327437
+    },
+    "g3-it-helpdesk-log": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6436906703662076
+    },
+    "g3-it-helpdesk-ownership": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.785476748273572
+    },
+    "g3-it-helpdesk-quota": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6383556166428999
+    },
+    "g3-it-helpdesk-sync": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.5943926307413262
+    },
+    "g3-it-helpdesk-audit": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6398774827049991
+    },
+    "g3-it-helpdesk-battery": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.5023580291557792
+    },
+    "g3-it-helpdesk-image": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6761568603022607
+    },
+    "g3-it-helpdesk-rotate": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6901309675459222
+    },
+    "g3-it-helpdesk-db": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7188494365614749
+    },
+    "g3-it-helpdesk-handoff": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.653572734498462
+    },
+    "g3-it-helpdesk-patch": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.63205403429072
+    },
+    "g3-it-helpdesk-monitor": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.5007495445641542
+    },
+    "g3-it-helpdesk-dns": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.630911196453408
+    },
+    "g3-cskh-return": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7261795570014495
+    },
+    "g3-cskh-replacement": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6777019234090006
+    },
+    "g3-cskh-pickup": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7607487540895881
+    },
+    "g3-cskh-refund": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7373159408726346
+    },
+    "g3-cskh-voucher": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7496212418441578
+    },
+    "g3-cskh-balance": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.4906704100222413
+    },
+    "g3-cskh-warranty": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.5965106695071151
+    },
+    "g3-cskh-track": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.641257047508119
+    },
+    "g3-cskh-fees": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.595381790435066
+    },
+    "g3-cskh-exchange": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6291805805245411
+    },
+    "g3-cskh-merchant": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6666577330985198
+    },
+    "g3-cskh-partial": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.5873019727014109
+    },
+    "g3-cskh-callback": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7051381983726756
+    },
+    "g3-cskh-priority": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7365740784388899
+    },
+    "g3-cskh-received": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.5898946916052301
+    },
+    "g3-cskh-carrier": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7068619210704051
+    },
+    "g3-cskh-promised": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.5441604019490573
+    },
+    "g3-cskh-coupon": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.6135075472880709
+    },
+    "g3-cskh-identity": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7187275512034156
+    },
+    "g3-cskh-duplicate": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.5815322432419017
+    },
+    "g3-cskh-loyalty": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.5733288693236641
+    },
+    "g3-cskh-pickup-code": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7549266947241914
+    },
+    "g3-cskh-invoice": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.7946024349311583
+    },
+    "g3-cskh-lost": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.5626002536846373
+    },
+    "g3-cskh-channel": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.8175452624164362
+    },
+    "g3-cskh-cutoff": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.4795595063743818
+    },
+    "g3-cskh-tier": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.742957225676282
+    },
+    "g3-cskh-split": {
+      "model": "gpt-5.4-mini",
+      "tier": "strong",
+      "cheap_correct_probability": 0.523122581542139
+    },
+    "g3-cskh-routing": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.8653763834836696
+    },
+    "g3-cskh-freeze": {
+      "model": "gemini-3.5-flash-lite",
+      "tier": "cheap",
+      "cheap_correct_probability": 0.805293632542368
+    }
+  }
+}

@@ -5,6 +5,7 @@ Các bước tách riêng để kiểm soát ngân sách và có thể resume:
   judge     Chấm các ca `rubric` bằng Judge độc lập (`gpt-4o`, `temperature=0`), cache theo hash.
   label     Chạy classifier với các prompt `v1`, `v2` hoặc `v4`.
   compute   Tính bảng ma trận Bước 1, ablation Bước 2, độ nhạy ngưỡng (0.60/0.70/0.80/0.90) và xuất `REPORT.md`.
+  render    Tạo lại `REPORT.md` từ `report.json` đã lưu.
   all       Chạy tuần tự `answers` -> `judge` -> `label` -> `compute`.
   heldout-regression   Chạy Bước 3 một lần với ứng viên đã khóa bằng `compute --lock-candidate`.
 
@@ -1900,22 +1901,24 @@ def render_markdown_report(report: dict) -> str:
             f"| {r['provider_error']} | {cost_str} | {lat} |"
         )
 
-    lines.extend([
-        "",
-        "## Cắt đầu ra và độ ổn định",
-        "",
-        "| Model | Lượt cắt đầu ra / số lượt chính | Lượt lặp | Ca đổi điểm / đủ điểm lặp | Tỷ lệ |",
-        "| --- | --- | ---: | --- | ---: |",
-    ])
-    for key, row in report.get("dev_generator_diagnostics", {}).items():
-        lines.append(f"| {key} | {row['length']}/{row['rows']} | {row['repeat_runs']} | "
-                     f"{row['changed']}/{row['repeat_comparable']} | {_pct(row['change_rate'])} |")
+    diagnostics = report.get("dev_generator_diagnostics")
+    if diagnostics:
+        lines.extend([
+            "",
+            "## Cắt đầu ra và độ ổn định",
+            "",
+            "| Model | Lượt cắt đầu ra / số lượt chính | Lượt lặp | Ca đổi điểm / đủ điểm lặp | Tỷ lệ |",
+            "| --- | --- | ---: | --- | ---: |",
+        ])
+        for key, row in diagnostics.items():
+            lines.append(f"| {key} | {row['length']}/{row['rows']} | {row['repeat_runs']} | "
+                         f"{row['changed']}/{row['repeat_comparable']} | {_pct(row['change_rate'])} |")
     lines.extend([
         "",
         "## Bước 2 — So sánh các Classifier trên ma trận Bước 1 (ngưỡng `0.60`)",
         "",
-        "| Chiến lược / Classifier | Đúng end-to-end | Strong-only missed | Hợp lệ / Tự tin (`>=0.60`) | Khớp nhãn diff | Khớp Oracle | Tổng chi phí (USD) | Tiết kiệm vs Strong | p50 / p95 (ms) |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Chiến lược / Classifier | Đúng end-to-end | Strong-only missed | Hợp lệ / Tự tin (`>=0.60`) | Khớp nhãn diff | Khớp Oracle | Tổng chi phí (USD) | Tiết kiệm vs Strong | p50 / p95 end-to-end (ms) | p50 / p95 classifier (ms) |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ])
     for key in ["rules_only", *[f"{m}_{p}" for m, p in CLASSIFIER_ARMS]]:
         if key not in s:
@@ -1927,20 +1930,18 @@ def render_markdown_report(report: dict) -> str:
         opt_str = f"{r['oracle_match']}/{r['oracle_eligible']} ({_pct(r['oracle_match_rate'])})" if r["oracle_eligible"] else "—"
         cost_str = f"`${Decimal(r['total_cost_usd']):.6f}`" if r["total_cost_usd"] is not None else "—"
         save_str = f"{r['cost_saved_vs_strong_pct']:+.1f}%" if r["cost_saved_vs_strong_pct"] is not None else "—"
-        if lm and lm["p50_ms"] is not None:
-            lat = f"{lm['p50_ms']} / {lm['p95_ms']}"
-        elif r["p50_ms"] is not None:
-            lat = f"{r['p50_ms']} / {r['p95_ms']}"
-        else:
-            lat = "—"
+        end_to_end = f"{r['p50_ms']} / {r['p95_ms']}" if r["p50_ms"] is not None else "—"
+        classifier = f"{lm['p50_ms']} / {lm['p95_ms']}" if lm and lm["p50_ms"] is not None else "—"
         lines.append(
             f"| `{key}` | {r['correct']}/{r['scored_cases']} ({_pct(r['accuracy_on_scored'])}) "
             f"| {r['strong_only']['missed']}/{r['strong_only']['total']} "
-            f"| {valid_str} | {diff_str} | {opt_str} | {cost_str} | {save_str} | {lat} |"
+            f"| {valid_str} | {diff_str} | {opt_str} | {cost_str} | {save_str} | {end_to_end} | {classifier} |"
         )
 
-    if report["threshold_sensitivity"]:
-        thresholds = [f"{value:.2f}" for value in THRESHOLDS]
+    sensitivity = report["threshold_sensitivity"]
+    saved_thresholds = {t for by_t in sensitivity.values() for t in by_t}
+    thresholds = [f"{value:.2f}" for value in THRESHOLDS if f"{value:.2f}" in saved_thresholds]
+    if thresholds:
         columns = " | ".join(f"`T={value}` (đúng · bỏ lọt · phí)" for value in thresholds)
         lines.extend([
             "",
@@ -1949,10 +1950,13 @@ def render_markdown_report(report: dict) -> str:
             f"| Classifier | {columns} |",
             "| " + " | ".join(["---"] * (len(thresholds) + 1)) + " |",
         ])
-        for arm_name, by_t in report["threshold_sensitivity"].items():
+        for arm_name, by_t in sensitivity.items():
             cells = []
             for t in thresholds:
-                d = by_t[t]
+                d = by_t.get(t)
+                if d is None:
+                    cells.append("—")
+                    continue
                 c_str = f"`${Decimal(d['total_cost_usd']):.5f}`" if d["total_cost_usd"] else "—"
                 cells.append(f"{d['correct']}/{d['scored_cases']} ({_pct(d['accuracy'])}) · miss {d['strong_only_missed']} · {c_str}")
             lines.append(f"| `{arm_name}` | {' | '.join(cells)} |")
@@ -2019,6 +2023,8 @@ def _sync_dotenv_provider_keys(dotenv_path: Path = Path(".env")) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
+    render = sub.add_parser("render", help="Tạo lại REPORT.md từ report.json đã lưu")
+    render.add_argument("--output-dir", type=Path, default=DEFAULT_OUT)
     regression = sub.add_parser("heldout-regression")
     mode = regression.add_mutually_exclusive_group(required=True)
     mode.add_argument("--unseal-heldout", action="store_true")
@@ -2057,6 +2063,10 @@ def main(argv=None) -> int:
             p.add_argument("--candidate-prompt", choices=PROMPT_VERSIONS, default=DEV_PROMPT_VERSION)
 
     args = parser.parse_args(argv)
+    if args.cmd == "render":
+        report = _read_json(args.output_dir / "report.json")
+        (args.output_dir / "REPORT.md").write_text(render_markdown_report(report), encoding="utf-8")
+        return 0
     if args.cmd == "heldout-regression":
         _sync_dotenv_provider_keys()
         return _heldout_regression(args)
