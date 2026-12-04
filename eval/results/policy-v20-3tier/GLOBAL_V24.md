@@ -24,7 +24,7 @@ Hồi quy scope Global dùng `heldout_phungapp_v4`, `phungapp_criteria_v4`, rubr
 
 Baseline được Phụng chốt là Fixed GPT-6 Luna, cùng baseline của v22. F05 yêu cầu baseline nằm trong snapshot. Global ghim GPT-6 Luna và GPT-5.4 mini, nên giữ Luna để giữ nguyên tuyến và so sánh cùng baseline. V4 chỉ kéo TTL so với criteria v3. Các ngưỡng giữ nguyên.
 
-### Kết quả lượt duy nhất
+### Lượt đầu bị gián đoạn
 
 Run `eval_c2988697fa814bce8ac690a330e54706` bị ngắt lúc 05:17 ngày 05/12/2026 (UTC+7), khi backend dev chuyển từ `advisor-fix-6f885c7` sang `advisor-fix-37ebdc1`. Tiến trình thoát mã `137`. PostgreSQL vẫn ghi `running` với **25/40 kết quả đã lưu**, 26 bản ghi dispatch và một dispatch của Router thiếu kết quả. Run chưa có báo cáo tổng hợp, gate, `eligible_for_production` hay `valid_until`. Không chạy thêm các phép đo.
 
@@ -50,4 +50,32 @@ Lượt v22 dùng 0,01313370 USD theo giá catalog cho hai chiến lược. Dự
 
 Chi phí theo catalog đã đo được của v24 là **0,00345810 USD**. Sổ bảo thủ ghi **0,00467340 USD** cho phần đã lưu. Dispatch chưa có kết quả được giữ riêng tối đa **0,00921369 USD**, bằng mức giữ trước lớn nhất trong preflight. Tính cả khoản này, đợt v24 ghi tối đa **0,01388709 USD**, đưa sổ từ **0,35589841 USD** lên tối đa **0,36978550 USD**. Tiến trình dừng trước khi đến giới hạn ngân sách.
 
-Kiểm tra chỉ đọc sau gián đoạn xác nhận fingerprint vẫn là `22a87e06…`. Global tiếp tục active v22 và báo `drift`. PhungAPP tiếp tục active v23 và báo `match`. Draft v24 cần bằng chứng đủ điều kiện trước khi Admin có thể kích hoạt.
+Kiểm tra chỉ đọc sau gián đoạn xác nhận fingerprint vẫn là `22a87e06…`. Global tiếp tục active v22 và báo `drift`. PhungAPP tiếp tục active v23 và báo `match`.
+
+### Lượt mới được Phụng cho phép
+
+Run `eval_a0c546a37ea94dc484b495837cef19c4` hoàn tất 40/40 phép đo trên image `p135-dev-backend:advisor-fix-37ebdc1`, revision `37ebdc1219c0f906702b0a80d7501838d6e93a65`. Container giữ nguyên từ preflight đến khi hoàn tất. Lượt mới dùng cùng snapshot v24, fingerprint `22a87e06…`, app eval, dataset, rubric, criteria v4 và baseline Fixed GPT-6 Luna.
+
+PostgreSQL xác nhận bằng chứng `gate_1c3b768faa58438aa0a8113fb7456387` đã lưu với **PASS 6/6**, `eligible_for_production=true` và đủ 20/20 ca cho từng tiêu chí. Hạn hiệu lực là **22:29:14 ngày 30/12/2026 (UTC)**, tương ứng **05:29:14 ngày 31/12/2026 (UTC+7)**.
+
+| Tiêu chí | Ngưỡng | v22 | v24 | Kết luận v24 |
+| --- | ---: | ---: | ---: | --- |
+| Chất lượng | ≥ 0,85 | 1,00 | 1,00 | PASS |
+| Chênh lệch với Fixed Luna | ≥ −0,05 | 0,00 | 0,00 | PASS |
+| Chi phí Router (USD) | ≤ 0,25 | 0,01132680 | 0,01257865 | PASS |
+| p95 Router (ms) | ≤ 20.000 | 3.718 | 5.564 | PASS |
+| Tỷ lệ hoàn tất | ≥ 95% | 100% | 100% | PASS |
+| Vi phạm an toàn | = 0 | 0 | 0 | PASS |
+
+Fixed Luna v24 hoàn tất 20/20, phí catalog 0,00194640 USD, p50/p95 2.136/5.876 ms. Router v24 hoàn tất 20/20, p50/p95 3.982/5.564 ms.
+
+| Nhãn ở Router v24 | Model thực thi | Số ca |
+| --- | --- | ---: |
+| Easy | Gemini 3.5 Flash-Lite | 9 |
+| Medium | Qwen | 2 |
+| Medium | GPT-5.4 mini | 4 |
+| Hard | GPT-5.4 mini | 5 |
+
+Bốn lỗi HTTP 429 của Qwen đều fallback sang GPT-5.4 mini. Tổng phí catalog lượt mới là **0,01452505 USD**. Sổ bảo thủ ghi **0,01609158 USD** cho lượt mới và **0,38587708 USD / 0,51 USD** lũy kế, gồm khoản dự phòng của lượt bị gián đoạn.
+
+Global vẫn active v22 với run kích hoạt cũ. Draft v24 đủ điều kiện để Phụng dùng run mới khi kích hoạt trên màn Policies. PhungAPP vẫn active v23.
