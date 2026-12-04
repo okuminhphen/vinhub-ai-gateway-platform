@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from logging import getLogger
 from uuid import uuid4
 
 from psycopg import Connection, Error, sql
@@ -38,6 +39,8 @@ from src.services.observability import (
 )
 from src.services.observability_access import AppScope, CallerContext, NotFoundError, read_scope
 from src.services.postgres_routing_experiments import settle_trace
+
+logger = getLogger(__name__)
 
 DEFAULT_RETENTION_DAYS = 30
 DEFAULT_LATE_GRACE_MINUTES = 10
@@ -169,10 +172,17 @@ class PostgresTraceStore:
                             [dict(call, request_id=trace.id) | (call["usage"] or dict.fromkeys(_TOKEN_FIELDS))
                              for call in auxiliary_calls],
                         )
-                settle_trace(conn, trace)
         except Error:
             # Do not expose SQL diagnostics, connection settings or invalid metadata to callers.
             raise TraceWriteError("Could not commit request and attempts") from None
+        if trace.experiment is not None:
+            try:
+                with open_postgres(self._url) as conn:
+                    settle_trace(conn, trace)
+            except Exception as exc:
+                # Trace and provider result have already succeeded. Recovery can reconcile the ledger.
+                code = getattr(exc, "sqlstate", None) or type(exc).__name__
+                logger.warning("routing_experiment_settlement_failed code=%s", code)
         return trace
 
     def snapshot(self, scope: AppScope, query: TraceQuery = TraceQuery()) -> tuple[RequestTrace, ...]:
