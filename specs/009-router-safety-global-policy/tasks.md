@@ -26,3 +26,7 @@
 
 - [x] T014 Xây dựng `eval/safety/run_router_security_benchmark.py` đo Direct Injection, PII/Secret Redaction, Egress Guard và Guardrail Latency Overhead (`p50`/`p95 ms`)
 - [x] T015 Chạy kiểm thử toàn bộ (`ruff check`, `python -m pytest tests/`, `scripts/check_local.py --only docs`) và xuất kết quả benchmark
+
+## Sau Demo Day
+
+- [ ] T016 Nối `LLMClassification.injection_risk` vào `safety_flags` và hành động `flag`/`block` trong một PR riêng. Kiểm thử với provider giả lập và giữ cờ `F01_CLASSIFIER_DETECT_INJECTION` mặc định tắt. Trước khi bật, đánh giá theo hồ sơ nghiệm thu 009, chạy hồi quy F05 cho fingerprint mới và lấy xác nhận của Admin. [Validation 009](validation.md)
