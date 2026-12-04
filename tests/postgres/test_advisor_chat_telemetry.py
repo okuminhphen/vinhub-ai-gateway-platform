@@ -1,4 +1,7 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from decimal import Decimal
+from time import monotonic, sleep
 
 from langchain_core.messages import AIMessage
 
@@ -77,3 +80,41 @@ def test_chat_failure_preserves_call_with_unknown_cost(pilot, monkeypatch):  # n
         row = conn.execute("SELECT * FROM f05_policy_chat_model_calls").fetchone()
         assert row["status"] == "error" and row["model_id"] == "unpriced-model"
         assert row["cost_usd"] is row["prompt_tokens"] is row["finish_reason"] is None
+
+
+def test_model_telemetry_locks_session_before_turn(pilot):  # noqa: F811
+    from src.services.policy_chat import ChatModelCall
+    from src.services.postgres_policy_optimization import OptimizationStore
+
+    with open_postgres(pilot.url) as conn:
+        actor = conn.execute("SELECT id FROM users WHERE role = 'platform_admin' LIMIT 1").fetchone()["id"]
+        store = OptimizationStore(conn, pilot.app_id)
+        store.open_chat(actor, "chat_lock")
+        claimed = store.claim_turn(actor, "chat_lock", "lock_turn", "hash")
+
+    def record():
+        with open_postgres(pilot.url) as conn:
+            conn.execute("SET LOCAL application_name = 'advisor-telemetry-lock-fixture'")
+            return OptimizationStore(conn, pilot.app_id).record_model_calls(
+                actor, "chat_lock", "lock_turn", claimed, "fixture",
+                [ChatModelCall(datetime.now(UTC), "error", 5)], None,
+            )
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with open_postgres(pilot.url) as keep_session:
+            OptimizationStore(keep_session, pilot.app_id).chat(actor, "chat_lock", lock=True)
+            pending = pool.submit(record)
+            deadline = monotonic() + 4
+            while monotonic() < deadline:
+                with open_postgres(pilot.url) as check:
+                    blocked = check.execute("""
+                        SELECT 1 FROM pg_stat_activity
+                        WHERE application_name = 'advisor-telemetry-lock-fixture' AND wait_event_type = 'Lock'
+                    """).fetchone()
+                    if blocked:
+                        check.execute("SELECT 1 FROM f05_policy_chat_turns WHERE session_id = 'chat_lock' FOR UPDATE NOWAIT")
+                        break
+                sleep(.02)
+            else:
+                raise AssertionError("Telemetry transaction did not wait for the session lock.")
+        assert pending.result(timeout=4) is None

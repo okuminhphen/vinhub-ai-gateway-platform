@@ -220,6 +220,8 @@ class OptimizationStore:
     ) -> Decimal | None:
         if not calls:
             return Decimal(0)
+        # Keep the same lock order as finish_turn and the session's cascading delete.
+        self.chat(actor, session_id, lock=True)
         scope = (self.app_id, actor, session_id, key)
         claimed = self.conn.execute("""
             SELECT 1 FROM f05_policy_chat_turns
