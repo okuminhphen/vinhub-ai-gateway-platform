@@ -20,7 +20,7 @@ Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
 NonNegativeInt = Annotated[int, Field(strict=True, ge=0)]
 Usd = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 CacheStatus = Literal["hit", "miss", "bypass"]
-CacheBypassReason = Literal["disabled", "egress_denied", "preview", "client", "safety", "pii", "safety_check", "store_unavailable"]
+CacheBypassReason = Literal["disabled", "egress_denied", "preview", "client", "safety", "pii", "safety_check", "store_unavailable", "experiment"]
 RequestStatus = Literal["success", "error", "cancelled"]
 AttemptStatus = Literal["success", "timeout", "error", "cancelled"]
 RequestError = Literal[
@@ -112,6 +112,16 @@ class RequestAttempt(TraceMetadata):
     model_price_id: Annotated[int, Field(gt=0)] | None = None
 
 
+class ExperimentAttribution(TraceMetadata):
+    experiment_id: str
+    assigned_arm: Literal["A", "B"]
+    served_arm: Literal["A", "B"]
+    served_policy_version: str
+    served_config_hash: str
+    mismatch_reason: str | None = None
+
+
+
 class RequestTrace(TraceMetadata):
     id: Identifier
     application_id: Identifier
@@ -132,6 +142,7 @@ class RequestTrace(TraceMetadata):
     cache_bypass_reason: CacheBypassReason | None = None
     cache_source_request_id: Identifier | None = None
     safety_flags: tuple[SafetyFlag, ...] = ()
+    experiment: ExperimentAttribution | None = None
 
     @field_validator("safety_flags")
     @classmethod

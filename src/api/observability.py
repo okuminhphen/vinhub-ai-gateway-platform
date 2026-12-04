@@ -14,6 +14,7 @@ from pydantic import (
     AwareDatetime,
     BaseModel,
     Field,
+    StrictBool,
     TypeAdapter,
     ValidationError,
     field_validator,
@@ -21,6 +22,8 @@ from pydantic import (
 )
 
 from src.api.deps import get_current_user, get_readable_app_ids
+from src.config import get_settings
+from src.db import is_postgres, open_postgres
 from src.models.f02 import User
 from src.models.observability import (
     Alert,
@@ -39,6 +42,7 @@ from src.models.observability import (
     RequestTrace,
     SafetyFlag,
 )
+from src.services.alert_delivery import Channel, configured_destinations
 from src.services.observability import (
     InvalidCursorError,
     ProviderLookup,
@@ -271,3 +275,74 @@ def list_alerts(
 ) -> tuple[Alert, ...]:
     _check_application(sources, filters.application_id)
     return monitor.list_alerts(caller, **filters.model_dump())
+
+
+class AlertDestinationInput(BaseModel):
+    model_config = {"extra": "forbid"}
+    channel: Channel
+    destination_ref: Identifier
+    enabled: StrictBool
+
+
+def _delivery_url(application_id: str, readable: frozenset[str]) -> str:
+    if application_id not in readable:
+        raise NotFoundError
+    url = get_settings().database_url
+    if not is_postgres(url):
+        raise SourcesUnavailableError
+    return url
+
+
+@router.get("/admin/applications/{application_id}/alert-deliveries", dependencies=[Depends(authorize_admin)])
+def list_deliveries(
+    application_id: Identifier, response: Response, readable: Annotated[frozenset[str], Depends(get_readable_app_ids)],
+) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    with open_postgres(_delivery_url(application_id, readable)) as conn:
+        rows = conn.execute("""
+            SELECT alert_id, channel, status, attempts, error_code
+            FROM f04_alert_deliveries WHERE application_id = %s
+            ORDER BY next_at DESC, alert_id DESC LIMIT 200
+        """, (application_id,)).fetchall()
+    return {"items": rows}
+
+
+@router.get("/admin/applications/{application_id}/alert-destinations", dependencies=[Depends(authorize_admin)])
+def read_destinations(
+    application_id: Identifier, response: Response, readable: Annotated[frozenset[str], Depends(get_readable_app_ids)],
+) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    with open_postgres(_delivery_url(application_id, readable)) as conn:
+        enabled = {(row["channel"], row["destination_ref"]) for row in conn.execute("""
+            SELECT channel, destination_ref FROM f04_alert_destinations WHERE application_id = %s
+        """, (application_id,))}
+    return {"items": [{"channel": channel, "destination_ref": ref, "enabled": (channel, ref) in enabled}
+                      for channel in ("email", "slack") for ref in sorted(configured_destinations(channel))]}
+
+
+@router.patch("/admin/applications/{application_id}/alert-destinations", dependencies=[Depends(authorize_admin)])
+def set_destination(
+    application_id: Identifier, body: AlertDestinationInput, response: Response,
+    readable: Annotated[frozenset[str], Depends(get_readable_app_ids)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> AlertDestinationInput:
+    response.headers["Cache-Control"] = "no-store"
+    url = _delivery_url(application_id, readable)
+    if body.destination_ref not in configured_destinations(body.channel):
+        raise NotFoundError
+    with open_postgres(url) as conn:
+        if body.enabled:
+            conn.execute("""
+                INSERT INTO f04_alert_destinations (application_id, channel, destination_ref, actor_id)
+                VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING
+            """, (application_id, body.channel, body.destination_ref, user.id))
+        else:
+            conn.execute("""
+                DELETE FROM f04_alert_destinations WHERE application_id = %s AND channel = %s AND destination_ref = %s
+            """, (application_id, body.channel, body.destination_ref))
+            conn.execute("""
+                UPDATE f04_alert_deliveries SET status = 'failed', error_code = 'DESTINATION_DISABLED'
+                WHERE application_id = %s AND channel = %s AND destination_ref = %s
+                    AND status IN ('pending', 'retry_wait')
+            """, (application_id, body.channel, body.destination_ref))
+    return body

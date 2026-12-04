@@ -6,6 +6,7 @@ import { useSessionUser } from "@/components/AppShell";
 import { ErrorNote, btnGhost } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import { f03Api, messageOf, type PolicyVersion } from "@/lib/f03Api";
+import { PolicyAdvisorPanel } from "./policy-advisor";
 import { PoliciesPanel } from "./policies-panel";
 
 async function loadPolicies() {
@@ -24,6 +25,7 @@ function AdminPolicies() {
 function PoliciesWorkspace({ policyId, version, runId }: {
   policyId: string | null; version: string | null; runId: string | null;
 }) {
+  const actorId = useSessionUser()?.id;
   const [linked, setLinked] = useState<{ policy?: PolicyVersion; error?: string }>();
   const hasLink = policyId !== null || version !== null || runId !== null;
 
@@ -62,6 +64,7 @@ function PoliciesWorkspace({ policyId, version, runId }: {
       ? <ErrorNote message="Liên kết thiếu policy hoặc phiên bản." />
       : linked?.error ? <ErrorNote message={linked.error} />
       : !linked && <p role="status">Đang mở phiên bản policy từ báo cáo…</p>)}
+    {data && actorId && !hasLink && <PolicyAdvisorPanel apps={data.apps} policies={data.policies.items} actorId={actorId} refresh={refresh} />}
     {data && (!hasLink || !policyId || !version || linked) && <PoliciesPanel {...data} refresh={refresh}
       linked={linked?.policy ? { policy: linked.policy, runId: runId ?? "" } : undefined} />}
   </div>;

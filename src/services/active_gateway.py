@@ -11,6 +11,7 @@ from decimal import ROUND_CEILING, Decimal
 from hashlib import sha256
 from typing import Annotated, Literal, cast
 
+from psycopg import Error as DatabaseError
 from pydantic import AwareDatetime, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -20,13 +21,16 @@ from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import ModelPrice as TracePrice
 from src.models.policy import Model, ModelSnapshot, PolicyVersion, Provider
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
+from src.models.routing_experiments import ExperimentManifest
 from src.services.catalog import catalog_revision
 from src.services.gateway import Gateway, RequestRouting
 from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound, official_vendor
 from src.services.observability import TraceStore, VersionedPricing, classifier_model_identifier
 from src.services.playground import RoutingError
-from src.services.postgres_policy_store import read_active_snapshot, read_playground_preview
+from src.services.policy_store import PolicyError
+from src.services.postgres_policy_store import read_active_snapshot, read_candidate_snapshot, read_playground_preview
+from src.services.postgres_routing_experiments import active_experiment, assign, reserve, stop
 from src.services.prompt_classifier import ClassifierPromptVersion, PromptClassifier, load_classifier_prompt
 from src.services.prompt_routing import ProviderCircuitBreaker, RequestPII
 from src.services.provider_credentials import resolve_provider_key
@@ -245,6 +249,9 @@ class ActivePolicyGateway(Gateway):
         self._database_url = settings.database_url
         self._config = config
         self._settings = settings
+        self._live_experiment_apps = frozenset(
+            item.strip() for item in settings.f05_routing_experiment_live_apps.split(",") if item.strip()
+        )
         self._egress_apps = {value.strip() for value in config.external_egress_app_ids.split(",") if value.strip()}
         self._classifier_cost = config.classifier_reservation if classifier else 0
         self.routing_fingerprint = config.fingerprint(
@@ -279,8 +286,80 @@ class ActivePolicyGateway(Gateway):
         routing = self.bind_snapshot(record, app_id, messages, at)
         return replace(
             routing, cache_policy=record.snapshot if record.snapshot.application_id == app_id else None,
-            activation_id=record.activation_id, preview=preview,
+            activation_id=record.activation_id, preview=preview, config_hash=record.snapshot.config_hash,
         )
+
+    async def _experiment_routing(
+        self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
+        created_at: datetime, request_id: str,
+    ) -> RequestRouting:
+        app_id = routing.policy.app_id
+        if not is_postgres(self._database_url) or (
+            app_id not in self._live_experiment_apps and self._settings.app_env != "test"
+        ):
+            return routing
+        try:
+            return await asyncio.to_thread(self._bind_experiment, routing, caller, messages, created_at, request_id)
+        except DatabaseError as exc:
+            logger.warning("f05 experiment_lookup_failed app_id=%s error=%s", app_id, type(exc).__name__)
+            return routing
+
+    def _bind_experiment(
+        self, active: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
+        at: datetime, request_id: str,
+    ) -> RequestRouting:
+        from src.services.routing_experiments import verify_production_gate
+
+        app_id = active.policy.app_id
+        with open_postgres(self._database_url) as conn:
+            row = active_experiment(conn, app_id)
+            if row is None:
+                return active
+            manifest = ExperimentManifest.model_validate(row["manifest"])
+            if ((manifest.a.version, manifest.a.config_hash) != (active.policy.version, active.config_hash)
+                    or manifest.runtime_fingerprint != self.routing_fingerprint):
+                stop(conn, row, "runtime_or_active_changed")
+                return active
+            if manifest.ends_at <= at:
+                stop(conn, row, "ended", completed=True)
+                return active
+            if row["evidence_expiry"] <= at:
+                stop(conn, row, "evidence_expired")
+                return active
+            if manifest.mode == "live":
+                if app_id not in self._live_experiment_apps:
+                    stop(conn, row, "live_opt_in_removed")
+                    return active
+                if caller.source != "gateway_key" or caller.key_id not in manifest.eligible_key_ids:
+                    return active
+                unit = caller.key_id
+            elif self._settings.app_env == "test":
+                unit = request_id
+            else:
+                return active
+            arm, _ = assign(row["id"], unit, manifest.share_bps)
+            candidate_routing = None
+            reservation = None
+            if arm == "B":
+                record = read_candidate_snapshot(self._database_url, manifest.b.policy_id, manifest.b.version)
+                if record and record.snapshot.config_hash == manifest.b.config_hash:
+                    try:
+                        if manifest.mode == "live":
+                            verify_production_gate(conn, record, manifest.held_out_run_id, self.routing_fingerprint, at)
+                        candidate_routing = self.bind_snapshot(record, app_id, messages, at)
+                        bound = {model.model_id for model in candidate_routing.policy.models}
+                        if bound == {model.id for model in record.snapshot.models}:
+                            reservation = Decimal(candidate_routing.policy.max_cost_units) / _COST_SCALE
+                    except (PolicyError, RoutingError):
+                        candidate_routing = None
+            attribution = reserve(conn, row, manifest, request_id, unit, reservation, at)
+            routing = candidate_routing if attribution.served_arm == "B" else active
+            if attribution.mismatch_reason == "duplicate_request":
+                raise RoutingError(409, "REQUEST_CONFLICT", "Experiment request ID was already assigned")
+            return replace(routing, experiment=attribution)
+
+    def app_allows_egress(self, app_id: str) -> bool:
+        return self._app_allows_egress(app_id)
 
     def _app_allows_egress(self, app_id: str) -> bool:
         if app_id in self._egress_apps:

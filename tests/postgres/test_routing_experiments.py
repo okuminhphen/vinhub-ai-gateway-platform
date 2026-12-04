@@ -1,0 +1,110 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from math import ceil
+from statistics import median
+from time import perf_counter
+
+from src.api.admin_policy import get_policy_gate
+from src.main import app
+from src.services.activation import FixtureGateProvider
+from src.services.gateway import Gateway
+from src.services.postgres_routing_experiments import assign
+from tests.postgres.test_active_policy_gateway import EASY, activate_fixture, draft_for, pilot, send, trace_for  # noqa: F401
+from tests.postgres.test_f03_catalog import gate_report
+
+
+def test_fixture_trial_gate_cache_and_concurrent_cost_cap(pilot, monkeypatch):  # noqa: F811
+    old = draft_for(pilot)
+    activate_fixture(pilot.url, old)
+    candidate = draft_for(pilot)
+    client, admin = pilot.client, pilot.admin
+    path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
+    data = {
+        "policy_id": candidate["id"], "version": candidate["version"], "held_out_run_id": "fixture_gate",
+        "share_bps": 9999, "cost_cap_usd": "0.01", "ends_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+    }
+    response = client.post(path, headers=admin, json=data)
+    assert response.status_code == 201, response.text
+    trial = response.json()
+    confirm = {"confirm": True, "manifest_version": 1, "reason": "Approve fixture trial for verification"}
+    headers = {**admin, "Idempotency-Key": "start_trial"}
+    start = f"{path}/{trial['id']}/start"
+    assert client.post(start, headers=headers, json=confirm).status_code == 409
+    gate = gate_report(candidate, "unused").model_copy(update={"evaluation_run_id": "fixture_gate"})
+    monkeypatch.setitem(app.dependency_overrides, get_policy_gate, lambda: lambda _: FixtureGateProvider([gate]))
+    response = client.post(start, headers=headers, json=confirm)
+    assert response.status_code == 200, response.text
+
+    def b_request(_):
+        return send(pilot, EASY)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = list(pool.map(b_request, range(2)))
+    assert all(item.is_success for item in requests), [item.status_code for item in requests]
+    traces = [trace_for(pilot, item) for item in requests]
+    expected_b = [item for item in traces if assign(trial["id"], item["id"], 9999)[0] == "B"]
+    assert expected_b
+    served = [item for item in expected_b if item["experiment"]["served_arm"] == "B"]
+    assert len(served) == 1
+    assert served[0]["routing"]["policy_version"] == candidate["version"]
+    assert all(item["cache_bypass_reason"] == "experiment" for item in traces)
+    assert len(pilot.llm.calls) == 2
+    report = client.get(f"{path}/{trial['id']}", headers=admin).json()
+    assert report["status"] == "stopped"
+    assert report["stop_reason"] == "cost_cap"
+    assert "insufficient_units" in report["results"]["inconclusive"]
+    after = trace_for(pilot, send(pilot, EASY))
+    assert after["experiment"] is None and after["routing"]["policy_version"] == old["version"]
+
+
+def test_live_trial_requires_opt_in(pilot):  # noqa: F811
+    old = draft_for(pilot)
+    activate_fixture(pilot.url, old)
+    candidate = draft_for(pilot)
+    path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
+    result = pilot.client.post(path, headers=pilot.admin, json={
+        "policy_id": candidate["id"], "version": candidate["version"], "held_out_run_id": "missing",
+        "mode": "live", "assignment_unit": "gateway_key", "eligible_key_ids": ["key_fixture"],
+        "share_bps": 1000, "cost_cap_usd": "0.01", "ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+    })
+    assert result.status_code == 201
+    start = pilot.client.post(f"{path}/{result.json()['id']}/start",
+                             headers={**pilot.admin, "Idempotency-Key": "live_start"},
+                             json={"confirm": True, "manifest_version": 1, "reason": "Approve live trial with fixture"})
+    assert start.status_code == 409 and start.json()["error"]["code"] == "EXPERIMENT_OPT_IN_REQUIRED"
+
+
+
+def test_measure_gateway_with_and_without_experiment(pilot, monkeypatch):  # noqa: F811
+    old = draft_for(pilot)
+    activate_fixture(pilot.url, old)
+    candidate = draft_for(pilot)
+    client, admin = pilot.client, pilot.admin
+    gateway = app.state.gateway
+    path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
+
+    def measure():
+        timings = []
+        for _ in range(12):
+            start = perf_counter()
+            response = send(pilot, EASY)
+            timings.append((perf_counter() - start) * 1000)
+            assert response.is_success
+        return round(median(timings), 1), round(sorted(timings)[ceil(.95 * len(timings)) - 1], 1)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(gateway, "_experiment_routing", Gateway._experiment_routing.__get__(gateway))
+        without = measure()
+    data = {
+        "policy_id": candidate["id"], "version": candidate["version"], "held_out_run_id": "fixture_latency",
+        "share_bps": 5000, "cost_cap_usd": "1", "ends_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+    }
+    trial = client.post(path, headers=admin, json=data).json()
+    report = gate_report(candidate, "unused").model_copy(update={"evaluation_run_id": "fixture_latency"})
+    monkeypatch.setitem(app.dependency_overrides, get_policy_gate, lambda: lambda _: FixtureGateProvider([report]))
+    start = client.post(f"{path}/{trial['id']}/start", headers={**admin, "Idempotency-Key": "measurement"},
+                        json={"confirm": True, "manifest_version": 1, "reason": "Measure latency with fixture"})
+    assert start.is_success, start.text
+    with_experiment = measure()
+    assert client.get(f"{path}/{trial['id']}", headers=admin).json()["status"] == "running"
+    print(f"Gateway fixture, 12 requests per mode, p50/p95 ms: off={without}, on={with_experiment}")

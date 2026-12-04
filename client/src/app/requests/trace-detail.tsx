@@ -78,6 +78,12 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       ? trace.safety_flags.map((flag) => safetyFlagLabels[flag] ?? flag).join(", ")
       : "Không ghi nhận"],
   ];
+  if (trace.experiment) {
+    const trial = trace.experiment;
+    fields.push(["Thử nghiệm A/B", trial.experiment_id],
+      ["Nhánh gán / nhánh chạy", `${trial.assigned_arm} / ${trial.served_arm} · ${trial.served_policy_version}`]);
+    if (trial.mismatch_reason) fields.push(["Lý do đổi nhánh", trial.mismatch_reason]);
+  }
   if (trace.error_code) fields.push(["Mã lỗi", trace.error_code]);
 
   return (

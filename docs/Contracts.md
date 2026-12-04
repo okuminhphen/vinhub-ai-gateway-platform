@@ -364,6 +364,23 @@ Backend chỉ đổi policy active sau khi Admin xác nhận và F05 có bằng 
 
 Khôi phục dùng cùng cổng với phiên bản cũ đã lưu. Backend ghi lý do, người xác nhận, lượt hồi quy, phiên bản cũ/mới và thời điểm trong cùng giao dịch cập nhật phiên bản active và audit. Request đang xử lý giữ snapshot đã chụp.
 
+
+### Policy Advisor và thử nghiệm routing theo app
+
+Đường quản trị dưới `/api/v1/admin/applications/{application_id}` dùng quyền Platform Admin.
+Các response của Advisor và A/B có `Cache-Control: no-store`. Các thao tác chat, duyệt proposal và bắt đầu/dừng thử nghiệm nhận `Idempotency-Key`.
+
+| Tài nguyên | Thao tác |
+| --- | --- |
+| `policy-chat` | Gửi tin nhắn, trả `session_id`, trạng thái tool, trả lời và `proposal_id` nếu có. Đọc hoặc xóa phiên tại `policy-chat/{session_id}` theo actor và app. |
+| `policy-preferences` | Đọc preference. PATCH cần `expected_version` và `confirmed`. |
+| `policy-proposals` | Liệt kê, đọc snapshot trước/sau và bằng chứng. Quyết định tại `policy-proposals/{id}/decision` lưu audit và có thể tạo draft F03. |
+| `routing-experiments` | Lưu manifest với A là policy hiệu lực và B là draft của app. Admin xác nhận riêng qua `/{id}/start` hoặc `/{id}/stop`. Đọc mẫu, độ phủ, chênh lệch và lý do chưa kết luận tại `/{id}`. |
+| `alert-destinations` | Đọc và cập nhật opt-in theo kênh email/Slack. API chỉ trả tham chiếu đích đã cấu hình. |
+| `alert-deliveries` | Đọc kết quả gửi từng kênh, bao gồm retry, lỗi và trạng thái chưa xác nhận. |
+
+Trace F04 có thể có `experiment` với ID thử nghiệm, nhánh được gán, nhánh phục vụ, version/hash phục vụ và lý do lệch. Các trace cũ có trường này rỗng. Kết quả thử live và kết quả tạo draft đều dẫn về luồng xác nhận kích hoạt F03. [Hợp đồng Spec Kit 010](../specs/010-app-policy-optimization/contracts/api-and-tools.md)
+
 ### 3.4. F04 — Monitoring & Trace
 
 | Method | Endpoint | Role | Nội dung |

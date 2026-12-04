@@ -1,0 +1,200 @@
+"""Persistence for the policy advisor. Connections are owned by the caller."""
+
+from datetime import datetime
+
+from psycopg import Connection
+from psycopg.rows import DictRow
+from psycopg.types.json import Jsonb
+
+from src.models.policy_optimization import Decision, Preference, Preferences, Proposal
+from src.services.policy_store import PolicyError, not_found
+
+
+def conflict(code: str, message: str) -> PolicyError:
+    return PolicyError(409, code, message)
+
+
+class OptimizationStore:
+    def __init__(self, conn: Connection[DictRow], app_id: str):
+        self.conn = conn
+        self.app_id = app_id
+
+    def lock(self) -> None:
+        self.conn.execute("SELECT pg_advisory_xact_lock(136, hashtext(%s))", (self.app_id,))
+
+    def preference(self) -> Preference:
+        row = self.conn.execute("""
+            SELECT version, actor_id, created_at, settings FROM f05_app_preferences
+            WHERE application_id = %s ORDER BY version DESC LIMIT 1
+        """, (self.app_id,)).fetchone()
+        if row is None:
+            return Preference()
+        return Preference.model_validate({**row.pop("settings"), **row})
+
+    def save_preference(self, actor: str, expected: int, settings: Preferences) -> Preference:
+        self.lock()
+        if self.preference().version != expected:
+            raise conflict("PREFERENCE_STALE", "App preferences have changed.")
+        row = self.conn.execute("""
+            INSERT INTO f05_app_preferences (application_id, version, actor_id, settings)
+            VALUES (%s, %s, %s, %s) RETURNING version, actor_id, created_at
+        """, (self.app_id, expected + 1, actor, Jsonb(settings.model_dump(mode="json")))).fetchone()
+        return Preference(**settings.model_dump(), **row)
+
+    def save_proposal(self, proposal: Proposal, fingerprint: str) -> Proposal:
+        row = self.conn.execute("""
+            INSERT INTO f05_policy_proposals (application_id, id, fingerprint, payload)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (application_id, fingerprint) WHERE status = 'pending_review'
+            DO NOTHING RETURNING id
+        """, (self.app_id, proposal.id, fingerprint, Jsonb(proposal.model_dump(mode="json")))).fetchone()
+        if row is None:
+            existing = self.conn.execute("""
+                SELECT id FROM f05_policy_proposals
+                WHERE application_id = %s AND fingerprint = %s AND status = 'pending_review'
+            """, (self.app_id, fingerprint)).fetchone()
+            if existing is None:
+                raise conflict("PROPOSAL_STALE", "Recompute the proposal.")
+            return self.proposal(existing["id"])
+        return proposal
+
+    def proposal(self, proposal_id: str) -> Proposal:
+        row = self.conn.execute("""
+            SELECT p.status, p.payload, d.response FROM f05_policy_proposals p
+            LEFT JOIN f05_policy_decisions d ON d.application_id = p.application_id AND d.proposal_id = p.id
+            WHERE p.application_id = %s AND p.id = %s
+        """, (self.app_id, proposal_id)).fetchone()
+        if row is None:
+            raise not_found("policy proposal")
+        return Proposal.model_validate({**row["payload"], "status": row["status"], "decision": row["response"]})
+
+    def proposals(self, limit: int, cursor: str | None, status: str | None) -> list[Proposal]:
+        if cursor is not None:
+            self.proposal(cursor)
+        rows = self.conn.execute("""
+            SELECT p.id FROM f05_policy_proposals p
+            WHERE p.application_id = %s AND (%s::text IS NULL OR status = %s)
+              AND (%s::text IS NULL OR (p.created_at, p.id) < (
+                  SELECT created_at, id FROM f05_policy_proposals WHERE application_id = %s AND id = %s))
+            ORDER BY p.created_at DESC, p.id DESC LIMIT %s
+        """, (self.app_id, status, status, cursor, self.app_id, cursor, limit))
+        return [self.proposal(row["id"]) for row in rows]
+
+    def replay_decision(self, proposal_id: str, actor: str, key: str, digest: str) -> Decision | None:
+        row = self.conn.execute("""
+            SELECT proposal_id, input_hash, response FROM f05_policy_decisions
+            WHERE application_id = %s AND actor_id = %s AND idempotency_key = %s
+        """, (self.app_id, actor, key)).fetchone()
+        if row is None:
+            return None
+        if row["proposal_id"] != proposal_id or row["input_hash"] != digest:
+            raise conflict("IDEMPOTENCY_CONFLICT", "The idempotency key was used for another decision.")
+        return Decision.model_validate(row["response"])
+
+    def decide(self, proposal_id: str, decision: Decision, key: str, digest: str) -> None:
+        self.conn.execute("""
+            INSERT INTO f05_policy_decisions
+                (application_id, proposal_id, actor_id, idempotency_key, input_hash, response)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (self.app_id, proposal_id, decision.actor_id, key, digest, Jsonb(decision.model_dump(mode="json"))))
+        self.conn.execute("""
+            UPDATE f05_policy_proposals SET status = %s WHERE application_id = %s AND id = %s
+        """, ("draft_created" if decision.draft_version else "dismissed", self.app_id, proposal_id))
+
+    def claim_analysis(self, period: datetime, owner: str) -> bool:
+        row = self.conn.execute("""
+            INSERT INTO f05_optimization_analysis
+                (application_id, period_start, status, owner, lease_until, attempts)
+            VALUES (%s, %s, 'running', %s, statement_timestamp() + interval '5 minutes', 1)
+            ON CONFLICT (application_id, period_start) DO UPDATE SET
+                status = 'running', owner = EXCLUDED.owner, lease_until = EXCLUDED.lease_until,
+                attempts = f05_optimization_analysis.attempts + 1
+            WHERE f05_optimization_analysis.status IN ('running', 'failed')
+                AND f05_optimization_analysis.lease_until <= statement_timestamp()
+                AND f05_optimization_analysis.attempts < 3
+            RETURNING owner
+        """, (self.app_id, period, owner)).fetchone()
+        return row is not None
+
+    def finish_analysis(self, period: datetime, owner: str, status: str, outcome: dict) -> bool:
+        result = self.conn.execute("""
+            UPDATE f05_optimization_analysis SET status = %s, outcome = %s,
+                owner = NULL, lease_until = statement_timestamp() + interval '15 minutes'
+            WHERE application_id = %s AND period_start = %s AND owner = %s
+                AND status = 'running' AND lease_until > statement_timestamp()
+        """, (status, Jsonb(outcome), self.app_id, period, owner))
+        return result.rowcount == 1
+
+    def chat(self, actor: str, session_id: str, *, lock: bool = False) -> dict:
+        sql = """
+            SELECT id AS session_id, expires_at, messages FROM f05_policy_chat_sessions
+            WHERE application_id = %s AND actor_id = %s AND id = %s AND expires_at > statement_timestamp()
+        """
+        row = self.conn.execute(sql + (" FOR UPDATE" if lock else ""), (self.app_id, actor, session_id)).fetchone()
+        if row is None:
+            raise not_found("policy chat")
+        return row
+
+    def open_chat(self, actor: str, session_id: str) -> None:
+        self.conn.execute("""
+            INSERT INTO f05_policy_chat_sessions (application_id, actor_id, id, expires_at)
+            VALUES (%s, %s, %s, statement_timestamp() + interval '30 days')
+        """, (self.app_id, actor, session_id))
+
+    def delete_chat(self, actor: str, session_id: str) -> None:
+        self.chat(actor, session_id, lock=True)
+        self.conn.execute("""
+            DELETE FROM f05_policy_chat_sessions WHERE application_id = %s AND actor_id = %s AND id = %s
+        """, (self.app_id, actor, session_id))
+
+    def replay_turn(self, actor: str, key: str, digest: str) -> dict | None:
+        row = self.conn.execute("""
+            SELECT session_id, input_hash, response,
+                claimed_at <= statement_timestamp() - interval '90 seconds' AS expired
+            FROM f05_policy_chat_turns
+            WHERE application_id = %s AND actor_id = %s AND idempotency_key = %s
+        """, (self.app_id, actor, key)).fetchone()
+        if row is None:
+            return None
+        if row["input_hash"] != digest:
+            raise conflict("IDEMPOTENCY_CONFLICT", "The idempotency key was used for another message.")
+        self.chat(actor, row["session_id"])
+        if row["response"] is None:
+            if row["expired"]:
+                self.conn.execute("""
+                    DELETE FROM f05_policy_chat_turns
+                    WHERE application_id = %s AND actor_id = %s AND idempotency_key = %s
+                """, (self.app_id, actor, key))
+                return {"resume_session": row["session_id"]}
+            raise conflict("CHAT_IN_PROGRESS", "This message is already being processed.")
+        return row["response"]
+
+    def claim_turn(self, actor: str, session_id: str, key: str, digest: str) -> datetime:
+        pending = self.conn.execute("""
+            SELECT 1 FROM f05_policy_chat_turns WHERE application_id = %s AND actor_id = %s AND session_id = %s
+                AND response IS NULL AND claimed_at > statement_timestamp() - interval '90 seconds' LIMIT 1
+        """, (self.app_id, actor, session_id)).fetchone()
+        if pending:
+            raise conflict("CHAT_IN_PROGRESS", "Wait for the current reply before sending another message.")
+        row = self.conn.execute("""
+            INSERT INTO f05_policy_chat_turns (application_id, actor_id, session_id, idempotency_key, input_hash)
+            VALUES (%s, %s, %s, %s, %s) RETURNING claimed_at
+        """, (self.app_id, actor, session_id, key, digest)).fetchone()
+        return row["claimed_at"]
+
+    def finish_turn(
+        self, actor: str, session_id: str, key: str, claimed_at: datetime, message: str, turn: dict,
+    ) -> None:
+        session = self.chat(actor, session_id, lock=True)
+        updated = self.conn.execute("""
+            UPDATE f05_policy_chat_turns SET response = %s
+            WHERE application_id = %s AND actor_id = %s AND idempotency_key = %s AND claimed_at = %s
+                AND response IS NULL
+        """, (Jsonb(turn), self.app_id, actor, key, claimed_at))
+        if not updated.rowcount:
+            raise conflict("CHAT_IN_PROGRESS", "This message was reclaimed. Retry the same request.")
+        history = [*session["messages"], {"role": "user", "content": message}, {"role": "assistant", **turn}]
+        self.conn.execute("""
+            UPDATE f05_policy_chat_sessions SET messages = %s
+            WHERE application_id = %s AND actor_id = %s AND id = %s
+        """, (Jsonb(history[-24:]), self.app_id, actor, session_id))

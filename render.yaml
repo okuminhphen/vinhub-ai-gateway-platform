@@ -108,7 +108,7 @@ services:
     region: singapore
     autoDeployTrigger: off
     schedule: "*/5 * * * *"
-    dockerCommand: python -m scripts.run_f04_jobs evaluate-alerts
+    dockerCommand: python -m scripts.run_f04_jobs evaluate-and-deliver
     envVars:
       - key: DATABASE_URL
         fromDatabase:

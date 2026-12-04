@@ -1,0 +1,51 @@
+from langchain_core.messages import AIMessage
+
+from src.models.policy_optimization import ChatInput, PreferenceInput
+from src.services.policy_chat import run_policy_chat
+
+
+def test_chat_filters_sensitive_data_and_rejects_unknown_tools():
+    called = []
+
+    class Fake:
+        def invoke(self, messages):
+            assert "secret@example.com" not in str(messages)
+            called.append(messages)
+            return AIMessage(content="", tool_calls=[
+                {"name": "activate_policy", "args": {"application_id": "other"}, "id": "bad"},
+            ])
+
+    result = run_policy_chat(Fake(), [], "secret@example.com", {})
+    assert result.status == "tool_limit"
+    assert len(called) == 3
+
+
+def test_chat_does_not_return_unverified_model_claims():
+    class Fake:
+        def invoke(self, _messages):
+            return AIMessage(content="Policy XYZ saves 90 USD.")
+
+    result = run_policy_chat(Fake(), [], "Optimize", {})
+    assert "90" not in result.answer
+    assert "XYZ" not in result.answer
+
+
+def test_advisor_input_is_bounded():
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        ChatInput(message="x" * 4001)
+    with pytest.raises(ValidationError):
+        PreferenceInput(expected_version=0, confirmed=True, cost_limit_usd="0")
+
+
+
+def test_chat_provider_timeout_reports_unavailable_without_leaking_payload():
+    class Broken:
+        def invoke(self, _messages):
+            raise TimeoutError("fixture@example.test")
+
+    result = run_policy_chat(Broken(), [], "Optimize", {})
+    assert result.status == "model_unavailable"
+    assert "fixture@example.test" not in result.answer

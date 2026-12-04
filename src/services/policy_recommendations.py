@@ -56,11 +56,21 @@ def _is_unrecovered_timeout(trace: RequestTrace, rule: RoutingRule) -> bool:
     )
 
 
+def eligible_trace(trace: RequestTrace, app_id: str, version: str) -> bool:
+    routing = trace.routing
+    return bool(
+        trace.application_id == app_id and routing and routing.policy_version == version
+        and routing.difficulty_source != "explicit" and trace.cache != "hit" and not trace.safety_flags
+        and trace.status != "cancelled" and trace.experiment is None and all(a.error_code != "SIMULATED_TIMEOUT" for a in trace.attempts)
+    )
+
+
 def recommend_fallback(
     record: PolicyVersion,
     plan: RoutingPlan,
     history: Sequence[RequestTrace],
     verified_model_ids: Set[str],
+    objective: Literal["reliability", "cost", "latency"] = "reliability",
 ) -> FallbackRecommendation | None:
     snapshot = record.snapshot
     if (snapshot.application_id is None or snapshot.application_id != plan.app_id
@@ -70,17 +80,17 @@ def recommend_fallback(
     requests: Counter[RoutingRule] = Counter()
     failures: dict[RoutingRule, list[RequestTrace]] = defaultdict(list)
     wins: dict[str, list[str]] = defaultdict(list)
+    timings: dict[str, list[int]] = defaultdict(list)
     for trace in history:
         routing, classification = trace.routing, trace.classification
-        if (trace.application_id != plan.app_id or not routing or routing.policy_version != record.version
-                or routing.difficulty_source == "explicit" or trace.cache == "hit" or trace.safety_flags
-                or trace.status == "cancelled"
-                or any(a.error_code == "SIMULATED_TIMEOUT" for a in trace.attempts)):
+        if not eligible_trace(trace, plan.app_id, record.version):
             continue
         if trace.status == "success" and routing.actual_model and any(
             a.status == "success" and a.model_id == routing.actual_model for a in trace.attempts
         ):
             wins[routing.actual_model].append(trace.id)
+            if trace.latency_ms is not None:
+                timings[routing.actual_model].append(trace.latency_ms)
         if classification is None or routing.reason in {
             "Policy default for uncertain prompt", "Low classifier confidence; policy safe route",
         }:
@@ -116,7 +126,16 @@ def recommend_fallback(
         ]
         if not alternatives:
             continue
-        candidate = min(alternatives, key=lambda model: (-len(wins[model.model_id]), model.cost_units, model.model_id))
+        def rank(model):
+            prior = (-len(wins[model.model_id]), model.cost_units, model.model_id)
+            if objective == "cost":
+                return (model.cost_units, *prior)
+            if objective == "latency":
+                values = sorted(timings[model.model_id])
+                return (values[(len(values) * 95 - 1) // 100] if values else float("inf"), *prior)
+            return prior
+
+        candidate = min(alternatives, key=rank)
         return FallbackRecommendation(
             task_type=rule.task_type, difficulty=rule.difficulty, primary_model=primary.model_id,
             fallback_before=rule.fallback_models, fallback_after=(candidate.model_id, *rule.fallback_models[1:]),
