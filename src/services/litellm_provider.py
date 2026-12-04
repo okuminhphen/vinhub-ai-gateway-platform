@@ -82,6 +82,14 @@ def default_reasoning_effort(model_name: str) -> str:
     return "low" if re.match(r"gpt-5\.\d", model_name) else "minimal"
 
 
+def groq_reasoning_effort(model_name: str) -> str | None:
+    if model_name.startswith("openai/gpt-oss"):
+        return "low"
+    if model_name.startswith("qwen/"):
+        return "none"
+    return None
+
+
 def _causes(error: BaseException) -> Iterator[BaseException]:
     """Ngoại lệ và chuỗi nguyên nhân của nó, từ ngoài vào trong."""
     seen: set[int] = set()
@@ -150,8 +158,8 @@ class LiteLLMProvider:
         options = {token_parameter: binding.max_output_tokens}
         if binding.reasoning_effort is not None:
             options["reasoning_effort"] = binding.reasoning_effort
-        elif binding.vendor == "groq" and binding.model_name.startswith("qwen/"):
-            options["reasoning_effort"] = "none"
+        elif binding.vendor == "groq" and (effort := groq_reasoning_effort(binding.model_name)) is not None:
+            options["reasoning_effort"] = effort
         elif openai_reasoning or gemini_reasoning:
             options["reasoning_effort"] = default_reasoning_effort(binding.model_name)
         temperature = body.get("temperature")
