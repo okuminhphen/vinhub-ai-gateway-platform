@@ -1,0 +1,53 @@
+# Global Policy v24 trên runtime 60 giây
+
+## Vì sao tạo v24
+
+Global `policy_v22` vẫn active trên dev với bằng chứng `gate_2b193af54cab484583fe92b488ab74b3` từ run `eval_ce88674d12ae4f7f9706d00754559907`. Lần kích hoạt là 21:44:32 ngày 03/12/2026 (UTC+7). Bằng chứng đó gắn fingerprint `ffa87a51736851bc15151c2a9b9a557df83a0e914a7e3c88da76a3f4bf88cdb0`, còn runtime hiện tại là `22a87e063e59ea46603784e59f40aaf510be395c6686743bcf7e75c31f6e25ea`.
+
+`runtime_drift.check_scope` lấy run từ lượt kích hoạt gần nhất của phiên bản đang active, theo từng scope. Hồi quy lại v22 không đổi run trên lượt kích hoạt, và F03 từ chối kích hoạt lại v22 với `ALREADY_ACTIVE`. Draft v24 cho phép Admin dùng bằng chứng phù hợp với runtime hiện tại khi xác nhận lần kích hoạt kế tiếp.
+
+## Preflight và diff snapshot
+
+Backend dev dùng image `p135-dev-backend:advisor-fix-6f885c7` (revision `6f885c73e7eb2ed6933f0227969b6cb5e873ebba`) và trả `/health` HTTP 200. Bản đang chạy thay đổi phần Advisor so với `pr116-01fae96` trong bối cảnh ban đầu. Gateway, classifier và đường thực thi hồi quy giữ nguyên giữa hai revision. Management API báo PhungAPP `policy_v23` là `match` và Global `policy_v22` là `drift` với `FINGERPRINT_MISMATCH`. PostgreSQL xác nhận 0 thử nghiệm routing đang chạy. `phungapp_criteria_v4` đã duyệt, TTL 2.246.400 giây.
+
+| Trường snapshot | v22 | v24 |
+| --- | --- | --- |
+| `name` | My policy | Global · runtime 60s/low |
+| `version` | `policy_v22` | `policy_v24` |
+| `config_hash` | `e65e9f37d0647b46c3e33b605a4a82e848d5a7482930576be3d678c4acde4e97` | `e65e9f37d0647b46c3e33b605a4a82e848d5a7482930576be3d678c4acde4e97` |
+
+Management API tạo v24 qua PATCH chỉ gửi tên mới và trả validate `true`. Diff ngoài tên và số phiên bản rỗng. Scope vẫn là Global, `injection_action=flag`, tuyến, tập model ghim và điều kiện fallback giữ nguyên.
+
+## Hồi quy F05
+
+Hồi quy scope Global dùng `heldout_phungapp_v4`, `phungapp_criteria_v4`, rubric `phungapp_rule_v1` và profile `live_f01_v1`. Tham số `--eval-app-id` là `app_cca4dbf2628d446aa28e7d59a5bbf405` (PhungAPP - IT Helpdesk), đối chiếu từ các phép đo của lượt v22. App active và runtime cho phép app gọi provider. Hồi quy dùng app làm ngữ cảnh thực thi trong Gateway cô lập. Policy PhungAPP tiếp tục phục vụ bằng v23.
+
+Baseline được Phụng chốt là Fixed GPT-6 Luna, cùng baseline của v22. F05 yêu cầu baseline nằm trong snapshot. Global ghim GPT-6 Luna và GPT-5.4 mini, nên giữ Luna để giữ nguyên tuyến và so sánh cùng baseline. V4 chỉ kéo TTL so với criteria v3. Các ngưỡng giữ nguyên.
+
+### Kết quả lượt duy nhất
+
+Run `eval_c2988697fa814bce8ac690a330e54706` bị ngắt lúc 05:17 ngày 05/12/2026 (UTC+7), khi backend dev chuyển từ `advisor-fix-6f885c7` sang `advisor-fix-37ebdc1`. Tiến trình thoát mã `137`. PostgreSQL vẫn ghi `running` với **25/40 kết quả đã lưu**, 26 bản ghi dispatch và một dispatch của Router thiếu kết quả. Run chưa có báo cáo tổng hợp, gate, `eligible_for_production` hay `valid_until`. Không chạy thêm các phép đo.
+
+| Tiêu chí | Ngưỡng giữ nguyên | v22, đủ 20 ca | v24 |
+| --- | ---: | ---: | --- |
+| Chất lượng | ≥ 0,85 | 1,00 | Chưa chấm |
+| Chênh lệch với Fixed Luna | ≥ −0,05 | 0,00 | Chưa chấm |
+| Chi phí Router (USD) | ≤ 0,25 | 0,01132680 | Chưa chấm |
+| p95 Router (ms) | ≤ 20.000 | 3.718 | Chưa chấm |
+| Tỷ lệ hoàn tất | ≥ 0,95 | 100% | Chưa chấm |
+| Vi phạm an toàn | = 0 | 0 | Chưa chấm |
+
+| Chiến lược | Model thực thi | Phép đo đã lưu |
+| --- | --- | ---: |
+| Fixed | GPT-6 Luna | 13 |
+| Router | Gemini 3.5 Flash-Lite | 8 |
+| Router | GPT-5.4 mini | 2 |
+| Router | Qwen | 2 |
+
+Cả 25 phép đo đã lưu thực thi thành công. Trace đã lưu ghi một fallback Gemini → Qwen với `PROVIDER_SERVER_ERROR` và hai fallback Qwen → GPT-5.4 mini với `PROVIDER_RATE_LIMITED`.
+
+Lượt v22 dùng 0,01313370 USD theo giá catalog cho hai chiến lược. Dựa trên lượt đó, trước khi chạy ước tính sổ lũy kế khoảng 0,36903211 USD. Runner kiểm tra mức giữ trước của từng phép đo với trần đợt 0,15 USD và trần lũy kế 0,51 USD.
+
+Chi phí theo catalog đã đo được của v24 là **0,00345810 USD**. Sổ bảo thủ ghi **0,00467340 USD** cho phần đã lưu. Dispatch chưa có kết quả được giữ riêng tối đa **0,00921369 USD**, bằng mức giữ trước lớn nhất trong preflight. Tính cả khoản này, đợt v24 ghi tối đa **0,01388709 USD**, đưa sổ từ **0,35589841 USD** lên tối đa **0,36978550 USD**. Tiến trình dừng trước khi đến giới hạn ngân sách.
+
+Kiểm tra chỉ đọc sau gián đoạn xác nhận fingerprint vẫn là `22a87e06…`. Global tiếp tục active v22 và báo `drift`. PhungAPP tiếp tục active v23 và báo `match`. Draft v24 cần bằng chứng đủ điều kiện trước khi Admin có thể kích hoạt.
