@@ -1,3 +1,4 @@
+# Cấu hình này dùng khi triển khai trên Render. Production của nhóm chạy trên AWS EC2.
 services:
   - type: web
     name: p135-gateway
