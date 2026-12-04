@@ -212,6 +212,19 @@ def experiment_report(conn, row: dict) -> dict:
     if len(samples) > 10000:
         data["inconclusive"].append("report_sample_truncated")
         data["primary_metric_delta_b_minus_a"] = None
+    ledger = conn.execute("""
+        SELECT count(*) FILTER (WHERE status = 'reserved') AS pending,
+               count(*) FILTER (WHERE status = 'unknown_usage') AS unknown_usage
+        FROM f05_routing_reservations WHERE application_id = %s AND experiment_id = %s
+    """, (row["application_id"], row["id"])).fetchone()
+    data["reservations"] = ledger
+    data["cost_coverage_complete"] = (
+        not any(ledger.values()) and all(arm["completed"] == arm["cost_coverage"] for arm in data["arms"].values())
+    )
+    if manifest.primary_metric == "cost_per_request" and not data["cost_coverage_complete"]:
+        if "missing_metric_coverage" not in data["inconclusive"]:
+            data["inconclusive"].append("missing_metric_coverage")
+        data["primary_metric_delta_b_minus_a"] = None
     data["conclusion"] = "inconclusive" if data["inconclusive"] else "measured"
     return {**row, "cost_committed": str(row["cost_committed"]), "results": data}
 

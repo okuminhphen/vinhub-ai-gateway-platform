@@ -26,6 +26,7 @@ from src.services.postgres_observability import (
     PostgresTraceStore,
     PostgresVersionedPricing,
 )
+from src.services.postgres_routing_experiments import recover_reservations
 
 
 def _write_result(command: str, **data: object) -> None:
@@ -48,6 +49,7 @@ def evaluate_alerts(url: str, grace: int) -> None:
 def evaluate_and_deliver(url: str, grace: int) -> None:
     evaluate_alerts(url, grace)
     _write_result("deliver-alerts", processed=deliver_pending(url, limit=25))
+    _write_result("recover-experiment-reservations", **recover_reservations(url))
 
 
 def analyze_policies(url: str) -> None:

@@ -120,6 +120,9 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
           <span>{report.manifest.mode} · A {report.manifest.a.version}, B {report.manifest.b.version} · {report.manifest.share_bps / 100}% B</span>
         </div>
         <p>Chi phí đã dùng và dự trù {report.cost_committed} / {report.manifest.cost_cap_usd} USD · Hết hạn {new Date(report.manifest.ends_at).toLocaleString("vi-VN")}</p>
+        {report.results.reservations && !report.results.cost_coverage_complete && <p>
+          Chi phí chưa đủ dữ liệu. Đang dự trù {report.results.reservations.pending} lượt, thiếu usage {report.results.reservations.unknown_usage} lượt.
+        </p>}
         {report.stop_reason && <p>Lý do dừng: {report.stop_reason}</p>}
         <div className="overflow-x-auto"><table className="w-full min-w-[35rem] text-left">
           <thead><tr><th>Nhánh</th><th>Đơn vị gán</th><th>Đã phục vụ</th><th>Lỗi</th><th>p95</th><th>USD/request</th><th>Chất lượng</th></tr></thead>

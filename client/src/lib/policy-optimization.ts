@@ -67,7 +67,8 @@ export type Experiment = {
   cost_committed: string;
   stop_reason: string | null;
   manifest: ExperimentInput & { a: PolicyRef; b: PolicyRef; version_number: 1 };
-  results: { arms: Record<"A" | "B", ArmSummary>; inconclusive: string[]; primary_metric_delta_b_minus_a: string | null };
+  results: { arms: Record<"A" | "B", ArmSummary>; inconclusive: string[]; primary_metric_delta_b_minus_a: string | null;
+    reservations: { pending: number; unknown_usage: number }; cost_coverage_complete: boolean };
 };
 
 export type Delivery = {

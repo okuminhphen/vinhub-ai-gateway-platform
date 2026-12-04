@@ -381,6 +381,8 @@ Các response của Advisor và A/B có `Cache-Control: no-store`. Các thao tá
 
 Tạo hoặc bắt đầu A/B live yêu cầu tối thiểu `ceil(10000 * max(5, min_samples_per_arm) / min(share_bps, 10000 - share_bps))` Gateway key phân biệt. Nếu thiếu, API trả `422 EXPERIMENT_UNDERPOWERED` với `required_keys` và `provided_keys`. Báo cáo vẫn kiểm mẫu đã quan sát và SRM.
 
+Báo cáo A/B trả `results.reservations.pending`, `results.reservations.unknown_usage` và `results.cost_coverage_complete`. Nếu cost là chỉ số chính và độ phủ chưa đủ, delta để trống. Sau 150 giây, job F04 thử đối chiếu trace đã lưu. Nếu chưa có trace, job giữ phần dự trù và ghi `unknown_usage`.
+
 Trace F04 có thể có `experiment` với ID thử nghiệm, nhánh được gán, nhánh phục vụ, version/hash phục vụ và lý do lệch. Các trace cũ có trường này rỗng. Kết quả thử live và kết quả tạo draft đều dẫn về luồng xác nhận kích hoạt F03. [Hợp đồng Spec Kit 010](../specs/010-app-policy-optimization/contracts/api-and-tools.md)
 
 ### 3.4. F04 — Monitoring & Trace

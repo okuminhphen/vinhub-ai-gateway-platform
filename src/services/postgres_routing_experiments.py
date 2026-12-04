@@ -4,8 +4,12 @@ from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
 
+from src.db import open_postgres
 from src.models.observability import ExperimentAttribution
 from src.models.routing_experiments import ExperimentManifest
+
+# F01 allows up to 120 seconds, with 30 seconds for final trace persistence.
+RESERVATION_GRACE_SECONDS = 150
 
 
 def assign(experiment_id: str, unit: str, share_bps: int) -> tuple[str, str]:
@@ -109,9 +113,9 @@ def settle_trace(conn, trace) -> None:
     state = "released_before_dispatch" if no_dispatch else ("settled" if cost is not None else "unknown_usage")
     settled = conn.execute("""
         UPDATE f05_routing_reservations SET status = %s, measured_cost = %s
-        WHERE (application_id, experiment_id, request_id) = (%s, %s, %s) AND status = 'reserved'
+        WHERE (application_id, experiment_id, request_id) = (%s, %s, %s) AND (status = 'reserved' OR (status = 'unknown_usage' AND %s))
         RETURNING reserved_usd
-    """, (state, cost, *key)).fetchone()
+    """, (state, cost, *key, no_dispatch or cost is not None)).fetchone()
     if settled is None:
         return
     paid = Decimal(0) if no_dispatch else cost
@@ -134,3 +138,36 @@ def settle_trace(conn, trace) -> None:
     if (sample["n"] >= manifest.min_samples_per_arm
             and Decimal(sample["errors"]) / sample["n"] > manifest.max_b_error_rate):
         stop(conn, row, "b_error_guardrail")
+
+
+def recover_reservations(url: str, *, limit: int = 100) -> dict[str, int]:
+    from src.services.postgres_observability import PostgresTraceStore
+
+    with open_postgres(url) as conn:
+        expired = conn.execute("""
+            SELECT application_id, experiment_id, request_id
+            FROM f05_routing_reservations
+            WHERE status = 'reserved' AND created_at < statement_timestamp() - make_interval(secs => %s)
+            ORDER BY created_at LIMIT %s
+        """, (RESERVATION_GRACE_SECONDS, limit)).fetchall()
+    traces = PostgresTraceStore(url)
+    reconciled = unknown = 0
+    for row in expired:
+        app_id, experiment_id, request_id = row["application_id"], row["experiment_id"], row["request_id"]
+        trace = traces.find(frozenset({app_id}), request_id)
+        with open_postgres(url) as conn:
+            if trace and trace.experiment and trace.experiment.experiment_id == experiment_id:
+                settle_trace(conn, trace)
+                reconciled += 1
+            else:
+                unknown += conn.execute("""
+                    UPDATE f05_routing_reservations SET status = 'unknown_usage'
+                    WHERE (application_id, experiment_id, request_id) = (%s, %s, %s) AND status = 'reserved'
+                """, (app_id, experiment_id, request_id)).rowcount
+            conn.execute("""
+                UPDATE f05_routing_experiments SET status = 'stopped', stop_reason = 'cost_cap',
+                    ended_at = statement_timestamp()
+                WHERE application_id = %s AND id = %s AND status = 'running'
+                    AND cost_committed >= (manifest->>'cost_cap_usd')::numeric
+            """, (app_id, experiment_id))
+    return {"reconciled": reconciled, "unknown_usage": unknown}
