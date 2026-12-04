@@ -1,10 +1,12 @@
 """Tool-calling with bounded context, server-owned candidates and grounded replies."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from typing import Protocol
+from time import perf_counter
+from typing import Literal, Protocol
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from psycopg import Error as DatabaseError
@@ -66,6 +68,22 @@ class ChatModel(Protocol):
 
 
 @dataclass
+class ChatModelCall:
+    dispatched_at: datetime
+    status: Literal["success", "error"]
+    latency_ms: int
+    finish_reason: str | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    tools: list[str] = field(default_factory=list)
+
+
+def _token_count(value) -> int | None:
+    return value if type(value) is int and 0 <= value <= 2_147_483_647 else None
+
+
+@dataclass
 class ChatResult:
     answer: str
     status: ChatStatus
@@ -73,6 +91,7 @@ class ChatResult:
     outcome: ChatOutcome
     proposal_id: str | None = None
     reason: str | None = None
+    calls: list[ChatModelCall] = field(default_factory=list)
 
 
 @cache
@@ -94,6 +113,7 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
     messages.extend(reversed(context))
     messages.append(HumanMessage(content=redact_pii(message)))
     used = []
+    calls = []
     result = {}
     proposal_id = None
     tool_failed = False
@@ -101,10 +121,10 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
     def finish(status: ChatStatus) -> ChatResult:
         if tool_failed:
             return ChatResult(
-                "Một công cụ của trợ lý gặp lỗi. Bạn có thể gửi lại câu hỏi.", "tool_error", used, "tool_error",
+                "Một công cụ của trợ lý gặp lỗi. Bạn có thể gửi lại câu hỏi.", "tool_error", used, "tool_error", calls=calls,
             )
         if not result:
-            return ChatResult("Trợ lý chưa đọc được dữ liệu cho câu hỏi này.", "no_tool", used, "no_tool")
+            return ChatResult("Trợ lý chưa đọc được dữ liệu cho câu hỏi này.", "no_tool", used, "no_tool", calls=calls)
         reason = result.get("prepare_policy_proposal", {}).get("reason")
         outcome: ChatOutcome = "answered"
         if proposal_id:
@@ -113,16 +133,32 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
             outcome = "no_signal"
         elif reason:
             outcome = "blocked"
-        return ChatResult(_grounded_answer(result), status, used, outcome, proposal_id, reason)
+        return ChatResult(_grounded_answer(result), status, used, outcome, proposal_id, reason, calls)
 
     for step in range(3):
+        dispatched_at, started = datetime.now(UTC), perf_counter()
         try:
             reply = model.invoke(messages, tool_choice="required" if step == 0 else "auto")
         except Exception:  # Provider exceptions can contain request content.
+            calls.append(ChatModelCall(dispatched_at, "error", round((perf_counter() - started) * 1000)))
             if tool_failed or result:
                 return finish("ok")
-            return ChatResult("Mô hình hỗ trợ đang không khả dụng.", "model_unavailable", used, "model_unavailable")
-        if not isinstance(reply, AIMessage) or not reply.tool_calls:
+            return ChatResult("Mô hình hỗ trợ đang không khả dụng.", "model_unavailable", used, "model_unavailable", calls=calls)
+        latency = round((perf_counter() - started) * 1000)
+        if not isinstance(reply, AIMessage):
+            calls.append(ChatModelCall(dispatched_at, "error", latency))
+            return finish("ok")
+        usage = reply.usage_metadata or {}
+        reason = reply.response_metadata.get("finish_reason")
+        call_record = ChatModelCall(
+            dispatched_at, "success", latency,
+            finish_reason=reason if reason in ("stop", "length", "tool_calls", "content_filter", "function_call") else None,
+            prompt_tokens=_token_count(usage.get("input_tokens")),
+            completion_tokens=_token_count(usage.get("output_tokens")),
+            reasoning_tokens=_token_count((usage.get("output_token_details") or {}).get("reasoning")),
+        )
+        calls.append(call_record)
+        if not reply.tool_calls:
             return finish("ok")
         if len(reply.tool_calls) > 4:
             break
@@ -137,6 +173,7 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
                 data = {"error": "tool_or_input_not_allowed"}
             else:
                 used.append(name)
+                call_record.tools.append(name)
                 try:
                     data = handler(**params)
                     serialized = json.dumps(data, ensure_ascii=False)

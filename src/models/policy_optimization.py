@@ -100,6 +100,8 @@ class ChatTurn(BaseModel):
     status: ChatStatus
     outcome: ChatOutcome | None = None
     reason: str | None = None
+    latency_ms: int | None = Field(default=None, ge=0)
+    cost_usd: Decimal | None = Field(default=None, ge=0)
     tools: list[str]
     proposal_id: str | None = None
 

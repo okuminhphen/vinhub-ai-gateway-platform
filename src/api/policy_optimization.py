@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from contextlib import contextmanager
 from logging import getLogger
+from time import perf_counter
 from typing import Annotated
 from uuid import uuid4
 
@@ -29,7 +30,7 @@ from src.models.policy_optimization import (
     ProposalStatus,
 )
 from src.services.activation import ActivationService
-from src.services.active_gateway import ActivePolicyGateway
+from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.services.catalog import CatalogService
 from src.services.llm import get_llm
 from src.services.policy import PolicyService
@@ -233,6 +234,7 @@ def _chat_model(request: Request, app_id: str):
 def post_chat(
     application_id: Identifier, request: Request, body: ChatInput, key: Key, actor: AdminDep, readable: ReadableAppsDep,
 ) -> ChatTurn:
+    started = perf_counter()
     url = app_scope(application_id, readable)
     digest = PolicySnapshot.compute_hash(body.model_dump(mode="json"))
     sanitized = redact_pii(body.message)
@@ -257,6 +259,17 @@ def post_chat(
         result = run_policy_chat(model, session["messages"], sanitized, handlers) if model else (
             ChatResult("Mô hình hỗ trợ đang không khả dụng cho ứng dụng này.", "model_unavailable", [], "model_unavailable")
         )
+        model_id = get_settings().model_classify
+        # F01 prices describe one classifier model. Use catalog rates when Advisor is on another model.
+        routing = ActiveRoutingSettings()
+        classifier_price = (
+            (routing.classifier_price_in, routing.classifier_price_out) if routing.classifier_model == model_id else None
+        )
+        with open_postgres(url) as conn:
+            cost = OptimizationStore(conn, application_id).record_model_calls(
+                actor.id, session_id, key, claimed_at, model_id, result.calls, classifier_price,
+            )
+
         proposal_id = result.proposal_id
         if proposal_id is None and result.outcome == "answered":
             proposal_id = previous
@@ -269,7 +282,8 @@ def post_chat(
                     result.outcome = "blocked"
                     result.reason = "proposal_context_changed"
         turn = ChatTurn(session_id=session_id, answer=result.answer, status=result.status,
-                        tools=result.tools, proposal_id=proposal_id, outcome=result.outcome, reason=result.reason)
+                        tools=result.tools, proposal_id=proposal_id, outcome=result.outcome, reason=result.reason,
+                        latency_ms=round((perf_counter() - started) * 1000), cost_usd=cost)
         with open_postgres(url) as conn:
             OptimizationStore(conn, application_id).finish_turn(
                 actor.id, session_id, key, claimed_at, sanitized, turn.model_dump(mode="json"),
