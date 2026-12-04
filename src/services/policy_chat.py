@@ -112,6 +112,10 @@ def _grounded_answer(outputs: dict) -> str:
         )
     if proposal:
         reasons = {
+            "pending_draft_exists": (
+                "Ứng dụng đã có phiên bản chờ duyệt. Mở draft mới nhất trong bảng Routing Policies "
+                "để kiểm tra và xử lý trước khi tạo đề xuất tối ưu tiếp theo."
+            ),
             "no_app_policy": "Ứng dụng chưa có policy riêng. Bạn có thể hỏi về việc tạo policy đầu tiên.",
             "app_policy_exists": "Ứng dụng đã có policy riêng. Bạn có thể yêu cầu tối ưu policy đang chạy.",
             "no_approved_template": "Chưa có mẫu policy đã duyệt để tạo đề xuất cho ứng dụng này.",

@@ -180,6 +180,8 @@ class PolicyAdvisor:
     ) -> tuple[Proposal | None, dict]:
         active = self.active()
         base = active if active and active.snapshot.application_id == self.app_id else None
+        if mode == "optimize" and base and self._latest_version_changed(base):
+            return None, {"reason": "pending_draft_exists"}
         preferences = applied_preferences(self.store.preference(), overrides)
         at = end or self.policies.store.now()
         metrics, traces = self.metrics(7, end=at)
@@ -257,14 +259,16 @@ class PolicyAdvisor:
         })
         return self.store.save_proposal(proposal, digest, self.is_stale), evidence
 
+    def _latest_version_changed(self, base: PolicyReference | PolicyVersion) -> bool:
+        policy = self.policies.store.policies.get(base.policy_id)
+        return policy is None or policy.versions[-1] != base.version
+
     def is_stale(self, proposal: Proposal) -> bool:
         current = self.active()
         if proposal.effective != reference(current) or proposal.preference_version != self.store.preference().version:
             return True
-        if proposal.base:
-            policy = self.policies.store.policies.get(proposal.base.policy_id)
-            if policy is None or policy.versions[-1] != proposal.base.version:
-                return True
+        if proposal.base and self._latest_version_changed(proposal.base):
+            return True
         current_candidate = self.policies.preview_draft(proposal.after)
         return current_candidate.config_hash != proposal.candidate_hash
 

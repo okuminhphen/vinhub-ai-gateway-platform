@@ -1,11 +1,12 @@
 """End-to-end optimizer, approval precondition and retry coverage on fixture data."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from langchain_core.messages import AIMessage
 
 from src.db import open_postgres
 from src.main import app
+from src.manage_policy_optimization import analyze
 from src.models.observability import RequestTrace
 from src.services.postgres_observability import PostgresTraceStore
 from src.services.postgres_policy_optimization import OptimizationStore
@@ -75,7 +76,7 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
     assert followup["proposal_id"] == turn["proposal_id"]
     assert "Fallback hiện tại" in followup["answer"]
     assert client.patch(prefix + "/policy-preferences", headers=admin, json={
-        "confirmed": True, "expected_version": 0, "objective": "latency",
+        "confirmed": True, "expected_version": 0, "objective": "latency", "scheduled": True,
     }).is_success
     decision = client.post(endpoint + "/decision", headers={**admin, "Idempotency-Key": "approve"}, json={
         "action": "create_draft", "expected_base_version": active["version"],
@@ -94,6 +95,25 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
     assert dismissed.is_success
     assert client.post(endpoint + "/decision", headers=dismiss_headers, json=dismissal).json() == dismissed.json()
     assert client.get(endpoint, headers=admin).json()["status"] == "dismissed"
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", llm)
+    renewed = client.post(prefix + "/policy-chat", headers={**admin, "Idempotency-Key": "renewed"}, json={
+        "message": "Tối ưu lại policy sau khi lưu preference",
+    }).json()
+    assert renewed["proposal_id"]
+    approved = client.post(prefix + f"/policy-proposals/{renewed['proposal_id']}/decision",
+                           headers={**admin, "Idempotency-Key": "approve-renewed"}, json={
+        **dismissal, "action": "create_draft", "expected_preference_version": 1,
+    })
+    assert approved.is_success and approved.json()["draft_version"] != active["version"]
+    pending = client.post(prefix + "/policy-chat", headers={**admin, "Idempotency-Key": "after-draft"}, json={
+        "message": "Tối ưu lần nữa",
+    }).json()
+    assert pending["proposal_id"] is None and "draft mới nhất" in pending["answer"]
+    assert analyze(pilot.url, app.state.gateway, now=when + timedelta(days=1)) == {app_id: "skipped"}
+    with open_postgres(pilot.url) as conn:
+        analysis = conn.execute("SELECT outcome FROM f05_optimization_analysis").fetchone()
+        assert analysis["outcome"]["reason"] == "pending_draft_exists"
+        assert conn.execute("SELECT count(*) AS n FROM f05_policy_proposals").fetchone()["n"] == 2
     assert len(pilot.llm.calls) == 0
 
 
