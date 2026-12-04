@@ -39,7 +39,7 @@ def verify_production_gate(conn, candidate: PolicyVersion, run_id: str, fingerpr
 
 def select_experiment(conn, app_id: str, experiment_id: str, *, lock: bool = False) -> dict:
     sql = "SELECT * FROM f05_routing_experiments WHERE application_id = %s AND id = %s"
-    row = conn.execute(sql + (" FOR UPDATE" if lock else ""), (app_id, experiment_id)).fetchone()
+    row = conn.execute(sql + (" FOR NO KEY UPDATE" if lock else ""), (app_id, experiment_id)).fetchone()
     if row is None:
         raise not_found("routing experiment")
     return row

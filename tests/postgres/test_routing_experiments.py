@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from math import ceil
 from statistics import median
 from time import perf_counter
+from uuid import uuid4
 
 from src.api.admin_policy import get_policy_gate
 from src.db import open_postgres
@@ -10,6 +11,7 @@ from src.main import app
 from src.services.activation import FixtureGateProvider
 from src.services.gateway import Gateway
 from src.services.postgres_routing_experiments import assign
+from src.services.rate_limit import SlidingWindowRateLimiter
 from tests.postgres.test_active_policy_gateway import EASY, activate_fixture, draft_for, pilot, send, trace_for  # noqa: F401
 from tests.postgres.test_f03_catalog import gate_report
 
@@ -36,11 +38,13 @@ def test_fixture_trial_gate_cache_and_concurrent_cost_cap(pilot, monkeypatch):  
     response = client.post(start, headers=headers, json=confirm)
     assert response.status_code == 200, response.text
 
-    def b_request(_):
-        return send(pilot, EASY)
+    included = [uuid4() for _ in range(10)]
+    chosen = iter(value for value in included if assign(trial["id"], f"req_{value.hex}", 9999)[0] == "B")
+    with monkeypatch.context() as patch:
+        patch.setattr("src.services.gateway.uuid4", lambda: next(chosen))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            requests = list(pool.map(lambda _: send(pilot, EASY), range(2)))
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        requests = list(pool.map(b_request, range(2)))
     assert all(item.is_success for item in requests), [item.status_code for item in requests]
     traces = [trace_for(pilot, item) for item in requests]
     expected_b = [item for item in traces if assign(trial["id"], item["id"], 9999)[0] == "B"]
@@ -101,18 +105,26 @@ def test_measure_gateway_with_and_without_experiment(pilot, monkeypatch):  # noq
     gateway = app.state.gateway
     path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
 
-    def measure():
-        timings = []
-        for _ in range(12):
-            start = perf_counter()
-            response = send(pilot, EASY)
-            timings.append((perf_counter() - start) * 1000)
-            assert response.is_success
+    monkeypatch.setitem(app.state._state, "gateway_rate_limiter", SlidingWindowRateLimiter(0))
+
+    def timed(_=None):
+        start = perf_counter()
+        response = send(pilot, EASY)
+        assert response.is_success
+        return (perf_counter() - start) * 1000
+
+    def measure(concurrency):
+        if concurrency == 1:
+            timings = [timed() for _ in range(12)]
+        else:
+            with ThreadPoolExecutor(max_workers=concurrency) as pool:
+                timings = list(pool.map(timed, range(concurrency)))
         return round(median(timings), 1), round(sorted(timings)[ceil(.95 * len(timings)) - 1], 1)
 
     with monkeypatch.context() as patch:
         patch.setattr(gateway, "_experiment_routing", Gateway._experiment_routing.__get__(gateway))
-        without = measure()
+        without = measure(1)
+        without_concurrent = measure(20)
     data = {
         "policy_id": candidate["id"], "version": candidate["version"], "held_out_run_id": "fixture_latency",
         "share_bps": 5000, "cost_cap_usd": "1", "ends_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
@@ -123,6 +135,38 @@ def test_measure_gateway_with_and_without_experiment(pilot, monkeypatch):  # noq
     start = client.post(f"{path}/{trial['id']}/start", headers={**admin, "Idempotency-Key": "measurement"},
                         json={"confirm": True, "manifest_version": 1, "reason": "Measure latency with fixture"})
     assert start.is_success, start.text
-    with_experiment = measure()
+    with_experiment = measure(1)
+    with_concurrent = measure(20)
     assert client.get(f"{path}/{trial['id']}", headers=admin).json()["status"] == "running"
     print(f"Gateway fixture, 12 requests per mode, p50/p95 ms: off={without}, on={with_experiment}")
+
+    print(f"Gateway fixture, 20 concurrent requests per mode, p50/p95 ms: off={without_concurrent}, on={with_concurrent}")
+
+
+def test_arm_a_finishes_while_experiment_ledger_is_locked(pilot, monkeypatch):  # noqa: F811
+    old = draft_for(pilot)
+    activate_fixture(pilot.url, old)
+    candidate = draft_for(pilot)
+    path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
+    body = {
+        "policy_id": candidate["id"], "version": candidate["version"], "held_out_run_id": "fixture_a",
+        "share_bps": 5000, "cost_cap_usd": "1", "ends_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+    }
+    trial = pilot.client.post(path, headers=pilot.admin, json=body).json()
+    evidence = gate_report(candidate, "unused").model_copy(update={"evaluation_run_id": "fixture_a"})
+    monkeypatch.setitem(app.dependency_overrides, get_policy_gate, lambda: lambda _: FixtureGateProvider([evidence]))
+    started = pilot.client.post(f"{path}/{trial['id']}/start",
+                               headers={**pilot.admin, "Idempotency-Key": "fixture-a"},
+                               json={"confirm": True, "manifest_version": 1, "reason": "Check parallel A dispatch"})
+    assert started.is_success
+    def force_a(*_):
+        return "A", "fixture_a"
+    monkeypatch.setattr("src.services.active_gateway.assign", force_a)
+    monkeypatch.setattr("src.services.postgres_routing_experiments.assign", force_a)
+    with ThreadPoolExecutor(max_workers=2) as pool, open_postgres(pilot.url) as conn:
+        conn.execute("SELECT 1 FROM f05_routing_experiments WHERE id = %s FOR NO KEY UPDATE", (trial["id"],))
+        pending = [pool.submit(send, pilot, EASY) for _ in range(2)]
+        for future in pending:
+            response = future.result(timeout=4)
+            assert response.is_success
+            assert trace_for(pilot, response)["experiment"]["served_arm"] == "A"

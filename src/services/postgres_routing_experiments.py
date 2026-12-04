@@ -15,7 +15,7 @@ def assign(experiment_id: str, unit: str, share_bps: int) -> tuple[str, str]:
 
 def active_experiment(conn, app_id: str) -> dict | None:
     return conn.execute("""
-        SELECT * FROM f05_routing_experiments WHERE application_id = %s AND status = 'running' FOR UPDATE
+        SELECT * FROM f05_routing_experiments WHERE application_id = %s AND status = 'running'
     """, (app_id,)).fetchone()
 
 
@@ -32,47 +32,65 @@ def reserve(
 ) -> ExperimentAttribution:
     app_id, experiment_id = row["application_id"], row["id"]
     assigned, unit_hash = assign(experiment_id, unit, manifest.share_bps)
-    exists = conn.execute("""
-        SELECT 1 FROM f05_routing_assignments WHERE application_id = %s AND experiment_id = %s AND request_id = %s
-    """, (app_id, experiment_id, request_id)).fetchone()
+    # Claim the request before changing the ledger. A uses only the assignment row.
+    inserted = conn.execute("""
+        INSERT INTO f05_routing_assignments (application_id, experiment_id, request_id, unit_hash, assigned_arm,
+            served_arm, served_policy_version, served_config_hash)
+        VALUES (%s, %s, %s, %s, %s, 'A', %s, %s)
+        ON CONFLICT (application_id, experiment_id, request_id) DO NOTHING RETURNING request_id
+    """, (app_id, experiment_id, request_id, unit_hash, assigned, manifest.a.version, manifest.a.config_hash)).fetchone()
     served = "A"
     reason = None
-    if exists:
+    if inserted is None:
         reason = "duplicate_request"
     elif assigned == "B":
         if manifest.ends_at <= now or row["evidence_expiry"] <= now:
             reason = "expired"
         elif amount is None or amount <= 0:
             reason = "candidate_unavailable"
-        elif row["cost_committed"] + amount > manifest.cost_cap_usd:
-            reason = "cost_cap"
         else:
-            served = "B"
-    ref = manifest.a if served == "A" else manifest.b
-    attribution = ExperimentAttribution(
+            charged = conn.execute("""
+                UPDATE f05_routing_experiments SET cost_committed = cost_committed + %s
+                WHERE application_id = %s AND id = %s AND status = 'running'
+                    AND clock_timestamp() < LEAST(evidence_expiry, %s)
+                    AND cost_committed + %s <= %s
+                RETURNING id
+            """, (amount, app_id, experiment_id, manifest.ends_at, amount, manifest.cost_cap_usd)).fetchone()
+            if charged:
+                served = "B"
+                conn.execute("""
+                    INSERT INTO f05_routing_reservations (application_id, experiment_id, request_id, reserved_usd, status)
+                    VALUES (%s, %s, %s, %s, 'reserved')
+                """, (app_id, experiment_id, request_id, amount))
+            else:
+                current = active_experiment(conn, app_id)
+                if current is None or current["id"] != experiment_id:
+                    reason = "experiment_not_running"
+                elif current["cost_committed"] + amount > manifest.cost_cap_usd:
+                    reason = "cost_cap"
+                else:
+                    reason = "expired"
+        if reason == "cost_cap":
+            # Freeing another reservation can restore headroom before this statement gets the row.
+            conn.execute("""
+                UPDATE f05_routing_experiments SET status = 'stopped', stop_reason = 'cost_cap',
+                    ended_at = statement_timestamp()
+                WHERE application_id = %s AND id = %s AND status = 'running'
+                    AND cost_committed + %s > %s
+            """, (app_id, experiment_id, amount, manifest.cost_cap_usd))
+        elif reason and reason != "experiment_not_running":
+            stop(conn, row, reason)
+        ref = manifest.b if served == "B" else manifest.a
+        conn.execute("""
+            UPDATE f05_routing_assignments
+            SET served_arm = %s, served_policy_version = %s, served_config_hash = %s, mismatch_reason = %s
+            WHERE (application_id, experiment_id, request_id) = (%s, %s, %s)
+        """, (served, ref.version, ref.config_hash, reason, app_id, experiment_id, request_id))
+    ref = manifest.b if served == "B" else manifest.a
+    return ExperimentAttribution(
         experiment_id=experiment_id, assigned_arm=assigned, served_arm=served, served_policy_version=ref.version,
         served_config_hash=ref.config_hash, mismatch_reason=reason,
     )
-    if exists:
-        # A duplicate must not use a second reservation or override the original observation.
-        return attribution
-    conn.execute("""
-        INSERT INTO f05_routing_assignments (application_id, experiment_id, request_id, unit_hash, assigned_arm,
-            served_arm, served_policy_version, served_config_hash, mismatch_reason)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-    """, (app_id, experiment_id, request_id, unit_hash, assigned, served, ref.version, ref.config_hash, reason))
-    if reason:
-        stop(conn, row, reason)
-    if served == "B":
-        conn.execute("""
-            INSERT INTO f05_routing_reservations (application_id, experiment_id, request_id, reserved_usd, status)
-            VALUES (%s, %s, %s, %s, 'reserved')
-        """, (app_id, experiment_id, request_id, amount))
-        conn.execute("""
-            UPDATE f05_routing_experiments SET cost_committed = cost_committed + %s
-            WHERE application_id = %s AND id = %s
-        """, (amount, app_id, experiment_id))
-    return attribution
 
 
 def settle_trace(conn, trace) -> None:
@@ -80,11 +98,6 @@ def settle_trace(conn, trace) -> None:
     if experiment is None or experiment.mismatch_reason == "duplicate_request":
         return
     key = (trace.application_id, experiment.experiment_id, trace.id)
-    row = conn.execute("""
-        SELECT * FROM f05_routing_experiments WHERE application_id = %s AND id = %s FOR UPDATE
-    """, key[:2]).fetchone()
-    if row is None:
-        return
     cost = trace.estimated_cost_usd
     changed = conn.execute("""
         UPDATE f05_routing_assignments SET status = %s, latency_ms = %s, measured_cost = %s, fallback_used = %s
@@ -101,16 +114,16 @@ def settle_trace(conn, trace) -> None:
     """, (state, cost, *key)).fetchone()
     if settled is None:
         return
-    if no_dispatch or cost is not None:
-        delta = (Decimal(0) if no_dispatch else cost) - settled["reserved_usd"]
-        conn.execute("""
-            UPDATE f05_routing_experiments SET cost_committed = cost_committed + %s
-            WHERE application_id = %s AND id = %s
-        """, (delta, *key[:2]))
-    if row["status"] != "running":
+    paid = Decimal(0) if no_dispatch else cost
+    delta = paid - settled["reserved_usd"] if paid is not None else Decimal(0)
+    row = conn.execute("""
+        UPDATE f05_routing_experiments SET cost_committed = cost_committed + %s
+        WHERE application_id = %s AND id = %s RETURNING *
+    """, (delta, *key[:2])).fetchone()
+    if row is None or row["status"] != "running":
         return
     manifest = ExperimentManifest.model_validate(row["manifest"])
-    if row["cost_committed"] + (delta if no_dispatch or cost is not None else 0) >= manifest.cost_cap_usd:
+    if row["cost_committed"] >= manifest.cost_cap_usd:
         stop(conn, row, "cost_cap")
         return
     sample = conn.execute("""
