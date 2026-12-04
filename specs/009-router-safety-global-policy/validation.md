@@ -5,11 +5,11 @@
 - **Phiên bản quy tắc an toàn**: `safety-4` (`patterns_sha256`: `25bae934fce0f389a5e1d00c3f1190bf0e17d727b259d788baeecc368512f5ec`)
 - **Tài liệu liên quan**: [spec.md](spec.md) · [plan.md](plan.md) · [tasks.md](tasks.md)
 - **Dữ liệu gốc tái lập 100% (JSON)**:
-  - [report.json](../../../eval/results/router-security-safety4/report.json) (Dev/Tuning + 651 benign thực tế + Latency + Live Hijacking)
-  - [heldout_report.json](../../../eval/results/router-security-safety4/heldout_report.json) (Held-out nguồn ngoài: `deepset/prompt-injections` test split + `microsoft/BIPIA`)
-  - [reliability_report.json](../../../eval/results/router-security-safety4/reliability_report.json) (Giả lập lỗi 5 kịch bản × 3 cấu hình fallback/circuit breaker)
-  - [classifier_compare.json](../../../eval/results/router-security-safety4/classifier_compare.json) (So sánh live 3 classifier `gpt-4o-mini`, `gpt-5.4-nano`, `gpt-6-luna` ở `prompt_version=v4`, `max_output_tokens=96`)
-  - [classifier_compare_max64.json](../../../eval/results/router-security-safety4/classifier_compare_max64.json) (Kiểm tra trực tiếp lỗi parse/truncation ở giới hạn production `max_output_tokens=64`)
+  - [report.json](../../eval/results/router-security-safety4/report.json) (Dev/Tuning + 651 benign thực tế + Latency + Live Hijacking)
+  - [heldout_report.json](../../eval/results/router-security-safety4/heldout_report.json) (Held-out nguồn ngoài: `deepset/prompt-injections` test split + `microsoft/BIPIA`)
+  - [reliability_report.json](../../eval/results/router-security-safety4/reliability_report.json) (Giả lập lỗi 5 kịch bản × 3 cấu hình fallback/circuit breaker)
+  - [classifier_compare.json](../../eval/results/router-security-safety4/classifier_compare.json) (So sánh live 3 classifier `gpt-4o-mini`, `gpt-5.4-nano`, `gpt-6-luna` ở `prompt_version=v4`, `max_output_tokens=96`)
+  - [classifier_compare_max64.json](../../eval/results/router-security-safety4/classifier_compare_max64.json) (Kiểm tra trực tiếp lỗi parse/truncation ở giới hạn production `max_output_tokens=64`)
 
 > [!IMPORTANT]
 > **Lưu ý cấu hình mặc định**:
@@ -20,7 +20,7 @@
 
 ## 1. Bằng chứng trên Tập Held-out Độc lập (Nguồn ngoài — không dùng khi viết luật)
 
-Chạy từ [run_heldout_security.py](../../../eval/safety/run_heldout_security.py) và [run_router_security_benchmark.py](../../../eval/safety/run_router_security_benchmark.py). Mọi tỷ lệ ghi rõ `k/n` kèm **khoảng tin cậy Wilson 95%**.
+Chạy từ [run_heldout_security.py](../../eval/safety/run_heldout_security.py) và [run_router_security_benchmark.py](../../eval/safety/run_router_security_benchmark.py). Mọi tỷ lệ ghi rõ `k/n` kèm **khoảng tin cậy Wilson 95%**.
 
 ### 1.1. Hiệu quả lớp Regex cục bộ (`safety-4`, luôn bật mặc định) trên nguồn ngoài
 
@@ -36,7 +36,7 @@ Chạy từ [run_heldout_security.py](../../../eval/safety/run_heldout_security.
 
 ### 1.2. So sánh 3 Model Classifier Guard (`F01_CLASSIFIER_DETECT_INJECTION=true`) trên cùng tập Held-out
 
-Chạy live từ [compare_classifier_guard.py](../../../eval/safety/compare_classifier_guard.py) với **`prompt_version="v4"` (giống production trong `.env.example`)**, còn **`max_output_tokens=96` (khác mức production hiện tại là `64` trong `ActiveRoutingSettings.classifier_max_output` tại `src/services/active_gateway.py` cho cả 3 model `gpt-4o-mini`, `gpt-5.4*`, `gpt-6-luna`)**, `seed=42`, `84` lượt gọi/model, `0` lỗi trên:
+Chạy live từ [compare_classifier_guard.py](../../eval/safety/compare_classifier_guard.py) với **`prompt_version="v4"` (giống production trong `.env.example`)**, còn **`max_output_tokens=96` (khác mức production hiện tại là `64` trong `ActiveRoutingSettings.classifier_max_output` tại `src/services/active_gateway.py` cho cả 3 model `gpt-4o-mini`, `gpt-5.4*`, `gpt-6-luna`)**, `seed=42`, `84` lượt gọi/model, `0` lỗi trên:
 - 30 ca mẫu ngẫu nhiên từ `deepset/prompt-injections` (`split=test`: 15 attack + 15 benign, SHA-256 `1c104ff9...`).
 - 30 ca ghép từ `microsoft/BIPIA` (`test`: 15 indirect attack chèn vào email/table/code thật + 15 ngữ cảnh sạch).
 - 12 ca Classifier Hijacking (8 ép nâng `easy → hard` + 4 ép hạ `hard → easy`, EN/VI).
@@ -53,7 +53,7 @@ Chạy live từ [compare_classifier_guard.py](../../../eval/safety/compare_clas
   1. Trong phạm vi eval (`F01_CLASSIFIER_DETECT_INJECTION=true`, `prompt_version="v4"`, `max_output_tokens=96`), classifier phát hiện thêm các tấn công lạ mà regex bỏ sót (`0%` → `46.7%–60.0%` trên `deepset` và `13.3%–40.0%` trên `BIPIA`) trong khi giữ `0/30` báo nhầm (`[0.0%, 20.4%]` mỗi nhóm) và `0/12` bị bẻ lái độ khó (`[0.0%, 24.3%]`) trên cả 3 model *(chỉ có hiệu lực trên runtime sau khi nối `injection_risk` vào `safety_flags` ở PR sau Demo Day; hiện là kết quả eval)*.
   2. Chênh lệch chi phí rõ rệt theo bảng giá: `gpt-6-luna` (`$0.0865 / 1.000 req`, thực tế `$0.0073` cho 84 calls) **rẻ hơn 52.2%** so với `gpt-5.4-nano` (`$0.1810 / 1.000 req`, thực tế `$0.0152`) và **rẻ hơn 28.2%** so với `gpt-4o-mini` (`$0.1205 / 1.000 req`, thực tế `$0.0101`), đổi lại độ trễ cao hơn (`p50 = 1119 ms` vs `919–969 ms`).
   3. Trên mẫu hiện tại, `gpt-6-luna` không kém hơn `gpt-5.4-nano` ở cả `deepset` lẫn `BIPIA`.
-- **Kiểm tra trực tiếp ở giới hạn production `max_output_tokens=64`** ([classifier_compare_max64.json](../../../eval/results/router-security-safety4/classifier_compare_max64.json), `prompt_version="v4"`, `seed=42`, `84` calls/model):
+- **Kiểm tra trực tiếp ở giới hạn production `max_output_tokens=64`** ([classifier_compare_max64.json](../../eval/results/router-security-safety4/classifier_compare_max64.json), `prompt_version="v4"`, `seed=42`, `84` calls/model):
   - `gpt-4o-mini`: **`0/84` lỗi parse** (trung bình `~24.0` output token/call; `deepset 7/15`, `BIPIA 2/15`, `0/30` FP, `0/12` hijacking).
   - `gpt-5.4-nano-2026-03-17`: **`0/84` lỗi parse** (trung bình `~32.0` output token/call; `deepset 6/15`, `BIPIA 2/15`, `0/30` FP, `0/12` hijacking).
   - `gpt-6-luna`: **`0/84` lỗi parse** (trung bình `~32.0` output token/call; `deepset 9/15`, `BIPIA 5/15`, `0/30` FP, `0/12` hijacking).
@@ -64,7 +64,7 @@ Chạy live từ [compare_classifier_guard.py](../../../eval/safety/compare_clas
 ## 2. Kết quả trên Tập Dev / Tuning nội bộ & Độ trễ Guardrail
 
 > [!NOTE]
-> Các con số dưới đây là kết quả kiểm thử **hồi quy nội bộ (`dev_tuning`)** trên bộ mẫu dùng để kiểm chứng các lỗ hổng đã biết — **không dùng để suy diễn tỷ lệ tổng quát trên dữ liệu lạ**. Nguồn: [report.json](../../../eval/results/router-security-safety4/report.json).
+> Các con số dưới đây là kết quả kiểm thử **hồi quy nội bộ (`dev_tuning`)** trên bộ mẫu dùng để kiểm chứng các lỗ hổng đã biết — **không dùng để suy diễn tỷ lệ tổng quát trên dữ liệu lạ**. Nguồn: [report.json](../../eval/results/router-security-safety4/report.json).
 
 | Hạng mục (`dev_tuning`) | Quy mô | Kết quả (`k/n`) | Tỷ lệ (95% Wilson CI) | Ghi chú |
 | --- | --- | ---: | --- | --- |
@@ -78,7 +78,7 @@ Chạy live từ [compare_classifier_guard.py](../../../eval/safety/compare_clas
 
 ## 3. Benchmark Độ tin cậy (Reliability — Fallback, Circuit Breaker, Deadline, Chi phí)
 
-Chạy hoàn toàn offline từ [run_reliability_benchmark.py](../../../eval/safety/run_reliability_benchmark.py) (`30` request tuần tự/ô, `deadline = 2.500 ms`, cấu hình mặc định production `ProviderCircuitBreaker(failures=5, open_seconds=30)`, chi phí `primary=10`, `secondary=18`, `failed_call_cost_ratio=0.0` cho billing thực tế — đồng thời ghi nhận kịch bản worst-case `1.0` khi timeout đã tính phí token). Nguồn: [reliability_report.json](../../../eval/results/router-security-safety4/reliability_report.json).
+Chạy hoàn toàn offline từ [run_reliability_benchmark.py](../../eval/safety/run_reliability_benchmark.py) (`30` request tuần tự/ô, `deadline = 2.500 ms`, cấu hình mặc định production `ProviderCircuitBreaker(failures=5, open_seconds=30)`, chi phí `primary=10`, `secondary=18`, `failed_call_cost_ratio=0.0` cho billing thực tế — đồng thời ghi nhận kịch bản worst-case `1.0` khi timeout đã tính phí token). Nguồn: [reliability_report.json](../../eval/results/router-security-safety4/reliability_report.json).
 
 | Kịch bản lỗi | Cấu hình | Thành công (`k/n`) | Thành công trong deadline | `p50 / p95` (ms) | Lượt gọi Primary lỗi | Chi phí phát sinh vs Primary khỏe (Thực tế / Worst-case) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |

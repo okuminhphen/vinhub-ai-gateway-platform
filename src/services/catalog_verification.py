@@ -10,6 +10,7 @@ from src.models.policy import Model, Provider
 from src.services.litellm_provider import (
     OPENAI_LUNA_MODEL,
     Vendor,
+    groq_reasoning_effort,
     input_token_bound,
     official_vendor,
     openai_reasoning_model,
@@ -156,8 +157,8 @@ class CatalogVerifier:
                 body["reasoning_effort"] = "minimal"
             elif reasoning and (family == OPENAI_LUNA_MODEL or family.startswith("gpt-5.4")):
                 body["reasoning_effort"] = "none"
-            elif vendor == "groq" and model.model_name.startswith("qwen/"):
-                body["reasoning_effort"] = "none"
+            elif vendor == "groq" and (effort := groq_reasoning_effort(model.model_name)) is not None:
+                body["reasoning_effort"] = effort
             payload = self._request(provider, vendor, "POST", "/chat/completions", field, json=body)
             texts = [_object(choice.get("message")).get("content") for choice in _objects(payload.get("choices"))]
         else:

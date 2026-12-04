@@ -26,7 +26,13 @@ from src.models.routing_experiments import ExperimentManifest
 from src.services.catalog import catalog_revision
 from src.services.gateway import Gateway, RequestRouting
 from src.services.langfuse_telemetry import TelemetryExporter
-from src.services.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound, official_vendor
+from src.services.litellm_provider import (
+    OPENAI_LUNA_MODEL,
+    LiteLLMProvider,
+    ModelBinding,
+    input_token_bound,
+    official_vendor,
+)
 from src.services.observability import TraceStore, VersionedPricing, classifier_model_identifier
 from src.services.playground import RoutingError
 from src.services.policy_store import PolicyError
@@ -53,7 +59,7 @@ _EXPERIMENT_MISS_TTL_SECONDS = 1.0
 
 def classifier_reasoning_effort(model: str) -> str | None:
     """Return provider reasoning_effort matching the classifier model family."""
-    if model.startswith("gpt-5.4"):
+    if model == OPENAI_LUNA_MODEL or model.startswith("gpt-5.4"):
         return "none"
     if model.startswith(("gpt-5", "o")):
         return "minimal"

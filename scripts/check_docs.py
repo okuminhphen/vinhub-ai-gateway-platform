@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Doc-code sync checker cho ai20k-technical-guidebook (WP0.4).
+"""Kiểm tra liên kết và tính nhất quán của tài liệu P-135.
 
 Chạy: python3 scripts/check_docs.py
-Exit 0 = PASS, exit 1 = có lỗi. Dùng trong CI (.github/workflows/doc-check.yml)
-hoặc chạy local trước khi commit.
+Exit 0 = PASS, exit 1 = có lỗi. CI gọi qua scripts/check_local.py.
 
 3 nhóm check:
-1. LINK — mọi link relative trong content/docs/*.md trỏ tới file/thư mục tồn tại thật
-2. MODEL — không còn model deprecated (gpt-3.5-turbo...) trong code mẫu / env mẫu
-3. PATH — mọi path template mà guidebook nhắc (Makefile, requirements.txt...) tồn tại
-   trong ../ai20k-agent-template (nếu repo đó có mặt — local dev / monorepo checkout)
+1. LINK — liên kết tương đối trong docs/guide và specs trỏ tới file hoặc thư mục có thật
+2. MODEL — mã ví dụ trong docs/guide dùng model còn hỗ trợ
+3. PATH — các đường dẫn mẫu được nhắc trong guidebook tồn tại trong repo
 """
 import re
 import sys
@@ -17,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs" / "guide"
+SPECS = ROOT / "specs"
 TEMPLATE = ROOT
 
 
@@ -34,7 +33,8 @@ TEMPLATE_PATHS = [
 errors: list[str] = []
 
 # ---- 1. LINK check ----
-md_files = sorted(DOCS.rglob("*.md"))
+guide_files = sorted(DOCS.rglob("*.md"))
+md_files = guide_files + sorted(SPECS.rglob("*.md"))
 link_re = re.compile(r"\]\(([^)#\s]+)(?:#[^)\s]*)?\)")
 fence_re = re.compile(r"```.*?```", re.DOTALL)
 
@@ -57,7 +57,7 @@ for md in md_files:
             errors.append(f"LINK broken [{md.relative_to(ROOT)}] -> {href}")
 
 # ---- 2. MODEL check (trừ dòng có chú thích retire — cho phép NHẮC rằng đã retire) ----
-for md in md_files:
+for md in guide_files:
     text = md.read_text(encoding="utf-8")
     for model in DEPRECATED_MODELS:
         for m in re.finditer(re.escape(model), text):
