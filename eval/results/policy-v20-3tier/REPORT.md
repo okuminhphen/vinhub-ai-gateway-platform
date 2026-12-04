@@ -184,6 +184,21 @@ Hai kỳ vọng Playground cho ca khó chưa đạt. GPT-5.4 gặp `ATTEMPT_TIME
 
 Chi phí catalog hồi quy v23 là 0,09528750 USD. Sổ ngân sách bảo thủ ghi 0,22378645 USD lũy kế trước Playground và 0,25697881 USD sau ba request, dưới ngưỡng dừng 0,28 USD và trần 0,35 USD. Số sau Playground gồm 0,02819096 USD dự phòng cho ca hard thiếu usage.
 
+### Gia hạn bằng chứng v23
+
+Phụng yêu cầu bằng chứng F05 có hiệu lực tới ít nhất hết ngày 30/12/2026 (UTC+7). Bộ `phungapp_criteria_v4` được tạo và duyệt qua Management API. So với `phungapp_criteria_v3`, cấu hình chỉ đổi `version` và `ttl_seconds` từ 604.800 lên 2.246.400 giây (26 ngày). Cả sáu phép kiểm và mức tối thiểu 18 ca giữ nguyên.
+
+Run `eval_7bc8d19404634ff297016116cdc20d02` bắt đầu sau 00:00 ngày 05/12/2026 (UTC+7), dùng `heldout_phungapp_v4`, `phungapp_criteria_v4`, rubric `phungapp_rule_v1`, đối chứng GPT-5.4 và profile `live_f01_v1`. Snapshot `policy_v23` có `config_hash` `12e31cb2541b86fd5f9643c223edf5f6e3d440f4d50d3a7da7d3f9021d34bd6c` và fingerprint `22a87e063e59ea46603784e59f40aaf510be395c6686743bcf7e75c31f6e25ea`.
+
+| Lượt | Fixed GPT-5.4 | Router v23 | Kết quả cổng |
+| --- | ---: | ---: | --- |
+| `eval_1ac1b88ce8dd4ba2b672ff35dc3ec417` | 20/20 thực thi thành công | 20/20 thực thi thành công | PASS 6/6 |
+| `eval_7bc8d19404634ff297016116cdc20d02` | 18/20 thực thi thành công | 17/20 thực thi thành công | Chưa chấm 6 tiêu chí, không có gate mới |
+
+Tiến trình ghi 35/40 phép đo, rồi dừng trước khi gửi phép đo thứ 36 với `budget_limit_before_dispatch`. Tất cả 35 kết quả thực thi ghi được có trạng thái `success`. Một lượt Gemini HTTP 503 chạy qua fallback. Một lượt Gemini `ATTEMPT_TIMEOUT` cũng chạy qua fallback và thiếu usage, nên sổ giữ 0,02657749 USD cho toàn bộ phép đo đó. Số đo chi phí catalog đã biết là 0,06632620 USD trên 34 phép đo. Sổ bảo thủ ghi 0,09477065 USD cho đợt gia hạn và 0,35174946 USD lũy kế. Khoản 0,02522935 USD còn lại của trần đợt 0,12 USD thấp hơn mức dự phòng cần trước lượt kế tiếp.
+
+Run có trạng thái `failed` do dừng ngân sách trước khi hoàn tất, vì vậy chưa có kết quả cổng hoặc hạn hiệu lực mới. Kiểm tra trước chạy xác nhận PhungAPP active `policy_v23`, runtime báo `match` và lượt kích hoạt số 8 lúc 17:26:34 ngày 04/12/2026 (UTC+7) dùng gate `gate_1d24305389354e1f84efe2078a39f00b`. Lần kiểm tra sau chạy bị chặn vì Docker Desktop chưa hoạt động.
+
 ## Policy `policy_v21`
 
 Đợt A tạo phiên bản `policy_v21` cho cùng app, `config_hash` `4d3b77a5805f4bae896a49e994cdb04c918260a957f56a2d6d642cfbc82b167a`. Validate trả `true`. Đổi tên hiển thị theo yêu cầu, với một thay đổi định tuyến.
