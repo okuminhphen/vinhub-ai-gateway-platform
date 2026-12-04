@@ -100,6 +100,11 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
         "message": "Tối ưu lại policy sau khi lưu preference",
     }).json()
     assert renewed["proposal_id"]
+    assert analyze(pilot.url, app.state.gateway, now=when + timedelta(days=1)) == {app_id: "skipped"}
+    with open_postgres(pilot.url) as conn:
+        analysis = conn.execute("SELECT outcome FROM f05_optimization_analysis").fetchone()
+        assert analysis["outcome"]["reason"] == "similar_pending"
+        assert analysis["outcome"]["proposal_id"] == renewed["proposal_id"]
     approved = client.post(prefix + f"/policy-proposals/{renewed['proposal_id']}/decision",
                            headers={**admin, "Idempotency-Key": "approve-renewed"}, json={
         **dismissal, "action": "create_draft", "expected_preference_version": 1,
@@ -109,9 +114,9 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
         "message": "Tối ưu lần nữa",
     }).json()
     assert pending["proposal_id"] is None and "draft mới nhất" in pending["answer"]
-    assert analyze(pilot.url, app.state.gateway, now=when + timedelta(days=1)) == {app_id: "skipped"}
+    assert analyze(pilot.url, app.state.gateway, now=when + timedelta(days=2)) == {app_id: "skipped"}
     with open_postgres(pilot.url) as conn:
-        analysis = conn.execute("SELECT outcome FROM f05_optimization_analysis").fetchone()
+        analysis = conn.execute("SELECT outcome FROM f05_optimization_analysis ORDER BY period_start DESC LIMIT 1").fetchone()
         assert analysis["outcome"]["reason"] == "pending_draft_exists"
         assert conn.execute("SELECT count(*) AS n FROM f05_policy_proposals").fetchone()["n"] == 2
     assert len(pilot.llm.calls) == 0

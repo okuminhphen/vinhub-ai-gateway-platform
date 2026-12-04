@@ -267,8 +267,9 @@ class PolicyAdvisor:
             "diff": proposal.diff, "catalog": proposal.catalog_hash,
             "applied_preferences": proposal.evidence["applied_preferences"],
         })
-        persisted = self.store.save_proposal(proposal, digest, self.is_stale)
-        return persisted, persisted.evidence
+        persisted, created = self.store.save_proposal(proposal, digest, self.is_stale)
+        evidence = persisted.evidence if created else {**persisted.evidence, "reason": "similar_pending"}
+        return persisted, evidence
 
     def _latest_version_changed(self, base: PolicyReference | PolicyVersion) -> bool:
         policy = self.policies.store.policies.get(base.policy_id)

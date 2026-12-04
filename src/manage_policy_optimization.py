@@ -60,7 +60,7 @@ def analyze(
                     proposal, evidence = None, {"reason": "schedule_disabled"}
                 elif proposal:
                     proposal, evidence = advisor.persist_prepared(proposal)
-                status = "completed" if proposal else "skipped"
+                status = "completed" if proposal and evidence.get("reason") != "similar_pending" else "skipped"
                 active = reference(advisor.active())
                 saved = store.finish_analysis(period, owner, status, {
                     "period_end": period.isoformat(), "proposal_id": proposal.id if proposal else None,

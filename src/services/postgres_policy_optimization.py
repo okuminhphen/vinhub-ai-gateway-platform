@@ -42,7 +42,7 @@ class OptimizationStore:
         """, (self.app_id, expected + 1, actor, Jsonb(settings.model_dump(mode="json")))).fetchone()
         return Preference(**settings.model_dump(), **row)
 
-    def save_proposal(self, proposal: Proposal, fingerprint: str, is_stale: Callable[[Proposal], bool]) -> Proposal:
+    def save_proposal(self, proposal: Proposal, fingerprint: str, is_stale: Callable[[Proposal], bool]) -> tuple[Proposal, bool]:
         self.lock()
         existing = self.conn.execute("""
             SELECT id FROM f05_policy_proposals
@@ -51,13 +51,13 @@ class OptimizationStore:
         if existing is not None:
             pending = self.proposal(existing["id"])
             if not is_stale(pending):
-                return pending
+                return pending, False
             self.mark_stale(pending.id)
         self.conn.execute("""
             INSERT INTO f05_policy_proposals (application_id, id, fingerprint, payload)
             VALUES (%s, %s, %s, %s)
         """, (self.app_id, proposal.id, fingerprint, Jsonb(proposal.model_dump(mode="json"))))
-        return proposal
+        return proposal, True
 
     def mark_stale(self, proposal_id: str) -> None:
         self.conn.execute("""
