@@ -1,7 +1,7 @@
 from langchain_core.messages import AIMessage
 
 from src.models.policy_optimization import ChatInput, PreferenceInput
-from src.services.policy_chat import run_policy_chat
+from src.services.policy_chat import load_policy_advisor_prompt, run_policy_chat
 
 
 def test_chat_filters_sensitive_data_and_rejects_unknown_tools():
@@ -49,3 +49,14 @@ def test_chat_provider_timeout_reports_unavailable_without_leaking_payload():
     result = run_policy_chat(Broken(), [], "Optimize", {})
     assert result.status == "model_unavailable"
     assert "fixture@example.test" not in result.answer
+
+
+def test_chat_uses_the_versioned_advisor_prompt():
+    class Fake:
+        def invoke(self, messages):
+            assert messages[0].type == "system"
+            assert messages[0].content == load_policy_advisor_prompt()
+            assert "prepare_policy_proposal" in messages[0].content
+            return AIMessage(content="")
+
+    assert run_policy_chat(Fake(), [], "Optimize", {}).status == "ok"
