@@ -4,16 +4,16 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ModelName } from "@/components/DisplayNames";
 import { Card, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { chatOutcomeBadge } from "@/lib/advisor-chat";
 import type { Application } from "@/lib/f02Api";
 import { newIdempotencyKey } from "@/lib/evaluations";
 import { messageOf, type PolicyVersion } from "@/lib/f03Api";
 import { requestTraceHref } from "@/lib/observability";
-import { advisorApi, type Decision, type Preferences, type Proposal } from "@/lib/policy-optimization";
+import { advisorApi, type ChatEntry, type Decision, type Preferences, type Proposal } from "@/lib/policy-optimization";
 import { RoutingExperiments } from "./routing-experiments";
 
 const starter = ["Tối ưu policy hiện tại cho tôi", "Đề xuất policy đầu tiên cho ứng dụng này"];
 const proposalStatus = { pending_review: "Chờ duyệt", draft_created: "Đã tạo draft", dismissed: "Đã bỏ qua", stale: "Đã cũ" };
-type Entry = { role: "user" | "assistant"; text: string };
 
 function labelForChange(field: string) {
   if (field === "application_id") return "Phạm vi áp dụng";
@@ -46,7 +46,7 @@ export function PolicyAdvisorPanel({ apps, policies, actorId, refresh }: {
 function Advisor({ app, actorId, refresh }: { app: string; actorId: string; refresh: () => Promise<void> }) {
   const storageKey = `policy-chat:${actorId}:${app}`;
   const [session, setSession] = useState<string | null>(null);
-  const [history, setHistory] = useState<Entry[]>([]);
+  const [history, setHistory] = useState<ChatEntry[]>([]);
   const [message, setMessage] = useState("");
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [selected, select] = useState("");
@@ -65,7 +65,7 @@ function Advisor({ app, actorId, refresh }: { app: string; actorId: string; refr
       advisorApi.chat(app, saved).then(({ messages }) => {
         if (!alive) return;
         setSession(saved);
-        setHistory(messages.map((item) => ({ role: item.role, text: item.content ?? item.answer ?? "" })));
+        setHistory(messages);
         select(messages.findLast((item) => item.proposal_id)?.proposal_id ?? "");
       }).catch(() => { if (alive) sessionStorage.removeItem(storageKey); });
     }
@@ -85,7 +85,7 @@ function Advisor({ app, actorId, refresh }: { app: string; actorId: string; refr
       setSession(turn.session_id);
       setMessage("");
       const { messages } = await advisorApi.chat(app, turn.session_id);
-      setHistory(messages.map((item) => ({ role: item.role, text: item.content ?? item.answer ?? "" })));
+      setHistory(messages);
       pending.current = null;
       if (turn.proposal_id) {
         const item = await advisorApi.proposal(app, turn.proposal_id);
@@ -122,9 +122,19 @@ function Advisor({ app, actorId, refresh }: { app: string; actorId: string; refr
         {session && <button className={btnGhost} type="button" disabled={busy} onClick={clear}>Xóa phiên</button>}
       </div>
       <div className="max-h-72 space-y-2 overflow-y-auto break-words text-sm" role="log" aria-label="Hội thoại">
-        {history.map((entry, index) => <p key={index} className="rounded-md bg-[var(--soft)] p-2">
-          <strong>{entry.role === "user" ? "Bạn" : "Trợ lý"}</strong>{" "}{entry.text}
-        </p>)}
+        {history.map((entry, index) => {
+          const badge = chatOutcomeBadge(entry.outcome);
+          return <p key={index} className="rounded-md bg-[var(--soft)] p-2">
+            <span className="flex flex-wrap items-center gap-2">
+              <strong>{entry.role === "user" ? "Bạn" : "Trợ lý"}</strong>
+              {badge && <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>}
+            </span>
+            <span>{entry.content ?? entry.answer}</span>
+            {entry.latency_ms != null && <small className="mt-1 block text-[var(--muted)]">
+              {entry.latency_ms.toLocaleString("vi-VN")} ms · {entry.cost_usd == null ? "Chưa đo được chi phí" : `${entry.cost_usd} USD`}
+            </small>}
+          </p>;
+        })}
       </div>
       {!history.length && <div className="flex flex-wrap gap-2">{starter.map((text) =>
         <button type="button" className={btnGhost} key={text} disabled={busy} onClick={() => void send(text)}>{text}</button>)}</div>}
