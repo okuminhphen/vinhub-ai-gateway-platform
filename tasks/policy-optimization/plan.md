@@ -131,7 +131,7 @@ Mỗi API lấy scope từ phiên đăng nhập và path đã kiểm tra. Worker
 | **D. A/B và đo sau kích hoạt** | Gán nhánh, trace, báo cáo, dừng an toàn, vòng phản hồi vào worker | Bản fixture ghi được A/B kể cả ca lỗi. Bị chặn khi gate sai. Vượt trần dừng B. Kết quả chưa đủ ghi đúng trạng thái |
 | **E. Email, Slack và nghiệm thu** | Gửi bất đồng bộ, retry, khử trùng, demo đầu-cuối | Một sự kiện vượt ngân sách sinh thông báo đúng app qua hai adapter giả lập. Dashboard, audit và bằng chứng có thể đối chiếu |
 
-Chi tiết đầu việc, phụ thuộc và cách kiểm nằm trong [checklist](todo.md). Kết nối gửi email và Slack có thể triển khai sau khi chốt sự kiện F04, song song với giao diện chatbot.
+Chi tiết đầu việc, phụ thuộc và cách kiểm nằm trong [checklist](../../specs/010-app-policy-optimization/tasks.md). Kết nối gửi email và Slack có thể triển khai sau khi chốt sự kiện F04, song song với giao diện chatbot.
 
 ## 11. Những điểm cần chốt khi cập nhật spec
 
