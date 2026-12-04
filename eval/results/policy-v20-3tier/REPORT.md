@@ -233,3 +233,10 @@ Gửi ba request tổng hợp qua Playground bằng Auto routing, mỗi mức m�
 Dev chưa bật mô phỏng timeout cho PhungAPP, nên ca [MAN-05](../manual-evidence.md) chưa thực hiện. Request hard thực tế ghi GPT-5.4 timeout sau 15.000 ms (`ATTEMPT_TIMEOUT`), rồi GPT-OSS 120B thành công sau 2.669 ms với `fallback_used=true`. Hai lượt có số đo của request hard gồm classifier 0,00007620 USD và lượt fallback 0,00063795 USD theo catalog. Tổng chi phí request chưa xác định.
 
 Sổ ngân sách Đợt B ghi 0,02910766 USD, gồm 0,02819096 USD dự phòng cho request hard thiếu usage. Lũy kế đợt hồi quy Luna và Đợt B là 0,12609266 USD trên trần 0,20 USD, dưới ngưỡng dừng 0,16 USD.
+
+#### Giới hạn của Đợt B
+
+- Hai trong ba request chạm trần 1.024 completion token và trả `finish_reason=length`: `req_767f3db2424c4c048f10e0955da9d080` và `req_4b3651ba4cab485c89abc7dd40660839`. Cả hai dùng GPT-OSS 120B làm model thực thi. Adapter của lượt đo để Groq tự chọn mức reasoning. Token suy luận có thể chiếm một phần lớn trần đầu ra. Benchmark dev trước đó đặt `reasoning_effort=low`.
+- GPT-5.4 gặp `ATTEMPT_TIMEOUT` ở cả hai request Playground thực tế được xếp `hard` trong hai đợt thử: v20 ở `req_4a6f56b9dc424545b97e06e141de343a` (14.999 ms) và v21 ở `req_4b3651ba4cab485c89abc7dd40660839` (15.000 ms).
+- [MAN-05](../manual-evidence.md) chưa chạy vì dev chưa bật mô phỏng timeout cho PhungAPP.
+- Dự kiến đánh giá lại hai vấn đề cắt đầu ra và timeout với `policy_v23` trên runtime dùng `reasoning_effort=low` cho GPT-OSS và giới hạn 60.000 ms mỗi request, 24.000 ms mỗi lượt thử. Kết quả cần được xác minh bằng hồi quy và lượt đo Playground sau khi kích hoạt.
