@@ -1,0 +1,17 @@
+services:
+  public-proxy:
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend-public:
+        condition: service_started
+    ports:
+      - "443:443"
+    volumes:
+      - ./nginx/public-https.conf.template:/etc/nginx/templates/https.conf.template:ro
+      - type: bind
+        source: ${EC2_CERT_DIR:?set EC2_CERT_DIR}
+        target: /etc/letsencrypt
+        read_only: true
+        bind:
+          create_host_path: false

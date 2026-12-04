@@ -4,7 +4,7 @@
 
 ## Job nền trên EC2
 
-EC2 hiện chưa có service `jobs` hoặc lịch F04/F05. Compose ở gốc repo là mẫu tham chiếu cho worker. Khi đưa worker vào cấu hình EC2, chạy `python -m scripts.run_f04_jobs schedule --policy-optimization` bằng image backend cùng phiên bản. Worker dùng PostgreSQL của hệ thống và khởi động sau khi backend báo healthy.
+Bộ Compose trong [deploy/ec2](../../deploy/ec2/README.md) định nghĩa service `jobs` cho bản phát hành kế tiếp. Worker chạy `python -m scripts.run_f04_jobs schedule --policy-optimization` bằng image backend cùng phiên bản, dùng PostgreSQL của hệ thống và khởi động sau khi backend báo healthy.
 
 | Job | Lịch mặc định |
 | --- | --- |
