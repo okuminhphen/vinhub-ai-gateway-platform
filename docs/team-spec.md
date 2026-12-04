@@ -14,7 +14,7 @@ P-135 xây dựng **AI Agent Gateway đa nhà cung cấp theo chi phí và chấ
 | Backend | `src/main.py`, `src/api/`, `src/models/`, `src/services/`, `src/db.py`, `migrations/` | FastAPI xử lý HTTP, validation qua Pydantic, xác thực người dùng và Gateway key, kiểm tra quyền theo app. Nghiệp vụ F02–F05 nằm trong `src/services/` với store PostgreSQL (`postgres_*.py`). Backend chạy migration SQL lúc khởi động. CI dùng Python 3.11. |
 | AI và định tuyến | `src/services/` (F01), `prompts/` | Classifier LLM nhỏ, router theo policy F03, che PII, kiểm tra egress, timeout, retry và fallback, gọi provider qua LiteLLM. |
 
-Hướng gọi chính là **ứng dụng hoặc Playground → Gateway → classifier và router F01 → LiteLLM → provider**, kết quả và từng lượt gọi được ghi vào trace F04. Dashboard gọi Management API. Frontend nhận URL backend qua `NEXT_PUBLIC_API_BASE_URL`. Key provider, `AUTH_SECRET` và thiết lập model thuộc cấu hình backend; key provider không bao giờ trả về client. Môi trường phát triển mặc định dùng frontend cổng `3000`, backend cổng `8000` và `CORS_ORIGINS` của backend cho phép origin frontend.
+Hướng gọi chính là **ứng dụng hoặc Playground → Gateway → guardrail → classifier và router F01 → LiteLLM → provider**, kết quả và từng lượt gọi được ghi vào trace F04. Dashboard gọi Management API. Frontend nhận URL backend qua `NEXT_PUBLIC_API_BASE_URL`. Key provider, `AUTH_SECRET` và thiết lập model thuộc cấu hình backend; key provider không bao giờ trả về client. Môi trường phát triển mặc định dùng frontend cổng `3000`, backend cổng `8000` và `CORS_ORIGINS` của backend cho phép origin frontend.
 
 ## 3. Hợp đồng API
 
@@ -50,7 +50,7 @@ Trước khi push, chạy cùng bộ kiểm tra với CI. Xem các bước và t
 .\.venv\Scripts\python.exe scripts/check_local.py --infra   # thêm PostgreSQL test cho tests/postgres
 ```
 
-Kiểm tra API và Gateway bằng provider giả lập trong `tests/conftest.py`. Các ca PostgreSQL bị bỏ qua khi thiếu `P135_TEST_POSTGRES_URL`. Khi đổi luồng Gateway, Playground hoặc dashboard, thử thêm trên trình duyệt và ghi kết quả vào `validation.md` của tính năng. Test provider thật phụ thuộc vào API key, hạn mức tài khoản và danh sách `F01_EXTERNAL_EGRESS_APP_IDS`.
+Kiểm tra API và Gateway bằng provider giả lập trong `tests/conftest.py`. Các ca PostgreSQL bị bỏ qua khi thiếu `P135_TEST_POSTGRES_URL`. Khi đổi luồng Gateway, Playground hoặc dashboard, thử thêm trên trình duyệt và ghi kết quả vào `validation.md` của tính năng. Test provider thật phụ thuộc vào API key, hạn mức tài khoản và quyền egress. App có quyền nếu nằm trong `F01_EXTERNAL_EGRESS_APP_IDS` hoặc đang active và có `allow_external_egress=true`.
 
 ## 6. Cách team làm tính năng mới
 
