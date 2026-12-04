@@ -55,9 +55,10 @@ export function minimumLiveKeys(shareBps: number, samples: number): number {
 }
 
 export type ExperimentMode = "fixture" | "live";
+export type ExperimentAssignmentUnit = "request" | "gateway_key";
 export type ExperimentInput = {
   policy_id: string; version: string; held_out_run_id: string; mode: ExperimentMode;
-  assignment_unit: "request" | "gateway_key"; eligible_key_ids: string[];
+  assignment_unit: ExperimentAssignmentUnit; eligible_key_ids: string[];
   share_bps: number; cost_cap_usd: string; ends_at: string; min_samples_per_arm: number;
   max_b_error_rate: string; primary_metric: "error_rate" | "p95_ms" | "cost_per_request";
 };
@@ -67,7 +68,7 @@ export type Experiment = {
   cost_committed: string;
   stop_reason: string | null;
   manifest: ExperimentInput & { a: PolicyRef; b: PolicyRef; version_number: 1 };
-  results: { arms: Record<"A" | "B", ArmSummary>; inconclusive: string[]; primary_metric_delta_b_minus_a: string | null;
+  results: { assignment_unit: ExperimentAssignmentUnit; warnings: string[]; arms: Record<"A" | "B", ArmSummary>; inconclusive: string[]; primary_metric_delta_b_minus_a: string | null;
     reservations: { pending: number; unknown_usage: number }; cost_coverage_complete: boolean };
 };
 

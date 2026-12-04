@@ -44,7 +44,9 @@ Chat tối đa ba vòng tool mỗi lượt cho pilot. Lỗi gọi model trả tr
 
 Gateway chỉ đọc manifest đã duyệt. Khi thử đang chạy, tạo assignment trước provider dispatch và giữ trường `assigned_arm` độc lập với `served_arm`, `served_policy_version` và `served_config_hash`. Mọi attempt thuộc request giữ nguyên attribution. Khi không thể reserve cho B, ghi lý do và dùng bộ chọn active theo F01. Các trường trace mới nullable để dữ liệu cũ vẫn đọc được. Cache bypass thống nhất cả hai nhánh khi fixture hoặc live pilot được chọn.
 
-Đơn vị gán live lấy từ tích hợp đã xác thực và được duyệt cho app. Gateway ghim biến thể từ ID Gateway key đã xác thực, thuộc allowlist của manifest live và được băm với ID thử nghiệm. Nếu thiếu đơn vị hợp lệ, request theo policy active bình thường và được thống kê ngoài mẫu đủ điều kiện. Fixture stateless có thể dùng request ID do server tạo.
+Thử live chỉ nhận request xác thực bằng Gateway key và yêu cầu app có opt-in. Với `assignment_unit=request`, Gateway băm ID request do server tạo với ID thử nghiệm. `eligible_key_ids` có thể bỏ trống để mọi Gateway key đang hiệu lực của app tham gia. Với `assignment_unit=gateway_key`, Gateway băm ID key đã xác thực với ID thử nghiệm. Chế độ này cần danh sách key và đủ key phân biệt theo tỷ lệ gán và cỡ mẫu. Start kiểm mọi ID được nêu trong danh sách còn hiệu lực và thuộc app. Playground và traffic ngoài danh sách dùng policy active và không có attribution A/B. Fixture chỉ dùng ID request và danh sách key rỗng.
+
+`results.assignment_unit` là đơn vị dùng để đếm mẫu và phát hiện SRM. `results.warnings` chứa `request_unit_shared_clients` với live theo request vì một client có thể vào cả hai nhánh. Cảnh báo này độc lập với `results.inconclusive`.
 
 Khi Admin chốt, dashboard dẫn tới endpoint kích hoạt F03 hiện có. Báo cáo A/B và quyết định live không thay thế held-out evidence khi gọi endpoint kích hoạt.
 

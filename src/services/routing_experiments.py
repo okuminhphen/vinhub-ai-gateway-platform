@@ -46,7 +46,7 @@ def select_experiment(conn, app_id: str, experiment_id: str, *, lock: bool = Fal
 
 
 def check_live_population(body: ExperimentInput) -> None:
-    if body.mode != "live":
+    if body.mode != "live" or body.assignment_unit != "gateway_key":
         return
     smaller_arm_bps = min(body.share_bps, 10000 - body.share_bps)
     required = ceil(10000 * max(5, body.min_samples_per_arm) / smaller_arm_bps)
@@ -114,12 +114,13 @@ def decide_experiment(
         else:
             if app_id not in live_apps(settings):
                 raise conflict("EXPERIMENT_OPT_IN_REQUIRED", "Live routing experiments are disabled for this app.")
-            keys = conn.execute("""
-                SELECT id FROM api_keys WHERE application_id = %s AND id = ANY(%s) AND revoked_at IS NULL
-                    AND (expires_at IS NULL OR expires_at > statement_timestamp())
-            """, (app_id, manifest.eligible_key_ids)).fetchall()
-            if {item["id"] for item in keys} != set(manifest.eligible_key_ids):
-                raise conflict("EXPERIMENT_SCOPE", "The experiment includes an invalid Gateway key ID.")
+            if manifest.eligible_key_ids:
+                keys = conn.execute("""
+                    SELECT id FROM api_keys WHERE application_id = %s AND id = ANY(%s) AND revoked_at IS NULL
+                        AND (expires_at IS NULL OR expires_at > statement_timestamp())
+                """, (app_id, manifest.eligible_key_ids)).fetchall()
+                if {item["id"] for item in keys} != set(manifest.eligible_key_ids):
+                    raise conflict("EXPERIMENT_SCOPE", "The experiment includes an invalid Gateway key ID.")
             evidence = verify_production_gate(conn, candidate, manifest.held_out_run_id, fingerprint, now)
         if (activation.criteria_approver and evidence.criteria_version
                 and activation.criteria_approver(evidence.criteria_version) == actor.id):
@@ -150,9 +151,10 @@ def decide_experiment(
 
 
 def summarize_assignments(rows: list[dict], manifest: ExperimentManifest) -> dict:
+    unit_field = "request_id" if manifest.assignment_unit == "request" else "unit_hash"
     units = defaultdict(set)
     for row in rows:
-        units[row["assigned_arm"]].add(row["unit_hash"])
+        units[row["assigned_arm"]].add(row[unit_field])
     total_units = len(units["A"] | units["B"])
     share = manifest.share_bps / 10000
     expected_b = share * total_units
@@ -191,7 +193,9 @@ def summarize_assignments(rows: list[dict], manifest: ExperimentManifest) -> dic
             reasons.append("missing_metric_coverage")
     main = manifest.primary_metric
     a, b = (arms[arm][main] for arm in "AB")
-    return {"arms": arms, "sample_ratio_mismatch": srm, "inconclusive": list(dict.fromkeys(reasons)),
+    warnings = ["request_unit_shared_clients"] if manifest.mode == "live" and manifest.assignment_unit == "request" else []
+    return {"assignment_unit": manifest.assignment_unit, "warnings": warnings,
+            "arms": arms, "sample_ratio_mismatch": srm, "inconclusive": list(dict.fromkeys(reasons)),
             "primary_metric_delta_b_minus_a": None if reasons or a is None or b is None
             else str(Decimal(str(b)) - Decimal(str(a)))}
 

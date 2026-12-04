@@ -25,8 +25,8 @@ class ExperimentInput(ScopedInput):
 
     @model_validator(mode="after")
     def check_population(self):
-        if self.mode == "live" and (self.assignment_unit != "gateway_key" or not self.eligible_key_ids):
-            raise ValueError("Live assignment needs an approved set of application Gateway key IDs")
+        if self.mode == "live" and self.assignment_unit == "gateway_key" and not self.eligible_key_ids:
+            raise ValueError("Live Gateway key assignment needs application Gateway key IDs")
         if self.mode == "fixture" and (self.assignment_unit != "request" or self.eligible_key_ids):
             raise ValueError("Fixture assignment uses synthetic request IDs")
         return self

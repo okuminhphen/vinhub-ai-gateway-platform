@@ -347,9 +347,11 @@ class ActivePolicyGateway(Gateway):
                 if app_id not in self._live_experiment_apps:
                     stop(conn, row, "live_opt_in_removed")
                     return active
-                if caller.source != "gateway_key" or caller.key_id not in manifest.eligible_key_ids:
+                if caller.source != "gateway_key" or not caller.key_id:
                     return active
-                unit = caller.key_id
+                if manifest.eligible_key_ids and caller.key_id not in manifest.eligible_key_ids:
+                    return active
+                unit = request_id if manifest.assignment_unit == "request" else caller.key_id
             elif self._settings.app_env == "test":
                 unit = request_id
             else:

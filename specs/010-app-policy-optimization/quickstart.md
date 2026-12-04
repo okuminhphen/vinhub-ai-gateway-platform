@@ -39,10 +39,30 @@ Các file test mới được liệt kê trong [tasks.md](tasks.md). Lệnh test
 Ghi app, actor duyệt, config hash, evidence, thời hạn, traffic unit, tỷ lệ B, cỡ mẫu, giới hạn tuyệt đối và ngưỡng dừng trước live. Kiểm quyền egress và các destination được duyệt, thi hành cổng F03 riêng nếu kích hoạt. Thiếu thông tin thì nghiệm thu fixture và giữ live tắt. Báo rõ lần nào gọi provider thật, gửi thông báo thật hoặc bị skip.
 
 
-## 6. Cấu hình vận hành
+## 6. Demo A/B live theo request
+
+1. Dùng app có policy active A và nằm trong `F05_ROUTING_EXPERIMENT_LIVE_APPS`. Chuẩn bị một draft B chưa từng kích hoạt của chính app đó.
+2. Chuẩn bị run held-out cho B với profile `live_f01_v1`. Run phải đạt, đã được duyệt, còn hiệu lực và khớp snapshot B cùng fingerprint của Gateway đang chạy.
+3. Vào **Policies**, chọn app, mở **Thử nghiệm routing A/B** → **Tạo thử nghiệm**. Chọn **Live** và **Theo request**, nhập ID run và thông số thử nghiệm. Ví dụ, chọn 50% B nếu phạm vi pilot đã duyệt phù hợp. Bỏ trống danh sách ID key để tất cả key còn hiệu lực của app tham gia. Lưu manifest, nhập lý do rồi bấm **Xác nhận bắt đầu thử** bằng tài khoản Admin.
+4. Dùng Gateway key đang hiệu lực của app. Cấp key vào biến môi trường tiến trình `P135_GATEWAY_TEST_KEY` bằng kênh lưu trữ bí mật đang dùng. Ví dụ dưới đây dùng Gateway local cổng 8000. Chỉnh địa chỉ theo instance cô lập.
+
+   ```powershell
+   $gatewayUrl = 'http://127.0.0.1:8000'
+   $headers = @{ Authorization = "Bearer $env:P135_GATEWAY_TEST_KEY" }
+   $body = @{
+     model = 'auto'
+     messages = @(@{ role = 'user'; content = 'Tóm tắt vòng đời của một chiếc lá trong một câu.' })
+   } | ConvertTo-Json -Depth 4
+   Invoke-RestMethod -Method Post -Uri "$gatewayUrl/v1/chat/completions" -Headers $headers `
+     -ContentType 'application/json' -Body $body | Select-Object id
+   ```
+
+5. Về **Thử nghiệm routing A/B** và bấm **Làm mới số liệu**. Xem đơn vị **Theo request**, số mẫu và số liệu từng nhánh. Một key có thể sinh request ở cả hai nhánh. Chênh lệch xuất hiện sau khi đủ mẫu và các điều kiện đo. Playground dùng policy active và không tính vào thử nghiệm.
+
+## 7. Cấu hình vận hành
 
 - Trong **Policies**, chọn app và mở **Ưu tiên đã lưu và lịch phân tích** để xác nhận bật phân tích. Job Compose dò mỗi 15 phút để retry và chốt một kết quả cho mỗi app đã bật trong ngày UTC. Dùng cùng cấu hình F01 với backend khi đánh giá reservation. Chat cần quyền egress của app và cấu hình LLM phân loại. Worker dùng các số liệu và phép tính F01 với 0 lượt gọi LLM.
 - **Bootstrap** hiện dùng snapshot global đang có hiệu lực làm mẫu được duyệt. App có policy riêng dùng luồng tối ưu. Khi app chưa có policy hiệu lực hoặc quyền egress chưa được cấp, Advisor hiển thị điều kiện còn thiếu.
-- Chỉ thêm app vào `F05_ROUTING_EXPERIMENT_LIVE_APPS` sau khi chốt danh sách ID Gateway key được dùng làm đơn vị gán. Mỗi key thuộc đúng một nhánh của thử nghiệm. Chọn tập key đủ cho cỡ mẫu yêu cầu. Start cần run `live_f01_v1` held-out hợp lệ và xác nhận Admin. Fixture chỉ start trong môi trường `test`.
+- Sau khi Admin chọn đơn vị gán và duyệt phạm vi pilot, opt-in app trong `F05_ROUTING_EXPERIMENT_LIVE_APPS`. Với đơn vị Gateway key, mỗi key thuộc một nhánh và danh sách phải đủ key cho cỡ mẫu yêu cầu. Fixture chỉ start trong môi trường `test`.
 - Đích Slack và email được cấu hình qua `F04_ALERT_SLACK_DESTINATIONS` và `F04_ALERT_EMAIL_DESTINATIONS`, mỗi biến là một JSON object từ tham chiếu ngắn đến đích. Email dùng `F04_ALERT_SMTP_HOST`, `F04_ALERT_SMTP_PORT`, `F04_ALERT_SMTP_FROM` và thông tin xác thực SMTP nếu cần. `F04_ALERT_DASHBOARD_URL` nhận địa chỉ HTTPS dashboard để thêm liên kết theo app. Giữ các giá trị trong kho cấu hình server.
 - Chạy `python -m scripts.run_f04_jobs evaluate-and-deliver` để đánh giá cửa sổ F04 và lấy tối đa 25 công việc gửi mỗi lần. Render chạy lệnh này theo lịch F04 sẵn có. Chọn app trên Overview để bật các đích được cấp và xem trạng thái gửi.

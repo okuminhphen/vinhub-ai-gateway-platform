@@ -1,19 +1,28 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from math import ceil
 from statistics import median
 from threading import Barrier
 from time import perf_counter
 from uuid import uuid4
 
+import pytest
+
 from src.api.admin_policy import get_policy_gate
 from src.db import open_postgres
 from src.main import app
 from src.services.activation import FixtureGateProvider
+from src.services.evaluation_gate import RegressionApproval
 from src.services.gateway import Gateway
+from src.services.postgres_applications import PostgresApplicationStore
+from src.services.postgres_policy_store import read_candidate_snapshot
+from src.services.postgres_regression import PostgresRegressionStore
 from src.services.postgres_routing_experiments import assign
 from src.services.rate_limit import SlidingWindowRateLimiter
+from tests.fixtures.f05.f03_gate import server_binding
+from tests.fixtures.f05.runtime import build_runtime, regression_request
 from tests.postgres.test_active_policy_gateway import EASY, activate_fixture, draft_for, pilot, send, trace_for  # noqa: F401
 from tests.postgres.test_f03_catalog import gate_report
 
@@ -104,6 +113,160 @@ def test_live_trial_requires_opt_in(pilot):  # noqa: F811
     assert rejected_start.json()["error"]["code"] == "EXPERIMENT_UNDERPOWERED"
 
 
+@pytest.fixture
+def request_trial(pilot, monkeypatch):  # noqa: F811
+    active = draft_for(pilot)
+    activate_fixture(pilot.url, active)
+    draft = draft_for(pilot)
+    candidate = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
+    fingerprint = app.state.gateway.routing_fingerprint
+    runtime = build_runtime(
+        app_ids=(pilot.app_id,),
+        policy_binding=(candidate.policy_id, candidate.version, candidate.snapshot.config_hash),
+        routing_fingerprint=fingerprint,
+    )
+    runtime.clock.value = datetime.now(UTC) - timedelta(minutes=2)
+    runtime.runner.execution_mode = "live"
+    runtime.runner.profile = "live_f01_v1"
+    for outcome in runtime.executor.outcomes.values():
+        outcome["latency_source"] = "gateway"
+    request = regression_request(
+        policy_id=candidate.policy_id, policy_version=candidate.version, execution_profile=runtime.runner.profile,
+    )
+    approval = RegressionApproval(request, server_binding(runtime), candidate.snapshot.config_hash)
+    runtime.runner.regression_approval = approval
+    run = runtime.runner.submit(request, actor_id=draft["created_by"])
+    assert runtime.runner.work(run.run_id)
+    completed, evidence = runtime.repository.gate_record(run.run_id)
+    assert evidence.regression.status == "pass" and evidence.eligible_for_production
+    with open_postgres(pilot.url) as conn:
+        store = PostgresRegressionStore(conn)
+        store.approve(approval)
+        store.save(completed, evidence, runtime.repository.results(run.run_id))
+
+    monkeypatch.setattr(pilot.settings, "f05_routing_experiment_live_apps", pilot.app_id)
+    monkeypatch.setattr(app.state.gateway, "_live_experiment_apps", frozenset({pilot.app_id}))
+    monkeypatch.setitem(app.state._state, "gateway_rate_limiter", SlidingWindowRateLimiter(0))
+    path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
+    body = {
+        "policy_id": draft["id"], "version": draft["version"], "held_out_run_id": run.run_id,
+        "mode": "live", "assignment_unit": "request", "share_bps": 5000, "cost_cap_usd": "1",
+        "ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+    }
+    return path, body, active["version"]
+
+
+def create_request_trial(routing_fixture, path, body):
+    response = routing_fixture.client.post(path, headers=routing_fixture.admin, json=body)
+    assert response.status_code == 201, response.text
+    return f"{path}/{response.json()['id']}", response.json()
+
+
+def start_request_trial(routing_fixture, path, *, key="request_trial_start"):
+    return routing_fixture.client.post(
+        f"{path}/start", headers={**routing_fixture.admin, "Idempotency-Key": key},
+        json={"confirm": True, "manifest_version": 1, "reason": "Approve request trial with synthetic held-out evidence"},
+    )
+
+
+def request_ids_for(trial, arm, count=1):
+    ids = (f"req_{i:032x}" for i in range(count * 10 + 100))
+    matching = (request_id for request_id in ids
+                if assign(trial["id"], request_id, trial["manifest"]["share_bps"])[0] == arm)
+    return list(islice(matching, count))
+
+
+def test_live_request_trial_with_one_key_measures_both_arms_and_excludes_playground(pilot, request_trial, monkeypatch):  # noqa: F811
+    path, body, active_version = request_trial
+    with open_postgres(pilot.url) as conn:
+        assert conn.execute("SELECT count(*) AS n FROM api_keys WHERE application_id = %s", (pilot.app_id,)).fetchone()["n"] == 1
+    trial_path, trial = create_request_trial(pilot, path, body)
+    with monkeypatch.context() as patch:
+        patch.setattr(pilot.settings, "f05_routing_experiment_live_apps", "")
+        rejected = start_request_trial(pilot, trial_path)
+    assert rejected.status_code == 409 and rejected.json()["error"]["code"] == "EXPERIMENT_OPT_IN_REQUIRED"
+    start = start_request_trial(pilot, trial_path)
+    assert start.status_code == 200, start.text
+    playground = send(pilot, EASY, playground=True)
+    assert playground.is_success, playground.text
+    preview_trace = trace_for(pilot, playground)
+    assert preview_trace["experiment"] is None and preview_trace["routing"]["policy_version"] == active_version
+
+    for arm, version in (("A", active_version), ("B", body["version"])):
+        ids = request_ids_for(trial, arm, 30)
+        assert len(ids) == 30
+        with monkeypatch.context() as patch:
+            patch.setattr("src.api.gateway.new_request_id", iter(ids).__next__)
+            for request_id in ids:
+                response = send(pilot, EASY)
+                assert response.is_success and response.headers["x-request-id"] == request_id, response.text
+                trace = trace_for(pilot, response)
+                assert trace["experiment"]["assigned_arm"] == trace["experiment"]["served_arm"] == arm
+                assert trace["routing"]["policy_version"] == version
+                assert trace["cache_bypass_reason"] == "experiment"
+    assert len(pilot.llm.calls) == 61
+    report = pilot.client.get(trial_path, headers=pilot.admin).json()
+    results = report["results"]
+    assert report["status"] == "running"
+    assert results["assignment_unit"] == "request"
+    assert results["warnings"] == ["request_unit_shared_clients"]
+    assert results["inconclusive"] == []
+    assert results["primary_metric_delta_b_minus_a"] == "0.0"
+    assert [results["arms"][arm]["assigned_units"] for arm in "AB"] == [30, 30]
+
+
+def test_live_request_trial_allowlist_validates_keys_and_excludes_unlisted_key(pilot, request_trial, monkeypatch):  # noqa: F811
+    path, body, active_version = request_trial
+    keys = PostgresApplicationStore(pilot.url)
+    eligible, raw_key = keys.create_key(keys.get_app(pilot.app_id), "Second synthetic key")
+    invalid_path, _ = create_request_trial(pilot, path, {**body, "eligible_key_ids": ["key_missing"]})
+    rejected = start_request_trial(pilot, invalid_path)
+    assert rejected.status_code == 409 and rejected.json()["error"]["code"] == "EXPERIMENT_SCOPE"
+
+    trial_path, trial = create_request_trial(pilot, path, {**body, "eligible_key_ids": [eligible.id]})
+    start = start_request_trial(pilot, trial_path)
+    assert start.status_code == 200, start.text
+    request_id, other_id = request_ids_for(trial, "B", 2)
+    monkeypatch.setattr("src.api.gateway.new_request_id", iter([request_id, other_id]).__next__)
+    unlisted = trace_for(pilot, send(pilot, EASY))
+    assert unlisted["experiment"] is None and unlisted["routing"]["policy_version"] == active_version
+    report = pilot.client.get(trial_path, headers=pilot.admin).json()
+    assert all(report["results"]["arms"][arm]["assigned_requests"] == 0 for arm in "AB")
+    pilot.gateway = {"Authorization": f"Bearer {raw_key}"}
+    included = trace_for(pilot, send(pilot, EASY))
+    assert included["experiment"]["served_arm"] == "B"
+
+
+@pytest.mark.parametrize(("block", "reason"), [("cap", "cost_cap"), ("revoked", "candidate_unavailable")])
+def test_live_request_trial_blocks_b_on_cost_cap_or_revoked_gate(pilot, request_trial, monkeypatch, block, reason):  # noqa: F811
+    path, body, active_version = request_trial
+    missing_path, _ = create_request_trial(pilot, path, {**body, "held_out_run_id": "eval_missing"})
+    rejected = start_request_trial(pilot, missing_path)
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["message"] == "Bằng chứng hồi quy F05 không đủ điều kiện."
+    if block == "cap":
+        body = {**body, "cost_cap_usd": "0.005"}
+    trial_path, trial = create_request_trial(pilot, path, body)
+    start = start_request_trial(pilot, trial_path)
+    assert start.status_code == 200, start.text
+    ids = request_ids_for(trial, "B", 3)
+    monkeypatch.setattr("src.api.gateway.new_request_id", iter(ids).__next__)
+    if block == "revoked":
+        # Exercise revocation after a successful B request has populated the cache.
+        first = trace_for(pilot, send(pilot, EASY))
+        assert first["experiment"]["served_arm"] == "B"
+        with open_postgres(pilot.url) as conn:
+            conn.execute("DELETE FROM f05_regression_approvals WHERE policy_version = %s", (body["version"],))
+    denied = trace_for(pilot, send(pilot, EASY))
+    assert denied["experiment"]["assigned_arm"] == "B" and denied["experiment"]["served_arm"] == "A"
+    assert denied["experiment"]["mismatch_reason"] == reason
+    assert denied["routing"]["policy_version"] == active_version
+    report = pilot.client.get(trial_path, headers=pilot.admin).json()
+    assert report["status"] == "stopped" and report["stop_reason"] == reason
+    if block == "cap":
+        assert report["results"]["arms"]["B"]["served_requests"] == 0
+    after = trace_for(pilot, send(pilot, EASY))
+    assert after["experiment"] is None and after["routing"]["policy_version"] == active_version
 
 
 def test_measure_gateway_with_and_without_experiment(pilot, monkeypatch):  # noqa: F811

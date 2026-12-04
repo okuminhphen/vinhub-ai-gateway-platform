@@ -94,7 +94,7 @@ Tên tệp mới là đường dẫn dự kiến để tasks bám vào. Giữ c�
 
 ## Mốc đo trước pilot live
 
-- Chốt trên từng experiment đơn vị phân nhóm, primary metric, cỡ mẫu mục tiêu, delta có ý nghĩa, eligibility, timeout, trần, safety/p95/coverage và cách kết luận. Với một tỷ lệ B thấp, tính số đơn vị cần thiết và chặn khởi chạy khi giới hạn đã duyệt không đáp ứng.
+- Chốt trên từng experiment đơn vị phân nhóm, primary metric, cỡ mẫu mục tiêu, delta có ý nghĩa, eligibility, timeout, trần, safety/p95/coverage và cách kết luận. Với live theo Gateway key, kiểm số key distinct cần thiết theo tỷ lệ B và cỡ mẫu khi tạo và bắt đầu. Với live theo request, đánh giá cỡ mẫu từ số request đã quan sát.
 - So sánh baseline thực thi một request với fixture chạy A/B tương đương. Ghi p50/p95, tăng truy vấn, provider calls và độ trễ reservation. Nếu chưa đạt cận latency đã duyệt, giữ live tắt.
 - UI cần 2–3 hướng preview nếu thêm bố cục/chat làm đổi lớn luồng Policies. Gửi preview để người giao việc chọn và xác nhận theo [client/AGENTS.md](../../client/AGENTS.md).
 

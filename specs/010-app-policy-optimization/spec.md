@@ -50,11 +50,11 @@ Admin bật phân tích định kỳ cho app. Hệ thống kiểm tra metrics m�
 
 ### US5 · Thử A/B định tuyến và xem bằng chứng (P2)
 
-Admin dùng một app để so policy active A và ứng viên B đã đạt held-out. Admin duyệt điều kiện thử nghiệm rồi xem chất lượng, chi phí, latency và lỗi theo từng nhánh.
+Admin dùng một app để so policy active A và ứng viên B đã đạt held-out. Khi tạo thử nghiệm live, Admin chọn chia theo request hoặc Gateway key. Admin duyệt điều kiện thử nghiệm rồi xem chất lượng, chi phí, latency và lỗi theo từng nhánh.
 
-**Independent Test** — Với fixture đã được duyệt, kiểm tra phân nhóm theo phiên, một snapshot cho mỗi request, dừng nhánh B khi chạm guardrail và đọc được kết quả đủ hoặc thiếu mẫu.
+**Independent Test** — Với app đã opt-in, bằng chứng held-out hợp lệ và một Gateway key, gửi nhiều request để kiểm tra cả hai nhánh và một snapshot cho mỗi request. Kiểm tra cách gán cố định theo key, dừng B khi chạm guardrail và kết quả đủ hoặc thiếu mẫu.
 
-1. **Given** A và B đúng scope, bằng chứng phù hợp còn hiệu lực và Admin đã duyệt thử, **when** có request đủ điều kiện, **then** request được gán A hoặc B một cách ổn định. Hệ thống ghi nhánh và kết quả kể cả khi request lỗi.
+1. **Given** A và B đúng scope, bằng chứng phù hợp còn hiệu lực và Admin đã duyệt thử, **when** có request đủ điều kiện, **then** request được gán A hoặc B một cách ổn định. Hệ thống ghi nhánh và kết quả kể cả khi request lỗi. Với live, request phải qua Gateway key còn hiệu lực của app và thuộc danh sách nếu có. Playground nằm ngoài thử nghiệm.
 2. **Given** chạm giới hạn thử, hết hạn hoặc bằng chứng không còn hiệu lực, **when** có request mới, **then** hệ thống ngừng cấp B. Request đang chạy giữ snapshot đã nhận và policy active giữ trạng thái.
 3. **Given** thiếu mẫu, thiếu số đo bắt buộc hoặc tỷ lệ gán lệch có ý nghĩa, **when** Admin mở kết quả, **then** báo cáo hiển thị lý do chưa thể kết luận và các số thực đo.
 
@@ -93,9 +93,9 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 | FR-007 | Proposal tạo mới trên app thiếu lịch sử chỉ dùng mẫu, catalog và benchmark đã duyệt. Kết quả phải ghi giả định, tình trạng kế thừa global nếu có và bài kiểm tra cần chạy. Proposal áp dụng riêng cho app. |
 | FR-008 | Admin có hai hành động rõ ràng là tạo draft hoặc bỏ qua. Hệ thống tái kiểm scope và base, lưu kết quả cùng audit và trả cùng draft khi retry cùng quyết định. Chatbot chỉ đề xuất và validate. Admin có thể bỏ qua đề xuất đã cũ và việc tạo draft từ đề xuất đó bị từ chối. |
 | FR-009 | Mọi thao tác bật live B hoặc kích hoạt giữ yêu cầu held-out PASS, còn hiệu lực và đúng snapshot/runtime. Admin duyệt riêng việc thử và xác nhận riêng việc kích hoạt. Hỗ trợ quy tắc người duyệt thứ hai khi môi trường yêu cầu. |
-| FR-010 | Một app có tối đa một thử đang chạy. Ghim hai snapshot và định nghĩa traffic, đơn vị phân nhóm, tỷ lệ, thời hạn, cap, chỉ số và điều kiện dừng trước khi thử. Mỗi request chạy một nhánh. Tạo hoặc bắt đầu thử live cần đủ Gateway key phân biệt theo tỷ lệ gán và số mẫu tối thiểu. |
+| FR-010 | Một app có tối đa một thử đang chạy. Ghim hai snapshot và định nghĩa traffic, đơn vị phân nhóm, tỷ lệ, thời hạn, cap, chỉ số và điều kiện dừng trước khi thử. Mỗi request chạy một nhánh. Thử live dùng ID request do Gateway tạo hoặc ID Gateway key đã xác thực. Chia theo Gateway key cần danh sách và đủ key phân biệt khi tạo và bắt đầu. Chia theo request cho phép bỏ trống danh sách để mọi key hợp lệ của app tham gia. Fixture chỉ chia theo request trong môi trường test. |
 | FR-011 | Giữ bằng chứng A/B cho cả request thành công và lỗi. Dừng cấp B khi guardrail chạm, hết hạn, vượt cap hoặc bằng chứng mất hiệu lực. Sau đó hệ thống dùng A cho request mới khi A vẫn là active. Các ràng buộc F01 áp dụng như nhau cho hai nhánh. |
-| FR-012 | Hiển thị số mẫu và độ phủ theo biến thể, p95, chi phí, tỷ lệ lỗi và chất lượng có nguồn. Cảnh báo lệch tỷ lệ gán và báo chưa kết luận nếu thiếu điều kiện. Kết quả A/B hợp lệ gắn với policy và làm đầu vào cho phân tích kỳ sau, không tự kích hoạt. Chi phí thiếu usage giữ phần dự trù và báo thiếu độ phủ. Kiểm SRM cần tối thiểu năm đơn vị kỳ vọng mỗi nhánh. |
+| FR-012 | Hiển thị số mẫu và độ phủ theo biến thể, p95, chi phí, tỷ lệ lỗi và chất lượng có nguồn. Cảnh báo lệch tỷ lệ gán và báo chưa kết luận nếu thiếu điều kiện. Kết quả A/B hợp lệ gắn với policy và làm đầu vào cho phân tích kỳ sau, không tự kích hoạt. Chi phí thiếu usage giữ phần dự trù và báo thiếu độ phủ. Báo cáo nêu đơn vị gán và dùng số đơn vị đó để kiểm cỡ mẫu và SRM. Kiểm SRM cần tối thiểu năm đơn vị kỳ vọng mỗi nhánh. Với live theo request, cảnh báo cùng một client có thể gặp cả hai nhánh được hiển thị độc lập với kết luận. |
 | FR-013 | Cảnh báo chi phí tiếp tục xuất hiện trên dashboard và được đưa tới email và/hoặc Slack do Admin bật cho app. Gom trùng theo sự kiện và kênh, thử lại có giới hạn và ghi trạng thái từng kênh. |
 | FR-014 | Dữ liệu vận hành gửi tới provider chat hoặc kênh thông báo giới hạn ở metadata được phép, đã lọc theo app. Câu hỏi chat được lọc dữ liệu nhạy cảm trước khi gọi provider. Giao diện, log, công cụ và thông báo không để lộ prompt Gateway, output thô, PII hay bí mật. |
 | FR-015 | Mọi quyết định tạo draft, bỏ qua, bắt đầu/dừng thử và kích hoạt phải đối chiếu được bằng actor, app, version và timestamp. |
@@ -125,6 +125,7 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 - Pilot bắt đầu với PhungAPP và một app kiểm tra cách ly. Thứ tự giao có thể kết thúc MVP đầu ở US1 + US2, còn feature đầy đủ bao gồm cả US3–US6.
 - Mặc định pilot dùng cửa sổ 7 ngày và mỗi 24 giờ phân tích. Điều kiện mẫu và cận cải thiện của live được cấu hình trước khi bật. Fixture đi qua các ngưỡng đã ghi cho fixture của riêng nó.
 - A/B trước hết chạy fixture. Bật traffic thật chỉ sau khi Admin duyệt app, quyền egress, ngân sách, cách phân nhóm và ngưỡng dừng. Thiếu cấu hình thì để live tắt. 10% B là ví dụ, tỷ lệ còn phụ thuộc cỡ mẫu và mức ảnh hưởng được duyệt.
+- Live theo request phù hợp khi cần so chỉ số theo từng request. Nếu cần giữ các request của một Gateway key trong cùng nhánh, Admin chọn chia theo Gateway key.
 - Pilot giới hạn ở policy theo app và đổi fallback do timeout/ngân sách. Tự điều chỉnh threshold, rate limit, guardrail, Global Policy và rollout tự động nằm ngoài đợt này.
 - Thông báo thật cần đích được Admin cấu hình. Có thể nghiệm thu bằng adapter giả lập. Memory chat theo giới hạn lưu và chính sách PII hiện hành. Trước live, Admin phải chốt thời hạn lưu và quyền gửi ngoài.
 
