@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 import { useThemePreference } from "@/components/ThemeToggle";
 import { Logo } from "@/components/icons";
 import { setLanguage, useLanguage } from "@/lib/i18n";
 import { landingContent } from "./landing-content";
 import styles from "./landing.module.css";
+import { RouteFlow } from "./route-flow";
+import { HeroGlobe } from "./hero-globe";
 
 const SECTIONS = ["compare", "flow", "capabilities", "faq"];
 
@@ -42,6 +45,51 @@ function Words({ text, from = 0 }: { text: string; from?: number }) {
   ));
 }
 
+/** Số chạy từ 0 tới giá trị khi khối đi vào màn hình. */
+function CountUp({ value }: { value: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(value);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || !("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      const start = performance.now();
+      const step = (now: number) => {
+        const p = Math.min(1, (now - start) / 900);
+        setShown(Math.max(1, Math.round(value * (1 - (1 - p) ** 3))));
+        if (p < 1) frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    }, { threshold: 0.6 });
+    observer.observe(node);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [value]);
+  return <span ref={ref}>{shown}</span>;
+}
+
+/** Khung sơ đồ nghiêng 3D theo vị trí chuột. */
+function tilt(event: PointerEvent<HTMLElement>) {
+  const box = event.currentTarget.getBoundingClientRect();
+  event.currentTarget.style.setProperty("--rx", `${((event.clientY - box.top) / box.height - 0.5) * -10}deg`);
+  event.currentTarget.style.setProperty("--ry", `${((event.clientX - box.left) / box.width - 0.5) * 14}deg`);
+}
+function untilt(event: PointerEvent<HTMLElement>) {
+  event.currentTarget.style.removeProperty("--rx");
+  event.currentTarget.style.removeProperty("--ry");
+}
+
+/** Viền thẻ sáng theo vị trí con trỏ. */
+function spotlight(event: PointerEvent<HTMLElement>) {
+  const card = (event.target as HTMLElement).closest<HTMLElement>("[data-spot]");
+  if (!card) return;
+  const box = card.getBoundingClientRect();
+  card.style.setProperty("--x", `${event.clientX - box.left}px`);
+  card.style.setProperty("--y", `${event.clientY - box.top}px`);
+}
+
 const Shapes = () => (
   <div className={styles.shapes} aria-hidden="true"><i /><i /><i /><i /></div>
 );
@@ -51,12 +99,21 @@ export default function LandingPage() {
   const { language } = useLanguage();
   const t = landingContent[language];
   const root = useReveal();
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   return (
     <div className={styles.page} id="top" lang={language} ref={root}>
       <div className={styles.hero}>
         <Shapes />
-        <header className={styles.header}>
+        <HeroGlobe />
+        <header className={styles.header} data-scrolled={scrolled || undefined}>
+          <div className={styles.headerInner}>
           <Link href="/" className={styles.brand}><Logo /></Link>
           <nav aria-label="SmartRoute" className={styles.nav}>
             {SECTIONS.map((id, i) => <a key={id} href={"#" + id}>{t.nav[i]}</a>)}
@@ -70,6 +127,7 @@ export default function LandingPage() {
               <span aria-hidden="true">◐</span>
             </button>
             <Link href="/login" className={styles.chip}>{t.signIn}</Link>
+          </div>
           </div>
         </header>
 
@@ -88,28 +146,21 @@ export default function LandingPage() {
         </section>
 
         <div className={styles.stage}>
-          <figure className={styles.window}>
-            <figcaption>
-              <span className={styles.dots} aria-hidden="true"><i /><i /><i /></span>
-              <span>{t.preview.title}</span>
-              <small>{t.preview.note}</small>
-            </figcaption>
-            <div className={styles.appBody}>
-              <div className={styles.appMain}>
-                <div className={styles.selects}><span>{t.preview.app}</span><span>{t.preview.mode}</span></div>
-                <p className={styles.prompt}>{t.preview.request}</p>
-                <p className={styles.answer}>{t.preview.answer}</p>
-              </div>
-              <div className={styles.decision}>
-                <strong>{t.preview.panel}</strong>
-                <dl>{t.preview.rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-              </div>
-            </div>
-          </figure>
+          <div className={styles.flowFrame} onPointerMove={tilt} onPointerLeave={untilt}><RouteFlow t={t.diagram} /></div>
         </div>
       </div>
 
-      <section id="compare" className={styles.wrap}>
+      <section className={styles.stats} aria-label="SmartRoute">
+        {t.stats.map(([value, unit, label]) => (
+          <div key={label} data-reveal>
+            <strong><CountUp value={value} /> <span className={styles.unit}>{unit}</span></strong>
+            <p>{label}</p>
+          </div>
+        ))}
+      </section>
+
+      <section id="compare" className={styles.darkBand}>
+        <div className={styles.wrap}>
         <div className={styles.heading} data-reveal><h2>{t.compareTitle}</h2><p>{t.compareLead}</p></div>
         <div className={styles.compare}>
           {[t.before, t.after].map(([title, ...items], i) => (
@@ -118,6 +169,7 @@ export default function LandingPage() {
               <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
             </div>
           ))}
+        </div>
         </div>
       </section>
 
@@ -143,8 +195,24 @@ export default function LandingPage() {
 
       <section id="capabilities" className={styles.wrap}>
         <div className={styles.heading} data-reveal><h2>{t.capTitle}</h2></div>
-        <div className={styles.caps}>
-          {t.caps.map(([title, body]) => <div key={title} data-reveal><article className={styles.card}><h3>{title}</h3><p>{body}</p></article></div>)}
+        <div className={styles.bento} onPointerMove={spotlight}>
+          {t.caps.map(([title, body], i) => (
+            <article key={title} data-reveal data-spot className={`${styles.card} ${styles.tile} ${[1, 3, 4].includes(i) ? styles.tileWide : ""}`}>
+              <h3>{title}</h3><p>{body}</p>
+              {i === 1 && (
+                <figure className={styles.mini} aria-label={t.bentoNote}>
+                  <p className={styles.prompt}>{t.preview.request}</p>
+                  <p className={styles.answer}>{t.preview.answer}</p>
+                  <dl>{t.preview.rows.slice(0, 2).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+                </figure>
+              )}
+              {i === 3 && (
+                <div className={styles.bars} aria-hidden="true">
+                  {[38, 62, 45, 80, 56, 92, 70].map((h, n) => <i key={n} style={{ height: `${h}%`, animationDelay: `${n * 80}ms` }} />)}
+                </div>
+              )}
+            </article>
+          ))}
         </div>
       </section>
 
