@@ -12,6 +12,11 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from src.models.guardrail import (
+    GuardrailActivationRecord,
+    GuardrailPolicyMeta,
+    GuardrailPolicyVersion,
+)
 from src.models.policy import (
     ActivationRecord,
     Actor,
@@ -63,8 +68,18 @@ class PolicyStore:
         self.active_version: str | None = None  # một policy active cho toàn hệ thống
         self.app_active_versions: dict[str, str] = {}
         self.activations: list[ActivationRecord] = []
+        self.guardrail_policies: dict[str, GuardrailPolicyMeta] = {}
+        self.guardrail_versions: dict[str, GuardrailPolicyVersion] = {}
+        self.guardrail_active_versions: dict[str, str] = {}
+        self.guardrail_activations: list[GuardrailActivationRecord] = []
         self.audit: list[AuditLog] = []
         self._counters: dict[str, int] = {}
+
+    def guardrail_active_for(self, application_id: str) -> str | None:
+        return self.guardrail_active_versions.get(application_id)
+
+    def set_guardrail_active(self, application_id: str, version: str) -> None:
+        self.guardrail_active_versions[application_id] = version
 
     def now(self) -> datetime:
         return self.clock()

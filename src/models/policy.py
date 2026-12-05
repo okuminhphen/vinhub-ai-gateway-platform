@@ -29,6 +29,7 @@ from pydantic import (
 from typing_extensions import TypedDict
 
 from src.models.routing import FALLBACK_ERRORS, FallbackError
+from src.services.smart_routing.contracts import SmartRoutingObjective
 
 Difficulty = Literal["easy", "medium", "hard"]
 DIFFICULTIES: tuple[str, ...] = ("easy", "medium", "hard")
@@ -176,6 +177,8 @@ class ModelCapabilities(TypedDict, extra_items=bool | int | float | str | list[s
 class ModelCreate(BaseModel):
     provider_id: str
     model_name: str = Field(min_length=1, max_length=200)
+    display_name: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
     enabled: bool = True
     context_limit: int | None = Field(default=None, gt=0)
     capabilities: ModelCapabilities = Field(default_factory=dict)
@@ -184,6 +187,8 @@ class ModelCreate(BaseModel):
 
 class ModelUpdate(BaseModel):
     verify: bool = False
+    display_name: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
     enabled: bool | None = None
     context_limit: int | None = Field(default=None, gt=0)
     capabilities: ModelCapabilities | None = None
@@ -194,12 +199,16 @@ class Model(BaseModel):
     id: str
     provider_id: str
     model_name: str
+    display_name: str | None = None
+    description: str | None = None
     enabled: bool
     context_limit: int | None
     capabilities: dict
     prices: list[ModelPrice]
     created_at: datetime
     verified_at: datetime | None = None
+    metadata_source: str | None = None
+    metadata_updated_at: datetime | None = None
 
     @property
     def supports_chat(self) -> bool:
@@ -262,7 +271,8 @@ class ResponseCachePolicy(BaseModel):
 class PolicyDraft(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     application_id: str | None = Field(default=None, min_length=1, max_length=128)
-    rules: list[RoutingRule] = Field(min_length=1)
+    rules: list[RoutingRule] = Field(default_factory=list)
+    smart_routing: SmartRoutingObjective | None = None
     constraints: PolicyConstraints = Field(default_factory=PolicyConstraints)
     response_cache: ResponseCachePolicy = Field(default_factory=ResponseCachePolicy)
     uncertain_difficulty: Difficulty = "medium"
@@ -276,6 +286,8 @@ class PolicyDraft(BaseModel):
     def _unique_routes(self) -> PolicyDraft:
         if self.response_cache.enabled and self.application_id is None:
             raise ValueError("Chỉ policy theo ứng dụng mới được bật cache")
+        if self.smart_routing is None and not self.rules:
+            raise ValueError("Cấu hình smart_routing hoặc ít nhất một tuyến định tuyến")
         keys = [(r.task_type, r.difficulty) for r in self.rules]
         if len(set(keys)) != len(keys):
             raise ValueError("mỗi cặp (task_type, difficulty) chỉ được khai báo một lần")
@@ -286,7 +298,8 @@ class PolicyUpdate(BaseModel):
     """PATCH — các trường vắng mặt kế thừa từ version mới nhất."""
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    rules: list[RoutingRule] | None = Field(default=None, min_length=1)
+    rules: list[RoutingRule] | None = None
+    smart_routing: SmartRoutingObjective | None = None
     constraints: PolicyConstraints | None = None
     response_cache: ResponseCachePolicy | None = None
     uncertain_difficulty: Difficulty | None = None
@@ -334,6 +347,7 @@ class PolicySnapshot(BaseModel):
     application_id: str | None = None
     name: str
     rules: tuple[RoutingRule, ...]
+    smart_routing: SmartRoutingObjective | None = None
     constraints: PolicyConstraints
     uncertain_difficulty: Difficulty
     on_exhausted: ExhaustedAction
@@ -408,7 +422,7 @@ class GateReport(BaseModel):
 
 class ActivateRequest(BaseModel):
     version: str
-    evaluation_run_id: str
+    evaluation_run_id: str | None = None
     confirm: bool = Field(default=False, strict=True)
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
 
@@ -421,7 +435,7 @@ class ActivationRecord(BaseModel):
     version: str
     previous_version: str | None
     actor_id: str
-    evaluation_run_id: str
+    evaluation_run_id: str | None = None
     created_at: datetime
     reason: str | None = None
 
