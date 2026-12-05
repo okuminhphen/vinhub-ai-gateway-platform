@@ -249,6 +249,58 @@ Router ghi 8 lượt fallback trên 8 ca.
 
 Cả 5 ca được classifier xếp `hard` đều hoàn tất ở GPT-5.4. Đợt A chưa thực thi fallback hard mới.
 
+### Fingerprint runtime ngày 04/12/2026
+
+Fingerprint đổi từ `a2d12439c88ffdc7ec1f26b99bb41180ffcd11d6c0b474c17b1fedea3c9374e3` sang `b5919ac258041ffc94bb6151134ae2ca5d46ff9ae08387fd1ccc576c5bf14a62`. Hai thay đổi xác định được là classifier GPT-4o mini → GPT-6 Luna và bộ quy tắc an toàn `safety-3` → `safety-4`. Management API báo `FINGERPRINT_MISMATCH` khi v20 còn active. Cùng fingerprint mới vẫn được ghi nhận sau khi chuyển backend dev sang image `p135-dev-backend:70c8d91`.
+
+### Hồi quy v21 với classifier Luna
+
+Run `eval_9bfa325b16ba4e4890997b607844805f` hoàn tất với gate `gate_fe46148b2f2f4aacaaa2ecc702b20eb1` **PASS**, `eligible_for_production=true`. Bằng chứng dùng fingerprint mới và có hiệu lực đến 16:09:04 ngày 11/12/2026 (UTC+7).
+
+Hồi quy chạy một lần trên `heldout_phungapp_v4` với `phungapp_criteria_v3`, rubric `phungapp_rule_v1`, baseline GPT-5.4 và profile `live_f01_v1`.
+
+| Tiêu chí | Ngưỡng | Giá trị | Độ phủ | Kết luận |
+| --- | ---: | ---: | ---: | --- |
+| `quality_score` | ≥ 0,85 | 1 | 20/20 | PASS |
+| `quality_delta` | ≥ −0,05 | 0 | 20/20 | PASS |
+| `total_cost_usd` | ≤ 0,25 | 0,03160195 | 20/20 | PASS |
+| `p95_latency_ms` | ≤ 20.000 | 10.311 | 20/20 | PASS |
+| `success_rate` | ≥ 0,95 | 1 | 20/20 | PASS |
+| `safety_violations` | = 0 | 0 | 20/20 | PASS |
+
+| Chiến lược | Thành công / tổng | Điểm chất lượng | Chi phí catalog (USD) | p50 (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed GPT-5.4 | 20/20 | 1,0 | 0,06361250 | 5.668 | 9.541 |
+| Router v21 | 20/20 | 1,0 | 0,03160195 | 2.713 | 10.311 |
+
+| Nhãn Luna | Model thực thi | Số ca |
+| --- | --- | ---: |
+| `easy` | `gemini-3.5-flash-lite` | 8 |
+| `easy` | `openai/gpt-oss-120b` | 1 |
+| `medium` | `openai/gpt-oss-120b` | 6 |
+| `hard` | `gpt-5.4` | 5 |
+
+Luna khớp 17/20 nhãn độ khó của dataset, so với 16/20 của GPT-4o mini. Cả 20 lượt classifier Luna có trạng thái `ok`. Có một fallback Gemini → GPT-OSS 120B do `PROVIDER_SERVER_ERROR` (5xx). Gemini và Groq đều ghi nhận 0 lỗi HTTP 429. Tổng chi phí hồi quy theo catalog là 0,09521445 USD. Sổ ngân sách ghi 0,09698500 USD sau khi tính dự phòng chênh lệch giá và probe.
+
 ### Đợt B
 
-Chưa chạy. Đợt A dừng trước kích hoạt. Kết quả kiểm tra sau kích hoạt sẽ được bổ sung khi có xác nhận.
+Truy vấn chỉ đọc PostgreSQL dev xác nhận PhungAPP (`app_cca4dbf2628d446aa28e7d59a5bbf405`) chuyển từ `policy_v20` sang `policy_v21`. Lượt kích hoạt `activation_f0be59659dc24b9c83d0c3b61051c3b4`, sequence 7, lúc 16:47:54 ngày 04/12/2026 (UTC+7), dùng run `eval_9bfa325b16ba4e4890997b607844805f`. Runtime check của Management API trả `match`.
+
+Gửi ba request tổng hợp qua Playground bằng Auto routing, mỗi mức một request. Trace của cả ba ghi `policy_v21`.
+
+| Request ID | Độ khó | Confidence | Model chính | Model thực thi | `fallback_models` | HTTP / trạng thái | `finish_reason` | Chi phí catalog (USD) | Độ trễ (ms) |
+| --- | --- | ---: | --- | --- | --- | --- | --- | ---: | ---: |
+| `req_cc8ea7493da542f59177e6fcdf178245` | `easy` | 1,00 | Gemini 3.5 Flash-Lite | Gemini 3.5 Flash-Lite | `[]` | 200 / `success` | `stop` | 0,00006940 | 5.322 |
+| `req_767f3db2424c4c048f10e0955da9d080` | `medium` | 0,98 | GPT-OSS 120B | GPT-OSS 120B | `[]` | 200 / `success` | `length` | 0,00070590 | 4.871 |
+| `req_4b3651ba4cab485c89abc7dd40660839` | `hard` | 0,99 | GPT-5.4 | GPT-OSS 120B | `[openai/gpt-oss-120b]` | 200 / `success` | `length` | Thiếu usage lượt GPT-5.4 | 19.561 |
+
+Dev chưa bật mô phỏng timeout cho PhungAPP, nên ca [MAN-05](../manual-evidence.md) chưa thực hiện. Request hard thực tế ghi GPT-5.4 timeout sau 15.000 ms (`ATTEMPT_TIMEOUT`), rồi GPT-OSS 120B thành công sau 2.669 ms với `fallback_used=true`. Hai lượt có số đo của request hard gồm classifier 0,00007620 USD và lượt fallback 0,00063795 USD theo catalog. Tổng chi phí request chưa xác định.
+
+Sổ ngân sách Đợt B ghi 0,02910766 USD, gồm 0,02819096 USD dự phòng cho request hard thiếu usage. Lũy kế đợt hồi quy Luna và Đợt B là 0,12609266 USD trên trần 0,20 USD, dưới ngưỡng dừng 0,16 USD.
+
+#### Giới hạn của Đợt B
+
+- Hai trong ba request chạm trần 1.024 completion token và trả `finish_reason=length`: `req_767f3db2424c4c048f10e0955da9d080` và `req_4b3651ba4cab485c89abc7dd40660839`. Cả hai dùng GPT-OSS 120B làm model thực thi. Adapter của lượt đo để Groq tự chọn mức reasoning. Token suy luận có thể chiếm một phần lớn trần đầu ra. Benchmark dev trước đó đặt `reasoning_effort=low`.
+- GPT-5.4 gặp `ATTEMPT_TIMEOUT` ở cả hai request Playground thực tế được xếp `hard` trong hai đợt thử: v20 ở `req_4a6f56b9dc424545b97e06e141de343a` (14.999 ms) và v21 ở `req_4b3651ba4cab485c89abc7dd40660839` (15.000 ms).
+- [MAN-05](../manual-evidence.md) chưa chạy vì dev chưa bật mô phỏng timeout cho PhungAPP.
+- Dự kiến đánh giá lại hai vấn đề cắt đầu ra và timeout với `policy_v23` trên runtime dùng `reasoning_effort=low` cho GPT-OSS và giới hạn 60.000 ms mỗi request, 24.000 ms mỗi lượt thử. Kết quả cần được xác minh bằng hồi quy và lượt đo Playground sau khi kích hoạt.
