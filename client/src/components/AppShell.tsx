@@ -48,6 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   // undefined: chưa tự quyết (mở nếu tài khoản chưa xem); null: đã đóng.
   const [tourChoice, setTourStep] = useState<number | null>();
   const { language, t } = useLanguage();
@@ -146,26 +147,39 @@ export function AppShell({ children }: { children: ReactNode }) {
               {t.showGuide}
             </button>
           </div>
-          <div role="group" aria-label={t.account} className="mt-3 border-t border-[var(--line)] pt-3">
-            <div className="flex items-center gap-2">
-              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--accent)] font-semibold uppercase text-[var(--on-accent)]">{user.email[0]}</span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium" title={user.email}>{user.email}</p>
-                <p className="text-xs text-[var(--muted)]">{ROLE_LABEL[user.role]}</p>
+          {/* Tài khoản ở cuối sidebar; bấm vào mới hiện lựa chọn đăng xuất. */}
+          <div className="relative mt-3 border-t border-[var(--line)] pt-3"
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setAccountOpen(false); }}
+            onKeyDown={(event) => { if (event.key === "Escape") setAccountOpen(false); }}>
+            {accountOpen && (
+              <div id="account-menu" role="menu" aria-label={t.account}
+                className="absolute bottom-full left-0 right-0 mb-2 overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1 shadow-lg">
+                <p className="truncate px-3 py-2 text-xs text-[var(--muted)]" title={user.email}>{user.email}</p>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center rounded-md px-3 py-2 text-left text-sm text-[var(--error)] hover:bg-[var(--error-bg)] disabled:opacity-60"
+                  disabled={signingOut}
+                  onClick={async () => {
+                    setSigningOut(true);
+                    await f02Api.logout();
+                    setUser(null);
+                    router.replace("/login");
+                  }}
+                >
+                  {signingOut ? t.signingOut : t.signOut}
+                </button>
               </div>
-            </div>
-            <button
-              type="button"
-              className={`${btnGhost} mt-3 w-full`}
-              disabled={signingOut}
-              onClick={async () => {
-                setSigningOut(true);
-                await f02Api.logout();
-                setUser(null);
-                router.replace("/login");
-              }}
-            >
-              {signingOut ? t.signingOut : t.signOut}
+            )}
+            <button type="button" aria-haspopup="menu" aria-expanded={accountOpen} aria-controls="account-menu"
+              onClick={() => setAccountOpen((v) => !v)}
+              className="flex w-full items-center gap-2 rounded-lg p-1.5 text-left hover:bg-[var(--soft)]">
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--brand)] font-semibold uppercase text-white">{user.email[0]}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{user.email}</span>
+                <span className="block text-xs text-[var(--muted)]">{ROLE_LABEL[user.role]}</span>
+              </span>
+              <span aria-hidden="true" className="text-[var(--muted)]">⋯</span>
             </button>
           </div>
         </aside>

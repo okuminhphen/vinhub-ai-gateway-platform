@@ -146,10 +146,10 @@ function Playground() {
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5" aria-live="polite">
           <ErrorNote message={appLoadError} />
           {apps?.length === 0 && (
-            <p className="text-sm">
-              {tr("Bạn chưa có application nào.", "You have no applications yet.")}{" "}
-              <Link className="underline" href="/applications">{tr("Tạo ở Applications & Keys", "Create one in Applications & Keys")}</Link>
-            </p>
+            <div role="status" className="mx-auto mb-4 flex max-w-xl items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--canvas)] px-3 py-2 text-xs text-[var(--muted)]">
+              <span className="flex items-center gap-2"><Icon name="apps" className="h-4 w-4" />{tr("Chưa có ứng dụng để gửi thử.", "No application to test with yet.")}</span>
+              <Link className="font-medium text-[var(--brand)] hover:underline" href="/applications">{tr("Tạo ứng dụng →", "Create one →")}</Link>
+            </div>
           )}
           {(invalidApp || app?.status === "disabled") && (
             <p id="playground-app-status" role="status" className="rounded-md bg-[var(--review)] px-3 py-2 text-sm">
@@ -163,18 +163,9 @@ function Playground() {
             <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center gap-3 text-center">
               <span className="grid h-11 w-11 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)]"><Icon name="playground" className="h-5 w-5" /></span>
               <h2 className="font-semibold">{tr("Thử nghiệm định tuyến Gateway", "Try Gateway routing")}</h2>
-              <p className="max-w-md text-sm text-[var(--muted)]">
-                {tr("Chọn ứng dụng ở khung nhập bên dưới, gửi prompt và xem model được chọn, chi phí và độ trễ ở bảng bên phải.", "Pick an application in the composer below, send a prompt and see the chosen model, cost and latency on the right.")}
+              <p className="max-w-sm text-xs text-[var(--muted)] opacity-80">
+                {tr("Gửi một prompt để xem model được chọn, chi phí và độ trễ.", "Send a prompt to see the chosen model, cost and latency.")}
               </p>
-              <div className="mt-2 grid w-full gap-3 sm:grid-cols-3">
-                {PROMPT_EXAMPLES.map((example) => (
-                  <button key={example.label} type="button" disabled={loading} onClick={() => setPrompt(example.text)}
-                    className="rounded-lg border border-[var(--line)] p-3 text-left text-sm transition hover:border-[var(--brand)] hover:bg-[var(--brand-soft)]">
-                    <strong className="block">{example.label}</strong>
-                    <span className="mt-1 line-clamp-3 text-xs text-[var(--muted)]">{example.text}</span>
-                  </button>
-                ))}
-              </div>
             </div>
           ) : (
             <ol className="mx-auto flex max-w-3xl flex-col gap-5">
@@ -208,6 +199,16 @@ function Playground() {
           )}
         </div>
 
+        {visible.length === 0 && (
+          <div className="mx-3 flex flex-wrap gap-2" aria-label={tr("Prompt mẫu", "Sample prompts")}>
+            {PROMPT_EXAMPLES.map((example) => (
+              <button key={example.label} type="button" disabled={loading} onClick={() => setPrompt(example.text)} title={example.text}
+                className="rounded-full border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--brand)] hover:text-[var(--brand)]">
+                {example.label}
+              </button>
+            ))}
+          </div>
+        )}
         <form onSubmit={send} className="m-3 rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-2 focus-within:border-[var(--brand)]">
           <div className="flex flex-wrap items-center gap-2 px-1 pb-2 text-xs text-[var(--muted)]">
             <label className="flex items-center gap-1.5">
