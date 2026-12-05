@@ -13,7 +13,7 @@ from fastapi.routing import APIRoute
 from pydantic import Field
 
 from src.api.deps import get_current_user, get_readable_app_ids
-from src.api.errors import ApiError
+from src.api.errors import ApiError, error_response
 from src.api.observability import _error
 from src.config import get_settings
 from src.db import is_postgres, open_postgres
@@ -35,6 +35,7 @@ from src.services.evaluation_quality import QualityService
 from src.services.evaluation_reports import ReportCursorError, ReportService
 from src.services.evaluation_repository import (
     EvaluationConflictError,
+    EvaluationEgressDeniedError,
     EvaluationValidationError,
 )
 from src.services.evaluation_runner import EvaluationRunner
@@ -90,6 +91,11 @@ class EvaluationsRoute(APIRoute):
                 return _error(422, "SCHEMA_VALIDATION_ERROR", "Invalid request parameters")
             except EvaluationConflictError:
                 return _error(409, "CONFLICT", "Version or idempotency conflict")
+            except EvaluationEgressDeniedError:
+                return error_response(
+                    400, "INVALID_EVALUATION", "External provider calls are not allowed for the evaluation application",
+                    details={"reason": "APP_EGRESS_DENIED"},
+                )
             except EvaluationValidationError:
                 return _error(400, "INVALID_EVALUATION", "Evaluation configuration is not compatible")
             except EvaluationUnavailableError:

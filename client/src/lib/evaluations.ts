@@ -194,11 +194,16 @@ export function markProgress(previous: ProgressMark | undefined, view: Pick<Eval
 export const isStalled = (mark: ProgressMark, now: number) => now - mark.since >= STALL_AFTER_MS;
 
 export class EvaluationHttpError extends Error {
-  constructor(readonly status: number, readonly code?: string, readonly requestId?: string) {
+  constructor(readonly status: number, readonly code?: string, readonly requestId?: string, reason?: "APP_EGRESS_DENIED") {
     super(status === 404 ? tr("Không tìm thấy báo cáo hoặc bạn chưa được chia sẻ quyền xem.", "Report not found, or it has not been shared with you.")
       : status === 401 ? tr("Vui lòng đăng nhập để tiếp tục.", "Please sign in to continue.")
       : status === 403 ? tr("Bạn không có quyền thực hiện thao tác này.", "You do not have permission to do this.")
       : status === 409 ? tr("Dữ liệu hoặc phiên bản đã thay đổi. Hãy kiểm tra lại lượt chạy.", "The data or version has changed. Check the run again.")
+      : status === 400 && code === "INVALID_EVALUATION" ? (reason === "APP_EGRESS_DENIED"
+        ? tr("Ứng dụng dùng cho lượt đánh giá chưa được phép gọi nhà cung cấp. Hãy chọn policy và dataset thuộc ứng dụng được cấp quyền.",
+          "This evaluation application cannot call external providers. Choose a policy and dataset for an authorized application.")
+        : tr("Cấu hình Evaluation chưa hợp lệ. Hãy kiểm tra dataset, policy, model baseline và rubric đã chọn.",
+          "The evaluation configuration is invalid. Check the selected dataset, policy, baseline model, and rubric."))
       : tr("Không thể hoàn tất thao tác Evaluation. Hãy thử lại.", "Could not complete the Evaluation action. Please try again."));
     this.name = "EvaluationHttpError";
   }
@@ -241,15 +246,20 @@ async function request<T>(token: string, path: string, options: Options = {}): P
   });
   if (!response.ok) {
     let code: string | undefined, requestId: string | undefined;
+    let reason: "APP_EGRESS_DENIED" | undefined;
     try {
       const error: unknown = await response.json();
       if (error && typeof error === "object") {
-        if ("error" in error && error.error && typeof error.error === "object" && "code" in error.error
-            && typeof error.error.code === "string" && /^[A-Z_]{1,64}$/.test(error.error.code)) code = error.error.code;
+        if ("error" in error && error.error && typeof error.error === "object") {
+          const envelope = error.error;
+          if ("code" in envelope && typeof envelope.code === "string" && /^[A-Z_]{1,64}$/.test(envelope.code)) code = envelope.code;
+          if ("details" in envelope && envelope.details && typeof envelope.details === "object"
+              && "reason" in envelope.details && envelope.details.reason === "APP_EGRESS_DENIED") reason = envelope.details.reason;
+        }
         if ("request_id" in error && typeof error.request_id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(error.request_id)) requestId = error.request_id;
       }
     } catch { /* HTML/error bodies must never become user-visible diagnostics. */ }
-    throw new EvaluationHttpError(response.status, code, requestId);
+    throw new EvaluationHttpError(response.status, code, requestId, reason);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

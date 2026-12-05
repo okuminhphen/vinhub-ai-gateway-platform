@@ -502,6 +502,8 @@ Response:
 {"run_id":"eval_001","status":"pending"}
 ```
 
+Nếu ứng dụng của lượt live nằm ngoài phạm vi được phép gọi provider, `POST /api/v1/admin/evaluations/runs` trả `400 INVALID_EVALUATION` với `error.details.reason = "APP_EGRESS_DENIED"`. Backend từ chối trước khi tạo lượt chạy hoặc gọi provider. Các lỗi cấu hình khác vẫn có mã `INVALID_EVALUATION`.
+
 **Response `200` khi completed:**
 ```json
 {
