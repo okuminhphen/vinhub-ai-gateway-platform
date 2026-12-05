@@ -88,6 +88,9 @@ class RoutingMetadata(TraceMetadata):
         "Model specified by caller",
         "Small LLM classification",
         "Low classifier confidence; policy safe route",
+        "Dynamic Jev smart routing",
+        "Single eligible model (Jev bypassed)",
+        "Deterministic policy fallback",
     ] | None = None
     fallback_models: tuple[Identifier, ...] = ()
     difficulty_source: Literal["explicit"] | None = None
@@ -143,6 +146,7 @@ class RequestTrace(TraceMetadata):
     cache_source_request_id: Identifier | None = None
     safety_flags: tuple[SafetyFlag, ...] = ()
     experiment: ExperimentAttribution | None = None
+    routing_decision: dict | None = None
 
     @field_validator("safety_flags")
     @classmethod

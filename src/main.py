@@ -8,6 +8,7 @@ from httpx import AsyncClient
 from openai import AsyncOpenAI
 from psycopg import Error, OperationalError
 
+from src.api.admin_guardrail import router as guardrail_router
 from src.api.admin_policy import policy_error_handler
 from src.api.admin_policy import router as policy_router
 from src.api.errors import error_response, install_error_handlers
@@ -71,6 +72,7 @@ from src.services.prompt_classifier import OpenAIPromptClassifier
 from src.services.rate_limit import create_rate_limiter
 from src.services.response_cache import RedisCacheStore, make_redis_response_cache
 from src.services.runtime_drift import report_startup_drift
+from src.services.smart_routing import DynamicModelRegistry, JevClient, SmartRouter
 
 
 @asynccontextmanager
@@ -220,8 +222,17 @@ async def lifespan(app: FastAPI):
                     )
                     if cache is not None and isinstance(cache.store, RedisCacheStore):
                         resources.push_async_callback(cache.store.close)
+                jev_client = JevClient.from_settings(settings)
+                if jev_client is not None:
+                    resources.push_async_callback(jev_client.aclose)
+                smart_router = SmartRouter(
+                    DynamicModelRegistry.for_postgres(settings.database_url),
+                    jev_client=jev_client,
+                    max_choices=settings.jev_max_choices,
+                )
                 active_gateway = ActivePolicyGateway(
-                    settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry, response_cache=cache,
+                    settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry,
+                    response_cache=cache, smart_router=smart_router,
                 )
                 app.state.gateway = active_gateway
                 if settings.f03_runtime_drift_mode == "warn":
@@ -283,6 +294,7 @@ install_error_handlers(app)
 app.include_router(f02_router, prefix="/api/v1")
 app.include_router(f02_audit_router, prefix="/api/v1")
 app.include_router(policy_router, prefix="/api/v1")
+app.include_router(guardrail_router, prefix="/api/v1")
 app.include_router(policy_optimization_router, prefix="/api/v1")
 app.include_router(routing_experiments_router, prefix="/api/v1")
 app.add_exception_handler(PolicyError, policy_error_handler)

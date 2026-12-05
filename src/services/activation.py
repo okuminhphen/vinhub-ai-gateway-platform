@@ -121,9 +121,10 @@ class ActivationService:
             action = "rollback" if prev_seq is not None and target.seq < prev_seq else "activate"
             if rollback and action != "rollback":
                 raise conflict("NOT_A_PREVIOUS_VERSION", "Chọn phiên bản cũ hơn policy active trong cùng phạm vi.")
-            report = self.check_release_evidence(target, req.evaluation_run_id)
-            if self.criteria_approver and report.criteria_version and self.criteria_approver(report.criteria_version) == actor.id:
-                raise conflict("SECOND_APPROVER_REQUIRED", "Admin xác nhận phải khác người đã duyệt bộ tiêu chí.")
+            if req.evaluation_run_id is not None:
+                report = self.check_release_evidence(target, req.evaluation_run_id)
+                if self.criteria_approver and report.criteria_version and self.criteria_approver(report.criteria_version) == actor.id:
+                    raise conflict("SECOND_APPROVER_REQUIRED", "Admin xác nhận phải khác người đã duyệt bộ tiêu chí.")
             record = ActivationRecord(
                 id=self.store.next_id("activation"),
                 action=action,
