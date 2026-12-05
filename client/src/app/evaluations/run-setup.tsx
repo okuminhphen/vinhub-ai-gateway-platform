@@ -12,6 +12,9 @@ import dashboard from "../_observability/dashboard.module.css";
 import { runStatus } from "./evaluation-format";
 import styles from "./evaluation.module.css";
 import { tr } from "@/lib/i18n";
+import { StatusBadge } from "@/components/ui";
+const statusTone = { pending: "gray", running: "amber", completed: "green", failed: "red" } as const;
+
 
 export type HistoryEntry = {
   runId: string;
@@ -73,10 +76,10 @@ export function RunHistory({ entries, selected, onSelect }: {
     </div>
     <div className={`${styles.body} ${styles.history}`}>
       {entries.length === 0 && <p className={styles.muted}>{tr("Chưa có lượt chạy trong phiên này.", "No runs in this session yet.")}</p>}
-      {entries.map((entry) => <button key={entry.runId} type="button" aria-pressed={entry.runId === selected} onClick={() => onSelect(entry.runId)}>
+      {entries.map((entry) => <button key={entry.runId} type="button" aria-pressed={entry.runId === selected} onClick={() => onSelect(entry.runId)} title={entry.runId}>
         <strong>{kindName[entry.kind]}</strong>
-        <span className={styles.muted}>{runStatus[entry.status]}</span>
-        <code className={styles.muted}>{entry.runId}</code>
+        <StatusBadge tone={statusTone[entry.status]}>{runStatus[entry.status]}</StatusBadge>
+        <code className={styles.muted}>{entry.runId.slice(0, 18)}…</code>
       </button>)}
     </div>
   </section>;

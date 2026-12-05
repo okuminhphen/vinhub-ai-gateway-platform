@@ -16,19 +16,21 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /** Chỉ hiển thị dữ liệu backend trả về — không tự suy ra routing ở frontend. */
-export function RoutingDecisionPanel({ meta }: { meta: GatewayMetadata | null }) {
+/** `framed=false` khi panel đã nằm trong một khung khác, ví dụ tab bên phải của Playground. */
+export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMetadata | null; framed?: boolean }) {
+  const Frame = framed ? Card : Plain;
   if (!meta) {
     return (
-      <Card>
+      <Frame>
         <h2 className="mb-2 font-semibold">Routing Decision</h2>
         <p className="text-sm text-[var(--muted)]">{tr("Gửi một prompt để xem quyết định định tuyến.", "Send a prompt to see the routing decision.")}</p>
-      </Card>
+      </Frame>
     );
   }
   const generation = meta.call_costs?.generation ?? [];
   const classifier = meta.call_costs?.classifier ?? [];
   return (
-    <Card>
+    <Frame>
       <h2 className="mb-3 font-semibold">Routing Decision</h2>
       <div className="mb-3 space-y-2 rounded-md bg-[var(--canvas)] p-3">
         <div>
@@ -70,6 +72,10 @@ export function RoutingDecisionPanel({ meta }: { meta: GatewayMetadata | null })
         <Row label="Latency" value={meta.latency_ms == null ? tr("Chưa có dữ liệu", "No data") : `${meta.latency_ms} ms`} />
         <Row label="Request ID" value={<code className="break-all text-xs">{meta.request_id}</code>} />
       </dl>
-    </Card>
+    </Frame>
   );
+}
+
+function Plain({ children }: { children: React.ReactNode }) {
+  return <div>{children}</div>;
 }

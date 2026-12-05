@@ -36,6 +36,7 @@ import {
 import { RunProgress } from "./run-progress";
 import { errorMessage, useRun } from "./use-run-history";
 import { tr } from "@/lib/i18n";
+import { EmptyState } from "@/components/ui";
 
 const defaultQuery: ReportQuery = { group_by: "task_type" };
 
@@ -322,8 +323,10 @@ function EvaluationWorkspace({
       {submitting && <p role="status" className={dashboard.notice}>{tr("Đang gửi lượt chạy…", "Submitting run…")}</p>}
       {submitError && <p role="alert" className={dashboard.notice}>{submitError}</p>}
     </div>
+    <div className={styles.split}>
+    <RunHistory entries={entries} selected={selected} onSelect={selectRun} />
     <div className={styles.stack}>
-      {!selected && <p className={dashboard.notice}>{tr("Chọn dataset và chạy đánh giá để xem kết quả tại đây.", "Choose a dataset and run an evaluation to see results here.")}</p>}
+      {!selected && <section className={dashboard.panel}><EmptyState>{tr("Chọn dataset và chạy đánh giá, hoặc chọn một lượt trong danh sách để xem kết quả.", "Run an evaluation, or pick a run from the list to see its results.")}</EmptyState></section>}
       {selected && !read && !view && <p className={dashboard.notice} role="status">{tr("Đang tải lượt chạy…", "Loading run…")}</p>}
       {read?.error && <div className={dashboard.notice} role="alert">
         <p>{read.error}</p><button className={dashboard.textButton} type="button" onClick={() => setRefresh(refresh + 1)}>{tr("Tải lại lượt chạy", "Reload run")}</button>
@@ -335,6 +338,6 @@ function EvaluationWorkspace({
             resumeError={resume?.runId === view.run_id ? resume.error : undefined}
             onResume={() => void resumeRun(view.run_id)} />)}
     </div>
-    <RunHistory entries={entries} selected={selected} onSelect={selectRun} />
+    </div>
   </div>;
 }

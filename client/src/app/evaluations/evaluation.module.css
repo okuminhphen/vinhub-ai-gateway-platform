@@ -12,7 +12,7 @@
   font-size: .875rem;
   cursor: pointer;
 }
-.actions button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+.actions button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .actions button:disabled, .button:disabled { opacity: .55; cursor: default; }
 .versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .65rem 1rem; margin-block: .75rem; }
 .versions dt { color: var(--muted); font-size: .75rem; }
@@ -21,13 +21,19 @@
 .setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin-top: .75rem; }
 .setup > :global(*) { min-width: 0; }
 .setup > p, .setup > dl, .setup > button { grid-column: 1 / -1; margin: 0; }
-.setup > button { justify-self: start; min-width: 12rem; }
+.setup > button { justify-self: end; min-width: 12rem; }
 .body label { min-width: 0; }
 .body select { text-overflow: ellipsis; }
-.history { display: grid; gap: .4rem; }
+/* Lịch sử lượt chạy ở cột trái, kết quả ở cột phải; hẹp thì xếp dọc. */
+.split { display: grid; grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 64rem) { .split { grid-template-columns: minmax(0, 1fr); } }
+.history { display: grid; gap: .35rem; max-height: 28rem; overflow-y: auto; }
 .history button {
   display: grid;
-  gap: .15rem;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  align-items: center;
+  gap: .15rem .5rem;
   text-align: start;
   padding: .55rem .65rem;
   min-height: 2.75rem;
@@ -36,7 +42,7 @@
   cursor: pointer;
 }
 .history [aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
-.history code { overflow-wrap: anywhere; }
+.history code { grid-column: 1 / -1; font-size: .75rem; }
 .warning { background: var(--review); border-color: var(--review-edge); }
 .progress { width: 100%; height: .7rem; accent-color: var(--accent); margin-block: .65rem; }
 .caseLink { min-height: 1.75rem; }
