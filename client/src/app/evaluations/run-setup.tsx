@@ -129,7 +129,10 @@ export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, on
           <label className={`${dashboard.field} ${styles.field}`}>
             {tr("Policy ứng viên", "Candidate policy")}{" "}
             <select value={live.selectedPolicyKey} disabled={live.lockCandidate} onChange={(event) => live.onPolicy(event.target.value)}>
-              {live.policies.length === 0 && <option value="">{tr("Chưa có policy", "No policy")}</option>}
+              <option value="" disabled>{live.lockCandidate
+                ? tr("Không tìm thấy phiên bản policy yêu cầu", "Requested policy version not found")
+                : live.policies.length === 0 ? tr("Chưa có policy", "No policy")
+                  : tr("Chọn policy ứng viên", "Choose a candidate policy")}</option>
               {live.policies.map((item) => (
                 <option key={policyKey(item)} value={policyKey(item)}>{item.name} · {item.version}</option>
               ))}

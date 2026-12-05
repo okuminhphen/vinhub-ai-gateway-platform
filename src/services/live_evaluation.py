@@ -28,7 +28,7 @@ from src.services.active_gateway import ActiveRoutingSettings, _trace_prices, re
 from src.services.catalog import CatalogService
 from src.services.evaluation_gate import RegressionApproval, binding_for_run
 from src.services.evaluation_live import classifier_model_identifier, parse_external_egress_apps
-from src.services.evaluation_repository import EvaluationValidationError
+from src.services.evaluation_repository import EvaluationEgressDeniedError, EvaluationValidationError
 from src.services.evaluation_runner import ExecutionPort
 from src.services.manage_regression_support import build_candidate_executor
 from src.services.policy import PolicyService
@@ -126,7 +126,7 @@ class LiveEvaluationResolver:
             eval_app_ids = tuple(sorted({case.application_id for case in dataset.cases}))
             scope = ("global",) if request.kind == "regression" else eval_app_ids
         if not eval_app_ids or any(app_id not in egress_apps for app_id in eval_app_ids):
-            raise EvaluationValidationError("Candidate scope is outside F01_EXTERNAL_EGRESS_APP_IDS")
+            raise EvaluationEgressDeniedError("Candidate scope is outside F01_EXTERNAL_EGRESS_APP_IDS")
 
         with policy_transaction(self.settings.database_url) as store:
             policies = PolicyService(store, CatalogService.for_store(store))

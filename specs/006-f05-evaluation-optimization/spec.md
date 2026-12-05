@@ -10,6 +10,8 @@ Platform Admin đo hiệu quả định tuyến và kiểm chứng cấu hình m
 
 Admin chọn một phiên bản dataset, một Fixed Model làm baseline và một cấu hình Intelligent Routing. Hệ thống đánh giá offline hai chiến lược trên cùng bộ prompt và điều kiện tương đương, dùng lượt chạy riêng cho benchmark. Kiểm thử riêng bằng tập fixture có nhãn và router cố định, đối chiếu ID case, rubric và cấu hình dùng ở hai phía. Case provider lỗi vẫn hiện trong báo cáo.
 
+Khi mở form live, Admin chọn policy ứng viên trước khi gửi lượt chạy. Liên kết từ Policies giữ đúng phiên bản đã chọn. Nếu ứng dụng của lượt live chưa được phép gọi provider, màn Evaluation hiển thị lý do và lượt chạy không được tạo.
+
 ### Story 2 — Đọc báo cáo và tìm nhóm cần điều chỉnh (P2)
 
 Admin mở lại báo cáo, xem quality, cost, latency, success rate và phân bố routing, rồi lọc tới nhóm tác vụ/model và ca lỗi để kiểm tra số liệu hỗ trợ. Engineer chỉ xem được báo cáo đã chia sẻ cho app được phép và không thể chạy benchmark. Kiểm thử độc lập bằng báo cáo mẫu cho hai app, gồm một nguồn benchmark thiếu latency.
