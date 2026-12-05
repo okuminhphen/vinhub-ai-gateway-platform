@@ -8,5 +8,5 @@ ALTER TABLE models
     ADD COLUMN IF NOT EXISTS metadata_source text,
     ADD COLUMN IF NOT EXISTS metadata_updated_at timestamptz;
 
-ALTER TABLE request_traces
+ALTER TABLE requests
     ADD COLUMN IF NOT EXISTS routing_decision jsonb;
