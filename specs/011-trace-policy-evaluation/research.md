@@ -16,6 +16,8 @@
 
 **Đã cân nhắc.** Job hoặc mô hình phát hiện bất thường sẽ thêm trạng thái, yêu cầu lịch sử và hướng vận hành. Pilot kiểm tính hữu ích của nhóm và ngưỡng trên fixture trước.
 
+**Vị trí hiển thị.** Panel Khoanh vùng lỗi nằm trên Overview và dùng app đã chọn ở bộ lọc. Người dùng có thể đổi cửa sổ từ 1 giờ sang 24 giờ và mở trace mẫu ngay từ nhóm lỗi.
+
 ## Mô phỏng bảo thủ trên metadata
 
 **Quyết định.** So hai policy version cố định theo các ca có trace và snapshot nguồn khớp. Chỉ hỗ trợ đổi giá trên các lượt đã quan sát và dừng ở một tiền tố đã quan sát theo luật fallback. Chỉ xét thay đổi cho phép, gồm bảng giá giả định và việc loại bỏ lượt fallback theo luật. Trace không có bằng chứng phù hợp cho thay đổi model, thứ tự hay điều kiện khác được loại, ghi lý do. Công thức, độ phủ và thứ tự lấy p95 ghi trong [contract](contracts/trace-analysis.md).
@@ -29,3 +31,5 @@
 **Lý do.** [Pareto hiện có](../../src/services/evaluation_reports.py) đã kiểm nhiều điều kiện tương thích, hỗ trợ báo cáo benchmark và loại điểm thiếu metric hoặc độ phủ. Báo cáo A/B hiện chưa có quality. [Báo cáo A/B](../../src/services/routing_experiments.py)
 
 **Đã cân nhắc.** Ghép chất lượng held-out vào từng request production sẽ suy diễn quá dữ liệu. Bổ sung lưu prompt thô mặc định mở rộng phạm vi dữ liệu và quy trình kiểm soát. Chỉ tiếp nhận bộ ca production đã được phép dùng lại qua lane F05.
+
+**Trạng thái pilot.** US1 dùng fixture tổng hợp cho nghiệm thu. Quyền dùng lại tập ca production cho US3 chưa được xác nhận, nên ca kiểm tra US3 tiếp tục dùng fixture cho đến khi có manifest được chủ dữ liệu duyệt.

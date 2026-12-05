@@ -4,7 +4,7 @@ Dùng xác thực Management API và error contract hiện có. Mọi truy vấn
 
 ## US1 · Báo cáo chẩn đoán
 
-`GET /api/v1/metrics/trace-diagnostics?application_id=…&end=…&window_hours=1` cho Admin hoặc kỹ sư có quyền đọc app. `end` bắt buộc có timezone. `window_hours` nhận 1 hoặc 24, mặc định 1. Baseline liền trước. `groups` gồm stage, model/provider, tín hiệu, tỷ lệ, chênh lệch, số request ảnh hưởng/được cứu, trạng thái và tối đa 5 trace mẫu. Hai cửa sổ dùng chung thời điểm chốt đọc. Lấy tối đa 5.000 trace mỗi cửa sổ và đọc thêm một dòng để biết có bị cắt.
+`GET /api/v1/metrics/trace-diagnostics?application_id=…&end=…&window_hours=1` cho Admin hoặc kỹ sư có quyền đọc app. `end` bắt buộc có timezone. `window_hours` nhận 1 hoặc 24, mặc định 1. Baseline liền trước. `groups` gồm stage, model/provider, tín hiệu, tỷ lệ, chênh lệch, số request ảnh hưởng/được cứu, trạng thái và tối đa 5 trace mẫu. Hai cửa sổ dùng chung thời điểm chốt đọc. Lấy tối đa 5.000 trace mỗi cửa sổ và đọc thêm một dòng để biết có bị cắt. Dữ liệu được giới hạn theo `F04_RETENTION_DAYS` ngay ở truy vấn.
 
 Stage `classifier`, `primary`, `fallback`, `guardrail`, `unknown` dựa trên metadata quan sát. Chỉ ghi `fallback` khi có bằng chứng đi dự phòng. Trace mô phỏng hiển thị riêng và loại khỏi mẫu số lỗi provider. `increased` cần đủ độ phủ, ít nhất 20 quan sát mỗi cửa sổ, ít nhất 3 lỗi hiện tại, tăng ít nhất 5 điểm phần trăm và gấp ít nhất 2 lần nền, bỏ điều kiện gấp đôi khi nền bằng 0. Khi dữ liệu trong retention nhưng ít lượt dùng `insufficient_sample`. Khi cửa sổ bị cắt hoặc không xác nhận được độ phủ lịch sử dùng `incomplete_data`. Hàng đầy đủ còn lại dùng `below_threshold`.
 

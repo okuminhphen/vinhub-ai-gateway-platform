@@ -58,6 +58,55 @@ class TraceMetadata(BaseModel):
             raise ValueError("Timestamp is outside the supported UTC range") from None
 
 
+DEFAULT_RETENTION_DAYS = 30
+
+DiagnosticStage = Literal["classifier", "primary", "fallback", "guardrail", "unknown"]
+DiagnosticCategory = Literal["provider", "request", "safety", "simulation"]
+DiagnosticStatus = Literal["increased", "below_threshold", "insufficient_sample", "incomplete_data"]
+
+
+class DiagnosticCounts(BaseModel):
+    events: NonNegativeInt
+    denominator: NonNegativeInt
+
+    @computed_field
+    @property
+    def rate(self) -> float | None:
+        return self.events / self.denominator if self.denominator else None
+
+
+class DiagnosticWindow(BaseModel):
+    start: AwareDatetime
+    end: AwareDatetime
+    traces_read: NonNegativeInt
+    truncated: bool
+    complete: bool
+
+
+class DiagnosticGroup(BaseModel):
+    category: DiagnosticCategory
+    stage: DiagnosticStage
+    model_id: Identifier | None
+    provider_id: Identifier | None
+    provider_name: str | None
+    signal: str
+    denominator_kind: Literal["attempt", "request"]
+    current: DiagnosticCounts
+    baseline: DiagnosticCounts
+    delta_pp: float | None
+    affected_requests: NonNegativeInt
+    recovered_requests: NonNegativeInt
+    trace_ids: Annotated[tuple[Identifier, ...], Field(max_length=5)]
+    status: DiagnosticStatus
+
+
+class TraceDiagnosticReport(BaseModel):
+    application_id: Identifier
+    current: DiagnosticWindow
+    baseline: DiagnosticWindow
+    groups: list[DiagnosticGroup]
+
+
 class TokenUsage(TraceMetadata):
     prompt_tokens: NonNegativeInt
     completion_tokens: NonNegativeInt

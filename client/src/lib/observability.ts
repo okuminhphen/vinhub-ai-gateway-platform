@@ -183,6 +183,32 @@ export type HistoryFilters = MetricsFilters & {
   limit?: number;
 };
 
+export type DiagnosticCounts = { events: number; denominator: number; rate: number | null };
+type DiagnosticWindow = { start: string; end: string; traces_read: number; truncated: boolean; complete: boolean };
+export type DiagnosticGroup = {
+  category: "provider" | "request" | "safety" | "simulation";
+  stage: "classifier" | "primary" | "fallback" | "guardrail" | "unknown";
+  model_id: string | null;
+  provider_id: string | null;
+  provider_name: string | null;
+  signal: string;
+  denominator_kind: "attempt" | "request";
+  current: DiagnosticCounts;
+  baseline: DiagnosticCounts;
+  delta_pp: number | null;
+  affected_requests: number;
+  recovered_requests: number;
+  trace_ids: string[];
+  status: "increased" | "below_threshold" | "insufficient_sample" | "incomplete_data";
+};
+export type TraceDiagnosticReport = {
+  application_id: string;
+  current: DiagnosticWindow;
+  baseline: DiagnosticWindow;
+  groups: DiagnosticGroup[];
+};
+type DiagnosticFilters = { application_id: string; end: string; window_hours: 1 | 24 };
+
 export type AlertMetric = "total_cost_usd" | "p95_latency_ms";
 export type AlertUnit = "USD" | "ms";
 export type AlertWindow = 1 | 24;
@@ -245,7 +271,7 @@ export function requestTraceHref(requestId: string, filters: Omit<RequestLocatio
   return requestHistoryHref({ ...filters, request_id: requestId });
 }
 
-type RequestOptions = { filters?: HistoryFilters | SummaryFilters; signal?: AbortSignal } & (
+type RequestOptions = { filters?: HistoryFilters | SummaryFilters | DiagnosticFilters; signal?: AbortSignal } & (
   | { method?: "GET"; body?: never }
   | { method: "POST" | "PATCH"; body: AlertThresholdInput | AlertThresholdPatch }
 );
@@ -269,6 +295,10 @@ async function request<T>(path: string, token: string, options: RequestOptions =
   });
   if (!response.ok) throw new ObservabilityHttpError(response.status);
   return response.json() as Promise<T>;
+}
+
+export function getTraceDiagnostics(token: string, filters: DiagnosticFilters, signal?: AbortSignal) {
+  return request<TraceDiagnosticReport>("/metrics/trace-diagnostics", token, { filters, signal });
 }
 
 export function getMetricsSummary(token: string, filters?: SummaryFilters, signal?: AbortSignal) {

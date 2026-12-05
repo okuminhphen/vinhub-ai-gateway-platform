@@ -23,6 +23,7 @@ import { CostComparisonPanel } from "./cost-comparison";
 import { MetricsCharts } from "./metrics-charts";
 import { overviewDates, parseUtcDay } from "./utc-days";
 import { AlertsPanel } from "./alerts-panel";
+import { TraceDiagnosticsPanel } from "./trace-diagnostics-panel";
 import { GettingStarted } from "./getting-started";
 import styles from "../_observability/dashboard.module.css";
 import { tr } from "@/lib/i18n";
@@ -129,6 +130,7 @@ function Overview({ initial }: { initial: OverviewFilters }) {
           </div>
           <AlertsPanel token={token} isAdmin={user?.role === "platform_admin"} filters={query} apps={apps}
             missingCosts={data.summary.coverage.cost_requests.total - data.summary.coverage.cost_requests.available} />
+          <TraceDiagnosticsPanel token={token} applicationId={query.application_id} until={to} />
           <ModelBreakdown models={data.models} />
           <ScopeMeasurements summary={data.summary} />
         </>

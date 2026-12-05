@@ -14,6 +14,9 @@ from psycopg.types.json import Jsonb
 from src.db import open_postgres
 from src.models.evaluation import QualityObservation, QualityPublicationPolicy, content_hash
 from src.models.observability import (
+    DEFAULT_RETENTION_DAYS as DEFAULT_RETENTION_DAYS,
+)
+from src.models.observability import (
     Alert,
     AlertThreshold,
     AlertThresholdConfig,
@@ -42,7 +45,6 @@ from src.services.postgres_routing_experiments import settle_trace
 
 logger = getLogger(__name__)
 
-DEFAULT_RETENTION_DAYS = 30
 DEFAULT_LATE_GRACE_MINUTES = 10
 
 _INSERT_REQUEST = """

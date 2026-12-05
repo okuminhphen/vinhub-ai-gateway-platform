@@ -393,11 +393,16 @@ Trace F04 có thể có `experiment` với ID thử nghiệm, nhánh được g�
 |---|---|---|---|
 | GET | `/api/v1/metrics/summary` | Engineer/Admin | Tổng quan theo phạm vi quyền |
 | GET | `/api/v1/metrics/by-model` | Engineer/Admin | Theo model |
+| GET | `/api/v1/metrics/trace-diagnostics` | Engineer/Admin | So hai cửa sổ lỗi theo app và dẫn về trace |
 | GET | `/api/v1/requests` | Engineer/Admin | Lịch sử request, filter + cursor |
 | GET | `/api/v1/requests/{request_id}` | Engineer/Admin | Chi tiết routing và fallback attempts theo mã từ Gateway/Playground |
 | GET/POST | `/api/v1/admin/alert-thresholds` | Admin | Xem và tạo ngưỡng chi phí hoặc độ trễ theo phạm vi và cửa sổ đo |
 | PATCH | `/api/v1/admin/alert-thresholds/{id}` | Admin | Cập nhật hoặc tắt ngưỡng |
 | GET | `/api/v1/alerts` | Engineer/Admin | Cảnh báo Dashboard lọc theo quyền app |
+
+**GET `/api/v1/metrics/trace-diagnostics`** — F04 đọc theo một `application_id` bắt buộc. `end` là timestamp ISO có timezone, `window_hours` là 1 hoặc 24 và mặc định 1. Cửa sổ hiện tại kết thúc ở `end` và so với cửa sổ liền trước cùng độ dài. Cả hai cửa sổ dùng điều kiện [bắt đầu, kết thúc) và cùng mốc đọc trace. Mỗi cửa sổ tối đa 5.000 trace.
+
+Nhóm tín hiệu có bước xử lý, model/provider nếu xác minh được, mã lỗi, số lỗi và mẫu số theo lượt gọi hoặc theo request, cùng số request ảnh hưởng và được fallback cứu đã khử trùng. Cờ an toàn và timeout mô phỏng tách khỏi lỗi provider. Mỗi nhóm hiện tối đa năm trace cùng app. Khi mẫu ít, ngoài retention hoặc truy vấn bị cắt, báo cáo hiện trạng thái thiếu dữ liệu phù hợp. [Contract chi tiết](../specs/011-trace-policy-evaluation/contracts/trace-analysis.md#us1--báo-cáo-chẩn-đoán)
 
 **GET `/api/v1/metrics/summary?from=2026-11-01&to=2026-11-16&application_id=app_001`**
 

@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from src.models.observability import DEFAULT_RETENTION_DAYS
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -62,6 +64,7 @@ class Settings(BaseSettings):
     gateway_rate_limit_per_minute: int = Field(default=60, ge=0)
     # F02: quyền egress mặc định khi tạo ứng dụng mới (mặc định False theo nguyên tắc fail-closed).
     f02_default_external_egress: bool = False
+    f04_retention_days: int = Field(default=DEFAULT_RETENTION_DAYS, ge=1, le=36500)
     # F03: báo khi cấu hình runtime khác bằng chứng hồi quy của policy active. Không chặn request.
     f03_runtime_drift_mode: Literal["warn", "off"] = "warn"
 

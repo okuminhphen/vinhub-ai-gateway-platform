@@ -58,3 +58,23 @@ test("Overview gửi model so sánh và đọc ước tính mà không đổi th
   assert.equal(summary.cost_comparison.estimated_cost_usd, null);
 });
 
+test("Khoanh vùng lỗi gửi đủ app, cuối cửa sổ và số giờ, liên kết đúng app", async t => {
+  const originalFetch = global.fetch;
+  const abort = new AbortController();
+  global.fetch = async (input, options) => {
+    const url = new URL(input);
+    assert.equal(url.pathname, "/api/v1/metrics/trace-diagnostics");
+    assert.equal(url.searchParams.get("application_id"), "app_001");
+    assert.equal(url.searchParams.get("end"), "2026-12-05T10:00:00Z");
+    assert.equal(url.searchParams.get("window_hours"), "24");
+    assert.equal(options.signal, abort.signal);
+    return new Response(JSON.stringify({ groups: [{ delta_pp: null }] }));
+  };
+  t.after(() => { global.fetch = originalFetch; });
+
+  const result = await api.getTraceDiagnostics("token", {
+    application_id: "app_001", end: "2026-12-05T10:00:00Z", window_hours: 24,
+  }, abort.signal);
+  assert.equal(result.groups[0].delta_pp, null);
+  assert.equal(api.requestTraceHref("req_001", { application_id: "app_001" }), "/requests?application_id=app_001&request_id=req_001");
+});

@@ -6,25 +6,25 @@
 
 ## Giai đoạn 1 · Chuẩn bị
 
-- [ ] T001 Chốt ngưỡng pilot, vị trí hiển thị trên Overview và cách ghi nhận quyền dùng tập ca production trong `specs/011-trace-policy-evaluation/research.md`. Nếu quyền dữ liệu chưa rõ, giữ US3 ở fixture.
-- [ ] T002 Nạp fixture cùng hai app và dữ liệu hai cửa sổ trong `tests/fixtures/trace_analysis.py`. Ghim đồng hồ UTC, gồm 8/20 Gemini 429 có fallback, mẫu 0/20, cache, guardrail, mô phỏng và trace thiếu trường.
+- [x] T001 Chốt ngưỡng pilot, vị trí hiển thị trên Overview và cách ghi nhận quyền dùng tập ca production trong `specs/011-trace-policy-evaluation/research.md`. Nếu quyền dữ liệu chưa rõ, giữ US3 ở fixture.
+- [x] T002 Nạp fixture cùng hai app và dữ liệu hai cửa sổ trong `tests/fixtures/trace_analysis.py`. Ghim đồng hồ UTC, gồm 8/20 Gemini 429 có fallback, mẫu 0/20, cache, guardrail, mô phỏng và trace thiếu trường.
 
 ## Giai đoạn 2 · Nền dùng chung
 
-- [ ] T003 Kiểm lại đường đọc `TraceStore.snapshot`, `recorded_before`, chỉ mục và cách resolve retention trong `src/services/observability.py` và `src/services/postgres_observability.py`. Chuẩn hóa lọc một app, cửa sổ UTC nửa mở và đọc thêm một dòng để báo cắt. Giữ hành vi caller hiện có.
-- [ ] T004 Gắn kiểm scope trước truy vấn và tra trace mẫu qua `src/services/observability_access.py` cùng `src/services/observability.py`. Dùng kết quả tra theo app và quyền hiện hành cho US1–US3.
+- [x] T003 Kiểm lại đường đọc `TraceStore.snapshot`, `recorded_before`, chỉ mục và cách resolve retention trong `src/services/observability.py` và `src/services/postgres_observability.py`. Chuẩn hóa lọc một app, cửa sổ UTC nửa mở và đọc thêm một dòng để báo cắt. Giữ hành vi caller hiện có.
+- [x] T004 Gắn kiểm scope trước truy vấn và tra trace mẫu qua `src/services/observability_access.py` cùng `src/services/observability.py`. Dùng kết quả tra theo app và quyền hiện hành cho US1–US3.
 
 ## Giai đoạn 3 · US1 — Tự động khoanh vùng lỗi (P1, MVP)
 
 **Nghiệm thu độc lập** — Fixture Gemini cho ra 8/20 so với 0/20, tăng 40 điểm phần trăm, tám request ảnh hưởng và tám được cứu. Mở được trace đúng app. Số thấp, mô phỏng hoặc thiếu dữ liệu có nhãn đúng.
 
-- [ ] T005 [P] [US1] Viết unit test nhóm lỗi, số đếm request duy nhất, 0 ở baseline, mức ngưỡng, kết quả không đủ mẫu, cache, hủy và mô phỏng trong `tests/test_services/test_trace_diagnostics.py`.
-- [ ] T006 [P] [US1] Viết ít nhất ba test API trong `tests/test_api/test_trace_diagnostics.py` cho báo cáo được cấp quyền, app ngoài quyền và tham số sai. Thêm tích hợp PostgreSQL trong `tests/postgres/test_trace_diagnostics.py` cho ranh giới cửa sổ, trace cũ và giới hạn truy vấn.
-- [ ] T007 [US1] Định nghĩa báo cáo và enum trong `src/models/observability.py`. Giới hạn 5 trace, `rate` có thể trống, tách các trạng thái `increased`, `below_threshold`, `insufficient_sample`, `incomplete_data`.
-- [ ] T008 [US1] Gom bằng chứng theo stage, provider/model và mã lỗi trong `src/services/trace_diagnostics.py`. Dùng mẫu số theo lượt hoặc request. Áp quy tắc 20/20, ít nhất 3 lỗi, tăng 5 điểm phần trăm và gấp đôi khi nền khác 0. Kiểm fallback đã phục hồi, không suy nguyên nhân từ trường thiếu.
-- [ ] T009 [US1] Nối đường đọc báo cáo vào `src/api/observability.py` và cập nhật `docs/Contracts.md`. Cho Admin hoặc engineer có quyền đọc app. Hỗ trợ 1 hoặc 24 giờ và tối đa 5.000 trace mỗi cửa sổ.
-- [ ] T010 [US1] Nối kiểu dữ liệu và panel từ `client/src/lib/observability.ts` vào `client/src/app/overview/overview-page.tsx`. Hiển thị mẫu số, độ phủ, lỗi và liên kết `client/src/app/(dashboard)/requests/page.tsx`.
-- [ ] T011 [US1] Kiểm hai vai trò, mobile, liên kết trace, không có dữ liệu và mục tiêu p95 báo cáo với PostgreSQL fixture. Ghi kết quả vào `specs/011-trace-policy-evaluation/validation.md` theo `specs/011-trace-policy-evaluation/quickstart.md`.
+- [x] T005 [P] [US1] Viết unit test nhóm lỗi, số đếm request duy nhất, 0 ở baseline, mức ngưỡng, kết quả không đủ mẫu, cache, hủy và mô phỏng trong `tests/test_services/test_trace_diagnostics.py`.
+- [x] T006 [P] [US1] Viết ít nhất ba test API trong `tests/test_api/test_trace_diagnostics.py` cho báo cáo được cấp quyền, app ngoài quyền và tham số sai. Thêm tích hợp PostgreSQL trong `tests/postgres/test_trace_diagnostics.py` cho ranh giới cửa sổ, trace cũ và giới hạn truy vấn.
+- [x] T007 [US1] Định nghĩa báo cáo và enum trong `src/models/observability.py`. Giới hạn 5 trace, `rate` có thể trống, tách các trạng thái `increased`, `below_threshold`, `insufficient_sample`, `incomplete_data`.
+- [x] T008 [US1] Gom bằng chứng theo stage, provider/model và mã lỗi trong `src/services/trace_diagnostics.py`. Dùng mẫu số theo lượt hoặc request. Áp quy tắc 20/20, ít nhất 3 lỗi, tăng 5 điểm phần trăm và gấp đôi khi nền khác 0. Kiểm fallback đã phục hồi, không suy nguyên nhân từ trường thiếu.
+- [x] T009 [US1] Nối đường đọc báo cáo vào `src/api/observability.py` và cập nhật `docs/Contracts.md`. Cho Admin hoặc engineer có quyền đọc app. Hỗ trợ 1 hoặc 24 giờ và tối đa 5.000 trace mỗi cửa sổ.
+- [x] T010 [US1] Nối kiểu dữ liệu và panel từ `client/src/lib/observability.ts` vào `client/src/app/overview/overview-page.tsx`. Hiển thị mẫu số, độ phủ, lỗi và liên kết `client/src/app/(dashboard)/requests/page.tsx`.
+- [x] T011 [US1] Kiểm hai vai trò, mobile, liên kết trace, không có dữ liệu và mục tiêu p95 báo cáo với PostgreSQL fixture. Ghi kết quả vào `specs/011-trace-policy-evaluation/validation.md` theo `specs/011-trace-policy-evaluation/quickstart.md`.
 
 ## Giai đoạn 4 · US2 — Mô phỏng từ metadata (P2)
 

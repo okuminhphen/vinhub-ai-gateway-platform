@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Protocol
 from uuid import uuid4
 
@@ -30,6 +30,7 @@ from src.models.observability import (
     AlertThreshold,
     AlertThresholdConfig,
     AlertThresholdPatch,
+    AlertWindow,
     AttemptError,
     AttemptStatus,
     Identifier,
@@ -41,6 +42,7 @@ from src.models.observability import (
     RequestStatus,
     RequestTrace,
     SafetyFlag,
+    TraceDiagnosticReport,
 )
 from src.services.alert_delivery import Channel, configured_destinations
 from src.services.observability import (
@@ -62,6 +64,7 @@ from src.services.observability_access import (
     read_scope,
     require_admin,
 )
+from src.services.trace_diagnostics import trace_diagnostics
 
 
 class SourcesUnavailableError(RuntimeError):
@@ -200,6 +203,45 @@ Sources = Annotated[ObservabilitySources, Depends(get_sources)]
 def _check_application(sources: ObservabilitySources, application_id: str | None) -> None:
     if application_id is not None and not sources.application_exists(application_id):
         raise NotFoundError
+
+
+class TraceDiagnosticFilters(BaseModel):
+    application_id: Identifier
+    end: AwareDatetime
+    window_hours: AlertWindow = 1
+
+    @field_validator("window_hours", mode="before")
+    @classmethod
+    def parse_window_hours(cls, value: object) -> object:
+        if isinstance(value, str) and value in {"1", "24"}:
+            return int(value)
+        return value
+
+    @field_validator("end", mode="before")
+    @classmethod
+    def check_end(cls, value: object) -> datetime:
+        if not isinstance(value, str) or "T" not in value:
+            raise ValueError("Expected an ISO datetime with a timezone")
+        end = _datetime.validate_python(value)
+        try:
+            end = end.astimezone(UTC)
+            end - timedelta(days=2)
+        except OverflowError:
+            raise ValueError("Window is outside the supported UTC range") from None
+        return end
+
+
+@router.get("/metrics/trace-diagnostics")
+def diagnostics(
+    caller: Caller, sources: Sources, filters: Annotated[TraceDiagnosticFilters, Query()],
+) -> TraceDiagnosticReport:
+    read_scope(caller, filters.application_id)
+    _check_application(sources, filters.application_id)
+    return trace_diagnostics(
+        sources.store, caller, filters.application_id, filters.end, filters.window_hours,
+        now=datetime.now(UTC), retention_days=get_settings().f04_retention_days,
+        provider_lookup=sources.provider_lookup,
+    )
 
 
 @router.get("/metrics/summary")
