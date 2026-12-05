@@ -173,17 +173,9 @@ function EvaluationWorkspace({
   const submissionInFlight = useRef(false);
 
   const policies = useMemo(() => livePolicies ?? [], [livePolicies]);
-  const [selectedPolicyKey, setSelectedPolicyKey] = useState(() => {
-    if (!liveOptions) return "";
-    if (requestedCandidate?.id && requestedCandidate.version) {
-      const exact = (livePolicies ?? []).find(
-        (p) => p.id === requestedCandidate.id && p.version === requestedCandidate.version,
-      );
-      if (exact) return policyKey(exact);
-    }
-    return livePolicies?.[0] ? policyKey(livePolicies[0]) : "";
-  });
-  const selectedPolicy = policies.find((item) => policyKey(item) === selectedPolicyKey) ?? policies[0];
+  const requestedPolicyKey = requestedCandidate?.id && requestedCandidate.version ? policyKey(requestedCandidate) : "";
+  const [chosenPolicyKey, setChosenPolicyKey] = useState("");
+  const selectedPolicy = policies.find((item) => policyKey(item) === (requestedPolicyKey || chosenPolicyKey));
   const baselineModels = useMemo(() => policyModels(selectedPolicy, liveModels ?? []), [selectedPolicy, liveModels]);
   const [chosenBaseline, setChosenBaseline] = useState("");
   const baselineModelId = baselineModels.some((item) => item.id === chosenBaseline)
@@ -244,8 +236,9 @@ function EvaluationWorkspace({
     setSubmitError(undefined);
   }
 
-  function buildInput(targetDataset: DatasetMetadata): EvaluationRunInput {
-    if (!liveOptions || !selectedPolicy) return createFixtureInput(targetDataset, kind);
+  function buildInput(targetDataset: DatasetMetadata): EvaluationRunInput | undefined {
+    if (!liveOptions) return createFixtureInput(targetDataset, kind);
+    if (!selectedPolicy || !baselineModelId || !rubricVersion || (kind === "regression" && !criteriaVersion)) return;
     return {
       kind,
       dataset_id: targetDataset.dataset_id,
@@ -261,11 +254,13 @@ function EvaluationWorkspace({
 
   async function submit() {
     if (!dataset || submissionInFlight.current) return;
+    const input = buildInput(dataset);
+    if (!input) return;
     submissionInFlight.current = true;
     setSubmitting(true);
     setSubmitError(undefined);
     try {
-      const next = operation.current ?? { kind, submission: new EvaluationSubmission(buildInput(dataset)) };
+      const next = operation.current ?? { kind, submission: new EvaluationSubmission(input) };
       operation.current = next;
       const accepted = await startEvaluation(token, next.submission, AbortSignal.timeout(15_000));
       operation.current = null;
@@ -298,14 +293,14 @@ function EvaluationWorkspace({
     executionProfile: liveOptions.execution_profile,
     policies,
     selectedPolicyKey: selectedPolicy ? policyKey(selectedPolicy) : "",
-    lockCandidate: Boolean(requestedCandidate?.id && requestedCandidate.version),
+    lockCandidate: Boolean(requestedPolicyKey),
     baselineModels,
     baselineModelId,
     rubrics,
     rubricVersion,
     criteria: criteriaList,
     criteriaVersion,
-    onPolicy: (next) => { clearRetry(); setSelectedPolicyKey(next); setChosenBaseline(""); },
+    onPolicy: (next) => { clearRetry(); setChosenPolicyKey(next); setChosenBaseline(""); },
     onBaseline: (next) => { clearRetry(); setChosenBaseline(next); },
     onRubric: (next) => { clearRetry(); setChosenRubric(next); },
     onCriteria: (next) => { clearRetry(); setChosenCriteria(next); },

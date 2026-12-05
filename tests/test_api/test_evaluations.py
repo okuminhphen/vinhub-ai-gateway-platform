@@ -1,5 +1,7 @@
 """Management API contract with server-side fixture identities."""
 
+from types import SimpleNamespace
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -81,6 +83,33 @@ def test_dataset_validation_safe_errors(evaluation_api, f05_samples):
     assert client.post(path + "/unknown/versions/v1/publish").status_code == 404
     response = client.post(path, json={"credential": "private-canary"})
     assert response.status_code == 422 and "private-canary" not in response.text
+
+
+def test_live_run_reports_egress_denial_without_dispatch(evaluation_api, monkeypatch):
+    from src.config import Settings
+    from src.services import live_evaluation
+    from src.services.active_gateway import ActiveRoutingSettings
+    from src.services.evaluation_runner import EvaluationRunner
+    from tests.fixtures.f05.runtime import benchmark_request, build_runtime
+
+    app, client = evaluation_api
+    runtime = build_runtime()
+    resolver = live_evaluation.LiveEvaluationResolver(Settings(), ActiveRoutingSettings(external_egress_app_ids="app_enabled"))
+    runner = EvaluationRunner.for_live(runtime.runner.repository, resolver, runtime.runner.scorer)
+    app.state.evaluation_sources = EvaluationSources(runtime.datasets, runner, auto_work=True)
+    authenticate(app)
+    monkeypatch.setattr(live_evaluation, "read_candidate_snapshot", lambda *_: SimpleNamespace(
+        snapshot=SimpleNamespace(application_id="private-canary-app"),
+    ))
+    monkeypatch.setattr(runner, "work", lambda _run_id: pytest.fail("Denied run must not dispatch"))
+
+    body = benchmark_request().model_dump(mode="json") | {"execution_profile": "live_f01_v1"}
+    response = client.post("/api/v1/admin/evaluations/runs", json=body)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_EVALUATION"
+    assert response.json()["error"]["details"] == {"reason": "APP_EGRESS_DENIED"}
+    assert "private-canary-app" not in response.text
 
 
 def test_run_submission_lifecycle_idempotency_and_auth(evaluation_api):
