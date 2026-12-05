@@ -78,4 +78,13 @@ Fixed Luna v24 hoàn tất 20/20, phí catalog 0,00194640 USD, p50/p95 2.136/5.8
 
 Bốn lỗi HTTP 429 của Qwen đều fallback sang GPT-5.4 mini. Tổng phí catalog lượt mới là **0,01452505 USD**. Sổ bảo thủ ghi **0,01609158 USD** cho lượt mới và **0,38587708 USD / 0,51 USD** lũy kế, gồm khoản dự phòng của lượt bị gián đoạn.
 
-Global vẫn active v22 với run kích hoạt cũ. Draft v24 đủ điều kiện để Phụng dùng run mới khi kích hoạt trên màn Policies. PhungAPP vẫn active v23.
+### Xác minh sau kích hoạt
+
+Theo xác nhận của Phụng, Global v24 được kích hoạt trên màn Policies lúc **05:49:05 ngày 05/12/2026 (UTC+7)** bằng run `eval_a0c546a37ea94dc484b495837cef19c4` và gate `gate_1c3b768faa58438aa0a8113fb7456387`. Lịch sử kích hoạt trên dashboard ghi `policy_v22 → policy_v24` và đúng mã run.
+
+| Phạm vi | Phiên bản đang áp dụng | Trạng thái trên dashboard |
+| --- | --- | --- |
+| Toàn hệ thống | `policy_v24` | Khớp bằng chứng |
+| PhungAPP - IT Helpdesk | `policy_v23` | Khớp bằng chứng |
+
+Cảnh báo lệch bằng chứng đã hết trên màn Policies sau khi kích hoạt. Phần xác minh sau kích hoạt lấy từ dashboard và lịch sử hiển thị. Lần đối chiếu bổ sung trực tiếp với PostgreSQL chưa thực hiện được vì Docker Desktop đã dừng. Việc cập nhật báo cáo không phát sinh phí provider.
