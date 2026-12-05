@@ -87,4 +87,4 @@ Theo xác nhận của Phụng, Global v24 được kích hoạt trên màn Poli
 | Toàn hệ thống | `policy_v24` | Khớp bằng chứng |
 | PhungAPP - IT Helpdesk | `policy_v23` | Khớp bằng chứng |
 
-Cảnh báo lệch bằng chứng đã hết trên màn Policies sau khi kích hoạt. Phần xác minh sau kích hoạt lấy từ dashboard và lịch sử hiển thị. Lần đối chiếu bổ sung trực tiếp với PostgreSQL chưa thực hiện được vì Docker Desktop đã dừng. Việc cập nhật báo cáo không phát sinh phí provider.
+Cảnh báo lệch bằng chứng đã hết trên màn Policies sau khi kích hoạt. Sau khi Docker Desktop khởi động lại, truy vấn chỉ đọc PostgreSQL xác nhận lượt kích hoạt Global số 9, ID `activation_5e225d81ec9b44899f1146493996568a`, dùng đúng run trên. PhungAPP giữ lượt kích hoạt số 8. Bộ kiểm tra runtime của Gateway trả `match` cho cả hai phạm vi với fingerprint `22a87e063e59ea46603784e59f40aaf510be395c6686743bcf7e75c31f6e25ea`. Việc đối chiếu không phát sinh phí provider.
