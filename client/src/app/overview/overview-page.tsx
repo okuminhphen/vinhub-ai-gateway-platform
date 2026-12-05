@@ -121,10 +121,11 @@ function Overview({ initial }: { initial: OverviewFilters }) {
             <CostComparisonPanel key={JSON.stringify(query)} token={token} filters={query}
               initial={data.summary.cost_comparison} />
           )}
-          <MetricsCharts summary={data.summary} from={from} to={to} />
+          <MetricsCharts summary={data.summary} from={from} to={to}>
+            <CacheMetricsPanel summary={data.summary} />
+          </MetricsCharts>
           <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
             requestHref={(id) => requestTraceHref(id, query)} />
-          <CacheMetricsPanel summary={data.summary} />
           <ModelBreakdown models={data.models} />
           <AlertsPanel token={token} isAdmin={user?.role === "platform_admin"} filters={query} apps={apps}
             missingCosts={data.summary.coverage.cost_requests.total - data.summary.coverage.cost_requests.available} />

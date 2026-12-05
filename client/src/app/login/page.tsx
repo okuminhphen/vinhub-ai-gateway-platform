@@ -11,8 +11,9 @@ import { Logo } from "@/components/icons";
 import landing from "../landing.module.css";
 import splash from "./splash.module.css";
 
-// Trang đăng nhập luôn dùng nền tối với thẻ sáng, không đổi theo theme của dashboard.
-const field = "h-12 w-full rounded-lg border border-[#6b7f94] bg-white px-3.5 text-base text-[#07182b]";
+// Trang đăng nhập luôn dùng tông tối, không đổi theo theme của dashboard.
+const field = "h-12 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3.5 text-base text-white placeholder:text-[#8a86b3] outline-none transition focus:border-[#8b6cf0] focus:bg-white/[0.09] focus:ring-4 focus:ring-[#8b6cf0]/25";
+const BACKDROP = "radial-gradient(55% 45% at 80% 8%, rgba(109,78,224,0.34), transparent 70%), radial-gradient(45% 40% at 12% 95%, rgba(34,211,238,0.14), transparent 70%), #0c0b22";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -56,7 +57,7 @@ export default function LoginPage() {
   const eyeLabel = showPassword ? text("Ẩn mật khẩu", "Hide password") : text("Hiện mật khẩu", "Show password");
 
   return (
-    <main className="relative isolate grid min-h-dvh place-items-center overflow-hidden bg-[linear-gradient(135deg,#12163a_0%,#231c4c_52%,#3a1f59_100%)] p-4 text-[#f4f2ff]">
+    <main className="relative isolate grid min-h-dvh place-items-center overflow-hidden p-4 text-[#f4f2ff]" style={{ background: BACKDROP }}>
       {target && <EnterSplash language={language} />}
       <div className={landing.shapes} aria-hidden="true"><i /><i /><i /><i /></div>
       <div className="relative w-full max-w-[420px]">
@@ -64,7 +65,7 @@ export default function LoginPage() {
           <h1 className="text-3xl"><Link href="/" aria-label="SmartRoute"><Logo className="text-3xl" /></Link></h1>
           <p className="text-[#a5f3fc]">{text("AI Gateway · một API cho mọi model", "AI Gateway · one API for every model")}</p>
         </div>
-        <form onSubmit={submit} className="space-y-4 rounded-[20px] bg-white p-9 text-[#07182b] shadow-[0_40px_90px_rgba(6,8,30,0.5)]">
+        <form onSubmit={submit} className="space-y-4 rounded-[20px] border border-white/10 bg-[#15132f]/80 p-9 text-[#f1efff] shadow-[0_40px_90px_rgba(4,5,24,0.6)] backdrop-blur-xl">
           <h2 className="text-2xl font-semibold">{text("Đăng nhập", "Sign in")}</h2>
           <label className="block text-sm font-medium">
             Email
@@ -74,7 +75,7 @@ export default function LoginPage() {
             <label htmlFor="password">{text("Mật khẩu", "Password")}</label>
             <div className="relative mt-1.5">
               <input id="password" className={`${field} pr-12`} type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder={text("Nhập mật khẩu", "Enter your password")} required value={password} onChange={(e) => setPassword(e.target.value)} />
-              <button type="button" aria-label={eyeLabel} title={eyeLabel} onClick={() => setShowPassword((v) => !v)} className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-lg text-[#45607a]">
+              <button type="button" aria-label={eyeLabel} title={eyeLabel} onClick={() => setShowPassword((v) => !v)} className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-xl text-[#bbb5df] hover:text-white">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   {showPassword ? (
                     <>
@@ -89,7 +90,7 @@ export default function LoginPage() {
             </div>
           </div>
           <ErrorNote message={error} />
-          <button className="h-12 w-full rounded-lg bg-[#22d3ee] font-bold text-[#0a1030] hover:bg-[#67e8f9] disabled:opacity-60" type="submit" disabled={loading}>
+          <button className="h-12 w-full rounded-xl bg-[linear-gradient(90deg,#6d4ee0,#8b6cf0_45%,#22d3ee)] font-semibold text-white shadow-[0_14px_36px_rgba(109,78,224,0.45)] transition hover:brightness-110 disabled:opacity-60" type="submit" disabled={loading}>
             {loading ? text("Đang đăng nhập…", "Signing in…") : text("Đăng nhập", "Sign in")}
           </button>
         </form>

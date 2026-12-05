@@ -257,8 +257,31 @@
 .fallback { margin-inline-start: 0.375rem; color: var(--warning); font-size: 0.75rem; }
 
 /* Biểu đồ theo ngày chiếm hết chiều ngang; ba thẻ phân bố cao bằng nhau ở hàng dưới, dài thì cuộn trong thẻ. */
-.charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.chartBreakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; min-width: 0; }
+.charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; container-type: inline-size; }
+/* Các thẻ phân bố xếp 2 cột, thẻ lẻ cuối kéo hết hàng; màn rất rộng thì xếp một hàng để không còn ô trống. */
+.chartBreakdowns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
+@container (min-width: 40rem) {
+  .chartBreakdowns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chartBreakdowns > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@container (min-width: 76rem) {
+  .chartBreakdowns { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .chartBreakdowns > :last-child:nth-child(odd) { grid-column: auto; }
+}
+.cacheBody { display: flex; flex: 1 0 auto !important; flex-direction: column; gap: 0.75rem; padding: 0.875rem 1rem; }
+.cacheRate { display: flex; align-items: baseline; gap: 0.5rem; color: var(--muted); font-size: 0.875rem; }
+.cacheRate strong { color: var(--ink); font-size: 2rem; font-weight: 720; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.cacheBar { display: flex; gap: 2px; height: 0.625rem; overflow: hidden; border-radius: 999px; background: var(--soft); }
+.cacheBar span { min-width: 4px; }
+.cacheBar [data-kind="Hit"], .cacheLegend [data-kind="Hit"] dt::before { background: var(--brand); }
+.cacheBar [data-kind="Miss"], .cacheLegend [data-kind="Miss"] dt::before { background: var(--hue-2, #60a5fa); }
+.cacheBar [data-kind="Bypass"], .cacheLegend [data-kind="Bypass"] dt::before { background: var(--muted); opacity: 0.55; }
+.cacheLegend { display: grid; gap: 0.5rem; margin-top: auto; }
+.cacheLegend > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line); padding-top: 0.5rem; }
+.cacheLegend dt { display: grid; grid-template-columns: 0.625rem minmax(0, 1fr); align-items: center; column-gap: 0.5rem; font-weight: 620; }
+.cacheLegend dt::before { content: ""; width: 0.625rem; height: 0.625rem; border-radius: 3px; }
+.cacheLegend small { grid-column: 2; color: var(--muted); font-size: 0.75rem; font-weight: 450; }
+.cacheLegend dd { font-size: 1.125rem; font-weight: 680; font-variant-numeric: tabular-nums; }
 .chartBreakdowns > section { display: flex; flex-direction: column; height: 22rem; }
 .chartBreakdowns > section > div:first-child { flex: none; }
 .chartBreakdowns > section > :not(:first-child) { flex: none; }

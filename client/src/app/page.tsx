@@ -9,6 +9,7 @@ import { setLanguage, useLanguage } from "@/lib/i18n";
 import { landingContent } from "./landing-content";
 import styles from "./landing.module.css";
 import { HeroGlobe } from "./hero-globe";
+import { FlowStory } from "./_flow/flow-story";
 
 /** Hiện dần các khối có data-reveal khi cuộn tới. Không có JavaScript thì mọi nội dung vẫn hiển thị. */
 function useReveal() {
@@ -135,6 +136,8 @@ export default function LandingPage() {
           ))}
         </div>
       </section>
+
+      <FlowStory language={language} />
 
       <section id="audience" className={styles.aurora}>
         <div className={styles.lights} aria-hidden="true"><i /><i /><i /></div>
