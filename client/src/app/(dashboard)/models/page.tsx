@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSessionUser } from "@/components/AppShell";
-import { ErrorNote, btnGhost } from "@/components/ui";
+import { ErrorNote, PageHeader, SegmentTabs, btnGhost } from "@/components/ui";
 import { f03Api, messageOf, type CatalogModel, type Provider } from "@/lib/f03Api";
 import { ModelsPanel, ProvidersPanel } from "./catalog-panel";
+import { tr } from "@/lib/i18n";
 
 async function loadCatalog() {
   const [models, providers] = await Promise.all([f03Api.models(), f03Api.providers()]);
@@ -15,6 +16,7 @@ function CatalogPage() {
   const [data, setData] = useState<{ models: CatalogModel[]; providers: Provider[] }>();
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
+  const [tab, setTab] = useState<"models" | "providers">("models");
 
   useEffect(() => {
     let mounted = true;
@@ -32,14 +34,19 @@ function CatalogPage() {
     }
   }, []);
 
-  return <div className="mx-auto w-full max-w-6xl space-y-5">
-    <h1 className="text-2xl font-semibold tracking-tight">Models</h1>
+  return <div className="space-y-5">
+    <PageHeader title="Models" subtitle={tr("Danh mục model, giá và nhà cung cấp dùng cho định tuyến.", "Model catalog, prices and providers used for routing.")}>
+      <SegmentTabs label="Models" value={tab} onChange={setTab} options={[
+        { id: "models", label: `Models${data ? ` · ${data.models.length}` : ""}` },
+        { id: "providers", label: `Providers${data ? ` · ${data.providers.length}` : ""}` },
+      ]} />
+    </PageHeader>
     <ErrorNote message={error} />
-    {error && <button className={btnGhost} type="button" onClick={() => { setError(""); retry((n) => n + 1); }}>Thử tải lại</button>}
-    {!data && !error && <p role="status">Đang tải catalog…</p>}
+    {error && <button className={btnGhost} type="button" onClick={() => { setError(""); retry((n) => n + 1); }}>{tr("Thử tải lại", "Try reloading")}</button>}
+    {!data && !error && <p role="status">{tr("Đang tải catalog…", "Loading catalog…")}</p>}
     {data && <>
-      <ModelsPanel models={data.models} providers={data.providers} refresh={refresh} />
-      <ProvidersPanel providers={data.providers} refresh={refresh} />
+      {tab === "models" ? <ModelsPanel models={data.models} providers={data.providers} refresh={refresh} />
+        : <ProvidersPanel providers={data.providers} refresh={refresh} />}
     </>}
   </div>;
 }
@@ -47,5 +54,5 @@ function CatalogPage() {
 export default function ModelsPage() {
   return useSessionUser()?.role === "platform_admin"
     ? <CatalogPage />
-    : <p role="alert">Trang Models dành cho Platform Admin.</p>;
+    : <p role="alert">{tr("Trang Models dành cho Platform Admin.", "The Models page is for Platform Admins.")}</p>;
 }

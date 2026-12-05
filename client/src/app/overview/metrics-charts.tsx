@@ -5,13 +5,14 @@ import { formatCost, formatLatency, formatRate, integer } from "../_observabilit
 import styles from "../_observability/dashboard.module.css";
 import { chartDates } from "./utc-days";
 import { DailyLineChart } from "./daily-line-chart";
+import { tr } from "@/lib/i18n";
 
 type ChartRow = { id: string; label: string; amount: number | null; display: string; coverage?: string };
 
 function Bars({ rows, label, scale }: { rows: ChartRow[]; label: string; scale?: number }) {
   // Nhiều nhóm chung một thang thì cột nhãn và số phải rộng bằng nhau để độ dài thanh so được.
   const rowClass = scale === undefined ? styles.barRow : `${styles.barRow} ${styles.sharedScaleRow}`;
-  if (!rows.length) return <p className={styles.empty}>Không có request trong khoảng đã chọn.</p>;
+  if (!rows.length) return <p className={styles.empty}>{tr("Không có request trong khoảng đã chọn.", "No requests in the selected range.")}</p>;
   const maximum = scale ?? rows.reduce((max, { amount }) => Math.max(max, amount ?? 0), 0);
   return (
     <ul className={styles.bars} aria-label={label}>
@@ -33,9 +34,9 @@ function Bars({ rows, label, scale }: { rows: ChartRow[]; label: string; scale?:
 
 const metrics = [
   { key: "total_requests", label: "Request", format: (value: number) => integer.format(value), min: 4 },
-  { key: "total_cost_usd", label: "Chi phí ước tính", format: (value: number) => formatCost(String(value)), min: 0.000001 },
+  { key: "total_cost_usd", get label() { return tr("Chi phí ước tính", "Estimated cost"); }, format: (value: number) => formatCost(String(value)), min: 0.000001 },
   { key: "total_tokens", label: "Token", format: (value: number) => integer.format(value), min: 4 },
-  { key: "error_rate", label: "Tỷ lệ lỗi", format: formatRate, min: 1 },
+  { key: "error_rate", get label() { return tr("Tỷ lệ lỗi", "Error rate"); }, format: formatRate, min: 1 },
   { key: "p95_latency_ms", label: "P95 latency", format: formatLatency, min: 4 },
 ] as const;
 
@@ -46,7 +47,7 @@ function dailyValue(metric: Metric, day?: DailyMetrics): Omit<ChartRow, "id" | "
   const measured = (amount: number | null, display: string, samples?: { available: number; total: number }) => ({
     amount,
     display,
-    coverage: samples && samples.available < samples.total ? `${samples.available}/${samples.total} có số đo` : undefined,
+    coverage: samples && samples.available < samples.total ? tr(`${samples.available}/${samples.total} có số đo`, `${samples.available}/${samples.total} measured`) : undefined,
   });
 
   switch (metric) {
@@ -77,11 +78,11 @@ function ProviderBreakdown({ rows }: { rows: ProviderMetrics[] }) {
   return (
     <section className={styles.panel} aria-labelledby="overview-providers">
       <div className={styles.panelHeading}>
-        <h2 id="overview-providers">Lượt gọi theo provider</h2><span>Gồm cả lỗi và fallback</span>
+        <h2 id="overview-providers">{tr("Lượt gọi theo provider", "Calls by provider")}</h2><span>{tr("Gồm cả lỗi và fallback", "Includes errors and fallbacks")}</span>
       </div>
-      <Bars label="Số lượt gọi theo provider" rows={rows.map((row) => ({
+      <Bars label={tr("Số lượt gọi theo provider", "Number of calls by provider")} rows={rows.map((row) => ({
         id: row.provider_id === null ? "unknown" : "provider:" + row.provider_id,
-        label: row.provider_name ?? "Chưa xác định",
+        label: row.provider_name ?? tr("Chưa xác định", "Unknown"),
         amount: row.total_attempts,
         display: integer.format(row.total_attempts),
       }))} />
@@ -90,8 +91,8 @@ function ProviderBreakdown({ rows }: { rows: ProviderMetrics[] }) {
 }
 
 const difficulties = [
-  { id: "easy", label: "Dễ" }, { id: "medium", label: "Trung bình" }, { id: "hard", label: "Khó" },
-  { id: null, label: "Chưa phân loại" },
+  { id: "easy", get label() { return tr("Dễ", "Easy"); } }, { id: "medium", get label() { return tr("Trung bình", "Medium"); } }, { id: "hard", get label() { return tr("Khó", "Hard"); } },
+  { id: null, get label() { return tr("Chưa phân loại", "Unclassified"); } },
 ] as const;
 
 function RoutingDistribution({ rows }: { rows: RoutingDistributionEntry[] }) {
@@ -101,9 +102,9 @@ function RoutingDistribution({ rows }: { rows: RoutingDistributionEntry[] }) {
   return (
     <section className={styles.panel} aria-labelledby="overview-routing">
       <div className={styles.panelHeading}>
-        <h2 id="overview-routing">Phân bố độ khó → model</h2><span>Số request theo model trả kết quả</span>
+        <h2 id="overview-routing">{tr("Phân bố độ khó → model", "Difficulty → model distribution")}</h2><span>{tr("Số request theo model trả kết quả", "Requests by responding model")}</span>
       </div>
-      {!rows.length && <p className={styles.empty}>Không có request trong khoảng đã chọn.</p>}
+      {!rows.length && <p className={styles.empty}>{tr("Không có request trong khoảng đã chọn.", "No requests in the selected range.")}</p>}
       {difficulties.map(({ id, label }) => {
         const group = rows.filter((row) => row.difficulty === id);
         if (!group.length) return null;
@@ -111,9 +112,9 @@ function RoutingDistribution({ rows }: { rows: RoutingDistributionEntry[] }) {
         return (
           <div key={id ?? "none"}>
             <h3 className={styles.barGroup}>{label} · {integer.format(total)} request</h3>
-            <Bars scale={scale} label={`Model trả kết quả cho request độ khó ${label}`} rows={group.map((row) => ({
+            <Bars scale={scale} label={tr(`Model trả kết quả cho request độ khó ${label}`, `Responding models for ${label} requests`)} rows={group.map((row) => ({
               id: row.model_id === null ? "none" : "model:" + row.model_id,
-              label: row.model_id ? names.model(row.model_id) : "Chưa có kết quả",
+              label: row.model_id ? names.model(row.model_id) : tr("Chưa có kết quả", "No results yet"),
               amount: row.request_count,
               display: integer.format(row.request_count),
             }))} />
@@ -135,11 +136,11 @@ export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; 
       <section className={styles.panel} aria-labelledby="overview-period">
         <div className={styles.panelHeading}>
           <div>
-            <h2 id="overview-period">Hoạt động theo ngày</h2>
-            <span>{dates === observed ? "UTC · Ngày có request" : "UTC"}</span>
+            <h2 id="overview-period">{tr("Hoạt động theo ngày", "Daily activity")}</h2>
+            <span>{dates === observed ? tr("UTC · Ngày có request", "UTC · Days with requests") : "UTC"}</span>
           </div>
           <div className={styles.chartField}>
-            <label htmlFor="trend-metric">Chỉ số</label>
+            <label htmlFor="trend-metric">{tr("Chỉ số", "Metric")}</label>
             <select id="trend-metric" value={metric.key} onChange={(event) => {
               const selected = metrics.find(({ key }) => key === event.target.value);
               if (selected) setMetric(selected);
@@ -159,10 +160,10 @@ export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; 
         {summary.routing_distribution && <RoutingDistribution rows={summary.routing_distribution} />}
         <ProviderBreakdown rows={summary.provider_breakdown} />
         <section className={styles.panel} aria-labelledby="overview-models">
-          <div className={styles.panelHeading}><h2 id="overview-models">Model trả kết quả</h2></div>
-          <Bars label="Số request theo model trả kết quả" rows={summary.model_distribution.map((row) => ({
+          <div className={styles.panelHeading}><h2 id="overview-models">{tr("Model trả kết quả", "Responding model")}</h2></div>
+          <Bars label={tr("Số request theo model trả kết quả", "Requests by responding model")} rows={summary.model_distribution.map((row) => ({
             id: row.model_id === null ? "none" : "model:" + row.model_id,
-            label: row.model_id ? names.model(row.model_id) : "Chưa có kết quả",
+            label: row.model_id ? names.model(row.model_id) : tr("Chưa có kết quả", "No results yet"),
             amount: row.request_count,
             display: integer.format(row.request_count),
           }))} />

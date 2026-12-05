@@ -7,6 +7,7 @@ import { formatQuality, outcomeName, strategyName } from "./evaluation-format";
 import styles from "./evaluation.module.css";
 import type { ReportAccess } from "./report-access";
 import { errorMessage } from "./use-run-history";
+import { tr } from "@/lib/i18n";
 
 type Read<T> = { data: T } | { error: string };
 const latency = (item: EvaluationCaseView) => formatLatency(item.latency.value === null ? null : Number(item.latency.value));
@@ -32,18 +33,18 @@ export function CaseList({ access, query, onCase, onUnavailable }: {
   }, [access, cursor, onUnavailable, query, retry]);
 
   const page = read && "data" in read ? read.data : undefined;
-  return <section className={dashboard.panel} aria-label="Danh sách case">
-    <div className={dashboard.panelHeading}><h2>Danh sách case</h2>{page && <span>Trang {stack.length + 1}</span>}</div>
-    {!read && <p className={dashboard.empty} role="status">Đang tải case…</p>}
+  return <section className={dashboard.panel} aria-label={tr("Danh sách case", "Case list")}>
+    <div className={dashboard.panelHeading}><h2>{tr("Danh sách case", "Case list")}</h2>{page && <span>Trang {stack.length + 1}</span>}</div>
+    {!read && <p className={dashboard.empty} role="status">{tr("Đang tải case…", "Loading cases…")}</p>}
     {read && "error" in read && <div className={styles.body} role="alert">
-      <p>{read.error}</p><button className={styles.button} type="button" onClick={() => { setRead(undefined); setRetry(retry + 1); }}>Tải lại case</button>
+      <p>{read.error}</p><button className={styles.button} type="button" onClick={() => { setRead(undefined); setRetry(retry + 1); }}>{tr("Tải lại case", "Reload cases")}</button>
     </div>}
-    {page && (page.items.length === 0 ? <p className={dashboard.empty}>Không có case khớp bộ lọc.</p> : <>
-      <div className={dashboard.tableViewport} tabIndex={0} role="region" aria-label="Bảng case">
+    {page && (page.items.length === 0 ? <p className={dashboard.empty}>{tr("Không có case khớp bộ lọc.", "No cases match the filters.")}</p> : <>
+      <div className={dashboard.tableViewport} tabIndex={0} role="region" aria-label={tr("Bảng case", "Case table")}>
         <table className={dashboard.table}>
-          <thead><tr><th scope="col">Case</th><th scope="col">Chiến lược</th><th scope="col">Kết quả</th><th scope="col">Latency</th></tr></thead>
+          <thead><tr><th scope="col">Case</th><th scope="col">{tr("Chiến lược", "Strategy")}</th><th scope="col">{tr("Kết quả", "Result")}</th><th scope="col">Latency</th></tr></thead>
           <tbody>{page.items.map((item) => <tr key={item.request_id}>
-            <th scope="row"><button type="button" className={dashboard.textButton} onClick={() => onCase(item)}>{item.case_id}</button><br /><small>{item.task_type ?? "Không có nhãn"} · Lần {item.repetition}</small></th>
+            <th scope="row"><button type="button" className={dashboard.textButton} onClick={() => onCase(item)}>{item.case_id}</button><br /><small>{item.task_type ?? tr("Không có nhãn", "No label")}{" "}{tr("· Lần", "· Run")}{" "}{item.repetition}</small></th>
             <td>{strategyName[item.strategy]}</td><td>{outcomeName[item.outcome]}</td><td>{latency(item)}</td>
           </tr>)}</tbody>
         </table>
@@ -51,7 +52,7 @@ export function CaseList({ access, query, onCase, onUnavailable }: {
       {(stack.length > 0 || page.next_cursor) && <div className={`${styles.body} ${styles.actions} ${styles.flush}`}>
         <button type="button" disabled={stack.length === 0} onClick={() => {
           setRead(undefined); setCursor(stack.at(-1)); setStack(stack.slice(0, -1));
-        }}>Trang trước</button>
+        }}>{tr("Trang trước", "Previous page")}</button>
         <button type="button" disabled={!page.next_cursor} onClick={() => {
           setRead(undefined); setStack([...stack, cursor]); setCursor(page.next_cursor ?? undefined);
         }}>Trang sau</button>
@@ -80,24 +81,24 @@ export function CaseDetail({ access, reference, onClose, onUnavailable }: {
   }, [access, onUnavailable, reference]);
 
   const item = read && "data" in read ? read.data : undefined;
-  return <section className={dashboard.panel} aria-label={`Chi tiết ${reference.case_id}`}>
+  return <section className={dashboard.panel} aria-label={tr(`Chi tiết ${reference.case_id}`, `Details of ${reference.case_id}`)}>
     <div className={dashboard.panelHeading}>
-      <h2 ref={setHeading} tabIndex={-1}>Chi tiết {reference.case_id}</h2>
-      <button className={dashboard.textButton} type="button" onClick={onClose}>Đóng chi tiết</button>
+      <h2 ref={setHeading} tabIndex={-1}>{tr("Chi tiết", "Details")}{" "}{reference.case_id}</h2>
+      <button className={dashboard.textButton} type="button" onClick={onClose}>{tr("Đóng chi tiết", "Close details")}</button>
     </div>
     <div className={styles.body}>
-      {!read && <p role="status">Đang tải chi tiết…</p>}
+      {!read && <p role="status">{tr("Đang tải chi tiết…", "Loading details…")}</p>}
       {read && "error" in read && <p role="alert">{read.error}</p>}
       {item && <>
-        <p>{strategyName[item.strategy]} · {outcomeName[item.outcome]} · Lần {item.repetition}</p>
+        <p>{strategyName[item.strategy]} · {outcomeName[item.outcome]}{" "}{tr("· Lần", "· Run")}{" "}{item.repetition}</p>
         <dl className={styles.versions}>
-          <div><dt>Model trả lời</dt><dd><ModelName id={item.actual_model} /></dd></div>
+          <div><dt>{tr("Model trả lời", "Responding model")}</dt><dd><ModelName id={item.actual_model} /></dd></div>
           <div><dt>Quality</dt><dd>{formatQuality(item.quality.value)} · {item.quality.source}</dd></div>
-          <div><dt>Chi phí</dt><dd>{formatCost(item.cost.value)}</dd></div>
+          <div><dt>{tr("Chi phí", "Cost")}</dt><dd>{formatCost(item.cost.value)}</dd></div>
           <div><dt>Latency</dt><dd>{latency(item)} · {item.latency.source}</dd></div>
         </dl>
         <p className={styles.muted}>Request <code>{item.request_id}</code>{item.safe_error_code && <> · {item.safe_error_code}</>}</p>
-        {item.attempts.length > 0 && <ol className={styles.flush} aria-label="Các lượt gọi model">
+        {item.attempts.length > 0 && <ol className={styles.flush} aria-label={tr("Các lượt gọi model", "Model calls")}>
           {item.attempts.map((attempt) => <li key={attempt.attempt_number}>{attempt.attempt_number}. <ModelName id={attempt.model_id} /> · {outcomeName[attempt.status]} · {formatLatency(attempt.latency_ms)}</li>)}
         </ol>}
       </>}

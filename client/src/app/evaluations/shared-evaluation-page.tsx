@@ -12,9 +12,10 @@ import { sharedAccess } from "./report-access";
 import { ReportResults } from "./report-results";
 import { kindName } from "./run-setup";
 import { errorMessage } from "./use-run-history";
+import { tr } from "@/lib/i18n";
 
 const defaultQuery: ReportQuery = { group_by: "task_type" };
-const unavailableMessage = "Không tìm thấy báo cáo hoặc bạn chưa được chia sẻ quyền xem.";
+const unavailableMessage = () => tr("Không tìm thấy báo cáo hoặc bạn chưa được chia sẻ quyền xem.", "Report not found, or it has not been shared with you.");
 
 export function SharedEvaluationPage({ appId, reportId }: { appId: string; reportId: string }) {
   const user = useSessionUser();
@@ -23,8 +24,8 @@ export function SharedEvaluationPage({ appId, reportId }: { appId: string; repor
 
   return <div className={styles.stack}>
     <header className={dashboard.header}>
-      <div><h1>Báo cáo được chia sẻ</h1><p>Kết quả đánh giá của ứng dụng được cấp quyền</p></div>
-      <span className={dashboard.status}>Chỉ đọc</span>
+      <div><h1>{tr("Báo cáo được chia sẻ", "Shared report")}</h1><p>{tr("Kết quả đánh giá của ứng dụng được cấp quyền", "Evaluation results for permitted applications")}</p></div>
+      <span className={dashboard.status}>{tr("Chỉ đọc", "Read only")}</span>
     </header>
     <SharedReport key={user.id} token={token} appId={appId} reportId={reportId} />
   </div>;
@@ -71,20 +72,20 @@ function SharedReport({ token, appId, reportId }: { token: string; appId: string
   }, []);
 
   const current = read?.key === key ? read : undefined;
-  if (current?.unavailable) return <div className={dashboard.notice} role="alert"><h2>Không tìm thấy báo cáo</h2><p>{unavailableMessage}</p></div>;
+  if (current?.unavailable) return <div className={dashboard.notice} role="alert"><h2>{tr("Không tìm thấy báo cáo", "Report not found")}</h2><p>{unavailableMessage()}</p></div>;
   if (current?.error) return <div className={dashboard.notice} role="alert">
-    <p>{current.error}</p><button className={dashboard.textButton} type="button" onClick={() => setRetry(retry + 1)}>Tải lại báo cáo</button>
+    <p>{current.error}</p><button className={dashboard.textButton} type="button" onClick={() => setRetry(retry + 1)}>{tr("Tải lại báo cáo", "Reload report")}</button>
   </div>;
 
   const report = current?.report ?? read?.report;
-  if (!report) return <p className={dashboard.notice} role="status">Đang tải báo cáo…</p>;
+  if (!report) return <p className={dashboard.notice} role="status">{tr("Đang tải báo cáo…", "Loading report…")}</p>;
 
   return <div className={styles.workspace}>
-    <section className={dashboard.panel} aria-label="Thông tin báo cáo">
-      <div className={dashboard.panelHeading}><h2>Báo cáo đang xem</h2><span>{kindName[report.kind]}</span></div>
+    <section className={dashboard.panel} aria-label={tr("Thông tin báo cáo", "Report information")}>
+      <div className={dashboard.panelHeading}><h2>{tr("Báo cáo đang xem", "Current report")}</h2><span>{kindName[report.kind]}</span></div>
       <dl className={`${styles.body} ${styles.versions}`}>
-        <div><dt>Ứng dụng</dt><dd><ApplicationName id={report.application_ids[0]} /></dd></div>
-        <div><dt>Hoàn tất</dt><dd>{utcTime.format(new Date(report.completed_at))} UTC</dd></div>
+        <div><dt>{tr("Ứng dụng", "Application")}</dt><dd><ApplicationName id={report.application_ids[0]} /></dd></div>
+        <div><dt>{tr("Hoàn tất", "Completed")}</dt><dd>{utcTime.format(new Date(report.completed_at))} UTC</dd></div>
         <div><dt>Dataset</dt><dd>{report.dataset_id}/{report.dataset_version}</dd></div>
         <div><dt>Rubric</dt><dd>{report.rubric_version}</dd></div>
       </dl>

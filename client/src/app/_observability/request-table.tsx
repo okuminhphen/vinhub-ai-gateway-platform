@@ -3,6 +3,8 @@ import { ApplicationName, ModelName } from "@/components/DisplayNames";
 import type { RequestHistoryItem } from "@/lib/observability";
 import { formatCost, formatLatency, requestStatus, utcTime } from "./format";
 import styles from "./dashboard.module.css";
+import { tr } from "@/lib/i18n";
+import { EmptyState } from "@/components/ui";
 
 export function RequestTable({
   rows, label, requestHref, selectedId, compact = false,
@@ -13,16 +15,16 @@ export function RequestTable({
   selectedId?: string;
   compact?: boolean;
 }) {
-  if (!rows.length) return <p className={styles.empty}>Không có request trong phạm vi đã chọn.</p>;
+  if (!rows.length) return <EmptyState href="/playground" action={tr("Gửi thử trong Playground", "Try one in the Playground")}>{tr("Không có request trong phạm vi đã chọn.", "No requests in the selected scope.")}</EmptyState>;
   return (
     <div className={styles.tableViewport} tabIndex={0} role="region" aria-label={label}>
       <table className={compact ? `${styles.table} ${styles.compactTable}` : styles.table}>
         <thead>
           <tr>
-            <th scope="col">Thời điểm (UTC)</th><th scope="col">Request ID</th><th scope="col">Ứng dụng</th>
+            <th scope="col">{tr("Thời điểm (UTC)", "Time (UTC)")}</th><th scope="col">Request ID</th><th scope="col">{tr("Ứng dụng", "Application")}</th>
             <th scope="col">Model</th>
-            <th scope="col">Trạng thái</th>
-            {!compact && <th scope="col" className={styles.numeric}>Chi phí</th>}
+            <th scope="col">{tr("Trạng thái", "Status")}</th>
+            {!compact && <th scope="col" className={styles.numeric}>{tr("Chi phí", "Cost")}</th>}
             <th scope="col" className={styles.numeric}>Latency</th>
           </tr>
         </thead>

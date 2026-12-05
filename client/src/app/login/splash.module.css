@@ -1,0 +1,18 @@
+/* Màn hình chờ sau khi đăng nhập: vòng sáng chạy một vòng quanh logo rồi vào dashboard. */
+.splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; color: #fff; background: radial-gradient(50% 50% at 50% 45%, rgb(109 78 224 / .38), transparent 70%), #0c0b22; animation: appear .3s ease-out both; }
+.stack { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.badge { position: relative; display: grid; place-items: center; width: 148px; height: 148px; }
+.ring { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; }
+.track { fill: none; stroke: rgb(255 255 255 / .08); stroke-width: 4; }
+.progress { fill: none; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw 1.4s cubic-bezier(.65, 0, .35, 1) .1s forwards; filter: drop-shadow(0 0 6px rgb(139 108 240 / .8)); }
+.logo { width: 64px; height: 64px; filter: drop-shadow(0 0 24px rgb(139 108 240 / .8)); animation: pop .6s .15s ease-out both; }
+.name { font-size: 2rem; font-weight: 800; letter-spacing: -.02em; animation: pop .6s .3s ease-out both; }
+.name span { color: #a5b4fc; }
+.hint { font-size: .875rem; color: #bbb5df; animation: pop .6s .45s ease-out both; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) {
+  .splash, .logo, .name, .hint { animation: none; }
+  .progress { animation: none; stroke-dashoffset: 0; }
+}

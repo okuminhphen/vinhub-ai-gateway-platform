@@ -1,6 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { Icon } from "./icons";
+
+/** Khung trống thống nhất: icon, lời nhắn và một liên kết tới bước tiếp theo nếu có. */
+export function EmptyState({ children, href, action }: { children: ReactNode; href?: string; action?: string }) {
+  return (
+    <div className="m-2 flex flex-col items-center gap-2 rounded-lg border border-dashed border-[var(--line)] px-4 py-8 text-center text-sm text-[var(--muted)]">
+      <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Icon name="inbox" className="h-5 w-5" /></span>
+      <div>{children}</div>
+      {href && action && <Link href={href} className="font-medium text-[var(--ink)] underline underline-offset-4">{action}</Link>}
+    </div>
+  );
+}
 
 export const btn =
   "inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -17,12 +30,41 @@ const tones = {
   amber: "bg-[var(--warning-bg)] text-[var(--warning)]",
 } as const;
 
+/** Tiêu đề trang thống nhất: tên trang, mô tả ngắn và nút thao tác bên phải. */
+export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        {subtitle && <p className="text-sm text-[var(--muted)]">{subtitle}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Thanh tab dạng nút chia đoạn, dùng để tách các khu vực lớn trong một trang. */
+export function SegmentTabs<T extends string>({ value, options, onChange, label }: {
+  value: T; options: readonly { id: T; label: string }[]; onChange: (id: T) => void; label: string;
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="inline-flex flex-wrap gap-1 rounded-lg bg-[var(--soft)] p-1 text-sm">
+      {options.map((o) => (
+        <button key={o.id} type="button" role="tab" aria-selected={o.id === value} onClick={() => onChange(o.id)}
+          className={`min-h-9 rounded-md px-4 ${o.id === value ? "bg-[var(--surface)] font-semibold shadow-sm" : "text-[var(--muted)] hover:text-[var(--ink)]"}`}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function StatusBadge({ tone, children }: { tone: keyof typeof tones; children: ReactNode }) {
   return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>{children}</span>;
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 ${className}`}>{children}</section>;
+  return <section className={`rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 ${className}`}>{children}</section>;
 }
 
 export function ErrorNote({ message }: { message: string }) {
@@ -51,7 +93,7 @@ export function DataTable<T>({
   onRowClick?: (row: T) => void;
   selectedKey?: string;
 }) {
-  if (!rows.length) return <div className="py-8 text-center text-sm text-[var(--muted)]">{empty}</div>;
+  if (!rows.length) return <EmptyState>{empty}</EmptyState>;
   return (
     <div className="overflow-x-auto">
       <table className="min-w-full whitespace-nowrap text-left text-sm">

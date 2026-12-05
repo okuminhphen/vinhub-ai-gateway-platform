@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useDisplayNames } from "@/components/DisplayNames";
 import { previewRoleQuery, readSampleRole, sampleRoles, type SampleRole } from "./preview";
 import styles from "./dashboard.module.css";
+import { tr } from "@/lib/i18n";
 
 export function DashboardShell({
   current, role, children,
@@ -18,7 +19,7 @@ export function DashboardShell({
         <div className={styles.brand}>
           <span className={styles.brandMark} aria-hidden="true" />SmartRoute
         </div>
-        <nav className={styles.nav} aria-label="Điều hướng">
+        <nav className={styles.nav} aria-label={tr("Điều hướng", "Navigation")}>
           <Link href={`/overview${search}`} aria-current={current === "overview" ? "page" : undefined}>Overview</Link>
           <Link href={`/requests${search}`} aria-current={current === "requests" ? "page" : undefined}>Request Traces</Link>
         </nav>
@@ -31,7 +32,7 @@ export function DashboardShell({
 export function PreviewRoleSelect({ role, onChange }: { role: SampleRole; onChange: (role: SampleRole) => void }) {
   return (
     <label className={styles.field}>
-      Vai trò mẫu
+      {tr("Vai trò mẫu", "Sample role")}{" "}
       <select value={role} onChange={(event) => onChange(readSampleRole(event.target.value))}>
         {Object.entries(sampleRoles).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
       </select>
@@ -54,26 +55,26 @@ export function FilterFields({
   return (
     <>
       <label className={styles.field}>
-        Ứng dụng
+        {tr("Ứng dụng", "Application")}{" "}
         <select value={values.application_id} onChange={(event) => onChange("application_id", event.target.value)}>
-          <option value="">Ứng dụng được cấp quyền</option>
+          <option value="">{tr("Ứng dụng được cấp quyền", "Permitted applications")}</option>
           {apps.map((id) => <option key={id} value={id}>{names.app(id)}</option>)}
         </select>
       </label>
       <label className={styles.field}>
         Model
         <select value={values.model_id} onChange={(event) => onChange("model_id", event.target.value)}>
-          <option value="">Mọi model</option>
+          <option value="">{tr("Mọi model", "All models")}</option>
           {missingModel && <option value={values.model_id}>{values.model_id}</option>}
           {names.modelIds.map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
         </select>
       </label>
       <label className={styles.field}>
-        Từ ngày (UTC)
+        {tr("Từ ngày (UTC)", "From date (UTC)")}{" "}
         <input type="date" value={values.from} onChange={(event) => onChange("from", event.target.value)} />
       </label>
       <label className={styles.field}>
-        Đến trước ngày (UTC)
+        {tr("Đến trước ngày (UTC)", "Before date (UTC)")}{" "}
         <input type="date" value={values.to} onChange={(event) => onChange("to", event.target.value)} />
       </label>
       {children}

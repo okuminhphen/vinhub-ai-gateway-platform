@@ -7,6 +7,7 @@ import styles from "../_observability/dashboard.module.css";
 import { alertLabels, alertValue } from "./alert-labels";
 import { ThresholdPanel } from "./threshold-panel";
 import alertStyles from "./alerts.module.css";
+import { tr } from "@/lib/i18n";
 
 type AlertResult = { key: string } & ({ items: Alert[] } | { error: true });
 
@@ -34,22 +35,22 @@ function AlertList({ token, filters, deliveries }: { token: string; filters: Ale
 
   const current = result?.key === key ? result : undefined;
 
-  if (!current) return <p className={styles.empty} role="status">Đang tải cảnh báo…</p>;
+  if (!current) return <p className={styles.empty} role="status">{tr("Đang tải cảnh báo…", "Loading alerts…")}</p>;
   if ("error" in current) {
     return <p className={styles.empty} role="alert">
-      Không tải được cảnh báo. <button className={styles.textButton} onClick={() => setRetry((value) => value + 1)}>Tải lại</button>
+      {tr("Không tải được cảnh báo.", "Could not load alerts.")}{" "}<button className={styles.textButton} onClick={() => setRetry((value) => value + 1)}>{tr("Tải lại", "Reload")}</button>
     </p>;
   }
-  if (!current.items.length) return <p className={styles.empty}>Không có cảnh báo trong phạm vi đã chọn.</p>;
+  if (!current.items.length) return <p className={styles.empty}>{tr("Không có cảnh báo trong phạm vi đã chọn.", "No alerts in the selected scope.")}</p>;
 
   return (
-    <div className={styles.tableViewport} tabIndex={0} role="region" aria-label="Bảng cảnh báo Overview">
+    <div className={styles.tableViewport} tabIndex={0} role="region" aria-label={tr("Bảng cảnh báo Overview", "Overview alerts table")}>
       <table className={styles.table}>
         <thead>
           <tr>
-            <th scope="col">Chỉ số</th><th scope="col">Phạm vi</th><th scope="col">Giá trị đo</th>
-            <th scope="col">Ngưỡng lúc phát</th><th scope="col">Cửa sổ (UTC)</th><th scope="col">Phát lúc (UTC)</th>
-            {deliveries && <th scope="col">Gửi cảnh báo</th>}
+            <th scope="col">{tr("Chỉ số", "Metric")}</th><th scope="col">{tr("Phạm vi", "Scope")}</th><th scope="col">{tr("Giá trị đo", "Measured value")}</th>
+            <th scope="col">{tr("Ngưỡng lúc phát", "Threshold when raised")}</th><th scope="col">{tr("Cửa sổ (UTC)", "Window (UTC)")}</th><th scope="col">{tr("Phát lúc (UTC)", "Raised at (UTC)")}</th>
+            {deliveries && <th scope="col">{tr("Gửi cảnh báo", "Delivery")}</th>}
           </tr>
         </thead>
         <tbody>
@@ -108,12 +109,12 @@ function AppDeliveries({ token, filters, app }: { token: string; filters: AlertF
   return <>
     <AlertList token={token} filters={filters} deliveries={result?.deliveries} />
     {result && <details className="p-3">
-      <summary className="cursor-pointer">Kênh gửi của ứng dụng</summary>
+      <summary className="cursor-pointer">{tr("Kênh gửi của ứng dụng", "Application delivery channels")}</summary>
       {result.destinations.length ? result.destinations.map((item) =>
         <label key={`${item.channel}:${item.destination_ref}`} className="mt-2 block">
           <input type="checkbox" checked={item.enabled} disabled={saving} onChange={() => void toggle(item)} />
           {" "}{item.channel === "email" ? "Email" : "Slack"} · {item.destination_ref}
-        </label>) : <p className="mt-2 text-sm">Máy chủ chưa cấu hình kênh gửi.</p>}
+        </label>) : <p className="mt-2 text-sm">{tr("Máy chủ chưa cấu hình kênh gửi.", "No delivery channel is configured on the server.")}</p>}
     </details>}
     {error && <p className={styles.empty} role="alert">Không tải hoặc cập nhật được kênh gửi.{" "}
       <button className={styles.textButton} onClick={() => { setError(false); retry((n) => n + 1); }}>Tải lại</button>
@@ -124,8 +125,8 @@ function AppDeliveries({ token, filters, app }: { token: string; filters: AlertF
 export function AlertsPanel({ token, isAdmin, filters, apps, missingCosts }: { token: string; isAdmin: boolean; filters: AlertFilters; apps: readonly string[]; missingCosts: number }) {
   return (
     <section id="overview-alerts" className={styles.panel} aria-labelledby="overview-alerts-heading">
-      <div className={styles.panelHeading}><h2 id="overview-alerts-heading">Cảnh báo vượt ngưỡng</h2></div>
-      {missingCosts > 0 && <p className={styles.empty}>{missingCosts} request chưa có chi phí trong phạm vi đang xem.</p>}
+      <div className={styles.panelHeading}><h2 id="overview-alerts-heading">{tr("Cảnh báo vượt ngưỡng", "Threshold alerts")}</h2></div>
+      {missingCosts > 0 && <p className={styles.empty}>{tr(`${missingCosts} request chưa có chi phí trong phạm vi đang xem.`, `${missingCosts} requests in this scope have no cost yet.`)}</p>}
       {isAdmin && filters.application_id
         ? <AppDeliveries key={filters.application_id} token={token} filters={filters} app={filters.application_id} />
         : <AlertList token={token} filters={filters} />}

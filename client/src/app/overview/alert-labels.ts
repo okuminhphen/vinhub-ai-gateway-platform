@@ -1,8 +1,9 @@
+import { tr } from "@/lib/i18n";
 import type { AlertMetric, AlertUnit } from "@/lib/observability";
 import { formatCost } from "../_observability/format";
 
 export const alertLabels: Record<AlertMetric, string> = {
-  total_cost_usd: "Tổng chi phí",
+  get total_cost_usd() { return tr("Tổng chi phí", "Total cost"); },
   p95_latency_ms: "P95 latency",
 };
 
