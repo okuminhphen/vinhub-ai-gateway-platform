@@ -35,12 +35,11 @@ function CatalogPage() {
   }, []);
 
   return <div className="space-y-5">
-    <PageHeader title="Models" subtitle={tr("Danh mục model, giá và nhà cung cấp dùng cho định tuyến.", "Model catalog, prices and providers used for routing.")}>
-      <SegmentTabs label="Models" value={tab} onChange={setTab} options={[
-        { id: "models", label: `Models${data ? ` · ${data.models.length}` : ""}` },
-        { id: "providers", label: `Providers${data ? ` · ${data.providers.length}` : ""}` },
-      ]} />
-    </PageHeader>
+    <PageHeader title="Models" subtitle={tr("Danh mục model, giá và nhà cung cấp dùng cho định tuyến.", "Model catalog, prices and providers used for routing.")} />
+    <SegmentTabs label="Models" value={tab} onChange={setTab} options={[
+      { id: "models", label: `Models${data ? ` · ${data.models.length}` : ""}` },
+      { id: "providers", label: `Providers${data ? ` · ${data.providers.length}` : ""}` },
+    ]} />
     <ErrorNote message={error} />
     {error && <button className={btnGhost} type="button" onClick={() => { setError(""); retry((n) => n + 1); }}>{tr("Thử tải lại", "Try reloading")}</button>}
     {!data && !error && <p role="status">{tr("Đang tải catalog…", "Loading catalog…")}</p>}

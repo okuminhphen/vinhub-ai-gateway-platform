@@ -122,14 +122,12 @@ function Overview({ initial }: { initial: OverviewFilters }) {
               initial={data.summary.cost_comparison} />
           )}
           <MetricsCharts summary={data.summary} from={from} to={to} />
-          <div className={styles.duo}>
-            <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
-              requestHref={(id) => requestTraceHref(id, query)} />
-            <CacheMetricsPanel summary={data.summary} />
-          </div>
+          <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
+            requestHref={(id) => requestTraceHref(id, query)} />
+          <CacheMetricsPanel summary={data.summary} />
+          <ModelBreakdown models={data.models} />
           <AlertsPanel token={token} isAdmin={user?.role === "platform_admin"} filters={query} apps={apps}
             missingCosts={data.summary.coverage.cost_requests.total - data.summary.coverage.cost_requests.available} />
-          <ModelBreakdown models={data.models} />
           <ScopeMeasurements summary={data.summary} />
         </>
       )}

@@ -30,28 +30,28 @@ const tones = {
   amber: "bg-[var(--warning-bg)] text-[var(--warning)]",
 } as const;
 
-/** Tiêu đề trang thống nhất: tên trang, mô tả ngắn và nút thao tác bên phải. */
+/** Tiêu đề trang thống nhất (giống PageHeader của LiteLLM): tên, mô tả ngắn, thao tác chính bên phải. */
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        {subtitle && <p className="text-sm text-[var(--muted)]">{subtitle}</p>}
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-0.5 text-sm text-[var(--muted)]">{subtitle}</p>}
       </div>
-      {children}
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
 }
 
-/** Thanh tab dạng nút chia đoạn, dùng để tách các khu vực lớn trong một trang. */
-export function SegmentTabs<T extends string>({ value, options, onChange, label }: {
-  value: T; options: readonly { id: T; label: string }[]; onChange: (id: T) => void; label: string;
+/** Tab gạch chân (giống PageTabsList của LiteLLM), dùng để tách các khu vực lớn trong một trang. */
+export function SegmentTabs<T extends string>({ value, options, onChange, label, className = "" }: {
+  value: T; options: readonly { id: T; label: string }[]; onChange: (id: T) => void; label: string; className?: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="inline-flex flex-wrap gap-1 rounded-lg bg-[var(--soft)] p-1 text-sm">
+    <div role="tablist" aria-label={label} className={`flex flex-wrap gap-5 border-b border-[var(--line)] text-sm ${className}`}>
       {options.map((o) => (
         <button key={o.id} type="button" role="tab" aria-selected={o.id === value} onClick={() => onChange(o.id)}
-          className={`min-h-9 rounded-md px-4 ${o.id === value ? "bg-[var(--surface)] font-semibold shadow-sm" : "text-[var(--muted)] hover:text-[var(--ink)]"}`}>
+          className={`-mb-px min-h-10 border-b-2 px-0.5 ${o.id === value ? "border-[var(--brand)] font-semibold text-[var(--ink)]" : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"}`}>
           {o.label}
         </button>
       ))}
@@ -98,9 +98,9 @@ export function DataTable<T>({
     <div className="overflow-x-auto">
       <table className="min-w-full whitespace-nowrap text-left text-sm">
         <thead>
-          <tr className="border-b border-[var(--line)] text-xs uppercase text-[var(--muted)]">
+          <tr className="border-b border-[var(--line)] bg-[var(--canvas)] text-[11px] uppercase tracking-wide text-[var(--muted)]">
             {columns.map((c) => (
-              <th key={c.header} className={`px-3 py-2 font-medium ${c.className ?? ""}`}>
+              <th key={c.header} className={`px-4 py-2.5 font-semibold ${c.className ?? ""}`}>
                 {c.header}
               </th>
             ))}
@@ -116,7 +116,7 @@ export function DataTable<T>({
                 className={`border-b border-[var(--line)] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-[var(--soft)]" : ""} ${selectedKey === key ? "bg-[var(--soft)]" : ""}`}
               >
                 {columns.map((c) => (
-                  <td key={c.header} className={`px-3 py-2 ${c.className ?? ""}`}>
+                  <td key={c.header} className={`px-4 py-3 ${c.className ?? ""}`}>
                     {c.cell(row)}
                   </td>
                 ))}
@@ -132,7 +132,7 @@ export function DataTable<T>({
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose?: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onKeyDown={(e) => e.key === "Escape" && onClose?.()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-lg rounded-lg bg-[var(--surface)] p-5 shadow-xl">
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-lg rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-2xl">
         <h2 className="mb-3 text-lg font-semibold">{title}</h2>
         {children}
       </div>

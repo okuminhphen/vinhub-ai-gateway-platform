@@ -59,12 +59,11 @@ function PoliciesWorkspace({ policyId, version, runId }: {
 
   const advisorAvailable = Boolean(data && actorId && !hasLink);
   return <div className="space-y-5">
-    <PageHeader title="Policies" subtitle={tr("Phiên bản routing policy, kích hoạt có kiểm soát và đề xuất từ trợ lý.", "Routing policy versions, controlled activation and assistant suggestions.")}>
-      {advisorAvailable && <SegmentTabs label="Policies" value={tab} onChange={setTab} options={[
-        { id: "policies", label: "Policies" },
-        { id: "advisor", label: tr("Trợ lý policy", "Policy assistant") },
-      ]} />}
-    </PageHeader>
+    <PageHeader title="Policies" subtitle={tr("Phiên bản routing policy, kích hoạt có kiểm soát và đề xuất từ trợ lý.", "Routing policy versions, controlled activation and assistant suggestions.")} />
+    {advisorAvailable && <SegmentTabs label="Policies" value={tab} onChange={setTab} options={[
+      { id: "policies", label: "Policies" },
+      { id: "advisor", label: tr("Trợ lý policy", "Policy assistant") },
+    ]} />}
     <ErrorNote message={error} />
     {error && <button className={btnGhost} type="button" onClick={() => { setError(""); retry((n) => n + 1); }}>{tr("Thử tải lại", "Try reloading")}</button>}
     {!data && !error && <p role="status">{tr("Đang tải policy…", "Loading policies…")}</p>}

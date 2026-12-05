@@ -231,11 +231,8 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
 
   return <div className="space-y-4">
     <Card>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold">Routing Policies</h2>
-        <button className={btnPrimary} disabled={!models.some((model) => model.enabled)} type="button"
-          onClick={() => { setReview(undefined); setEdit(null); }}>{tr("Tạo policy", "Create policy")}</button>
-      </div>
+      <h2 className="mb-1 font-semibold">{tr("Đang áp dụng", "Active now")}</h2>
+      <p className="mb-4 text-sm text-[var(--muted)]">{tr("Phiên bản policy đang phục vụ request theo từng phạm vi.", "Policy versions currently serving requests, by scope.")}</p>
       {!policies.production_gate_available && <p role="status" className="mb-4 text-sm text-[var(--muted)]">
         {tr("Chưa có nguồn hồi quy production từ F05. Cổng kích hoạt và khôi phục đang đóng.", "No production regression source from F05 yet. Activation and restore are closed.")}{" "}
       </p>}
@@ -248,6 +245,13 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
           { header: tr("Phiên bản đang áp dụng", "Active version"), cell: (row) => <code>{row.version}</code> },
           { header: tr("Cấu hình runtime", "Runtime configuration"), cell: (row) => <RuntimeStatus check={runtimeChecks.get(row.application_id)} /> },
         ]} />
+    </Card>
+    <Card>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold">Routing Policies</h2>
+        <button className={btnPrimary} disabled={!models.some((model) => model.enabled)} type="button"
+          onClick={() => { setReview(undefined); setEdit(null); }}>{tr("+ Tạo policy", "+ Create policy")}</button>
+      </div>
       <DataTable rows={policies.items} rowKey={(policy) => policy.id} empty={tr("Chưa có policy.", "No policies yet.")} columns={[
         { header: "Policy", cell: (row) => <strong>{row.name}</strong> },
         { header: tr("Phạm vi", "Scope"), cell: (row) => row.application_id ? appNames.get(row.application_id) ?? row.application_id : tr("Toàn hệ thống", "Whole system") },

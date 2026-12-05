@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useSessionUser } from "@/components/AppShell";
-import { Card, ConfirmDialog, DataTable, EmptyState, ErrorNote, Modal, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { Card, ConfirmDialog, DataTable, EmptyState, ErrorNote, Modal, PageHeader, SegmentTabs, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Integration, KeyCreated, KeyMeta } from "@/lib/f02Api";
 import { tr } from "@/lib/i18n";
@@ -150,6 +150,7 @@ function GenerateKeyModal({
 }
 
 function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Application) => void }) {
+  const [tab, setTab] = useState<"keys" | "integration">("keys");
   const isAdmin = useSessionUser()?.role === "platform_admin";
   const [keys, setKeys] = useState<KeyMeta[]>([]);
   const [guide, setGuide] = useState<Integration | null>(null);
@@ -245,11 +246,16 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
       </div>
       <ErrorNote message={error} />
 
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="font-medium">API keys</h3>
+      <SegmentTabs label={app.name} value={tab} onChange={setTab} options={[
+        { id: "keys", label: `API Keys · ${keys.filter((k) => !k.revoked_at).length}` },
+        { id: "integration", label: "Integration" },
+      ]} />
+
+      {tab === "keys" && <div>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="text-sm text-[var(--muted)]">{tr("Key đầy đủ chỉ hiển thị một lần ngay sau khi tạo.", "The full key is shown only once, right after creation.")}</p>
           <button className={btnPrimary} onClick={() => setGenerating(true)}>
-            Generate Key
+            + Generate Key
           </button>
         </div>
         <DataTable
@@ -275,12 +281,11 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
             },
           ]}
         />
-        <p className="mt-2 text-xs text-[var(--muted)]">{tr("* Key đầy đủ chỉ hiển thị một lần ngay sau khi tạo.", "* The full key is shown only once, right after creation.")}</p>
-      </div>
+      </div>}
 
-      {guide && (
+      {tab === "integration" && !guide && <p className="text-sm text-[var(--muted)]" role="status">{tr("Đang tải…", "Loading…")}</p>}
+      {tab === "integration" && guide && (
         <div>
-          <h3 className="mb-1 font-medium">Integration</h3>
           <p className="text-sm">
             Gateway endpoint: <code className="break-all">POST {guide.gateway_endpoint}</code>
           </p>
@@ -352,17 +357,11 @@ export default function ApplicationsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Applications &amp; API Keys</h1>
-          <p className="text-sm text-[var(--muted)]">{tr("Quản lý ứng dụng và Gateway key của bạn.", "Manage your applications and Gateway keys.")}</p>
-        </div>
-        <button className={btnPrimary} onClick={() => setCreating(true)}>
-          + Create App
-        </button>
-      </div>
+      <PageHeader title="Applications & API Keys" subtitle={tr("Quản lý ứng dụng và Gateway key của bạn.", "Manage your applications and Gateway keys.")}>
+        <button className={btnPrimary} onClick={() => setCreating(true)}>+ Create App</button>
+      </PageHeader>
       <ErrorNote message={error} />
-      <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <section aria-label={tr("Danh sách ứng dụng", "Applications")} className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
           <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3 text-sm">
             <span className="font-semibold">{tr("Ứng dụng", "Applications")}</span>

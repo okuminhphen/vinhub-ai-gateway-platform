@@ -36,7 +36,7 @@ import {
 import { RunProgress } from "./run-progress";
 import { errorMessage, useRun } from "./use-run-history";
 import { tr } from "@/lib/i18n";
-import { EmptyState } from "@/components/ui";
+import { EmptyState, SegmentTabs, btnPrimary } from "@/components/ui";
 
 const defaultQuery: ReportQuery = { group_by: "task_type" };
 
@@ -164,6 +164,9 @@ function EvaluationWorkspace({
     (liveOptions?.runs ?? []).map((item) => ({ runId: item.run_id, kind: item.kind, status: item.status })),
   );
   const [selected, setSelected] = useState<string | null>(reportRun);
+  // Tab mặc định: kết quả khi đã có lịch sử hoặc đang xem báo cáo; cấu hình khi đi từ Policies hoặc chưa có lượt nào.
+  const [tab, setTab] = useState<"results" | "new">(() =>
+    reportRun || (!lockKind && (liveOptions?.runs?.length ?? 0) > 0) ? "results" : "new");
   const [query, setQuery] = useState(defaultQuery);
   const [refresh, setRefresh] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -271,6 +274,7 @@ function EvaluationWorkspace({
       operation.current = null;
       setEntries((current) => [{ runId: accepted.run_id, status: accepted.status, kind: next.kind }, ...current.filter((entry) => entry.runId !== accepted.run_id)]);
       selectRun(accepted.run_id);
+      setTab("results");
     } catch (error) {
       if (error instanceof EvaluationHttpError && error.status < 500 && error.status !== 408 && error.status !== 429) operation.current = null;
       setSubmitError(errorMessage(error));
@@ -312,7 +316,14 @@ function EvaluationWorkspace({
   } : undefined;
 
   return <div className={styles.workspace}>
-    <div className={styles.stack}>
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <SegmentTabs className="flex-1" label="Evaluation" value={tab} onChange={setTab} options={[
+        { id: "results", label: tr(`Lượt chạy & Kết quả · ${entries.length}`, `Runs & Results · ${entries.length}`) },
+        { id: "new", label: tr("Chạy đánh giá mới", "New evaluation") },
+      ]} />
+      {tab === "results" && <button type="button" className={btnPrimary} onClick={() => setTab("new")}>{tr("+ Chạy đánh giá mới", "+ New evaluation")}</button>}
+    </div>
+    {tab === "new" && <div className={`${styles.stack} ${styles.narrow}`}>
       <RunSetup datasets={datasets} dataset={dataset} kind={kind} locked={submitting} lockKind={lockKind} live={liveSetup}
         onKind={(next) => { clearRetry(); setKind(next); setChosenDataset(""); }}
         onDataset={(key) => { clearRetry(); setChosenDataset(key); }} onSubmit={() => void submit()} />
@@ -322,11 +333,11 @@ function EvaluationWorkspace({
       </div>}
       {submitting && <p role="status" className={dashboard.notice}>{tr("Đang gửi lượt chạy…", "Submitting run…")}</p>}
       {submitError && <p role="alert" className={dashboard.notice}>{submitError}</p>}
-    </div>
-    <div className={styles.split}>
+    </div>}
+    {tab === "results" && <div className={styles.split}>
     <RunHistory entries={entries} selected={selected} onSelect={selectRun} />
     <div className={styles.stack}>
-      {!selected && <section className={dashboard.panel}><EmptyState>{tr("Chọn dataset và chạy đánh giá, hoặc chọn một lượt trong danh sách để xem kết quả.", "Run an evaluation, or pick a run from the list to see its results.")}</EmptyState></section>}
+      {!selected && <section className={dashboard.panel}><EmptyState>{entries.length ? tr("Chọn một lượt trong danh sách để xem kết quả.", "Pick a run from the list to see its results.") : tr("Chưa có lượt chạy nào. Mở tab Chạy đánh giá mới để bắt đầu.", "No runs yet. Open New evaluation to start.")}</EmptyState></section>}
       {selected && !read && !view && <p className={dashboard.notice} role="status">{tr("Đang tải lượt chạy…", "Loading run…")}</p>}
       {read?.error && <div className={dashboard.notice} role="alert">
         <p>{read.error}</p><button className={dashboard.textButton} type="button" onClick={() => setRefresh(refresh + 1)}>{tr("Tải lại lượt chạy", "Reload run")}</button>
@@ -338,6 +349,6 @@ function EvaluationWorkspace({
             resumeError={resume?.runId === view.run_id ? resume.error : undefined}
             onResume={() => void resumeRun(view.run_id)} />)}
     </div>
-    </div>
+    </div>}
   </div>;
 }
