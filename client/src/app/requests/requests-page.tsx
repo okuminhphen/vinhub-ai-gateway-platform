@@ -94,6 +94,8 @@ function RequestTraces() {
   const historyResult = history.result;
   const page = historyResult && "data" in historyResult ? historyResult.data : null;
 
+  const advancedCount = [status, fallback_used, error_code, attempt_status, attempt_error_code, safety_flag].filter((v) => v !== undefined).length;
+
   return (
     <div className={styles.content}>
       <header className={styles.header}>
@@ -110,6 +112,9 @@ function RequestTraces() {
             model_id: model_id ?? "", from: from ?? "", to: to ?? "" }}
           onChange={(field, value) => update({ [field]: value || undefined })}
         >
+          <details className={styles.moreFilters} open={advancedCount > 0}>
+            <summary>{tr("Bộ lọc nâng cao", "More filters")}{advancedCount > 0 ? ` (${advancedCount})` : ""}</summary>
+            <div>
           <label className={styles.field}>
             {tr("Trạng thái request", "Request status")}{" "}
             <select value={status ?? ""} onChange={(event) => update({ status: readStatus(event.target.value) })}>
@@ -155,6 +160,8 @@ function RequestTraces() {
               {safetyFlags.map((flag) => <option key={flag} value={flag}>{safetyFlagLabels[flag]}</option>)}
             </select>
           </label>
+            </div>
+          </details>
         </FilterFields>
       </section>
 

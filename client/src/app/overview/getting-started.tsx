@@ -45,7 +45,7 @@ export function GettingStarted({ userId, token }: { userId: string; token: strin
 
   if (hidden) {
     return (
-      <button type="button" className={`${btnGhost} self-start`} onClick={() => { writeFlag(userId, "checklistHidden", false); setHidden(false); }}>
+      <button type="button" className={`${btnGhost} w-fit justify-self-start`} onClick={() => { writeFlag(userId, "checklistHidden", false); setHidden(false); }}>
         {t.showSteps}
       </button>
     );

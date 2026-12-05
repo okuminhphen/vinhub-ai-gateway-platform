@@ -231,7 +231,7 @@ function Playground() {
           </div>
           <label className="sr-only" htmlFor="playground-prompt">Prompt</label>
           <textarea id="playground-prompt" value={prompt} maxLength={MAX_PROMPT} rows={3} onChange={(e) => setPrompt(e.target.value)} onKeyDown={onKey}
-            placeholder={tr("Nhập prompt để kiểm thử định tuyến… (Enter để gửi, Shift+Enter xuống dòng)", "Type a prompt to test routing… (Enter to send, Shift+Enter for a new line)")}
+            placeholder={tr("Nhập prompt để kiểm thử định tuyến…", "Type a prompt to test routing…")}
             className="block w-full resize-none bg-transparent px-2 py-1 text-sm text-[var(--ink)] outline-none" />
           <div className="flex items-center justify-between px-1 pt-1">
             <span className="text-xs text-[var(--muted)]">{prompt.length}/{MAX_PROMPT}</span>

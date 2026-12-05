@@ -35,7 +35,7 @@ export default function Page() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">{t.settings}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t.settings}</h1>
       <Card>
         <h2 className="font-semibold">{t.appearance}</h2>
         <p className="text-sm text-[var(--muted)]">{t.appearanceHint}</p>

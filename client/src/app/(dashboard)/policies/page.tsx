@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSessionUser } from "@/components/AppShell";
-import { ErrorNote, btnGhost } from "@/components/ui";
+import { ErrorNote, PageHeader, SegmentTabs, btnGhost } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import { f03Api, messageOf, type PolicyVersion } from "@/lib/f03Api";
 import { PolicyAdvisorPanel } from "./policy-advisor";
@@ -42,6 +42,7 @@ function PoliciesWorkspace({ policyId, version, runId }: {
   }, [policyId, version]);
   const [data, setData] = useState<Awaited<ReturnType<typeof loadPolicies>>>();
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<"policies" | "advisor">("policies");
   const [attempt, retry] = useState(0);
 
   useEffect(() => {
@@ -56,8 +57,14 @@ function PoliciesWorkspace({ policyId, version, runId }: {
     setError("");
   }, []);
 
-  return <div className="mx-auto w-full max-w-6xl space-y-5">
-    <h1 className="text-2xl font-semibold tracking-tight">Policies</h1>
+  const advisorAvailable = Boolean(data && actorId && !hasLink);
+  return <div className="space-y-5">
+    <PageHeader title="Policies" subtitle={tr("Phiên bản routing policy, kích hoạt có kiểm soát và đề xuất từ trợ lý.", "Routing policy versions, controlled activation and assistant suggestions.")}>
+      {advisorAvailable && <SegmentTabs label="Policies" value={tab} onChange={setTab} options={[
+        { id: "policies", label: "Policies" },
+        { id: "advisor", label: tr("Trợ lý policy", "Policy assistant") },
+      ]} />}
+    </PageHeader>
     <ErrorNote message={error} />
     {error && <button className={btnGhost} type="button" onClick={() => { setError(""); retry((n) => n + 1); }}>{tr("Thử tải lại", "Try reloading")}</button>}
     {!data && !error && <p role="status">{tr("Đang tải policy…", "Loading policies…")}</p>}
@@ -65,8 +72,8 @@ function PoliciesWorkspace({ policyId, version, runId }: {
       ? <ErrorNote message={tr("Liên kết thiếu policy hoặc phiên bản.", "The link is missing a policy or version.")} />
       : linked?.error ? <ErrorNote message={linked.error} />
       : !linked && <p role="status">{tr("Đang mở phiên bản policy từ báo cáo…", "Opening the policy version from the report…")}</p>)}
-    {data && actorId && !hasLink && <PolicyAdvisorPanel apps={data.apps} policies={data.policies.items} actorId={actorId} refresh={refresh} />}
-    {data && (!hasLink || !policyId || !version || linked) && <PoliciesPanel {...data} refresh={refresh}
+    {data && actorId && advisorAvailable && tab === "advisor" && <PolicyAdvisorPanel apps={data.apps} policies={data.policies.items} actorId={actorId} refresh={refresh} />}
+    {data && (tab === "policies" || !advisorAvailable) && (!hasLink || !policyId || !version || linked) && <PoliciesPanel {...data} refresh={refresh}
       linked={linked?.policy ? { policy: linked.policy, runId: runId ?? "" } : undefined} />}
   </div>;
 }

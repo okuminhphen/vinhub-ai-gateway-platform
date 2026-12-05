@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useSessionUser } from "@/components/AppShell";
-import { Card, ConfirmDialog, DataTable, ErrorNote, Modal, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { Card, ConfirmDialog, DataTable, EmptyState, ErrorNote, Modal, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Integration, KeyCreated, KeyMeta } from "@/lib/f02Api";
 import { tr } from "@/lib/i18n";
@@ -348,13 +348,13 @@ export default function ApplicationsPage() {
     };
   }, []);
 
-  const selected = apps?.find((a) => a.id === selectedId);
+  const selected = apps?.find((a) => a.id === selectedId) ?? apps?.[0];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold">Applications &amp; API Keys</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Applications &amp; API Keys</h1>
           <p className="text-sm text-[var(--muted)]">{tr("Quản lý ứng dụng và Gateway key của bạn.", "Manage your applications and Gateway keys.")}</p>
         </div>
         <button className={btnPrimary} onClick={() => setCreating(true)}>
@@ -362,42 +362,43 @@ export default function ApplicationsPage() {
         </button>
       </div>
       <ErrorNote message={error} />
-      <Card>
-        {apps === null ? (
-          <p className="py-6 text-center text-sm text-[var(--muted)]">Loading…</p>
-        ) : (
-          <DataTable
-            rows={apps}
-            rowKey={(a) => a.id}
-            selectedKey={selectedId}
-            onRowClick={(a) => setSelectedId(a.id)}
-            empty={tr("Chưa có application nào. Bấm + Create App để bắt đầu.", "No applications yet. Press + Create App to start.")}
-            columns={[
-              { header: "App name", cell: (a) => <span className="font-medium">{a.name}</span> },
-              {
-                header: "Status",
-                cell: (a) => <StatusBadge tone={a.status === "active" ? "green" : "gray"}>{a.status}</StatusBadge>,
-              },
-              { header: "Created", cell: (a) => fmt(a.created_at) },
-              {
-                header: "Action",
-                cell: (a) => (
-                  <button className="text-sm underline" onClick={() => setSelectedId(a.id)}>
-                    View
+      <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <section aria-label={tr("Danh sách ứng dụng", "Applications")} className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+          <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3 text-sm">
+            <span className="font-semibold">{tr("Ứng dụng", "Applications")}</span>
+            <span className="text-[var(--muted)]">{apps?.length ?? 0}</span>
+          </div>
+          {apps === null ? (
+            <p className="p-4 text-sm text-[var(--muted)]" role="status">{tr("Đang tải…", "Loading…")}</p>
+          ) : apps.length === 0 ? (
+            <EmptyState>{tr("Chưa có application nào. Bấm + Create App để bắt đầu.", "No applications yet. Press + Create App to start.")}</EmptyState>
+          ) : (
+            <ul className="max-h-[60dvh] overflow-y-auto p-2">
+              {apps.map((a) => (
+                <li key={a.id}>
+                  <button type="button" onClick={() => setSelectedId(a.id)} aria-pressed={a.id === selected?.id}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm ${a.id === selected?.id ? "bg-[var(--brand-soft)] text-[var(--brand)]" : "hover:bg-[var(--soft)]"}`}>
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{a.name}</span>
+                      <span className="block text-xs text-[var(--muted)]">{fmt(a.created_at)}</span>
+                    </span>
+                    <StatusBadge tone={a.status === "active" ? "green" : "gray"}>{a.status}</StatusBadge>
                   </button>
-                ),
-              },
-            ]}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        {selected ? (
+          <AppDetail
+            key={selected.id}
+            app={selected}
+            onChanged={(u) => setApps((cur) => cur?.map((a) => (a.id === u.id ? u : a)) ?? cur)}
           />
-        )}
-      </Card>
-      {selected && (
-        <AppDetail
-          key={selected.id}
-          app={selected}
-          onChanged={(u) => setApps((cur) => cur?.map((a) => (a.id === u.id ? u : a)) ?? cur)}
-        />
-      )}
+        ) : apps?.length ? (
+          <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)]"><EmptyState>{tr("Chọn một ứng dụng ở bên trái để xem key và cấu hình.", "Pick an application on the left to see its keys and settings.")}</EmptyState></section>
+        ) : null}
+      </div>
       {creating && (
         <CreateAppModal
           onClose={() => setCreating(false)}
