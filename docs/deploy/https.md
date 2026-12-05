@@ -1,8 +1,38 @@
 # Triển khai P-135 sau HTTPS
 
-**Trạng thái: chuẩn bị, chưa triển khai.** Nơi deploy và domain do Tech Lead chốt. Tài liệu và file trong `deploy/https/` chỉ mô tả cách chạy production sau HTTPS. Chưa có máy chủ hay domain nào được cấu hình theo hướng dẫn này, và cấu hình chưa được chạy thử với Docker.
+**Trạng thái production.** P-135 chạy trên AWS EC2 với nginx và project Docker Compose `smartroute`. Từ thư mục triển khai, dùng ba file `compose.yml`, `compose.public.yml` và `compose.https.yml` theo đúng thứ tự. Backend và frontend dùng image gắn với commit phát hành. Chứng chỉ HTTPS được gia hạn bằng systemd timer trên EC2.
 
-## Kiến trúc
+## Job nền trên EC2
+
+Bộ Compose trong [deploy/ec2](../../deploy/ec2/README.md) định nghĩa service `jobs` cho bản phát hành kế tiếp. Worker chạy `python -m scripts.run_f04_jobs schedule --policy-optimization` bằng image backend cùng phiên bản, dùng PostgreSQL của hệ thống và khởi động sau khi backend báo healthy.
+
+| Job | Lịch mặc định |
+| --- | --- |
+| Đánh giá cảnh báo F04 và gửi thông báo đang chờ | Mỗi 300 giây |
+| Dọn trace và cảnh báo hết hạn theo cấu hình retention | Mỗi 86.400 giây |
+| Phân tích policy F05 cho app đã bật lịch | Rà soát mỗi 900 giây, với một kỳ phân tích theo ngày UTC |
+
+Worker thực hiện một lượt khi khởi động. Phân tích policy dựa trên dữ liệu đã ghi và không gọi model. Dùng cùng cấu hình F01 với backend để dự trù chi phí theo cùng ngân sách, token và timeout. Bật live A/B riêng cho các app được duyệt qua `F05_ROUTING_EXPERIMENT_LIVE_APPS`. Để trống để tắt live A/B.
+
+| Biến | Mục đích |
+| --- | --- |
+| `F04_ALERT_EMAIL_DESTINATIONS` | Ánh xạ JSON từ mã đích đến địa chỉ email. Để trống hoặc dùng object rỗng để tắt đích email. |
+| `F04_ALERT_SLACK_DESTINATIONS` | Ánh xạ JSON từ mã đích đến Slack webhook. Để trống hoặc dùng object rỗng để tắt đích Slack. |
+| `F04_ALERT_SMTP_HOST`, `F04_ALERT_SMTP_PORT`, `F04_ALERT_SMTP_FROM` | Máy chủ, cổng SMTP TLS và địa chỉ gửi. Cổng mặc định là 465. Cần máy chủ và địa chỉ gửi để bật SMTP. |
+| `F04_ALERT_SMTP_USERNAME`, `F04_ALERT_SMTP_PASSWORD` | Thông tin xác thực nếu máy chủ SMTP yêu cầu. |
+| `F04_ALERT_DASHBOARD_URL` | URL HTTPS dùng trong thông báo. Có thể để trống. |
+
+Dùng cùng danh sách đích ở backend và worker. Worker cần kết nối ra ngoài để gửi SMTP hoặc Slack khi đã cấu hình. Sau khi service `jobs` được thêm vào bộ Compose trên EC2, xem log bằng lệnh sau từ thư mục triển khai.
+
+```bash
+sudo docker compose -f compose.yml -f compose.public.yml -f compose.https.yml logs --tail 100 jobs
+```
+
+## Mẫu triển khai Caddy trong repo
+
+Các hướng dẫn còn lại áp dụng cho mẫu `deploy/https/compose.yml`.
+
+### Kiến trúc
 
 ```
 Internet ──443/80──▶ Caddy ──┬── /api/*, /v1/*, /health ──▶ backend:8000 ──▶ PostgreSQL, Redis (mạng data, internal)
@@ -80,8 +110,7 @@ Backend production còn tự kiểm tra lúc khởi động: `DATABASE_URL` ph�
 - `caddy-data` chứa chứng chỉ và khoá ACME. Mất volume này thì Caddy xin lại chứng chỉ, nhưng xin lại quá nhiều lần có thể chạm giới hạn của Let's Encrypt.
 - Lưu `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` riêng với bản sao database.
 
-## Chưa xác minh
+## Kiểm tra mẫu Caddy
 
-- Chưa chạy `docker compose config` hay `up` với cấu hình này (máy soạn không có Docker). YAML đã được kiểm tra cú pháp và không có khoá trùng.
-- Chưa thử xin chứng chỉ thật vì chưa có domain.
+- `docker compose config --quiet` đã qua với biến môi trường mẫu. Chưa chạy stack Caddy hoặc thử cấp chứng chỉ thật với cấu hình này.
 - `client/Dockerfile` dựa trên `ENABLE_HSTS` trong `client/next.config.ts` của PR bảo mật auth (`fix/security-auth-hardening`). Trước khi PR đó merge, biến này không có tác dụng ở dashboard; Caddy vẫn gửi HSTS.

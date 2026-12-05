@@ -1,0 +1,79 @@
+name: smartroute
+
+x-backend-runtime: &backend-runtime
+  image: ${EC2_BACKEND_IMAGE:?set EC2_BACKEND_IMAGE}
+  env_file:
+    - ${EC2_RUNTIME_ENV_FILE:-.env}
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}
+    REDIS_URL: redis://redis:6379/0
+    LITELLM_LOCAL_MODEL_COST_MAP: "True"
+  restart: unless-stopped
+
+services:
+  backend:
+    <<: *backend-runtime
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  jobs:
+    <<: *backend-runtime
+    command: ["python", "-m", "scripts.run_f04_jobs", "schedule", "--policy-optimization"]
+    healthcheck:
+      disable: true
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  frontend:
+    image: ${EC2_FRONTEND_IMAGE:?set EC2_FRONTEND_IMAGE}
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7.4.12-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+    volumes:
+      - redis-data:/data
+
+  proxy:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+    ports:
+      - target: 80
+        published: "8080"
+        host_ip: ${EC2_PROXY_BIND_HOST:?set EC2_PROXY_BIND_HOST to the host loopback}
+    volumes:
+      - ./nginx/internal.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  postgres-data:
+  redis-data:

@@ -3,35 +3,42 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import { RoutingDecisionPanel } from "@/components/RoutingDecisionPanel";
 import { useDisplayNames } from "@/components/DisplayNames";
-import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { ErrorNote, btnGhost } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
-import type { Application, Completion } from "@/lib/f02Api";
+import type { Application, Completion, Integration } from "@/lib/f02Api";
 import { requestTraceHref } from "@/lib/observability";
+import { tr } from "@/lib/i18n";
 
 const MAX_PROMPT = 5000;
 const PROMPT_EXAMPLES = [
   {
-    label: "Tính hạn phản hồi SLA",
+    get label() { return tr("Tính hạn phản hồi SLA", "Compute SLA deadline"); },
     text: "Ticket INC-204 được tạo lúc 09:10. Theo SLA, bộ phận IT phải phản hồi trong 30 phút kể từ lúc tạo ticket. Hạn phản hồi là mấy giờ? Chỉ trả lời theo định dạng HH:mm.",
   },
   {
-    label: "Bàn giao ticket cuối ca",
+    get label() { return tr("Bàn giao ticket cuối ca", "End-of-shift handover"); },
     text: "Ghi chú cuối ca: INC-204 VPN đã khôi phục và ticket đã đóng; INC-207 máy in tầng 3 chưa xử lý, Linh kiểm tra lúc 14:00; INC-211 chờ người dùng xác nhận đã vào được tài khoản, Nam theo dõi lúc 15:00. Viết bàn giao cho ca sau. Chỉ liệt kê ticket còn mở, mỗi dòng gồm mã ticket, người phụ trách, giờ và việc tiếp theo. Sắp xếp theo giờ.",
   },
   {
-    label: "Ưu tiên xử lý sự cố",
+    get label() { return tr("Ưu tiên xử lý sự cố", "Prioritise incidents"); },
     text: "Bạn là trưởng ca IT, chỉ có hai kỹ sư trực. VPN lỗi khiến 25 nhân viên từ xa không làm việc được. Cùng lúc, cổng thanh toán chập chờn, 15% giao dịch thất bại trong 10 phút. Ưu tiên một sự cố, phân công hai kỹ sư và nêu điều kiện đổi ưu tiên. Trả lời trong 3 gạch đầu dòng ngắn.",
   },
 ];
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : "Có lỗi xảy ra.");
+const msg = (e: unknown) => (e instanceof Error ? e.message : tr("Có lỗi xảy ra.", "Something went wrong."));
+
+/** Mỗi lượt gửi là một request độc lập (không ghép lịch sử hội thoại), giữ đúng hành vi Gateway. */
+type Turn = { id: number; appId: string; prompt: string; completion?: Completion; error?: string };
+
+const selectClass = "min-h-9 max-w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-sm text-[var(--ink)]";
 
 export default function PlaygroundPage() {
   return (
-    <Suspense fallback={<p role="status" className="text-sm">Đang mở Playground…</p>}>
+    <Suspense fallback={<p role="status" className="text-sm">{tr("Đang mở Playground…", "Opening Playground…")}</p>}>
       <Playground />
     </Suspense>
   );
@@ -43,28 +50,20 @@ function Playground() {
   const [apps, setApps] = useState<Application[] | null>(null);
   const [appLoadError, setAppLoadError] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [run, setRun] = useState<{ appId: string; completion: Completion } | null>(null);
-  const [error, setError] = useState("");
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [focused, setFocused] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState<"routing" | "code">("routing");
   const [modelRead, setModelRead] = useState<{ appId: string; items: string[]; error?: string } | null>(null);
   const [selection, setSelection] = useState<{ appId: string; id: string } | null>(null);
   const inFlight = useRef(false);
+  const counter = useRef(0);
+  const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
-    f02Api
-      .listApps()
-      .then((list) => {
-        if (!live) return;
-        setApps(list);
-      })
-      .catch((e) => {
-        if (!live) return;
-        setAppLoadError(msg(e));
-      });
-    return () => {
-      live = false;
-    };
+    f02Api.listApps().then((list) => { if (live) setApps(list); }).catch((e) => { if (live) setAppLoadError(msg(e)); });
+    return () => { live = false; };
   }, []);
 
   const app = requestedAppId === null
@@ -83,12 +82,15 @@ function Playground() {
     return () => { live = false; };
   }, [activeAppId]);
 
+  useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [turns.length, loading]);
+
   const models = modelRead?.appId === activeAppId ? modelRead : null;
-  const model = selection && selection.appId === activeAppId && models?.items.includes(selection.id)
-    ? selection.id : "auto";
+  const model = selection && selection.appId === activeAppId && models?.items.includes(selection.id) ? selection.id : "auto";
   const text = prompt.trim();
   const canSend = app?.status === "active" && text.length > 0 && text.length <= MAX_PROMPT && !loading;
-  const result = run && run.appId === app?.id ? run.completion : null;
+  const visible = turns.filter((turn) => turn.appId === app?.id);
+  const shown = visible.find((turn) => turn.id === focused) ?? [...visible].reverse().find((turn) => turn.completion);
+  const meta = shown?.completion?.gateway_metadata ?? null;
 
   function selectApp(appId: string) {
     const url = new URL(window.location.href);
@@ -96,162 +98,194 @@ function Playground() {
     window.history.replaceState(null, "", url);
     setSelection(null);
     setModelRead(null);
-    setRun(null);
-    setError("");
+    setFocused(null);
   }
 
-  async function send(e: FormEvent) {
-    e.preventDefault();
+  async function send(event?: FormEvent) {
+    event?.preventDefault();
     if (!app || !canSend || inFlight.current) return;
     inFlight.current = true;
+    const id = ++counter.current;
+    setTurns((list) => [...list, { id, appId: app.id, prompt: text }]);
+    setFocused(id);
+    setPrompt("");
     setLoading(true);
-    setError("");
-    setRun(null);
     try {
       const completion = await f02Api.playground(app.id, [{ role: "user", content: text }], model);
-      setRun({ appId: app.id, completion });
+      setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, completion } : turn)));
     } catch (err) {
-      setError(msg(err));
+      setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, error: msg(err) } : turn)));
     } finally {
       inFlight.current = false;
       setLoading(false);
     }
   }
 
-  const answer = result?.choices[0]?.message.content;
-  const meta = result?.gateway_metadata ?? null;
+  function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void send();
+    }
+  }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">API Playground</h1>
-          <p className="text-sm text-[var(--muted)]">Gửi yêu cầu bằng danh tính ứng dụng của bạn.</p>
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-sm">
-            Application
-            <select
-              className={`${input} mt-1 min-w-48`}
-              value={app?.id ?? ""}
-              onChange={(e) => selectApp(e.target.value)}
-              disabled={loading || !apps?.length}
-              aria-describedby={invalidApp || app?.status === "disabled" ? "playground-app-status" : undefined}
-            >
-              <option value="" disabled>{apps === null && !appLoadError ? "Đang tải…" : "Chọn ứng dụng"}</option>
-              {(apps ?? []).map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                  {a.status !== "active" ? " (disabled)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-0 max-w-full text-sm">
-            Model
-            <select
-              className={`${input} mt-1 max-w-full min-w-48`}
-              value={model}
-              onChange={(event) => {
-                if (activeAppId) setSelection({ appId: activeAppId, id: event.target.value });
-                setRun(null);
-                setError("");
-              }}
-              disabled={!activeAppId || loading || models === null}
-              aria-describedby={activeAppId && models === null ? "playground-model-status" : undefined}
-            >
-              <option value="auto">Auto routing</option>
-              {(models?.items ?? []).map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
-            </select>
-          </label>
-        </div>
-      </div>
-
-      <ErrorNote message={appLoadError} />
-      <ErrorNote message={models?.error ? `Không tải được danh sách model. ${models.error}` : ""} />
-      {activeAppId && models === null && (
-        <p id="playground-model-status" className="text-sm text-[var(--muted)]" role="status">Đang tải model của ứng dụng…</p>
-      )}
-      {apps?.length === 0 && !invalidApp && (
-        <Card>
-          <p className="text-sm">Bạn chưa có application nào. Hãy tạo một application ở trang Applications &amp; Keys trước.</p>
-        </Card>
-      )}
-      {(invalidApp || app?.status === "disabled") && (
-        <p id="playground-app-status" role="status" className="rounded-md bg-[var(--review)] px-3 py-2 text-sm">
-          {invalidApp
-            ? "Không tìm thấy ứng dụng trong phạm vi bạn được cấp. Hãy chọn ứng dụng hợp lệ để gửi request."
-            : "Ứng dụng này đã bị tắt. Hãy chọn ứng dụng đang hoạt động để gửi request."}
-        </p>
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-        <Card className="space-y-3">
-          <form onSubmit={send} className="space-y-3">
-            <fieldset disabled={loading} className="min-w-0">
-              <legend className="mb-2 text-sm font-medium">Prompt mẫu</legend>
-              <div className="flex flex-wrap gap-2">
-                {PROMPT_EXAMPLES.map((example) => (
-                  <button
-                    key={example.label}
-                    type="button"
-                    className={btnGhost}
-                    onClick={() => setPrompt(example.text)}
-                  >
-                    {example.label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <label className="block text-sm font-medium">
-              Prompt
-              <textarea
-                className={`${input} mt-1 min-h-32`}
-                value={prompt}
-                maxLength={MAX_PROMPT}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Phân tích nguyên nhân lỗi 502 trong hệ microservices…"
-              />
-            </label>
-            <div className="flex items-center gap-2">
-              <button type="submit" className={btnPrimary} disabled={!canSend}>
-                {loading ? "Sending…" : "Send Request"}
-              </button>
-              {(result || error) && !loading && (
-                <button
-                  type="button"
-                  className={btnGhost}
-                  onClick={() => {
-                    setRun(null);
-                    setError("");
-                  }}
-                >
-                  Clear result
-                </button>
-              )}
-            </div>
-          </form>
-          <ErrorNote message={error} />
-          <div>
-            <h2 className="mb-1 text-sm font-medium">Answer</h2>
-            <div
-              className="min-h-24 whitespace-pre-wrap rounded-md border border-[var(--line)] bg-[var(--canvas)] p-3 text-sm"
-              aria-live="polite"
-            >
-              {loading ? "Đang chờ phản hồi…" : (answer ?? <span className="text-[var(--muted)]">Chưa có phản hồi.</span>)}
-            </div>
+    <div className="grid gap-4 lg:h-[calc(100dvh-7.5rem)] lg:grid-cols-[minmax(0,1fr)_380px]">
+      <section aria-labelledby="playground-title" className="flex min-h-[32rem] min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+        <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+          <div className="flex items-baseline gap-2">
+            <h1 id="playground-title" className="font-semibold">API Playground</h1>
+            <span className="text-xs text-[var(--muted)]">{visible.length} {tr("lượt gửi", "requests sent")}</span>
           </div>
-        </Card>
+          {visible.length > 0 && !loading && (
+            <button type="button" className="text-sm text-[var(--muted)] underline underline-offset-4" onClick={() => { setTurns((list) => list.filter((turn) => turn.appId !== app?.id)); setFocused(null); }}>
+              {tr("Xóa lịch sử", "Clear history")}
+            </button>
+          )}
+        </header>
 
-        <div className="space-y-3">
-          <RoutingDecisionPanel meta={loading ? null : meta} />
-          {!loading && meta && (
-            <Link className={`${btnGhost} block w-full text-center`} href={requestTraceHref(meta.request_id)}>
-              View Trace
-            </Link>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5" aria-live="polite">
+          <ErrorNote message={appLoadError} />
+          {apps?.length === 0 && (
+            <div role="status" className="mx-auto mb-4 flex max-w-xl items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--canvas)] px-3 py-2 text-xs text-[var(--muted)]">
+              <span className="flex items-center gap-2"><Icon name="apps" className="h-4 w-4" />{tr("Chưa có ứng dụng để gửi thử.", "No application to test with yet.")}</span>
+              <Link className="font-medium text-[var(--brand)] hover:underline" href="/applications">{tr("Tạo ứng dụng →", "Create one →")}</Link>
+            </div>
+          )}
+          {(invalidApp || app?.status === "disabled") && (
+            <p id="playground-app-status" role="status" className="rounded-md bg-[var(--review)] px-3 py-2 text-sm">
+              {invalidApp
+                ? tr("Không tìm thấy ứng dụng trong phạm vi bạn được cấp. Hãy chọn ứng dụng hợp lệ để gửi request.", "Application not found in your scope. Choose a valid application to send a request.")
+                : tr("Ứng dụng này đã bị tắt. Hãy chọn ứng dụng đang hoạt động để gửi request.", "This application is disabled. Choose an active application to send a request.")}
+            </p>
+          )}
+
+          {visible.length === 0 ? (
+            <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center gap-3 text-center">
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)]"><Icon name="playground" className="h-5 w-5" /></span>
+              <h2 className="font-semibold">{tr("Thử nghiệm định tuyến Gateway", "Try Gateway routing")}</h2>
+              <p className="max-w-sm text-xs text-[var(--muted)] opacity-80">
+                {tr("Gửi một prompt để xem model được chọn, chi phí và độ trễ.", "Send a prompt to see the chosen model, cost and latency.")}
+              </p>
+            </div>
+          ) : (
+            <ol className="mx-auto flex max-w-3xl flex-col gap-5">
+              {visible.map((turn) => {
+                const answer = turn.completion?.choices[0]?.message.content;
+                const turnMeta = turn.completion?.gateway_metadata;
+                const selected = turn === shown;
+                return (
+                  <li key={turn.id} className="space-y-2">
+                    <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">{turn.prompt}</p>
+                    {turn.error ? <ErrorNote message={turn.error} /> : !turn.completion ? (
+                      <p className="text-sm text-[var(--muted)]" role="status">{tr("Đang chờ phản hồi…", "Waiting for a response…")}</p>
+                    ) : (
+                      <button type="button" onClick={() => { setFocused(turn.id); setTab("routing"); }} aria-pressed={selected}
+                        className={`block w-full rounded-2xl rounded-bl-sm border px-4 py-3 text-left text-sm ${selected ? "border-[var(--brand)]" : "border-[var(--line)] hover:border-[var(--muted)]"}`}>
+                        <span className="block whitespace-pre-wrap">{answer ?? "—"}</span>
+                        {turnMeta && (
+                          <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
+                            <span>{names.model(turnMeta.actual_model ?? "") || "—"}</span>
+                            {turnMeta.latency_ms != null && <span>{turnMeta.latency_ms} ms</span>}
+                            {turnMeta.fallback_used && <span>Fallback</span>}
+                          </span>
+                        )}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+              <div ref={bottom} />
+            </ol>
           )}
         </div>
-      </div>
+
+        {visible.length === 0 && (
+          <div className="mx-3 flex flex-wrap gap-2" aria-label={tr("Prompt mẫu", "Sample prompts")}>
+            {PROMPT_EXAMPLES.map((example) => (
+              <button key={example.label} type="button" disabled={loading} onClick={() => setPrompt(example.text)} title={example.text}
+                className="rounded-full border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--brand)] hover:text-[var(--brand)]">
+                {example.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <form onSubmit={send} className="m-3 rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-2 focus-within:border-[var(--brand)]">
+          <div className="flex flex-wrap items-center gap-2 px-1 pb-2 text-xs text-[var(--muted)]">
+            <label className="flex items-center gap-1.5">
+              App
+              <select className={selectClass} value={app?.id ?? ""} onChange={(e) => selectApp(e.target.value)} disabled={loading || !apps?.length}
+                aria-describedby={invalidApp || app?.status === "disabled" ? "playground-app-status" : undefined}>
+                <option value="" disabled>{apps === null && !appLoadError ? tr("Đang tải…", "Loading…") : tr("Chọn ứng dụng", "Choose an application")}</option>
+                {(apps ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}{a.status !== "active" ? " (disabled)" : ""}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">
+              Model
+              <select className={selectClass} value={model} disabled={!activeAppId || loading || models === null}
+                onChange={(event) => { if (activeAppId) setSelection({ appId: activeAppId, id: event.target.value }); }}>
+                <option value="auto">Auto routing</option>
+                {(models?.items ?? []).map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
+              </select>
+            </label>
+            {activeAppId && models === null && <span role="status">{tr("Đang tải model…", "Loading models…")}</span>}
+            {models?.error && <span role="alert" className="text-[var(--error)]">{tr("Không tải được danh sách model.", "Could not load the model list.")}</span>}
+          </div>
+          <label className="sr-only" htmlFor="playground-prompt">Prompt</label>
+          <textarea id="playground-prompt" value={prompt} maxLength={MAX_PROMPT} rows={3} onChange={(e) => setPrompt(e.target.value)} onKeyDown={onKey}
+            placeholder={tr("Nhập prompt để kiểm thử định tuyến…", "Type a prompt to test routing…")}
+            className="block w-full resize-none bg-transparent px-2 py-1 text-sm text-[var(--ink)] outline-none" />
+          <div className="flex items-center justify-between px-1 pt-1">
+            <span className="text-xs text-[var(--muted)]">{prompt.length}/{MAX_PROMPT}</span>
+            <button type="submit" disabled={!canSend}
+              className="inline-flex min-h-9 items-center gap-1 rounded-md bg-[var(--accent)] px-4 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
+              {loading ? tr("Đang gửi…", "Sending…") : tr("Gửi", "Send")} <span aria-hidden="true">↑</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+        <div role="tablist" aria-label={tr("Chi tiết", "Details")} className="m-3 grid grid-cols-2 rounded-lg bg-[var(--soft)] p-1 text-sm">
+          {(["routing", "code"] as const).map((key) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+              className={`min-h-9 rounded-md ${tab === key ? "bg-[var(--surface)] font-semibold shadow-sm" : "text-[var(--muted)]"}`}>
+              {key === "routing" ? "Routing & Trace" : "Code"}
+            </button>
+          ))}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4" role="tabpanel">
+          {tab === "routing" ? (
+            <div className="space-y-3">
+              <RoutingDecisionPanel meta={meta} framed={false} />
+              {meta && <Link className={`${btnGhost} w-full`} href={requestTraceHref(meta.request_id)}>{tr("Xem trace đầy đủ", "View full trace")}</Link>}
+            </div>
+          ) : <CodeSample appId={activeAppId} model={model} prompt={shown?.prompt ?? text} />}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+/** Đoạn cURL để gọi Gateway bằng chính app và model đang chọn. Key thật không bao giờ hiện ở đây. */
+function CodeSample({ appId, model, prompt }: { appId?: string; model: string; prompt: string }) {
+  const [info, setInfo] = useState<{ appId: string; data?: Integration; error?: string }>();
+  useEffect(() => {
+    if (!appId) return;
+    let live = true;
+    f02Api.integration(appId).then((data) => { if (live) setInfo({ appId, data }); }).catch((e) => { if (live) setInfo({ appId, error: msg(e) }); });
+    return () => { live = false; };
+  }, [appId]);
+  const current = info?.appId === appId ? info : undefined;
+  if (!appId) return <p className="text-sm text-[var(--muted)]">{tr("Chọn một ứng dụng đang hoạt động để xem mã mẫu.", "Choose an active application to see sample code.")}</p>;
+  if (!current) return <p className="text-sm text-[var(--muted)]" role="status">{tr("Đang tải…", "Loading…")}</p>;
+  if (current.error || !current.data) return <ErrorNote message={current.error ?? ""} />;
+  const body = JSON.stringify({ model, messages: [{ role: "user", content: prompt || "Xin chào" }] }, null, 2);
+  const curl = `curl -X POST ${current.data.gateway_endpoint} \\\n  -H "Authorization: Bearer ${current.data.sample_key}" \\\n  -H "Content-Type: application/json" \\\n  -d '${body.replace(/'/g, "'\\''")}'`;
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-[var(--muted)]">{tr("Thay key mẫu bằng Gateway key của ứng dụng. Key đầy đủ chỉ hiện một lần khi tạo.", "Replace the sample key with your application's Gateway key. The full key is shown only once when created.")}</p>
+      <pre className="overflow-x-auto rounded-lg bg-[var(--canvas)] p-3 text-xs leading-5"><code>{curl}</code></pre>
+      <button type="button" className={`${btnGhost} w-full`} onClick={() => void navigator.clipboard?.writeText(curl)}>{tr("Sao chép", "Copy")}</button>
     </div>
   );
 }

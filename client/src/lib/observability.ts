@@ -1,4 +1,5 @@
 import { apiBase } from "./api";
+import { tr } from "./i18n";
 
 export type RequestStatus = "success" | "error" | "cancelled";
 export const requestErrorCodes = [
@@ -144,6 +145,10 @@ export type ModelCall = {
 };
 
 export type RequestTrace = RequestHistoryItem & {
+  experiment?: {
+    experiment_id: string; assigned_arm: "A" | "B"; served_arm: "A" | "B";
+    served_policy_version: string; served_config_hash: string; mismatch_reason: string | null;
+  } | null;
   cache?: "hit" | "miss" | "bypass" | null;
   classification: {
     task_type: string;
@@ -219,7 +224,7 @@ export class ObservabilityHttpError extends Error {
   readonly status: number;
 
   constructor(status: number) {
-    super(status === 404 ? "Không tìm thấy tài nguyên." : "Không tải được dữ liệu theo dõi.");
+    super(status === 404 ? tr("Không tìm thấy tài nguyên.", "Resource not found.") : tr("Không tải được dữ liệu theo dõi.", "Could not load monitoring data."));
     this.name = "ObservabilityHttpError";
     this.status = status;
   }

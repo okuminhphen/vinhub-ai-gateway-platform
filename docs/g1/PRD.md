@@ -40,9 +40,11 @@ Khi tích hợp LLM trực tiếp, mỗi ứng dụng phải tự chọn model, 
 | Fixed-Luna · held-out | 90,5% (105/116) | 94,0% (109/116) | Đạt. Dùng 3,8% phí Fixed-GPT-5.4 và nằm trên biên Pareto. |
 | Held-out lượt 2 · Pair 2 | Rules-only 87,0% (87/100) | 88,0% (88/100) | Mọi router đều trượt. Rules-only dùng 79,82% phí. Classifier production trượt theo cận dưới 104,63%, Luna v4 trượt cả chất lượng 82/100 và cận dưới 73,08%. Oracle đạt 91/100 với 54,71% phí. [Phụ lục lượt 2](../../eval/results/heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9987e03f65edaac7270606/G_CORE_BOUNDS.md) |
 
-Khuyến nghị dùng GPT-6 Luna làm model chính, GPT-5.4 làm dự phòng khi lỗi. Router giữ cho app có khoảng chênh chất lượng giữa model rẻ và mạnh.
+Trong lượt 1, Fixed-Luna đạt G-Core với 105/116 ca và 3,8% chi phí Fixed-GPT-5.4. Router LLM đạt theo cận chi phí 57,82–58,83%. Trong lượt 2, mọi router đều trượt.
 
-G-Core đo hiệu quả sản phẩm. Trước khi kích hoạt, cổng F05 còn kiểm bộ tiêu chí hồi quy được duyệt cho ứng dụng và đối chiếu fingerprint runtime với bằng chứng.
+Policy demo PhungAPP đang chạy `policy_v23`. Ba model chính theo độ khó là Gemini 3.5 Flash-Lite (`easy`), GPT-OSS 120B (`medium`) và GPT-5.4 (`hard`). Model dự phòng tương ứng là GPT-OSS 120B, GPT-5.4 và GPT-OSS 120B. Ngày 02/12, Phụng chốt cấu hình model sinh của demo không dùng GPT-6 Luna vì Fixed-Luna không minh họa được định tuyến theo độ khó.
+
+Cổng hồi quy F05 của `policy_v23` đạt 6/6 tiêu chí, với chi phí router 0,03076 USD và Fixed-GPT-5.4 0,0645275 USD trên cùng 20 ca. Báo cáo `report_eval_1ac1b88ce8dd4ba2b672ff35dc3ec417` thuộc run `eval_1ac1b88ce8dd4ba2b672ff35dc3ec417`. Bằng chứng `gate_1d24305389354e1f84efe2078a39f00b` còn hiệu lực đến 17:22:02 ngày 11/12/2026 (UTC+7). Đây là kết quả cổng kích hoạt cho policy và fingerprint cụ thể. G-Core được đo riêng trong bảng trên.
 
 ## 3. Người dùng và phân quyền
 
@@ -72,6 +74,7 @@ Team chốt giới hạn request, loại PII, quyền gửi dữ liệu ra provi
 | **Must** | F03 Model & Routing Policy Management | Danh mục model, policy có phiên bản, cấu hình fallback và xác nhận thay đổi production |
 | **Must** | F04 AI Gateway Observability & Monitoring | Dashboard theo quyền, lịch sử và trace, cảnh báo chi phí hoặc độ trễ trên Dashboard |
 | **Must** | F05 Routing Evaluation & Optimization | Benchmark offline, báo cáo so sánh và cổng hồi quy cho production |
+| **Must** | Guardrail định tuyến, egress theo app và Global Policy (F01–F03) | Admin quản lý quyền egress theo app. Global Policy qua cổng hồi quy F05 và xác nhận Admin. Gateway gắn cờ hoặc chặn prompt injection theo policy. Đưa vào G1 ngày 04/12/2026. [Spec 009](../../specs/009-router-safety-global-policy/spec.md) |
 | **Should** | Phân tích Pareto (F05) | Hiển thị các phương án trên đường biên Pareto chi phí × độ trễ × chất lượng từ báo cáo benchmark F05 đã có, trên màn Evaluation. Không replay trace thật. Đưa vào G1 ngày 29/11/2026. |
 | **Should** | Cache phản hồi Gateway (F01) | Cache theo ứng dụng, bật qua policy F03 và nằm trong cổng hồi quy. [Spec cache](../../specs/007-gateway-response-cache/spec.md). Đưa vào G1 ngày 29/11/2026. |
 | **Won’t trong G1** | A/B traffic, đề xuất policy, tối ưu Pareto, mô phỏng trên trace thật, tự rollout hoặc rollback | G1 ưu tiên benchmark có thể đối chiếu và quyết định của Admin. Trace hiện lưu metadata, thiếu đầu vào để replay. |
@@ -99,6 +102,8 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 | App có quyền với một model cụ thể | Liệt kê model hoặc gửi request với model chỉ định | API chỉ đưa các model được cấp quyền vào danh sách và chỉ thực thi model được phép. |
 | Model ưu tiên gặp lỗi được phép fallback | Tiếp tục xử lý request | Gateway thử theo thứ tự trong giới hạn số lượt, thời gian và ngân sách. Hết phương án thì API trả lỗi cùng mã request. |
 | Có lượt classifier, lượt sinh hoặc fallback đi ra ngoài | Chuẩn bị gửi request | Gateway kiểm quyền egress, che PII và chặn lượt gửi khi chưa bảo vệ được dữ liệu. |
+| Policy đặt `injection_action=block` | Prompt khớp mẫu injection | Gateway trả `400 SAFETY_BLOCKED` trước classifier và provider, đồng thời ghi trace có `safety_flags` và chi phí 0. |
+| Policy đặt `injection_action=flag` | Prompt khớp mẫu injection | Gateway tiếp tục định tuyến, bỏ qua cache và gắn `safety_flags` vào trace. |
 | Request đã được xử lý | Người có quyền mở trace bằng mã request | Trace ghi model được chọn hoặc thực gọi, lý do, fallback, độ trễ và chi phí khi đo được. |
 | Có policy ứng viên thay đổi chất lượng hoặc định tuyến | Admin xác nhận kích hoạt | F03 kiểm bằng chứng từ cổng hồi quy F05 cho snapshot và fingerprint thực tế trước khi áp dụng. |
 
@@ -114,6 +119,7 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 | --- | --- | --- |
 | Tài khoản Engineer hoặc Admin hợp lệ | Đăng nhập và thao tác với ứng dụng | Engineer chỉ truy cập phạm vi được cấp. Admin truy cập toàn hệ thống. API chặn truy cập ngoài quyền. |
 | App được phép cấp key | Tạo, dùng và thu hồi key | Key chỉ hiện đầy đủ lúc tạo và được lưu dạng hash. Key sai, key bị thu hồi hoặc app bị tắt bị chặn trước khi gọi provider. |
+| App đang active và nằm ngoài `F01_EXTERNAL_EGRESS_APP_IDS` | Platform Admin bật hoặc tắt egress trên Applications | Request kế tiếp dùng quyền vừa lưu mà không cần khởi động lại. Thay đổi có audit. |
 | Engineer có app và quyền Playground | Gửi request và mở trace | Playground dùng danh tính app. Response, quyết định định tuyến và trace liên kết cùng mã request. |
 
 ### F03. Model & Routing Policy Management
@@ -129,6 +135,7 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 | Admin có catalog và cấu hình mới | Xác minh provider, gọi thử model và kiểm tra policy ứng viên | Xác minh thành công hoặc trả lỗi cấu hình. Request đang chạy giữ nguyên phiên bản đã chọn. |
 | Policy có bằng chứng PASS còn hạn, đúng fingerprint | Admin xác nhận kích hoạt hoặc khôi phục | Policy đúng phiên bản được áp dụng. Audit ghi người xác nhận và thời điểm. |
 | Bằng chứng thiếu, FAIL, sai cấu hình hoặc thiếu xác nhận | Yêu cầu áp dụng policy | Yêu cầu bị chặn. Policy đang phục vụ được giữ nguyên. |
+| App chưa có policy riêng đang hoạt động | Gửi request khi Global Policy đã qua hồi quy và được Admin kích hoạt | Gateway dùng Global Policy. Nếu app có policy riêng đang hoạt động, Gateway ưu tiên policy đó. |
 
 ### F04. AI Gateway Observability & Monitoring
 

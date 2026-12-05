@@ -12,7 +12,7 @@
 - **Hai API** — Gateway OpenAI-compatible ở `/v1` (`/v1/models`, `/v1/chat/completions`, xác thực bằng Gateway key). Management API cho dashboard ở `/api/v1` (access token người dùng).
 - **Lưu trữ** — `DATABASE_URL` là PostgreSQL thì backend tự chạy `migrations/*.sql` lúc khởi động. Không có PostgreSQL thì dữ liệu nằm trong bộ nhớ từ `seed_store()` và mất khi restart; production bắt buộc PostgreSQL.
 - **Mock-first** — Test dùng fixture LLM ở `tests/conftest.py` và `tests/fixtures/`. Test PostgreSQL ở `tests/postgres/`, bị bỏ qua khi thiếu `P135_TEST_POSTGRES_URL`.
-- **Tiếp quản eval định tuyến AIP-01** — [Hiện trạng và bằng chứng](eval/handoff/README.md) · [Prompt giao việc](eval/handoff/CLAUDE_PROMPT.md)
+- [Hiện trạng eval định tuyến](eval/handoff/README.md#hiện-trạng-04122026)
 
 ## Lệnh hay dùng (Windows PowerShell)
 
@@ -32,13 +32,18 @@ Chạy `scripts/check_local.py` trước khi push. Các bước và tùy chọn 
 
 - **Hành vi hiện tại** — Xác minh trong code và test. Dùng spec chung và spec tính năng để xác định hành vi cần triển khai. [Spec chung](docs/team-spec.md)
 - **Gateway (F01)** — Gateway và Playground dùng chung `src/services/gateway.py`. Lúc khởi động, `src/main.py` chọn `LocalDemoGateway` khi `LIVE_DEMO_ENABLED=true` (chỉ ở development), nếu không thì `ActivePolicyGateway`. Cả hai đều cần PostgreSQL; thiếu gateway thì `/v1` trả `503 NO_ROUTE`.
-- **Egress và PII** — Quyền gửi ra provider ngoài = cột `applications.allow_external_egress` (app đang active; chỉ Platform Admin đổi, có audit) OR `F01_EXTERNAL_EGRESS_APP_IDS`. Che PII trước mọi lượt gọi provider, kể cả classifier, fallback và eval live. Key provider chỉ nằm ở server (`provider_credentials.py`), không trả về client.
+- **Egress và PII** — App có quyền gửi ra provider ngoài nếu nằm trong `F01_EXTERNAL_EGRESS_APP_IDS` hoặc đang active và có `allow_external_egress=true`. Platform Admin bật hoặc tắt cờ trên Applications, có audit. Che PII trước mọi lượt gọi provider, kể cả classifier, fallback và eval live. Key provider chỉ nằm ở server (`provider_credentials.py`), không trả về client.
 - **Policy production (F03/F05)** — Kích hoạt hoặc khôi phục policy cần bằng chứng hồi quy F05 đạt, đúng snapshot ứng viên và đúng fingerprint runtime, cùng xác nhận của Admin. Fingerprint gồm cấu hình F01 từ env, prompt classifier và `SAFETY_RULES_VERSION`; đổi một trong số đó làm bằng chứng cũ hết khớp. Lệch chỉ cảnh báo trên màn Policies, không chặn traffic.
+- **Global Policy (F03/F05)** — App chưa có policy riêng đang active dùng Global Policy. Hồi quy global cần `--eval-app-id` trỏ tới một app active có quyền egress.
 - **Fallback (F01-07)** — Chỉ thử model dự phòng với loại lỗi trong `fallback_on` của policy (mặc định bật cả năm loại lỗi gồm timeout, 429, 5xx, lỗi kết nối và lỗi xác thực provider). Eval F05 phải dùng đúng `fallback_on` của ứng viên.
 - **Rate limit** — Đếm chung trong Redis khi có `REDIS_URL`, Redis lỗi thì tạm đếm trong bộ nhớ.
 - **Cache phản hồi (F01/F04)** — App bật cache theo policy F03 và key gắn lần kích hoạt, fingerprint runtime và nội dung đã che PII. Cache hit có request ID mới, nguồn trace, usage rỗng và chi phí 0. Langfuse ghi root span cho hit.
 - **Chi phí classifier (F04/F05)** — F01 ghi usage đã nhận vào trace kể cả khi schema sai. F04 và F05 dùng lượt phụ để tính phí classifier theo cấu hình runtime. Lượt phụ đứng ngoài chuỗi fallback. Thiếu usage thì chi phí request chưa đo.
 - **Pareto (F05)** — Evaluation so sánh chi phí × p95 × quality từ báo cáo benchmark tương thích theo quyền đọc. Trace F04 chỉ có metadata, nên chưa phát lại được nội dung request.
+- **Policy Advisor (F05)** — Advisor chỉ đề xuất. Platform Admin duyệt để tạo draft, còn kích hoạt đi qua cổng F03. Worker dùng bản metrics theo app và không gọi LLM.
+- **Chat Advisor** — Chat gửi câu hỏi ra model khi app có quyền egress và sau khi qua `redact_pii`. Tool chỉ trả metadata theo quyền app.
+- **A/B routing (F01/F05)** — Live chỉ chạy cho app trong `F05_ROUTING_EXPERIMENT_LIVE_APPS` với bằng chứng và phê duyệt hợp lệ. Request A/B bỏ qua cache. Đối soát chi phí bắt đầu sau khi trace F04 đã commit.
+- **Cảnh báo ngoài (F04)** — Outbox chỉ giữ và gửi metadata cảnh báo chi phí qua các kênh đã được Admin bật theo app.
 - **Schema** — Đổi schema PostgreSQL thì thêm file migration mới trong `migrations/`, không sửa file đã có.
 - **Prompts** — Nằm ở `prompts/*.md` (file ngoài, `{{placeholder}}`), gồm cả prompt classifier. KHÔNG nhúng
   prompt dài trong Python string.
@@ -53,12 +58,14 @@ src/
   main.py                 # ghép router, chọn store và gateway lúc khởi động
   config.py, db.py        # Settings; kết nối PostgreSQL + chạy migration
   manage_user.py, manage_demo.py, manage_regression.py   # CLI vận hành
+  manage_policy_optimization.py   # Phân tích Advisor theo kỳ UTC
   api/
     gateway.py            # F01: /v1/models, /v1/chat/completions
     f02_routes.py         # F02: auth, applications, keys, integration, playground
     admin_policy.py       # F03: providers, models, routing-policies, activate
     observability.py      # F04: metrics, requests (trace), alert-thresholds, alerts
     evaluations.py        # F05: datasets, runs, rubrics, criteria, reports
+    policy_optimization.py, routing_experiments.py               # F05: Advisor và A/B
     deps.py, errors.py    # user hiện tại, quyền theo app, error contract
   services/
     gateway.py, active_gateway.py, live_gateway.py, prompt_routing.py,
@@ -68,6 +75,9 @@ src/
     catalog*.py, policy*.py, activation.py, provider_credentials.py, f03_evidence.py, runtime_drift.py  # F03
     observability*.py, langfuse_telemetry.py                                      # F04: traces, cache hit, chi phí classifier
     evaluation_*.py, live_evaluation.py                                         # F05: benchmark, gate, D08, Pareto
+    policy_optimization.py, policy_chat.py                       # F05: tính và giải thích đề xuất
+    routing_experiments.py, postgres_routing_experiments.py      # F05: phân nhánh và sổ dự trù
+    alert_delivery.py                                           # F04: gửi qua outbox
     postgres_*.py         # store PostgreSQL tương ứng với store in-memory
   models/                 # Pydantic theo tính năng
 migrations/               # SQL migration đánh số, chạy theo thứ tự
@@ -76,7 +86,7 @@ migrations/               # SQL migration đánh số, chạy theo thứ tự
 client/src/
   app/(dashboard)/        # overview, requests, playground, applications, models, policies, evaluations
   lib/                    # api.ts, f02Api.ts, f03Api.ts, observability.ts, evaluations.ts
-prompts/                  # các phiên bản prompt classifier
+prompts/                  # prompt classifier và policy_advisor.md
 eval/                     # runner eval, benchmark routing, handoff/ và results/
 tests/                    # test_api, test_services, test_f02, postgres/, fixtures/
 ```

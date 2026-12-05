@@ -10,6 +10,8 @@ Platform Admin đo hiệu quả định tuyến và kiểm chứng cấu hình m
 
 Admin chọn một phiên bản dataset, một Fixed Model làm baseline và một cấu hình Intelligent Routing. Hệ thống đánh giá offline hai chiến lược trên cùng bộ prompt và điều kiện tương đương, dùng lượt chạy riêng cho benchmark. Kiểm thử riêng bằng tập fixture có nhãn và router cố định, đối chiếu ID case, rubric và cấu hình dùng ở hai phía. Case provider lỗi vẫn hiện trong báo cáo.
 
+Khi mở form live, Admin chọn policy ứng viên trước khi gửi lượt chạy. Liên kết từ Policies giữ đúng phiên bản đã chọn. Nếu ứng dụng của lượt live chưa được phép gọi provider, màn Evaluation hiển thị lý do và lượt chạy không được tạo.
+
 ### Story 2 — Đọc báo cáo và tìm nhóm cần điều chỉnh (P2)
 
 Admin mở lại báo cáo, xem quality, cost, latency, success rate và phân bố routing, rồi lọc tới nhóm tác vụ/model và ca lỗi để kiểm tra số liệu hỗ trợ. Engineer chỉ xem được báo cáo đã chia sẻ cho app được phép và không thể chạy benchmark. Kiểm thử độc lập bằng báo cáo mẫu cho hai app, gồm một nguồn benchmark thiếu latency.
@@ -38,6 +40,14 @@ Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu 
 | `F05-09` | Chạy regression trên held-out, đối chiếu ngưỡng chất lượng, chi phí, độ trễ và an toàn đã chốt. Cung cấp bằng chứng gồm định danh cấu hình/version, dataset, tiêu chí, kết quả, thời điểm. Áp dụng cho thay đổi policy, prompt/model hoặc quy tắc bảo vệ ảnh hưởng cấu hình production. F03 kiểm tra bằng chứng và nhận xác nhận Admin khi kích hoạt. |
 
 **Dữ liệu chính** gồm Dataset Version, Evaluation Case, Evaluation Run, Case Result, Evaluation Report, Regression Criteria và Gate Evidence.
+
+### FR-011 sau G1 — Đề xuất fallback từ lịch sử của một app
+
+Platform Admin chọn một app và xem tối đa một đề xuất cho policy riêng đang active. Hệ thống đọc tối đa 1.000 trace gần nhất của app trong 7 ngày mặc định (có thể chọn 1–30 ngày), chỉ dùng lượt Auto của đúng phiên bản. Kết quả mang khoảng thời gian, số trace đã quét và cờ cắt mẫu.
+
+Tín hiệu đầu tiên là model chính gặp timeout thật, request kết thúc `NO_ROUTE` và chưa gọi fallback. Phép thử dùng giới hạn đầu vào F01 vì trace không giữ prompt. Hệ thống chỉ đề xuất khi fallback đầu đã cấu hình vượt phần ngân sách còn lại trong phép thử, còn một model khác provider trong snapshot có bằng chứng đã trả lời thành công cho app và đủ ngân sách lẫn thời gian. Số mẫu theo tuyến và lượt thành công của ứng viên được báo riêng. Bằng chứng của ứng viên ở tuyến khác chỉ dùng chọn model để thử.
+
+Đề xuất xác định policy ID, phiên bản, hash, một rule và danh sách fallback trước/sau, kèm trace và số tiền đặt trước. Admin dùng diff trong luồng F03 để tạo draft. Cần thử ca timeout và đạt hồi quy held-out cho draft trước khi Admin xác nhận kích hoạt. Tiến trình phân tích chỉ đọc metadata F04 và catalog, không gọi provider.
 
 ## Success Criteria
 

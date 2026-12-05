@@ -6,6 +6,7 @@ import { runAccess } from "./report-access";
 import { GatePanel, ReportVersions } from "./report-panels";
 import { ReportResults } from "./report-results";
 import { ReportShare } from "./report-share";
+import { tr } from "@/lib/i18n";
 
 export function CompletedRun({ token, view, query, onQuery, loading }: {
   token: string;
@@ -21,7 +22,7 @@ export function CompletedRun({ token, view, query, onQuery, loading }: {
     {view.report.kind === "regression" && <div>
       <Link className={btnGhost} href={{ pathname: "/policies", query: {
         policy_id: view.report.policy_id, policy_version: view.report.policy_version, run_id: runId,
-      } }}>Về Policies với báo cáo này</Link>
+      } }}>{tr("Về Policies với báo cáo này", "Back to Policies with this report")}</Link>
     </div>}
     {view.evidence && <GatePanel evidence={view.evidence} />}
     {view.report.kind === "benchmark" && <ReportShare token={token} reportId={view.report.report_id} applications={view.report.scope} />}

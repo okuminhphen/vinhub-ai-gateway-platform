@@ -26,7 +26,10 @@ services:
 
   jobs:
     build: *backend-build
-    command: ["python", "-m", "scripts.run_f04_jobs", "schedule"]
+    command: ["python", "-m", "scripts.run_f04_jobs", "schedule", "--policy-optimization"]
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: *postgres-url
       F04_ALERT_LATE_GRACE_MINUTES: "${F04_ALERT_LATE_GRACE_MINUTES:-10}"

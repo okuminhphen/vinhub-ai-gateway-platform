@@ -121,14 +121,20 @@ def test_rejects_model_path_segments_and_does_not_verify_gemini_thoughts_only(pr
     assert calls == ["/v1beta/models/gemini-3-flash-preview:generateContent"]
 
 
-def test_groq_model_listing_and_probe_use_official_endpoint_and_bearer_key(provider, monkeypatch):
+@pytest.mark.parametrize(("model_name", "reasoning_effort"), [
+    ("qwen/qwen3.8-27b", "none"),
+    ("openai/gpt-oss-120b", "low"),
+])
+def test_groq_model_listing_and_probe_use_official_endpoint_and_bearer_key(
+    provider, monkeypatch, model_name, reasoning_effort,
+):
     settings = Settings(_env_file=None, openai_api_key="other-key", groq_api_key="synthetic-groq-key")
     monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
     groq = provider.model_copy(update={
         "base_url": "https://api.groq.com/openai/v1", "secret_ref": "GROQ_API_KEY",
     })
     model = Model(
-        id="model_qwen", provider_id=groq.id, model_name="qwen/qwen3.8-27b", enabled=True,
+        id="model_groq", provider_id=groq.id, model_name=model_name, enabled=True,
         context_limit=131072, capabilities={"max_output_tokens": 256},
         prices=[ModelPrice(price_in="0.80", price_out="4", effective_from=NOW)], created_at=NOW,
     )
@@ -143,6 +149,7 @@ def test_groq_model_listing_and_probe_use_official_endpoint_and_bearer_key(provi
         body = json.loads(request.content)
         assert body["model"] == model.model_name
         assert body["max_completion_tokens"] == 256
+        assert body["reasoning_effort"] == reasoning_effort
         assert body["messages"] == [{"role": "user", "content": "Reply with OK only."}]
         return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
 

@@ -33,6 +33,10 @@ class EvaluationValidationError(ValueError):
     pass
 
 
+class EvaluationEgressDeniedError(EvaluationValidationError):
+    """The candidate cannot send evaluation requests outside the gateway."""
+
+
 class EvaluationRepository(Protocol):
     clock: Callable[[], datetime]
     def put_dataset(self, dataset: DatasetVersion) -> DatasetVersion: ...

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // F02 API client — Auth, Applications, Keys, Playground (docs/Contracts.md mục 3.1).
 // Mặc định gọi backend thật. Đặt NEXT_PUBLIC_F02_MOCK=true để chạy bằng fixture (không cần backend).
 
@@ -85,7 +86,7 @@ export function setToken(token: string | null) {
   }
 }
 
-export async function requestApi<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function requestApi<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   const token = getToken();
   let res: Response;
   try {
@@ -94,12 +95,13 @@ export async function requestApi<T>(method: string, path: string, body?: unknown
       headers: {
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(120_000),
     });
   } catch {
-    throw new ApiClientError(0, "NETWORK", "Không kết nối được với máy chủ. Vui lòng thử lại.");
+    throw new ApiClientError(0, "NETWORK", tr("Không kết nối được với máy chủ. Vui lòng thử lại.", "Could not reach the server. Please try again."));
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
@@ -108,7 +110,7 @@ export async function requestApi<T>(method: string, path: string, body?: unknown
     throw new ApiClientError(
       res.status,
       err?.code ?? "INTERNAL_ERROR",
-      err?.message ?? "Yêu cầu không thành công.",
+      err?.message ?? tr("Yêu cầu không thành công.", "The request failed."),
       data?.request_id ?? res.headers.get("x-request-id") ?? undefined,
       err?.details,
     );

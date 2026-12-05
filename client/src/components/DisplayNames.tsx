@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { usePathname } from "next/navigation";
 import { f02Api, type Role } from "@/lib/f02Api";
 import { f03Api, type PolicyVersion } from "@/lib/f03Api";
+import { tr } from "@/lib/i18n";
 
 type DisplayNames = {
   appIds: string[];
@@ -87,7 +88,7 @@ export function ModelName({ id, fallback = "N/A" }: { id?: string | null; fallba
   return id ? <span title={id}>{names.model(id)}</span> : fallback;
 }
 
-export function ApplicationName({ id, fallback = "Toàn hệ thống" }: { id?: string | null; fallback?: string }) {
+export function ApplicationName({ id, fallback = tr("Toàn hệ thống", "Whole system") }: { id?: string | null; fallback?: string }) {
   const names = useDisplayNames();
   return id ? <span title={id}>{names.app(id)}</span> : fallback;
 }

@@ -1,0 +1,30 @@
+# Triển khai SmartRoute trên EC2
+
+Bộ Compose này dùng cho stack `smartroute` đang chạy nginx trên EC2. `compose.yml` khai báo backend, frontend nội bộ, PostgreSQL, Redis, proxy nội bộ và worker `jobs`. `compose.public.yml` thêm frontend public và cổng HTTP cho ACME. `compose.https.yml` thêm cổng HTTPS và mount chứng chỉ Let’s Encrypt. Dùng cả ba file theo đúng thứ tự.
+
+## Chuẩn bị bản phát hành
+
+1. Chọn commit `develop` đã duyệt. Sao lưu DB, kiểm tra archive bằng `pg_restore --list` và lưu lại tag image, Compose, cấu hình nginx và env hiện hành trước khi đổi bản chạy.
+2. Build backend và hai image frontend từ cùng commit. Gắn tag theo commit. Khi build frontend, truyền `NEXT_PUBLIC_API_BASE_URL` phù hợp với origin nội bộ hoặc public đã cấu hình.
+3. Giữ file env hiện hành và giá trị production trên máy chủ. Dùng [env.example](env.example) để đối chiếu tên biến. Nếu tạo env mới từ danh sách này, bỏ các dòng tùy chọn chưa cấu hình để backend dùng giá trị mặc định. Đặt ba biến image theo tag mới. Giữ nguyên thông tin kết nối PostgreSQL và các volume hiện có. Giữ `EC2_PROXY_BIND_HOST` ở loopback. Trỏ `EC2_ACME_WEBROOT` và `EC2_CERT_DIR` tới các thư mục đang dùng cho việc cấp và gia hạn chứng chỉ. Đặt `P135_DOMAIN` theo hostname của chứng chỉ. Nếu file env nằm ngoài thư mục Compose, dùng đường dẫn tuyệt đối trong `EC2_RUNTIME_ENV_FILE`.
+4. Chép các file Compose và thư mục `nginx/` từ bản phát hành đã duyệt. Giữ Compose project `smartroute` và kiểm tra cấu hình bằng `config --quiet` trước khi đổi container. Nginx thay `P135_DOMAIN` vào mẫu lúc khởi động và giữ các biến nginx như `$request_uri`.
+
+Sau khi có lệnh deploy, chạy từ thư mục chứa ba file Compose. `EC2_ENV_FILE` là đường dẫn đến env production, còn `EC2_RUNTIME_ENV_FILE` chỉ định cùng file cho backend và jobs.
+
+```bash
+export EC2_RUNTIME_ENV_FILE="$EC2_ENV_FILE"
+dc=(sudo --preserve-env=EC2_RUNTIME_ENV_FILE docker compose --env-file "$EC2_ENV_FILE"
+    -f compose.yml -f compose.public.yml -f compose.https.yml)
+"${dc[@]}" config --quiet
+"${dc[@]}" up -d --wait
+"${dc[@]}" ps
+"${dc[@]}" logs --tail 100 jobs
+```
+
+Kiểm tra `/health`, migration mới nhất và log lượt đầu của `jobs`. Chỉ sửa policy hoặc bật A/B theo quy trình duyệt riêng.
+
+## Worker cảnh báo và Policy Advisor
+
+`jobs` dùng cùng image và cấu hình backend. Compose đợi backend healthy sau khi migration hoàn tất. Worker không mở cổng. Tắt healthcheck HTTP kế thừa từ image backend, rồi kiểm tra lượt chạy đầu qua log. Mạng mặc định của stack có đường ra ngoài cho SMTP và Slack khi cấu hình đích gửi.
+
+Job kiểm tra cửa sổ cảnh báo đã đóng mỗi 300 giây, dọn dữ liệu theo lịch giữ lại và phân tích Policy Advisor theo lịch riêng. Ngưỡng cảnh báo hỗ trợ cửa sổ 1 hoặc 24 giờ UTC, với thời gian chờ dữ liệu đến muộn mặc định 10 phút. Dashboard có thể hiện cảnh báo khi hai kênh gửi ngoài đều tắt. Giữ `F05_ROUTING_EXPERIMENT_LIVE_APPS` trống cho đến khi app được duyệt thử nghiệm live. Xem [cấu hình các biến F04/F05](../../docs/deploy/https.md#job-nền-trên-ec2).

@@ -52,7 +52,8 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function ThemeToggle() {
+/** Khôi phục và theo dõi tùy chọn đã lưu; AppShell gọi để mọi trang đều áp dụng đúng theme. */
+export function useThemePreference() {
   const preference = useSyncExternalStore(subscribe, currentTheme, defaultTheme);
 
   function selectTheme(value: string) {
@@ -65,16 +66,5 @@ export function ThemeToggle() {
     }
   }
 
-  return (
-    <label className="inline-flex shrink-0 items-center gap-2 text-sm text-[var(--ink)]">
-      <span>Giao diện</span>
-      <select aria-label="Giao diện"
-        className="min-h-9 shrink-0 rounded-md border border-[var(--field-border)] bg-[var(--surface)] px-2 text-sm text-[var(--ink)]"
-        value={preference} onChange={(event) => selectTheme(event.target.value)}>
-        <option value="system">Theo hệ thống</option>
-        <option value="light">Sáng</option>
-        <option value="dark">Tối</option>
-      </select>
-    </label>
-  );
+  return [preference, selectTheme] as const;
 }

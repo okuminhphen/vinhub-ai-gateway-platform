@@ -4,6 +4,7 @@ import { revokeEvaluationShare, shareEvaluationReport } from "@/lib/evaluations"
 import dashboard from "../_observability/dashboard.module.css";
 import styles from "./evaluation.module.css";
 import { errorMessage } from "./use-run-history";
+import { tr } from "@/lib/i18n";
 
 export function ReportShare({ token, reportId, applications }: {
   token: string;
@@ -33,24 +34,24 @@ export function ReportShare({ token, reportId, applications }: {
   }
 
   if (!applications.length) return null;
-  return <section className={dashboard.panel} aria-label="Chia sẻ báo cáo">
-    <div className={dashboard.panelHeading}><h2>Chia sẻ báo cáo</h2></div>
+  return <section className={dashboard.panel} aria-label={tr("Chia sẻ báo cáo", "Share report")}>
+    <div className={dashboard.panelHeading}><h2>{tr("Chia sẻ báo cáo", "Share report")}</h2></div>
     <div className={styles.body}>
       <div className={dashboard.filters}>
-        <label className={dashboard.field}>Ứng dụng nhận báo cáo
+        <label className={dashboard.field}>{tr("Ứng dụng nhận báo cáo", "Application receiving the report")}{" "}
           <select value={chosen} disabled={pending} onChange={(event) => { setChosen(event.target.value); setError(undefined); }}>
             {applications.map((app) => <option key={app}>{app}</option>)}
           </select>
         </label>
         <div className={styles.actions}>
-          <button type="button" disabled={pending} onClick={() => void update("shared")}>Chia sẻ</button>
-          <button type="button" disabled={pending} onClick={() => void update("revoked")}>Thu hồi</button>
+          <button type="button" disabled={pending} onClick={() => void update("shared")}>{tr("Chia sẻ", "Share")}</button>
+          <button type="button" disabled={pending} onClick={() => void update("revoked")}>{tr("Thu hồi", "Revoke")}</button>
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
-      {status === "shared" && <p role="status">Đã chia sẻ cho {chosen}. <Link className={dashboard.requestLink}
-        href={`/applications/${encodeURIComponent(chosen)}/evaluation-reports/${encodeURIComponent(reportId)}`}>Mở báo cáo đã chia sẻ</Link></p>}
-      {status === "revoked" && <p role="status">Đã thu hồi quyền xem của {chosen}.</p>}
+      {status === "shared" && <p role="status">{tr("Đã chia sẻ cho", "Shared with")}{" "}{chosen}. <Link className={dashboard.requestLink}
+        href={`/applications/${encodeURIComponent(chosen)}/evaluation-reports/${encodeURIComponent(reportId)}`}>{tr("Mở báo cáo đã chia sẻ", "Open shared report")}</Link></p>}
+      {status === "revoked" && <p role="status">{tr("Đã thu hồi quyền xem của", "Revoked access for")}{" "}{chosen}.</p>}
     </div>
   </section>;
 }

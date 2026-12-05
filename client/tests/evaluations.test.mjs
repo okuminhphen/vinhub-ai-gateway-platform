@@ -113,6 +113,22 @@ test("401/403/409/422 remain typed errors and abort stays cancellable", async t 
   await assert.rejects(api.getEvaluationRun("token", fixture.completed.run_id, {}, controller.signal), error => error.name === "AbortError");
 });
 
+test("run errors explain egress denial and keep arbitrary backend text private", async t => {
+  const submission = new api.EvaluationSubmission(fixture.run_input);
+  mock(t, async () => json({ error: {
+    code: "INVALID_EVALUATION", message: "private-canary", details: { reason: "APP_EGRESS_DENIED" },
+  } }, 400));
+  await assert.rejects(api.startEvaluation("token", submission), error =>
+    error.code === "INVALID_EVALUATION" && error.message.includes("chưa được phép gọi nhà cung cấp")
+    && !error.message.includes("private-canary"));
+
+  mock(t, async () => json({ error: {
+    code: "INVALID_EVALUATION", message: "private-canary", details: { reason: "UNKNOWN_REASON" },
+  } }, 400));
+  await assert.rejects(api.startEvaluation("token", submission), error =>
+    error.message.includes("kiểm tra dataset") && !error.message.includes("private-canary"));
+});
+
 test("resume posts to the run without a body and keeps 409 typed", async t => {
   const id = fixture.running.run_id;
   mock(t, async (url, options) => {

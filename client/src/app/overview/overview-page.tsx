@@ -23,7 +23,9 @@ import { CostComparisonPanel } from "./cost-comparison";
 import { MetricsCharts } from "./metrics-charts";
 import { overviewDates, parseUtcDay } from "./utc-days";
 import { AlertsPanel } from "./alerts-panel";
+import { GettingStarted } from "./getting-started";
 import styles from "../_observability/dashboard.module.css";
+import { tr } from "@/lib/i18n";
 
 type OverviewData = { summary: MetricsSummary; models: ModelMetrics[]; recent: RequestHistoryItem[] };
 type OverviewResult = { key: string } & (
@@ -51,8 +53,8 @@ function useOverview(token: string | null, filters: MetricsFilters, valid: boole
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       const message = error instanceof ObservabilityHttpError && error.status === 401
-        ? "Phiên xem dữ liệu không hợp lệ."
-        : "Không tải được dữ liệu theo dõi. Hãy thử lại.";
+        ? tr("Phiên xem dữ liệu không hợp lệ.", "Your viewing session is invalid.")
+        : tr("Không tải được dữ liệu theo dõi. Hãy thử lại.", "Could not load monitoring data. Please try again.");
       setResult({ key, error: message });
     });
     return () => controller.abort();
@@ -91,11 +93,13 @@ function Overview({ initial }: { initial: OverviewFilters }) {
       <header className={styles.header}>
         <div>
           <h1>Overview</h1>
-          <p>Hoạt động AI Gateway theo ứng dụng và model</p>
+          <p>{tr("Hoạt động AI Gateway theo ứng dụng và model", "AI Gateway activity by application and model")}</p>
         </div>
       </header>
 
-      <section className={styles.filters} aria-label="Bộ lọc Overview">
+      {user && token && <GettingStarted key={user.id} userId={user.id} token={token} />}
+
+      <section className={styles.filters} aria-label={tr("Bộ lọc Overview", "Overview filters")}>
         <FilterFields
           values={filters}
           apps={apps}
@@ -103,11 +107,11 @@ function Overview({ initial }: { initial: OverviewFilters }) {
         />
       </section>
 
-      {!validWindow && <p className={styles.notice} role="alert">Chọn ngày bắt đầu trước ngày kết thúc.</p>}
-      {validWindow && !result && <p className={styles.notice} role="status">Đang tải dữ liệu theo dõi…</p>}
+      {!validWindow && <p className={styles.notice} role="alert">{tr("Chọn ngày bắt đầu trước ngày kết thúc.", "Choose a start date before the end date.")}</p>}
+      {validWindow && !result && <p className={styles.notice} role="status">{tr("Đang tải dữ liệu theo dõi…", "Loading monitoring data…")}</p>}
       {validWindow && result && "error" in result && (
         <div className={styles.notice} role="alert">
-          {result.error} <button className={styles.textButton} onClick={() => setRetry(retry + 1)}>Tải lại</button>
+          {result.error} <button className={styles.textButton} onClick={() => setRetry(retry + 1)}>{tr("Tải lại", "Reload")}</button>
         </div>
       )}
       {validWindow && token && data && (
@@ -117,13 +121,16 @@ function Overview({ initial }: { initial: OverviewFilters }) {
             <CostComparisonPanel key={JSON.stringify(query)} token={token} filters={query}
               initial={data.summary.cost_comparison} />
           )}
-          <CacheMetricsPanel summary={data.summary} />
-          <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
-            requestHref={(id) => requestTraceHref(id, query)} />
           <MetricsCharts summary={data.summary} from={from} to={to} />
-          <AlertsPanel token={token} isAdmin={user?.role === "platform_admin"} filters={query} apps={apps} />
-          <ScopeMeasurements summary={data.summary} />
+          <div className={styles.duo}>
+            <RecentRequests rows={data.recent} historyHref={requestHistoryHref(query)}
+              requestHref={(id) => requestTraceHref(id, query)} />
+            <CacheMetricsPanel summary={data.summary} />
+          </div>
+          <AlertsPanel token={token} isAdmin={user?.role === "platform_admin"} filters={query} apps={apps}
+            missingCosts={data.summary.coverage.cost_requests.total - data.summary.coverage.cost_requests.available} />
           <ModelBreakdown models={data.models} />
+          <ScopeMeasurements summary={data.summary} />
         </>
       )}
     </div>

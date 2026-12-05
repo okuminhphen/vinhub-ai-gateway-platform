@@ -19,6 +19,8 @@ from src.api.f02_routes import router as f02_router
 from src.api.gateway import router as gateway_router
 from src.api.observability import ObservabilitySources
 from src.api.observability import router as observability_router
+from src.api.policy_optimization import router as policy_optimization_router
+from src.api.routing_experiments import router as routing_experiments_router
 from src.api.security import (
     CORS_ALLOW_HEADERS,
     CORS_ALLOW_METHODS,
@@ -281,6 +283,8 @@ install_error_handlers(app)
 app.include_router(f02_router, prefix="/api/v1")
 app.include_router(f02_audit_router, prefix="/api/v1")
 app.include_router(policy_router, prefix="/api/v1")
+app.include_router(policy_optimization_router, prefix="/api/v1")
+app.include_router(routing_experiments_router, prefix="/api/v1")
 app.add_exception_handler(PolicyError, policy_error_handler)
 app.include_router(observability_router, prefix="/api/v1")
 app.include_router(evaluations_router, prefix="/api/v1")

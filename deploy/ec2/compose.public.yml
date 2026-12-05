@@ -1,0 +1,21 @@
+services:
+  frontend-public:
+    image: ${EC2_FRONTEND_PUBLIC_IMAGE:?set EC2_FRONTEND_PUBLIC_IMAGE}
+    restart: unless-stopped
+
+  public-proxy:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    environment:
+      P135_DOMAIN: ${P135_DOMAIN:?set P135_DOMAIN}
+      NGINX_ENVSUBST_FILTER: "^P135_DOMAIN"
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/public-http.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - type: bind
+        source: ${EC2_ACME_WEBROOT:?set EC2_ACME_WEBROOT}
+        target: /var/www/acme
+        read_only: true
+        bind:
+          create_host_path: false

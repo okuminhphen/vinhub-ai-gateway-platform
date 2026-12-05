@@ -1,4 +1,5 @@
 import { getToken } from "./f02Api";
+import { tr } from "./i18n";
 
 export type ReviewDecision = "approve" | "reject";
 
@@ -41,24 +42,24 @@ async function postChat(path: "/chat" | "/chat/resume", body: ChatInput | Review
   } catch {
     throw new Error(
       signal.aborted
-        ? "Trợ lý phản hồi quá lâu. Vui lòng thử lại."
-        : "Không kết nối được với máy chủ. Vui lòng kiểm tra kết nối và thử lại.",
+        ? tr("Trợ lý phản hồi quá lâu. Vui lòng thử lại.", "The assistant took too long to respond. Please try again.")
+        : tr("Không kết nối được với máy chủ. Vui lòng kiểm tra kết nối và thử lại.", "Could not reach the server. Check your connection and try again."),
     );
   }
 
   if (response.status === 401) {
-    throw new Error("Bạn cần đăng nhập dashboard để dùng trợ lý. Hãy đăng nhập rồi thử lại.");
+    throw new Error(tr("Bạn cần đăng nhập dashboard để dùng trợ lý. Hãy đăng nhập rồi thử lại.", "Sign in to the dashboard to use the assistant, then try again."));
   }
   if (response.status === 404) {
-    throw new Error("Phiên trò chuyện không còn hiệu lực hoặc trợ lý không bật ở môi trường này.");
+    throw new Error(tr("Phiên trò chuyện không còn hiệu lực hoặc trợ lý không bật ở môi trường này.", "The chat session has expired or the assistant is not enabled here."));
   }
   if (!response.ok) {
-    throw new Error("Máy chủ không xử lý được yêu cầu. Vui lòng thử lại.");
+    throw new Error(tr("Máy chủ không xử lý được yêu cầu. Vui lòng thử lại.", "The server could not process the request. Please try again."));
   }
 
   const data: unknown = await response.json().catch(() => null);
   if (!isChatReply(data)) {
-    throw new Error("Máy chủ trả về phản hồi không hợp lệ. Vui lòng thử lại.");
+    throw new Error(tr("Máy chủ trả về phản hồi không hợp lệ. Vui lòng thử lại.", "The server returned an invalid response. Please try again."));
   }
 
   return data;

@@ -11,6 +11,10 @@ import { ModelName, PolicyName, useDisplayNames } from "@/components/DisplayName
 import dashboard from "../_observability/dashboard.module.css";
 import { runStatus } from "./evaluation-format";
 import styles from "./evaluation.module.css";
+import { tr } from "@/lib/i18n";
+import { StatusBadge } from "@/components/ui";
+const statusTone = { pending: "gray", running: "amber", completed: "green", failed: "red" } as const;
+
 
 export type HistoryEntry = {
   runId: string;
@@ -67,15 +71,15 @@ export function RunHistory({ entries, selected, onSelect }: {
 }) {
   return <section className={dashboard.panel} aria-labelledby="evaluation-history">
     <div className={dashboard.panelHeading}>
-      <h2 id="evaluation-history">Lượt chạy trong phiên</h2>
-      <span>{entries.length} lượt</span>
+      <h2 id="evaluation-history">{tr("Lượt chạy trong phiên", "Runs in this session")}</h2>
+      <span>{entries.length}{" "}{tr("lượt", "runs")}</span>
     </div>
     <div className={`${styles.body} ${styles.history}`}>
-      {entries.length === 0 && <p className={styles.muted}>Chưa có lượt chạy trong phiên này.</p>}
-      {entries.map((entry) => <button key={entry.runId} type="button" aria-pressed={entry.runId === selected} onClick={() => onSelect(entry.runId)}>
+      {entries.length === 0 && <p className={styles.muted}>{tr("Chưa có lượt chạy trong phiên này.", "No runs in this session yet.")}</p>}
+      {entries.map((entry) => <button key={entry.runId} type="button" aria-pressed={entry.runId === selected} onClick={() => onSelect(entry.runId)} title={entry.runId}>
         <strong>{kindName[entry.kind]}</strong>
-        <span className={styles.muted}>{runStatus[entry.status]}</span>
-        <code className={styles.muted}>{entry.runId}</code>
+        <StatusBadge tone={statusTone[entry.status]}>{runStatus[entry.status]}</StatusBadge>
+        <code className={styles.muted}>{entry.runId.slice(0, 18)}…</code>
       </button>)}
     </div>
   </section>;
@@ -100,31 +104,35 @@ export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, on
     && (kind !== "regression" || live.criteriaVersion),
   );
   return <section className={dashboard.panel} aria-labelledby="evaluation-setup">
-    <div className={dashboard.panelHeading}><h2 id="evaluation-setup">Cấu hình lượt chạy</h2></div>
+    <div className={dashboard.panelHeading}><h2 id="evaluation-setup">{tr("Cấu hình lượt chạy", "Run setup")}</h2></div>
     <form className={styles.body} onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
       <p className={styles.muted}>
-        {live ? `Nguồn: trực tiếp (live · ${live.executionProfile})` : "Nguồn: dữ liệu mẫu (fixture)"}
+        {live ? tr(`Nguồn: trực tiếp (live · ${live.executionProfile})`, `Source: live (live · ${live.executionProfile})`) : tr("Nguồn: dữ liệu mẫu (fixture)", "Source: sample data (fixture)")}
       </p>
       <fieldset disabled={locked}>
+        <div className={styles.setup}>
         <label className={`${dashboard.field} ${styles.field}`}>
-          Loại đánh giá
+          {tr("Loại đánh giá", "Evaluation type")}{" "}
           <select value={kind} disabled={lockKind} onChange={(event) => onKind(event.target.value as EvaluationKind)}>
             <option value="benchmark">Benchmark</option><option value="regression">Regression held-out</option>
           </select>
         </label>
         <label className={`${dashboard.field} ${styles.field}`}>
-          Phiên bản dataset
+          {tr("Phiên bản dataset", "Dataset version")}{" "}
           <select value={dataset ? datasetKey(dataset) : ""} onChange={(event) => onDataset(event.target.value)}>
-            {available.length === 0 && <option value="">Chưa có dataset đã publish</option>}
+            {available.length === 0 && <option value="">{tr("Chưa có dataset đã publish", "No published dataset")}</option>}
             {available.map((item) => <option key={datasetKey(item)} value={datasetKey(item)}>{datasetKey(item)}</option>)}
           </select>
         </label>
         {dataset && <p className={styles.muted}>{dataset.case_count} case · {split === "held_out" ? "Held-out" : "Development"}</p>}
         {live ? <>
           <label className={`${dashboard.field} ${styles.field}`}>
-            Policy ứng viên
+            {tr("Policy ứng viên", "Candidate policy")}{" "}
             <select value={live.selectedPolicyKey} disabled={live.lockCandidate} onChange={(event) => live.onPolicy(event.target.value)}>
-              {live.policies.length === 0 && <option value="">Chưa có policy</option>}
+              <option value="" disabled>{live.lockCandidate
+                ? tr("Không tìm thấy phiên bản policy yêu cầu", "Requested policy version not found")
+                : live.policies.length === 0 ? tr("Chưa có policy", "No policy")
+                  : tr("Chọn policy ứng viên", "Choose a candidate policy")}</option>
               {live.policies.map((item) => (
                 <option key={policyKey(item)} value={policyKey(item)}>{item.name} · {item.version}</option>
               ))}
@@ -133,7 +141,7 @@ export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, on
           <label className={`${dashboard.field} ${styles.field}`}>
             Model baseline (Fixed Model)
             <select value={live.baselineModelId} onChange={(event) => live.onBaseline(event.target.value)}>
-              {live.baselineModels.length === 0 && <option value="">Chưa có model khả dụng</option>}
+              {live.baselineModels.length === 0 && <option value="">{tr("Chưa có model khả dụng", "No available model")}</option>}
               {live.baselineModels.map((item) => {
                 const name = names.model(item.id);
                 return <option key={item.id} value={item.id}>{name === item.id ? item.label : name}</option>;
@@ -141,26 +149,27 @@ export function RunSetup({ datasets, kind, dataset, locked, lockKind, onKind, on
             </select>
           </label>
           <label className={`${dashboard.field} ${styles.field}`}>
-            Rubric đã duyệt
+            {tr("Rubric đã duyệt", "Approved rubric")}{" "}
             <select value={live.rubricVersion} onChange={(event) => live.onRubric(event.target.value)}>
-              {live.rubrics.length === 0 && <option value="">Chưa có rubric rule đã duyệt</option>}
+              {live.rubrics.length === 0 && <option value="">{tr("Chưa có rubric rule đã duyệt", "No approved rubric rule")}</option>}
               {live.rubrics.map((item) => <option key={item.version} value={item.version}>{item.version} ({item.scorer_version})</option>)}
             </select>
           </label>
           {kind === "regression" && <label className={`${dashboard.field} ${styles.field}`}>
-            Tiêu chí hồi quy đã duyệt
+            {tr("Tiêu chí hồi quy đã duyệt", "Approved regression criteria")}{" "}
             <select value={live.criteriaVersion} onChange={(event) => live.onCriteria(event.target.value)}>
-              {live.criteria.length === 0 && <option value="">Chưa có bộ tiêu chí đã duyệt</option>}
-              {live.criteria.map((item) => <option key={item.version} value={item.version}>{item.version} (≥{item.min_samples} mẫu)</option>)}
+              {live.criteria.length === 0 && <option value="">{tr("Chưa có bộ tiêu chí đã duyệt", "No approved criteria set")}</option>}
+              {live.criteria.map((item) => <option key={item.version} value={item.version}>{item.version} (≥{item.min_samples}{" "}{tr("mẫu)", "sample)")}</option>)}
             </select>
           </label>}
         </> : <dl className={styles.versions}>
           <div><dt>Baseline</dt><dd><ModelName id={fixtureVersions.baseline_model_id} /></dd></div>
           <div><dt>Candidate</dt><dd><PolicyName version={fixtureVersions.policy_version} /></dd></div>
           <div><dt>Rubric</dt><dd>{fixtureVersions.rubric_version}</dd></div>
-          {kind === "regression" && <div><dt>Tiêu chí</dt><dd>criteria_fixture_v1</dd></div>}
+          {kind === "regression" && <div><dt>{tr("Tiêu chí", "Criteria")}</dt><dd>criteria_fixture_v1</dd></div>}
         </dl>}
-        <button className={`${styles.button} ${styles.primary}`} disabled={!dataset || !liveReady || locked} type="submit">Chạy đánh giá</button>
+        <button className={`${styles.button} ${styles.primary}`} disabled={!dataset || !liveReady || locked} type="submit">{tr("Chạy đánh giá", "Run evaluation")}</button>
+        </div>
       </fieldset>
     </form>
   </section>;

@@ -1,4 +1,5 @@
 import type { EvaluationRunView, EvaluationStrategy, GateStatus } from "@/lib/evaluations";
+import { tr } from "@/lib/i18n";
 
 export const strategyName: Record<EvaluationStrategy, string> = {
   fixed_model: "Fixed Model",
@@ -6,20 +7,20 @@ export const strategyName: Record<EvaluationStrategy, string> = {
 };
 
 export const runStatus: Record<EvaluationRunView["status"], string> = {
-  pending: "Đang xếp hàng",
-  running: "Đang chạy",
-  completed: "Hoàn tất",
-  failed: "Lượt chạy lỗi",
+  get pending() { return tr("Đang xếp hàng", "Queued"); },
+  get running() { return tr("Đang chạy", "Running"); },
+  get completed() { return tr("Hoàn tất", "Completed"); },
+  get failed() { return tr("Lượt chạy lỗi", "Run failed"); },
 };
 
 export const gateStatus: Record<GateStatus, string> = {
-  pass: "Đạt",
-  fail: "Không đạt",
-  insufficient_data: "Thiếu dữ liệu",
+  get pass() { return tr("Đạt", "Passed"); },
+  get fail() { return tr("Không đạt", "Failed"); },
+  get insufficient_data() { return tr("Thiếu dữ liệu", "Insufficient data"); },
 };
 
 export const outcomeName = {
-  success: "Thành công", error: "Lỗi", timeout: "Timeout", cancelled: "Đã hủy",
+  get success() { return tr("Thành công", "Success"); }, get error() { return tr("Lỗi", "Error"); }, timeout: "Timeout", get cancelled() { return tr("Đã hủy", "Cancelled"); },
 };
 
 const quality = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 });

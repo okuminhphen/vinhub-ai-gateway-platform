@@ -75,9 +75,9 @@
 
 .header h1 {
   margin: 0;
-  font-size: clamp(1.625rem, 3vw, 2.125rem);
-  font-weight: 720;
-  letter-spacing: -0.045em;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .header p {
@@ -86,11 +86,22 @@
   font-size: 0.875rem;
 }
 
+/* Bộ lọc nằm trong một thẻ, các ô chia cột đều nhau. */
 .filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.625rem 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
 }
+.moreFilters { grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 0.5rem; }
+.moreFilters summary { width: fit-content; min-height: 2rem; padding-block: 0.25rem; color: var(--muted); font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.moreFilters > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.75rem; margin-top: 0.5rem; }
+/* Hai cột cân nhau trên màn rộng, xếp dọc trên màn hẹp. */
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+@media (max-width: 64rem) { .duo { grid-template-columns: minmax(0, 1fr); } }
 
 .field {
   display: grid;
@@ -104,11 +115,11 @@
 .field select,
 .field input {
   width: 100%;
-  min-height: 2.75rem;
+  min-height: 2.5rem;
   padding: 0.375rem 0.625rem;
-  border: 1px solid var(--field-border);
-  border-radius: 0.375rem;
-  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--canvas);
   color: var(--ink);
   font-size: 0.875rem;
   font-weight: 450;
@@ -119,7 +130,7 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
 }
 
 .metric {
@@ -131,6 +142,10 @@
 
 .metric + .metric { border-inline-start: 1px solid var(--line); }
 .metric dt, .metricDetail { font-size: 0.75rem; color: var(--muted); }
+.metric dt::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; margin-inline-end: 0.4rem; border-radius: 2px; background: var(--hue-1); }
+.metric:nth-child(4n + 2) dt::before { background: var(--hue-2); }
+.metric:nth-child(4n + 3) dt::before { background: var(--hue-3); }
+.metric:nth-child(4n + 4) dt::before { background: var(--hue-4); }
 
 .metric dd:not(.metricDetail) {
   font-size: clamp(1.125rem, 2vw, 1.5rem);
@@ -142,8 +157,9 @@
 .panel,
 .notice {
   min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   background: var(--surface);
 }
 
@@ -167,6 +183,7 @@
 .table tr[data-active] { background: var(--soft); }
 
 .panelHeading {
+  border-bottom: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -178,7 +195,7 @@
 
 .panelHeading h2 { font-size: 0.9375rem; font-weight: 690; }
 .panelHeading span, .empty { color: var(--muted); font-size: 0.8125rem; }
-.empty { padding: 0.25rem 1rem 1rem; }
+.empty { padding: 1rem; }
 
 .disclosure {
   padding: 0.75rem 1rem;
@@ -211,7 +228,7 @@
 
 .table th, .table td {
   padding: 0.625rem 0.75rem;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   white-space: nowrap;
   text-align: start;
 }
@@ -219,7 +236,7 @@
 .compactTable th, .compactTable td { padding-inline: 0.5rem; }
 .table th:first-child, .table td:first-child { padding-inline-start: 1rem; }
 .table th:last-child, .table td:last-child { padding-inline-end: 1rem; }
-.table thead th { background: var(--soft); font-weight: 630; }
+.table thead th { background: var(--canvas); color: var(--muted); font-size: 0.75rem; font-weight: 600; }
 .table tbody th { font-weight: 620; }
 .table small { color: var(--muted); font-size: 0.75rem; }
 .table .numeric { text-align: end; }

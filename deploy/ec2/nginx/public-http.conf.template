@@ -1,0 +1,10 @@
+server {
+    listen 80 default_server;
+    server_name ${P135_DOMAIN};
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/acme;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    location / { return 308 https://${P135_DOMAIN}$request_uri; }
+}
