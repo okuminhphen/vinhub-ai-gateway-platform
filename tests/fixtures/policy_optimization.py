@@ -6,7 +6,7 @@ class PolicyToolModel:
         self.mode = mode
         self.calls = 0
 
-    def invoke(self, messages):
+    def invoke(self, messages, *, tool_choice):
         self.calls += 1
         assert "fixture@example.test" not in str(messages)
         if messages[-1].type == "tool":

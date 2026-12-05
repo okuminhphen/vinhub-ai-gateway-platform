@@ -31,7 +31,11 @@ Tool không nhận user ID hoặc app ID. App và actor được bind ở đầu
 | `read_trace_metadata` | `request_id` thuộc kết quả tool hiện tại | Trạng thái, routing, attempt và cost metadata đã lọc. |
 | `prepare_policy_proposal` | `mode` là optimize/bootstrap, preference tạm giới hạn cho lượt hỏi | Output bộ phân tích, candidate và validation. Candidate không được dùng làm version F03 tại bước này. |
 
-Chat tối đa ba vòng tool mỗi lượt cho pilot. Lỗi gọi model trả trạng thái rõ, proposal đã có vẫn đọc được. Một lượt gặp lỗi tool trả `200` với `status=tool_error`, ghi lượt vào phiên và có thể tiếp tục chat. Lỗi xảy ra ngoài vòng tool nhả claim để client retry cùng key. Trước khi hiện thẻ, backend kiểm lại app, proposal và base hiện tại. LLM không được trả một proposal ID chưa có, tự điền số đo hoặc đổi diff đã được kiểm. Backend lưu proposal đủ schema và render UI từ dữ liệu có kiểu. Tiêu đề và diễn giải có thể sinh từ LLM.
+Tool đọc policy trả rule active, tên model và điều kiện fallback. Với model được nêu, phần bằng chứng đếm trace hard đã thử model trong mẫu bảy ngày. Tool metrics ghi bộ lọc, tỷ lệ lỗi và độ phủ chi phí, độ trễ.
+
+Chat tối đa ba lần gọi model mỗi lượt. Lần đầu dùng tool choice `required`, các lần sau dùng `auto`. Khi không có tool hợp lệ hoàn tất, trả `status=no_tool` và `outcome=no_tool`. `outcome` còn có `proposal_ready`, `no_signal`, `blocked`, `answered`, `tool_error` và `model_unavailable`. `reason` ghi mã khi không đủ tín hiệu hoặc đang vướng điều kiện. Lượt lưu từ trước có thể thiếu `outcome`. Lỗi gọi model trả trạng thái rõ, proposal đã có vẫn đọc được. Một lượt gặp lỗi tool trả `200` với `status=tool_error`, ghi lượt vào phiên và có thể tiếp tục chat. Lỗi xảy ra ngoài vòng tool nhả claim để client retry cùng key. Trước khi hiện thẻ, backend kiểm lại app, proposal và base hiện tại. LLM không được trả một proposal ID chưa có, tự điền số đo hoặc đổi diff đã được kiểm. Backend lưu proposal đủ schema và render UI từ dữ liệu có kiểu. Backend dựng câu trả lời từ kết quả tool.
+
+API chat trả `latency_ms` và `cost_usd` cho Admin. Tổng chi phí là null nếu một lần gọi thiếu usage hoặc giá. Mỗi lần gọi lưu model ID, thứ tự, finish reason, trạng thái, thời gian, token, chi phí và tên tool. Telemetry cùng phạm vi actor/app và vòng đời của session. Dữ liệu này được ghi riêng với F04.
 
 ## 3. Thử nghiệm và quyết định final
 

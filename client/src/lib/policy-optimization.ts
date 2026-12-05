@@ -37,14 +37,22 @@ export type Proposal = {
     unmet_preferences: string[];
   };
 };
+export type ChatOutcome =
+  "proposal_ready" | "no_signal" | "blocked" | "answered" | "no_tool" | "tool_error" | "model_unavailable";
 export type ChatTurn = {
   session_id: string;
   answer: string;
-  status: "ok" | "model_unavailable" | "tool_limit" | "tool_error";
+  status: "ok" | "model_unavailable" | "tool_limit" | "tool_error" | "no_tool";
+  outcome: ChatOutcome | null;
+  reason: string | null;
+  latency_ms: number | null;
+  cost_usd: string | null;
   tools: string[];
   proposal_id: string | null;
 };
-type ChatEntry = { role: "user" | "assistant"; content?: string; answer?: string; proposal_id?: string };
+export type ChatEntry = {
+  role: "user" | "assistant"; content?: string; answer?: string; proposal_id?: string | null;
+} & Partial<Pick<ChatTurn, "outcome" | "reason" | "latency_ms" | "cost_usd">>;
 type ArmSummary = {
   assigned_requests: number; assigned_units: number; served_requests: number; completed: number;
   cost_coverage: number; latency_coverage: number; p95_ms: number | null;

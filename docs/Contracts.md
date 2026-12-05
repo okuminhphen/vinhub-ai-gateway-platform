@@ -372,7 +372,7 @@ Các response của Advisor và A/B có `Cache-Control: no-store`. Các thao tá
 
 | Tài nguyên | Thao tác |
 | --- | --- |
-| `policy-chat` | Gửi tin nhắn, trả `session_id`, trạng thái tool, trả lời và `proposal_id` nếu có. Lỗi tool trả `200` với `status=tool_error` và hoàn tất lượt hiện tại. Đọc hoặc xóa phiên tại `policy-chat/{session_id}` theo actor và app. |
+| `policy-chat` | Gửi tin nhắn, trả `session_id`, `status`, `outcome`, `reason`, `tools`, lời trả lời, `latency_ms`, `cost_usd` và `proposal_id` nếu có. Chi phí để trống khi thiếu usage hoặc giá của bất kỳ lượt model nào. Lượt thành công có outcome `proposal_ready`, `no_signal`, `blocked` hoặc `answered`. Khi chưa đọc được dữ liệu, trả `status=no_tool`. Lỗi tool trả `200` với `status=tool_error` và hoàn tất lượt hiện tại. Đọc hoặc xóa phiên tại `policy-chat/{session_id}` theo actor và app. |
 | `policy-preferences` | Đọc preference. PATCH cần `expected_version` và `confirmed`. |
 | `policy-proposals` | Liệt kê, đọc snapshot trước/sau và bằng chứng. Quyết định tại `policy-proposals/{id}/decision` lưu audit và có thể tạo draft F03. |
 | `routing-experiments` | Lưu manifest với A là policy hiệu lực và B là draft của app. Admin xác nhận riêng qua `/{id}/start` hoặc `/{id}/stop`. Đọc mẫu, độ phủ, chênh lệch và lý do chưa kết luận tại `/{id}`. |
@@ -382,6 +382,8 @@ Các response của Advisor và A/B có `Cache-Control: no-store`. Các thao tá
 Tạo hoặc bắt đầu A/B live với `assignment_unit=gateway_key` yêu cầu tối thiểu `ceil(10000 * max(5, min_samples_per_arm) / min(share_bps, 10000 - share_bps))` Gateway key phân biệt. Nếu thiếu, API trả `422 EXPERIMENT_UNDERPOWERED` với `required_keys` và `provided_keys`. Với `assignment_unit=request`, Gateway gán theo ID request do server tạo. Danh sách `eligible_key_ids` rỗng hoặc được bỏ qua cho phép tất cả Gateway key đang hiệu lực của app tham gia, còn danh sách có phần tử chỉ cho phép các ID đã liệt kê. Cả hai chế độ live chỉ nhận traffic xác thực bằng Gateway key của app đã opt-in và cùng yêu cầu gate held-out đã duyệt. Playground đi theo policy active và nằm ngoài mẫu.
 
 Báo cáo A/B trả `results.assignment_unit` và dùng đơn vị này để kiểm số mẫu quan sát và SRM. `results.warnings` có `request_unit_shared_clients` với live theo request để ghi nhận một client có thể gặp cả A và B. Cảnh báo này không làm mất delta. Báo cáo cũng trả `results.reservations.pending`, `results.reservations.unknown_usage` và `results.cost_coverage_complete`. Nếu cost là chỉ số chính và độ phủ chưa đủ, delta để trống. Sau 150 giây, job F04 thử đối chiếu trace đã lưu. Nếu chưa có trace, job giữ phần dự trù và ghi `unknown_usage`.
+
+Telemetry chat Advisor lưu metadata từng lần gọi model theo app, actor, session và lượt. Giá lấy từ cấu hình classifier F01 khi cùng model, hoặc từ giá catalog OpenAI đúng model khi khác. Chi phí chat hiện được ghi riêng.
 
 Trace F04 có thể có `experiment` với ID thử nghiệm, nhánh được gán, nhánh phục vụ, version/hash phục vụ và lý do lệch. Các trace cũ có trường này rỗng. Kết quả thử live và kết quả tạo draft đều dẫn về luồng xác nhận kích hoạt F03. [Hợp đồng Spec Kit 010](../specs/010-app-policy-optimization/contracts/api-and-tools.md)
 

@@ -1,24 +1,28 @@
 """Tool-calling with bounded context, server-owned candidates and grounded replies."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from typing import Protocol
+from time import perf_counter
+from typing import Literal, Protocol
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from psycopg import Error as DatabaseError
 from pydantic import Field, ValidationError
 
 from src.models.observability import Identifier
-from src.models.policy_optimization import Mode, PreferenceOverrides, ScopedInput
+from src.models.policy_optimization import ChatOutcome, ChatStatus, Mode, PreferenceOverrides, ScopedInput
 from src.services.playground import RoutingError
 from src.services.policy_store import PolicyError
 from src.services.prompt_routing import redact_pii
 
 
 class read_policy_context(ScopedInput):  # noqa: N801
-    """Read policy scope, current preferences and the allowed catalog for this app."""
+    """Read active routing rules, fallback conditions and hard trace evidence for a named model."""
+
+    model_ref: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._ /-]*$")
 
 
 class read_routing_metrics(ScopedInput):  # noqa: N801
@@ -47,16 +51,47 @@ SCHEMAS = {schema.__name__: schema for schema in (
 )}
 
 
+def advisor_model_options(model: str) -> dict:
+    if model.startswith(("o1", "o3", "o4")):
+        effort = "low"
+    elif model.startswith("gpt-5.") or model == "gpt-6-luna":
+        effort = "none"
+    elif model == "gpt-5" or model.startswith("gpt-5-"):
+        effort = "minimal"
+    else:
+        return {"max_tokens": 450}
+    return {"max_tokens": 1024, "reasoning_effort": effort, "use_temperature": False}
+
+
 class ChatModel(Protocol):
-    def invoke(self, messages) -> AIMessage: ...
+    def invoke(self, messages, *, tool_choice: str) -> AIMessage: ...
+
+
+@dataclass
+class ChatModelCall:
+    dispatched_at: datetime
+    status: Literal["success", "error"]
+    latency_ms: int
+    finish_reason: str | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    tools: list[str] = field(default_factory=list)
+
+
+def _token_count(value) -> int | None:
+    return value if type(value) is int and 0 <= value <= 2_147_483_647 else None
 
 
 @dataclass
 class ChatResult:
     answer: str
-    status: str
+    status: ChatStatus
     tools: list[str]
+    outcome: ChatOutcome
     proposal_id: str | None = None
+    reason: str | None = None
+    calls: list[ChatModelCall] = field(default_factory=list)
 
 
 @cache
@@ -78,25 +113,52 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
     messages.extend(reversed(context))
     messages.append(HumanMessage(content=redact_pii(message)))
     used = []
+    calls = []
     result = {}
     proposal_id = None
     tool_failed = False
 
-    def finish(status: str) -> ChatResult:
+    def finish(status: ChatStatus) -> ChatResult:
         if tool_failed:
             return ChatResult(
-                "Một công cụ của trợ lý gặp lỗi. Bạn có thể gửi lại câu hỏi.", "tool_error", used, proposal_id,
+                "Một công cụ của trợ lý gặp lỗi. Bạn có thể gửi lại câu hỏi.", "tool_error", used, "tool_error", calls=calls,
             )
-        return ChatResult(_grounded_answer(result), status, used, proposal_id)
+        if not result:
+            return ChatResult("Trợ lý chưa đọc được dữ liệu cho câu hỏi này.", "no_tool", used, "no_tool", calls=calls)
+        reason = result.get("prepare_policy_proposal", {}).get("reason")
+        outcome: ChatOutcome = "answered"
+        if proposal_id:
+            outcome = "proposal_ready"
+        elif reason == "no_supported_signal":
+            outcome = "no_signal"
+        elif reason:
+            outcome = "blocked"
+        return ChatResult(_grounded_answer(result), status, used, outcome, proposal_id, reason, calls)
 
-    for _ in range(3):
+    for step in range(3):
+        dispatched_at, started = datetime.now(UTC), perf_counter()
         try:
-            reply = model.invoke(messages)
+            reply = model.invoke(messages, tool_choice="required" if step == 0 else "auto")
         except Exception:  # Provider exceptions can contain request content.
-            if tool_failed:
-                return finish("tool_error")
-            return ChatResult("Mô hình hỗ trợ đang không khả dụng.", "model_unavailable", used, proposal_id)
-        if not isinstance(reply, AIMessage) or not reply.tool_calls:
+            calls.append(ChatModelCall(dispatched_at, "error", round((perf_counter() - started) * 1000)))
+            if tool_failed or result:
+                return finish("ok")
+            return ChatResult("Mô hình hỗ trợ đang không khả dụng.", "model_unavailable", used, "model_unavailable", calls=calls)
+        latency = round((perf_counter() - started) * 1000)
+        if not isinstance(reply, AIMessage):
+            calls.append(ChatModelCall(dispatched_at, "error", latency))
+            return finish("ok")
+        usage = reply.usage_metadata or {}
+        reason = reply.response_metadata.get("finish_reason")
+        call_record = ChatModelCall(
+            dispatched_at, "success", latency,
+            finish_reason=reason if reason in ("stop", "length", "tool_calls", "content_filter", "function_call") else None,
+            prompt_tokens=_token_count(usage.get("input_tokens")),
+            completion_tokens=_token_count(usage.get("output_tokens")),
+            reasoning_tokens=_token_count((usage.get("output_token_details") or {}).get("reasoning")),
+        )
+        calls.append(call_record)
+        if not reply.tool_calls:
             return finish("ok")
         if len(reply.tool_calls) > 4:
             break
@@ -111,6 +173,7 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
                 data = {"error": "tool_or_input_not_allowed"}
             else:
                 used.append(name)
+                call_record.tools.append(name)
                 try:
                     data = handler(**params)
                     serialized = json.dumps(data, ensure_ascii=False)
@@ -121,9 +184,12 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
                 except Exception:  # A tool boundary must never export its exception contents.
                     tool_failed, data = True, {"error": "tool_failed"}
                 else:
-                    result[name] = data
-                    if name == "prepare_policy_proposal" and data.get("proposal_id"):
-                        proposal_id = data["proposal_id"]
+                    if "error" in data:
+                        tool_failed = True
+                    else:
+                        result[name] = data
+                        if name == "prepare_policy_proposal" and data.get("proposal_id"):
+                            proposal_id = data["proposal_id"]
                     messages.append(ToolMessage(content=serialized, tool_call_id=call["id"]))
                     continue
             messages.append(ToolMessage(content=json.dumps(data, ensure_ascii=False), tool_call_id=call["id"]))
@@ -154,22 +220,57 @@ def _grounded_answer(outputs: dict) -> str:
         }
         return reasons.get(proposal.get("reason"), "Lịch sử hiện tại chưa đủ bằng chứng để đề xuất đổi fallback.")
     metrics = outputs.get("read_routing_metrics")
-    if metrics is not None:
-        return (
-            f"Đã đọc {metrics['requests']} request của phiên bản đang chạy. Có {metrics['cost_coverage']} request "
-            f"có số liệu chi phí và {metrics['latency_coverage']} request có latency."
-        )
     context = outputs.get("read_policy_context")
-    if context:
-        previous = context.get("previous_proposal", {})
-        estimates = previous.get("evidence", {}).get("estimates")
-        if estimates and previous.get("status") != "stale":
-            return (
-                "Trong đề xuất đang xem, sau khi dự trù cho model chính, F01 còn "
-                f"{estimates['remaining_budget_usd']} USD. Fallback hiện tại cần dự trù "
-                f"{estimates['current_fallback_reservation_usd']} USD, ứng viên cần "
-                f"{estimates['proposed_fallback_reservation_usd']} USD. Đây là số dự trù ngân sách."
-            )
-        return "Mình đã đọc ngữ cảnh policy và preference của ứng dụng. Bạn muốn tối ưu hay tạo policy đầu tiên?"
-    return "Bạn có thể hỏi mình cách tối ưu policy hiện tại hoặc tạo policy đầu tiên."
+    if context and ("model_evidence" in context or metrics is None):
+        return _context_answer(context)
+    if metrics is not None:
+        filters = metrics["filters"]
+        labels = [f"{filters['days']} ngày"]
+        if filters.get("difficulty"):
+            labels.append(f"độ khó {filters['difficulty']}")
+        if filters.get("model_id"):
+            labels.append(f"model {filters['model_id']}")
+        scope = ", ".join(labels)
+        count = metrics["requests"]
+        if not count:
+            return f"Chưa có request đủ điều kiện trong mẫu ({scope}). Chưa có tỷ lệ lỗi, chi phí hoặc độ trễ để báo cáo."
+        errors = sum(metrics["error_counts"].values())
+        return (f"Đã đọc {count} request ({scope}). Tỷ lệ lỗi {errors / count:.1%} ({errors}/{count}). "
+                f"Độ phủ chi phí {metrics['cost_coverage']}/{count}, độ phủ độ trễ {metrics['latency_coverage']}/{count}.")
+    trace = outputs.get("read_trace_metadata")
+    if trace:
+        return f"Trace {trace['id']} có trạng thái {trace['status']}."
+    return "Trợ lý chưa đọc được dữ liệu cho câu hỏi này."
 
+
+
+def _context_answer(context: dict) -> str:
+    rules = [rule for rule in context.get("active_rules", []) if rule["difficulty"] == "hard"]
+    rules.sort(key=lambda rule: rule["task_type"] != "default")
+    statements = []
+    for rule in rules:
+        fallbacks = ", ".join(rule["fallback_models"]) or "chưa cấu hình"
+        task = f" ({rule['task_type']})" if rule["task_type"] != "default" else ""
+        statements.append(f"Tuyến hard{task} dùng {rule['primary_model']} làm model chính, dự phòng: {fallbacks}.")
+    if rules and context.get("fallback_on"):
+        statements.append(f"Điều kiện fallback: {', '.join(context['fallback_on'])}.")
+    if evidence := context.get("model_evidence"):
+        model, count = evidence["model"], evidence["requests"]
+        if model is None:
+            statements.append("Chưa xác định được model được hỏi trong catalog có thể đối chiếu.")
+        elif count:
+            statements.append(f"Có {count} trace hard trong mẫu 7 ngày ghi nhận lượt thử {model}.")
+        else:
+            statements.append(f"Chưa thấy trace hard đủ điều kiện trong mẫu 7 ngày có lượt thử {model}.")
+        if evidence.get("truncated"):
+            statements.append("Mẫu đã chạm giới hạn, nên số trên chỉ phản ánh phần đã đọc.")
+    previous = context.get("previous_proposal", {})
+    estimates = previous.get("evidence", {}).get("estimates")
+    if estimates and previous.get("status") != "stale":
+        statements.append(
+            f"Trong đề xuất đang xem, sau khi dự trù cho model chính, F01 còn "
+            f"{estimates['remaining_budget_usd']} USD. Fallback hiện tại cần dự trù "
+            f"{estimates['current_fallback_reservation_usd']} USD, ứng viên cần "
+            f"{estimates['proposed_fallback_reservation_usd']} USD."
+        )
+    return " ".join(statements) or "Chưa có tuyến hard trong policy đang áp dụng."

@@ -1,3 +1,4 @@
+import pytest
 from langchain_core.messages import AIMessage
 
 from src.models.policy_optimization import ChatInput, PreferenceInput
@@ -8,7 +9,7 @@ def test_chat_filters_sensitive_data_and_rejects_unknown_tools():
     called = []
 
     class Fake:
-        def invoke(self, messages):
+        def invoke(self, messages, *, tool_choice):
             assert "secret@example.com" not in str(messages)
             called.append(messages)
             return AIMessage(content="", tool_calls=[
@@ -16,22 +17,22 @@ def test_chat_filters_sensitive_data_and_rejects_unknown_tools():
             ])
 
     result = run_policy_chat(Fake(), [], "secret@example.com", {})
-    assert result.status == "tool_limit"
+    assert result.status == result.outcome == "no_tool"
     assert len(called) == 3
 
 
 def test_chat_does_not_return_unverified_model_claims():
     class Fake:
-        def invoke(self, _messages):
+        def invoke(self, _messages, *, tool_choice):
             return AIMessage(content="Policy XYZ saves 90 USD.")
 
     result = run_policy_chat(Fake(), [], "Optimize", {})
+    assert result.status == result.outcome == "no_tool"
     assert "90" not in result.answer
     assert "XYZ" not in result.answer
 
 
 def test_advisor_input_is_bounded():
-    import pytest
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
@@ -43,7 +44,7 @@ def test_advisor_input_is_bounded():
 
 def test_chat_provider_timeout_reports_unavailable_without_leaking_payload():
     class Broken:
-        def invoke(self, _messages):
+        def invoke(self, _messages, *, tool_choice):
             raise TimeoutError("fixture@example.test")
 
     result = run_policy_chat(Broken(), [], "Optimize", {})
@@ -53,10 +54,56 @@ def test_chat_provider_timeout_reports_unavailable_without_leaking_payload():
 
 def test_chat_uses_the_versioned_advisor_prompt():
     class Fake:
-        def invoke(self, messages):
+        def invoke(self, messages, *, tool_choice):
             assert messages[0].type == "system"
             assert messages[0].content == load_policy_advisor_prompt()
             assert "prepare_policy_proposal" in messages[0].content
             return AIMessage(content="")
 
-    assert run_policy_chat(Fake(), [], "Optimize", {}).status == "ok"
+    assert run_policy_chat(Fake(), [], "Optimize", {}).status == "no_tool"
+
+
+@pytest.mark.parametrize(("model", "options"), [
+    ("gpt-5-nano-2025-08-07", {"max_tokens": 1024, "reasoning_effort": "minimal", "use_temperature": False}),
+    ("gpt-5.4-mini", {"max_tokens": 1024, "reasoning_effort": "none", "use_temperature": False}),
+    ("o4-mini", {"max_tokens": 1024, "reasoning_effort": "low", "use_temperature": False}),
+    ("gpt-4o-mini", {"max_tokens": 450}),
+])
+def test_advisor_model_configuration(model, options):
+    from src.services.policy_chat import advisor_model_options
+
+    assert advisor_model_options(model) == options
+
+
+def test_llm_temperature_is_only_omitted_for_explicit_opt_out(monkeypatch):
+    from src.services import llm
+
+    monkeypatch.setattr(llm, "ChatOpenAI", dict)
+    assert llm.get_llm("classify")["temperature"] == 0.0
+    configured = llm.get_llm("classify", use_temperature=False, reasoning_effort="minimal")
+    assert "temperature" not in configured
+    assert configured["reasoning_effort"] == "minimal"
+
+@pytest.mark.parametrize(("data", "expected_outcome", "expected_reason"), [
+    ({"reason": "no_supported_signal"}, "no_signal", "no_supported_signal"),
+    ({"reason": "pending_draft_exists"}, "blocked", "pending_draft_exists"),
+    ({"proposal_id": "prop_1", "mode": "optimize"}, "proposal_ready", None),
+])
+def test_chat_reports_grounded_outcome_and_requires_first_tool(data, expected_outcome, expected_reason):
+    choices = []
+
+    class Fake:
+        def invoke(self, messages, *, tool_choice):
+            choices.append(tool_choice)
+            if messages[-1].type == "tool":
+                return AIMessage(content="Ignored model text")
+            return AIMessage(content="", tool_calls=[
+                {"name": "prepare_policy_proposal", "args": {"mode": "optimize"}, "id": "test_call"},
+            ])
+
+    result = run_policy_chat(Fake(), [], "Tối ưu policy", {"prepare_policy_proposal": lambda **_: data})
+    assert result.status == "ok"
+    assert result.outcome == expected_outcome
+    assert result.reason == expected_reason
+    assert result.tools == ["prepare_policy_proposal"]
+    assert choices == ["required", "auto"]

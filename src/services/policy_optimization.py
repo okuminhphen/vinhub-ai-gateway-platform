@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -102,7 +103,7 @@ class PolicyAdvisor:
                 })
         return sources
 
-    def context(self) -> dict:
+    def context(self, model_ref: str | None = None) -> dict:
         active = self.active()
         pref = self.store.preference()
         at = self.policies.store.now()
@@ -110,12 +111,38 @@ class PolicyAdvisor:
             model_id for model_id in sorted(self.policies.store.models)
             if self.policies.catalog.model_issue(model_id, at, require_verification=True) is None
         ]
-        return {
+        catalog_ids = verified[:100] if self.gateway and self.gateway.app_allows_egress(self.app_id) else []
+        snapshot = active.snapshot if active else None
+        model_names = {model.id: redact_pii(model.model_name) for model in snapshot.models} if snapshot else {}
+        context = {
             "policy_scope": "none" if active is None else active.snapshot.scope,
             "effective": reference(active).model_dump(mode="json") if active else None,
             "preferences": pref.model_dump(mode="json", exclude={"actor_id"}),
-            "catalog_model_ids": verified[:100] if self.gateway and self.gateway.app_allows_egress(self.app_id) else [],
+            "catalog_model_ids": catalog_ids,
+            "active_rules": [
+                {"task_type": redact_pii(rule.task_type), "difficulty": rule.difficulty,
+                 "primary_model": model_names.get(rule.primary_model, rule.primary_model),
+                 "fallback_models": [model_names.get(model, model) for model in rule.fallback_models]}
+                for rule in snapshot.rules
+            ] if snapshot else [],
+            "fallback_on": list(snapshot.fallback_on) if snapshot else [],
         }
+        if model_ref:
+            names = {model_id: redact_pii(self.policies.store.models[model_id].model_name) for model_id in catalog_ids}
+            names.update(model_names)
+            key = re.sub(r"[^a-z0-9]", "", model_ref.casefold())
+            matches = {model_id for model_id, name in names.items()
+                       if model_id == model_ref or re.sub(r"[^a-z0-9]", "", name.casefold()) == key}
+            model_id = model_ref if model_ref in names else next(iter(matches)) if len(matches) == 1 else None
+            if model_id:
+                metrics, rows = self.metrics(7, difficulty="hard")
+                count = sum(any(attempt.model_id == model_id for attempt in row.attempts) for row in rows)
+                context["model_evidence"] = {
+                    "model": names[model_id], "requests": count, "truncated": metrics["truncated"],
+                }
+            else:
+                context["model_evidence"] = {"model": None, "requests": None}
+        return context
 
     def sample(self, days: int, end: datetime):
         if self.traces is None:
