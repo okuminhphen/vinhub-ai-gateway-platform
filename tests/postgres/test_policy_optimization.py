@@ -54,6 +54,7 @@ def test_chat_draft_approval_and_session_scope(f03_client, postgres_settings, mo
     assert client.get(path + history, headers=another).status_code == 404
     assert client.get(_advisor(second) + history, headers=admin).status_code == 404
 
+    assert turn["outcome"] == "proposal_ready"
     assert turn["proposal_id"], turn
     proposal_path = f"/policy-proposals/{turn['proposal_id']}"
     proposal = client.get(path + proposal_path, headers=admin).json()
@@ -123,7 +124,9 @@ def test_bootstrap_checks_template_and_current_catalog_and_chat_timeout(f03_clie
         return client.post(path + "/policy-chat", headers={**admin, "Idempotency-Key": key},
                            json={"message": "Đề xuất policy đầu tiên"}).json()
 
-    assert ask("no_template")["proposal_id"] is None
+    unconfigured = ask("no_template")
+    assert unconfigured["proposal_id"] is None
+    assert (unconfigured["outcome"], unconfigured["reason"]) == ("blocked", "no_approved_template")
     global_policy = save_policy(client, admin, policy_body(models))
     with open_postgres(url) as conn:
         conn.execute("INSERT INTO f03_active_policy (scope_key, version) VALUES ('global', %s)",
@@ -159,7 +162,7 @@ def test_bootstrap_checks_template_and_current_catalog_and_chat_timeout(f03_clie
     assert result.is_success and result.json()["draft_version"] is None
 
     class Unavailable:
-        def invoke(self, _messages):
+        def invoke(self, _messages, *, tool_choice):
             raise TimeoutError()
 
     monkeypatch.setitem(app.state._state, "policy_advisor_model", Unavailable())

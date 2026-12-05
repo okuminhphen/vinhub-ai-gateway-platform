@@ -2,12 +2,15 @@
 
 from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal
 
 from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from src.models.policy_optimization import Decision, Preference, Preferences, Proposal
+from src.services.litellm_provider import official_vendor
+from src.services.policy_chat import ChatModelCall
 from src.services.policy_store import PolicyError, not_found
 
 
@@ -195,6 +198,66 @@ class OptimizationStore:
             WHERE application_id = %s AND actor_id = %s AND session_id = %s AND idempotency_key = %s
                 AND claimed_at = %s AND response IS NULL
         """, (self.app_id, actor, session_id, key, claimed_at))
+
+    def _catalog_chat_price(self, model_id: str, at: datetime) -> tuple[Decimal, Decimal] | None:
+        rows = self.conn.execute("""
+            SELECT p.base_url, p.secret_ref, price.price_in, price.price_out
+            FROM models m JOIN providers p ON p.id = m.provider_id
+            JOIN LATERAL (
+                SELECT price_in, price_out FROM model_prices
+                WHERE model_id = m.id AND effective_from <= %s
+                ORDER BY effective_from DESC, id DESC LIMIT 1
+            ) price ON true
+            WHERE m.model_name = %s AND m.enabled AND p.status = 'active'
+        """, (at, model_id)).fetchall()
+        prices = {(row["price_in"], row["price_out"]) for row in rows
+                  if official_vendor(row["base_url"], row["secret_ref"], model_id) == "openai"}
+        return next(iter(prices)) if len(prices) == 1 else None
+
+    def record_model_calls(
+        self, actor: str, session_id: str, key: str, claimed_at: datetime, model_id: str,
+        calls: list[ChatModelCall], classifier_price: tuple[Decimal, Decimal] | None,
+    ) -> Decimal | None:
+        if not calls:
+            return Decimal(0)
+        # Keep the same lock order as finish_turn and the session's cascading delete.
+        self.chat(actor, session_id, lock=True)
+        scope = (self.app_id, actor, session_id, key)
+        claimed = self.conn.execute("""
+            SELECT 1 FROM f05_policy_chat_turns
+            WHERE (application_id, actor_id, session_id, idempotency_key) = (%s, %s, %s, %s)
+                AND claimed_at = %s AND response IS NULL
+            FOR UPDATE
+        """, (*scope, claimed_at)).fetchone()
+        if not claimed:
+            raise conflict("CHAT_IN_PROGRESS", "This message was reclaimed. Retry the same request.")
+        previous = self.conn.execute("""
+            SELECT coalesce(max(call_number), 0) AS n, coalesce(sum(cost_usd), 0) AS total,
+                   count(*) = count(cost_usd) AS complete
+            FROM f05_policy_chat_model_calls
+            WHERE (application_id, actor_id, session_id, idempotency_key) = (%s, %s, %s, %s)
+        """, scope).fetchone()
+
+        total = previous["total"]
+        complete = previous["complete"]
+        for number, call in enumerate(calls, previous["n"] + 1):
+            cost = None
+            if call.prompt_tokens is not None and call.completion_tokens is not None:
+                price = classifier_price or self._catalog_chat_price(model_id, call.dispatched_at)
+                if price is not None:
+                    cost = (call.prompt_tokens * price[0] + call.completion_tokens * price[1]) / Decimal(1_000_000)
+            if cost is None:
+                complete = False
+            else:
+                total += cost
+            self.conn.execute("""
+                INSERT INTO f05_policy_chat_model_calls (
+                    application_id, actor_id, session_id, idempotency_key, call_number, model_id, dispatched_at,
+                    status, finish_reason, latency_ms, prompt_tokens, completion_tokens, reasoning_tokens, cost_usd, tools
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """, (*scope, number, model_id, call.dispatched_at, call.status, call.finish_reason, call.latency_ms,
+                  call.prompt_tokens, call.completion_tokens, call.reasoning_tokens, cost, call.tools))
+        return total if complete else None
 
     def finish_turn(
         self, actor: str, session_id: str, key: str, claimed_at: datetime, message: str, turn: dict,

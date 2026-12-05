@@ -85,7 +85,7 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 | ID | Yêu cầu |
 | --- | --- |
 | FR-001 | Mỗi lần phân tích, chat, preference, proposal, thử nghiệm hoặc gửi cảnh báo có đúng một app đã xác thực. Admin chỉ làm việc trên app thuộc phạm vi quản trị. |
-| FR-002 | Chatbot hỗ trợ intent tối ưu và tạo mới, tự chọn công cụ đã cấp để đọc bằng chứng, giữ ngữ cảnh theo app và trả thẻ có policy trước/sau hoặc ghi rõ chưa có policy để so. Lỗi tool hoàn tất lượt chat với trạng thái an toàn để Admin tiếp tục hỏi. |
+| FR-002 | Chatbot hỗ trợ intent tối ưu và tạo mới, tự chọn công cụ đã cấp để đọc bằng chứng, giữ ngữ cảnh theo app và trả thẻ có policy trước/sau hoặc ghi rõ chưa có policy để so. Lượt đầu yêu cầu model chọn tool. Hệ thống phân biệt chưa gọi được tool, thiếu bằng chứng, vướng điều kiện và có đề xuất. Lỗi tool hoàn tất lượt chat với trạng thái an toàn để Admin tiếp tục hỏi. |
 | FR-003 | Diff có đúng snapshot nguồn, version/hash, preference, cửa sổ, phạm vi mẫu, kết quả kiểm tra và các trace được phép. Trình bày riêng số thực đo, ước tính và dữ kiện thiếu. |
 | FR-004 | Lượt tối ưu pilot chỉ đề xuất thay phần tử fallback đầu của một rule khi có bằng chứng phù hợp với cơ chế timeout/ngân sách. Chọn từ catalog và quyền app, ưu tiên mô hình đã có bằng chứng thành công. Không dùng held-out để chọn ứng viên. |
 | FR-005 | Lập lịch mặc định mỗi 24 giờ theo app bật tính năng, phân tích bằng logic kiểm thử được và ghi lý do bỏ qua. Retry và trùng kỳ không mở proposal trùng. Đường định kỳ không gọi LLM. Nếu có draft mới hơn bản active hoặc đã có đề xuất tương đương đang chờ, worker ghi lý do và bỏ qua. |
