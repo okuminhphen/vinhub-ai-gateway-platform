@@ -12,6 +12,7 @@ from itertools import chain
 from uuid import uuid4
 
 from src.models.f02 import CallerContext, ChatMessage
+from src.models.guardrail import GuardrailPolicySnapshot
 from src.models.observability import (
     CacheBypassReason,
     Classification,
@@ -21,7 +22,6 @@ from src.models.observability import (
     RoutingMetadata,
     SafetyFlag,
 )
-from src.models.guardrail import GuardrailPolicySnapshot
 from src.models.policy import PolicySnapshot as F03PolicySnapshot
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
@@ -291,17 +291,25 @@ class Gateway:
         smart_objective = routing.smart_routing or (
             routing.cache_policy.smart_routing if routing.cache_policy is not None else None
         )
-        if model == "auto" and self.smart_router is not None and smart_objective is not None:
+        if model == "auto" and self.smart_router is not None:
+            effective_objective = smart_objective or SmartRoutingObjective(strategy="balanced")
+            circuit_open = (
+                self.circuit_breaker.open_providers()
+                if self.circuit_breaker is not None
+                else ()
+            )
             try:
                 smart_decision = await self.smart_router.route(
                     request_id=request_id,
                     application_id=policy.app_id,
                     messages=messages,
-                    objective=smart_objective,
+                    objective=effective_objective,
                     policy_version=policy.version,
                     allow_external_egress=policy.allow_external_egress,
                     blocked_model_ids=policy.blocked_models | policy.unsafe_models,
+                    circuit_open_providers=circuit_open,
                     available_provider_ids=set(routing.providers.keys()),
+                    available_model_ids={m.model_id for m in policy.models} if policy.models else None,
                     at=created_at,
                 )
             except NoEligibleModelError as exc:
@@ -449,11 +457,22 @@ class Gateway:
                 "single_candidate": "Single eligible model (Jev bypassed)",
                 "deterministic_fallback": "Deterministic policy fallback",
             }
+            updates["classification"] = None
             updates["routing_decision"] = smart_decision.model_dump(mode="json")
             if record.routing is not None:
                 updates["routing"] = record.routing.model_copy(
                     update={"reason": reason_by_source.get(smart_decision.decision.source, "Dynamic Jev smart routing")}
                 )
+            if smart_decision.decision.source == "jev":
+                jev_call = RequestAttempt(
+                    model_id="jev-router",
+                    attempt_number=len(record.auxiliary_calls) + 1,
+                    dispatched_at=created_at,
+                    status="success",
+                    latency_ms=smart_decision.routing_latency_ms,
+                    estimated_cost_usd=smart_decision.decision.routing_cost_usd,
+                )
+                updates["auxiliary_calls"] = (*record.auxiliary_calls, jev_call)
         record = record.model_copy(update=updates)
         saved = await self._save_trace(pricing.price_trace(self._annotate(record)))
         self._emit_trace(saved, trace, started_ms)

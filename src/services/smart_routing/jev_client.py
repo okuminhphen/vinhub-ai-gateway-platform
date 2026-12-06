@@ -53,7 +53,8 @@ class JevClient:
         max_retries: int = 1,
         http_client: httpx.AsyncClient | None = None,
     ):
-        self._api_key = api_key.strip()
+        clean_key = api_key.split("#", 1)[0].strip() if "#" in api_key else api_key.strip()
+        self._api_key = clean_key
         self.provider = provider
         self.base_url = (
             base_url
@@ -71,11 +72,12 @@ class JevClient:
     @classmethod
     def from_settings(cls, settings: Settings) -> JevClient | None:
         if settings.jev_provider == "openrouter":
-            key = settings.openrouter_api_key.strip()
+            raw_key = settings.openrouter_api_key
             url = settings.jev_base_url or DEFAULT_OPENROUTER_URL
         else:
-            key = settings.typesafe_api_key.strip()
+            raw_key = settings.typesafe_api_key
             url = settings.jev_base_url or DEFAULT_TYPESAFE_URL
+        key = raw_key.split("#", 1)[0].strip() if "#" in raw_key else raw_key.strip()
         if not key:
             return None
         return cls(

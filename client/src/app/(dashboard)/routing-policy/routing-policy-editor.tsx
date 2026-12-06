@@ -21,11 +21,11 @@ const labelCls = "grid gap-1 text-sm font-medium";
 const groupFields = "grid gap-3 sm:grid-cols-2";
 
 const STRATEGY_DEFAULTS: Record<RoutingStrategy, [number, number, number]> = {
-  balanced: [0.5, 0.3, 0.2],
+  balanced: [0.7, 0.2, 0.1],
   cost_optimized: [0.3, 0.55, 0.15],
   quality_optimized: [0.75, 0.15, 0.1],
   latency_optimized: [0.3, 0.15, 0.55],
-  custom: [0.5, 0.3, 0.2],
+  custom: [0.7, 0.2, 0.1],
 };
 
 export function RoutingPolicyEditor({
@@ -52,11 +52,10 @@ export function RoutingPolicyEditor({
   const [name, setName] = useState(existing?.name ?? "");
   const [appId, setAppId] = useState(existing?.application_id ?? selectableApps[0]?.id ?? "");
   const [strategy, setStrategy] = useState<RoutingStrategy>(initSr?.strategy ?? "balanced");
-  const [wSuit, setWSuit] = useState(String(initSr?.suitability_weight ?? 0.5));
-  const [wCost, setWCost] = useState(String(initSr?.cost_weight ?? 0.3));
-  const [wLat, setWLat] = useState(String(initSr?.latency_weight ?? 0.2));
+  const [wSuit, setWSuit] = useState(String(initSr?.suitability_weight ?? 0.7));
+  const [wCost, setWCost] = useState(String(initSr?.cost_weight ?? 0.2));
+  const [wLat, setWLat] = useState(String(initSr?.latency_weight ?? 0.1));
   const [allowedModels, setAllowedModels] = useState<string[]>(initSr?.allowed_model_ids ?? []);
-  const [explicitFallbacks, setExplicitFallbacks] = useState<string[]>(initSr?.explicit_fallback_models ?? []);
   const [maxEstCost, setMaxEstCost] = useState(initSr?.max_estimated_cost_usd ?? "");
   const [minProb, setMinProb] = useState(
     initSr?.min_selection_probability != null ? String(initSr.min_selection_probability) : "",
@@ -96,7 +95,6 @@ export function RoutingPolicyEditor({
       setWCost(String(source.smart_routing.cost_weight));
       setWLat(String(source.smart_routing.latency_weight));
       setAllowedModels([...source.smart_routing.allowed_model_ids]);
-      setExplicitFallbacks([...source.smart_routing.explicit_fallback_models]);
       setMaxEstCost(source.smart_routing.max_estimated_cost_usd ?? "");
       setMinProb(
         source.smart_routing.min_selection_probability != null
@@ -134,14 +132,14 @@ export function RoutingPolicyEditor({
 
     const smartRouting: SmartRoutingObjective = {
       strategy,
-      suitability_weight: Number(wSuit) || 0.5,
-      cost_weight: Number(wCost) || 0.3,
-      latency_weight: Number(wLat) || 0.2,
+      suitability_weight: Number(wSuit) || 0.7,
+      cost_weight: Number(wCost) || 0.2,
+      latency_weight: Number(wLat) || 0.1,
       allowed_model_ids: allowedModels,
       allowed_provider_ids: [],
       max_estimated_cost_usd: maxEstCost.trim() || null,
       min_selection_probability: parsedMinProb,
-      explicit_fallback_models: explicitFallbacks,
+      explicit_fallback_models: [],
     };
 
     const values: Omit<PolicyInput, "application_id"> = {
@@ -278,7 +276,7 @@ export function RoutingPolicyEditor({
                     value={strategy}
                     onChange={(event) => selectStrategy(event.target.value as RoutingStrategy)}
                   >
-                    <option value="balanced">{tr("Cân bằng (Balanced)", "Balanced (50% suitability / 30% cost / 20% latency)")}</option>
+                    <option value="balanced">{tr("Cân bằng (Balanced · 70/20/10)", "Balanced (70% suitability / 20% cost / 10% latency)")}</option>
                     <option value="cost_optimized">{tr("Ưu tiên chi phí (Cost-oriented)", "Cost-oriented")}</option>
                     <option value="quality_optimized">{tr("Ưu tiên độ phù hợp/năng lực (Quality-oriented)", "Quality / Capability-oriented")}</option>
                     <option value="latency_optimized">{tr("Ưu tiên độ trễ thấp (Latency-oriented)", "Latency-oriented")}</option>
@@ -332,59 +330,32 @@ export function RoutingPolicyEditor({
               </label>
             </fieldset>
 
-            {/* Candidate Pool & Explicit Fallbacks */}
+            {/* Unified Model Pool (Jev scores & ranks primary + fallback automatically) */}
             <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
               <legend className="px-1 text-sm font-semibold">
-                {tr("Phạm vi model được phép & Dự phòng", "Allowed Candidate Models & Fallbacks")}
+                {tr("Models tham gia định tuyến (Jev tự xếp hạng chính & dự phòng)", "Models in Policy (Jev auto-ranks primary & fallbacks)")}
               </legend>
               <p className="text-xs text-[var(--muted)]">
                 {tr(
-                  "Để trống “Model được phép” để tự động khám phá mọi model đang bật trong Model Registry (zero-shot onboarding cho model mới).",
-                  "Leave “Allowed models” empty to dynamically discover all enabled models from the Model Registry (zero-shot onboarding for new models).",
+                  "Tích các model được dùng cho policy này (để trống = dùng tất cả model đang bật). Jev sẽ tự chấm điểm chọn model #1 làm model chính và lấy các model xếp sau (#2, #3…) làm dự phòng khi gặp lỗi.",
+                  "Tick the models allowed in this policy (leave empty to dynamically use all enabled models). Jev scores and ranks them automatically: #1 runs as primary, and #2, #3… act as the fallback chain on error.",
                 )}
               </p>
-              <div className="space-y-1">
-                <p className="text-xs font-medium text-[var(--muted)]">
-                  {tr("Giới hạn model được phép (tùy chọn)", "Restrict allowed models (optional)")}
-                </p>
-                <div className="flex flex-wrap gap-x-5 gap-y-2">
-                  {enabledModels.map((m) => (
-                    <label key={m.id} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={allowedModels.includes(m.id)}
-                        onChange={(e) =>
-                          setAllowedModels((curr) =>
-                            e.target.checked ? [...curr, m.id] : curr.filter((x) => x !== m.id),
-                          )
-                        }
-                      />
-                      {m.display_name || m.model_name}
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1 border-t border-[var(--line)] pt-3">
-                <p className="text-xs font-medium text-[var(--muted)]">
-                  {tr("Model dự phòng ưu tiên khi lỗi (tùy chọn)", "Explicit priority fallback models (optional)")}
-                </p>
-                <div className="flex flex-wrap gap-x-5 gap-y-2">
-                  {enabledModels.map((m) => (
-                    <label key={m.id} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={explicitFallbacks.includes(m.id)}
-                        onChange={(e) =>
-                          setExplicitFallbacks((curr) =>
-                            e.target.checked ? [...curr, m.id] : curr.filter((x) => x !== m.id),
-                          )
-                        }
-                      />
-                      {m.display_name || m.model_name}
-                    </label>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {enabledModels.map((m) => (
+                  <label key={m.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={allowedModels.includes(m.id)}
+                      onChange={(e) =>
+                        setAllowedModels((curr) =>
+                          e.target.checked ? [...curr, m.id] : curr.filter((x) => x !== m.id),
+                        )
+                      }
+                    />
+                    {m.display_name || m.model_name}
+                  </label>
+                ))}
               </div>
             </fieldset>
 

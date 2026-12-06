@@ -98,8 +98,18 @@ export type RuntimeLimits = {
   request_timeout_ms: number;
   attempt_timeout_ms: number;
 };
+export type ActivePolicyEntry = {
+  application_id: string | null;
+  version: string;
+  policy_id?: string;
+  name?: string;
+  smart_routing?: SmartRoutingObjective | null;
+  fallback_on?: FallbackError[];
+  response_cache?: ResponseCachePolicy;
+  config_hash?: string;
+};
 export type PolicyList = List<PolicyVersion> & {
-  active_versions: { application_id: string | null; version: string }[];
+  active_versions: ActivePolicyEntry[];
   production_gate_available: boolean;
   runtime_drift_mode: "warn" | "off";
   runtime_checks: RuntimeCheck[];

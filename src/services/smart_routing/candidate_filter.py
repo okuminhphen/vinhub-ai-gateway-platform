@@ -48,6 +48,7 @@ def filter_candidates(
     blocked_model_ids: Collection[str] = (),
     circuit_open_providers: Collection[str] = (),
     available_provider_ids: Collection[str] | None = None,
+    available_model_ids: Collection[str] | None = None,
 ) -> CandidateFilterResult:
     eligible: list[ModelCapabilityProfile] = []
     excluded: list[ExcludedCandidate] = []
@@ -56,6 +57,7 @@ def filter_candidates(
     allowed_models = set(objective.allowed_model_ids)
     allowed_providers = set(objective.allowed_provider_ids)
     available_providers = set(available_provider_ids) if available_provider_ids is not None else None
+    available_models = set(available_model_ids) if available_model_ids is not None else None
 
     for profile in profiles:
         reason = _check_hard_constraints(
@@ -68,6 +70,7 @@ def filter_candidates(
             allowed_models=allowed_models,
             allowed_providers=allowed_providers,
             available_providers=available_providers,
+            available_models=available_models,
         )
         if reason is not None:
             excluded.append(ExcludedCandidate(model_id=profile.model_id, reason=reason))
@@ -91,6 +94,7 @@ def _check_hard_constraints(
     allowed_models: set[str],
     allowed_providers: set[str],
     available_providers: set[str] | None,
+    available_models: set[str] | None = None,
 ) -> str | None:
     if not profile.enabled or profile.status != "available":
         return "model_disabled_or_unavailable"
@@ -100,6 +104,8 @@ def _check_hard_constraints(
         return "provider_circuit_open"
     if available_providers is not None and profile.provider_id not in available_providers:
         return "provider_not_bound"
+    if available_models is not None and profile.model_id not in available_models:
+        return "model_not_bound"
     if not allow_external_egress and profile.provider_kind == "external":
         return "external_egress_denied"
     if allowed_models and profile.model_id not in allowed_models:

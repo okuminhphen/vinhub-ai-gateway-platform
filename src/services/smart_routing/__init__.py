@@ -48,6 +48,7 @@ __all__ = [
     "SmartRouter",
     "SmartRoutingObjective",
     "build_capability_description",
+    "build_fallback_order",
     "build_jev_payload",
     "estimate_request_cost_usd",
     "estimate_tokens",

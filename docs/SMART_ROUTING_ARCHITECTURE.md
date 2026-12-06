@@ -52,6 +52,9 @@ Response + Explainable Routing Trace + Metrics
 
 ## Key Guarantees
 
+- **Dynamic Jev Only (`model="auto"`)**: Legacy `Easy/Medium/Hard` tier routing is replaced end-to-end (DB normalized via `migrations/026_jev_only_routing.sql`, live Gateway `model="auto"` always invokes `SmartRouter`, and traces persist `requests.routing_decision` without legacy difficulty labels).
 - **Zero-Shot Model Onboarding**: Registering and enabling a new model immediately makes it discoverable and selectable by Jev without changing routing code, assigning tiers, or retraining.
+- **Unified Model Pool & Automatic Fallback Ranking**: Admins select a single candidate model pool per policy (or leave empty to use all enabled models). Jev scores and ranks all eligible models dynamically (`#1` executes as primary; `#2 → #3…` automatically form the retryable fallback chain).
+- **Complete Cost & Latency Accounting**: TypeSafe Jev routing cost (`$0.042 / 1M input tokens`, `$0.00` output) and routing latency are recorded as a `jev-router` entry in `request_auxiliary_calls` and included in `requests.cost_usd`.
 - **No Confused Metrics**: Jev `selection_probability` represents relative selection preference among candidates, strictly separated from `measured_quality_score` (stored as `null` when unmeasured).
 - **Single-Model Execution**: Normal successful requests invoke only one target LLM; fallback models are called only on retryable execution failures.

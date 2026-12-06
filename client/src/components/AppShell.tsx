@@ -35,7 +35,6 @@ const NAV_GROUPS = [
     items: [
       { href: "/overview", label: "Overview", icon: "overview" as const, adminOnly: false },
       { href: "/requests", label: "Request Traces", icon: "requests" as const, adminOnly: false },
-      { href: "/evaluations", label: "Evaluation", icon: "evaluation" as const, adminOnly: true },
     ],
   },
 ];

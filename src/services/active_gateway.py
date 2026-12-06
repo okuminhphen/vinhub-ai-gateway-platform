@@ -490,8 +490,9 @@ class ActivePolicyGateway(Gateway):
                 catalog_pairs = self._read_catalog(list(pinned))
             for provider, model in catalog_pairs:
                 selected = pinned.get(model.id)
-                if selected is None and snapshot.smart_routing is not None:
-                    # Dynamically build ModelSnapshot for zero-shot enabled models
+                if snapshot.smart_routing is not None:
+                    # Dynamic Jev policies resolve eligible models from the live catalog so metadata refreshes
+                    # (display_name/description) never drop models due to stale pinned catalog_revision.
                     active_price = next(
                         (p for p in reversed(model.prices) if p.effective_from <= at),
                         model.prices[-1] if model.prices else None,

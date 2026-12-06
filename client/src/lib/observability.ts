@@ -1,4 +1,5 @@
 import { apiBase } from "./api";
+import type { SmartRoutingDecision } from "./f02Api";
 import { tr } from "./i18n";
 
 export type RequestStatus = "success" | "error" | "cancelled";
@@ -150,6 +151,7 @@ export type RequestTrace = RequestHistoryItem & {
     served_policy_version: string; served_config_hash: string; mismatch_reason: string | null;
   } | null;
   cache?: "hit" | "miss" | "bypass" | null;
+  routing_decision?: SmartRoutingDecision | null;
   classification: {
     task_type: string;
     difficulty: "easy" | "medium" | "hard";

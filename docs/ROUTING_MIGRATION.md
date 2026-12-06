@@ -14,12 +14,17 @@
 
 3. **Database Migrations**:
    - `migrations/022_guardrail_policies.sql`: Adds guardrail tables and makes `f03_activations.evaluation_run_id` nullable.
-   - `migrations/023_smart_routing_capabilities.sql`: Adds `display_name`, `description`, `metadata_source`, `metadata_updated_at` to `models`, and `routing_decision jsonb` to `request_traces`. No existing columns or data are dropped.
+   - `migrations/023_smart_routing_capabilities.sql`: Adds `display_name`, `description`, `metadata_source`, `metadata_updated_at` to `models`, and `routing_decision jsonb` to `requests`.
+   - `migrations/026_jev_only_routing.sql`: Converts any remaining legacy tier policies into Dynamic Jev `balanced (0.7/0.2/0.1)`, clears legacy `rules`, and backfills verified model metadata (`display_name`, `description`, `metadata_source`).
 
 4. **Frontend Updates**:
-   - `/routing-policy`: Replaced Easy/Medium/Hard tier form with Dynamic Jev strategy, candidate pool, and fallback controls.
+   - `/routing-policy`: Single unified model pool selector (Jev auto-ranks `#1` primary and `#2 → #3…` fallbacks), strategy & model badges across Active/List/Versions/Activate views, and an expandable Policy Detail card.
    - `/models`: Displays dynamic capability badges and adds a **Refresh Metadata** action.
-   - `RoutingDecisionPanel`: Displays Jev selection distribution, eligible/excluded candidates, decision source, and routing latency.
+   - `/requests` & `RoutingDecisionPanel`: Displays Jev strategy, selection distribution, eligible/excluded candidates, routing latency, and `jev-router` cost instead of legacy `Easy/Medium/Hard` difficulty labels.
+   - `/evaluations`: Removed from Dashboard navigation and routes; public benchmarking is now handled by the standalone Jev benchmark runner.
 
-5. **Deferred Scope**:
-   - Benchmark & Evaluation harness updates (Section 19 / `docs/ROUTING_BENCHMARK.md`) are intentionally deferred to the next phase per team instruction.
+5. **Public Benchmark & Live Reports**:
+   - Standalone Jev public benchmark harness documented in [ROUTING_BENCHMARK.md](ROUTING_BENCHMARK.md) (`eval/run_jev_public_benchmark.py`).
+   - Verified live reports on MMLU-Pro (420 cases total, `gemini-3.5-flash-lite` vs `gpt-5.4` low vs `router-jev (balanced)`):
+     - `dev` (120 cases): **G-Core PASS** ([REPORT.md](../eval/results/jev-public-benchmark/mmlu-pro_dev_live_v2/REPORT.md))
+     - `public-test` (300 cases): **G-Core PASS** ([REPORT.md](../eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md))

@@ -355,10 +355,41 @@ def list_policies(
     versions = svc.policies.list_policies(actor)
     latest = svc.store.latest_regression([v.version for v in versions]) if isinstance(svc.store, PostgresPolicyStore) else {}
     items = [_policy_body(v, svc.store, latest.get(v.version)) for v in versions]
-    active_versions = [{"application_id": app_id, "version": version}
-                       for app_id, version in svc.store.app_active_versions.items()]
+    active_versions = []
+    for app_id, version in svc.store.app_active_versions.items():
+        v_obj = svc.store.versions.get(version)
+        entry: dict = {"application_id": app_id, "version": version}
+        if v_obj is not None:
+            entry.update({
+                "policy_id": v_obj.policy_id,
+                "name": v_obj.snapshot.name,
+                "smart_routing": (
+                    v_obj.snapshot.smart_routing.model_dump(mode="json")
+                    if v_obj.snapshot.smart_routing
+                    else None
+                ),
+                "fallback_on": list(v_obj.snapshot.fallback_on),
+                "response_cache": v_obj.snapshot.response_cache.model_dump(mode="json"),
+                "config_hash": v_obj.snapshot.config_hash,
+            })
+        active_versions.append(entry)
     if svc.store.active_version:
-        active_versions.append({"application_id": None, "version": svc.store.active_version})
+        v_obj = svc.store.versions.get(svc.store.active_version)
+        entry = {"application_id": None, "version": svc.store.active_version}
+        if v_obj is not None:
+            entry.update({
+                "policy_id": v_obj.policy_id,
+                "name": v_obj.snapshot.name,
+                "smart_routing": (
+                    v_obj.snapshot.smart_routing.model_dump(mode="json")
+                    if v_obj.snapshot.smart_routing
+                    else None
+                ),
+                "fallback_on": list(v_obj.snapshot.fallback_on),
+                "response_cache": v_obj.snapshot.response_cache.model_dump(mode="json"),
+                "config_hash": v_obj.snapshot.config_hash,
+            })
+        active_versions.append(entry)
     mode = get_settings().f03_runtime_drift_mode
     checks = check_active_policies(svc.store, records, fingerprint) if mode == "warn" else []
     log_runtime_checks(checks)

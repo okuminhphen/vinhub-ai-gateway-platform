@@ -67,6 +67,7 @@ class SmartRouter:
         blocked_model_ids: Collection[str] = (),
         circuit_open_providers: Collection[str] = (),
         available_provider_ids: Collection[str] | None = None,
+        available_model_ids: Collection[str] | None = None,
         tools: list[dict[str, Any]] | None = None,
         response_format: dict[str, Any] | None = None,
         max_output_tokens: int | None = None,
@@ -100,6 +101,7 @@ class SmartRouter:
             blocked_model_ids=blocked_model_ids,
             circuit_open_providers=circuit_open_providers,
             available_provider_ids=available_provider_ids,
+            available_model_ids=available_model_ids,
         )
         eligible = filtered.eligible_models
         if not eligible:

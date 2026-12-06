@@ -58,7 +58,7 @@ Refreshes normalized capability metadata from local registries (and optionally O
 
 ## 4. Routing Policy (`POST/PATCH /api/v1/admin/routing-policies`)
 
-Policies accept `smart_routing` (`SmartRoutingObjective`) with `rules: []` (no Easy/Medium/Hard tier rules required):
+Policies configure `smart_routing` (`SmartRoutingObjective`) with a single unified model pool (`allowed_model_ids`, empty = all enabled models). Jev scores and ranks candidates automatically (`#1` primary, `#2 → #3…` fallback chain); `balanced` defaults to `(0.7 / 0.2 / 0.1)` (validated on MMLU-Pro 420 cases):
 
 ```json
 {
@@ -67,10 +67,10 @@ Policies accept `smart_routing` (`SmartRoutingObjective`) with `rules: []` (no E
   "rules": [],
   "smart_routing": {
     "strategy": "balanced",
-    "suitability_weight": 0.5,
-    "cost_weight": 0.3,
-    "latency_weight": 0.2,
-    "allowed_model_ids": [],
+    "suitability_weight": 0.7,
+    "cost_weight": 0.2,
+    "latency_weight": 0.1,
+    "allowed_model_ids": ["model_001", "model_002"],
     "allowed_provider_ids": [],
     "max_estimated_cost_usd": "0.02",
     "min_selection_probability": 0.4,
@@ -79,7 +79,9 @@ Policies accept `smart_routing` (`SmartRoutingObjective`) with `rules: []` (no E
 }
 ```
 
-## 5. Final Routing Decision (`gateway_metadata.routing_decision` & `request_traces.routing_decision`)
+## 5. Final Routing Decision (`gateway_metadata.routing_decision` & `requests.routing_decision`)
+
+Persisted in PostgreSQL `requests.routing_decision` (JSONB), with Jev's call recorded in `request_auxiliary_calls` (`model_id = "jev-router"`) and added to `requests.cost_usd`:
 
 ```json
 {
