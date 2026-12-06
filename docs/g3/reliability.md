@@ -2,7 +2,7 @@
 
 - **Ngày tổng hợp**: 2026-12-06
 - **Nhánh / Commit nguồn**: `origin/develop` (`66fff80`)
-- **Tài liệu & dữ liệu gốc**: [validation.md (mục 3)](../../specs/009-router-safety-global-policy/validation.md#3-benchmark-độ-tin-cậy-reliability--fallback-circuit-breaker-deadline-chi-phí) · [reliability_report.json](../../eval/results/router-security-safety4/reliability_report.json) · [policy-v20-3tier/REPORT.md](../../eval/results/policy-v20-3tier/REPORT.md) · [MMLU-Pro public-test REPORT.md](../../eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md)
+- **Tài liệu & dữ liệu gốc**: [validation.md (mục 3)](../../specs/009-router-safety-global-policy/validation.md#3-benchmark-độ-tin-cậy-reliability--fallback-circuit-breaker-deadline-chi-phí) · [reliability_report.json](../../eval/results/router-security-safety4/reliability_report.json) · [MMLU-Pro public-test REPORT.md](../../eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md)
 
 ---
 
@@ -46,18 +46,15 @@ Chạy offline tái lập 100% từ [run_reliability_benchmark.py](../../eval/sa
 
 ---
 
-## 3. Bằng chứng Độ ổn định & Chịu lỗi Thực tế trên Provider Live
+## 3. Bằng chứng Độ ổn định & Chịu lỗi Thực tế trên Provider Live (`2026-12-06`)
 
-1. **Độ ổn định Dynamic Jev trên 420 lượt gọi live MMLU-Pro (`2026-12-06`)**:
+1. **Độ ổn định Dynamic Jev trên 420 lượt gọi live MMLU-Pro**:
    - Trên cả `dev` (120 ca) và `public-test` (300 ca), API TypeSafe Jev (`jev-1.14.0`) đạt **420/420 (100%) thành công**, **0 lỗi provider**, **0,0% fallback sang heuristic**, với độ trễ ổn định `p50 = 203 ms`, `p95 = 219–250 ms`.
-2. **Phát hiện & vá lỗi tương thích tham số `gpt-5-nano` khi test E2E Playground (`2026-12-06`)**:
+2. **Phát hiện & vá lỗi tương thích tham số `gpt-5-nano` khi test E2E Playground**:
    - Trong đợt test full luồng trên `My APP` (`policy_v27`), khi biến môi trường `F01_GENERATOR_REASONING_EFFORT=none` được bật, Jev chọn `gpt-5-nano` gặp `UnsupportedParamsError` (HTTP 400 từ LiteLLM vì `gpt-5-nano` chỉ nhận `minimal`).
-   - Nhóm đã thêm `normalize_openai_reasoning_effort()` trong `src/services/litellm_provider.py` + unit test hồi quy (`82 passed` trong `test_litellm_provider.py`), xác minh lại trực tiếp trên Playground `My APP` đạt **200 OK** ở cả `gpt-5-nano` và `gemini-3.5-flash-lite`.
-3. **Chống nghẽn HTTP 429 thực tế trên `policy_v21`** ([policy-v20-3tier/REPORT.md](../../eval/results/policy-v20-3tier/REPORT.md#hồi-quy-đợt-a)):
-   - Trong lượt hồi quy live `eval_c3b0ada6991b472292da48fd44e684be` (20 ca), Gemini (`gemini-3.5-flash-lite`) trả `PROVIDER_RATE_LIMITED` (HTTP 429) trên **8/8 ca `easy`**.
-   - Gateway tự động fallback cả **8/8 ca** sang `openai/gpt-oss-120b` (Groq), đạt **20/20 (100%) thành công**, `quality_score = 1,0`, `p95 = 10.625 ms` (≤ ngưỡng `20.000 ms`) và 0 lỗi Groq 429.
-4. **Tối ưu tuyến fallback theo ngân sách thực chiến (`policy_v20` → `policy_v21`)**:
-   - Đã kiểm chứng và khắc phục trường hợp ca `hard` gặp `ATTEMPT_TIMEOUT` (14.999 ms) bị bỏ qua model fallback do `insufficient_cost` bằng việc chọn model fallback có chi phí đặt trước nhỏ và độc lập nhà cung cấp — nguyên lý này hiện được tự động hóa trong Dynamic Jev thông qua trọng số chi phí và bộ lọc ngân sách trên từng ứng viên.
+   - Đã thêm `normalize_openai_reasoning_effort()` trong `src/services/litellm_provider.py` kèm unit test hồi quy (`82 passed` trong `test_litellm_provider.py`) và xác minh lại trực tiếp trên Playground `My APP` đạt **200 OK** ở cả `gpt-5-nano` và `gemini-3.5-flash-lite`.
+3. **Kiểm chứng E2E trọn luồng Policy + Guardrail + Traces**:
+   - Đã xác minh trên Docker stack local các kịch bản fail-closed egress (`503 NO_ROUTE`), chặn Guardrail trước provider (`400 SAFETY_BLOCKED` / `400 GUARDRAIL_BLOCKED`), và định tuyến Dynamic Jev live (`200 OK`) kèm lưu đầy đủ trace + auxiliary call `jev-router` trong PostgreSQL.
 
 ---
 
