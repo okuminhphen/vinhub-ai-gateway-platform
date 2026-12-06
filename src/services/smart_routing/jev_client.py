@@ -17,12 +17,14 @@ from __future__ import annotations
 import logging
 from decimal import Decimal
 from time import monotonic
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import httpx
 
-from src.config import Settings
 from src.services.smart_routing.contracts import JevDecisionResult
+
+if TYPE_CHECKING:
+    from src.config import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -225,7 +227,15 @@ def normalize_jev_response(
     in_tok = usage.get("input_tokens") if usage.get("input_tokens") is not None else usage.get("prompt_tokens")
     out_tok = usage.get("output_tokens") if usage.get("output_tokens") is not None else usage.get("completion_tokens")
     raw_cost = usage.get("cost")
-    routing_cost = Decimal(str(raw_cost)) if isinstance(raw_cost, (int, float, str)) and raw_cost != "" else None
+    if isinstance(raw_cost, (int, float, str)) and raw_cost != "":
+        routing_cost = Decimal(str(raw_cost))
+    elif isinstance(in_tok, int) and in_tok >= 0:
+        # TypeSafe published pricing for Jev System One: $0.042 / 1M input tokens, $0.00 output.
+        routing_cost = (Decimal(in_tok) * Decimal("0.042") / Decimal("1000000")).quantize(
+            Decimal("0.00000001")
+        )
+    else:
+        routing_cost = None
 
     return JevDecisionResult(
         decision_model=str(body.get("model") or default_model),

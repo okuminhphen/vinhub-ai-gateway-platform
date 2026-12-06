@@ -92,9 +92,9 @@ class SmartRoutingObjective(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     strategy: RoutingStrategy = "balanced"
-    suitability_weight: float = Field(default=0.5, ge=0, le=1)
-    cost_weight: float = Field(default=0.3, ge=0, le=1)
-    latency_weight: float = Field(default=0.2, ge=0, le=1)
+    suitability_weight: float = Field(default=0.7, ge=0, le=1)
+    cost_weight: float = Field(default=0.2, ge=0, le=1)
+    latency_weight: float = Field(default=0.1, ge=0, le=1)
     allowed_model_ids: tuple[str, ...] = ()
     allowed_provider_ids: tuple[str, ...] = ()
     max_estimated_cost_usd: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
@@ -116,7 +116,7 @@ class SmartRoutingObjective(BaseModel):
         if self.strategy == "latency_optimized":
             return (0.30, 0.15, 0.55)
         if self.strategy == "balanced":
-            return (0.50, 0.30, 0.20)
+            return (0.70, 0.20, 0.10)
         total = self.suitability_weight + self.cost_weight + self.latency_weight
         return (
             self.suitability_weight / total,

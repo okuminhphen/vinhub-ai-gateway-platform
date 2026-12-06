@@ -41,7 +41,8 @@ def rank_candidates(
     - Backend computes normalized cost efficiency & observed latency efficiency.
     - When `jev_result` is valid and `objective.strategy == "quality_optimized"`,
       suitability dominates (0.75); for `"cost_optimized"` cost efficiency dominates (0.55);
-      for `"latency_optimized"` latency dominates (0.55); `"balanced"` uses (0.50, 0.30, 0.20).
+      for `"latency_optimized"` latency dominates (0.55); `"balanced"` uses (0.70, 0.20, 0.10)
+      so high-confidence Jev selections can still beat cheaper/faster models on 2-model pairs.
     - Missing latency or cost observations receive a neutral 0.5 efficiency score
       rather than fabricated metrics.
     """
