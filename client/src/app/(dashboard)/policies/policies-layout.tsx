@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { useSessionUser } from "@/components/AppShell";
 import { Card, PageHeader } from "@/components/ui";
@@ -8,33 +7,30 @@ import { tr } from "@/lib/i18n";
 
 export function PoliciesAccess({ children }: { children: ReactNode }) {
   return useSessionUser()?.role === "platform_admin" ? children : (
-    <p role="alert">{tr("Trang Policies dành cho Platform Admin.", "The Policies page is for Platform Admins.")}</p>
+    <p role="alert">{tr("Trang Policy dành cho Platform Admin.", "Policy pages are for Platform Admins.")}</p>
   );
 }
 
 export function PoliciesHeader({ tab, actions }: { tab: "routing" | "guardrail"; actions?: ReactNode }) {
-  const tabs = [
-    { id: "routing", label: "Routing Policies", href: "/policies" },
-    { id: "guardrail", label: "Guardrail Policies", href: "/policies?tab=guardrail" },
-  ];
+  const isRouting = tab === "routing";
   return (
     <header className="space-y-4">
-      <PageHeader title="Policies" subtitle={tr(
-        "Quản lý định tuyến và quy tắc bảo vệ cho các ứng dụng.",
-        "Manage routing and protection rules across applications.",
-      )}>
+      <PageHeader
+        title={isRouting ? "Routing Policy" : "Guardrail Policy"}
+        subtitle={
+          isRouting
+            ? tr(
+                "Quản lý chiến lược định tuyến Dynamic Jev và danh sách model cho các ứng dụng.",
+                "Manage Dynamic Jev routing strategies and model pools across applications.",
+              )
+            : tr(
+                "Quản lý quy tắc bảo vệ PII, prompt injection và egress cho các ứng dụng.",
+                "Manage PII, prompt injection, and model egress protection rules across applications.",
+              )
+        }
+      >
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </PageHeader>
-      <nav aria-label={tr("Loại policy", "Policy type")} className="flex flex-wrap gap-4 border-b border-[var(--line)]">
-        {tabs.map(({ id, label, href }) => (
-          <Link key={id} href={href} aria-current={id === tab ? "page" : undefined}
-            className={`border-b-2 px-1 pb-2 text-sm ${id === tab
-              ? "border-[var(--brand)] font-semibold text-[var(--ink)]"
-              : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"}`}>
-            {label}
-          </Link>
-        ))}
-      </nav>
     </header>
   );
 }

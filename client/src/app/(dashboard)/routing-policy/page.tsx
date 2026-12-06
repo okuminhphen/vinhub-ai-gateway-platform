@@ -1,5 +1,10 @@
-import { redirect } from "next/navigation";
+import { PoliciesAccess } from "../policies/policies-layout";
+import { RoutingPolicyWorkspace } from "./workspace";
 
 export default function RoutingPolicyPage() {
-  redirect("/policies");
+  return (
+    <PoliciesAccess>
+      <RoutingPolicyWorkspace />
+    </PoliciesAccess>
+  );
 }

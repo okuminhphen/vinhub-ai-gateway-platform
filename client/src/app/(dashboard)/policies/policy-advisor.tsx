@@ -237,7 +237,7 @@ function ProposalCard({ app, proposal, onDecision }: { app: string; proposal: Pr
       </div>
     </div>}
     {decision?.draft_policy_id && decision.draft_version &&
-      <Link className={btnGhost} href="/policies">Mở Routing Policy</Link>}
+      <Link className={btnGhost} href="/routing-policy">Mở Routing Policy</Link>}
     <ErrorNote message={error} />
   </div>;
 }
