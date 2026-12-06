@@ -1,9 +1,11 @@
 import { apiBase } from "./api";
+import type { SmartRoutingDecision } from "./f02Api";
 import { tr } from "./i18n";
 
 export type RequestStatus = "success" | "error" | "cancelled";
 export const requestErrorCodes = [
-  "PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION", "SAFETY_BLOCKED",
+  "PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",
+  "SAFETY_BLOCKED", "GUARDRAIL_BLOCKED",
 ] as const;
 export const attemptErrorCodes = [
   "PROVIDER_ERROR", "ATTEMPT_TIMEOUT", "SIMULATED_TIMEOUT", "INTERNAL_ERROR", "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION",
@@ -150,6 +152,7 @@ export type RequestTrace = RequestHistoryItem & {
     served_policy_version: string; served_config_hash: string; mismatch_reason: string | null;
   } | null;
   cache?: "hit" | "miss" | "bypass" | null;
+  routing_decision?: SmartRoutingDecision | null;
   classification: {
     task_type: string;
     difficulty: "easy" | "medium" | "hard";

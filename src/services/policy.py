@@ -29,8 +29,9 @@ from src.services.catalog import (
     PROVIDER_NOT_VERIFIED,
     CatalogService,
     catalog_revision,
+    catalog_revision_matches,
 )
-from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
+from src.services.policy_store import PolicyError, PolicyStore, conflict, not_found, require_admin
 
 ROUTE_MISSING = "ROUTE_MISSING"
 NO_FALLBACK_AVAILABLE = "NO_FALLBACK_AVAILABLE"
@@ -50,9 +51,22 @@ class PolicyService:
         self.catalog = catalog
 
     # ── tạo / sửa ──
-    def create_policy(self, actor: Actor, draft: PolicyDraft) -> PolicyVersion:
+    def create_policy(
+        self, actor: Actor, draft: PolicyDraft, *, enforce_unique_app: bool = False,
+    ) -> PolicyVersion:
         require_admin(actor)
         with self.store.lock:
+            if enforce_unique_app and draft.application_id is not None:
+                for existing_meta in self.store.policies.values():
+                    if existing_meta.versions:
+                        latest = self.store.versions[existing_meta.versions[-1]].snapshot
+                        if latest.application_id == draft.application_id:
+                            raise conflict(
+                                "APP_POLICY_EXISTS",
+                                "Ứng dụng này đã có Routing Policy. Hãy tạo phiên bản mới trên policy hiện có.",
+                                policy_id=existing_meta.id,
+                                application_id=draft.application_id,
+                            )
             meta = PolicyMeta(
                 id=self.store.next_id("policy"),
                 name=draft.name,
@@ -69,8 +83,10 @@ class PolicyService:
             latest = self.store.versions[meta.versions[-1]].snapshot
             base = PolicyDraft(
                 name=latest.name,
+                scope="shared" if latest.scope == "shared" else None,
                 application_id=latest.application_id,
                 rules=list(latest.rules),
+                smart_routing=latest.smart_routing,
                 constraints=latest.constraints,
                 response_cache=latest.response_cache,
                 uncertain_difficulty=latest.uncertain_difficulty,
@@ -79,7 +95,7 @@ class PolicyService:
                 fallback_on=latest.fallback_on,
                 injection_action=latest.injection_action,
             )
-            if patch.response_cache is not None and patch.response_cache.enabled and latest.application_id is None:
+            if patch.response_cache is not None and patch.response_cache.enabled and latest.scope == "global":
                 raise PolicyError(422, "SCHEMA_VALIDATION_ERROR", "Chỉ policy theo ứng dụng mới được bật cache.")
             merged = PolicyDraft.model_validate(
                 {**base.model_dump(), **patch.model_dump(exclude_none=True)}
@@ -115,8 +131,10 @@ class PolicyService:
     def matches_catalog(self, snapshot: PolicySnapshot) -> bool:
         draft = PolicyDraft(
             name=snapshot.name,
+            scope="shared" if snapshot.scope == "shared" else None,
             application_id=snapshot.application_id,
             rules=list(snapshot.rules),
+            smart_routing=snapshot.smart_routing,
             constraints=snapshot.constraints,
             response_cache=snapshot.response_cache,
             uncertain_difficulty=snapshot.uncertain_difficulty,
@@ -203,6 +221,21 @@ class PolicyService:
                 code="DUPLICATE_FALLBACK", path="global_fallback_models",
                 message="Danh sách dự phòng chung chứa model trùng lặp.",
             ))
+        if snapshot.smart_routing is not None:
+            sr = snapshot.smart_routing
+            for idx, model_id in enumerate(sr.allowed_model_ids):
+                check_ref(model_id, f"smart_routing.allowed_model_ids[{idx}]")
+            for idx, model_id in enumerate(sr.explicit_fallback_models):
+                check_ref(model_id, f"smart_routing.explicit_fallback_models[{idx}]")
+            for idx, prov_id in enumerate(sr.allowed_provider_ids):
+                if prov_id not in self.store.providers:
+                    issues.append(ValidationIssue(
+                        code="PROVIDER_NOT_FOUND",
+                        path=f"smart_routing.allowed_provider_ids[{idx}]",
+                        message=f"Provider '{prov_id}' không tồn tại trong catalog.",
+                    ))
+            return ValidationResult(valid=not issues, issues=issues)
+
         by_task: dict[str, set[str]] = {"default": set()}
         for idx, rule in enumerate(snapshot.rules):
             base = f"rules[{idx}]"
@@ -241,10 +274,11 @@ class PolicyService:
         for pinned in snapshot.models:
             model = self.store.models.get(pinned.id)
             provider = self.store.providers.get(model.provider_id) if model else None
-            if pinned.catalog_revision and provider and model and pinned.catalog_revision != catalog_revision(provider, model):
+            if (pinned.catalog_revision and provider and model
+                    and not catalog_revision_matches(pinned.catalog_revision, provider, model)):
                 issues.append(ValidationIssue(
                     code="CATALOG_REVISION_CHANGED", path=f"models[{pinned.id}]",
-                    message="Catalog đã thay đổi. Lưu phiên bản policy mới trước khi chạy hồi quy.",
+                    message="Catalog đã thay đổi. Hãy lưu phiên bản policy mới để cập nhật cấu hình.",
                 ))
         return ValidationResult(valid=not issues, issues=issues)
 
@@ -291,6 +325,9 @@ class PolicyService:
         for rule in draft.rules:
             referenced.update(rule.fallback_models)
         referenced.update(draft.global_fallback_models)
+        if draft.smart_routing is not None:
+            referenced.update(draft.smart_routing.allowed_model_ids)
+            referenced.update(draft.smart_routing.explicit_fallback_models)
 
         models: list[ModelSnapshot] = []
         for model_id in sorted(referenced):
@@ -318,10 +355,11 @@ class PolicyService:
 
         body = {
             "version": version,
-            "scope": "application" if draft.application_id else "global",
+            "scope": draft.scope or ("application" if draft.application_id else "global"),
             "application_id": draft.application_id,
             "name": draft.name,
             "rules": tuple(draft.rules),
+            "smart_routing": draft.smart_routing,
             "constraints": draft.constraints,
             "response_cache": draft.response_cache,
             "uncertain_difficulty": draft.uncertain_difficulty,

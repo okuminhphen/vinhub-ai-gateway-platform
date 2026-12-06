@@ -140,6 +140,8 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("vendor", "model", "override", "expected"), [
     ("openai", "gpt-5-mini", None, "minimal"),
+    ("openai", "gpt-5-mini", "none", "minimal"),
+    ("openai", "gpt-5-nano", "none", "minimal"),
     ("openai", "gpt-5.4-mini", None, "low"),
     ("openai", "gpt-5.4-mini", "none", "none"),
     ("groq", "openai/gpt-oss-120b", "medium", "medium"),

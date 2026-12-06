@@ -25,7 +25,7 @@ RequestStatus = Literal["success", "error", "cancelled"]
 AttemptStatus = Literal["success", "timeout", "error", "cancelled"]
 RequestError = Literal[
     "PROVIDER_ERROR", "NO_ROUTE", "GATEWAY_TIMEOUT", "INTERNAL_ERROR",
-    "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION", "SAFETY_BLOCKED",
+    "OUTPUT_TOKEN_LIMIT", "EMPTY_COMPLETION", "SAFETY_BLOCKED", "GUARDRAIL_BLOCKED",
 ]
 # SIMULATED_TIMEOUT chỉ xuất hiện khi bật fault injection của demo local.
 AttemptError = Literal[
@@ -88,6 +88,9 @@ class RoutingMetadata(TraceMetadata):
         "Model specified by caller",
         "Small LLM classification",
         "Low classifier confidence; policy safe route",
+        "Dynamic Jev smart routing",
+        "Single eligible model (Jev bypassed)",
+        "Deterministic policy fallback",
     ] | None = None
     fallback_models: tuple[Identifier, ...] = ()
     difficulty_source: Literal["explicit"] | None = None
@@ -143,6 +146,7 @@ class RequestTrace(TraceMetadata):
     cache_source_request_id: Identifier | None = None
     safety_flags: tuple[SafetyFlag, ...] = ()
     experiment: ExperimentAttribution | None = None
+    routing_decision: dict | None = None
 
     @field_validator("safety_flags")
     @classmethod

@@ -20,6 +20,7 @@ env/
 /eval/results/router-comparison/
 /eval/results/heldout-final/
 /eval/results/heldout-final-void/
+/eval/results/jev-public-benchmark/*/*.jsonl
 
 # IDE
 .vscode/

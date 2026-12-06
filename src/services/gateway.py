@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from itertools import chain
 from uuid import uuid4
 
 from src.models.f02 import CallerContext, ChatMessage
+from src.models.guardrail import GuardrailPolicySnapshot
 from src.models.observability import (
     CacheBypassReason,
     Classification,
@@ -24,6 +25,7 @@ from src.models.observability import (
 from src.models.policy import PolicySnapshot as F03PolicySnapshot
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
+from src.services.guardrail_engine import apply_egress_to_routing_policy, evaluate_app_input, evaluate_app_output
 from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.live_demo import FAULT_TAG
 from src.services.observability import (
@@ -48,6 +50,8 @@ from src.services.prompt_routing import (
 )
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
 from src.services.response_cache import STORE_ERRORS, CachedResponse, ResponseCache
+from src.services.smart_routing.contracts import FinalRoutingDecision, SmartRoutingObjective
+from src.services.smart_routing.router import NoEligibleModelError, SmartRouter
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +84,8 @@ class RequestRouting:
     policy_name: str | None = None
     config_hash: str | None = None
     experiment: ExperimentAttribution | None = None
+    guardrails: tuple[GuardrailPolicySnapshot, ...] = ()
+    smart_routing: SmartRoutingObjective | None = None
 
 
 class Gateway:
@@ -96,6 +102,8 @@ class Gateway:
         telemetry: TelemetryExporter | None = None,
         classifier_model_id: str | None = None,
         response_cache: ResponseCache | None = None,
+        guardrail_resolver: Callable[[str], tuple[GuardrailPolicySnapshot, ...]] | None = None,
+        smart_router: SmartRouter | None = None,
     ) -> None:
         self.classifier = classifier
         # Định danh trùng với mục giá của classifier; mặc định suy ra từ tên model trong trace.
@@ -108,6 +116,8 @@ class Gateway:
         self.pricing = pricing
         self.telemetry = telemetry
         self.response_cache = response_cache
+        self.guardrail_resolver = guardrail_resolver
+        self.smart_router = smart_router
         self.routing_fingerprint = ''
         self.clock = MonotonicClock()
         self.fault_injection_app_ids: frozenset[str] = frozenset()
@@ -137,7 +147,12 @@ class Gateway:
     async def _resolve(
         self, caller: CallerContext, messages: list[ChatMessage], at: datetime,
     ) -> RequestRouting:
-        return RequestRouting(self._policy(caller), self.providers, self.pricing)
+        guardrails = (
+            self.guardrail_resolver(caller.application_id)
+            if self.guardrail_resolver and caller.application_id
+            else ()
+        )
+        return RequestRouting(self._policy(caller), self.providers, self.pricing, guardrails=guardrails)
 
     async def _experiment_routing(
         self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
@@ -180,7 +195,12 @@ class Gateway:
         request_id = request_id or f"req_{uuid4().hex}"
         if model == "auto" and not has_fault_tag and not routing.preview:
             routing = await self._experiment_routing(routing, caller, messages, created_at, request_id)
+        guardrails = routing.guardrails
         policy = routing.policy
+        for guardrail in guardrails:
+            policy = apply_egress_to_routing_policy(policy, guardrail)
+        if guardrails:
+            routing = replace(routing, policy=policy)
         dashboard = caller.source == "dashboard"
         available = self._available_models(routing)
         if model != "auto" and model not in available:
@@ -196,30 +216,52 @@ class Gateway:
             classifier_timeout_ms=self.classifier_timeout_ms,
             circuit_breaker=self.circuit_breaker,
         )
-        # Chỉ ghi nhận: request vẫn được định tuyến. Log mã mẫu, không log nội dung prompt.
-        injection_patterns = detect_prompt_injection(msg.content for msg in messages if msg.role == "user")
-        if injection_patterns:
-            logger.warning(
-                "f01 request=%s app=%s prompt_injection_suspected patterns=%s",
-                request_id, policy.app_id, ",".join(injection_patterns),
-            )
-        safety_flags: tuple[SafetyFlag, ...] = (PROMPT_INJECTION_FLAG,) if injection_patterns else ()
         bypass = self._cache_bypass(routing, caller, messages)
-        if injection_patterns and policy.injection_action == "block":
-            blocked = RequestTrace(
-                id=request_id, application_id=policy.app_id, created_at=created_at, status="error",
-                error_code="SAFETY_BLOCKED", estimated_cost_usd=Decimal(0),
-                latency_ms=int(self.clock.now_ms() - started_ms),
-                cache="bypass" if bypass is not None else None,
-                cache_bypass_reason=bypass, safety_flags=safety_flags, experiment=routing.experiment,
-            )
-            saved = await self._save_trace(blocked)
-            self._emit_trace(saved, None, started_ms)
-            raise RoutingError(
-                400, "SAFETY_BLOCKED", "Request blocked by prompt injection safety policy",
-                request_id=request_id,
-                cache_metadata=self._cache_metadata(saved),
-            )
+        if guardrails:
+            input_eval = evaluate_app_input(guardrails, messages)
+            safety_flags = tuple(flag for flag in input_eval.safety_flags if flag == PROMPT_INJECTION_FLAG)
+            if input_eval.decision == "block":
+                error_code = input_eval.error_code or "GUARDRAIL_BLOCKED"
+                blocked = RequestTrace(
+                    id=request_id, application_id=policy.app_id, created_at=created_at, status="error",
+                    error_code=error_code, estimated_cost_usd=Decimal(0),
+                    latency_ms=int(self.clock.now_ms() - started_ms),
+                    cache="bypass" if bypass is not None else None,
+                    cache_bypass_reason=bypass, safety_flags=safety_flags, experiment=routing.experiment,
+                )
+                saved = await self._save_trace(blocked)
+                self._emit_trace(saved, None, started_ms)
+                raise RoutingError(
+                    400, error_code, input_eval.block_message or "Request blocked by guardrail policy",
+                    request_id=request_id,
+                    cache_metadata=self._cache_metadata(saved),
+                )
+            messages = input_eval.sanitized_messages
+            prompt = next((msg.content for msg in reversed(messages) if msg.role == "user" and msg.content.strip()), prompt)
+        else:
+            # Chỉ ghi nhận: request vẫn được định tuyến. Log mã mẫu, không log nội dung prompt.
+            injection_patterns = detect_prompt_injection(msg.content for msg in messages if msg.role == "user")
+            if injection_patterns:
+                logger.warning(
+                    "f01 request=%s app=%s prompt_injection_suspected patterns=%s",
+                    request_id, policy.app_id, ",".join(injection_patterns),
+                )
+            safety_flags = (PROMPT_INJECTION_FLAG,) if injection_patterns else ()
+            if injection_patterns and policy.injection_action == "block":
+                blocked = RequestTrace(
+                    id=request_id, application_id=policy.app_id, created_at=created_at, status="error",
+                    error_code="SAFETY_BLOCKED", estimated_cost_usd=Decimal(0),
+                    latency_ms=int(self.clock.now_ms() - started_ms),
+                    cache="bypass" if bypass is not None else None,
+                    cache_bypass_reason=bypass, safety_flags=safety_flags, experiment=routing.experiment,
+                )
+                saved = await self._save_trace(blocked)
+                self._emit_trace(saved, None, started_ms)
+                raise RoutingError(
+                    400, "SAFETY_BLOCKED", "Request blocked by prompt injection safety policy",
+                    request_id=request_id,
+                    cache_metadata=self._cache_metadata(saved),
+                )
         if simulated_timeout_ms is not None and bypass is None:
             bypass = "client"
         cache = self.response_cache
@@ -227,8 +269,9 @@ class Gateway:
         ttl = snapshot.response_cache.ttl_seconds if snapshot is not None else 300
         lookup = None
         if bypass is None and cache is not None and routing.activation_id is not None:
+            fingerprint = ":".join((self.routing_fingerprint, *(guardrail.config_hash for guardrail in guardrails)))
             key = cache.key(
-                policy.app_id, policy.version, routing.activation_id, self.routing_fingerprint, model, temperature, messages,
+                policy.app_id, policy.version, routing.activation_id, fingerprint, model, temperature, messages,
             )
             try:
                 lookup = await cache.lookup(policy.app_id, key, ttl, available_models=available)
@@ -247,6 +290,49 @@ class Gateway:
                     return self._completion(
                         entry.answer, "stop", saved, dashboard=dashboard, policy_name=routing.policy_name,
                     )
+        smart_decision: FinalRoutingDecision | None = None
+        smart_objective = routing.smart_routing or (
+            routing.cache_policy.smart_routing if routing.cache_policy is not None else None
+        )
+        if model == "auto" and self.smart_router is not None:
+            effective_objective = smart_objective or SmartRoutingObjective(strategy="balanced")
+            circuit_open = (
+                self.circuit_breaker.open_providers()
+                if self.circuit_breaker is not None
+                else ()
+            )
+            try:
+                smart_decision = await self.smart_router.route(
+                    request_id=request_id,
+                    application_id=policy.app_id,
+                    messages=messages,
+                    objective=effective_objective,
+                    policy_version=policy.version,
+                    allow_external_egress=policy.allow_external_egress,
+                    blocked_model_ids=policy.blocked_models | policy.unsafe_models,
+                    circuit_open_providers=circuit_open,
+                    available_provider_ids=set(routing.providers.keys()),
+                    available_model_ids={m.model_id for m in policy.models} if policy.models else None,
+                    at=created_at,
+                )
+            except NoEligibleModelError as exc:
+                raise RoutingError(503, "NO_ROUTE", str(exc), request_id=request_id) from None
+            ordered_chain = (smart_decision.selected_model, *smart_decision.fallback_models)
+            dynamic_policy = replace(
+                policy,
+                routes={"easy": ordered_chain, "medium": ordered_chain, "hard": ordered_chain},
+                task_routes={},
+            )
+            router = PromptRouter(
+                providers=routing.providers,
+                policies={dynamic_policy.app_id: dynamic_policy},
+                clock=self.clock,
+                classifier=None,  # Dynamic Jev routing bypasses legacy Easy/Medium/Hard classifier
+                confidence_threshold=self.confidence_threshold,
+                classifier_timeout_ms=self.classifier_timeout_ms,
+                circuit_breaker=self.circuit_breaker,
+            )
+
         try:
             result = await router.route_prompt(
                 identity,
@@ -261,12 +347,18 @@ class Gateway:
             )
         except asyncio.CancelledError:
             try:
-                await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags, routing.experiment)
+                await self._record_trace(
+                    router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags,
+                    routing.experiment, smart_decision=smart_decision,
+                )
             except RoutingError:
                 pass  # Preserve cancellation even if trace storage failed.
             raise
 
-        trace = await self._record_trace(router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags, routing.experiment)
+        trace = await self._record_trace(
+            router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags,
+            routing.experiment, smart_decision=smart_decision,
+        )
         if result.error_code:
             status, code = _ERRORS[result.error_code]
             raise RoutingError(
@@ -275,10 +367,17 @@ class Gateway:
             )
         if trace is None:
             raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id)
+        answer_text = result.answer
+        output_filtered = result.response_filtered
+        if guardrails and answer_text:
+            output_eval = evaluate_app_output(guardrails, answer_text)
+            answer_text = output_eval.content
+            if output_eval.blocked or output_eval.hits:
+                output_filtered = True
         if (
             lookup is not None and cache is not None and snapshot is not None and result.finish_reason == "stop"
-            and result.answer and result.answer.strip() and not result.response_filtered and not trace.pii_masked_count
-            and not contains_pii(result.answer) and not trace.fallback_used and len(trace.attempts) == 1 and trace.routing
+            and answer_text and answer_text.strip() and not output_filtered and not trace.pii_masked_count
+            and not contains_pii(answer_text) and not trace.fallback_used and len(trace.attempts) == 1 and trace.routing
         ):
             # A removed primary can make the first actual dispatch a configured fallback.
             classification = trace.classification
@@ -292,7 +391,7 @@ class Gateway:
                     await cache.write(
                         policy.app_id, lookup,
                         CachedResponse(
-                            answer=result.answer, source_request_id=request_id, routing=trace.routing,
+                            answer=answer_text, source_request_id=request_id, routing=trace.routing,
                             classification=trace.classification,
                         ),
                         ttl,
@@ -300,7 +399,7 @@ class Gateway:
                 except STORE_ERRORS:
                     pass  # The already persisted miss and its provider response stay valid.
         return self._completion(
-            result.answer, result.finish_reason, trace,
+            answer_text, result.finish_reason, trace,
             dashboard=dashboard, policy_name=routing.policy_name,
         )
 
@@ -340,6 +439,7 @@ class Gateway:
         self, router: PromptRouter, request_id: str, created_at: datetime, started_ms: float, pricing: VersionedPricing,
         bypass: CacheBypassReason | None, safety_flags: tuple[SafetyFlag, ...],
         experiment: ExperimentAttribution | None = None,
+        smart_decision: FinalRoutingDecision | None = None,
     ) -> RequestTrace | None:
         trace = router.traces.get(request_id)
         if trace is None:
@@ -348,10 +448,35 @@ class Gateway:
             trace, created_at, started_ms, int(self.clock.now_ms() - started_ms),
             classifier_model_id=self.classifier_model_id,
         )
-        record = record.model_copy(update={
-            "cache": "bypass" if bypass else "miss", "cache_bypass_reason": bypass, "safety_flags": safety_flags,
+        updates: dict = {
+            "cache": "bypass" if bypass else "miss",
+            "cache_bypass_reason": bypass,
+            "safety_flags": safety_flags,
             "experiment": experiment,
-        })
+        }
+        if smart_decision is not None:
+            reason_by_source = {
+                "jev": "Dynamic Jev smart routing",
+                "single_candidate": "Single eligible model (Jev bypassed)",
+                "deterministic_fallback": "Deterministic policy fallback",
+            }
+            updates["classification"] = None
+            updates["routing_decision"] = smart_decision.model_dump(mode="json")
+            if record.routing is not None:
+                updates["routing"] = record.routing.model_copy(
+                    update={"reason": reason_by_source.get(smart_decision.decision.source, "Dynamic Jev smart routing")}
+                )
+            if smart_decision.decision.source == "jev":
+                jev_call = RequestAttempt(
+                    model_id="jev-router",
+                    attempt_number=len(record.auxiliary_calls) + 1,
+                    dispatched_at=created_at,
+                    status="success",
+                    latency_ms=smart_decision.routing_latency_ms,
+                    estimated_cost_usd=smart_decision.decision.routing_cost_usd,
+                )
+                updates["auxiliary_calls"] = (*record.auxiliary_calls, jev_call)
+        record = record.model_copy(update=updates)
         saved = await self._save_trace(pricing.price_trace(self._annotate(record)))
         self._emit_trace(saved, trace, started_ms)
         return saved
@@ -387,6 +512,7 @@ class Gateway:
             dashboard_metadata = {
                 "policy_name": policy_name,
                 "difficulty_source": routing.difficulty_source,
+                "routing_decision": trace.routing_decision,
                 "call_costs": {
                     key: [
                         call.model_dump(mode="json", include={"status", "estimated_cost_usd"})

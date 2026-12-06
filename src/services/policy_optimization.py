@@ -36,7 +36,7 @@ SAMPLE_LIMIT = 1000
 
 
 def draft_from(record: PolicyVersion) -> PolicyDraft:
-    fields = record.snapshot.model_dump(include=set(PolicyDraft.model_fields))
+    fields = record.snapshot.model_dump(include=set(PolicyDraft.model_fields), exclude={"scope"})
     return PolicyDraft.model_validate(fields)
 
 

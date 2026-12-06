@@ -75,9 +75,9 @@
 
 .header h1 {
   margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .header p {
@@ -125,22 +125,22 @@
   font-weight: 450;
 }
 
+/* Năm KPI là năm thẻ độc lập có khoảng cách (theo trang Usage của LiteLLM). */
 .metrics {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
+  gap: 0.75rem;
 }
 
 .metric {
   display: grid;
   align-content: start;
   gap: 0.25rem;
-  padding: 0.875rem 0.75rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
 }
-
-.metric + .metric { border-inline-start: 1px solid var(--line); }
 .metric dt, .metricDetail { font-size: 0.75rem; color: var(--muted); }
 .metric dt::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; margin-inline-end: 0.4rem; border-radius: 2px; background: var(--hue-1); }
 .metric:nth-child(4n + 2) dt::before { background: var(--hue-2); }
@@ -256,8 +256,45 @@
 .status[data-status="timeout"] { color: var(--warning); background: var(--warning-bg); }
 .fallback { margin-inline-start: 0.375rem; color: var(--warning); font-size: 0.75rem; }
 
-.charts { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
-.chartBreakdowns { display: grid; gap: 1rem; min-width: 0; }
+/* Biểu đồ theo ngày chiếm hết chiều ngang; ba thẻ phân bố cao bằng nhau ở hàng dưới, dài thì cuộn trong thẻ. */
+.charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; container-type: inline-size; }
+/* Các thẻ phân bố xếp 2 cột, thẻ lẻ cuối kéo hết hàng; màn rất rộng thì xếp một hàng để không còn ô trống. */
+.chartBreakdowns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
+@container (min-width: 40rem) {
+  .chartBreakdowns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chartBreakdowns > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@container (min-width: 76rem) {
+  .chartBreakdowns { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .chartBreakdowns > :last-child:nth-child(odd) { grid-column: auto; }
+}
+.cacheBody { display: flex; flex: 1 0 auto !important; flex-direction: column; gap: 0.75rem; padding: 0.875rem 1rem; }
+.cacheRate { display: flex; align-items: baseline; gap: 0.5rem; color: var(--muted); font-size: 0.875rem; }
+.cacheRate strong { color: var(--ink); font-size: 2rem; font-weight: 720; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.cacheBar { display: flex; gap: 2px; height: 0.625rem; overflow: hidden; border-radius: 999px; background: var(--soft); }
+.cacheBar span { min-width: 4px; }
+.cacheBar [data-kind="Hit"], .cacheLegend [data-kind="Hit"] dt::before { background: var(--brand); }
+.cacheBar [data-kind="Miss"], .cacheLegend [data-kind="Miss"] dt::before { background: var(--hue-2, #60a5fa); }
+.cacheBar [data-kind="Bypass"], .cacheLegend [data-kind="Bypass"] dt::before { background: var(--muted); opacity: 0.55; }
+.cacheLegend { display: grid; gap: 0.5rem; margin-top: auto; }
+.cacheLegend > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line); padding-top: 0.5rem; }
+.cacheLegend dt { display: grid; grid-template-columns: 0.625rem minmax(0, 1fr); align-items: center; column-gap: 0.5rem; font-weight: 620; }
+.cacheLegend dt::before { content: ""; width: 0.625rem; height: 0.625rem; border-radius: 3px; }
+.cacheLegend small { grid-column: 2; color: var(--muted); font-size: 0.75rem; font-weight: 450; }
+.cacheLegend dd { font-size: 1.125rem; font-weight: 680; font-variant-numeric: tabular-nums; }
+.chartBreakdowns > section { display: flex; flex-direction: column; height: 22rem; }
+.chartBreakdowns > section > div:first-child { flex: none; }
+.chartBreakdowns > section > :not(:first-child) { flex: none; }
+.chartBreakdowns > section { overflow-y: auto; }
+.chartBreakdowns > section > div:first-child { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.chartBreakdowns .bars { padding-top: 0.5rem; padding-bottom: 0.75rem; gap: 0.625rem; }
+.chartBreakdowns .barRow, .chartBreakdowns .barRow.sharedScaleRow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label value" "track track"; gap: 0.25rem 0.75rem; }
+.chartBreakdowns .barLabel { grid-area: label; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chartBreakdowns .barValue { grid-area: value; }
+.chartBreakdowns .track { grid-area: track; height: 0.375rem; }
+.chartBreakdowns .barGroup { padding-top: 0.625rem; }
+/* Mã request dài được rút gọn để bảng không phải cuộn ngang. */
+.table tbody th code { display: inline-block; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .chartField { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.8125rem; }
 .chartField select {
   min-height: 2rem;
@@ -308,8 +345,6 @@
 @media (max-width: 60rem) {
   .shell { grid-template-columns: 8rem minmax(0, 1fr); }
   .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .metric:nth-child(n + 4) { border-top: 1px solid var(--line); }
-  .metric:nth-child(4) { border-inline-start: 0; }
 }
 
 @media (max-width: 45rem) {
@@ -329,10 +364,6 @@
 }
 
 @media (max-width: 35rem) {
-  .charts { grid-template-columns: 1fr; }
   .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .metric:nth-child(n + 3) { border-top: 1px solid var(--line); }
-  .metric:nth-child(2n + 1) { border-inline-start: 0; }
-  .metric:nth-child(4) { border-inline-start: 1px solid var(--line); }
 }

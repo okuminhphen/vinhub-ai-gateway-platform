@@ -3,10 +3,9 @@ import { ModelName } from "@/components/DisplayNames";
 import { EvaluationHttpError, type CaseReference, type EvaluationCaseView, type Page, type ReportQuery } from "@/lib/evaluations";
 import dashboard from "../_observability/dashboard.module.css";
 import { formatCost, formatLatency } from "../_observability/format";
-import { formatQuality, outcomeName, strategyName } from "./evaluation-format";
+import { errorMessage, formatQuality, outcomeName, strategyName } from "./evaluation-format";
 import styles from "./evaluation.module.css";
 import type { ReportAccess } from "./report-access";
-import { errorMessage } from "./use-run-history";
 import { tr } from "@/lib/i18n";
 
 type Read<T> = { data: T } | { error: string };

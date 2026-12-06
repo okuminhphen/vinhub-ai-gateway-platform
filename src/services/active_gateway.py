@@ -23,7 +23,7 @@ from src.models.observability import ModelPrice as TracePrice
 from src.models.policy import Model, ModelSnapshot, PolicyVersion, Provider
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
 from src.models.routing_experiments import ExperimentManifest
-from src.services.catalog import catalog_revision
+from src.services.catalog import catalog_revision, catalog_revision_matches
 from src.services.gateway import Gateway, RequestRouting
 from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.litellm_provider import (
@@ -37,6 +37,7 @@ from src.services.observability import TraceStore, VersionedPricing, classifier_
 from src.services.playground import RoutingError
 from src.services.policy_store import PolicyError
 from src.services.postgres_policy_store import (
+    read_active_guardrail_snapshots,
     read_active_snapshot,
     read_candidate_in_transaction,
     read_playground_preview,
@@ -47,6 +48,7 @@ from src.services.prompt_routing import ProviderCircuitBreaker, RequestPII
 from src.services.provider_credentials import resolve_provider_key
 from src.services.response_cache import MAX_ENTRIES_PER_APP, MAX_ENTRY_BYTES, RULES_VERSION, ResponseCache
 from src.services.safety_rules import safety_rules_fingerprint
+from src.services.smart_routing.router import SmartRouter
 
 _PRICE_SCALE = Decimal(1_000_000)
 # Integer nanodollars keep budget comparisons exact, with reservations rounded upward.
@@ -246,12 +248,14 @@ class ActivePolicyGateway(Gateway):
         self, settings: Settings, config: ActiveRoutingSettings, traces: TraceStore,
         *, classifier: PromptClassifier | None = None, telemetry: TelemetryExporter | None = None,
         response_cache: ResponseCache | None = None,
+        smart_router: SmartRouter | None = None,
     ):
         super().__init__(
             {}, {}, traces, VersionedPricing((), use_recorded_cost=True), classifier=classifier,
             confidence_threshold=config.confidence_threshold, classifier_timeout_ms=config.classifier_timeout_ms,
             telemetry=telemetry, response_cache=response_cache,
             classifier_model_id=classifier_model_identifier(config.classifier_model) if classifier else None,
+            smart_router=smart_router,
         )
         self.circuit_breaker = ProviderCircuitBreaker(
             lambda: self.clock.now_ms(), failures=config.circuit_failures, open_seconds=config.circuit_open_seconds,
@@ -299,9 +303,18 @@ class ActivePolicyGateway(Gateway):
         if record is None:
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
         routing = self.bind_snapshot(record, app_id, messages, at)
+        guardrails = ()
+        if is_postgres(self._database_url) and app_id:
+            try:
+                guardrails = tuple(version.snapshot for version in read_active_guardrail_snapshots(self._database_url, app_id))
+            except DatabaseError as exc:
+                raise RoutingError(503, "SERVICE_UNAVAILABLE", "Guardrail policies are unavailable") from exc
+        app_scoped = record.snapshot.application_id == app_id or record.snapshot.scope == "shared"
         return replace(
-            routing, cache_policy=record.snapshot if record.snapshot.application_id == app_id else None,
+            routing, cache_policy=record.snapshot if app_scoped else None,
             activation_id=record.activation_id, preview=preview, config_hash=record.snapshot.config_hash,
+            guardrails=guardrails,
+            smart_routing=record.snapshot.smart_routing,
         )
 
     async def _experiment_routing(
@@ -375,7 +388,7 @@ class ActivePolicyGateway(Gateway):
             routing = candidate_routing if attribution.served_arm == "B" else active
             if attribution.mismatch_reason == "duplicate_request":
                 raise RoutingError(409, "REQUEST_CONFLICT", "Experiment request ID was already assigned")
-            return replace(routing, experiment=attribution)
+            return replace(routing, experiment=attribution, guardrails=active.guardrails)
 
     def _check_experiment_gate(self, conn, row: dict, candidate: PolicyVersion, manifest: ExperimentManifest,
                                at: datetime) -> None:
@@ -452,15 +465,60 @@ class ActivePolicyGateway(Gateway):
         allow_egress = self._app_allows_egress(app_id)
         pinned = {model.id: model for model in snapshot.models}
         models, bindings, prices = [], {}, []
-        if allow_egress and constraints.quality_floor is None and pinned:
+        if allow_egress and constraints.quality_floor is None and (pinned or snapshot.smart_routing is not None):
             deadline = at + timedelta(milliseconds=request_ms)
-            for provider, model in self._read_catalog(list(pinned)):
-                selected = pinned[model.id]
+            if snapshot.smart_routing is not None and is_postgres(self._database_url):
+                with open_postgres(self._database_url) as conn:
+                    rows = conn.execute("""
+                        SELECT models.*, to_jsonb(providers) AS provider,
+                            COALESCE(
+                                (SELECT jsonb_agg(to_jsonb(mp) ORDER BY mp.effective_from, mp.id)
+                                 FROM model_prices mp WHERE mp.model_id = models.id),
+                                '[]'::jsonb
+                            ) AS prices_json
+                        FROM models
+                        JOIN providers ON providers.id = models.provider_id
+                        WHERE models.enabled = true AND providers.status = 'active'
+                    """).fetchall()
+                catalog_pairs = [
+                    (
+                        Provider.model_validate(r["provider"]),
+                        Model.model_validate({**r, "prices": r["prices_json"]}),
+                    )
+                    for r in rows
+                ]
+            else:
+                catalog_pairs = self._read_catalog(list(pinned))
+            for provider, model in catalog_pairs:
+                selected = pinned.get(model.id)
+                if snapshot.smart_routing is not None:
+                    # Dynamic Jev policies resolve eligible models from the live catalog so metadata refreshes
+                    # (display_name/description) never drop models due to stale pinned catalog_revision.
+                    active_price = next(
+                        (p for p in reversed(model.prices) if p.effective_from <= at),
+                        model.prices[-1] if model.prices else None,
+                    )
+                    selected = ModelSnapshot(
+                        id=model.id,
+                        provider_id=model.provider_id,
+                        provider_kind=provider.kind,
+                        model_name=model.model_name,
+                        price_in=active_price.price_in if active_price else None,
+                        price_out=active_price.price_out if active_price else None,
+                        context_limit=model.context_limit,
+                        catalog_revision=catalog_revision(provider, model),
+                        prices=tuple(
+                            {"id": p.id, "price_in": p.price_in, "price_out": p.price_out, "effective_from": p.effective_from}
+                            for p in model.prices
+                        ),
+                    )
+                if selected is None:
+                    continue
                 vendor = official_vendor(provider.base_url, provider.secret_ref, selected.model_name)
                 if (selected.provider_kind != "external" or selected.provider_id != provider.id
                         or provider.status != "active" or not model.enabled
                         or not model.supports_chat or vendor is None
-                        or selected.catalog_revision != catalog_revision(provider, model, prices=selected.prices)):
+                        or not catalog_revision_matches(selected.catalog_revision, provider, model, prices=selected.prices)):
                     continue
                 plan = _token_plan(model, selected, config, input_bound, cost_limit, at, deadline)
                 if plan is None:

@@ -49,15 +49,34 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
         )}
       </div>
       <dl>
-        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : "Auto routing"} />
+        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : meta.routing_decision ? "Dynamic Jev Routing" : "Auto routing"} />
         <Row label={tr("Model được chọn", "Selected model")} value={<ModelName id={meta.selected_model} fallback="—" />} />
         <Row label="Policy" value={<PolicyName version={meta.policy_version} name={meta.policy_name} fallback="—" />} />
-        <Row label="Task" value={show(meta.task_type)} />
-        <Row label="Difficulty" value={show(meta.difficulty)} />
-        <Row
-          label="Confidence"
-          value={meta.classification_confidence === null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`}
-        />
+        {meta.routing_decision ? (
+          <>
+            <Row label={tr("Chiến lược", "Strategy")} value={meta.routing_decision.strategy} />
+            <Row label={tr("Nguồn quyết định", "Decision source")} value={meta.routing_decision.decision.source} />
+            <Row label={tr("Ứng viên hợp lệ", "Eligible candidates")} value={`${meta.routing_decision.decision.candidate_count}`} />
+            <Row
+              label={tr("Xác suất chọn (Jev)", "Jev selection prob.")}
+              value={
+                meta.routing_decision.decision.selection_probability == null
+                  ? "—"
+                  : `${Math.round(meta.routing_decision.decision.selection_probability * 100)}%`
+              }
+            />
+            <Row label={tr("Độ trễ routing", "Routing overhead")} value={`${meta.routing_decision.routing_latency_ms} ms`} />
+          </>
+        ) : (
+          <>
+            <Row label="Task" value={show(meta.task_type)} />
+            <Row label="Difficulty" value={show(meta.difficulty)} />
+            <Row
+              label="Confidence"
+              value={meta.classification_confidence === null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`}
+            />
+          </>
+        )}
         <Row label={tr("Chi phí tổng", "Total cost")} value={
           <RequestCostTotal total={meta.estimated_cost_usd} generation={generation} classifier={classifier} />
         } />
@@ -72,6 +91,38 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
         <Row label="Latency" value={meta.latency_ms == null ? tr("Chưa có dữ liệu", "No data") : `${meta.latency_ms} ms`} />
         <Row label="Request ID" value={<code className="break-all text-xs">{meta.request_id}</code>} />
       </dl>
+      {meta.routing_decision && Object.keys(meta.routing_decision.decision.candidate_probabilities).length > 0 && (
+        <div className="mt-3 space-y-1.5 border-t border-[var(--line)] pt-3">
+          <p className="text-xs font-semibold uppercase text-[var(--muted)]">
+            {tr("Phân phối chọn Jev (không phải điểm chất lượng)", "Jev selection distribution (relative preference)")}
+          </p>
+          {Object.entries(meta.routing_decision.decision.candidate_probabilities)
+            .sort(([, a], [, b]) => b - a)
+            .map(([modelId, prob]) => (
+              <div key={modelId} className="space-y-0.5 text-xs">
+                <div className="flex justify-between">
+                  <ModelName id={modelId} fallback={modelId} />
+                  <span>{Math.round(prob * 100)}%</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-[var(--soft)]">
+                  <div className="h-full bg-[var(--brand)]" style={{ width: `${Math.round(prob * 100)}%` }} />
+                </div>
+              </div>
+            ))}
+        </div>
+      )}
+      {meta.routing_decision && meta.routing_decision.excluded_models.length > 0 && (
+        <div className="mt-3 space-y-1 border-t border-[var(--line)] pt-3 text-xs">
+          <p className="font-semibold uppercase text-[var(--muted)]">{tr("Ứng viên bị loại", "Excluded candidates")}</p>
+          <ul className="space-y-1 text-[var(--muted)]">
+            {meta.routing_decision.excluded_models.map((item) => (
+              <li key={item.model_id}>
+                <code>{item.model_id}</code>: {item.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Frame>
   );
 }

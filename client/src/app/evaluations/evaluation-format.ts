@@ -1,4 +1,4 @@
-import type { EvaluationRunView, EvaluationStrategy, GateStatus } from "@/lib/evaluations";
+import { EvaluationHttpError, type EvaluationStrategy } from "@/lib/evaluations";
 import { tr } from "@/lib/i18n";
 
 export const strategyName: Record<EvaluationStrategy, string> = {
@@ -6,18 +6,11 @@ export const strategyName: Record<EvaluationStrategy, string> = {
   intelligent_router: "Intelligent Routing",
 };
 
-export const runStatus: Record<EvaluationRunView["status"], string> = {
-  get pending() { return tr("Đang xếp hàng", "Queued"); },
-  get running() { return tr("Đang chạy", "Running"); },
-  get completed() { return tr("Hoàn tất", "Completed"); },
-  get failed() { return tr("Lượt chạy lỗi", "Run failed"); },
-};
+export const kindName = { benchmark: "Benchmark", regression: "Regression" } as const;
 
-export const gateStatus: Record<GateStatus, string> = {
-  get pass() { return tr("Đạt", "Passed"); },
-  get fail() { return tr("Không đạt", "Failed"); },
-  get insufficient_data() { return tr("Thiếu dữ liệu", "Insufficient data"); },
-};
+export function errorMessage(error: unknown) {
+  return error instanceof EvaluationHttpError ? error.message : tr("Không kết nối được API Evaluation. Hãy thử lại.", "Could not reach the Evaluation API. Please try again.");
+}
 
 export const outcomeName = {
   get success() { return tr("Thành công", "Success"); }, get error() { return tr("Lỗi", "Error"); }, timeout: "Timeout", get cancelled() { return tr("Đã hủy", "Cancelled"); },

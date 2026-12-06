@@ -29,7 +29,7 @@
 
 ### `POST /admin/routing-policies/{policy_id}/activate` & `/rollback`
 - Hỗ trợ cả policy có `application_id = null` (Global Policy) lẫn `application_id = "<app_id>"`.
-- Khi `application_id = null`, `F05GateProvider` yêu cầu bằng chứng hồi quy có `binding.scope == ("global",)`, `execution_mode == "live"`, `dataset_split == "held_out"`, `status == "pass"`, khớp `config_hash` và `f01_runtime_hash`, kèm `confirm = true`.
+- Khi caller cũ gửi `evaluation_run_id` cho Global Policy (`application_id = null`), `F05GateProvider` kiểm tra bằng chứng có `binding.scope == ("global",)`, `execution_mode == "live"`, `dataset_split == "held_out"`, `status == "pass"`, khớp `config_hash` và `f01_runtime_hash`, kèm `confirm = true`.
 
 ## 3. Gateway Runtime Behavior (F01)
 
@@ -43,4 +43,4 @@
 - Thêm tham số tùy chọn `--eval-app-id <app_id>`:
   - Bắt buộc khi chạy hồi quy cho Global Policy (`snapshot.application_id is None`).
   - Ứng dụng `<app_id>` phải tồn tại, ở trạng thái `active` và có quyền egress (`allow_external_egress = True` hoặc nằm trong `F01_EXTERNAL_EGRESS_APP_IDS`).
-  - Kết quả hồi quy và `RegressionApproval` lưu với `scope = ("global",)` để khớp cổng kích hoạt của Global Policy.
+  - Kết quả hồi quy và `RegressionApproval` lưu với `scope = ("global",)` để nhận diện đúng phạm vi lượt đánh giá Global Policy.

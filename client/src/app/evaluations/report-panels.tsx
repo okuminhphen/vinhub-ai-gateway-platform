@@ -1,72 +1,10 @@
-import type { CaseReference, EvaluationReport, GateEvidence, GateCheck, ReportProjection, StrategySummary } from "@/lib/evaluations";
-import { ModelName, PolicyName } from "@/components/DisplayNames";
+import type { CaseReference, ReportProjection, StrategySummary } from "@/lib/evaluations";
+import { ModelName } from "@/components/DisplayNames";
 import dashboard from "../_observability/dashboard.module.css";
-import { formatCost, formatLatency, formatRate, utcTime } from "../_observability/format";
-import { formatQuality, gateStatus, strategyName } from "./evaluation-format";
+import { formatCost, formatLatency, formatRate } from "../_observability/format";
+import { formatQuality, strategyName } from "./evaluation-format";
 import styles from "./evaluation.module.css";
 import { tr } from "@/lib/i18n";
-
-export function ReportVersions({ report }: { report: EvaluationReport }) {
-  return <section className={dashboard.panel} aria-label={tr("Phiên bản của báo cáo", "Report versions")}>
-    <div className={dashboard.panelHeading}><h2>{tr("Phiên bản của báo cáo", "Report versions")}</h2><span>{utcTime.format(new Date(report.completed_at))} UTC</span></div>
-    <dl className={`${styles.body} ${styles.versions}`}>
-      <div><dt>Dataset</dt><dd>{report.dataset_id}/{report.dataset_version}</dd></div>
-      <div><dt>Baseline</dt><dd><ModelName id={report.baseline.baseline_model_id} /></dd></div>
-      <div><dt>Candidate</dt><dd><PolicyName version={report.policy_version} /></dd></div>
-      <div><dt>Rubric</dt><dd>{report.rubric_version}</dd></div>
-      {report.criteria_version && <div><dt>{tr("Tiêu chí", "Criteria")}</dt><dd>{report.criteria_version}</dd></div>}
-      <div><dt>{tr("Nguồn", "Source")}</dt><dd>{report.execution_mode === "fixture" ? tr("Dữ liệu mẫu (fixture)", "Sample data (fixture)") : report.execution_mode}</dd></div>
-    </dl>
-  </section>;
-}
-
-function gateValue(value: string | null, unit: GateCheck["unit"]) {
-  if (unit === "ms") return formatLatency(value === null ? null : Number(value));
-  if (unit === "usd") return formatCost(value);
-  if (unit === "ratio") return formatRate(value === null ? null : Number(value));
-  return formatQuality(value);
-}
-
-const comparison = { ge: "≥", le: "≤", eq: "=" } as const;
-const gateMetricLabel: Record<GateCheck["metric"], string> = {
-  get quality_score() { return tr("Điểm chất lượng", "Quality score"); },
-  get quality_delta() { return tr("Chênh lệch chất lượng so với baseline", "Quality difference vs baseline"); },
-  get total_cost_usd() { return tr("Tổng chi phí", "Total cost"); },
-  get p95_latency_ms() { return tr("Độ trễ p95", "p95 latency"); },
-  get success_rate() { return tr("Tỷ lệ thành công", "Success rate"); },
-  get safety_violations() { return tr("Vi phạm an toàn", "Safety violations"); },
-};
-
-export function GateChecksTable({ checks }: { checks: GateCheck[] }) {
-  return <div className={dashboard.tableViewport} tabIndex={0} role="region" aria-label={tr("Các tiêu chí hồi quy", "Regression criteria")}>
-    <table className={dashboard.table}>
-      <thead><tr><th scope="col">{tr("Chỉ số", "Metric")}</th><th scope="col">{tr("Giá trị", "Value")}</th><th scope="col">{tr("Ngưỡng", "Threshold")}</th><th scope="col">{tr("Độ phủ", "Coverage")}</th><th scope="col">{tr("Kết luận", "Verdict")}</th></tr></thead>
-      <tbody>{checks.map((check) => <tr key={check.metric}>
-        <th scope="row">{gateMetricLabel[check.metric]}</th><td>{gateValue(check.value, check.unit)}</td>
-        <td>{comparison[check.comparator]} {gateValue(check.threshold, check.unit)}</td>
-        <td>{check.available}/{check.expected}</td><td>{gateStatus[check.status]}</td>
-      </tr>)}</tbody>
-    </table>
-  </div>;
-}
-
-export function GatePanel({ evidence }: { evidence: GateEvidence }) {
-  const { regression, binding } = evidence;
-  return <section className={`${dashboard.panel} ${regression.status !== "pass" ? styles.warning : ""}`} aria-label="Regression gate">
-    <div className={dashboard.panelHeading}>
-      <h2>Regression gate</h2>
-      <span className={dashboard.status} data-status={regression.status === "fail" ? "error" : regression.status === "pass" ? "success" : undefined}>{gateStatus[regression.status]}</span>
-    </div>
-    <div className={styles.body}>
-      <p className={styles.muted}>{binding.dataset_version} · {binding.criteria_version ?? "N/A"}</p>
-      {!evidence.eligible_for_production && <p className={styles.muted}>{tr("Bằng chứng chỉ dùng để đánh giá trong môi trường mẫu.", "This evidence is only for evaluation in the sample environment.")}</p>}
-      <details className={styles.flush}>
-        <summary>Xem {regression.checks.length}{" "}{tr("tiêu chí", "criteria")}</summary>
-        <GateChecksTable checks={regression.checks} />
-      </details>
-    </div>
-  </section>;
-}
 
 const metrics = [
   { label: "Quality", value: (row: StrategySummary) => formatQuality(row.quality_score), meta: (row: StrategySummary) => `${row.coverage.quality.available}/${row.coverage.quality.expected} · ${row.source.quality}` },

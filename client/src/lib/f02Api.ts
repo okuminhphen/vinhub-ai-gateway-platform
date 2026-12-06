@@ -28,6 +28,30 @@ export type CallCost = {
   status: "success" | "timeout" | "error" | "cancelled";
   estimated_cost_usd: string | null;
 };
+export type SmartRoutingDecision = {
+  request_id: string;
+  application_id: string;
+  strategy: string;
+  selected_model: string;
+  selected_provider: string;
+  fallback_models: string[];
+  decision: {
+    source: "jev" | "single_candidate" | "deterministic_fallback" | "explicit_model";
+    selection_probability: number | null;
+    candidate_probabilities: Record<string, number>;
+    candidate_count: number;
+    eligible_models: string[];
+    policy_version: string | null;
+    estimated_cost_usd: string | null;
+    predicted_latency_ms: number | null;
+    measured_quality_score: number | null;
+    routing_cost_usd: string | null;
+  };
+  decision_reasons: string[];
+  excluded_models: { model_id: string; reason: string }[];
+  routing_latency_ms: number;
+  status: "success" | "fallback" | "error";
+};
 export type GatewayMetadata = {
   request_id: string;
   task_type: string | null;
@@ -45,6 +69,7 @@ export type GatewayMetadata = {
   call_costs?: { generation: CallCost[]; classifier: CallCost[] };
   /** Gateway safety signals, e.g. "prompt_injection". Recorded only; the request still runs. */
   safety_flags?: string[];
+  routing_decision?: SmartRoutingDecision | null;
 };
 export type Completion = {
   id: string;
