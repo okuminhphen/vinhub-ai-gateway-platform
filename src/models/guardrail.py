@@ -1,6 +1,6 @@
-"""Enterprise Guardrail Policy models (F01 / F03 — 1 App = 1 Guardrail Policy).
+"""Enterprise Guardrail Policy models (F01 / F03).
 
-Provides immutable versioned guardrail snapshots per application, enterprise
+Provides immutable guardrail snapshots that applications can share, enterprise
 presets, direct activation/rollback records, and interactive simulator schemas.
 """
 
@@ -162,7 +162,7 @@ class OutputGuardrailConfig(BaseModel):
 
 class GuardrailPolicyDraft(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    application_id: str = Field(min_length=1, max_length=128)
+    application_id: str | None = Field(default=None, min_length=1, max_length=128)
     description: str = Field(default="", max_length=500)
     pii: PiiGuardrailConfig = Field(default_factory=PiiGuardrailConfig)
     prompt_injection: PromptInjectionGuardrailConfig = Field(default_factory=PromptInjectionGuardrailConfig)
@@ -185,7 +185,7 @@ class GuardrailPolicySnapshot(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     version: str
-    application_id: str
+    application_id: str | None
     name: str
     description: str = ""
     pii: PiiGuardrailConfig = Field(default_factory=PiiGuardrailConfig)
@@ -208,11 +208,12 @@ class GuardrailPolicyVersion(BaseModel):
     created_by: str
     created_at: datetime
     snapshot: GuardrailPolicySnapshot
+    published_at: datetime | None = None
 
 
 class GuardrailPolicyMeta(BaseModel):
     id: str
-    application_id: str
+    application_id: str | None
     name: str
     created_by: str
     created_at: datetime
@@ -225,9 +226,13 @@ class GuardrailActivateRequest(BaseModel):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
 
 
+class GuardrailDetachRequest(GuardrailActivateRequest):
+    application_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
 class GuardrailActivationRecord(BaseModel):
     id: str
-    action: Literal["activate", "rollback"]
+    action: Literal["activate", "rollback", "detach"]
     policy_id: str
     application_id: str
     version: str

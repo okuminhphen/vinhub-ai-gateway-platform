@@ -165,7 +165,7 @@ function RequestTraces() {
         </FilterFields>
       </section>
 
-      <div className={traceStyles.split}>
+      <div className={requestId ? traceStyles.split : undefined}>
         <section id="trace-list" className={styles.panel} aria-labelledby="trace-list-heading">
           <div className={styles.panelHeading}>
             <h2 id="trace-list-heading">{tr("Lịch sử request", "Request history")}</h2>
@@ -180,19 +180,19 @@ function RequestTraces() {
           )}
           {validWindow && page && (
             <>
-              <RequestTable rows={page.items} label={tr("Bảng lịch sử request", "Request history table")} compact
+              <RequestTable rows={page.items} label={tr("Bảng lịch sử request", "Request history table")} compact={Boolean(requestId)}
                 selectedId={requestId} requestHref={(id) => requestTraceHref(id, location)} />
               {(cursor || page.next_cursor) && (
                 <nav className={traceStyles.pagination} aria-label={tr("Phân trang lịch sử request", "Request history pagination")}>
                   {cursor && <Link href={goToPage()} scroll={false} className={styles.requestLink}>{tr("Trang đầu", "First page")}</Link>}
-                  {page.next_cursor && <Link href={goToPage(page.next_cursor)} scroll={false} className={styles.requestLink}>Trang sau</Link>}
+                  {page.next_cursor && <Link href={goToPage(page.next_cursor)} scroll={false} className={styles.requestLink}>{tr("Trang sau", "Next page")}</Link>}
                 </nav>
               )}
             </>
           )}
         </section>
-        <TraceDetail selectedId={requestId} result={detail.result} retry={detail.retry}
-          closeHref={requestHistoryHref(location)} />
+        {requestId && <TraceDetail selectedId={requestId} result={detail.result} retry={detail.retry}
+          closeHref={requestHistoryHref(location)} />}
       </div>
     </div>
   );

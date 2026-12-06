@@ -276,7 +276,7 @@ def evaluate_output(
     if guardrail.output_guard.enabled:
         if guardrail.output_guard.block_prompt_leakage:
             for pattern in _PROMPT_LEAKAGE_PATTERNS:
-                if pattern.search(result_content):
+                if pattern.search(content):
                     blocked = True
                     hits.append(GuardrailRuleHit(
                         stage="output",
@@ -286,7 +286,7 @@ def evaluate_output(
                         detail="Detected potential system prompt or secret leakage in output.",
                     ))
                     break
-        lowered_out = result_content.lower()
+        lowered_out = content.lower()
         for keyword in guardrail.output_guard.blocked_keywords:
             if keyword.lower() in lowered_out:
                 blocked = True
@@ -307,6 +307,52 @@ def evaluate_output(
         safety_flags=tuple(dict.fromkeys(flags)),
         hits=tuple(hits),
     )
+
+
+def _mask_entities(
+    guardrails: tuple[GuardrailPolicySnapshot, ...], *, output: bool = False,
+) -> tuple[PiiEntityType, ...]:
+    return tuple(dict.fromkeys(
+        entity
+        for guardrail in guardrails
+        if guardrail.pii.enabled and (guardrail.pii.output_action if output else guardrail.pii.input_action) == "mask"
+        for entity in guardrail.pii.entities
+    ))
+
+
+def evaluate_app_input(
+    guardrails: tuple[GuardrailPolicySnapshot, ...], messages: list[ChatMessage],
+) -> GuardrailInputResult:
+    if len(guardrails) == 1:
+        return evaluate_input(guardrails[0], messages)
+    results = [evaluate_input(guardrail, messages) for guardrail in guardrails]
+    blocked = next((result for result in results if result.decision == "block"), None)
+    hits = tuple(hit for result in results for hit in result.hits)
+    flags = tuple(dict.fromkeys(flag for result in results for flag in result.safety_flags))
+    if blocked is not None:
+        return replace(blocked, safety_flags=flags, hits=hits)
+    entities = _mask_entities(guardrails)
+    sanitized = [
+        message.model_copy(update={"content": _detect_and_mask_pii(message.content, entities)[0]})
+        if entities and message.role == "user" else message
+        for message in messages
+    ]
+    return GuardrailInputResult("flag" if hits else "allow", None, None, flags, hits, sanitized)
+
+
+def evaluate_app_output(guardrails: tuple[GuardrailPolicySnapshot, ...], content: str) -> GuardrailOutputResult:
+    if len(guardrails) == 1:
+        return evaluate_output(guardrails[0], content)
+    results = [evaluate_output(guardrail, content) for guardrail in guardrails]
+    blocked = next((result for result in results if result.blocked), None)
+    hits = tuple(hit for result in results for hit in result.hits)
+    flags = tuple(dict.fromkeys(flag for result in results for flag in result.safety_flags))
+    if blocked is not None:
+        content = blocked.content
+        if any(evaluate_output(guardrail, content).blocked for guardrail in guardrails):
+            content = "The generated response was filtered by enterprise safety guardrails."
+    masked, _ = _detect_and_mask_pii(content, _mask_entities(guardrails, output=True))
+    return GuardrailOutputResult(blocked is not None, masked, flags, hits)
 
 
 def apply_egress_to_routing_policy(

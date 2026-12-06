@@ -70,16 +70,20 @@ class PolicyStore:
         self.activations: list[ActivationRecord] = []
         self.guardrail_policies: dict[str, GuardrailPolicyMeta] = {}
         self.guardrail_versions: dict[str, GuardrailPolicyVersion] = {}
-        self.guardrail_active_versions: dict[str, str] = {}
+        self.guardrail_active_versions: dict[tuple[str, str], str] = {}
         self.guardrail_activations: list[GuardrailActivationRecord] = []
         self.audit: list[AuditLog] = []
         self._counters: dict[str, int] = {}
 
-    def guardrail_active_for(self, application_id: str) -> str | None:
-        return self.guardrail_active_versions.get(application_id)
+    def guardrail_active_for(self, application_id: str, policy_id: str) -> str | None:
+        return self.guardrail_active_versions.get((application_id, policy_id))
 
-    def set_guardrail_active(self, application_id: str, version: str) -> None:
-        self.guardrail_active_versions[application_id] = version
+    def set_guardrail_active(self, application_id: str, policy_id: str, version: str | None) -> None:
+        binding = (application_id, policy_id)
+        if version is None:
+            self.guardrail_active_versions.pop(binding, None)
+        else:
+            self.guardrail_active_versions[binding] = version
 
     def now(self) -> datetime:
         return self.clock()

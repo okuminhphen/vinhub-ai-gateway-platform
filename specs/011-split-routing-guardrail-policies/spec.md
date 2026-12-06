@@ -1,4 +1,4 @@
-# Feature Specification: Split Policy Management into `/routing-policy` and `/guardrail-policy`
+# Feature Specification: Routing and Guardrail Policy Management
 
 **Feature Branch**: `split_policy_screens_routing_guardrail`  
 **Feature ID**: `011-split-routing-guardrail-policies`  
@@ -8,50 +8,32 @@
 
 ## Overview
 
-Refactor the monolithic `/policies` management experience into two focused, application-scoped (1 App = 1 Policy) policy screens with independent versioning and direct administrative activation/rollback:
+Platform Admin manages Routing Policy and Guardrail Policy in two tabs at `/policies`. Each card shows the policy name, latest version, status and the applications running any of its versions. Existing app-owned policies and the Global Routing Policy keep their current assignments and history.
 
-1. **`/routing-policy`** — Simplified, app-scoped routing policy management. Removes the F05 held-out regression gate requirement and removes 6 advanced/misplaced editor fields (cost ceiling, latency limit, quality floor, uncertain difficulty, prompt injection action, exhausted fallback mode).
-2. **`/guardrail-policy`** — Enterprise-grade, app-scoped AI guardrail policy management covering PII protection, prompt injection defense, data egress/model boundaries, content/topic/keyword DLP filters, output safety, enterprise presets, cloning, and an interactive guardrail test simulator.
+### Architectural decision
 
-### Architectural Decision: 1 App = 1 Policy
-
-Both Routing Policy and Guardrail Policy follow a strict **1 App = 1 Policy** model:
-- Each application has at most one Routing Policy (with immutable versions `v1`, `v2`, ...) and at most one Guardrail Policy (with immutable versions `v1`, `v2`, ...).
-- Version upgrades and rollbacks are isolated to a single application (zero cross-app blast radius).
-- Audit traces resolve cleanly to `(application_id, routing_policy_version, guardrail_policy_version)`.
-- To onboard additional applications quickly, admins use **Clone from another app** (both screens) and **Enterprise Presets** (`/guardrail-policy`).
+- A shared policy is created independently of applications. Each app applies one Routing Policy at a time. An app can enforce several Guardrail Policies simultaneously, with one version per guardrail policy per app. A version of either policy type can serve many apps.
+- Publishing and assigning are separate state. Admin can publish a version alone or publish and apply it to selected apps in one action. Updating or publishing does not move any existing assignment.
+- The current active tables continue to store app-to-version bindings. Activation history records previous version, app, actor, and reason per assignment. Existing snapshot hashes and request traces stay readable.
+- Gateway pins the routing version and the set of guardrail versions for the authenticated app for the request. An app without a routing assignment uses the Global Routing Policy. At each stage, attached guardrails evaluate the same content before applying their combined masks. Any matching block takes precedence, required masks accumulate, and egress permissions are intersected. Cache keys include the guardrail configuration hashes.
 
 ### Deviation Note vs. Earlier AIP-01 Baseline
 
-Earlier `specs/001-aip-01-gateway/spec.md` (F03/F05) required held-out regression evidence (`evaluation_run_id`) before activating a routing policy. Per product decision on 2026-12-06, `/routing-policy` and `/guardrail-policy` now support **direct Platform Admin activation and rollback** (requiring explicit confirmation + audit reason, without held-out regression evidence). F05 evaluation APIs remain intact for benchmarking and offline analysis.
+Earlier `specs/001-aip-01-gateway/spec.md` (F03/F05) required held-out regression evidence (`evaluation_run_id`) before activating a routing policy. Per product decision on 2026-12-06, both tabs at `/policies` support **direct Platform Admin activation and rollback** with explicit confirmation and an audit reason. The dashboard removes the `/evaluations` page. F05 APIs support benchmarking and offline analysis, and existing reports shared with an application remain readable through their scoped links.
 
 ## User Scenarios & Testing
 
-### User Story 1 — Simplified App-Scoped Routing Policy (`/routing-policy`) (P1)
+### User Story 1 — Publish and assign shared routing policies (P1)
 
-Platform Admin manages routing policies scoped to a single application without held-out regression gates or unused constraint fields.
+1. Platform Admin creates a Jev routing draft without selecting an app, then confirms publishing and optionally selects applications to apply it to.
+2. Apps A and B can both run v1. Applying v2 to App A leaves App B at v1. Assigning v1 back to App A restores its previous version.
+3. Publishing alone leaves the active assignments unchanged. An invalid catalog or inaccessible app rejects the entire operation. Repeating the same assignment does not create duplicate history.
 
-**Acceptance Scenarios**:
-1. **Given** an authenticated Platform Admin on `/routing-policy`, **When** creating a routing policy, **Then** they must select exactly one application (no "Whole system" option), configure difficulty routes (`easy`, `medium`, `hard`), fallback error triggers, and optional Gateway response cache. The 6 removed fields (cost ceiling, latency limit, quality threshold, uncertain difficulty, prompt injection action, on-exhausted mode) are not displayed.
-2. **Given** an existing routing policy for App A, **When** the Admin clicks "Clone from app" while creating a policy for App B, **Then** the route and fallback configuration is pre-filled from App A's latest version for App B.
-3. **Given** a valid routing policy version (draft or superseded), **When** the Admin validates, enters a reason (≥ 10 chars), confirms, and clicks Activate (or Restore), **Then** the version becomes active immediately for that application without requiring a held-out regression run ID, and an activation + audit record is persisted.
-4. **Given** an attempt to create a second routing policy for an application that already has one, **Then** the backend rejects with HTTP 409 (`CONFLICT`) instructing the Admin to create a new version on the existing policy.
-5. **Given** a user visiting legacy `/policies`, **Then** they are redirected to `/routing-policy`.
+### User Story 2 — Publish and assign shared guardrails (P1)
 
-### User Story 2 — Enterprise Guardrail Policy Management (`/guardrail-policy`) (P1)
-
-Platform Admin creates, versions, activates, rolls back, and tests enterprise guardrail policies scoped to individual applications.
-
-**Acceptance Scenarios**:
-1. **Given** an authenticated Platform Admin on `/guardrail-policy`, **When** creating a guardrail policy for an application, **Then** they can start from an Enterprise Preset (*Internal Standard*, *Customer-Facing*, *Strict Regulated / PII*) or clone an existing app's guardrail policy.
-2. **Given** a guardrail policy form, **When** configuring rules, **Then** the Admin can configure:
-   - **PII Protection**: enable/disable, input action (`off` / `mask` / `block`), output action (`off` / `mask` / `block`), entity types (`email`, `phone`, `credit_card`, `national_id`, `api_key_secret`, `ip_address`).
-   - **Prompt Injection Defense**: enable/disable, action (`flag` / `block`), sensitivity (`low` / `medium` / `high`), custom refusal message.
-   - **Data Egress & Model Boundary**: allow/deny external providers, explicitly blocked model IDs, optional max input characters.
-   - **Content, Topic & Keyword DLP**: enable/disable, action (`flag` / `block`), denied topics, blocked keywords, blocked regex patterns (validated on save).
-   - **Output Safety**: enable/disable, prompt leakage detection, blocked output keywords, safe fallback response.
-3. **Given** a guardrail policy with multiple versions, **When** the Admin activates a draft or rolls back to a prior version with confirmation and reason, **Then** the selected version immediately becomes active for that application and audit/activation history is recorded.
-4. **Given** any saved guardrail policy version, **When** the Admin runs the built-in **Guardrail Simulator** with a sample input (and optional sample output), **Then** the backend evaluates the exact snapshot and returns the decision (`allow`, `flag`, `block`), triggered rules, safety flags, and masked preview without calling an external LLM.
+1. Platform Admin configures a reusable guardrail using the existing editor, presets, and simulator, then publishes or applies it to selected apps.
+2. Apps A and B can share Guardrail X, and App A can also apply Guardrail Y. Changing the version of X for A affects only that assignment. Removing Y from App A leaves its other assignments and App B intact.
+3. Existing tenant-level egress restrictions still apply. If X requires masking and Y blocks the same input, the request is blocked before routing.
 
 ### User Story 3 — Runtime Guardrail Enforcement in Gateway (P1)
 
@@ -66,16 +48,16 @@ When an application sends a chat request through the Gateway, its active Guardra
 
 ## Functional Requirements
 
-- **FR-011-01**: Sidebar navigation exposes **Routing Policy** (`/routing-policy`) and **Guardrail Policy** (`/guardrail-policy`) for Platform Admins. `/policies` redirects to `/routing-policy`.
-- **FR-011-02**: Routing Policy creation in `/routing-policy` requires `application_id` (1 App = 1 Policy). Activation and rollback succeed directly with `confirm: true` and `reason` (min 10 chars) without `evaluation_run_id`.
-- **FR-011-03**: Guardrail Policy CRUD, versioning, validation, direct activation, rollback, history, presets, and simulator endpoints exist under `/admin/guardrail-policies` (Platform Admin only) plus read-only active lookup `/guardrail-policy/active` (role/app-scoped).
-- **FR-011-04**: Guardrail policies persist in both in-memory `PolicyStore` (for unit/offline tests) and PostgreSQL via migration `022_guardrail_policies.sql`.
+- **FR-011-01**: Sidebar navigation exposes **Policies** (`/policies`) for Platform Admins, with **Routing Policies** and **Guardrail Policies** tabs. The old URLs redirect to the matching tabs.
+- **FR-011-02**: Routing and guardrail libraries publish and assign shared versions using Platform Admin confirmation and an audit reason. The request identifies the exact version and a set of application IDs.
+- **FR-011-03**: Guardrail Policy management, versioning, assignment, detachment, history, presets, and simulator endpoints exist under `/admin/guardrail-policies` (Platform Admin only). Read-only active lookup `/guardrail-policy/active` returns all assigned versions and requires app read access.
+- **FR-011-04**: Guardrail policies persist in the in-memory `PolicyStore` and PostgreSQL. Migration `025_guardrail_policy_assignments.sql` preserves existing assignments and keys each one by app and policy.
 - **FR-011-05**: Invalid regex patterns in `content_filter.blocked_regexes` are rejected at schema validation time (HTTP 422).
 - **FR-011-06**: Gateway evaluates the application's active Guardrail Policy (if present) on input, egress/model filtering, and output.
 
 ## Success Criteria
 
-- **SC-011-01**: Platform Admin can create, clone, version, validate, activate, and roll back a Routing Policy on `/routing-policy` with zero held-out regression steps and none of the 6 removed fields visible.
-- **SC-011-02**: Platform Admin can create (from preset or clone), version, activate, roll back, and simulate a Guardrail Policy on `/guardrail-policy`.
-- **SC-011-03**: Backend unit & API tests cover routing direct activation/rollback, guardrail CRUD/versioning/activation/rollback/simulator, RBAC (AI Engineer denied on admin routes), and Gateway runtime guardrail enforcement.
+- **SC-011-01**: Platform Admin can create, clone, version, validate, activate, and roll back a Routing Policy from the Routing tab with zero held-out regression steps.
+- **SC-011-02**: Platform Admin can create, version, assign, remove, restore, and simulate a Guardrail Policy from the Guardrail tab. Multiple guardrail assignments on one app are enforced together.
+- **SC-011-03**: Unit and API tests cover publication without assignments, two apps sharing v1, an isolated v2 rollout and rollback, mixed valid and invalid app IDs, RBAC, and Gateway resolution.
 - **SC-011-04**: `npm run lint` and `npm run build` succeed in `client/`.

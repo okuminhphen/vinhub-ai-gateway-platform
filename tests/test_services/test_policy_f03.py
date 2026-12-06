@@ -19,12 +19,13 @@ from src.models.policy import (
     ProviderCreate,
     ProviderUpdate,
     RoutingRule,
+    SharedPolicyDeployRequest,
 )
 from src.services.activation import ActivationService, FixtureGateProvider
 from src.services.catalog import CatalogService, catalog_revision
 from src.services.policy import PolicyService
 from src.services.policy_store import PolicyError, PolicyStore
-from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
+from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier, pre_jev_catalog_revision
 
 NOW = datetime(2026, 11, 17, 8, 0, tzinfo=UTC)
 ADMIN = Actor(id="admin_1", role="platform_admin")
@@ -140,6 +141,48 @@ def test_catalog_revision_with_pinned_prices_still_checks_provider_binding(env):
 
     rebound = env.catalog.update_provider(ADMIN, provider.id, ProviderUpdate(base_url="https://new-provider.test"))
     assert pinned.catalog_revision != catalog_revision(rebound, updated, prices=pinned.prices)
+
+
+def test_policy_validation_accepts_pre_jev_revision_for_unchanged_catalog(env):
+    model = env.store.models[env.fast].model_copy(update={
+        "display_name": None, "description": None, "metadata_source": None, "metadata_updated_at": None,
+    })
+    env.store.models[model.id] = model
+    provider = env.store.providers[model.provider_id]
+    record = env.policies.create_policy(ADMIN, env.draft())
+    legacy_models = tuple(
+        pinned.model_copy(update={"catalog_revision": pre_jev_catalog_revision(provider, model)})
+        if pinned.id == model.id else pinned
+        for pinned in record.snapshot.models
+    )
+    env.store.versions[record.version] = record.model_copy(update={
+        "snapshot": record.snapshot.model_copy(update={"models": legacy_models}),
+    })
+
+    assert env.policies.validate(ADMIN, record.policy_id).valid
+
+    env.store.models[model.id] = model.model_copy(update={"context_limit": 8192})
+    result = env.policies.validate(ADMIN, record.policy_id)
+    assert not result.valid
+    assert {issue.code for issue in result.issues} == {"CATALOG_REVISION_CHANGED"}
+
+
+def test_shared_routing_catalog_failure_keeps_draft_and_all_app_assignments(env):
+    draft = PolicyDraft(
+        name="Shared routing", scope="shared", smart_routing={"allowed_model_ids": [env.fast]},
+    )
+    record = env.policies.create_policy(ADMIN, draft)
+    env.catalog.update_model(ADMIN, env.fast, ModelUpdate(enabled=False))
+    request = SharedPolicyDeployRequest(
+        version=record.version, application_ids=["app_a", "app_b"], confirm=True,
+        reason="Apply shared routing to both applications",
+    )
+    with pytest.raises(PolicyError) as error:
+        env.activation.deploy(ADMIN, record.policy_id, request, frozenset(request.application_ids))
+    assert error.value.code == "VALIDATION_ERROR"
+    assert env.store.versions[record.version].published_at is None
+    assert env.store.app_active_versions == {}
+    assert env.store.activations == []
 
 
 def test_secret_never_exposed_to_engineer_and_raw_keys_rejected(env):

@@ -2,12 +2,11 @@ import { useRef, useState } from "react";
 import { EvaluationHttpError, type CaseReference, type ReportProjection, type ReportQuery } from "@/lib/evaluations";
 import dashboard from "../_observability/dashboard.module.css";
 import { CaseDetail, CaseList } from "./case-panel";
-import { outcomeName, strategyName } from "./evaluation-format";
+import { errorMessage, outcomeName, strategyName } from "./evaluation-format";
 import styles from "./evaluation.module.css";
 import { ParetoPanel } from "./pareto-panel";
 import { ComparisonPanel, GroupsPanel } from "./report-panels";
 import type { ReportAccess } from "./report-access";
-import { errorMessage } from "./use-run-history";
 import { tr } from "@/lib/i18n";
 
 export function ReportResults({ access, report, query, onQuery, loading, onUnavailable }: {

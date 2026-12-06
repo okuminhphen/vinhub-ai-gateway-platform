@@ -31,9 +31,9 @@ Kỹ sư AI đăng nhập, quản lý ứng dụng thuộc phạm vi được c�
 Admin nền tảng quản lý danh mục model, policy, điều kiện fallback và ngân sách. Kỹ sư AI xem thông tin được cấp quyền.
 
 1. Admin tạo phiên bản policy ứng viên. Các request production tiếp tục dùng phiên bản đang hoạt động trong quá trình đánh giá.
-2. Một ứng viên bị chặn khi thiếu kết quả hồi quy, không đạt ngưỡng, bị từ chối hoặc chưa có phê duyệt cần thiết. Sau khi cả hai điều kiện đạt cho đúng phiên bản, admin có thể kích hoạt policy.
+2. Platform Admin xác nhận kích hoạt bản nháp có cấu hình hợp lệ và ghi lý do. Ứng viên cấu hình lỗi hoặc thiếu xác nhận bị chặn.
 3. Khi nội dung ứng viên đổi sau đánh giá hoặc phê duyệt, bằng chứng của phiên bản trước không đủ để kích hoạt phiên bản mới.
-4. Admin có thể khôi phục phiên bản policy đã lưu. Bản được khôi phục phải có kết quả hồi quy hợp lệ và được Admin xác nhận trước khi áp dụng production. Lịch sử ghi phiên bản và người thực hiện.
+4. Admin có thể khôi phục phiên bản policy đã lưu. Admin xác nhận khôi phục phiên bản hợp lệ trước khi áp dụng production. Lịch sử ghi phiên bản và người thực hiện.
 
 ### F04 — Quan sát và cảnh báo (P2)
 
@@ -42,12 +42,12 @@ Kỹ sư AI theo dõi ứng dụng được cấp. Admin nền tảng thấy to�
 1. Từ một request thử thành công sau fallback, người dùng được phép xem được model đã thử, kết quả và số liệu vận hành tương ứng.
 2. Khi số liệu vượt ngân sách chi phí hoặc độ trễ đã cấu hình, hệ thống ghi cảnh báo cho phạm vi bị ảnh hưởng. Chất lượng chưa có kết quả eval được hiển thị là chưa có dữ liệu.
 
-### F05 — Đánh giá và tối ưu (P1 cho cổng hồi quy)
+### F05 — Đánh giá và tối ưu (benchmark độc lập)
 
 Admin nền tảng chạy và quản lý eval. Kỹ sư AI xem kết quả có liên quan đến ứng dụng được cấp. Eval so sánh ứng viên với cấu hình tham chiếu theo chất lượng, chi phí và độ trễ trên dữ liệu giữ riêng.
 
 1. Chạy **Fixed Model** và **Intelligent Router** trên cùng phiên bản tập test và cùng cách chấm. Báo cáo nhận diện phiên bản ứng viên, baseline, dataset, chất lượng, chi phí, độ trễ có dữ liệu và kết luận đạt hoặc không đạt.
-2. Sau khi thử một thay đổi routing, prompt/model hoặc quy tắc chặn an toàn, kết quả hồi quy quyết định thay đổi có đủ điều kiện áp dụng hay không.
+2. Đọc báo cáo benchmark và hồi quy theo đúng cấu hình, dataset và tiêu chí đã dùng.
 3. Ở phạm vi nâng cao, admin xem được các phương án trên đường biên Pareto và các cảnh báo suy thoái hoặc dấu hiệu rủi ro bảo mật gắn với trace được phép sử dụng.
 
 ### Tình huống biên
@@ -76,16 +76,16 @@ Admin nền tảng chạy và quản lý eval. Kỹ sư AI xem kết quả có l
 - **FR-003 (F01)** — Nhận request `model=auto` qua Gateway API, phân loại thành `task_type`, `difficulty` (`easy`, `medium`, `hard`) và `confidence`. Chọn trong ít nhất ba model qua nhiều nhà cung cấp theo policy, chất lượng kỳ vọng, chi phí và độ trễ. Dùng phương án an toàn theo policy khi kết quả phân loại thiếu tin cậy.
 - **FR-004 (F01)** — Lập thứ tự các lựa chọn dự phòng. Khi model lỗi hoặc timeout, chỉ thử phương án đáp ứng policy, an toàn và ngân sách request. Trả lỗi cuối khi không còn phương án hợp lệ.
 - **FR-005 (F01)** — Che PII trước mỗi lần gọi provider ngoài, kể cả fallback. Nếu không thể che an toàn, áp dụng cách xử lý theo chính sách đã duyệt và chặn truyền dữ liệu chưa được che ra ngoài.
-- **FR-006 (F03)** — Quản lý danh mục model, policy có phiên bản, hạn mức và cấu hình fallback. Mọi thay đổi policy production, gồm khôi phục một bản đã lưu, phải có kết quả hồi quy đạt cho đúng phiên bản và xác nhận của Admin có quyền. Ghi người thực hiện và phiên bản trong lịch sử policy.
+- **FR-006 (F03)** — Quản lý danh mục model, policy có phiên bản, hạn mức và cấu hình fallback. Mọi thay đổi policy production, gồm khôi phục một bản đã lưu, cần cấu hình hợp lệ, lý do và xác nhận của Platform Admin. Ghi người thực hiện và phiên bản trong lịch sử policy.
 - **FR-007 (F04)** — Ghi trace theo request, ứng dụng và phiên bản policy, gồm lý do định tuyến, model được thử, độ trễ, chi phí, lỗi và dữ liệu chất lượng nếu có. Liên kết request với trace để Playground và màn theo dõi hiển thị metadata theo vai trò và quyền trên ứng dụng.
 - **FR-008 (F04)** — Dashboard hiển thị chi phí, độ trễ và chất lượng theo model, với nguồn đo chất lượng và tình trạng thiếu dữ liệu. Hệ thống cảnh báo khi chi phí hoặc độ trễ vượt ngân sách cấu hình.
-- **FR-009 (F05)** — So sánh Fixed Model và Intelligent Router trên cùng tập test và cùng cách chấm. Kiểm định mọi thay đổi cấu hình định tuyến, prompt/model hoặc quy tắc chặn an toàn trên tập held-out trước khi áp dụng. Ghi lại baseline, phiên bản ứng viên, dataset, kết quả và quyết định. Thiếu bằng chứng hoặc không đạt ngưỡng sẽ chặn áp dụng.
+- **FR-009 (F05)** — So sánh Fixed Model và Intelligent Router trên cùng tập test và cùng cách chấm. Ghi lại baseline, phiên bản ứng viên, dataset và kết quả đánh giá. F05 chạy độc lập qua API hoặc công cụ benchmark.
 - **FR-010 (F05, nâng cao)** — Đánh giá và mô phỏng các phương án định tuyến bằng trace thực tế được phép sử dụng. Ưu tiên chi phí và độ trễ thấp hơn, chất lượng cao hơn. Hiển thị các phương án trên đường biên Pareto và bằng chứng cho các điểm suy thoái hoặc dấu hiệu rủi ro bảo mật cần kiểm tra.
-- **FR-011 (F03–F05, nâng cao)** — Đề xuất policy từ metrics lịch sử, hỗ trợ A/B test, lưu preference theo từng ứng dụng và gửi cảnh báo qua kênh email hoặc Slack được cấu hình. Policy được đề xuất tiếp tục phải đạt hồi quy và qua HITL trước khi áp dụng production. [Đặc tả tối ưu policy theo app](../010-app-policy-optimization/spec.md)
+- **FR-011 (F03–F05, nâng cao)** — Đề xuất policy từ metrics lịch sử, hỗ trợ A/B test, lưu preference theo từng ứng dụng và gửi cảnh báo qua kênh email hoặc Slack được cấu hình. Áp dụng policy được đề xuất qua xác nhận của Platform Admin. Thử nghiệm trên traffic thật giữ điều kiện nhập cuộc của thử nghiệm. [Đặc tả tối ưu policy theo app](../010-app-policy-optimization/spec.md)
 
 ### Phạm vi bản đầu
 
-Bản đầu hướng tới web online có hai vai trò, tích hợp app và Playground, routing tới ít nhất ba model, fallback, dashboard và cảnh báo trên hệ thống. Che PII, bảo vệ key, HITL cho đổi policy production và hồi quy trên held-out là các ràng buộc phát hành của bản đầu. Từ ngày 29/11/2026, bản đầu thêm phân tích Pareto ở mức đọc báo cáo benchmark F05 và [cache phản hồi Gateway](../007-gateway-response-cache/spec.md). Từ ngày 03/12/2026, bổ sung đề xuất [nâng cấp guardrail định tuyến, quyền egress theo ứng dụng và Global Policy](../009-router-safety-global-policy/spec.md) (đã duyệt ngày 04/12/2026, thuộc G1). Đề xuất policy tự động, mô phỏng và phân tích trên trace thật, A/B test, preference và thông báo ra kênh ngoài nằm trong backlog sau bản G1.
+Bản đầu hướng tới web online có hai vai trò, tích hợp app và Playground, routing tới ít nhất ba model, fallback, dashboard và cảnh báo trên hệ thống. Che PII, bảo vệ key, xác nhận của Platform Admin khi đổi policy production là các ràng buộc phát hành của bản đầu. Từ ngày 29/11/2026, bản đầu thêm phân tích Pareto ở mức đọc báo cáo benchmark F05 và [cache phản hồi Gateway](../007-gateway-response-cache/spec.md). Từ ngày 03/12/2026, bổ sung đề xuất [nâng cấp guardrail định tuyến, quyền egress theo ứng dụng và Global Policy](../009-router-safety-global-policy/spec.md) (đã duyệt ngày 04/12/2026, thuộc G1). Đề xuất policy tự động, mô phỏng và phân tích trên trace thật, A/B test, preference và thông báo ra kênh ngoài nằm trong backlog sau bản G1.
 
 ### Thực thể chính
 

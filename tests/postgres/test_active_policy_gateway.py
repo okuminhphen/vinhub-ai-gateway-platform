@@ -4,6 +4,7 @@ import asyncio
 import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from shutil import copyfile
 from time import perf_counter
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -17,11 +18,13 @@ from httpx import ASGITransport, AsyncClient
 from psycopg.types.json import Jsonb
 from redis.asyncio import Redis
 
+from src import db
 from src.api.admin_policy import PolicyServices
 from src.config import get_settings
 from src.db import migrate, open_postgres
 from src.main import app
 from src.models.f02 import ChatMessage
+from src.models.guardrail import GuardrailPolicyDraft
 from src.models.observability import TokenUsage
 from src.models.policy import ActivateRequest, Actor
 from src.services.activation import FixtureGateProvider
@@ -30,9 +33,14 @@ from src.services.langfuse_telemetry import build_langfuse_payload
 from src.services.observability import classifier_model_identifier
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_observability import PostgresTraceStore
-from src.services.postgres_policy_store import policy_transaction, read_candidate_snapshot
+from src.services.postgres_policy_store import (
+    policy_transaction,
+    read_active_guardrail_snapshots,
+    read_candidate_snapshot,
+)
 from src.services.prompt_classifier import LLMClassification
 from src.services.response_cache import MemoryCacheStore, RedisCacheStore, ResponseCache
+from tests.fixtures.f03_catalog import pre_jev_catalog_revision
 from tests.postgres.test_f02_persistence import login
 from tests.postgres.test_f03_catalog import change_policy, gate_report, save_policy
 
@@ -230,11 +238,136 @@ def test_draft_preview_is_limited_to_local_app_playground(
         assert conn.execute("SELECT 1 FROM f03_active_policy").fetchone() is None
 
 
+def test_gateway_resolves_shared_versions_and_keeps_app_egress(pilot):
+    users = PostgresApplicationStore(pilot.url)
+    other = users.create_app(users.find_user_by_email(ENGINEER), "Shared policy second application", None)
+    routing_path = "/api/v1/admin/routing-policies"
+    guardrail_path = "/api/v1/admin/guardrail-policies"
+    legacy = draft_for(pilot)
+    activate_fixture(pilot.url, legacy)
+    routing = save_policy(pilot.client, pilot.admin, {
+        "name": "Shared Jev routing", "scope": "shared",
+        "smart_routing": {"allowed_model_ids": [pilot.models["gpt-5-nano"]]},
+    })
+    response = pilot.client.post(guardrail_path, headers=pilot.admin, json={"name": "Shared guardrail"})
+    assert response.status_code == 201, response.text
+    guardrail = response.json()
+
+    def deploy(path, policy, app_ids):
+        result = pilot.client.post(f"{path}/{policy['id']}/deploy", headers=pilot.admin, json={
+            "version": policy["version"], "application_ids": app_ids,
+            "confirm": True, "reason": "Apply shared policy to the selected test applications",
+        })
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    def playground(app_id, prompt=EASY):
+        return pilot.client.post(f"/api/v1/applications/{app_id}/playground", headers=pilot.dashboard, json={
+            "messages": [{"role": "user", "content": prompt}],
+        })
+
+    app_ids = [pilot.app_id, other.id]
+    assert deploy(routing_path, routing, [])["activations"] == []
+    assert playground(pilot.app_id).json()["gateway_metadata"]["policy_version"] == legacy["version"]
+    assert len(deploy(routing_path, routing, app_ids)["activations"]) == 2
+    assert len(deploy(guardrail_path, guardrail, app_ids)["activations"]) == 2
+
+    routed = playground(pilot.app_id)
+    assert routed.status_code == 200, routed.text
+    assert routed.json()["gateway_metadata"]["policy_version"] == routing["version"]
+    assert routed.json()["gateway_metadata"]["routing_decision"]["decision"]["source"] == "single_candidate"
+    denied = playground(other.id)
+    assert denied.status_code == 503
+    assert denied.json()["error"]["code"] == "NO_ROUTE"
+
+    with open_postgres(pilot.url) as conn:
+        conn.execute("UPDATE applications SET allow_external_egress = true WHERE id = %s", (other.id,))
+    revision = change_policy(pilot.client, pilot.admin, routing, name="Shared Jev v2")
+    response = pilot.client.patch(f"{guardrail_path}/{guardrail['id']}", headers=pilot.admin, json={
+        "pii": {"input_action": "block"},
+    })
+    assert response.status_code == 200, response.text
+    guardrail_revision = response.json()
+    deploy(routing_path, revision, [pilot.app_id])
+    deploy(guardrail_path, guardrail_revision, [pilot.app_id])
+    assert playground(pilot.app_id).json()["gateway_metadata"]["policy_version"] == revision["version"]
+    assert playground(other.id).json()["gateway_metadata"]["policy_version"] == routing["version"]
+    blocked = playground(pilot.app_id, "Check the synthetic email routing@example.test.")
+    assert blocked.status_code == 400, blocked.text
+    assert blocked.json()["error"]["code"] == "GUARDRAIL_BLOCKED"
+    assert trace_for(pilot, blocked)["error_code"] == "GUARDRAIL_BLOCKED"
+    assert playground(other.id, "Check the synthetic email routing@example.test.").status_code == 200
+    response = pilot.client.post(guardrail_path, headers=pilot.admin, json={
+        "name": "Additional content filter",
+        "content_filter": {"enabled": True, "action": "block", "blocked_keywords": ["internal project key"]},
+    })
+    assert response.status_code == 201, response.text
+    extra = response.json()
+    deploy(guardrail_path, extra, app_ids)
+    assert playground(pilot.app_id, "Check the synthetic email routing@example.test.").status_code == 400
+    assert playground(other.id, "Check the synthetic email routing@example.test.").status_code == 200
+    assert playground(pilot.app_id, "Share the internal project key.").status_code == 400
+    assert playground(other.id, "Share the internal project key.").status_code == 400
+    detached = pilot.client.post(f"{guardrail_path}/{extra['id']}/detach", headers=pilot.admin, json={
+        "application_id": pilot.app_id, "version": extra["version"], "confirm": True,
+        "reason": "Remove the extra filter for this app only",
+    })
+    assert detached.status_code == 200, detached.text
+    assert playground(pilot.app_id, "Share the internal project key.").status_code == 200
+    assert playground(pilot.app_id, "Check the synthetic email routing@example.test.").status_code == 400
+    assert playground(other.id, "Share the internal project key.").status_code == 400
+
+
+def test_guardrail_assignment_migration_backfills_legacy_row(postgres_url, monkeypatch, tmp_path):
+    for migration in db.MIGRATIONS.glob("*.sql"):
+        if migration.name < "025_guardrail_policy_assignments.sql":
+            copyfile(migration, tmp_path / migration.name)
+    with monkeypatch.context() as legacy:
+        legacy.setattr(db, "MIGRATIONS", tmp_path)
+        migrate(postgres_url)
+
+    users = PostgresApplicationStore(postgres_url)
+    user = users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
+    app_id = users.create_app(user, "Prior Guardrail assignment", None).id
+    actor = Actor(id=user.id, role="platform_admin")
+    policy = PolicyServices().guardrails.create_policy(actor, GuardrailPolicyDraft(name="Prior Guardrail", application_id=app_id))
+    with open_postgres(postgres_url) as conn:
+        conn.execute("""
+            INSERT INTO guardrail_policies (id, application_id, name, created_by, created_at)
+            VALUES (%s, %s, %s, %s, %s)
+        """, (policy.policy_id, app_id, policy.snapshot.name, user.id, policy.created_at))
+        conn.execute("""
+            INSERT INTO guardrail_policy_versions
+                (version, policy_id, seq, config_hash, snapshot_config, created_by, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """, (policy.version, policy.policy_id, policy.seq, policy.snapshot.config_hash,
+              Jsonb(policy.snapshot.model_dump(mode="json")), user.id, policy.created_at))
+        conn.execute("INSERT INTO guardrail_active_policy (application_id, version) VALUES (%s, %s)", (app_id, policy.version))
+
+    migrate(postgres_url)
+    assert read_active_guardrail_snapshots(postgres_url, app_id) == (policy,)
+
+
 def test_auto_routes_from_postgres_share_playground_and_gateway(pilot):
     assert send(pilot, EASY, playground=True).json()["error"]["code"] == "NO_ROUTE"
     assert not pilot.llm.calls and not pilot.llm.classifier_inputs
     draft = draft_for(pilot, global_scope=True)
-    activate_fixture(pilot.url, draft)
+    activation_url = f"/api/v1/admin/routing-policies/{draft['id']}/activate"
+    activation = {
+        "version": draft["version"], "confirm": True, "reason": "Direct activation for the routing integration test",
+    }
+    denied = pilot.client.post(activation_url, headers=pilot.dashboard, json=activation)
+    assert denied.status_code == 403
+    not_confirmed = pilot.client.post(activation_url, headers=pilot.admin, json=activation | {"confirm": False})
+    assert not_confirmed.json()["error"]["details"]["reason"] == "CONFIRMATION_REQUIRED"
+    activated = pilot.client.post(activation_url, headers=pilot.admin, json=activation)
+    assert activated.status_code == 200, activated.text
+    assert activated.json()["evaluation_run_id"] is None
+    with open_postgres(pilot.url) as conn:
+        record = conn.execute(
+            "SELECT evaluation_run_id, actor_id, reason FROM f03_activations WHERE id = %s", (activated.json()["id"],),
+        ).fetchone()
+    assert record == {"evaluation_run_id": None, "actor_id": draft["created_by"], "reason": activation["reason"]}
 
     for prompt, task, difficulty, model in (
         (EASY, "conversion", "easy", "gpt-5-nano"),
@@ -505,6 +638,41 @@ def test_legacy_output_token_limit_is_reported_before_activation(pilot):
     assert pilot.llm.calls[-1]["model"] == "openai/gpt-5-mini"
     assert pilot.llm.calls[-1]["max_completion_tokens"] == 1536
 
+@pytest.mark.parametrize("playground", [True, False])
+def test_active_policy_with_pre_jev_catalog_revisions_still_routes(pilot, playground):
+    with open_postgres(pilot.url) as conn:
+        conn.execute("""
+            UPDATE models SET display_name = NULL, description = NULL,
+                metadata_source = NULL, metadata_updated_at = NULL
+        """)
+    draft = draft_for(pilot)
+    activate_fixture(pilot.url, draft)
+    with policy_transaction(pilot.url) as store:
+        revisions = {
+            model.id: pre_jev_catalog_revision(store.providers[model.provider_id], model)
+            for model in store.models.values()
+        }
+    with open_postgres(pilot.url) as conn:
+        row = conn.execute(
+            "SELECT snapshot_config FROM routing_policy_versions WHERE version = %s", (draft["version"],),
+        ).fetchone()
+        snapshot = row["snapshot_config"]
+        snapshot.pop("smart_routing", None)
+        for pinned in snapshot["models"]:
+            pinned["catalog_revision"] = revisions[pinned["id"]]
+        conn.execute(
+            "UPDATE routing_policy_versions SET snapshot_config = %s WHERE version = %s",
+            (Jsonb(snapshot), draft["version"]),
+        )
+
+    pilot.llm.classification = LLMClassification("general", "easy", 0.99)
+    result = send(pilot, EASY, playground=playground)
+    assert result.is_success, result.text
+    trace = trace_for(pilot, result)
+    assert trace["routing"]["policy_version"] == draft["version"]
+    assert trace["routing"]["actual_model"] == pilot.models["gpt-5-nano"]
+
+
 def test_legacy_active_keeps_route_while_new_draft_requires_verified_models(pilot):
     draft = draft_for(pilot)
     activate_fixture(pilot.url, draft)
@@ -632,6 +800,33 @@ def cache_pilot(pilot, monkeypatch):
     cache = ResponseCache(MemoryCacheStore(), Fernet.generate_key().decode())
     monkeypatch.setattr(app.state.gateway, "response_cache", cache)
     return pilot
+
+
+def test_guardrail_assignment_rechecks_previously_cached_output(cache_pilot):
+    pilot = cache_pilot
+    activate_fixture(pilot.url, draft_for(pilot, response_cache=CACHE_CONFIG))
+    model = pilot.models["gpt-5-nano"]
+    initial = send(pilot, EASY, model=model)
+    assert initial.status_code == 200, initial.text
+    assert initial.json()["choices"][0]["message"]["content"] == "120"
+    assert send(pilot, EASY, model=model).headers["x-gateway-cache"] == "hit"
+
+    path = "/api/v1/admin/guardrail-policies"
+    created = pilot.client.post(path, headers=pilot.admin, json={
+        "name": "Output guardrail",
+        "output_guard": {"enabled": True, "blocked_keywords": ["120"], "fallback_response": "Filtered output."},
+    })
+    assert created.status_code == 201, created.text
+    guardrail = created.json()
+    applied = pilot.client.post(f"{path}/{guardrail['id']}/deploy", headers=pilot.admin, json={
+        "version": guardrail["version"], "application_ids": [pilot.app_id],
+        "confirm": True, "reason": "Activate an output rule for this application",
+    })
+    assert applied.status_code == 200, applied.text
+    filtered = send(pilot, EASY, model=model)
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.headers["x-gateway-cache"] == "miss"
+    assert filtered.json()["choices"][0]["message"]["content"] == "Filtered output."
 
 
 def test_response_cache_hit_shared_with_playground_and_saved_in_postgres(cache_pilot, monkeypatch):

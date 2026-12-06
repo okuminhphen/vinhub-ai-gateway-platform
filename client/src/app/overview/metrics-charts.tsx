@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { useDisplayNames } from "@/components/DisplayNames";
 import type { DailyMetrics, MetricsSummary, ProviderMetrics, RoutingDistributionEntry } from "@/lib/observability";
 import { formatCost, formatLatency, formatRate, integer } from "../_observability/format";
@@ -125,7 +126,7 @@ function RoutingDistribution({ rows }: { rows: RoutingDistributionEntry[] }) {
   );
 }
 
-export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; from: string; to: string }) {
+export function MetricsCharts({ summary, from, to, children }: { summary: MetricsSummary; from: string; to: string; children?: ReactNode }) {
   const names = useDisplayNames();
   const [metric, setMetric] = useState<(typeof metrics)[number]>(metrics[0]);
   const observed = summary.daily_metrics.map((day) => day.date);
@@ -168,6 +169,7 @@ export function MetricsCharts({ summary, from, to }: { summary: MetricsSummary; 
             display: integer.format(row.request_count),
           }))} />
         </section>
+        {children}
       </div>
     </div>
   );

@@ -17,7 +17,7 @@ Giữ chung bộ phân tích đề xuất theo app cho chatbot theo yêu cầu v
 | Kiểm thử | Unit, FastAPI/ASGI, PostgreSQL cô lập, contract client, browser fixture và đo p50/p95 Gateway trên cùng cấu hình. |
 | Đích triển khai | Gateway/Dashboard hiện có. Chạy worker Python sống ngoài tiến trình web. Đích thứ nhất là app pilot trên môi trường được duyệt. |
 | Hiệu năng | Mặc định phân tích 7 ngày mỗi 24 giờ, quét có giới hạn 1.000 trace gần nhất và trả cờ `truncated`. 0 lần gọi LLM từ lịch. Không gọi đối chứng trong A/B. Đo thêm thời gian đường gán nhánh, reservation và cache bypass trước khi duyệt live. |
-| Ràng buộc | Egress, phiên bản, fingerprint, held-out, thời hạn và HITL giữ nguyên theo AIP-01. Quyết định về số mẫu, cap và kênh live được cấu hình, trạng thái mặc định của live là tắt. |
+| Ràng buộc | Thử nghiệm live kiểm tra egress, snapshot, fingerprint và hiệu lực của kết quả held-out. Kích hoạt chính thức dùng xác nhận trực tiếp của F03. Quyết định về số mẫu, cap và kênh live được cấu hình, trạng thái mặc định của live là tắt. |
 | Quy mô | Một app/lượt, một A/B đang chạy/app, một diff/rule trong pilot. App thử thứ hai dùng để chứng minh cách ly và quyền. |
 
 ## Constitution Check

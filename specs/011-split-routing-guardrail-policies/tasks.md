@@ -26,3 +26,17 @@
 ## Phase 5: Tests & Verification
 - [x] T014 Add backend unit, API, and gateway integration tests for routing direct activation and enterprise guardrails
 - [x] T015 Run backend test suite and frontend lint/build checks and verify results
+
+## Shared policies
+
+- [x] Persist publication separately from assignment. Verify migration preserves existing active versions and history.
+- [x] Add admin-only publication and assignment APIs. Verify two apps can run the same version, a partial rollout leaves other apps unchanged, and invalid batches are atomic.
+- [x] Update the two policy libraries with draft creation and app selection. Verify lint and build, review the draft forms in the browser, exercise assignment via the API, and obtain preview approval.
+- [x] Update schema, contract and architecture documentation. Verify app egress and trace lookup.
+
+## Multiple guardrails and Policies page
+
+- [x] Extend Guardrail assignments to app and policy pairs and preserve the original rows during migration.
+- [x] Compose active guardrails and key the response cache using the applied guardrail hashes.
+- [x] Add scoped detachment and display active apps and versions on two policy tabs under `/policies`.
+- [x] Verify the new preview and obtain approval. Browser verification used isolated data to create, publish, attach and detach Guardrail policies. The focused PostgreSQL, API, and unit suites passed all 20 tests, and frontend lint and build passed.

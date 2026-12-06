@@ -190,3 +190,9 @@ Tăng `SAFETY_RULES_VERSION` lên `safety-2` sẽ làm v18 lệch fingerprint n�
 Cherry-pick `50b4a18` của devouring-blade vào `research/f01-router-comparison`. Hai chế độ `accuracy` và `load` chạy rule offline mặc định. Kiểm thử embedding và LLM dùng provider giả lập. Lượt tích hợp không gọi provider thật.
 
 Đối chiếu mã nguồn với `origin/develop` và tìm tham chiếu trong `src/` xác nhận runtime không import classifier embedding hoặc runner. Tính lại fingerprint từ cấu hình dev được duyệt cho kết quả `43849fc71197a44a058d5764538f593f7dbe9e82a0fb681d858b0d3480ccb7f8`. API đọc policy đang chạy của PhungAPP trả `policy_v18` và `runtime_check.status=match` (Khớp bằng chứng). [Cách chạy và quy tắc egress](../../eval/README.md#so-sánh-phương-pháp-chọn-classifier)
+
+## 06/12/2026 — Kiểm tra snapshot cũ sau migration 023
+
+Playground của PhungAPP - IT Helpdesk trả `503 NO_ROUTE` với `policy_v23`. Bốn trường metadata Jev mới có giá trị `NULL` làm đổi `catalog_revision` của cả ba model. F01 và F03 kiểm tra được revision trước migration khi cả bốn trường còn trống và các dữ liệu đã ghim vẫn khớp.
+
+Sau khi dựng lại backend local, một prompt tổng hợp về lỗi kết nối Wi-Fi chạy thành công trong Chrome ở chế độ Auto. Trace `req_967434e5472f4af3b771e55e56aaf266` ghi `policy_v23`, một lượt classifier và một lượt sinh trả lời qua `gemini-3.5-flash-lite` trong 4.261 ms.

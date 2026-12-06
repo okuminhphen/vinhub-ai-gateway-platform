@@ -40,7 +40,6 @@ flowchart TB
             Cache -->|"Miss hoặc bypass"| Routing
             Cache -->|"Hit, liên kết trace gốc, chi phí 0"| Observe
             Routing -->|"Ghi lượt sinh và chi phí classifier"| Observe
-            Policy -->|"Đọc bằng chứng hồi quy"| Eval
             Routing -->|"Model đã chọn và payload đã xử lý"| LiteLLM
         end
         DB[("PostgreSQL")]
@@ -70,7 +69,7 @@ flowchart TB
 | **F02 · App, key và Playground** | Xác thực Gateway key hoặc access token theo điểm vào. Dựng ngữ cảnh từ danh tính và quyền đã xác minh. Lưu cờ egress theo app và ghi audit khi Platform Admin thay đổi. |
 | **F03 · Model và policy** | Quản lý danh mục, giá và snapshot của policy theo app hoặc toàn hệ thống. Kích hoạt và khôi phục theo từng phạm vi, có lịch sử thay đổi. |
 | **F04 · Observability** | Ghi từng lượt sinh, lượt classifier và trạng thái cache. Tổng hợp metrics và cảnh báo theo quyền. Xuất metadata tới Langfuse khi cấu hình OTLP. |
-| **F05 · Evaluation** | Dùng cùng bộ test và cách chấm cho Fixed Model và Intelligent Routing. Lưu báo cáo, cung cấp bằng chứng hồi quy cho F03 và tính biên Pareto chi phí × p95 × chất lượng từ báo cáo benchmark. |
+| **F05 · Evaluation** | Dùng cùng bộ test và cách chấm cho Fixed Model và Intelligent Routing. Lưu báo cáo, và tính biên Pareto chi phí × p95 × chất lượng từ báo cáo benchmark. |
 | **Redis** | Rate limit theo app và cache phản hồi đã mã hóa, phân vùng theo app và lần kích hoạt policy. |
 | **PostgreSQL** | Lưu ứng dụng, quyền, metadata key, catalog, phiên bản policy và trace. |
 
@@ -147,23 +146,39 @@ sequenceDiagram
 
 [Hợp đồng Gateway](Contracts.md#32-f01--gateway--intelligent-auto-routing)
 
-## Luồng đánh giá và duyệt policy production
+## Kích hoạt policy
 
 ```mermaid
 flowchart TD
-    accTitle: Đánh giá và duyệt thay đổi policy production
-    accDescr: Admin chọn snapshot theo app hoặc toàn hệ thống. F05 đánh giá trên held-out. F03 đối chiếu bằng chứng và fingerprint runtime trước khi đổi phiên bản active. Lệch fingerprint ở policy đang chạy chỉ cảnh báo.
-
-    Admin["Admin chọn phiên bản cần kích hoạt hoặc khôi phục"]
-    Admin --> Candidate["F03 xác định snapshot theo app hoặc toàn hệ thống"]
-    Candidate --> Run["F05 chạy hồi quy held-out và lưu báo cáo theo phạm vi"]
-    Run --> Review["Admin xem báo cáo và xác nhận"]
-    Review --> Gate{"Bằng chứng PASS, đúng phạm vi, snapshot và còn hiệu lực?"}
-    Gate -->|"Không"| Block["Chặn thay đổi và giữ policy đang chạy"]
-    Gate -->|"Có"| Fingerprint{"Fingerprint runtime khớp bằng chứng?"}
-    Fingerprint -->|"Không"| Block
-    Fingerprint -->|"Có"| Activate["F03 cập nhật policy active theo phạm vi và ghi lịch sử"]
-    Activate -.-> ActiveCheck["Kiểm tra policy đang chạy: lệch fingerprint chỉ cảnh báo, traffic tiếp tục"]
+    Draft["Platform Admin lưu bản nháp dùng chung"] --> Confirm["Admin chọn công bố hoặc công bố và gán app, ghi lý do và xác nhận"]
+    Confirm --> Validate{"Quyền Admin, phiên bản và catalog hợp lệ?"}
+    Validate -->|"Công bố"| Published["Công bố phiên bản"]
+    Validate -->|"Công bố và gán"| Active["Công bố phiên bản và cập nhật gán cho từng app đã chọn"]
+    Validate -->|"Không"| Reject["Trả lỗi cấu hình hoặc quyền"]
 ```
 
-Benchmark so sánh chất lượng, chi phí và độ trễ giữa Fixed Model và Intelligent Routing. Luồng kích hoạt cần nguồn bằng chứng hồi quy được cấu hình cho môi trường. Bằng chứng lấy từ tập held-out và gắn với đúng cấu hình, phiên bản dataset, bộ tiêu chí và phạm vi áp dụng. Hồi quy Global Policy cần `--eval-app-id` là app active có quyền egress. Bằng chứng vẫn thuộc phạm vi global. Khi kích hoạt hoặc khôi phục, F03 đối chiếu fingerprint của cấu hình F01, prompt classifier và quy tắc an toàn (`SAFETY_RULES_VERSION` và hash mẫu) với bằng chứng. Lệch fingerprint ở policy đang chạy chỉ cảnh báo và traffic tiếp tục dùng policy active. Request đang xử lý dùng snapshot đã chụp. [Hợp đồng eval và hồi quy](Contracts.md#35-f05--evaluation)
+Routing Policy và Guardrail Policy có phiên bản và lịch sử riêng. Mỗi app dùng một Routing Policy và có thể áp dụng đồng thời nhiều Guardrail Policy. Nhiều app có thể dùng cùng một phiên bản. Gateway giữ bản routing và tập guardrail theo app suốt request. Bất kỳ quy tắc guardrail nào khớp hành động chặn đều được thực thi. Các yêu cầu che PII và giới hạn egress được áp dụng cùng nhau. App chưa có gán Routing Policy dùng Global Policy đã cấu hình. F05 chạy benchmark qua API hoặc công cụ offline. [Hợp đồng F03](Contracts.md#33-f03--provider-model--routing-policy)
+
+## Định tuyến động bằng Jev
+
+```mermaid
+flowchart TD
+    Request["Gateway API hoặc Playground"] --> Snapshot["Đọc Routing Policy và Guardrail Policy active"]
+    Snapshot --> Dynamic{"Auto và snapshot có smart_routing?"}
+    Dynamic -->|"Có"| Filter["Lọc ứng viên từ catalog theo policy và yêu cầu"]
+    Dynamic -->|"Không"| Legacy["Model chỉ định hoặc định tuyến theo độ khó"]
+    Filter --> Count{"Số ứng viên hợp lệ"}
+    Count -->|"0"| NoRoute["Trả NO_ROUTE"]
+    Count -->|"1"| Dispatch["PromptRouter thực thi qua LiteLLM"]
+    Count -->|"Nhiều"| Jev["Jev chấm mức phù hợp của shortlist"]
+    Jev --> Rank["Backend xác thực đầu ra, xếp hạng và lập fallback"]
+    Rank --> Dispatch
+    Legacy --> Dispatch
+    Dispatch --> Trace["Ghi model thực thi và từng lượt gọi vào trace"]
+```
+
+`ActivePolicyGateway` đọc snapshot, kiểm quyền egress và tạo binding LiteLLM cho catalog phù hợp với giới hạn chi phí và token. `SmartRouter` lọc profile theo allowlist, capability, egress, context và ngân sách. Với nhiều ứng viên, `JevClient` gửi shortlist đến API TypeSafe mặc định hoặc OpenRouter và nhận lựa chọn cùng xác suất. Backend kết hợp điểm phù hợp với chi phí và độ trễ theo trọng số của policy. Khi thiếu cấu hình Jev hoặc kết quả không hợp lệ, backend dùng cách xếp hạng xác định trước. `PromptRouter` gọi model sinh câu trả lời, áp dụng hạn mức và fallback của snapshot.
+
+Jev nhận nội dung đã xử lý bởi Guardrail Policy khi app có guardrail active. Với app chưa kích hoạt guardrail, đường định tuyến thông minh hiện chuyển tiếp nội dung vào Jev trước bước che PII ở `PromptRouter`.
+
+Nguồn code: [ActivePolicyGateway](../src/services/active_gateway.py) · [Gateway](../src/services/gateway.py) · [SmartRouter](../src/services/smart_routing/router.py) · [JevClient](../src/services/smart_routing/jev_client.py) · [Xếp hạng](../src/services/smart_routing/policy_engine.py).

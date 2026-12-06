@@ -17,17 +17,24 @@ from src.models.guardrail import (
     PiiGuardrailConfig,
     PromptInjectionGuardrailConfig,
 )
-from src.models.policy import Actor
-from src.models.routing import ModelCandidate, PolicySnapshot as RoutingSnapshot
+from src.models.policy import Actor, SharedPolicyDeployRequest
+from src.models.routing import ModelCandidate
+from src.models.routing import PolicySnapshot as RoutingSnapshot
 from src.services.guardrail import GuardrailPolicyService
-from src.services.guardrail_engine import apply_egress_to_routing_policy, evaluate_input, evaluate_output
+from src.services.guardrail_engine import (
+    apply_egress_to_routing_policy,
+    evaluate_app_input,
+    evaluate_app_output,
+    evaluate_input,
+    evaluate_output,
+)
 from src.services.policy_store import PolicyError, PolicyStore
 
 ADMIN = Actor(id="admin-1", role="platform_admin")
 ENGINEER = Actor(id="eng-1", role="ai_engineer")
 
 
-def _draft(app_id: str = "app_a", **overrides) -> GuardrailPolicyDraft:
+def _draft(app_id: str | None = "app_a", **overrides) -> GuardrailPolicyDraft:
     data = {"name": "Enterprise Guardrail", "application_id": app_id, **overrides}
     return GuardrailPolicyDraft(**data)
 
@@ -53,6 +60,22 @@ def test_presets_and_one_app_one_policy_enforcement():
     # A different app can have its own guardrail policy
     v_b = svc.create_policy(ADMIN, _draft("app_b", name="App B Guardrail"))
     assert v_b.snapshot.application_id == "app_b"
+
+
+def test_shared_guardrail_definitions_and_publish_are_independent_of_application():
+    store = PolicyStore()
+    svc = GuardrailPolicyService(store)
+    published = svc.create_policy(ADMIN, GuardrailPolicyDraft(name="Shared strict"))
+    draft = svc.create_policy(ADMIN, GuardrailPolicyDraft(name="Shared internal"))
+    request = SharedPolicyDeployRequest(
+        version=published.version, application_ids=[], confirm=True, reason="Publish for future assignments",
+    )
+
+    result = svc.deploy(ADMIN, published.policy_id, request, frozenset())
+    assert result.published_at == store.guardrail_versions[published.version].published_at
+    assert store.guardrail_versions[draft.version].published_at is None
+    assert store.guardrail_active_versions == {}
+    assert store.guardrail_activations == []
 
 
 def test_versioning_direct_activation_and_rollback():
@@ -102,6 +125,39 @@ def test_versioning_direct_activation_and_rollback():
 def test_invalid_regex_rejected_at_schema():
     with pytest.raises(ValidationError):
         ContentFilterGuardrailConfig(enabled=True, blocked_regexes=("[unclosed",))
+
+
+def test_combined_guardrails_block_against_original_text_and_mask_all_required_entities():
+    svc = GuardrailPolicyService(PolicyStore())
+    email = svc.create_policy(ADMIN, _draft(None, pii=PiiGuardrailConfig(
+        input_action="mask", output_action="mask", entities=("email",),
+    ))).snapshot
+    ip = svc.create_policy(ADMIN, _draft(None, pii=PiiGuardrailConfig(
+        input_action="mask", output_action="mask", entities=("ip_address",),
+    ))).snapshot
+    blocker = svc.create_policy(ADMIN, _draft(None, pii=PiiGuardrailConfig(
+        input_action="block", output_action="block", entities=("email",),
+    ))).snapshot
+    content = "Contact guardrail@example.test on 192.0.2.1."
+    messages = [ChatMessage(role="user", content=content)]
+    assert evaluate_app_input((email, ip), messages).sanitized_messages[0].content == (
+        "Contact [REDACTED_EMAIL] on [REDACTED_IP]."
+    )
+    assert evaluate_app_input((email, blocker), messages).decision == "block"
+    assert evaluate_app_output((email, blocker), content).blocked
+
+
+def test_combined_guardrails_screen_custom_fallback_against_other_policies():
+    svc = GuardrailPolicyService(PolicyStore())
+    first = svc.create_policy(ADMIN, _draft(None, output_guard=OutputGuardrailConfig(
+        enabled=True, blocked_keywords=("original",), fallback_response="Restricted fallback wording",
+    ))).snapshot
+    second = svc.create_policy(ADMIN, _draft(None, output_guard=OutputGuardrailConfig(
+        enabled=True, blocked_keywords=("restricted fallback",),
+    ))).snapshot
+    result = evaluate_app_output((first, second), "original")
+    assert result.blocked
+    assert "restricted fallback" not in result.content.casefold()
 
 
 def test_guardrail_engine_input_output_and_egress():

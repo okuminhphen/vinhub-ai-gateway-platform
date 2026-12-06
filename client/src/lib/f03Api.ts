@@ -78,6 +78,8 @@ export type PolicyInput = {
 export type PolicyStatus = "draft" | "evaluating" | "passed" | "failed" | "expired" | "active" | "superseded";
 export type PolicyVersion = PolicyInput & {
   id: string; version: string; status: PolicyStatus; config_hash: string;
+  scope: "global" | "application" | "shared";
+  published_at: string | null;
   latest_evaluation_run_id: string | null; criteria_approved_by: string | null;
 };
 export type PolicyValidation = { valid: boolean; issues: { code: string; path: string; message: string }[] };
@@ -98,7 +100,7 @@ export type RuntimeLimits = {
   request_timeout_ms: number;
   attempt_timeout_ms: number;
 };
-export type ActivePolicyEntry = {
+export type ActivePolicyAssignment = {
   application_id: string | null;
   version: string;
   policy_id?: string;
@@ -108,8 +110,14 @@ export type ActivePolicyEntry = {
   response_cache?: ResponseCachePolicy;
   config_hash?: string;
 };
+export type ActivePolicyEntry = ActivePolicyAssignment;
+export type PolicyDeployment = {
+  version: string;
+  published_at: string;
+  activations: { application_id: string; action: "activate" | "rollback"; previous_version: string | null }[];
+};
 export type PolicyList = List<PolicyVersion> & {
-  active_versions: ActivePolicyEntry[];
+  active_versions: ActivePolicyAssignment[];
   production_gate_available: boolean;
   runtime_drift_mode: "warn" | "off";
   runtime_checks: RuntimeCheck[];
@@ -138,15 +146,19 @@ export const f03Api = {
     requestApi<{ model: CatalogModel }>("POST", idPath(modelsPath, id) + `/refresh-metadata?fetch_remote=${fetchRemote}`),
   policies: () => requestApi<PolicyList>("GET", policyPath),
   versions: (id: string) => requestApi<List<PolicyVersion>>("GET", idPath(policyPath, id) + "/versions"),
-  addPolicy: (policy: PolicyInput) => requestApi<PolicyVersion>("POST", policyPath, policy),
+  addPolicy: (policy: PolicyInput & { scope?: "shared" }) => requestApi<PolicyVersion>("POST", policyPath, policy),
   editPolicy: (id: string, policy: Omit<PolicyInput, "application_id">) =>
     requestApi<PolicyVersion>("PATCH", idPath(policyPath, id), policy),
   validate: (policy: PolicyVersion) => requestApi<PolicyValidation>(
     "POST", idPath(policyPath, policy.id) + "/validate?version=" + encodeURIComponent(policy.version),
   ),
-  activate: (policy: PolicyVersion, runId: string | null, reason: string, action: Activation["action"]) => requestApi<Activation>(
+  activate: (policy: PolicyVersion, reason: string, action: Activation["action"]) => requestApi<Activation>(
     "POST", idPath(policyPath, policy.id) + "/" + action,
-    { version: policy.version, ...(runId ? { evaluation_run_id: runId } : {}), confirm: true, reason },
+    { version: policy.version, confirm: true, reason },
+  ),
+  deploy: (policy: PolicyVersion, appIds: string[], reason: string) => requestApi<PolicyDeployment>(
+    "POST", idPath(policyPath, policy.id) + "/deploy",
+    { version: policy.version, application_ids: appIds, confirm: true, reason },
   ),
   history: () => requestApi<List<Activation>>("GET", policyPath + "/activations"),
 };

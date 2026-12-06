@@ -2,7 +2,7 @@
 
 import { useSessionUser } from "@/components/AppShell";
 import { useThemePreference } from "@/components/ThemeToggle";
-import { btn, Card } from "@/components/ui";
+import { btn, Card, PageHeader } from "@/components/ui";
 import { setLanguage, useLanguage } from "@/lib/i18n";
 
 function Choices({ label, value, options, onChange }: {
@@ -34,8 +34,9 @@ export default function Page() {
   const { language, t } = useLanguage();
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">{t.settings}</h1>
+    <div className="mx-auto max-w-4xl space-y-5">
+      <PageHeader title={t.settings} subtitle={language === "en" ? "Customise appearance and language, and view your account." : "Tùy chỉnh giao diện, ngôn ngữ và xem thông tin tài khoản."} />
+      <div className="grid gap-4 md:grid-cols-2">
       <Card>
         <h2 className="font-semibold">{t.appearance}</h2>
         <p className="text-sm text-[var(--muted)]">{t.appearanceHint}</p>
@@ -53,15 +54,15 @@ export default function Page() {
           { value: "en", label: "English" },
         ]} />
       </Card>
+      </div>
       {user && (
-        <Card>
-          <h2 className="font-semibold">{t.account}</h2>
-          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-            <dt className="text-[var(--muted)]">{t.email}</dt>
-            <dd className="[overflow-wrap:anywhere]">{user.email}</dd>
-            <dt className="text-[var(--muted)]">{t.role}</dt>
-            <dd>{user.role === "platform_admin" ? "Platform Admin" : "AI Engineer"}</dd>
-          </dl>
+        <Card className="flex flex-wrap items-center gap-4">
+          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-[var(--brand)] text-lg font-semibold uppercase text-white">{user.email[0]}</span>
+          <div className="min-w-0 flex-1">
+            <h2 className="font-semibold">{t.account}</h2>
+            <p className="truncate text-sm">{user.email}</p>
+          </div>
+          <span className="rounded-full bg-[var(--soft)] px-3 py-1 text-xs font-medium">{user.role === "platform_admin" ? "Platform Admin" : "AI Engineer"}</span>
         </Card>
       )}
     </div>

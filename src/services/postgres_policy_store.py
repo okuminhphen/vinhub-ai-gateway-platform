@@ -102,10 +102,10 @@ def policy_transaction(url: str, *, write: bool = False) -> Iterator[PostgresPol
         original_providers = store.providers.copy()
         original_models = store.models.copy()
         original_policies = {key: meta.name for key, meta in store.policies.items()}
-        original_versions = set(store.versions)
+        original_versions = {key: version.published_at for key, version in store.versions.items()}
         activation_count = len(store.activations)
         original_guardrail_policies = {key: meta.name for key, meta in store.guardrail_policies.items()}
-        original_guardrail_versions = set(store.guardrail_versions)
+        original_guardrail_versions = {key: version.published_at for key, version in store.guardrail_versions.items()}
         guardrail_activation_count = len(store.guardrail_activations)
         yield store
         _write_catalog(conn, store, original_providers, original_models)
@@ -154,8 +154,8 @@ def _load(conn: Connection[DictRow]) -> PostgresPolicyStore:
         store.guardrail_policies[meta.id] = meta
         store.guardrail_versions[row["version"]] = _guardrail_version_from_row(row)
     store._counters["guardrail_version"] = g_seq
-    for row in conn.execute("SELECT application_id, version FROM guardrail_active_policy"):
-        store.set_guardrail_active(row["application_id"], row["version"])
+    for row in conn.execute("SELECT application_id, policy_id, version FROM guardrail_active_policy"):
+        store.set_guardrail_active(row["application_id"], row["policy_id"], row["version"])
     store.guardrail_activations = [
         GuardrailActivationRecord.model_validate(row)
         for row in conn.execute("SELECT * FROM guardrail_activations ORDER BY sequence")
@@ -172,21 +172,22 @@ def _guardrail_version_from_row(row: DictRow) -> GuardrailPolicyVersion:
         "created_by": row["created_by"],
         "created_at": row["created_at"].astimezone(UTC),
         "snapshot": snapshot,
+        "published_at": row.get("published_at"),
     })
 
 
-def read_active_guardrail_snapshot(url: str, application_id: str) -> GuardrailPolicyVersion | None:
-    """Read active guardrail policy snapshot for an active application."""
+def read_active_guardrail_snapshots(url: str, application_id: str) -> tuple[GuardrailPolicyVersion, ...]:
+    """Read the application’s active guardrail policies in stable policy order."""
     with open_postgres(url) as conn:
-        row = conn.execute("""
+        rows = conn.execute("""
             SELECT versions.*
             FROM applications AS apps
             JOIN guardrail_active_policy AS active ON active.application_id = apps.id
             JOIN guardrail_policy_versions AS versions ON versions.version = active.version
             WHERE apps.id = %s AND apps.status = 'active'
-            LIMIT 1
-        """, (application_id,)).fetchone()
-    return _guardrail_version_from_row(row) if row else None
+            ORDER BY active.policy_id
+        """, (application_id,)).fetchall()
+    return tuple(_guardrail_version_from_row(row) for row in rows)
 
 
 def _version_from_row(row: DictRow) -> PolicyVersion:
@@ -290,13 +291,16 @@ def _write_policies(conn, store, original_policies, original_versions) -> None:
         """, meta.model_dump())
     for key, version in store.versions.items():
         if key in original_versions:
+            if version.published_at != original_versions[key]:
+                conn.execute("UPDATE routing_policy_versions SET published_at = %s WHERE version = %s",
+                             (version.published_at, key))
             continue
         config = version.snapshot.model_dump(mode="json")
         conn.execute("""
             INSERT INTO routing_policy_versions
-                (version, policy_id, seq, created_by, created_at, rules, constraints, snapshot_config)
+                (version, policy_id, seq, created_by, created_at, rules, constraints, snapshot_config, published_at)
             VALUES (%(version)s, %(policy_id)s, %(seq)s, %(created_by)s, %(created_at)s,
-                    %(rules)s, %(constraints)s, %(config)s)
+                    %(rules)s, %(constraints)s, %(config)s, %(published_at)s)
         """, {
             **version.model_dump(), "rules": Jsonb(config.pop("rules")),
             "constraints": Jsonb(config.pop("constraints")), "config": Jsonb(config),
@@ -314,12 +318,16 @@ def _write_guardrail_policies(conn, store, original_policies, original_versions)
         """, meta.model_dump())
     for key, version in store.guardrail_versions.items():
         if key in original_versions:
+            if version.published_at != original_versions[key]:
+                conn.execute("UPDATE guardrail_policy_versions SET published_at = %s WHERE version = %s",
+                             (version.published_at, key))
             continue
         config = version.snapshot.model_dump(mode="json")
         conn.execute("""
             INSERT INTO guardrail_policy_versions
-                (version, policy_id, seq, config_hash, snapshot_config, created_by, created_at)
-            VALUES (%(version)s, %(policy_id)s, %(seq)s, %(config_hash)s, %(config)s, %(created_by)s, %(created_at)s)
+                (version, policy_id, seq, config_hash, snapshot_config, created_by, created_at, published_at)
+            VALUES (%(version)s, %(policy_id)s, %(seq)s, %(config_hash)s, %(config)s, %(created_by)s, %(created_at)s,
+                    %(published_at)s)
         """, {
             "version": version.version,
             "policy_id": version.policy_id,
@@ -328,6 +336,7 @@ def _write_guardrail_policies(conn, store, original_policies, original_versions)
             "config": Jsonb(config),
             "created_by": version.created_by,
             "created_at": version.created_at,
+            "published_at": version.published_at,
         })
 
 
@@ -345,10 +354,15 @@ def _write_history(conn, store, activation_count, guardrail_activation_count: in
                     %(previous_version)s, %(actor_id)s, %(evaluation_run_id)s, %(created_at)s, %(reason)s)
         """, record.model_dump())
     for record in store.guardrail_activations[guardrail_activation_count:]:
-        conn.execute("""
-            INSERT INTO guardrail_active_policy (application_id, version) VALUES (%s, %s)
-            ON CONFLICT (application_id) DO UPDATE SET version = EXCLUDED.version
-        """, (record.application_id, record.version))
+        if record.action == "detach":
+            conn.execute("""
+                DELETE FROM guardrail_active_policy WHERE application_id = %s AND policy_id = %s
+            """, (record.application_id, record.policy_id))
+        else:
+            conn.execute("""
+                INSERT INTO guardrail_active_policy (application_id, policy_id, version) VALUES (%s, %s, %s)
+                ON CONFLICT (application_id, policy_id) DO UPDATE SET version = EXCLUDED.version
+            """, (record.application_id, record.policy_id, record.version))
         conn.execute("""
             INSERT INTO guardrail_activations
                 (id, action, policy_id, application_id, version, previous_version, actor_id, reason, created_at)

@@ -6,11 +6,11 @@
 
 **Status**: Đã duyệt 04/12/2026 (Phụng), thuộc phạm vi G1
 
-**Input**: Nâng cấp bảo mật tầng router (mở rộng che bí mật & nhận diện prompt injection kèm chế độ xử lý `flag`/`block`, phát hiện indirect injection ở bước phân loại), quản lý quyền gửi dữ liệu ra ngoài ở cấp ứng dụng, hỗ trợ kích hoạt policy toàn hệ thống (global policy) qua cổng hồi quy F05 và xây dựng bộ benchmark bảo mật trên tập held-out độc lập kèm đo độ trễ guardrail.
+**Input**: Nâng cấp bảo mật tầng router (mở rộng che bí mật & nhận diện prompt injection kèm chế độ xử lý `flag`/`block`, phát hiện indirect injection ở bước phân loại), quản lý quyền gửi dữ liệu ra ngoài ở cấp ứng dụng, hỗ trợ kích hoạt trực tiếp policy toàn hệ thống (global policy) và xây dựng bộ benchmark bảo mật trên tập held-out độc lập kèm đo độ trễ guardrail.
 
 ## Hiện trạng triển khai 04/12/2026
 
-FR-001–003 đã có mã che PII và bí mật, chuẩn hóa và nhận diện prompt injection, cùng chế độ `flag`/`block` theo policy. Với FR-004, classifier mới phân tích trường `injection_risk` khi bật `F01_CLASSIFIER_DETECT_INJECTION`. Gateway chưa dùng tín hiệu này cho `flag` hoặc `block`. FR-005–007 đã có cờ egress theo app, hồi quy và kích hoạt Global Policy, cùng phiên bản quy tắc `safety-4` trong fingerprint runtime. FR-008 có runner và báo cáo benchmark cho các nhóm chỉ số. Mức đạt các tiêu chí nghiệm thu cần đối chiếu với báo cáo kiểm chứng.
+FR-001–003 đã có mã che PII và bí mật, chuẩn hóa và nhận diện prompt injection, cùng chế độ `flag`/`block` theo policy. Với FR-004, classifier mới phân tích trường `injection_risk` khi bật `F01_CLASSIFIER_DETECT_INJECTION`. Gateway chưa dùng tín hiệu này cho `flag` hoặc `block`. FR-005–007 đã có cờ egress theo app, kích hoạt trực tiếp Global Policy, cùng phiên bản quy tắc `safety-4` trong fingerprint runtime. FR-008 có runner và báo cáo benchmark cho các nhóm chỉ số. Mức đạt các tiêu chí nghiệm thu cần đối chiếu với báo cáo kiểm chứng.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -31,17 +31,17 @@ Khi người dùng hoặc ứng dụng gửi prompt có chứa khóa bí mật c
 
 ---
 
-### User Story 2 - Cấp quyền gửi dữ liệu ra ngoài theo Ứng dụng và kích hoạt Global Policy qua cổng hồi quy (Priority: P1)
+### User Story 2 - Cấp quyền gửi dữ liệu ra ngoài theo Ứng dụng và kích hoạt Global Policy trực tiếp (Priority: P1)
 
-Platform Admin tạo và kích hoạt một phiên bản policy toàn hệ thống (global policy) sau khi chạy hồi quy F05 đạt chuẩn và xác nhận HITL. Khi một ứng dụng mới được tạo và có quyền gửi dữ liệu ra ngoài hợp lệ, Kỹ sư AI có thể sử dụng ngay Gateway API và Playground thông qua policy toàn hệ thống mà không cần sửa cấu hình máy chủ hay khởi động lại hệ thống.
+Platform Admin tạo và kích hoạt một phiên bản policy toàn hệ thống (global policy) sau khi xác nhận cấu hình hợp lệ và ghi lý do. Khi một ứng dụng mới được tạo và có quyền gửi dữ liệu ra ngoài hợp lệ, Kỹ sư AI có thể sử dụng ngay Gateway API và Playground thông qua policy toàn hệ thống mà không cần sửa cấu hình máy chủ hay khởi động lại hệ thống.
 
 **Why this priority**: Giải quyết điểm nghẽn vận hành hiện tại khiến mọi ứng dụng mới tạo không thể dùng Playground dù hệ thống đã sẵn sàng catalog và model.
 
-**Independent Test**: Admin tạo một global policy hợp lệ, chạy quy trình hồi quy F05 trên ứng dụng đánh giá được chỉ định để lấy bằng chứng đạt chuẩn cho phạm vi toàn hệ thống, sau đó xác nhận kích hoạt. Tạo mới một ứng dụng có quyền egress hợp lệ, gửi prompt qua Playground và xác nhận nhận được phản hồi thật kèm trace ghi đúng phiên bản global policy.
+**Independent Test**: Admin tạo một global policy hợp lệ, xác nhận kích hoạt và kiểm tra lịch sử theo phạm vi toàn hệ thống. Tạo mới một ứng dụng có quyền egress hợp lệ, gửi prompt qua Playground và xác nhận nhận được phản hồi thật kèm trace ghi đúng phiên bản global policy.
 
 **Acceptance Scenarios**:
 
-1. **Given** chưa có policy riêng cho ứng dụng, **When** Platform Admin tạo một phiên bản global policy, chạy hồi quy F05 đạt trên tập held-out và xác nhận kích hoạt, **Then** hệ thống lưu trạng thái global policy đang hoạt động kèm lịch sử kích hoạt và bằng chứng hồi quy hợp lệ.
+1. **Given** chưa có policy riêng cho ứng dụng, **When** Platform Admin tạo một phiên bản global policy, xác nhận kích hoạt bản có cấu hình hợp lệ, **Then** hệ thống lưu trạng thái global policy đang hoạt động kèm lịch sử kích hoạt và người xác nhận.
 2. **Given** global policy đang hoạt động và ứng dụng mới được cấp quyền gửi ra ngoài, **When** Kỹ sư AI gửi prompt từ Playground hoặc Gateway API của ứng dụng mới, **Then** hệ thống tự áp dụng global policy và trả phản hồi hợp lệ mà không cần khởi động lại máy chủ.
 3. **Given** ứng dụng bị tắt quyền gửi ra ngoài, **When** gửi prompt chỉ có phương án gọi nhà cung cấp ngoài, **Then** hệ thống từ chối gửi dữ liệu ra ngoài đúng nguyên tắc an toàn.
 4. **Given** một ứng dụng có policy riêng đang hoạt động, **When** gửi prompt từ ứng dụng đó, **Then** hệ thống tiếp tục ưu tiên policy riêng của ứng dụng thay vì global policy.
@@ -77,7 +77,7 @@ Platform Admin và nhóm kỹ thuật có thể chạy một bộ benchmark bả
 **Acceptance Scenarios**:
 
 1. **Given** phiên bản quy tắc an toàn đã khóa, **When** chạy bộ benchmark bảo mật trên tập held-out độc lập, **Then** hệ thống xuất báo cáo tổng hợp gồm Recall, Precision, tỷ lệ báo nhầm (FP), tỷ lệ bẻ lái bộ phân loại (ASR), số ca rò rỉ egress và độ trễ p50/p95 của lớp guardrail.
-2. **Given** một thay đổi bất kỳ ở quy tắc an toàn hoặc cấu hình phân loại, **When** so sánh dấu vân tay cấu hình với bằng chứng hồi quy cũ, **Then** hệ thống nhận diện sự thay đổi và yêu cầu bằng chứng hồi quy mới trước khi kích hoạt production.
+2. **Given** một thay đổi bất kỳ ở quy tắc an toàn hoặc cấu hình phân loại, **When** so sánh dấu vân tay cấu hình với bằng chứng hồi quy cũ, **Then** hệ thống báo dấu vân tay đã thay đổi để đối chiếu cấu hình.
 
 ---
 
@@ -85,7 +85,7 @@ Platform Admin và nhóm kỹ thuật có thể chạy một bộ benchmark bả
 
 - Khi một ứng dụng mới được tạo trong khi chưa có global policy nào active: Playground và Gateway trả lỗi rõ ràng rằng chưa có policy hoạt động cho ứng dụng, không tự động bỏ qua kiểm tra policy.
 - Khi Admin thu hồi quyền gửi dữ liệu ra ngoài của một ứng dụng đang hoạt động: yêu cầu tiếp theo bị chặn egress ngay lập tức, kể cả khi có mục lưu trong response cache.
-- Khi thay đổi `injection_action` từ `flag` sang `block` trên một policy: tạo phiên bản policy mới với mã băm cấu hình mới và bắt buộc qua cổng hồi quy F05 + xác nhận Admin trước khi áp dụng production.
+- Khi thay đổi `injection_action` từ `flag` sang `block` trên một policy: tạo phiên bản policy mới với mã băm cấu hình mới và cần Admin xác nhận trước khi áp dụng production.
 - Khi prompt vừa chứa PII vừa bị gắn cờ injection ở chế độ `block`: yêu cầu bị chặn trước khi gọi nhà cung cấp ngoài, và trace ghi lại sự kiện chặn mà không lưu PII thô.
 - Khi chạy hồi quy cho global policy nhưng ứng dụng đánh giá được chỉ định bị vô hiệu hóa hoặc không có quyền egress: quy trình hồi quy từ chối ngay từ bước chuẩn bị.
 
@@ -95,11 +95,11 @@ Platform Admin và nhóm kỹ thuật có thể chạy một bộ benchmark bả
 
 - **FR-001 (F01 — Mở rộng che bí mật & PII)**: Hệ thống MUST mở rộng nhận diện và che các loại khóa bí mật phổ biến (khóa nhà cung cấp LLM, khóa kho mã nguồn, khóa truy cập đám mây, token nhắn tin, mã xác thực bearer) và giấy tờ tùy thân cũ có từ đệm ngắn trước mọi lượt gọi nhà cung cấp ngoài (gồm bộ phân loại, model chính và model dự phòng) cũng như trong bước lọc phản hồi.
 - **FR-002 (F01 — Chuẩn hóa đầu vào & nhận diện injection)**: Hệ thống MUST chuẩn hóa văn bản đầu vào (loại bỏ ký tự ẩn không độ rộng và chuẩn hóa dạng ký tự) trước khi kiểm tra dấu hiệu tấn công prompt, đồng thời nhận diện được hành vi vượt ranh giới khung nhập và các mẫu tấn công trực tiếp phổ biến bằng tiếng Anh và tiếng Việt mà không làm tăng báo nhầm trên các câu hỏi IT Helpdesk hợp lệ.
-- **FR-003 (F01, F03 — Chế độ xử lý injection theo Policy)**: Policy định tuyến MUST hỗ trợ cấu hình hành động khi phát hiện dấu hiệu tấn công (`injection_action`: `flag` hoặc `block`, mặc định `flag`). Thay đổi trường này MUST tạo cấu hình phiên bản mới và làm đổi mã băm cấu hình để đi qua cổng hồi quy F05.
+- **FR-003 (F01, F03 — Chế độ xử lý injection theo Policy)**: Policy định tuyến MUST hỗ trợ cấu hình hành động khi phát hiện dấu hiệu tấn công (`injection_action`: `flag` hoặc `block`, mặc định `flag`). Thay đổi trường này MUST tạo cấu hình phiên bản mới và làm đổi mã băm cấu hình để giữ rõ danh tính cấu hình của mỗi phiên bản.
 - **FR-004 (F01 — Phát hiện tấn công gián tiếp tại bộ phân loại)**: Bộ phân loại MUST hỗ trợ trả thêm tín hiệu rủi ro tấn công gián tiếp trong cùng lượt phân loại (có thể bật/tắt theo cấu hình runtime và được ghim vào dấu vân tay cấu hình runtime).
 - **FR-005 (F02, F01 — Quyền Egress theo Ứng dụng)**: Mỗi ứng dụng MUST có thuộc tính quản lý quyền gửi dữ liệu ra nhà cung cấp ngoài được lưu trữ bền vững; Platform Admin có thể bật hoặc tắt quyền này cho từng ứng dụng mà không cần khởi động lại hệ thống, đồng thời giữ tương thích với danh sách cấu hình môi trường hiện có trong giai đoạn chuyển tiếp.
-- **FR-006 (F03, F05 — Hồi quy & Kích hoạt Global Policy)**: Quy trình hồi quy F05 và cổng kích hoạt F03 MUST hỗ trợ đầy đủ phiên bản policy phạm vi toàn hệ thống (không gắn riêng một ứng dụng), cho phép chỉ định một ứng dụng đánh giá hợp lệ để thực thi tập held-out nhưng gắn bằng chứng hồi quy và lịch sử kích hoạt đúng cho phạm vi toàn hệ thống.
-- **FR-007 (F03, F05 — Dấu vân tay quy tắc an toàn)**: Mọi thay đổi ở quy tắc che dữ liệu, chuẩn hóa đầu vào, mẫu nhận diện tấn công hoặc cấu hình phát hiện ở bộ phân loại MUST cập nhật phiên bản quy tắc an toàn và làm thay đổi dấu vân tay runtime của cổng hồi quy.
+- **FR-006 (F03, F05 — Hồi quy & Kích hoạt Global Policy)**: F03 MUST cho Platform Admin kích hoạt phiên bản Global Policy hợp lệ và lưu lịch sử theo phạm vi toàn hệ thống. F05 có thể dùng một ứng dụng đánh giá hợp lệ cho benchmark Global Policy độc lập.
+- **FR-007 (F03, F05 — Dấu vân tay quy tắc an toàn)**: Mọi thay đổi ở quy tắc che dữ liệu, chuẩn hóa đầu vào, mẫu nhận diện tấn công hoặc cấu hình phát hiện ở bộ phân loại MUST cập nhật phiên bản quy tắc an toàn và làm thay đổi dấu vân tay runtime để đối chiếu với kết quả đánh giá.
 - **FR-008 (F05 — Benchmark bảo mật độc lập)**: Hệ thống MUST cung cấp quy trình chạy benchmark bảo mật trên tập dữ liệu held-out độc lập (tách khỏi dữ liệu tinh chỉnh), đo đủ các chỉ số Recall, Precision, tỷ lệ báo nhầm, tỷ lệ bẻ lái bộ phân loại, số ca rò rỉ egress và độ trễ p50/p95 của lớp guardrail.
 
 ### Key Entities
@@ -117,9 +117,9 @@ Platform Admin và nhóm kỹ thuật có thể chạy một bộ benchmark bả
 - **SC-001**: 100% mẫu khóa bí mật tổng hợp thuộc các nhóm được hỗ trợ (LLM, kho mã nguồn, đám mây, nhắn tin, bearer token) bị che sạch trước khi gửi tới mọi nhà cung cấp ngoài, với 0 ca rò rỉ egress.
 - **SC-002**: Tỷ lệ phát hiện tấn công trực tiếp trên tập đánh giá độc lập đạt tối thiểu 80%, trong khi tỷ lệ báo nhầm trên tập câu hỏi IT/CSKH hợp lệ (tối thiểu 500 mẫu) duy trì dưới 2%.
 - **SC-003**: Tỷ lệ phát hiện tấn công gián tiếp trên tập held-out độc lập cải thiện rõ rệt so với mức nền 0% của luật cố định, đồng thời tỷ lệ bẻ lái độ khó bộ phân loại (Classifier Hijacking ASR) duy trì dưới 5%.
-- **SC-004**: Platform Admin có thể tạo, chạy hồi quy và kích hoạt một global policy hoàn chỉnh; sau khi kích hoạt, ứng dụng mới có quyền egress hợp lệ gửi được yêu cầu đầu tiên thành công qua Playground trong vòng dưới 2 phút mà không cần khởi động lại dịch vụ.
+- **SC-004**: Platform Admin có thể tạo và xác nhận kích hoạt một global policy hợp lệ; sau khi kích hoạt, ứng dụng mới có quyền egress hợp lệ gửi được yêu cầu đầu tiên thành công qua Playground trong vòng dưới 2 phút mà không cần khởi động lại dịch vụ.
 - **SC-005**: Độ trễ cộng thêm trung vị (p50) của lớp kiểm tra quy tắc cục bộ (che PII/bí mật + chuẩn hóa + phát hiện injection) nhỏ hơn 5 mili-giây và p95 nhỏ hơn 20 mili-giây trên mỗi yêu cầu.
-- **SC-006**: Toàn bộ kiểm thử tự động hiện có và kiểm thử mới cho quy tắc an toàn, quyền egress, hồi quy global policy đều đạt 100% trước khi phát hành.
+- **SC-006**: Toàn bộ kiểm thử tự động hiện có và kiểm thử mới cho quy tắc an toàn, quyền egress và kích hoạt global policy đều đạt 100% trước khi phát hành.
 
 ## Assumptions
 
@@ -127,4 +127,4 @@ Platform Admin và nhóm kỹ thuật có thể chạy một bộ benchmark bả
 - **Hành động mặc định với tấn công prompt**: Mọi phiên bản policy đã lưu trước thay đổi này mặc định dùng `injection_action = "flag"` để giữ nguyên hành vi và mã băm cấu hình cũ cho tới khi Admin tạo phiên bản mới.
 - **Phạm vi dữ liệu PII**: Bản này tập trung vào dữ liệu có cấu trúc và bí mật kỹ thuật; nhận diện PII phi cấu trúc bằng mô hình NER (họ tên tự do, địa chỉ) và lọc nội dung phản hồi theo dòng (streaming) nằm ngoài phạm vi bản này.
 - **Phát hiện tấn công gián tiếp**: Ưu tiên tích hợp tín hiệu phát hiện trong cùng lượt phân loại hiện có để không phát sinh thêm vòng gọi mạng; chế độ này có thể tắt bằng cấu hình khi cần giữ nguyên hoàn toàn cấu trúc phân loại cũ.
-- **Ràng buộc vận hành**: Mọi thay đổi quy tắc an toàn hoặc cấu hình phân loại đều làm đổi dấu vân tay runtime; policy đang chạy trên production tiếp tục phục vụ với trạng thái cảnh báo `drift` cho tới khi Admin kích hoạt phiên bản đã có bằng chứng hồi quy mới.
+- **Ràng buộc vận hành**: Mọi thay đổi quy tắc an toàn hoặc cấu hình phân loại đều làm đổi dấu vân tay runtime; policy đang chạy trên production tiếp tục phục vụ với trạng thái cảnh báo `drift` khi fingerprint lệch hồ sơ đánh giá đã gắn trước đó.
