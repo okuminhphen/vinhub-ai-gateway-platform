@@ -1,5 +1,6 @@
 import { requestApi } from "./f02Api";
 import { tr } from "./i18n";
+import type { ActivePolicyAssignment, PolicyDeployment } from "./f03Api";
 
 export type PiiAction = "off" | "mask" | "block";
 export type GuardrailAction = "flag" | "block";
@@ -54,7 +55,7 @@ export type OutputGuardrailConfig = {
 
 export type GuardrailPolicyInput = {
   name: string;
-  application_id: string;
+  application_id: string | null;
   description: string;
   pii: PiiGuardrailConfig;
   prompt_injection: PromptInjectionGuardrailConfig;
@@ -67,6 +68,8 @@ export type GuardrailPolicyVersion = GuardrailPolicyInput & {
   id: string;
   version: string;
   status: GuardrailPolicyStatus;
+  scope: "application" | "shared";
+  published_at: string | null;
   config_hash: string;
   created_by: string;
   created_at: string;
@@ -74,12 +77,12 @@ export type GuardrailPolicyVersion = GuardrailPolicyInput & {
 
 export type GuardrailPolicyList = {
   items: GuardrailPolicyVersion[];
-  active_versions: { application_id: string; version: string }[];
+  active_versions: (ActivePolicyAssignment & { application_id: string; policy_id: string })[];
 };
 
 export type GuardrailActivation = {
   id: string;
-  action: "activate" | "rollback";
+  action: "activate" | "rollback" | "detach";
   policy_id: string;
   application_id: string;
   version: string;
@@ -132,6 +135,20 @@ export const guardrailApi = {
   activate: (policy: GuardrailPolicyVersion, reason: string, action: "activate" | "rollback") =>
     requestApi<GuardrailActivation>("POST", idPath(policy.id) + "/" + action, {
       version: policy.version,
+      confirm: true,
+      reason,
+    }),
+  deploy: (policy: GuardrailPolicyVersion, appIds: string[], reason: string) =>
+    requestApi<PolicyDeployment>("POST", idPath(policy.id) + "/deploy", {
+      version: policy.version,
+      application_ids: appIds,
+      confirm: true,
+      reason,
+    }),
+  detach: (policyId: string, appId: string, version: string, reason: string) =>
+    requestApi<GuardrailActivation>("POST", idPath(policyId) + "/detach", {
+      application_id: appId,
+      version,
       confirm: true,
       reason,
     }),

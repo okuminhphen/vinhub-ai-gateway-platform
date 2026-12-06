@@ -1,4 +1,4 @@
-"""API for Enterprise Guardrail Policies (1 App = 1 Policy, versioned)."""
+"""API for versioned Guardrail Policies and application assignments."""
 
 from __future__ import annotations
 
@@ -8,12 +8,14 @@ from src.api.admin_policy import ActorDep, AdminDep, ReadableAppsDep, ServicesDe
 from src.models.guardrail import (
     GuardrailActivateRequest,
     GuardrailActivationRecord,
+    GuardrailDetachRequest,
     GuardrailPolicyDraft,
     GuardrailPolicyUpdate,
     GuardrailPolicyVersion,
     GuardrailTestRequest,
     GuardrailTestResult,
 )
+from src.models.policy import SharedPolicyDeployment, SharedPolicyDeployRequest
 from src.services.guardrail import guardrail_status
 from src.services.policy_store import PolicyStore, not_found
 
@@ -23,13 +25,16 @@ router = APIRouter()
 def _guardrail_body(v: GuardrailPolicyVersion, store: PolicyStore) -> dict:
     s = v.snapshot
     activated = any(record.version == v.version for record in store.guardrail_activations)
+    active = v.version if v.version in store.guardrail_active_versions.values() else None
     return {
         "id": v.policy_id,
         "application_id": s.application_id,
+        "scope": "shared" if s.application_id is None else "application",
+        "published_at": v.published_at.isoformat() if v.published_at else None,
         "version": v.version,
         "name": s.name,
         "description": s.description,
-        "status": guardrail_status(v.version, store.guardrail_active_for(s.application_id), activated),
+        "status": guardrail_status(v.version, active, activated),
         "pii": s.pii.model_dump(mode="json"),
         "prompt_injection": s.prompt_injection.model_dump(mode="json"),
         "egress": s.egress.model_dump(mode="json"),
@@ -52,8 +57,8 @@ def list_guardrail_policies(actor: AdminDep, svc: ServicesDep) -> dict:
     versions = svc.guardrails.list_policies(actor)
     items = [_guardrail_body(v, svc.store) for v in versions]
     active_versions = [
-        {"application_id": app_id, "version": version}
-        for app_id, version in svc.store.guardrail_active_versions.items()
+        {"application_id": app_id, "version": version, "policy_id": policy_id}
+        for (app_id, policy_id), version in svc.store.guardrail_active_versions.items()
     ]
     return {"items": items, "active_versions": active_versions, "next_cursor": None}
 
@@ -62,7 +67,7 @@ def list_guardrail_policies(actor: AdminDep, svc: ServicesDep) -> dict:
 def create_guardrail_policy(
     body: GuardrailPolicyDraft, actor: AdminDep, svc: ServicesDep, readable_apps: ReadableAppsDep,
 ) -> dict:
-    if body.application_id not in readable_apps:
+    if body.application_id is not None and body.application_id not in readable_apps:
         raise not_found("application")
     version = svc.guardrails.create_policy(actor, body)
     return _guardrail_body(version, svc.store)
@@ -87,6 +92,20 @@ def activate_guardrail_policy(
     policy_id: str, body: GuardrailActivateRequest, actor: AdminDep, svc: ServicesDep,
 ) -> GuardrailActivationRecord:
     return svc.guardrails.activate(actor, policy_id, body)
+
+
+@router.post("/admin/guardrail-policies/{policy_id}/deploy")
+def deploy_guardrail_policy(
+    policy_id: str, body: SharedPolicyDeployRequest, actor: AdminDep, svc: ServicesDep, readable_apps: ReadableAppsDep,
+) -> SharedPolicyDeployment:
+    return svc.guardrails.deploy(actor, policy_id, body, readable_apps)
+
+
+@router.post("/admin/guardrail-policies/{policy_id}/detach")
+def detach_guardrail_policy(
+    policy_id: str, body: GuardrailDetachRequest, actor: AdminDep, svc: ServicesDep, readable_apps: ReadableAppsDep,
+) -> GuardrailActivationRecord:
+    return svc.guardrails.detach(actor, policy_id, body, readable_apps)
 
 
 @router.post("/admin/guardrail-policies/{policy_id}/rollback")
@@ -115,7 +134,5 @@ def get_active_guardrail_policy(
 ) -> dict:
     if application_id not in readable_apps:
         raise not_found("application")
-    record = svc.guardrails.get_active_version(application_id)
-    if record is None:
-        return {"active": None}
-    return {"active": _guardrail_body(record, svc.store)}
+    versions = [_guardrail_body(version, svc.store) for version in svc.guardrails.get_active_versions(application_id)]
+    return {"active": versions[0] if len(versions) == 1 else None, "active_versions": versions}

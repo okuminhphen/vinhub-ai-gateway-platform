@@ -236,7 +236,7 @@ export function PolicyEditor({ existing, models, apps, runtimeLimits, onSaved, o
             <option value="flag">{tr("Gắn cờ quan sát (flag)", "Flag for review (flag)")}</option>
             <option value="block">{tr("Chặn yêu cầu (block)", "Block the request (block)")}</option>
           </select>
-            <span className="text-xs font-normal text-[var(--muted)]">{tr("Chọn", "Choosing")}{" "}<code>block</code>{" "}{tr("sẽ từ chối request nghi chèn lệnh với mã", "rejects suspected injection requests with code")}{" "}<code>SAFETY_BLOCKED</code>{tr(". Đổi lựa chọn này sẽ tạo phiên bản mới và phải chạy lại hồi quy F05.", ". Changing this creates a new version and requires rerunning the F05 regression.")}</span>
+            <span className="text-xs font-normal text-[var(--muted)]">{tr("Chọn", "Choosing")}{" "}<code>block</code>{" "}{tr("sẽ từ chối request nghi chèn lệnh với mã", "rejects suspected injection requests with code")}{" "}<code>SAFETY_BLOCKED</code>{tr(". Đổi lựa chọn này sẽ tạo phiên bản mới.", ". Changing this creates a new version.")}</span>
           </label>
           <label className={label}>{tr("Khi hết ứng viên", "When candidates run out")}<select className={input} value={exhausted}
             onChange={(event) => setExhausted(event.target.value as PolicyInput["on_exhausted"])}>

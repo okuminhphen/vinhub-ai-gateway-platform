@@ -35,6 +35,8 @@ from src.models.policy import (
     Provider,
     ProviderCreate,
     ProviderUpdate,
+    SharedPolicyDeployment,
+    SharedPolicyDeployRequest,
     ValidationResult,
 )
 from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider, policy_status
@@ -168,13 +170,18 @@ def policy_error_handler(_request: Request, exc: PolicyError) -> JSONResponse:
 
 def _policy_body(v: PolicyVersion, store: PolicyStore, latest: dict | None = None) -> dict:
     s = v.snapshot
+    active = (
+        v.version if v.version in store.app_active_versions.values() else None
+    ) if s.scope == "shared" else store.active_for(s.application_id)
     return {
         "id": v.policy_id,
         "application_id": s.application_id,
+        "scope": s.scope,
+        "published_at": v.published_at.isoformat() if v.published_at else None,
         "version": v.version,
         "name": s.name,
         "status": policy_status(
-            v.version, store.active_for(s.application_id),
+            v.version, active,
             any(record.version == v.version for record in store.activations), latest, store.now(),
         ),
         "latest_evaluation_run_id": latest["run_id"] if latest else None,
@@ -355,8 +362,10 @@ def list_policies(
     versions = svc.policies.list_policies(actor)
     latest = svc.store.latest_regression([v.version for v in versions]) if isinstance(svc.store, PostgresPolicyStore) else {}
     items = [_policy_body(v, svc.store, latest.get(v.version)) for v in versions]
-    active_versions = [{"application_id": app_id, "version": version}
-                       for app_id, version in svc.store.app_active_versions.items()]
+    active_versions = [
+        {"application_id": app_id, "version": version, "policy_id": svc.store.versions[version].policy_id}
+        for app_id, version in svc.store.app_active_versions.items() if version in svc.store.versions
+    ]
     if svc.store.active_version:
         active_versions.append({"application_id": None, "version": svc.store.active_version})
     mode = get_settings().f03_runtime_drift_mode
@@ -408,6 +417,13 @@ def validate_policy(
 @router.post("/admin/routing-policies/{policy_id}/activate")
 def activate_policy(policy_id: str, body: ActivateRequest, actor: AdminDep, svc: ServicesDep) -> ActivationRecord:
     return svc.activation.activate(actor, policy_id, body)
+
+
+@router.post("/admin/routing-policies/{policy_id}/deploy")
+def deploy_routing_policy(
+    policy_id: str, body: SharedPolicyDeployRequest, actor: AdminDep, svc: ServicesDep, readable_apps: ReadableAppsDep,
+) -> SharedPolicyDeployment:
+    return svc.activation.deploy(actor, policy_id, body, readable_apps)
 
 
 @router.post("/admin/routing-policies/{policy_id}/rollback")

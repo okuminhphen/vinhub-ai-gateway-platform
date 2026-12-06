@@ -12,6 +12,7 @@ from itertools import chain
 from uuid import uuid4
 
 from src.models.f02 import CallerContext, ChatMessage
+from src.models.guardrail import GuardrailPolicySnapshot
 from src.models.observability import (
     CacheBypassReason,
     Classification,
@@ -21,11 +22,10 @@ from src.models.observability import (
     RoutingMetadata,
     SafetyFlag,
 )
-from src.models.guardrail import GuardrailPolicySnapshot
 from src.models.policy import PolicySnapshot as F03PolicySnapshot
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
-from src.services.guardrail_engine import apply_egress_to_routing_policy, evaluate_input, evaluate_output
+from src.services.guardrail_engine import apply_egress_to_routing_policy, evaluate_app_input, evaluate_app_output
 from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.live_demo import FAULT_TAG
 from src.services.observability import (
@@ -84,7 +84,7 @@ class RequestRouting:
     policy_name: str | None = None
     config_hash: str | None = None
     experiment: ExperimentAttribution | None = None
-    guardrail: GuardrailPolicySnapshot | None = None
+    guardrails: tuple[GuardrailPolicySnapshot, ...] = ()
     smart_routing: SmartRoutingObjective | None = None
 
 
@@ -102,7 +102,7 @@ class Gateway:
         telemetry: TelemetryExporter | None = None,
         classifier_model_id: str | None = None,
         response_cache: ResponseCache | None = None,
-        guardrail_resolver: Callable[[str], GuardrailPolicySnapshot | None] | None = None,
+        guardrail_resolver: Callable[[str], tuple[GuardrailPolicySnapshot, ...]] | None = None,
         smart_router: SmartRouter | None = None,
     ) -> None:
         self.classifier = classifier
@@ -147,12 +147,12 @@ class Gateway:
     async def _resolve(
         self, caller: CallerContext, messages: list[ChatMessage], at: datetime,
     ) -> RequestRouting:
-        guardrail = (
+        guardrails = (
             self.guardrail_resolver(caller.application_id)
             if self.guardrail_resolver and caller.application_id
-            else None
+            else ()
         )
-        return RequestRouting(self._policy(caller), self.providers, self.pricing, guardrail=guardrail)
+        return RequestRouting(self._policy(caller), self.providers, self.pricing, guardrails=guardrails)
 
     async def _experiment_routing(
         self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
@@ -195,9 +195,11 @@ class Gateway:
         request_id = request_id or f"req_{uuid4().hex}"
         if model == "auto" and not has_fault_tag and not routing.preview:
             routing = await self._experiment_routing(routing, caller, messages, created_at, request_id)
-        guardrail = routing.guardrail
-        policy = apply_egress_to_routing_policy(routing.policy, guardrail) if guardrail is not None else routing.policy
-        if guardrail is not None:
+        guardrails = routing.guardrails
+        policy = routing.policy
+        for guardrail in guardrails:
+            policy = apply_egress_to_routing_policy(policy, guardrail)
+        if guardrails:
             routing = replace(routing, policy=policy)
         dashboard = caller.source == "dashboard"
         available = self._available_models(routing)
@@ -215,8 +217,8 @@ class Gateway:
             circuit_breaker=self.circuit_breaker,
         )
         bypass = self._cache_bypass(routing, caller, messages)
-        if guardrail is not None:
-            input_eval = evaluate_input(guardrail, messages)
+        if guardrails:
+            input_eval = evaluate_app_input(guardrails, messages)
             safety_flags = tuple(flag for flag in input_eval.safety_flags if flag == PROMPT_INJECTION_FLAG)
             if input_eval.decision == "block":
                 error_code = input_eval.error_code or "GUARDRAIL_BLOCKED"
@@ -267,8 +269,9 @@ class Gateway:
         ttl = snapshot.response_cache.ttl_seconds if snapshot is not None else 300
         lookup = None
         if bypass is None and cache is not None and routing.activation_id is not None:
+            fingerprint = ":".join((self.routing_fingerprint, *(guardrail.config_hash for guardrail in guardrails)))
             key = cache.key(
-                policy.app_id, policy.version, routing.activation_id, self.routing_fingerprint, model, temperature, messages,
+                policy.app_id, policy.version, routing.activation_id, fingerprint, model, temperature, messages,
             )
             try:
                 lookup = await cache.lookup(policy.app_id, key, ttl, available_models=available)
@@ -358,8 +361,8 @@ class Gateway:
             raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id)
         answer_text = result.answer
         output_filtered = result.response_filtered
-        if guardrail is not None and answer_text:
-            output_eval = evaluate_output(guardrail, answer_text)
+        if guardrails and answer_text:
+            output_eval = evaluate_app_output(guardrails, answer_text)
             answer_text = output_eval.content
             if output_eval.blocked or output_eval.hits:
                 output_filtered = True

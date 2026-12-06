@@ -1,4 +1,4 @@
-"""Enterprise Guardrail Policy Service (1 App = 1 Guardrail Policy, versioned).
+"""Enterprise Guardrail Policy Service with versioned application assignments.
 
 Supports immutable versioning, direct Platform Admin activation/rollback with
 audit logging, enterprise presets, and interactive guardrail simulation.
@@ -6,11 +6,14 @@ audit logging, enterprise presets, and interactive guardrail simulation.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from src.models.f02 import ChatMessage
 from src.models.guardrail import (
     ENTERPRISE_GUARDRAIL_PRESETS,
     GuardrailActivateRequest,
     GuardrailActivationRecord,
+    GuardrailDetachRequest,
     GuardrailPolicyDraft,
     GuardrailPolicyMeta,
     GuardrailPolicySnapshot,
@@ -21,7 +24,7 @@ from src.models.guardrail import (
     GuardrailTestRequest,
     GuardrailTestResult,
 )
-from src.models.policy import Actor
+from src.models.policy import Actor, PolicyAssignment, SharedPolicyDeployment, SharedPolicyDeployRequest
 from src.services.guardrail_engine import evaluate_input, evaluate_output
 from src.services.policy_store import PolicyStore, conflict, not_found, require_admin
 
@@ -45,7 +48,7 @@ class GuardrailPolicyService:
         require_admin(actor)
         with self.store.lock:
             for existing in self.store.guardrail_policies.values():
-                if existing.application_id == draft.application_id:
+                if draft.application_id is not None and existing.application_id == draft.application_id:
                     raise conflict(
                         "APP_GUARDRAIL_EXISTS",
                         "Ứng dụng này đã có Guardrail Policy. Hãy tạo phiên bản mới trên policy hiện có.",
@@ -118,49 +121,99 @@ class GuardrailPolicyService:
             if not req.confirm:
                 raise conflict("CONFIRMATION_REQUIRED", "Cần Admin xác nhận để kích hoạt.")
             app_id = target.snapshot.application_id
-            previous = self.store.guardrail_active_for(app_id)
+            if app_id is None:
+                raise conflict("SHARED_POLICY_REQUIRES_DEPLOY", "Chọn ứng dụng qua luồng áp dụng policy dùng chung.")
+            previous = self.store.guardrail_active_for(app_id, policy_id)
             if previous == target.version:
                 raise conflict("ALREADY_ACTIVE", "Phiên bản này đang là guardrail policy active.")
             prev_seq = self.store.guardrail_versions[previous].seq if previous else None
             action = "rollback" if prev_seq is not None and target.seq < prev_seq else "activate"
             if rollback and action != "rollback":
                 raise conflict("NOT_A_PREVIOUS_VERSION", "Chọn phiên bản cũ hơn guardrail policy active.")
-            record = GuardrailActivationRecord(
-                id=self.store.next_id("guardrail_act"),
-                action=action,
-                policy_id=policy_id,
-                application_id=app_id,
-                version=target.version,
-                previous_version=previous,
-                actor_id=actor.id,
-                created_at=self.store.now(),
-                reason=req.reason,
-            )
-            self.store.set_guardrail_active(app_id, target.version)
-            self.store.guardrail_activations.append(record)
-            self.store.record_audit(
-                actor,
-                f"guardrail.{action}",
-                "guardrail_policy_version",
-                target.version,
-                before={"active_version": previous},
-                after={"active_version": target.version, "reason": req.reason},
-            )
-            return record.model_copy(deep=True)
+            return self._record_activation(actor, target, app_id, previous, action, req.reason)
+
+    def deploy(
+        self, actor: Actor, policy_id: str, req: SharedPolicyDeployRequest, readable_apps: frozenset[str],
+    ) -> SharedPolicyDeployment:
+        require_admin(actor)
+        if not req.confirm:
+            raise conflict("CONFIRMATION_REQUIRED", "Cần Admin xác nhận phiên bản guardrail policy.")
+        if not readable_apps.issuperset(req.application_ids):
+            raise not_found("ứng dụng")
+        with self.store.lock:
+            target = self._version(policy_id, req.version)
+            if target.snapshot.application_id is not None:
+                raise conflict("POLICY_NOT_SHARED", "Chọn một phiên bản guardrail policy dùng chung.")
+
+            published_at = target.published_at
+            if published_at is None:
+                published_at = self.store.now()
+                self.store.guardrail_versions[target.version] = target.model_copy(update={"published_at": published_at})
+                self.store.record_audit(
+                    actor, "guardrail.publish", "guardrail_policy_version", target.version, after={"reason": req.reason},
+                )
+            previously_used = {
+                record.application_id for record in self.store.guardrail_activations if record.version == target.version
+            }
+            assignments = []
+            for app_id in req.application_ids:
+                previous = self.store.guardrail_active_for(app_id, policy_id)
+                if previous != target.version:
+                    action = "rollback" if previous and app_id in previously_used else "activate"
+                    self._record_activation(actor, target, app_id, previous, action, req.reason)
+                    assignments.append(PolicyAssignment(application_id=app_id, action=action, previous_version=previous))
+            return SharedPolicyDeployment(version=target.version, published_at=published_at, activations=assignments)
+
+    def detach(
+        self, actor: Actor, policy_id: str, request: GuardrailDetachRequest, readable_apps: frozenset[str],
+    ) -> GuardrailActivationRecord:
+        require_admin(actor)
+        if not request.confirm:
+            raise conflict("CONFIRMATION_REQUIRED", "Cần Admin xác nhận gỡ Guardrail Policy.")
+        if request.application_id not in readable_apps:
+            raise not_found("ứng dụng")
+        with self.store.lock:
+            target = self._version(policy_id, request.version)
+            previous = self.store.guardrail_active_for(request.application_id, policy_id)
+            if previous != target.version:
+                raise conflict("ACTIVE_VERSION_CHANGED", "Phiên bản đang áp dụng đã thay đổi. Tải lại danh sách.")
+            return self._record_activation(actor, target, request.application_id, previous, "detach", request.reason)
+
+    def _record_activation(
+        self, actor: Actor, target: GuardrailPolicyVersion, app_id: str, previous: str | None,
+        action: Literal["activate", "rollback", "detach"], reason: str,
+    ) -> GuardrailActivationRecord:
+        record = GuardrailActivationRecord(
+            id=self.store.next_id("guardrail_act"), action=action, policy_id=target.policy_id,
+            application_id=app_id, version=target.version, previous_version=previous, actor_id=actor.id,
+            created_at=self.store.now(), reason=reason,
+        )
+        active_version = None if action == "detach" else target.version
+        self.store.set_guardrail_active(app_id, target.policy_id, active_version)
+        self.store.guardrail_activations.append(record)
+        self.store.record_audit(
+            actor, f"guardrail.{action}", "guardrail_policy_version", target.version,
+            before={"active_version": previous},
+            after={"application_id": app_id, "active_version": active_version, "reason": reason},
+        )
+        return record.model_copy(deep=True)
 
     def history(self, actor: Actor) -> list[GuardrailActivationRecord]:
         require_admin(actor)
         with self.store.lock:
             return [r.model_copy(deep=True) for r in reversed(self.store.guardrail_activations)]
 
-    def get_active_version(self, application_id: str) -> GuardrailPolicyVersion | None:
+    def get_active_versions(self, application_id: str) -> list[GuardrailPolicyVersion]:
         with self.store.lock:
-            version = self.store.guardrail_active_for(application_id)
-            return self.store.guardrail_versions[version].model_copy(deep=True) if version else None
+            return [
+                self.store.guardrail_versions[version].model_copy(deep=True)
+                for (app_id, _), version in sorted(self.store.guardrail_active_versions.items())
+                if app_id == application_id
+            ]
 
     def get_active_snapshot(self, application_id: str) -> GuardrailPolicySnapshot | None:
-        record = self.get_active_version(application_id)
-        return record.snapshot if record else None
+        records = self.get_active_versions(application_id)
+        return records[0].snapshot if len(records) == 1 else None
 
     def simulate(self, actor: Actor, policy_id: str, req: GuardrailTestRequest) -> GuardrailTestResult:
         require_admin(actor)

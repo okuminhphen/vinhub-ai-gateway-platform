@@ -16,7 +16,7 @@ Trên màn Policies, Admin cấu hình model ưu tiên và chuỗi dự phòng t
 
 ### Story 3 — Kích hoạt hoặc khôi phục policy (P1)
 
-Admin xem bằng chứng hồi quy của ứng viên, xác nhận rồi mới kích hoạt. Khi cần, Admin chọn một bản đã lưu và làm lại các bước kiểm tra của luồng kích hoạt. Dùng kết quả gate giả lập cho test logic của F03. Khi tích hợp, chạy qua F05 và kiểm tra request mới nhận đúng version, request đang xử lý giữ snapshot đã dùng.
+Platform Admin xác nhận kích hoạt bản nháp có cấu hình hợp lệ và ghi lý do. Khi cần, Admin chọn một bản cũ cùng phạm vi và xác nhận khôi phục. Kiểm tra request mới nhận đúng phiên bản và request đang xử lý giữ snapshot đã đọc.
 
 ### Edge Cases
 
@@ -33,7 +33,7 @@ Admin xem bằng chứng hồi quy của ứng viên, xác nhận rồi mới k�
 | `F03-03`, `F03-04` | Cho Admin xem/thêm/sửa và bật/tắt model. Lưu provider, tên model, capability, context limit và giá riêng cho input/output theo thời gian hiệu lực. Chỉ model đang bật, cấu hình hợp lệ và được phép mới là ứng viên routing. |
 | `F03-05`, `F03-06`, `F03-07` | Policy chọn model ưu tiên theo task type và `easy` / `medium` / `hard`, cấu hình ràng buộc chi phí/chất lượng/độ trễ, thứ tự fallback và xử lý tình huống hết ứng viên. |
 | `F03-08` | Kiểm tra tham chiếu model, tính khả dụng của chuỗi fallback và các điều kiện bắt buộc trước khi áp dụng. Trả lỗi đủ thông tin để Admin xác định phần cấu hình cần sửa. |
-| `F03-09`, `F03-10` | Lưu policy có phiên bản. Áp dụng hoặc khôi phục production khi cấu hình hợp lệ, có bằng chứng hồi quy F05 hợp lệ gắn đúng cấu hình và được Admin có quyền xác nhận. Lưu phiên bản, người thực hiện và thời điểm. Cung cấp snapshot ổn định cho F01 và snapshot ứng viên cho F05. |
+| `F03-09`, `F03-10` | Lưu policy có phiên bản. Áp dụng hoặc khôi phục production khi cấu hình hợp lệ, có lý do và được Platform Admin xác nhận. Lưu phiên bản, người thực hiện và thời điểm. Cung cấp snapshot ổn định cho F01 và snapshot ứng viên cho F05. |
 
 **Dữ liệu chính** gồm Provider, Model, bảng giá, Routing Policy Version, snapshot cấu hình hiệu lực, Activation Record và tham chiếu kết quả F05.
 
@@ -60,15 +60,15 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 
 - Policy draft và snapshot có `fallback_on`: tập con của `timeout`, `rate_limited` (HTTP 429), `server_error` (HTTP 5xx), `connection` và `auth` (HTTP 401/403 từ provider). API tạo policy bật cả năm loại khi bỏ trường `fallback_on`. Danh sách đã lưu trong snapshot tiếp tục có hiệu lực. Lỗi 400, lỗi nội dung và lỗi chưa phân loại không cấu hình được. API trả `422` khi gửi giá trị ngoài danh sách. [Hành vi F01-07](../002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi)
 - Validate báo `FALLBACK_ERRORS_EMPTY` khi danh sách rỗng và `DUPLICATE_FALLBACK_ERROR` khi trùng, cùng `path=fallback_on`. Yêu cầu có ít nhất một loại (đã duyệt ngày 29/11/2026).
-- `fallback_on` thuộc `config_hash`, nên đổi giá trị tạo cấu hình mới và cần bằng chứng hồi quy mới. Thứ tự khai báo được chuẩn hoá. PATCH bỏ trống trường này thì kế thừa phiên bản mới nhất.
+- `fallback_on` thuộc `config_hash`, nên đổi giá trị tạo cấu hình mới cần Admin xác nhận. Thứ tự khai báo được chuẩn hoá. PATCH bỏ trống trường này thì kế thừa phiên bản mới nhất.
 - Trường lưu trong `snapshot_config` JSONB, không cần migration. Snapshot cũ thiếu trường này được đọc theo mặc định và giữ nguyên `config_hash` đã lưu.
 - Màn Policies cho Admin chọn loại lỗi khi tạo hoặc sửa, và hiển thị lựa chọn khi kiểm tra một phiên bản.
 
-### F03-09, F03-10 — Cổng hồi quy cho cấu hình runtime
+### F03-09, F03-10 — Đối chiếu cấu hình runtime với kết quả đã lưu
 
 - Fingerprint runtime gồm cấu hình F01, môi trường, trạng thái classifier, nội dung prompt classifier và bộ quy tắc an toàn. Bộ quy tắc an toàn được định danh bằng `SAFETY_RULES_VERSION` cùng SHA-256 của các regex che PII, bí mật và nhận diện prompt injection. Đổi regex làm fingerprint đổi ngay. Đổi logic kiểm tra bằng code phải tăng version; test ghim version với mã nguồn của các hàm chặn.
 - Khi backend khởi động và mỗi lần đọc trạng thái policy, hệ thống so fingerprint đang chạy với `f01_runtime_hash` trong bằng chứng của lần kích hoạt đã tạo ra policy active ở từng scope. Kết quả là `match`, `drift` hoặc `unverified` (`RUNTIME_UNAVAILABLE`, `EVIDENCE_UNAVAILABLE`, `FINGERPRINT_NOT_RECORDED`). Bằng chứng quá hạn lưu giữ 90 ngày cho kết quả `unverified`.
-- Mặc định `F03_RUNTIME_DRIFT_MODE=warn`: ghi log, hiện trạng thái trên màn Policies và trả trong API. `off` tắt phần báo cáo. Cả hai chế độ **không chặn traffic**. Kích hoạt và khôi phục luôn cần bằng chứng khớp cấu hình đang chạy, nên khi runtime đã đổi thì phải chạy lại hồi quy trước khi áp dụng, kể cả khi khôi phục phiên bản cũ.
+- Mặc định `F03_RUNTIME_DRIFT_MODE=warn`: ghi log và trả trạng thái trong API. `off` tắt báo cáo. Trạng thái chỉ dùng để chẩn đoán.
 - **Quyết định (đã duyệt ngày 29/11/2026):** khi phát hiện lệch chỉ cảnh báo, không chặn traffic.
 - Đưa quy tắc an toàn vào fingerprint làm mọi bằng chứng hồi quy ghi trước thay đổi này hết khớp. Policy đang active tiếp tục phục vụ và hiện `drift` cho tới khi có lượt hồi quy mới và Admin kích hoạt.
 
@@ -76,17 +76,17 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 
 - Kích hoạt và khôi phục đều bắt buộc có lý do dài 10–500 ký tự sau khi bỏ khoảng trắng đầu cuối. Lý do và audit được ghi cùng giao dịch cập nhật phiên bản active.
 - Duyệt rubric hoặc tiêu chí lấy người duyệt từ phiên Admin phía server. Với `F03_REQUIRE_SECOND_APPROVER=true`, người đã duyệt bộ tiêu chí không thể xác nhận kích hoạt hoặc khôi phục bằng bộ đó. Dữ liệu cũ có người duyệt rỗng, hiển thị “Chưa ghi nhận” và giữ nguyên hiệu lực bằng chứng.
-- Màn Policies hiển thị trạng thái và mã lượt hồi quy gần nhất. Phiên bản đang chạy là `active`, phiên bản từng chạy đã được thay thế là `superseded`. Phiên bản chưa chạy hồi quy là `draft`, lượt đang chờ hoặc đang chạy là `evaluating`, lượt hoàn tất đạt và còn hiệu lực là `passed`, lượt lỗi hoặc trượt là `failed`, và bằng chứng đạt đã hết hạn hoặc bị thu hồi là `expired`.
-- Cổng kích hoạt luôn kiểm bằng chứng lại trên server. Điều kiện chất lượng được đặt trong tiêu chí hồi quy F05. Trình chỉnh policy giữ nguyên giá trị quality floor của các phiên bản cũ khi lưu.
+- Màn Routing Policy hiển thị bản nháp, phiên bản đang áp dụng và phiên bản đã thay thế. API giữ các trạng thái đánh giá để tương thích với lịch sử F05.
+- Server kiểm tra catalog, snapshot và xác nhận Admin khi kích hoạt. Client cũ có thể gửi `evaluation_run_id` để yêu cầu đối chiếu kết quả F05.
 
 ## Success Criteria
 
 - Admin quản lý được catalog và policy có ba mức. Bộ nghiệm thu có ca model tắt hoặc cấu hình lỗi bị loại khi chọn ứng viên và ca validate policy không khả dụng.
 - Admin thấy kết quả kiểm tra provider/model và có thể dùng model đã xác minh trong draft. Test bao phủ quyền Admin, lỗi key/quyền model, retry và catalog trước nâng cấp.
-- Bộ nghiệm thu có ca từ chối ngoài quyền, thiếu bằng chứng, report không đạt, lệch phiên bản, thiếu xác nhận, kích hoạt hợp lệ và khôi phục hợp lệ. Mỗi thao tác thành công ghi đúng version và người thực hiện.
+- Bộ nghiệm thu có ca từ chối ngoài quyền, cấu hình sai, thiếu xác nhận, kích hoạt bản nháp và khôi phục bản cũ không kèm mã hồi quy. Mỗi thao tác thành công ghi đúng version và người thực hiện.
 - Sau thay đổi active, request đang xử lý tiếp tục theo snapshot đã chốt, request mới nhận snapshot theo trạng thái mới.
 
 ## Assumptions
 
 - Tập model, độ ưu tiên giữa các mục tiêu và cách xác định hiệu lực bằng chứng chốt cùng F01/F05 trong plan. Màn quản trị theo [Wireframe G1](../../docs/g1/Wireframe_UI_Flow.md). Fixture gate dùng để kiểm tra phát triển F03; điều kiện phát hành dùng kết quả F05 thật.
-- Cấu hình `injection_action` (`flag`/`block` trong `config_hash`) và quy trình kích hoạt Global Policy (`scope=("global",)` qua cổng hồi quy F05) được mô tả tại [Đặc tả 009 — Nâng cấp Guardrail & Global Policy](../009-router-safety-global-policy/spec.md).
+- Cấu hình `injection_action` (`flag`/`block` trong `config_hash`) và quy trình kích hoạt Global Policy (`scope=("global",)`) được mô tả tại [Đặc tả 009 — Nâng cấp Guardrail & Global Policy](../009-router-safety-global-policy/spec.md).

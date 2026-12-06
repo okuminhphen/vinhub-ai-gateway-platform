@@ -32,14 +32,25 @@ Migration [001](../migrations/001_f02_f03.sql) tạo kho F02 và bảng tham chi
 | `models` | `id text PK`, `provider_id text FK → providers.id`, `model_name text`, `enabled boolean`, `context_limit integer NULL`, `capabilities jsonb DEFAULT '{}'`, `created_at timestamptz`, `verified_at timestamptz NULL` | `UNIQUE(provider_id, model_name)`, `CHECK(context_limit > 0)` khi có giá trị. |
 | `model_prices` | `id bigint identity PK`, `model_id text FK → models.id`, `effective_from timestamptz`, `price_in numeric NULL`, `price_out numeric NULL` | `UNIQUE(model_id, effective_from)`. `UNIQUE(model_id, id)` cho FK kép của attempt. Đơn vị USD trên một triệu token. |
 | `routing_policies` | `id text PK`, `name text`, `created_by text FK → users.id`, `created_at timestamptz` | `INDEX(created_by)`. `id` định danh policy qua các lần sửa. |
-| `routing_policy_versions` | `version text PK`, `policy_id text FK → routing_policies.id`, `seq integer`, `created_by text FK → users.id`, `created_at timestamptz`, `rules jsonb`, `constraints jsonb`, `snapshot_config jsonb` | `UNIQUE(seq)`, `INDEX(policy_id, created_at DESC)`. Mỗi lần sửa sinh một dòng snapshot. |
-| `f03_active_policy` | `scope_key text PK`, `application_id text NULL FK → applications.id`, `version text FK → routing_policy_versions.version` | Đúng một bản active tại `global` hoặc `app:<application_id>`. |
+| `routing_policy_versions` | `version text PK`, `policy_id text FK → routing_policies.id`, `seq integer`, `created_by text FK → users.id`, `created_at timestamptz`, `rules jsonb`, `constraints jsonb`, `snapshot_config jsonb`, `published_at timestamptz NULL` | Mỗi lần sửa sinh một snapshot. Timestamp công bố của policy dùng chung nằm ngoài snapshot và hash. |
+| `f03_active_policy` | `scope_key text PK`, `application_id text NULL FK → applications.id`, `version text FK → routing_policy_versions.version` | Một bản active tại `global` hoặc mỗi `app:<application_id>`. Nhiều app có thể trỏ vào cùng version. |
 | `f03_activations` | ID, thứ tự giao dịch, action, app, policy, version, version trước đó, người xác nhận, run ID, thời điểm | Lưu lịch sử activate/rollback theo thứ tự. |
 | `f03_audit_log` | ID, actor FK, sự kiện JSON, thời điểm | Snapshot sự kiện gồm giá trị trước/sau và loại thực thể. |
 
 - T027 sẽ chọn bản giá có `effective_from` mới nhất tại hoặc trước thời điểm dispatch và ghim `model_price_id` cùng số tiền. Kho hiện có FK để kiểm tra giá thuộc đúng model. Startup dùng bảng giá rỗng và chi phí trả `NULL` khi chưa có nguồn giá T027.
 - `snapshot_config` giữ các cấu hình hoặc định danh phiên bản bất biến cần để đọc lại quyết định, gồm tập model hợp lệ, cấu hình classifier/router, điều kiện retry/fallback và cấu hình bảo vệ. Tham chiếu model trong `rules` được kiểm tra khi validate policy. Giữ secret và dữ liệu nhạy cảm ngoài snapshot.
-- F01 giữ một snapshot trong suốt lượt xử lý. Cấu hình nguồn snapshot cho tích hợp được nêu trong plan tương ứng. Kích hoạt production cần cả bằng chứng F05 hợp lệ và xác nhận của Admin, kể cả khi khôi phục version cũ. [Spec F03](../specs/004-f03-model-routing-policy/spec.md) · [Đặc tả AIP-01](../specs/001-aip-01-gateway/spec.md)
+- F01 giữ một snapshot trong suốt lượt xử lý. Platform Admin xác nhận phiên bản hợp lệ rồi lưu gán và audit theo từng app. [Spec 011](../specs/011-split-routing-guardrail-policies/spec.md)
+
+### F03 — Guardrail và migration policy dùng chung
+
+| Bảng | Phạm vi |
+| --- | --- |
+| `guardrail_policies` | `application_id` nullable. Giá trị có app tiếp tục áp dụng ràng buộc duy nhất của policy cũ. Giá trị rỗng biểu thị guardrail dùng chung. |
+| `guardrail_policy_versions` | Snapshot bất biến theo `version` và `policy_id`. `published_at` ghi thời điểm công bố độc lập với gán app. |
+| `guardrail_active_policy` | Khóa chính `(application_id, policy_id)` giữ đúng một phiên bản của từng policy trên mỗi app. Khóa ngoại `(policy_id, version)` bảo đảm phiên bản thuộc đúng policy. |
+| `guardrail_activations` | Ghi phiên bản, app, Admin và lý do cho mỗi lượt áp dụng, khôi phục hoặc gỡ. |
+
+Migration `024_shared_policy_publication.sql` bổ sung timestamp và cho phép policy guardrail dùng chung có owner rỗng. Migration `025_guardrail_policy_assignments.sql` điền `policy_id` cho các gán guardrail hiện có và mở rộng khóa của bảng gán. Lịch sử, khóa ngoại trace và hash snapshot cũ được giữ nguyên. Routing tiếp tục dùng một gán riêng trên mỗi app, với Global Routing Policy phục vụ app chưa có gán.
 
 ### F01/F04 — Request và attempt
 
@@ -102,5 +113,5 @@ erDiagram
 
 1. Startup áp dụng migration theo thứ tự tên file trong `migrations/` khi `DATABASE_URL` trỏ PostgreSQL. Bảng `schema_migrations` ghi checksum cho mỗi file. Advisory lock ngăn hai backend cùng áp dụng DDL. DB role dùng ở startup cần quyền tạo bảng trong schema được cấu hình. Thêm migration mới khi cần thay schema.
 2. F02 dùng PostgreSQL cho user, app, quyền và key. Các bảng F03 đã có để kiểm tra FK trace. Ca tích hợp nạp catalog và snapshot tổng hợp qua fixture. API quản trị F03 dùng PostgreSQL cho catalog, phiên bản, active, lịch sử và audit. T025 kiểm chứng ghi và đọc trace trên PostgreSQL qua router F01 với provider tổng hợp.
-3. Bổ sung kho evidence F05 production và chốt tập held-out, tiêu chí và thời hạn hiệu lực. Test kích hoạt và rollback, gồm thiếu bằng chứng, sai snapshot, hết hạn, thiếu xác nhận và cập nhật đồng thời.
+3. Kiểm tra công bố và áp dụng bằng migration 024, gồm giữ nguyên phiên bản active và lịch sử cũ, xác nhận Admin, catalog hợp lệ và cập nhật đồng thời. F05 lưu dữ liệu benchmark riêng.
 4. Chốt cửa sổ đo và thời gian lưu trace theo F04 rồi bổ sung bảng cảnh báo và job retention. Test thay đổi giá theo thời gian, dữ liệu thiếu và lọc theo quyền app.

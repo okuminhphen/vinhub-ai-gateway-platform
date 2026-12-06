@@ -29,6 +29,7 @@ from src.services.catalog import (
     PROVIDER_NOT_VERIFIED,
     CatalogService,
     catalog_revision,
+    catalog_revision_matches,
 )
 from src.services.policy_store import PolicyError, PolicyStore, conflict, not_found, require_admin
 
@@ -82,6 +83,7 @@ class PolicyService:
             latest = self.store.versions[meta.versions[-1]].snapshot
             base = PolicyDraft(
                 name=latest.name,
+                scope="shared" if latest.scope == "shared" else None,
                 application_id=latest.application_id,
                 rules=list(latest.rules),
                 smart_routing=latest.smart_routing,
@@ -93,7 +95,7 @@ class PolicyService:
                 fallback_on=latest.fallback_on,
                 injection_action=latest.injection_action,
             )
-            if patch.response_cache is not None and patch.response_cache.enabled and latest.application_id is None:
+            if patch.response_cache is not None and patch.response_cache.enabled and latest.scope == "global":
                 raise PolicyError(422, "SCHEMA_VALIDATION_ERROR", "Chỉ policy theo ứng dụng mới được bật cache.")
             merged = PolicyDraft.model_validate(
                 {**base.model_dump(), **patch.model_dump(exclude_none=True)}
@@ -129,6 +131,7 @@ class PolicyService:
     def matches_catalog(self, snapshot: PolicySnapshot) -> bool:
         draft = PolicyDraft(
             name=snapshot.name,
+            scope="shared" if snapshot.scope == "shared" else None,
             application_id=snapshot.application_id,
             rules=list(snapshot.rules),
             smart_routing=snapshot.smart_routing,
@@ -271,10 +274,11 @@ class PolicyService:
         for pinned in snapshot.models:
             model = self.store.models.get(pinned.id)
             provider = self.store.providers.get(model.provider_id) if model else None
-            if pinned.catalog_revision and provider and model and pinned.catalog_revision != catalog_revision(provider, model):
+            if (pinned.catalog_revision and provider and model
+                    and not catalog_revision_matches(pinned.catalog_revision, provider, model)):
                 issues.append(ValidationIssue(
                     code="CATALOG_REVISION_CHANGED", path=f"models[{pinned.id}]",
-                    message="Catalog đã thay đổi. Lưu phiên bản policy mới trước khi chạy hồi quy.",
+                    message="Catalog đã thay đổi. Hãy lưu phiên bản policy mới để cập nhật cấu hình.",
                 ))
         return ValidationResult(valid=not issues, issues=issues)
 
@@ -351,7 +355,7 @@ class PolicyService:
 
         body = {
             "version": version,
-            "scope": "application" if draft.application_id else "global",
+            "scope": draft.scope or ("application" if draft.application_id else "global"),
             "application_id": draft.application_id,
             "name": draft.name,
             "rules": tuple(draft.rules),

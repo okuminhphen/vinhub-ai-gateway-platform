@@ -29,7 +29,7 @@ Khi tích hợp LLM trực tiếp, mỗi ứng dụng phải tự chọn model, 
 | Định tuyến theo yêu cầu của tác vụ | Tập thử có nhãn `easy`, `medium`, `hard`. Demo định tuyến tới ít nhất ba model gọi được qua nhiều provider. Đối chiếu nhãn, model được chọn và lý do với policy. |
 | Duy trì xử lý khi model lỗi | Kiểm tra ca timeout và lỗi provider được phép fallback, thứ tự lượt gọi và trường hợp hết phương án. Dashboard theo dõi tỷ lệ thành công, lỗi và fallback. |
 | Đo hiệu quả trên cùng bộ thử (G-Core) | Trên held-out mới có ít nhất 60 ca, chất lượng của router ít nhất bằng Fixed-strong trừ 5 điểm phần trăm và tổng chi phí gồm classifier tối đa 70% Fixed-strong. Báo cùng kết quả Fixed-cheap, độ phủ và phân bố định tuyến. |
-| Duyệt thay đổi production có bằng chứng | Bộ nghiệm thu có ca thiếu bằng chứng, hồi quy không đạt, thiếu xác nhận, kích hoạt hợp lệ và khôi phục hợp lệ. Đối chiếu phiên bản và người xác nhận trong lịch sử. |
+| Duyệt thay đổi production | Bộ nghiệm thu có ca cấu hình sai, thiếu xác nhận, kích hoạt bản nháp hợp lệ và khôi phục phiên bản cũ hợp lệ. Đối chiếu phiên bản và người xác nhận trong lịch sử. |
 
 Đo router và hai đối chứng trên cùng tập held-out, cùng cách chấm và cùng điều kiện gọi model. Giá theo phiên bản hiệu lực. Tổng phí router gồm mọi lượt classifier, lượt sinh và fallback được tính phí. Công bố chất lượng, chi phí, p95, tỷ lệ hoàn tất và độ phủ từng chiến lược. Ghi dữ liệu thiếu số đo và nguyên nhân.
 
@@ -73,10 +73,10 @@ Team chốt giới hạn request, loại PII, quyền gửi dữ liệu ra provi
 | **Must** | F02 Application Integration & API Key Management | Đăng nhập hai vai trò, quản lý ứng dụng và key, hướng dẫn tích hợp, Playground |
 | **Must** | F03 Model & Routing Policy Management | Danh mục model, policy có phiên bản, cấu hình fallback và xác nhận thay đổi production |
 | **Must** | F04 AI Gateway Observability & Monitoring | Dashboard theo quyền, lịch sử và trace, cảnh báo chi phí hoặc độ trễ trên Dashboard |
-| **Must** | F05 Routing Evaluation & Optimization | Benchmark offline, báo cáo so sánh và cổng hồi quy cho production |
-| **Must** | Guardrail định tuyến, egress theo app và Global Policy (F01–F03) | Admin quản lý quyền egress theo app. Global Policy qua cổng hồi quy F05 và xác nhận Admin. Gateway gắn cờ hoặc chặn prompt injection theo policy. Đưa vào G1 ngày 04/12/2026. [Spec 009](../../specs/009-router-safety-global-policy/spec.md) |
-| **Should** | Phân tích Pareto (F05) | Hiển thị các phương án trên đường biên Pareto chi phí × độ trễ × chất lượng từ báo cáo benchmark F05 đã có, trên màn Evaluation. Không replay trace thật. Đưa vào G1 ngày 29/11/2026. |
-| **Should** | Cache phản hồi Gateway (F01) | Cache theo ứng dụng, bật qua policy F03 và nằm trong cổng hồi quy. [Spec cache](../../specs/007-gateway-response-cache/spec.md). Đưa vào G1 ngày 29/11/2026. |
+| **Must** | F05 Routing Evaluation & Optimization | Benchmark độc lập qua API hoặc công cụ offline và báo cáo so sánh |
+| **Must** | Guardrail định tuyến, egress theo app và Global Policy (F01–F03) | Admin quản lý quyền egress theo app. Platform Admin xác nhận kích hoạt Global Policy hợp lệ. Gateway gắn cờ hoặc chặn prompt injection theo policy. Đưa vào G1 ngày 04/12/2026. [Spec 009](../../specs/009-router-safety-global-policy/spec.md) |
+| **Should** | Phân tích Pareto (F05) | Hiển thị các phương án trên đường biên Pareto chi phí × độ trễ × chất lượng từ báo cáo benchmark F05 được chia sẻ theo app. Không replay trace thật. Đưa vào G1 ngày 29/11/2026. |
+| **Should** | Cache phản hồi Gateway (F01) | Cache theo ứng dụng, bật qua phiên bản policy F03. [Spec cache](../../specs/007-gateway-response-cache/spec.md). Đưa vào G1 ngày 29/11/2026. |
 | **Won’t trong G1** | A/B traffic, đề xuất policy, tối ưu Pareto, mô phỏng trên trace thật, tự rollout hoặc rollback | G1 ưu tiên benchmark có thể đối chiếu và quyết định của Admin. Trace hiện lưu metadata, thiếu đầu vào để replay. |
 | **Won’t trong G1** | Thông báo email/Slack | Cảnh báo trên Dashboard đáp ứng kịch bản vận hành G1. |
 | **Won’t trong G1** | Fine-tuning, RAG, điều phối multi-agent | G1 đánh giá định tuyến trên model và ứng dụng đã tích hợp. |
@@ -105,7 +105,7 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 | Policy đặt `injection_action=block` | Prompt khớp mẫu injection | Gateway trả `400 SAFETY_BLOCKED` trước classifier và provider, đồng thời ghi trace có `safety_flags` và chi phí 0. |
 | Policy đặt `injection_action=flag` | Prompt khớp mẫu injection | Gateway tiếp tục định tuyến, bỏ qua cache và gắn `safety_flags` vào trace. |
 | Request đã được xử lý | Người có quyền mở trace bằng mã request | Trace ghi model được chọn hoặc thực gọi, lý do, fallback, độ trễ và chi phí khi đo được. |
-| Có policy ứng viên thay đổi chất lượng hoặc định tuyến | Admin xác nhận kích hoạt | F03 kiểm bằng chứng từ cổng hồi quy F05 cho snapshot và fingerprint thực tế trước khi áp dụng. |
+| Có policy ứng viên thay đổi chất lượng hoặc định tuyến | Admin xác nhận kích hoạt | F03 kiểm tra cấu hình và catalog của snapshot đã chọn trước khi áp dụng. |
 
 ### F02. Application Integration & API Key Management
 
@@ -133,9 +133,11 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 | Điều kiện (Given) | Thao tác (When) | Kết quả (Then) |
 | --- | --- | --- |
 | Admin có catalog và cấu hình mới | Xác minh provider, gọi thử model và kiểm tra policy ứng viên | Xác minh thành công hoặc trả lỗi cấu hình. Request đang chạy giữ nguyên phiên bản đã chọn. |
-| Policy có bằng chứng PASS còn hạn, đúng fingerprint | Admin xác nhận kích hoạt hoặc khôi phục | Policy đúng phiên bản được áp dụng. Audit ghi người xác nhận và thời điểm. |
-| Bằng chứng thiếu, FAIL, sai cấu hình hoặc thiếu xác nhận | Yêu cầu áp dụng policy | Yêu cầu bị chặn. Policy đang phục vụ được giữ nguyên. |
-| App chưa có policy riêng đang hoạt động | Gửi request khi Global Policy đã qua hồi quy và được Admin kích hoạt | Gateway dùng Global Policy. Nếu app có policy riêng đang hoạt động, Gateway ưu tiên policy đó. |
+| Phiên bản policy hợp lệ với catalog | Admin xác nhận kích hoạt hoặc khôi phục | Policy đúng phiên bản được áp dụng. Audit ghi người xác nhận và thời điểm. |
+| Hai app cùng dùng phiên bản v1 của một Routing Policy hoặc Guardrail Policy | Admin công bố v2 rồi chọn một app để áp dụng | App được chọn dùng v2. App còn lại tiếp tục dùng v1. |
+| App có một Routing Policy và nhiều Guardrail Policy | Admin thay routing hoặc gỡ một guardrail trên app | App dùng bản routing mới hoặc gỡ đúng guardrail được chọn. Gateway tiếp tục áp dụng đồng thời các guardrail còn gắn. |
+| Cấu hình sai hoặc thiếu xác nhận | Yêu cầu áp dụng policy | Yêu cầu bị chặn. Policy đang phục vụ được giữ nguyên. |
+| App chưa có policy riêng đang hoạt động | Gửi request khi Global Policy đã được Admin kích hoạt | Gateway dùng Global Policy. Nếu app có policy riêng đang hoạt động, Gateway ưu tiên policy đó. |
 
 ### F04. AI Gateway Observability & Monitoring
 
@@ -155,7 +157,7 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 
 **Pain point giải quyết.** Admin thiếu kết quả so sánh nhất quán để biết policy mới có cải thiện hiệu quả hay gây suy giảm chất lượng.
 
-**User story.** Là Platform Admin, tôi muốn đối chiếu Fixed Model với Intelligent Routing và kiểm tra hồi quy trước khi quyết định áp dụng một thay đổi.
+**User story.** Là Platform Admin, tôi muốn đối chiếu Fixed Model với Intelligent Routing qua benchmark độc lập để theo dõi chất lượng và chi phí.
 
 **Tiêu chí nghiệm thu**
 
@@ -163,7 +165,7 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 | --- | --- | --- |
 | Có bộ thử và cách chấm đã ghim | Admin chạy router, Fixed-cheap và Fixed-strong trên cùng dữ liệu | Báo cáo ghi cấu hình, nguồn số liệu, quality, tổng phí, latency, tỷ lệ hoàn tất và phân bố định tuyến khi có số đo. |
 | Held-out mới có ít nhất 60 ca | Đối chiếu kết quả với G-Core ở mục 2 | Đạt khi chất lượng router thấp hơn Fixed-strong tối đa 5 điểm phần trăm và tổng chi phí router tối đa 70% đối chứng này. Báo đồng thời Fixed-cheap. |
-| Có thay đổi production và bằng chứng thiếu, hết hạn, lệch snapshot hoặc trượt chỉ tiêu | Admin yêu cầu kích hoạt | F03 chặn áp dụng. Engineer chỉ đọc được báo cáo chia sẻ với app trong quyền. |
+| Có báo cáo đã chia sẻ với một ứng dụng | Engineer mở báo cáo qua link đã cấp | Chỉ đọc được nội dung thuộc ứng dụng trong phạm vi quyền. |
 
 ## 7. Yêu cầu phi chức năng
 
@@ -177,9 +179,9 @@ G1 hoàn thành khi bản demo trực tuyến đáp ứng các tiêu chí Must �
 
 1. AI Engineer đăng nhập, tạo ứng dụng demo và Gateway key, gửi request qua API và Playground. Kiểm tra truy cập ngoài quyền, thu hồi key và đối chiếu request với trace.
 2. Gateway dùng policy để định tuyến tới ít nhất ba model qua nhiều provider. Mô phỏng timeout để kiểm tra fallback, kiểm tra PII bằng dữ liệu tổng hợp tại từng lượt gọi ngoài và đối chiếu Dashboard theo hai vai trò.
-3. Admin chạy benchmark Fixed Model và Intelligent Routing, xem báo cáo, kiểm tra chặn kích hoạt khi hồi quy không đạt hoặc thiếu duyệt, sau đó kích hoạt và khôi phục policy khi có đủ bằng chứng và xác nhận.
+3. Admin tạo bản nháp, xác nhận kích hoạt và khôi phục phiên bản hợp lệ. Kiểm tra hệ thống chặn khi thiếu xác nhận hoặc cấu hình sai. Benchmark chạy riêng qua API hoặc công cụ offline.
 
-Hồ sơ nghiệm thu gồm kết quả demo, báo cáo benchmark và bằng chứng kiểm thử các ca chặn. Khi áp dụng production, cổng hồi quy dùng bộ tiêu chí và bằng chứng hợp lệ cho cấu hình thực tế.
+Hồ sơ nghiệm thu gồm kết quả demo, báo cáo benchmark và bằng chứng kiểm thử các ca chặn. Audit ghi lại quyết định áp dụng production và người xác nhận.
 
 ## 9. Câu hỏi cần chốt
 
@@ -191,7 +193,7 @@ Hồ sơ nghiệm thu gồm kết quả demo, báo cáo benchmark và bằng ch�
 | Taxonomy, rubric độ khó, Small LLM classifier và ngưỡng confidence | F01 + F05 | Trước khi đánh giá classifier |
 | Quy tắc ưu tiên quality/cost/latency, retry và fallback | F01 + F03 | Trước nghiệm thu định tuyến |
 | Baseline, quyền dùng dataset, split, quy mô bộ thử, rubric và hiệu chuẩn judge | F05 | Trước benchmark nghiệm thu |
-| Ngưỡng hồi quy, hiệu lực bằng chứng và người có quyền xác nhận | F03 + F05 | Trước khi áp dụng policy production |
+| Tiêu chí đánh giá và người có quyền xác nhận | F03 + F05 | Theo yêu cầu của luồng đánh giá và kích hoạt |
 | Cách cấp quyền app, giới hạn request, loại PII và quyền gửi mỗi nhóm dữ liệu ra provider | F01 + F02 | Trước khi dùng dữ liệu được phép ngoài bộ tổng hợp |
 | Cửa sổ cảnh báo, trường trace, retention của trace và dữ liệu eval | F04 + F05 | Trước nghiệm thu giám sát và eval |
 | Môi trường triển khai, domain/HTTPS và quản lý secrets | Tech Lead | Trước demo trực tuyến |

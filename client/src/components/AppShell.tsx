@@ -26,8 +26,7 @@ const NAV_GROUPS = [
       { href: "/applications", label: "Applications & Keys", icon: "apps" as const, adminOnly: false },
       { href: "/playground", label: "Playground", icon: "playground" as const, adminOnly: false },
       { href: "/models", label: "Models", icon: "models" as const, adminOnly: true },
-      { href: "/routing-policy", label: "Routing Policy", icon: "policies" as const, adminOnly: true },
-      { href: "/guardrail-policy", label: "Guardrail Policy", icon: "shield" as const, adminOnly: true },
+      { href: "/policies", label: "Policies", icon: "policies" as const, adminOnly: true },
     ],
   },
   {
@@ -35,7 +34,6 @@ const NAV_GROUPS = [
     items: [
       { href: "/overview", label: "Overview", icon: "overview" as const, adminOnly: false },
       { href: "/requests", label: "Request Traces", icon: "requests" as const, adminOnly: false },
-      { href: "/evaluations", label: "Evaluation", icon: "evaluation" as const, adminOnly: true },
     ],
   },
 ];

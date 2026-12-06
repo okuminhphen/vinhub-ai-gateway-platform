@@ -14,11 +14,11 @@
 |---|---|---|---|
 | **F01 · Intelligent Auto Routing (CORE)** | Hành vi sau khi gửi prompt; routing result panel ở Playground và trace | Sử dụng | Quan sát + policy |
 | **F02 · App Integration & API Keys** | `Applications & Keys` + `Playground` | Quản lý app/key của mình | Có thể thử Playground; xem app tổng hợp nếu cần |
-| **F03 · Model & Routing Policy** | `Models` (provider, model, giá) + `Policies` (policy, fallback, regression, kích hoạt) | Chỉ xem thông tin model được phép nếu cần | Quản lý |
+| **F03 · Model & Routing Policy** | `Models` và `Policies` | Chỉ xem thông tin model được phép nếu cần | Quản lý |
 | **F04 · Observability & Monitoring** | `Overview` + `Request Traces` | Dữ liệu app được phép | Dữ liệu platform |
-| **F05 · Routing Evaluation & Optimization** | `Evaluation` | Xem báo cáo được chia sẻ trong phạm vi được cấp | Chạy benchmark, xem kết quả/gate |
+| **F05 · Routing Evaluation & Optimization** | Báo cáo theo ứng dụng | Xem báo cáo đã được chia sẻ | Chạy benchmark qua API hoặc công cụ offline |
 
-**Màn hình top-level:** `Login` (chung), `Overview`, `Applications & Keys`, `Playground`, `Request Traces`, `Models`, `Policies`, `Evaluation`. **Tổng cộng 8 màn hình**, không tạo màn hình riêng cho mọi nút/form/modal. Bản đầu dự kiến gộp `Models & Policy` thành một trang; code G1 tách thành hai mục `Models` và `Policies` như mô tả ở S5.
+**Màn hình top-level** gồm `Login` (chung), `Overview`, `Applications & Keys`, `Playground`, `Request Traces`, `Models` và `Policies`.
 
 ### Sidebar theo role
 
@@ -31,7 +31,6 @@ AI ENGINEER                    PLATFORM ADMIN
 ≡ Request Traces               ≡ Request Traces
                                ▤ Models
                                ⚙ Policies
-                               ◉ Evaluation
 ──────────────────             ──────────────────
 Profile / Logout               Profile / Logout
 ```
@@ -50,12 +49,12 @@ flowchart TD
   E --> TR[Request Traces]
   A --> MD[Models]
   A --> MP[Policies]
-  A --> EV[Evaluation]
+  MP --> RP[Routing Policies]
+  MP --> GP[Guardrail Policies]
   A --> TR
   A --> PG
   AP --> PG
   PG --> TR
-  EV --> MP
 ```
 
 ## 4. UI Flow — 4 luồng cần demo
@@ -85,34 +84,20 @@ Engineer → Playground → Chọn application → Nhập prompt → [Send]
  → [View Trace] → Request Traces → Trace Detail
 ```
 
-### Flow C — Admin điều chỉnh model và policy có kiểm soát (F03, F05)
+### Flow C — Admin cấu hình và áp dụng policy (F03)
 
 ```text
-Admin → Models / Policies
- → Models: chọn OpenAI hoặc Gemini → Xác minh kết nối và lưu provider
- → Models: chọn provider đã xác minh → nhập model ID, giới hạn token và giá → Gọi thử và lưu
- → Policies: chọn model enable/disable, difficulty mapping, fallback priority
- → [Save Draft] (chưa áp dụng production)
- → [Run Regression] (cùng tập held-out / version rõ ràng)
-    ├─ FAIL → Hiện case failed, không cho Activate
-    └─ PASS → [Admin Confirm & Activate]
- → Lưu policy version + audit record
- → Nếu có vấn đề: [Restore Previous Version] với quyền Admin
+Admin → Routing Policy
+ → Cấu hình mục tiêu định tuyến, model hoặc provider và fallback
+ → Lưu bản nháp
+ → Chọn app cần áp dụng, nhập lý do và xác nhận
+ → Backend kiểm tra catalog, công bố phiên bản và ghi lịch sử cho từng app
+ → Khi cần, chọn bản cũ và gắn lại cho app cần khôi phục
 ```
 
-**Không triển khai** hàng chờ HITL đa bước, agent tự đề xuất policy, A/B rollout, tự rollback traffic. Thay vào đó dùng **Admin confirmation trực tiếp sau regression PASS**.
+### Flow D — Đánh giá router độc lập (F05)
 
-### Flow D — Admin đánh giá hiệu quả router (F05)
-
-```text
-Admin → Evaluation
- → Chọn dataset version + Fixed Model baseline + Intelligent Router
- → [Run Evaluation]
- → Trạng thái Running → Completed / Failed
- → Bảng so sánh quality, total cost, latency (nếu được đo)
- → Xem các failed cases / export report cơ bản
- → Đề xuất sửa policy thủ công → sang Policies
-```
+Admin chạy benchmark qua API hoặc công cụ offline. Engineer có thể mở báo cáo đã chia sẻ cho ứng dụng trong phạm vi được cấp.
 
 ## 5. Wireframes Low-Fidelity — layout kiểu LiteLLM
 
@@ -145,7 +130,7 @@ Admin → Evaluation
 │ Admin only       │ │ 12,450         │ │ $25.70         │ │ 1.8s           │           │
 │ ▤ Models         │ └────────────────┘ └────────────────┘ └────────────────┘           │
 │ ⚙ Policies       │                                                                    │
-│ ◉ Evaluation     │ ┌────────────────┐ ┌────────────────┐                             │
+│                  │ ┌────────────────┐ ┌────────────────┐                             │
 │                  │ │ Error Rate     │ │ Fallback Rate  │                             │
 │                  │ │ 1.2%           │ │ 2.0%           │                             │
 │                  │ └────────────────┘ └────────────────┘                             │
@@ -160,7 +145,7 @@ Admin → Evaluation
 └──────────────────┴────────────────────────────────────────────────────────────────────┘
 ```
 
-**UI behavior:** Engineer chỉ xem app được phép; Admin xem tổng platform. `Quality` không hiển thị KPI production nếu chưa có nguồn chấm đáng tin cậy; quality nằm rõ trong trang Evaluation. Overview mặc định bảy ngày UTC. Biểu đồ đường chuyển được giữa request, chi phí, token, tỷ lệ lỗi và p95. Breakdown provider đếm từng lượt gọi, gồm lượt lỗi và fallback. Số giả lập chỉ dùng wireframe.
+**UI behavior:** Engineer chỉ xem app được phép; Admin xem tổng platform. `Quality` không hiển thị KPI production nếu chưa có nguồn chấm đáng tin cậy; điểm benchmark có trong báo cáo đã chia sẻ theo ứng dụng. Overview mặc định bảy ngày UTC. Biểu đồ đường chuyển được giữa request, chi phí, token, tỷ lệ lỗi và p95. Breakdown provider đếm từng lượt gọi, gồm lượt lỗi và fallback. Số giả lập chỉ dùng wireframe.
 
 ### S2 — Applications & Keys (F02)
 
@@ -227,55 +212,23 @@ Từ **Overview**, KPI Lỗi mở **Request Traces** ở trạng thái lỗi và
 
 ### S5 — Models & Routing Policy (F03) — **Admin only**
 
-Admin có hai mục ở sidebar. **Models** mở danh mục model, lịch sử giá và phần Providers. **Policies** mở trình sửa policy theo tác vụ, phần kiểm tra hồi quy và lịch sử kích hoạt. Sơ đồ dưới đây nhóm các thao tác thuộc S5.
+Admin dùng **Models** để quản lý provider, model và giá. **Policies** có hai tab Routing và Guardrail. Mỗi thẻ hiển thị phiên bản mới nhất, trạng thái công bố và số app được gắn. Mở số app để xem phiên bản của từng app. Chọn **Áp dụng** để chọn app cần cập nhật. Ở tab Guardrail, Admin có thể gỡ riêng từng gán. Mỗi app dùng một Routing Policy và có thể dùng nhiều Guardrail Policy.
 
 Trong **Models**, form provider hiển thị endpoint chính thức và ô nhập API key. Form model chọn từ provider đã xác minh, rồi chọn model ID hãng cung cấp. Giữ mục nhập ID thủ công và bước xem lại trước khi gọi thử. Bảng hiển thị trạng thái xác minh riêng với trạng thái bật/tắt. Kiểm tra thất bại giữ dữ liệu đã nhập và hiển thị lỗi tại provider hoặc model để Admin xử lý rồi thử lại. Với dữ liệu cũ, Admin có thể nhập key riêng từ form sửa.
 
 ```text
-┌──────────────────┬────────────────────────────────────────────────────────────────────┐
-│ Sidebar          │ Models & Routing Policy                      Active policy: v1      │
-│ ⚙ Models *       │                                                                    │
-│                  │ AVAILABLE MODELS                                                    │
-│                  │ Model          Provider       Status   Capability   Fallback rank  │
-│                  │ Model A        Provider 1     Active   Simple QA    2              │
-│                  │ Model B        Provider 2     Active   General      1              │
-│                  │ Model C        Provider 3     Active   Reasoning    3              │
-│                  │                                                                    │
-│                  │ ROUTING POLICY (cơ bản)                                        │
-│                  │ EASY   [Model A ▾]     MEDIUM [Model B ▾]     HARD [Model C ▾]    │
-│                  │ Timeout [ 8s ]   Fallback order [B → C]                            │
-│                  │                                                                    │
-│                  │ [Save Draft] [Run Regression]   Gate: PASS / FAIL / NOT RUN       │
-│                  │ [Confirm & Activate] (only enabled after PASS)                     │
-└──────────────────┴────────────────────────────────────────────────────────────────────┘
+┌─────────────────┬────────────────────────────────────────────────┐
+│ Sidebar         │ Policies                         [+ Tạo policy] │
+│ Models          │ [Routing Policies] [Guardrail Policies]         │
+│ Policies        │ ┌────────────────────────────────────────────┐ │
+│                 │ │ Routing hỗ trợ khách hàng     Đã công bố  │ │
+│                 │ │ ▸ 2 app đang áp dụng        policy_v30    │ │
+│                 │ │ [Phiên bản mới] [Lịch sử] [Áp dụng]       │ │
+│                 │ └────────────────────────────────────────────┘ │
+└─────────────────┴────────────────────────────────────────────────┘
 ```
 
-**UI behavior:** Không cho activate policy nếu chưa PASS regression; hiển thị policy version. Form Models có ô nhập API key chỉ dùng khi tạo hoặc thay key. Sau khi lưu, giao diện hiển thị đuôi key đã che. Provider đang dùng trong policy active cần một kết nối ứng viên để thay key qua cổng hồi quy. Không tạo approval queue hay A/B page.
-
-### S6 — Evaluation & Benchmark (F05) — **Admin only**
-
-```text
-┌──────────────────┬────────────────────────────────────────────────────────────────────┐
-│ Sidebar          │ Routing Evaluation                                                 │
-│ ◉ Evaluation *   │ Dataset: [RouterBench subset v1 ▾]                                 │
-│                  │ Baseline: [Fixed Model C ▾]  Candidate: [Intelligent Router v1 ▾] │
-│                  │ [ Run Evaluation ]   Status: Completed                             │
-│                  │                                                                    │
-│                  │ ┌────────────────────────────────────────────────────────────────┐ │
-│                  │ │ Metric             Fixed baseline       Intelligent Router      │ │
-│                  │ │ Quality            93                   91                      │ │
-│                  │ │ Total Cost         $12                  $5                      │ │
-│                  │ │ Latency            N/A                  N/A                     │ │
-│                  │ └────────────────────────────────────────────────────────────────┘ │
-│                  │ [Cost–Quality chart]  [Failed cases]  [Export report]              │
-│                  │                                                                    │
-│                  │ Regression Gate: PASS / FAIL  (thresholds, test set version)       │
-└──────────────────┴────────────────────────────────────────────────────────────────────┘
-```
-
-**UI behavior:** Benchmark quality chỉ tính từ nhãn/evaluator có nguồn; nếu benchmark không có latency, ghi `N/A`, không tự tạo latency giả. Giữ **held-out dataset** riêng khỏi dữ liệu xây classifier/router.
-
-Admin quản lý và chạy benchmark ở màn hình này. Engineer xem báo cáo đã được chia sẻ trong phạm vi ứng dụng được cấp.
+**UI behavior:** Hiển thị phiên bản policy và lý do trong bước xác nhận kích hoạt. Form Models có ô nhập API key chỉ dùng khi tạo hoặc thay key. Sau khi lưu, giao diện hiển thị đuôi key đã che. Provider đang dùng trong policy active cần một kết nối ứng viên để thay key qua phiên bản policy mới. Không tạo approval queue hay A/B page.
 
 ## 6. States và acceptance criteria cho Wireframe
 
@@ -285,8 +238,7 @@ Admin quản lý và chạy benchmark ở màn hình này. Engineer xem báo cá
 | Applications | empty, list, key-created-once, revoked | Key revoke không thể sử dụng |
 | Playground | input, loading, success, provider error/fallback | Trả answer + routing metadata đúng backend |
 | Traces | empty, list, detail, forbidden | Engineer không mở trace app khác |
-| Policies | draft, gate-running, PASS, FAIL, activated | FAIL không thể activate |
-| Evaluation | not-run, running, completed, failed | Báo cáo có dataset/version/method rõ ràng |
+| Policies | draft, published, assigned, superseded | Admin lưu bản nháp rồi công bố hoặc chọn app để áp dụng và ghi lý do |
 | Overview | loading, empty, populated | KPI khớp dữ liệu truy vết, theo role |
 
 ## 7. Mapping với Brief và phạm vi loại bỏ
@@ -295,11 +247,11 @@ Admin quản lý và chạy benchmark ở màn hình này. Engineer xem báo cá
 |---|---|---|
 | F01 Intelligent Auto Routing | S3 + S4 | Core backend, không phát sinh màn hình riêng |
 | F02 Application Integration & API Keys | S2 + S3 | Playground là phần của F02 |
-| F03 Model & Routing Policy Management | S5 | Gộp fallback và regression activation |
+| F03 Model & Routing Policy Management | S5 | Cấu hình, lưu bản nháp và xác nhận kích hoạt |
 | F04 Observability & Monitoring | S1 + S4 | Shared screens theo role |
-| F05 Routing Evaluation & Optimization | S6 | Offline benchmark + simple regression gate |
+| F05 Routing Evaluation & Optimization | Báo cáo theo app | Benchmark độc lập và quyền xem theo ứng dụng |
 
-**Bỏ khỏi bản wireframe cũ:** Policy simulation trên 5.000 traces, Pareto optimizer interactive, multi-step HITL queue, A/B test, cảnh báo email/Slack, trang sự cố/khoanh vùng lỗi, tự học policy, memory preference, ngân sách đa tenant nâng cao. Đây là **hướng phát triển sau**, không phải menu của phiên bản 4 tuần. Riêng bảng Pareto chỉ đọc từ báo cáo benchmark trên màn Evaluation được đưa vào G1 ngày 29/11/2026.
+**Bỏ khỏi bản wireframe cũ:** Policy simulation trên 5.000 traces, Pareto optimizer interactive, multi-step HITL queue, A/B test, cảnh báo email/Slack, trang sự cố/khoanh vùng lỗi, tự học policy, memory preference, ngân sách đa tenant nâng cao. Đây là **hướng phát triển sau**, không phải menu của phiên bản 4 tuần.
 
 ## 8. Hướng dẫn dựng Figma / Next.js
 

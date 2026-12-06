@@ -43,21 +43,42 @@ MODEL_PRICE_MISSING = "MODEL_PRICE_MISSING"
 MODEL_OUTPUT_TOKEN_LIMIT_INVALID = "MODEL_OUTPUT_TOKEN_LIMIT_INVALID"
 MODEL_NOT_VERIFIED = "MODEL_NOT_VERIFIED"
 PROVIDER_NOT_VERIFIED = "PROVIDER_NOT_VERIFIED"
+_JEV_METADATA_FIELDS = {"display_name", "description", "metadata_source", "metadata_updated_at"}
 
 
 def catalog_revision(
     provider: Provider, model: Model, *, prices: Sequence[ModelPrice] | None = None,
 ) -> str:
     """Hash the catalog for F03, or verify live bindings against F01's pinned prices."""
+    return PolicySnapshot.compute_hash(_catalog_revision_payload(provider, model, prices))
+
+
+def catalog_revision_matches(
+    expected: str | None, provider: Provider, model: Model, *, prices: Sequence[ModelPrice] | None = None,
+) -> bool:
+    payload = _catalog_revision_payload(provider, model, prices)
+    if expected == PolicySnapshot.compute_hash(payload):
+        return True
+
+    # Migration 023 added these nullable fields. Before Jev, the revision omitted them.
+    model_payload = payload["model"]
+    if any(model_payload[field] is not None for field in _JEV_METADATA_FIELDS):
+        return False
+    for field in _JEV_METADATA_FIELDS:
+        del model_payload[field]
+    return expected == PolicySnapshot.compute_hash(payload)
+
+
+def _catalog_revision_payload(provider: Provider, model: Model, prices: Sequence[ModelPrice] | None) -> dict:
     price_history = model.prices if prices is None else prices
-    return PolicySnapshot.compute_hash({
+    return {
         "provider": provider.model_dump(mode="json", exclude={"created_at", "name", "verified_at", "credential_last4"}),
         "model": model.model_dump(mode="json", exclude={"created_at", "prices", "verified_at"}),
         "prices": [
             price.model_dump(mode="json") | {"id": price.id}
             for price in sorted(price_history, key=lambda price: price.effective_from)
         ],
-    })
+    }
 
 CatalogTransaction = Callable[[bool], AbstractContextManager[PolicyStore]]
 

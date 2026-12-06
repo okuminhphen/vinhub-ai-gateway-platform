@@ -20,13 +20,13 @@ Admin chọn PhungAPP trong Policies và hỏi “Tối ưu policy hiện tại 
 
 ### US2 · Duyệt proposal để tạo draft và quyết định kích hoạt (P1)
 
-Admin xem trước/sau và bằng chứng, sau đó chọn tạo draft hoặc bỏ qua. Draft dùng luồng validate và hồi quy hiện có của Policies. Admin xem bằng chứng trước khi xác nhận kích hoạt.
+Admin xem trước/sau và bằng chứng, sau đó chọn tạo draft hoặc bỏ qua. Draft dùng luồng kiểm tra cấu hình và xác nhận kích hoạt của Routing Policy.
 
 **Independent Test** — Seed một proposal. Hai lần gửi cùng quyết định tạo đúng một draft. Ca bỏ qua và ca proposal đã cũ giữ policy active.
 
 1. **Given** proposal hợp lệ, **when** Admin xác nhận tạo draft, **then** hệ thống tạo một version bất biến và ghi người duyệt, lý do và liên kết proposal.
 2. **Given** active, catalog hoặc preference ảnh hưởng quyết định đã đổi, **when** Admin duyệt proposal cũ, **then** hệ thống yêu cầu phân tích lại.
-3. **Given** draft thiếu bằng chứng, hồi quy trượt hoặc bằng chứng hết hạn, **when** Admin yêu cầu kích hoạt, **then** cổng hiện có chặn yêu cầu. Draft đủ bằng chứng vẫn cần xác nhận riêng của Admin.
+3. **Given** draft có cấu hình hợp lệ, **when** Platform Admin xác nhận kích hoạt và nhập lý do, **then** hệ thống áp dụng bản nháp và ghi audit.
 
 ### US3 · Tạo policy đầu tiên và nhớ preference của app (P2)
 
@@ -92,7 +92,7 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 | FR-006 | Lưu preference version theo app, tách ràng buộc bắt buộc khỏi ưu tiên. Ghi người đổi và thời điểm. Thay đổi preference bắt buộc có xác nhận lưu riêng. Chat có phạm vi Admin/app và xóa được. |
 | FR-007 | Proposal tạo mới trên app thiếu lịch sử chỉ dùng mẫu, catalog và benchmark đã duyệt. Kết quả phải ghi giả định, tình trạng kế thừa global nếu có và bài kiểm tra cần chạy. Proposal áp dụng riêng cho app. |
 | FR-008 | Admin có hai hành động rõ ràng là tạo draft hoặc bỏ qua. Hệ thống tái kiểm scope và base, lưu kết quả cùng audit và trả cùng draft khi retry cùng quyết định. Chatbot chỉ đề xuất và validate. Admin có thể bỏ qua đề xuất đã cũ và việc tạo draft từ đề xuất đó bị từ chối. |
-| FR-009 | Mọi thao tác bật live B hoặc kích hoạt giữ yêu cầu held-out PASS, còn hiệu lực và đúng snapshot/runtime. Admin duyệt riêng việc thử và xác nhận riêng việc kích hoạt. Hỗ trợ quy tắc người duyệt thứ hai khi môi trường yêu cầu. |
+| FR-009 | Thử nghiệm A/B trên traffic thật yêu cầu held-out PASS còn hiệu lực và đúng snapshot/runtime. Áp dụng phiên bản vào policy active dùng quy trình xác nhận trực tiếp của F03. |
 | FR-010 | Một app có tối đa một thử đang chạy. Ghim hai snapshot và định nghĩa traffic, đơn vị phân nhóm, tỷ lệ, thời hạn, cap, chỉ số và điều kiện dừng trước khi thử. Mỗi request chạy một nhánh. Thử live dùng ID request do Gateway tạo hoặc ID Gateway key đã xác thực. Chia theo Gateway key cần danh sách và đủ key phân biệt khi tạo và bắt đầu. Chia theo request cho phép bỏ trống danh sách để mọi key hợp lệ của app tham gia. Fixture chỉ chia theo request trong môi trường test. |
 | FR-011 | Giữ bằng chứng A/B cho cả request thành công và lỗi. Dừng cấp B khi guardrail chạm, hết hạn, vượt cap hoặc bằng chứng mất hiệu lực. Sau đó hệ thống dùng A cho request mới khi A vẫn là active. Các ràng buộc F01 áp dụng như nhau cho hai nhánh. |
 | FR-012 | Hiển thị số mẫu và độ phủ theo biến thể, p95, chi phí, tỷ lệ lỗi và chất lượng có nguồn. Cảnh báo lệch tỷ lệ gán và báo chưa kết luận nếu thiếu điều kiện. Kết quả A/B hợp lệ gắn với policy và làm đầu vào cho phân tích kỳ sau, không tự kích hoạt. Chi phí thiếu usage giữ phần dự trù và báo thiếu độ phủ. Báo cáo nêu đơn vị gán và dùng số đơn vị đó để kiểm cỡ mẫu và SRM. Kiểm SRM cần tối thiểu năm đơn vị kỳ vọng mỗi nhánh. Với live theo request, cảnh báo cùng một client có thể gặp cả hai nhánh được hiển thị độc lập với kết luận. |

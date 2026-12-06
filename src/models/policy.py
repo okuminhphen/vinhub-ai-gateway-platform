@@ -270,6 +270,7 @@ class ResponseCachePolicy(BaseModel):
 
 class PolicyDraft(BaseModel):
     name: str = Field(min_length=1, max_length=200)
+    scope: Literal["shared"] | None = None
     application_id: str | None = Field(default=None, min_length=1, max_length=128)
     rules: list[RoutingRule] = Field(default_factory=list)
     smart_routing: SmartRoutingObjective | None = None
@@ -284,7 +285,9 @@ class PolicyDraft(BaseModel):
 
     @model_validator(mode="after")
     def _unique_routes(self) -> PolicyDraft:
-        if self.response_cache.enabled and self.application_id is None:
+        if self.scope == "shared" and (self.application_id is not None or self.smart_routing is None):
+            raise ValueError("Policy dùng chung cần smart_routing và được gắn app sau khi lưu")
+        if self.response_cache.enabled and self.application_id is None and self.scope != "shared":
             raise ValueError("Chỉ policy theo ứng dụng mới được bật cache")
         if self.smart_routing is None and not self.rules:
             raise ValueError("Cấu hình smart_routing hoặc ít nhất một tuyến định tuyến")
@@ -343,7 +346,7 @@ class PolicySnapshot(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     version: str
-    scope: Literal["global", "application"] = "global"
+    scope: Literal["global", "application", "shared"] = "global"
     application_id: str | None = None
     name: str
     rules: tuple[RoutingRule, ...]
@@ -377,6 +380,7 @@ class PolicyVersion(BaseModel):
     created_by: str
     created_at: datetime
     snapshot: PolicySnapshot
+    published_at: datetime | None = None
     activation_id: str | None = Field(default=None, exclude=True)
 
 
@@ -425,6 +429,36 @@ class ActivateRequest(BaseModel):
     evaluation_run_id: str | None = None
     confirm: bool = Field(default=False, strict=True)
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+
+
+class SharedPolicyDeployRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: str = Field(min_length=1, max_length=128)
+    application_ids: list[Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]] = Field(
+        max_length=100,
+    )
+    confirm: bool = Field(default=False, strict=True)
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+
+    @field_validator("application_ids")
+    @classmethod
+    def unique_applications(cls, values: list[str]) -> list[str]:
+        if len(values) != len(set(values)):
+            raise ValueError("Danh sách ứng dụng phải duy nhất")
+        return values
+
+
+class PolicyAssignment(BaseModel):
+    application_id: str
+    action: Literal["activate", "rollback"]
+    previous_version: str | None
+
+
+class SharedPolicyDeployment(BaseModel):
+    version: str
+    published_at: datetime
+    activations: list[PolicyAssignment]
 
 
 class ActivationRecord(BaseModel):

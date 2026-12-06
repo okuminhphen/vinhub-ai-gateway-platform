@@ -1,5 +1,7 @@
 # Implementation Plan: Split Policy Management into `/routing-policy` and `/guardrail-policy`
 
+The sections below record the original implementation. The last section describes the live assignment model and navigation.
+
 **Branch**: `split_policy_screens_routing_guardrail` | **Date**: 2026-12-06 | **Spec**: [spec.md](spec.md)
 
 ## Summary
@@ -84,3 +86,17 @@ Split policy management into two dedicated, app-scoped (1 App = 1 Policy) screen
    - `tests/test_services/test_gateway_guardrail.py` — end-to-end Gateway enforcement with mock provider.
 2. Frontend checks:
    - `npm run lint` and `npm run build` in `client/`.
+
+## Shared policy rollout
+
+Reuse the version and active assignment tables. Add publication timestamps and allow a guardrail definition without an owner app. Routing snapshots use an explicit `shared` scope to distinguish them from the existing Global Policy. Legacy endpoints keep their existing semantics.
+
+Build in order: migration and readers, atomic publication and assignment APIs with per-app audit, then the shared selection form on the two existing admin screens. Verify the rejected batch leaves state unchanged, two apps can use v1, and a v2 assignment affects only the selected app. In production and the local stack, preserve current active versions through migration and allow admins to move apps explicitly.
+
+## Policies page and multiple guardrail assignments
+
+Migration 025 retains the current rows and keys Guardrail assignments by app and policy. Add a composite foreign key to keep each version under its own policy. The service updates or detaches one assignment within the existing PostgreSQL transaction. The Router assignment key stays scoped to the app.
+
+Load all applied guardrail snapshots at request start. Evaluate the original text for blocking rules, apply all masks together, intersect egress permissions, and include the guardrail hashes in cache identity.
+
+Replace the sidebar entries with one `/policies` page with Routing and Guardrail tabs. Display version, publication status and attached apps on cards. Redirect the old page URLs to their tabs. Reuse editors, version history, Guardrail Simulator and Policy Advisor.

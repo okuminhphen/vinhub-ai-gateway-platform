@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Card, DataTable, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { useState, type ReactNode } from "react";
+import { Card, DataTable, EmptyState, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { SharedPolicyDeploymentPanel } from "@/components/SharedPolicyDeploymentPanel";
 import type { Application } from "@/lib/f02Api";
 import {
   fallbackErrors,
@@ -14,6 +15,7 @@ import {
   type PolicyVersion,
 } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
+import { PoliciesHeader, PolicyLibraryCard } from "../policies/policies-layout";
 import { RoutingPolicyEditor } from "./routing-policy-editor";
 
 function statusMeta(status: PolicyVersion["status"]) {
@@ -22,8 +24,10 @@ function statusMeta(status: PolicyVersion["status"]) {
   return [tr("Bản nháp", "Draft"), "amber"] as const;
 }
 
-function RoutingStatusBadge({ status }: { status: PolicyVersion["status"] }) {
-  const [label, tone] = statusMeta(status);
+function RoutingStatusBadge({ policy }: { policy: PolicyVersion }) {
+  const [label, tone] = policy.published_at
+    ? [tr("Đã công bố", "Published"), "green"] as const
+    : statusMeta(policy.status);
   return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
 
@@ -161,7 +165,7 @@ function ActivateRoutingPanel({
           }
           onClick={() =>
             void runAction(async () => {
-              await f03Api.activate(policy, null, reason.trim(), action);
+              await f03Api.activate(policy, reason.trim(), action);
               await refresh();
               close();
             })
@@ -180,12 +184,14 @@ export function RoutingPoliciesPanel({
   apps,
   history,
   refresh,
+  headerAction,
 }: {
   policies: PolicyList;
   models: CatalogModel[];
   apps: Application[];
   history: Activation[];
   refresh: () => Promise<void>;
+  headerAction?: ReactNode;
 }) {
   const [edit, setEdit] = useState<PolicyVersion | null | undefined>();
   const [review, setReview] = useState<PolicyVersion>();
@@ -194,7 +200,7 @@ export function RoutingPoliciesPanel({
   const [error, setError] = useState("");
 
   const appNames = new Map(apps.map((app) => [app.id, app.name]));
-  const appPolicies = policies.items.filter((p) => p.application_id !== null);
+  const appPolicies = policies.items.filter((p) => p.scope === "shared" || p.application_id !== null);
   const appActiveVersions = policies.active_versions.filter((v) => v.application_id !== null);
 
   async function showVersions(policy: PolicyVersion) {
@@ -212,14 +218,8 @@ export function RoutingPoliciesPanel({
 
   return (
     <div className="space-y-4">
-      <Card>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-semibold">{tr("Routing Policies đang áp dụng", "Active Routing Policies")}</h2>
-            <p className="text-xs text-[var(--muted)]">
-              {tr("Mỗi ứng dụng áp dụng tối đa 1 phiên bản Routing Policy tại một thời điểm.", "Each application runs at most one active Routing Policy version at a time.")}
-            </p>
-          </div>
+      <PoliciesHeader tab="routing" actions={<>
+        {headerAction}
           <button
             className={btnPrimary}
             type="button"
@@ -229,37 +229,19 @@ export function RoutingPoliciesPanel({
               setEdit(null);
             }}
           >
-            {tr("Tạo Routing Policy", "Create Routing Policy")}
+            + {tr("Tạo policy", "Create policy")}
           </button>
-        </div>
-
-        <DataTable
-          rows={appActiveVersions}
-          rowKey={(row) => row.application_id ?? "unknown"}
-          empty={tr("Chưa có ứng dụng nào kích hoạt Routing Policy.", "No application has an active Routing Policy yet.")}
-          columns={[
-            {
-              header: tr("Ứng dụng", "Application"),
-              cell: (row) => (row.application_id ? appNames.get(row.application_id) ?? row.application_id : "—"),
-            },
-            {
-              header: tr("Phiên bản đang chạy", "Active version"),
-              cell: (row) => <code>{row.version}</code>,
-            },
-            {
-              header: tr("Trạng thái", "Status"),
-              cell: () => <StatusBadge tone="green">{tr("Đang áp dụng", "Active")}</StatusBadge>,
-            },
-          ]}
-        />
-      </Card>
+      </>} />
+      <p className="text-sm text-[var(--muted)]">{tr(
+        "Mỗi app áp dụng một Routing Policy. Một policy có thể dùng cho nhiều app.",
+        "Each app uses one Routing Policy. A policy can be shared by multiple apps.",
+      )}</p>
 
       {edit !== undefined && (
         <RoutingPolicyEditor
           existing={edit}
           existingPolicies={appPolicies}
           models={models}
-          apps={apps}
           onCancel={() => setEdit(undefined)}
           onSaved={async (saved) => {
             setEdit(undefined);
@@ -269,7 +251,20 @@ export function RoutingPoliciesPanel({
         />
       )}
 
-      {review && (
+      {review?.scope === "shared" ? (
+        <SharedPolicyDeploymentPanel
+          key={review.version}
+          policy={review}
+          apps={apps}
+          assignments={appActiveVersions}
+          deploy={async (ids, reason) => {
+            await f03Api.deploy(review, ids, reason);
+            setVersions(undefined);
+            await refresh();
+          }}
+          onClose={() => setReview(undefined)}
+        />
+      ) : review && (
         <ActivateRoutingPanel
           policy={review}
           appName={review.application_id ? appNames.get(review.application_id) ?? review.application_id : "—"}
@@ -278,28 +273,16 @@ export function RoutingPoliciesPanel({
         />
       )}
 
-      <Card className="space-y-3">
-        <h2 className="font-semibold">{tr("Danh sách Routing Policy theo ứng dụng", "Application Routing Policies")}</h2>
-        <ErrorNote message={error} />
-        <DataTable
-          rows={appPolicies}
-          rowKey={(row) => row.id}
-          empty={tr("Chưa có Routing Policy nào. Bấm “Tạo Routing Policy” để bắt đầu.", "No Routing Policies yet. Click “Create Routing Policy” to start.")}
-          columns={[
-            {
-              header: tr("Ứng dụng", "Application"),
-              cell: (row) => (row.application_id ? appNames.get(row.application_id) ?? row.application_id : "—"),
-            },
-            { header: tr("Tên policy", "Policy name"), cell: (row) => row.name },
-            { header: tr("Phiên bản mới nhất", "Latest version"), cell: (row) => <code>{row.version}</code> },
-            {
-              header: tr("Trạng thái", "Status"),
-              cell: (row) => <RoutingStatusBadge status={row.status} />,
-            },
-            {
-              header: tr("Thao tác", "Actions"),
-              cell: (row) => (
-                <div className="flex flex-wrap gap-2">
+      <ErrorNote message={error} />
+      {appPolicies.length === 0 && <EmptyState>{tr("Chưa có Routing Policy.", "No Routing Policies yet.")}</EmptyState>}
+      {appPolicies.map((row) => (
+        <PolicyLibraryCard key={row.id} name={row.name} version={row.version} status={<RoutingStatusBadge policy={row} />}
+          summary={row.smart_routing ? tr("Định tuyến động theo model với Jev", "Dynamic model routing with Jev")
+            : tr("Định tuyến theo cấu hình tier cũ", "Legacy tier-based routing")}
+          apps={appActiveVersions.flatMap(({ application_id, policy_id, version }) =>
+            application_id && policy_id === row.id
+              ? [{ id: application_id, name: appNames.get(application_id) ?? application_id, version }] : [])}
+          actions={<>
                   <button
                     className={btnGhost}
                     type="button"
@@ -318,7 +301,7 @@ export function RoutingPoliciesPanel({
                   >
                     {tr("Lịch sử bản", "Versions")}
                   </button>
-                  {row.status !== "active" && (
+                  {(row.scope === "shared" || row.status !== "active") && (
                     <button
                       className={btnPrimary}
                       type="button"
@@ -327,15 +310,13 @@ export function RoutingPoliciesPanel({
                         setReview(row);
                       }}
                     >
-                      {row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
+                      {row.scope === "shared" ? tr("Áp dụng", "Apply")
+                        : row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
                     </button>
                   )}
-                </div>
-              ),
-            },
-          ]}
+          </>}
         />
-      </Card>
+      ))}
 
       {versions && (
         <Card className="space-y-3">
@@ -353,12 +334,14 @@ export function RoutingPoliciesPanel({
             empty={tr("Chưa có phiên bản.", "No versions.")}
             columns={[
               { header: tr("Phiên bản", "Version"), cell: (row) => <code>{row.version}</code> },
-              { header: tr("Trạng thái", "Status"), cell: (row) => <RoutingStatusBadge status={row.status} /> },
+              { header: tr("Trạng thái", "Status"), cell: (row) => <RoutingStatusBadge policy={row} /> },
+              { header: tr("App đang dùng phiên bản", "Apps on version"),
+                cell: (row) => appActiveVersions.filter((item) => item.version === row.version).length },
               { header: "Hash", cell: (row) => <code className="text-xs">{row.config_hash.slice(0, 12)}</code> },
               {
                 header: tr("Thao tác", "Action"),
                 cell: (row) =>
-                  row.status === "active" ? (
+                  row.scope !== "shared" && row.status === "active" ? (
                     <span className="text-xs text-[var(--muted)]">{tr("Đang chạy", "Running")}</span>
                   ) : (
                     <button
@@ -369,7 +352,8 @@ export function RoutingPoliciesPanel({
                         setReview(row);
                       }}
                     >
-                      {row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
+                      {row.scope === "shared" ? tr("Áp dụng", "Apply")
+                        : row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
                     </button>
                   ),
               },

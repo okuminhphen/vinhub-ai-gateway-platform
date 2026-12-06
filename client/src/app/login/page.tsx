@@ -46,7 +46,7 @@ export default function LoginPage() {
       await f02Api.login(email, password);
       const next = new URLSearchParams(window.location.search).get("next") ?? "";
       const reportPath = /^\/applications\/[A-Za-z0-9_-]+\/evaluation-reports\/[A-Za-z0-9_-]+$/;
-      const dashboardQueryPath = /^\/(?:overview|playground|requests|evaluations|policies)(?:\?[^#]*)?$/;
+      const dashboardQueryPath = /^\/(?:overview|playground|requests|policies)(?:\?[^#]*)?$/;
       const knownPage = next === "/models";
       const destination = knownPage || dashboardQueryPath.test(next) || reportPath.test(next) ? next : "/applications";
       router.prefetch(destination);

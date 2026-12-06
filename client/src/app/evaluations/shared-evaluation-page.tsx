@@ -10,8 +10,7 @@ import { utcTime } from "../_observability/format";
 import styles from "./evaluation.module.css";
 import { sharedAccess } from "./report-access";
 import { ReportResults } from "./report-results";
-import { kindName } from "./run-setup";
-import { errorMessage } from "./use-run-history";
+import { errorMessage, kindName } from "./evaluation-format";
 import { tr } from "@/lib/i18n";
 
 const defaultQuery: ReportQuery = { group_by: "task_type" };

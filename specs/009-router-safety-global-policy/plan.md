@@ -27,7 +27,7 @@ Triển khai theo 3 chặng độc lập, kiểm chứng được từng phần 
 
 **Performance Goals**: Lớp guardrail cục bộ (che PII/bí mật + chuẩn hóa + phát hiện injection) đạt p50 < 5 ms, p95 < 20 ms; tín hiệu indirect injection gộp trong classifier không tăng thêm vòng gọi mạng
 
-**Constraints**: Tuân thủ tuyệt đối `AIP-01 FR-005`, `FR-006`, `FR-009` — mọi thay đổi quy tắc an toàn, cấu hình classifier hoặc `injection_action` phải phản ánh vào `config_hash` / `f01_runtime_hash`, không bypass cổng hồi quy F05 + HITL
+**Constraints**: Tuân thủ tuyệt đối `AIP-01 FR-005`, `FR-006`, `FR-009` — mọi thay đổi quy tắc an toàn, cấu hình classifier hoặc `injection_action` phải phản ánh vào `config_hash` / `f01_runtime_hash`, kích hoạt phiên bản hợp lệ qua xác nhận của Platform Admin
 
 **Scale/Scope**: Toàn bộ ứng dụng nội bộ trên AIP-01 Gateway (scope `application` và `global`), 2 vai trò `ai_engineer` và `platform_admin`
 
@@ -36,8 +36,8 @@ Triển khai theo 3 chặng độc lập, kiểm chứng được từng phần 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
 - **I. Spec dẫn dắt thay đổi**: Đạt — đã có [spec.md](spec.md) với kịch bản kiểm thử và tiêu chí đo lường rõ ràng; các quyết định mặc định ghi rõ ở `Assumptions` và `research.md`.
-- **II. Trách nhiệm rõ giữa FE, BE và AI**: Đạt — Backend sở hữu validation, DB migration, guardrail, egress và cổng hồi quy; Frontend (`client/`) chỉ hiển thị và gọi API `Applications` / `Policies`; contract giữa các tầng được chốt trong [contracts/api-and-cli.md](contracts/api-and-cli.md).
-- **III. Người dùng duyệt hành động rủi ro (HITL & F05 Gate)**: Đạt — kích hoạt/khôi phục Global Policy và đổi `injection_action` đều đi qua bằng chứng hồi quy F05 `PASS` trên tập held-out + xác nhận Admin (`confirm=true`); đổi quy tắc an toàn tăng `SAFETY_RULES_VERSION` lên `safety-4` và đổi `f01_runtime_hash`.
+- **II. Trách nhiệm rõ giữa FE, BE và AI**: Đạt — Backend sở hữu validation, DB migration, guardrail, egress và kích hoạt policy; Frontend (`client/`) chỉ hiển thị và gọi API `Applications` / `Policies`; contract giữa các tầng được chốt trong [contracts/api-and-cli.md](contracts/api-and-cli.md).
+- **III. Người dùng duyệt hành động rủi ro** — Platform Admin xác nhận và ghi lý do khi kích hoạt hoặc khôi phục Global Policy hay áp dụng phiên bản có `injection_action` mới. Phiên bản quy tắc an toàn và các mẫu nhận diện góp vào `f01_runtime_hash`.
 - **IV. Kiểm tra được bằng dữ liệu thử**: Đạt — mọi logic mới có unit test + integration test với LLM giả lập và test PostgreSQL cho migration `016`.
 - **V. Cấu hình và dữ liệu vận hành**: Đạt — không lưu secret hay PII thô trong log, trace hay báo cáo benchmark; che PII trước mọi lượt gọi nhà cung cấp ngoài.
 

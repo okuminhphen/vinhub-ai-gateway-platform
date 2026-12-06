@@ -23,7 +23,7 @@ from src.models.observability import ModelPrice as TracePrice
 from src.models.policy import Model, ModelSnapshot, PolicyVersion, Provider
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
 from src.models.routing_experiments import ExperimentManifest
-from src.services.catalog import catalog_revision
+from src.services.catalog import catalog_revision, catalog_revision_matches
 from src.services.gateway import Gateway, RequestRouting
 from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.litellm_provider import (
@@ -37,7 +37,7 @@ from src.services.observability import TraceStore, VersionedPricing, classifier_
 from src.services.playground import RoutingError
 from src.services.policy_store import PolicyError
 from src.services.postgres_policy_store import (
-    read_active_guardrail_snapshot,
+    read_active_guardrail_snapshots,
     read_active_snapshot,
     read_candidate_in_transaction,
     read_playground_preview,
@@ -303,16 +303,17 @@ class ActivePolicyGateway(Gateway):
         if record is None:
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
         routing = self.bind_snapshot(record, app_id, messages, at)
-        guardrail_record = None
+        guardrails = ()
         if is_postgres(self._database_url) and app_id:
             try:
-                guardrail_record = read_active_guardrail_snapshot(self._database_url, app_id)
-            except DatabaseError:
-                guardrail_record = None
+                guardrails = tuple(version.snapshot for version in read_active_guardrail_snapshots(self._database_url, app_id))
+            except DatabaseError as exc:
+                raise RoutingError(503, "SERVICE_UNAVAILABLE", "Guardrail policies are unavailable") from exc
+        app_scoped = record.snapshot.application_id == app_id or record.snapshot.scope == "shared"
         return replace(
-            routing, cache_policy=record.snapshot if record.snapshot.application_id == app_id else None,
+            routing, cache_policy=record.snapshot if app_scoped else None,
             activation_id=record.activation_id, preview=preview, config_hash=record.snapshot.config_hash,
-            guardrail=guardrail_record.snapshot if guardrail_record else None,
+            guardrails=guardrails,
             smart_routing=record.snapshot.smart_routing,
         )
 
@@ -387,7 +388,7 @@ class ActivePolicyGateway(Gateway):
             routing = candidate_routing if attribution.served_arm == "B" else active
             if attribution.mismatch_reason == "duplicate_request":
                 raise RoutingError(409, "REQUEST_CONFLICT", "Experiment request ID was already assigned")
-            return replace(routing, experiment=attribution)
+            return replace(routing, experiment=attribution, guardrails=active.guardrails)
 
     def _check_experiment_gate(self, conn, row: dict, candidate: PolicyVersion, manifest: ExperimentManifest,
                                at: datetime) -> None:
@@ -516,7 +517,7 @@ class ActivePolicyGateway(Gateway):
                 if (selected.provider_kind != "external" or selected.provider_id != provider.id
                         or provider.status != "active" or not model.enabled
                         or not model.supports_chat or vendor is None
-                        or selected.catalog_revision != catalog_revision(provider, model, prices=selected.prices)):
+                        or not catalog_revision_matches(selected.catalog_revision, provider, model, prices=selected.prices)):
                     continue
                 plan = _token_plan(model, selected, config, input_bound, cost_limit, at, deadline)
                 if plan is None:

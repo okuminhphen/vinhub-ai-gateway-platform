@@ -35,9 +35,8 @@ const vi = {
   caps: [
     ["Applications & Keys", "Quản lý ứng dụng, cấp và thu hồi Gateway key theo đúng phạm vi phân quyền."],
     ["Playground", "Thử prompt và quan sát ngay model được chọn cùng lý do định tuyến."],
-    ["Routing Policy", "Quản lý phiên bản policy. Áp dụng lên production yêu cầu kết quả hồi quy đạt và xác nhận của Admin."],
+    ["Routing Policy", "Quản lý phiên bản policy. Platform Admin xác nhận áp dụng bản có cấu hình hợp lệ."],
     ["Observability", "Theo dõi trace, độ trễ, chi phí và thiết lập ngưỡng cảnh báo."],
-    ["Evaluation", "Đo lường hiệu quả định tuyến so với một model cố định trên cùng bộ dữ liệu."],
     ["Guardrails", "Che PII, lọc khóa bí mật ở đầu ra và nhận diện prompt injection theo mẫu."],
   ],
   rolesTitle: "Thiết kế cho từng vai trò",
@@ -50,7 +49,7 @@ const vi = {
     ["Ứng dụng hiện tại có phải sửa nhiều không?", "Không nhiều. SmartRoute tương thích OpenAI Chat Completions, nên thông thường bạn chỉ cần đổi địa chỉ API, khóa truy cập và đặt model là auto."],
     ["Dữ liệu có được gửi ra bên ngoài không?", "Chỉ những ứng dụng được cấp quyền mới gửi dữ liệu tới nhà cung cấp bên ngoài, và thông tin khớp mẫu PII luôn được che trước khi gửi."],
     ["Điều gì xảy ra khi nhà cung cấp gặp sự cố?", "Nếu loại lỗi nằm trong cấu hình policy và còn đủ ngân sách thời gian, chi phí, SmartRoute tự động thử model dự phòng."],
-    ["Ai có quyền thay đổi policy đang chạy?", "Chỉ Platform Admin, sau khi phiên bản mới đạt kiểm tra hồi quy và được xác nhận."],
+    ["Ai có quyền thay đổi policy đang chạy?", "Platform Admin có thể xác nhận áp dụng phiên bản có cấu hình hợp lệ."],
   ],
   endTitle: "Sẵn sàng hợp nhất mọi model về một đầu mối?", endText: "Đăng nhập để tạo ứng dụng đầu tiên và gửi yêu cầu thử nghiệm trong vài phút.", top: "Về đầu trang",
 };
@@ -91,9 +90,8 @@ const en: typeof vi = {
   caps: [
     ["Applications & Keys", "Manage applications and issue or revoke Gateway keys within the right permissions."],
     ["Playground", "Try a prompt and immediately see the chosen model and the routing reason."],
-    ["Routing Policy", "Versioned policies. Production changes require a passing regression and Admin confirmation."],
+    ["Routing Policy", "Platform Admins manage policy versions and confirm activation after configuration checks."],
     ["Observability", "Monitor traces, latency and cost, and set alert thresholds."],
-    ["Evaluation", "Measure routing against a fixed model on the same dataset."],
     ["Guardrails", "Mask PII, filter secrets in output and detect prompt injection by pattern."],
   ],
   rolesTitle: "Designed for every role",
@@ -106,7 +104,7 @@ const en: typeof vi = {
     ["Do existing applications need major changes?", "Not much. SmartRoute is compatible with OpenAI Chat Completions, so you usually only change the API address and key, and set the model to auto."],
     ["Is data sent to external providers?", "Only permitted applications can call external providers, and data matching PII patterns is always masked first."],
     ["What happens when a provider fails?", "If the error type is listed in the policy and time and cost budgets remain, SmartRoute automatically tries a fallback model."],
-    ["Who can change the running policy?", "Only a Platform Admin, after the new version passes regression and is confirmed."],
+    ["Who can change the running policy?", "A Platform Admin can confirm activation of a valid policy version."],
   ],
   endTitle: "Ready to bring every model to one control point?", endText: "Sign in to create your first application and send a test request in minutes.", top: "Back to top",
 };
