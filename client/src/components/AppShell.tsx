@@ -96,16 +96,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider value={user}>
-      <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
+      <div className="min-h-dvh md:grid md:grid-cols-[236px_1fr]">
         <aside
           id="dashboard-menu"
-          className={`${menuOpen ? "block" : "hidden"} border-b border-[var(--line)] bg-[var(--surface)] p-4 md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto md:border-b-0 md:border-r`}
+          className={`${menuOpen ? "block" : "hidden"} border-b border-[var(--line)] bg-[var(--surface)] px-3 py-4 md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto md:border-b-0 md:border-r`}
         >
-          <Link href="/" className="mb-6 block px-1 text-lg"><Logo /></Link>
-          <nav aria-label="Main" className="space-y-4">
+          <Link href="/" className="mb-5 block px-2 text-base"><Logo /></Link>
+          <nav aria-label="Main" className="space-y-5">
             {groups.map((g) => (
-              <div key={g.title} role="group" aria-label={t[g.title]} className="space-y-1">
-                <p aria-hidden="true" className="px-3 text-xs font-semibold uppercase text-[var(--muted)]">{t[g.title]}</p>
+              <div key={g.title} role="group" aria-label={t[g.title]} className="space-y-0.5">
+                <p aria-hidden="true" className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">{t[g.title]}</p>
                 {g.items.map((n) => {
                   const active = n === current;
                   return (
@@ -114,7 +114,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       href={n.href}
                       onClick={() => setMenuOpen(false)}
                       aria-current={active ? "page" : undefined}
-                      className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm ${active ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-[var(--ink)] hover:bg-[var(--soft)]"} ${n.href === tourHref ? "ring-2 ring-[var(--brand)]" : ""}`}
+                      className={`flex h-9 items-center gap-2.5 rounded-md px-3 text-sm ${active ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-[var(--ink)] hover:bg-[var(--soft)]"} ${n.href === tourHref ? "ring-2 ring-[var(--brand)]" : ""}`}
                     >
                       <Icon name={n.icon} />
                       {n.label}
@@ -129,14 +129,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               href={SETTINGS_HREF}
               onClick={() => setMenuOpen(false)}
               aria-current={settingsActive ? "page" : undefined}
-              className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm ${settingsActive ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-[var(--ink)] hover:bg-[var(--soft)]"}`}
+              className={`flex h-9 items-center gap-2.5 rounded-md px-3 text-sm ${settingsActive ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-[var(--ink)] hover:bg-[var(--soft)]"}`}
             >
               <Icon name="settings" />
               {t.settings}
             </Link>
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--ink)] hover:bg-[var(--soft)]"
+              className="flex h-9 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm text-[var(--ink)] hover:bg-[var(--soft)]"
               onClick={() => {
                 setMenuOpen(false);
                 setTourStep(0);
@@ -183,15 +183,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </aside>
         <div className="flex min-w-0 flex-col">
-          <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--line)] bg-[var(--surface)] px-4 py-3">
+          <header className="flex h-12 items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--surface)] px-4 md:px-6">
             <div className="flex items-center gap-3">
               <button className={`${btnGhost} md:hidden`} aria-expanded={menuOpen} aria-controls="dashboard-menu" onClick={() => setMenuOpen((v) => !v)}>
                 Menu
               </button>
-              <span className="text-sm text-[var(--muted)]">Dashboard / {currentLabel ?? ""}</span>
+              <span className="text-sm text-[var(--muted)]">Dashboard <span aria-hidden="true">/</span> <span className="font-medium text-[var(--ink)]">{currentLabel ?? ""}</span></span>
             </div>
           </header>
-          <main className="min-w-0 flex-1 p-4 md:p-6">
+          <main className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 p-4 md:px-8 md:py-6">
             {g1DemoEnabled && <p className="mb-4 text-sm text-[var(--muted)]">{tr("Dữ liệu demo tổng hợp", "Synthetic demo data")}</p>}
             <DisplayNamesProvider key={user.id + "/" + user.role + "/" + language} role={user.role}>
               {children}

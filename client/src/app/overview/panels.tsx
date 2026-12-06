@@ -52,17 +52,32 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
 
 export function CacheMetricsPanel({ summary }: { summary: MetricsSummary }) {
   const cache = summary.cache;
-  const fields = [["Hit", cache?.hits], ["Miss", cache?.misses], ["Bypass", cache?.bypasses]] as const;
+  const fields = [
+    ["Hit", cache?.hits, tr("Trả lời ngay từ cache", "Answered from cache")],
+    ["Miss", cache?.misses, tr("Gọi model rồi lưu cache", "Called a model, then cached")],
+    ["Bypass", cache?.bypasses, tr("Không dùng cache", "Cache not used")],
+  ] as const;
+  const total = fields.reduce((sum, [, count]) => sum + (count ?? 0), 0);
   return <section className={styles.panel} aria-labelledby="overview-cache">
     <div className={styles.panelHeading}>
       <h2 id="overview-cache">Cache Gateway</h2>
-      <span>{cache ? tr(`Tỷ lệ hit ${formatRate(cache.hit_rate)}`, `Hit rate ${formatRate(cache.hit_rate)}`) : tr("Chưa có dữ liệu cache từ API", "No cache data from the API yet")}</span>
+      <span>{cache ? tr("Request trả lời từ cache", "Requests answered from cache") : tr("Chưa có dữ liệu cache từ API", "No cache data from the API yet")}</span>
     </div>
-    <dl className={styles.secondaryMetrics}>
-      {fields.map(([label, count]) => <div key={label}>
-        <dt>{label}</dt><dd>{count === undefined ? "N/A" : integer.format(count)}</dd>
-      </div>)}
-    </dl>
+    <div className={styles.cacheBody}>
+      <p className={styles.cacheRate}>
+        <strong>{cache ? formatRate(cache.hit_rate) : "N/A"}</strong>
+        <span>{tr("tỷ lệ hit", "hit rate")}</span>
+      </p>
+      <div className={styles.cacheBar} aria-hidden="true">
+        {total > 0 && fields.map(([label, count]) => count ? <span key={label} data-kind={label} style={{ flexGrow: count }} /> : null)}
+      </div>
+      <dl className={styles.cacheLegend}>
+        {fields.map(([label, count, hint]) => <div key={label} data-kind={label}>
+          <dt>{label}<small>{hint}</small></dt>
+          <dd>{count === undefined ? "N/A" : integer.format(count)}</dd>
+        </div>)}
+      </dl>
+    </div>
   </section>;
 }
 

@@ -7,7 +7,8 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { RoutingDecisionPanel } from "@/components/RoutingDecisionPanel";
 import { useDisplayNames } from "@/components/DisplayNames";
 import { Icon } from "@/components/icons";
-import { ErrorNote, btnGhost } from "@/components/ui";
+import { ErrorNote, SegmentTabs, btnGhost } from "@/components/ui";
+import { formatCost } from "@/app/_observability/format";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Completion, Integration } from "@/lib/f02Api";
 import { requestTraceHref } from "@/lib/observability";
@@ -54,6 +55,7 @@ function Playground() {
   const [focused, setFocused] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<"routing" | "code">("routing");
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [modelRead, setModelRead] = useState<{ appId: string; items: string[]; error?: string } | null>(null);
   const [selection, setSelection] = useState<{ appId: string; id: string } | null>(null);
   const inFlight = useRef(false);
@@ -91,6 +93,7 @@ function Playground() {
   const visible = turns.filter((turn) => turn.appId === app?.id);
   const shown = visible.find((turn) => turn.id === focused) ?? [...visible].reverse().find((turn) => turn.completion);
   const meta = shown?.completion?.gateway_metadata ?? null;
+  const sessionCost = visible.reduce((sum, turn) => sum + Number(turn.completion?.gateway_metadata.estimated_cost_usd ?? 0), 0);
 
   function selectApp(appId: string) {
     const url = new URL(window.location.href);
@@ -129,18 +132,21 @@ function Playground() {
   }
 
   return (
-    <div className="grid gap-4 lg:h-[calc(100dvh-7.5rem)] lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid gap-4 lg:h-[calc(100dvh-6rem)] lg:grid-cols-[minmax(0,1fr)_380px]">
       <section aria-labelledby="playground-title" className="flex min-h-[32rem] min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
         <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
-          <div className="flex items-baseline gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 id="playground-title" className="font-semibold">API Playground</h1>
-            <span className="text-xs text-[var(--muted)]">{visible.length} {tr("lượt gửi", "requests sent")}</span>
+            <span className="text-xs text-[var(--muted)]">{visible.length} {tr("lượt gửi", "requests")}</span>
+            {visible.length > 0 && <span className="text-xs text-[var(--muted)]">{tr("Chi phí phiên", "Session cost")} · {formatCost(String(sessionCost))}</span>}
           </div>
-          {visible.length > 0 && !loading && (
-            <button type="button" className="text-sm text-[var(--muted)] underline underline-offset-4" onClick={() => { setTurns((list) => list.filter((turn) => turn.appId !== app?.id)); setFocused(null); }}>
-              {tr("Xóa lịch sử", "Clear history")}
+          <div className="flex items-center gap-2">
+            <button type="button" className={`${btnGhost} lg:hidden`} onClick={() => setInspectorOpen(true)}>{tr("Chi tiết", "Details")}</button>
+            <button type="button" className={btnGhost} disabled={loading || visible.length === 0}
+              onClick={() => { setTurns((list) => list.filter((turn) => turn.appId !== app?.id)); setFocused(null); }}>
+              {tr("Phiên mới", "New session")}
             </button>
-          )}
+          </div>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5" aria-live="polite">
@@ -184,9 +190,11 @@ function Playground() {
                         <span className="block whitespace-pre-wrap">{answer ?? "—"}</span>
                         {turnMeta && (
                           <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
-                            <span>{names.model(turnMeta.actual_model ?? "") || "—"}</span>
+                            <span className="font-medium text-[var(--ink)]">{names.model(turnMeta.actual_model ?? "") || "—"}</span>
+                            <span>{formatCost(turnMeta.estimated_cost_usd)}</span>
                             {turnMeta.latency_ms != null && <span>{turnMeta.latency_ms} ms</span>}
-                            {turnMeta.fallback_used && <span>Fallback</span>}
+                            {turn.completion?.usage && <span>{turn.completion.usage.total_tokens} tokens</span>}
+                            {turnMeta.fallback_used && <span className="text-[var(--warning)]">Fallback</span>}
                           </span>
                         )}
                       </button>
@@ -244,7 +252,8 @@ function Playground() {
         </form>
       </section>
 
-      <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
+      {inspectorOpen && <button type="button" aria-label={tr("Đóng chi tiết", "Close details")} className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setInspectorOpen(false)} />}
+      <aside className={`${inspectorOpen ? "fixed inset-y-0 right-0 z-40 flex w-[min(400px,92vw)]" : "hidden"} min-h-0 flex-col overflow-hidden border border-[var(--line)] bg-[var(--surface)] lg:static lg:z-auto lg:flex lg:w-auto lg:rounded-xl`}>
         <div role="tablist" aria-label={tr("Chi tiết", "Details")} className="m-3 grid grid-cols-2 rounded-lg bg-[var(--soft)] p-1 text-sm">
           {(["routing", "code"] as const).map((key) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
@@ -256,7 +265,19 @@ function Playground() {
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4" role="tabpanel">
           {tab === "routing" ? (
             <div className="space-y-3">
+              {meta && (
+                <dl className="grid grid-cols-3 gap-2 text-center">
+                  {[[tr("Chi phí", "Cost"), formatCost(meta.estimated_cost_usd)], ["Latency", meta.latency_ms == null ? "—" : `${meta.latency_ms} ms`],
+                    ["Confidence", meta.classification_confidence == null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`]].map(([label, value]) => (
+                    <div key={label} className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] px-2 py-2.5">
+                      <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">{label}</dt>
+                      <dd className="mt-0.5 text-sm font-semibold">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
               <RoutingDecisionPanel meta={meta} framed={false} />
+              {meta && <button type="button" className={`${btnGhost} w-full`} onClick={() => void navigator.clipboard?.writeText(meta.request_id)}>{tr("Sao chép Request ID", "Copy Request ID")}</button>}
               {meta && <Link className={`${btnGhost} w-full`} href={requestTraceHref(meta.request_id)}>{tr("Xem trace đầy đủ", "View full trace")}</Link>}
             </div>
           ) : <CodeSample appId={activeAppId} model={model} prompt={shown?.prompt ?? text} />}
@@ -268,6 +289,7 @@ function Playground() {
 
 /** Đoạn cURL để gọi Gateway bằng chính app và model đang chọn. Key thật không bao giờ hiện ở đây. */
 function CodeSample({ appId, model, prompt }: { appId?: string; model: string; prompt: string }) {
+  const [language, setLanguage] = useState<"curl" | "python" | "javascript">("curl");
   const [info, setInfo] = useState<{ appId: string; data?: Integration; error?: string }>();
   useEffect(() => {
     if (!appId) return;
@@ -279,13 +301,25 @@ function CodeSample({ appId, model, prompt }: { appId?: string; model: string; p
   if (!appId) return <p className="text-sm text-[var(--muted)]">{tr("Chọn một ứng dụng đang hoạt động để xem mã mẫu.", "Choose an active application to see sample code.")}</p>;
   if (!current) return <p className="text-sm text-[var(--muted)]" role="status">{tr("Đang tải…", "Loading…")}</p>;
   if (current.error || !current.data) return <ErrorNote message={current.error ?? ""} />;
-  const body = JSON.stringify({ model, messages: [{ role: "user", content: prompt || "Xin chào" }] }, null, 2);
-  const curl = `curl -X POST ${current.data.gateway_endpoint} \\\n  -H "Authorization: Bearer ${current.data.sample_key}" \\\n  -H "Content-Type: application/json" \\\n  -d '${body.replace(/'/g, "'\\''")}'`;
+  const endpoint = current.data.gateway_endpoint;
+  const key = current.data.sample_key;
+  const content = prompt || "Xin chào";
+  const body = JSON.stringify({ model, messages: [{ role: "user", content }] }, null, 2);
+  const base = endpoint.replace(/\/chat\/completions$/, "");
+  const snippets = {
+    curl: `curl -X POST ${endpoint} \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -d '${body.replace(/'/g, "'\\''")}'`,
+    python: `from openai import OpenAI\n\nclient = OpenAI(base_url="${base}", api_key="${key}")\nresponse = client.chat.completions.create(\n    model=${JSON.stringify(model)},\n    messages=[{"role": "user", "content": ${JSON.stringify(content)}}],\n)\nprint(response.choices[0].message.content)`,
+    javascript: `import OpenAI from "openai";\n\nconst client = new OpenAI({ baseURL: "${base}", apiKey: "${key}" });\nconst response = await client.chat.completions.create({\n  model: ${JSON.stringify(model)},\n  messages: [{ role: "user", content: ${JSON.stringify(content)} }],\n});\nconsole.log(response.choices[0].message.content);`,
+  } as const;
+  const code = snippets[language];
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-[var(--muted)]">{tr("Thay key mẫu bằng Gateway key của ứng dụng. Key đầy đủ chỉ hiện một lần khi tạo.", "Replace the sample key with your application's Gateway key. The full key is shown only once when created.")}</p>
-      <pre className="overflow-x-auto rounded-lg bg-[var(--canvas)] p-3 text-xs leading-5"><code>{curl}</code></pre>
-      <button type="button" className={`${btnGhost} w-full`} onClick={() => void navigator.clipboard?.writeText(curl)}>{tr("Sao chép", "Copy")}</button>
+      <SegmentTabs label="Code" value={language} onChange={setLanguage} options={[
+        { id: "curl", label: "cURL" }, { id: "python", label: "Python" }, { id: "javascript", label: "JavaScript" },
+      ]} />
+      <p className="text-xs text-[var(--muted)]">{tr("Thay key mẫu bằng Gateway key của ứng dụng. Key đầy đủ chỉ hiện một lần khi tạo.", "Replace the sample key with your application's Gateway key. The full key is shown only once when created.")}</p>
+      <pre className="overflow-x-auto rounded-lg bg-[var(--canvas)] p-3 text-xs leading-5"><code>{code}</code></pre>
+      <button type="button" className={`${btnGhost} w-full`} onClick={() => void navigator.clipboard?.writeText(code)}>{tr("Sao chép", "Copy")}</button>
     </div>
   );
 }
