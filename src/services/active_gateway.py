@@ -215,7 +215,7 @@ def _trace_prices(model: ModelSnapshot):
 
 def _token_plan(
     model: Model, pinned: ModelSnapshot, settings: ActiveRoutingSettings,
-    input_bound: int, cost_limit: Decimal, at: datetime, deadline: datetime,
+    input_bound: int, cost_limit: Decimal, at: datetime, deadline: datetime, *, max_output_tokens: int | None = None,
 ) -> tuple[int, int] | None:
     current = pinned.price_at(at)
     if current is None:
@@ -228,6 +228,8 @@ def _token_plan(
     if type(configured) is not int or configured <= 0:
         return None
     max_output = min(configured, settings.max_output_tokens)
+    if max_output_tokens is not None:
+        max_output = min(max_output, max_output_tokens)
     if model.context_limit is not None:
         max_output = min(max_output, model.context_limit - input_bound)
 
@@ -277,10 +279,13 @@ class ActivePolicyGateway(Gateway):
             classifier_available=classifier is not None, environment=settings.app_env,
         )
 
-    async def _resolve(self, caller: CallerContext, messages: list[ChatMessage], at: datetime) -> RequestRouting:
+    async def _resolve(
+        self, caller: CallerContext, messages: list[ChatMessage], at: datetime, *, max_output_tokens: int | None = None,
+    ) -> RequestRouting:
         return await asyncio.to_thread(
             self._bind_request, caller.application_id, messages, at,
             local_playground=caller.source == "dashboard" and caller.local_playground,
+            max_output_tokens=max_output_tokens,
         )
 
     def _read_snapshot(self, app_id: str):
@@ -291,6 +296,7 @@ class ActivePolicyGateway(Gateway):
 
     def _bind_request(
         self, app_id: str, messages: list[ChatMessage], at: datetime, *, local_playground: bool = False,
+        max_output_tokens: int | None = None,
     ) -> RequestRouting:
         config = self._config
         record = None
@@ -302,20 +308,26 @@ class ActivePolicyGateway(Gateway):
         record = record or self._read_snapshot(app_id)
         if record is None:
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
-        routing = self.bind_snapshot(record, app_id, messages, at)
-        guardrails = ()
-        if is_postgres(self._database_url) and app_id:
-            try:
-                guardrails = tuple(version.snapshot for version in read_active_guardrail_snapshots(self._database_url, app_id))
-            except DatabaseError as exc:
-                raise RoutingError(503, "SERVICE_UNAVAILABLE", "Guardrail policies are unavailable") from exc
+        routing = self.bind_snapshot(record, app_id, messages, at, max_output_tokens=max_output_tokens)
+        guardrails = self._guardrails_for(app_id)
         app_scoped = record.snapshot.application_id == app_id or record.snapshot.scope == "shared"
         return replace(
             routing, cache_policy=record.snapshot if app_scoped else None,
-            activation_id=record.activation_id, preview=preview, config_hash=record.snapshot.config_hash,
+            activation_id=record.activation_id, preview=preview,
             guardrails=guardrails,
-            smart_routing=record.snapshot.smart_routing,
         )
+
+    def _guardrails_for(self, app_id: str):
+        if not is_postgres(self._database_url) or not app_id:
+            return ()
+        try:
+            return tuple(version.snapshot for version in read_active_guardrail_snapshots(self._database_url, app_id))
+        except DatabaseError as exc:
+            raise RoutingError(503, "SERVICE_UNAVAILABLE", "Guardrail policies are unavailable") from exc
+
+    def advice_plan(self, record: PolicyVersion, app_id: str, at: datetime) -> PolicySnapshot:
+        routing = self.plan_snapshot(record, app_id, at)
+        return self._with_guardrail_egress(replace(routing, guardrails=self._guardrails_for(app_id))).policy
 
     async def _experiment_routing(
         self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
@@ -376,11 +388,17 @@ class ActivePolicyGateway(Gateway):
                 record = read_candidate_in_transaction(conn, manifest.b.policy_id, manifest.b.version)
                 if record and record.snapshot.config_hash == manifest.b.config_hash:
                     try:
-                        if manifest.mode == "live":
+                        if manifest.mode == "live" and manifest.held_out_run_id is not None:
                             self._check_experiment_gate(conn, row, record, manifest, at)
-                        candidate_routing = self.bind_snapshot(record, app_id, messages, at)
+                        candidate_routing = self.bind_snapshot(
+                            record, app_id, messages, at, max_output_tokens=active.requested_output_tokens,
+                        )
                         bound = {model.model_id for model in candidate_routing.policy.models}
-                        if bound == {model.id for model in record.snapshot.models}:
+                        pinned = {model.id for model in record.snapshot.models}
+                        usable = (
+                            bool(bound) and pinned <= bound if candidate_routing.smart_routing is not None else bound == pinned
+                        )
+                        if usable:
                             reservation = Decimal(candidate_routing.policy.max_cost_units) / _COST_SCALE
                     except (PolicyError, RoutingError):
                         candidate_routing = None
@@ -432,6 +450,7 @@ class ActivePolicyGateway(Gateway):
 
     def bind_snapshot(
         self, record: PolicyVersion, app_id: str, messages: list[ChatMessage], at: datetime,
+        *, max_output_tokens: int | None = None,
     ) -> RequestRouting:
         if record.snapshot.application_id not in (None, app_id):
             raise RoutingError(503, "NO_ROUTE", "Routing policy does not match the application")
@@ -443,10 +462,11 @@ class ActivePolicyGateway(Gateway):
         ])
         if input_bound > self._config.max_input_tokens:
             raise RoutingError(400, "VALIDATION_ERROR", "The input exceeds the gateway token reservation")
-        return self.plan_snapshot(record, app_id, at, input_bound=input_bound)
+        return self.plan_snapshot(record, app_id, at, input_bound=input_bound, max_output_tokens=max_output_tokens)
 
     def plan_snapshot(
         self, record: PolicyVersion, app_id: str, at: datetime, *, input_bound: int | None = None,
+        max_output_tokens: int | None = None,
     ) -> RequestRouting:
         """Build dispatch bindings without calling providers. Default to the configured input ceiling."""
         snapshot = record.snapshot
@@ -520,7 +540,9 @@ class ActivePolicyGateway(Gateway):
                         or not model.supports_chat or vendor is None
                         or not catalog_revision_matches(selected.catalog_revision, provider, model, prices=selected.prices)):
                     continue
-                plan = _token_plan(model, selected, config, input_bound, cost_limit, at, deadline)
+                plan = _token_plan(
+                    model, selected, config, input_bound, cost_limit, at, deadline, max_output_tokens=max_output_tokens,
+                )
                 if plan is None:
                     continue
                 key = resolve_provider_key(provider, self._settings)
@@ -566,4 +588,6 @@ class ActivePolicyGateway(Gateway):
         adapter = LiteLLMProvider(bindings)
         return RequestRouting(
             policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices), policy_name=snapshot.name,
+            smart_routing=snapshot.smart_routing, config_hash=snapshot.config_hash,
+            requested_output_tokens=max_output_tokens,
         )

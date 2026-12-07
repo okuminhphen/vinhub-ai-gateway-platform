@@ -6,7 +6,6 @@ import re
 from collections import Counter
 from datetime import datetime, timedelta
 from decimal import Decimal
-from math import ceil
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -24,7 +23,12 @@ from src.services.activation import ActivationService
 from src.services.observability import TraceQuery, TraceStore
 from src.services.policy import PolicyService
 from src.services.policy_bootstrap import bootstrap_candidate
-from src.services.policy_recommendations import eligible_trace, recommend_fallback
+from src.services.policy_recommendations import (
+    eligible_trace,
+    percentile95,
+    recommend_fallback,
+    recommend_smart_routing,
+)
 from src.services.postgres_policy_optimization import OptimizationStore, conflict
 from src.services.prompt_routing import redact_pii
 
@@ -44,10 +48,6 @@ def reference(record: PolicyVersion | None) -> PolicyReference | None:
     if record is None:
         return None
     return PolicyReference(policy_id=record.policy_id, version=record.version, config_hash=record.snapshot.config_hash)
-
-
-def percentile95(values: list[int]) -> int | None:
-    return sorted(values)[ceil(len(values) * .95) - 1] if values else None
 
 
 def applied_preferences(stored: Preference, overrides: PreferenceOverrides | None) -> Preference:
@@ -103,7 +103,7 @@ class PolicyAdvisor:
                 })
         return sources
 
-    def context(self, model_ref: str | None = None) -> dict:
+    def context(self, model_ref: str | None = None, *, message: str = "") -> dict:
         active = self.active()
         pref = self.store.preference()
         at = self.policies.store.now()
@@ -127,19 +127,54 @@ class PolicyAdvisor:
             ] if snapshot else [],
             "fallback_on": list(snapshot.fallback_on) if snapshot else [],
         }
+        objective = snapshot.smart_routing if snapshot else None
+        if objective is not None:
+            configured_ids = objective.allowed_model_ids or tuple(catalog_ids)
+            eligible_ids = [
+                model_id for model_id in configured_ids if (model := self.policies.store.models.get(model_id)) is not None
+                and (not objective.allowed_provider_ids or model.provider_id in objective.allowed_provider_ids)
+            ]
+            for model_id in {*eligible_ids, *objective.explicit_fallback_models}:
+                if model := self.policies.store.models.get(model_id):
+                    model_names[model_id] = redact_pii(model.model_name)
+            suitability, cost, latency = objective.normalized_weights()
+            context["smart_routing"] = {
+                "strategy": objective.strategy,
+                "weights": {"suitability": suitability, "cost": cost, "latency": latency},
+                "allowed_models": [model_names.get(model_id, model_id) for model_id in eligible_ids],
+                "explicit_fallback_models": [model_names.get(model_id, model_id)
+                                             for model_id in objective.explicit_fallback_models],
+                "max_estimated_cost_usd": str(objective.max_estimated_cost_usd)
+                if objective.max_estimated_cost_usd is not None else None,
+            }
+        names = {model_id: redact_pii(self.policies.store.models[model_id].model_name) for model_id in catalog_ids}
+        names.update(model_names)
+        if objective is not None and message:
+            # Recover an unambiguous catalog name when the model omits the optional tool argument.
+            named = {
+                model_id for model_id, name in names.items()
+                if any(re.search(r"(?<![\w./-])" + re.escape(value) + r"(?![\w/-]|\.\w)", message, re.I)
+                       for value in (model_id, name) if value)
+            }
+            if len(named) == 1:
+                model_ref = next(iter(named))
         if model_ref:
-            names = {model_id: redact_pii(self.policies.store.models[model_id].model_name) for model_id in catalog_ids}
-            names.update(model_names)
             key = re.sub(r"[^a-z0-9]", "", model_ref.casefold())
             matches = {model_id for model_id, name in names.items()
                        if model_id == model_ref or re.sub(r"[^a-z0-9]", "", name.casefold()) == key}
             model_id = model_ref if model_ref in names else next(iter(matches)) if len(matches) == 1 else None
             if model_id:
-                metrics, rows = self.metrics(7, difficulty="hard")
+                metrics, rows = self.metrics(7, difficulty=None if objective is not None else "hard")
                 count = sum(any(attempt.model_id == model_id for attempt in row.attempts) for row in rows)
                 context["model_evidence"] = {
                     "model": names[model_id], "requests": count, "truncated": metrics["truncated"],
                 }
+                if objective is not None:
+                    context["model_evidence"].update({
+                        "selected_requests": sum(row.routing.selected_model == model_id for row in rows),
+                        "successful_requests": sum(row.status == "success" and row.routing.actual_model == model_id
+                                                   for row in rows),
+                    })
             else:
                 context["model_evidence"] = {"model": None, "requests": None}
         return context
@@ -166,8 +201,9 @@ class PolicyAdvisor:
         )
         included = [
             row for row in rows if active and eligible_trace(row, self.app_id, active.version)
-            and (activated_at is None or row.created_at >= activated_at)
-            and (difficulty is None or (row.classification and row.classification.difficulty == difficulty))
+            and (active.snapshot.smart_routing is not None or activated_at is None or row.created_at >= activated_at)
+            and (active.snapshot.smart_routing is not None or difficulty is None
+                 or (row.classification and row.classification.difficulty == difficulty))
             and (model_id is None or (row.routing.actual_model or row.routing.selected_model) == model_id)
         ]
         costs = [row.estimated_cost_usd for row in included if row.estimated_cost_usd is not None]
@@ -178,7 +214,8 @@ class PolicyAdvisor:
             key = (row.routing.actual_model or row.routing.selected_model, label)
             groups.setdefault(key, []).append(row)
         before = [row for row in rows if active and row.routing
-                  and (row.routing.policy_version != active.version or (activated_at and row.created_at < activated_at))
+                  and (row.routing.policy_version != active.version
+                       or (active.snapshot.smart_routing is None and activated_at and row.created_at < activated_at))
                   and (activated_at is None or row.created_at < activated_at)
                   and eligible_trace(row, self.app_id, row.routing.policy_version)]
         return {
@@ -219,24 +256,42 @@ class PolicyAdvisor:
         if mode == "optimize":
             if base is None:
                 return None, {**evidence, "reason": "no_app_policy"}
-            plan = self.gateway.plan_snapshot(base, self.app_id, at).policy
+            plan = self.gateway.advice_plan(base, self.app_id, at)
             verified = {model.model_id for model in plan.models if self.policies.catalog.model_issue(
                 model.model_id, at, require_verification=True,
             ) is None}
-            pick = recommend_fallback(base, plan, traces, verified, preferences.objective)
-            if pick is None:
-                return None, {**evidence, "reason": "no_supported_signal"}
             before = draft_from(base)
-            candidate = before.model_copy(update={"rules": [
-                rule.model_copy(update={"fallback_models": pick.fallback_after})
-                if (rule.task_type, rule.difficulty) == (pick.task_type, pick.difficulty) else rule
-                for rule in before.rules
-            ]})
-            pick_data = pick.model_dump(mode="json")
-            evidence["estimates"] = {key: value for key, value in pick_data.items() if key.endswith("_usd")}
-            evidence["signal"] = {key: value for key, value in pick_data.items() if not key.endswith("_usd")}
-            diff = [{"field": f"rules[{pick.task_type}/{pick.difficulty}].fallback_models",
-                     "before": list(pick.fallback_before), "after": list(pick.fallback_after)}]
+            if before.smart_routing is not None:
+                recommendation = recommend_smart_routing(base, plan, traces, verified, preferences)
+                if recommendation is None:
+                    return None, {**evidence, "reason": "no_supported_signal"}
+                candidate = before.model_copy(update={
+                    "smart_routing": recommendation.smart_routing,
+                    "constraints": before.constraints.model_copy(update={
+                        "max_cost_per_request_usd": recommendation.max_cost_per_request_usd,
+                    }),
+                })
+                evidence["smart_routing_signal"] = recommendation.model_dump(mode="json", exclude={"smart_routing"})
+                diff = []
+                for section in ("smart_routing", "constraints"):
+                    old = getattr(before, section).model_dump(mode="json")
+                    new = getattr(candidate, section).model_dump(mode="json")
+                    diff.extend({"field": f"{section}.{key}", "before": old[key], "after": value}
+                                for key, value in new.items() if old[key] != value)
+            else:
+                pick = recommend_fallback(base, plan, traces, verified, preferences.objective)
+                if pick is None:
+                    return None, {**evidence, "reason": "no_supported_signal"}
+                candidate = before.model_copy(update={"rules": [
+                    rule.model_copy(update={"fallback_models": pick.fallback_after})
+                    if (rule.task_type, rule.difficulty) == (pick.task_type, pick.difficulty) else rule
+                    for rule in before.rules
+                ]})
+                pick_data = pick.model_dump(mode="json")
+                evidence["estimates"] = {key: value for key, value in pick_data.items() if key.endswith("_usd")}
+                evidence["signal"] = {key: value for key, value in pick_data.items() if not key.endswith("_usd")}
+                diff = [{"field": f"rules[{pick.task_type}/{pick.difficulty}].fallback_models",
+                         "before": list(pick.fallback_before), "after": list(pick.fallback_after)}]
         else:
             if base is not None:
                 return None, {**evidence, "reason": "app_policy_exists"}
@@ -245,8 +300,7 @@ class PolicyAdvisor:
             if candidate is None:
                 return None, {**evidence, "reason": "no_approved_template"}
             evidence["assumptions"] = [
-                "The current global policy is the approved starting template.",
-                "Schedule held-out regression for this application before activation.",
+                "Đề xuất kế thừa policy toàn hệ thống đang hoạt động.",
             ]
             diff = [{"field": "application_id", "before": None, "after": self.app_id}]
         snapshot = self.policies.preview_draft(candidate)
@@ -257,14 +311,18 @@ class PolicyAdvisor:
             policy_limit = candidate.constraints.max_cost_per_request_usd
             if policy_limit is None or policy_limit > preferences.cost_limit_usd:
                 unmet.append("policy_cost_limit_not_enforced")
-        if preferences.p95_ms is not None and (metrics["p95_ms"] is None or metrics["p95_ms"] > preferences.p95_ms):
+        signal = evidence.get("smart_routing_signal")
+        p95 = signal["candidate_p95_ms"] if signal and signal["signal"] == "latency" else metrics["p95_ms"]
+        if preferences.p95_ms is not None and (p95 is None or p95 > preferences.p95_ms):
             unmet.append("latency_unverified_or_exceeds_preference")
         if preferences.quality_floor is not None:
             unmet.append("quality_unverified")
         metric = {"reliability": "error_rate", "latency": "p95_ms", "cost": "cost_per_request"}[preferences.objective]
         for trial in evidence["experiment_refs"]:
             tested = self.policies.store.versions.get(trial["b_version"])
-            if (tested and draft_from(tested).rules == candidate.rules and trial["primary_metric"] == metric
+            if (tested and (tested.snapshot.rules, tested.snapshot.smart_routing)
+                    == (tuple(candidate.rules), candidate.smart_routing)
+                    and trial["primary_metric"] == metric
                     and Decimal(trial["delta_b_minus_a"]) > 0):
                 unmet.append("experiment_regressed_objective")
                 break
@@ -338,7 +396,9 @@ class PolicyAdvisor:
                     raise conflict("PROPOSAL_STALE", "This application already has a draft.")
                 draft = self.policies.create_policy(actor, proposal.after)
             else:
-                draft = self.policies.update_policy(actor, base.policy_id, PolicyUpdate(rules=proposal.after.rules))
+                draft = self.policies.update_policy(actor, base.policy_id, PolicyUpdate(
+                    rules=proposal.after.rules, smart_routing=proposal.after.smart_routing, constraints=proposal.after.constraints,
+                ))
         decision = Decision(
             actor_id=actor.id, action=body.action, reason=redact_pii(body.reason), created_at=self.policies.store.now(),
             draft_policy_id=draft.policy_id if draft else None, draft_version=draft.version if draft else None,

@@ -1,6 +1,20 @@
 import { requestApi } from "./f02Api";
 import type { PolicyInput } from "./f03Api";
 
+export type ProposalValue = string[] | string | number | null;
+export type SmartRoutingSignal = {
+  signal: "fallback" | "latency" | "cost" | "reliability";
+  trace_ids: string[];
+  sample_count: number;
+  candidate_model_id: string | null;
+  observed_p95_ms: number | null;
+  candidate_p95_ms: number | null;
+  observed_mean_cost_usd: string | null;
+  candidate_mean_cost_usd: string | null;
+  error_rate: string | null;
+  remaining_budget_usd: string | null;
+};
+
 export type PolicyRef = { policy_id: string; version: string; config_hash: string };
 export type PreferenceValues = {
   objective: "reliability" | "cost" | "latency";
@@ -25,13 +39,14 @@ export type Proposal = {
   preference_version: number;
   before: PolicyInput | null;
   after: PolicyInput;
-  diff: { field: string; before: string[] | string | null; after: string[] | string | null }[];
+  diff: { field: string; before: ProposalValue; after: ProposalValue }[];
   eligible: boolean;
   validation: { valid: boolean; issues: { code: string; message: string }[] };
   decision: Decision | null;
   evidence: {
     observed: { requests: number; cost_coverage: number; p95_ms: number | null; window_start: string; window_end: string; truncated: boolean };
     signal?: { unrecovered_timeouts: number; candidate_successes: number; timeout_trace_ids: string[]; candidate_trace_ids: string[] };
+    smart_routing_signal?: SmartRoutingSignal;
     estimates: { remaining_budget_usd: string; current_fallback_reservation_usd: string; proposed_fallback_reservation_usd: string } | null;
     assumptions?: string[];
     unmet_preferences: string[];
@@ -65,7 +80,7 @@ export function minimumLiveKeys(shareBps: number, samples: number): number {
 export type ExperimentMode = "fixture" | "live";
 export type ExperimentAssignmentUnit = "request" | "gateway_key";
 export type ExperimentInput = {
-  policy_id: string; version: string; held_out_run_id: string; mode: ExperimentMode;
+  policy_id: string; version: string; held_out_run_id?: string | null; mode: ExperimentMode;
   assignment_unit: ExperimentAssignmentUnit; eligible_key_ids: string[];
   share_bps: number; cost_cap_usd: string; ends_at: string; min_samples_per_arm: number;
   max_b_error_rate: string; primary_metric: "error_rate" | "p95_ms" | "cost_per_request";

@@ -97,6 +97,7 @@ class RoutingRequest:
     prompt: str
     messages: tuple[ChatMessage, ...] = ()
     temperature: float | None = None
+    max_output_tokens: int | None = None
 
     def __post_init__(self) -> None:
         if not self.request_id or not self.app_id:

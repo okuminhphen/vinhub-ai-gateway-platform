@@ -173,12 +173,12 @@ def delete_chat(
     return Response(status_code=204)
 
 
-def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None) -> dict:
+def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None, message: str) -> dict:
     allowed_traces = {}
 
     def context(model_ref: str | None = None) -> dict:
         with advisor_transaction(url, app_id, request) as advisor:
-            data = advisor.context(model_ref)
+            data = advisor.context(model_ref, message=message)
             if previous:
                 proposal = _current(advisor, advisor.store.proposal(previous))
                 data["previous_proposal"] = {
@@ -255,7 +255,7 @@ def post_chat(
     try:
         model = _chat_model(request, application_id)
         previous = next((entry["proposal_id"] for entry in reversed(session["messages"]) if entry.get("proposal_id")), None)
-        handlers = _tool_handlers(request, url, application_id, previous)
+        handlers = _tool_handlers(request, url, application_id, previous, sanitized)
         result = run_policy_chat(model, session["messages"], sanitized, handlers) if model else (
             ChatResult("Mô hình hỗ trợ đang không khả dụng cho ứng dụng này.", "model_unavailable", [], "model_unavailable")
         )

@@ -150,10 +150,12 @@ class ResponseCache:
 
     def key(
         self, app: str, version: str, activation: str, fingerprint: str, model: str, temperature: float | None,
-        messages: list[ChatMessage],
+        messages: list[ChatMessage], *, max_output_tokens: int | None = None,
     ) -> str:
         payload = [app, version, activation, fingerprint, model, temperature,
                    [[message.role, message.content] for message in messages]]
+        if max_output_tokens is not None:
+            payload.append(max_output_tokens)
         canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
         return hmac.digest(self._hmac_key, canonical, "sha256").hex()
 

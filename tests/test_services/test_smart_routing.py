@@ -16,7 +16,8 @@ import pytest
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import TokenUsage
 from src.models.policy import Model, ModelPrice, Provider
-from src.models.routing import ModelCandidate, PolicySnapshot as LegacyRoutingSnapshot, ProviderCompletion
+from src.models.routing import ModelCandidate, ProviderCompletion
+from src.models.routing import PolicySnapshot as LegacyRoutingSnapshot
 from src.services.gateway import Gateway, RequestRouting
 from src.services.observability import InMemoryTraceStore, VersionedPricing
 from src.services.policy_store import PolicyStore
@@ -28,12 +29,9 @@ from src.services.smart_routing import (
     NoEligibleModelError,
     SmartRouter,
     SmartRoutingObjective,
-    build_jev_payload,
     extract_request_metadata,
     filter_candidates,
     normalize_jev_response,
-    rank_candidates,
-    validate_jev_decision,
 )
 
 

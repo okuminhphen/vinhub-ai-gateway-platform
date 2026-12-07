@@ -10,9 +10,9 @@ Platform Admin xem đề xuất dựa trên metrics lịch sử cho từng ứng
 
 ### US1 · Hỏi chatbot cách tối ưu policy đang chạy (P1)
 
-Admin chọn PhungAPP trong Policies và hỏi “Tối ưu policy hiện tại cho tôi”. Chatbot đọc policy active, preference, metrics và trace thuộc app, rồi trả một thay đổi fallback có thể kiểm thử.
+Admin chọn ứng dụng trong Routing Policy và hỏi “Tối ưu policy hiện tại cho tôi”. Trợ lý đọc Dynamic Jev, preference và trace của app, rồi trình bày một thay đổi có căn cứ hoặc lý do thiếu tín hiệu.
 
-**Independent Test** — Dùng app thử có snapshot như v20, trace hard bị timeout và có kết quả thành công của model ứng viên. Kiểm tra đề xuất chuyển hard fallback sang GPT-OSS 120B, kèm policy trước/sau, căn cứ ngân sách và trạng thái kiểm định.
+**Independent Test** — Dùng app có Dynamic Jev active và trace hợp lệ. Kiểm tra fallback khác provider sau lỗi chưa phục hồi, chuyển sang ưu tiên độ trễ/chi phí khi có model phù hợp hơn, và chuyển về Cân bằng khi tỷ lệ lỗi từ 20%. Diff hiển thị snapshot, số đo và link trace.
 
 1. **Given** mẫu đủ và ứng viên đủ điều kiện, **when** Admin hỏi tối ưu, **then** chatbot trình bày diff, cost đã đo, số mẫu, trace và điều kiện cần kiểm thử. Chi phí dành trước cho lượt gọi được ghi riêng với chi phí thực đo.
 2. **Given** cùng phiên chat, **when** Admin hỏi tiếp “Vì sao không dùng mini?”, **then** chatbot dùng cùng app và proposal, giải thích bằng số liệu liên quan. Nếu policy đã đổi, chatbot đánh dấu đề xuất cũ.
@@ -20,7 +20,7 @@ Admin chọn PhungAPP trong Policies và hỏi “Tối ưu policy hiện tại 
 
 ### US2 · Duyệt proposal để tạo draft và quyết định kích hoạt (P1)
 
-Admin xem trước/sau và bằng chứng, sau đó chọn tạo draft hoặc bỏ qua. Draft dùng luồng kiểm tra cấu hình và xác nhận kích hoạt của Routing Policy.
+Routing Policy có hai tab trên cùng một mục điều hướng. Trong **Trợ lý policy**, Admin xem trước/sau và bằng chứng rồi xác nhận tạo draft hoặc bỏ qua. Liên kết đến draft mở đúng phiên bản trong **Policy thủ công**. Admin xác nhận riêng và ghi lý do khi kích hoạt hoặc khôi phục policy.
 
 **Independent Test** — Seed một proposal. Hai lần gửi cùng quyết định tạo đúng một draft. Ca bỏ qua và ca proposal đã cũ giữ policy active.
 
@@ -50,9 +50,9 @@ Admin bật phân tích định kỳ cho app. Hệ thống kiểm tra metrics m�
 
 ### US5 · Thử A/B định tuyến và xem bằng chứng (P2)
 
-Admin dùng một app để so policy active A và ứng viên B đã đạt held-out. Khi tạo thử nghiệm live, Admin chọn chia theo request hoặc Gateway key. Admin duyệt điều kiện thử nghiệm rồi xem chất lượng, chi phí, latency và lỗi theo từng nhánh.
+Admin dùng một app để so policy active A và draft B. Khi tạo thử nghiệm live, Admin chọn chia theo request hoặc Gateway key. Admin xác nhận trực tiếp và ghi lý do rồi xem chất lượng, chi phí, latency và lỗi theo từng nhánh.
 
-**Independent Test** — Với app đã opt-in, bằng chứng held-out hợp lệ và một Gateway key, gửi nhiều request để kiểm tra cả hai nhánh và một snapshot cho mỗi request. Kiểm tra cách gán cố định theo key, dừng B khi chạm guardrail và kết quả đủ hoặc thiếu mẫu.
+**Independent Test** — Với app đã opt-in, dùng Gateway key gửi request vào cả hai nhánh. Mỗi request chạy đúng một snapshot Dynamic Jev. Kiểm tra gán cố định theo key, cap, dừng B khi chạm guardrail và kết quả khi thiếu mẫu. Manifest cũ có mã held-out tiếp tục đối chiếu bằng chứng đã ghi.
 
 1. **Given** A và B đúng scope, bằng chứng phù hợp còn hiệu lực và Admin đã duyệt thử, **when** có request đủ điều kiện, **then** request được gán A hoặc B một cách ổn định. Hệ thống ghi nhánh và kết quả kể cả khi request lỗi. Với live, request phải qua Gateway key còn hiệu lực của app và thuộc danh sách nếu có. Playground nằm ngoài thử nghiệm.
 2. **Given** chạm giới hạn thử, hết hạn hoặc bằng chứng không còn hiệu lực, **when** có request mới, **then** hệ thống ngừng cấp B. Request đang chạy giữ snapshot đã nhận và policy active giữ trạng thái.
@@ -87,12 +87,12 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 | FR-001 | Mỗi lần phân tích, chat, preference, proposal, thử nghiệm hoặc gửi cảnh báo có đúng một app đã xác thực. Admin chỉ làm việc trên app thuộc phạm vi quản trị. |
 | FR-002 | Chatbot hỗ trợ intent tối ưu và tạo mới, tự chọn công cụ đã cấp để đọc bằng chứng, giữ ngữ cảnh theo app và trả thẻ có policy trước/sau hoặc ghi rõ chưa có policy để so. Lượt đầu yêu cầu model chọn tool. Hệ thống phân biệt chưa gọi được tool, thiếu bằng chứng, vướng điều kiện và có đề xuất. Lỗi tool hoàn tất lượt chat với trạng thái an toàn để Admin tiếp tục hỏi. |
 | FR-003 | Diff có đúng snapshot nguồn, version/hash, preference, cửa sổ, phạm vi mẫu, kết quả kiểm tra và các trace được phép. Trình bày riêng số thực đo, ước tính và dữ kiện thiếu. |
-| FR-004 | Lượt tối ưu pilot chỉ đề xuất thay phần tử fallback đầu của một rule khi có bằng chứng phù hợp với cơ chế timeout/ngân sách. Chọn từ catalog và quyền app, ưu tiên mô hình đã có bằng chứng thành công. Không dùng held-out để chọn ứng viên. |
+| FR-004 | Tối ưu Dynamic Jev dùng trace cùng app/phiên bản và model đã xác minh trong pool. Fallback ưu tiên model khác provider đã thành công và còn vừa ngân sách. Có thể chuyển chiến lược theo p95, chi phí hoặc lỗi từ 20%. Đề xuất chi phí đồng bộ trần ước tính Jev và giới hạn request theo preference. Loại trace explicit, cache hit, cờ an toàn, thử nghiệm, hủy và timeout mô phỏng. |
 | FR-005 | Lập lịch mặc định mỗi 24 giờ theo app bật tính năng, phân tích bằng logic kiểm thử được và ghi lý do bỏ qua. Retry và trùng kỳ không mở proposal trùng. Đường định kỳ không gọi LLM. Nếu có draft mới hơn bản active hoặc đã có đề xuất tương đương đang chờ, worker ghi lý do và bỏ qua. |
 | FR-006 | Lưu preference version theo app, tách ràng buộc bắt buộc khỏi ưu tiên. Ghi người đổi và thời điểm. Thay đổi preference bắt buộc có xác nhận lưu riêng. Chat có phạm vi Admin/app và xóa được. |
 | FR-007 | Proposal tạo mới trên app thiếu lịch sử chỉ dùng mẫu, catalog và benchmark đã duyệt. Kết quả phải ghi giả định, tình trạng kế thừa global nếu có và bài kiểm tra cần chạy. Proposal áp dụng riêng cho app. |
 | FR-008 | Admin có hai hành động rõ ràng là tạo draft hoặc bỏ qua. Hệ thống tái kiểm scope và base, lưu kết quả cùng audit và trả cùng draft khi retry cùng quyết định. Chatbot chỉ đề xuất và validate. Admin có thể bỏ qua đề xuất đã cũ và việc tạo draft từ đề xuất đó bị từ chối. |
-| FR-009 | Thử nghiệm A/B trên traffic thật yêu cầu held-out PASS còn hiệu lực và đúng snapshot/runtime. Áp dụng phiên bản vào policy active dùng quy trình xác nhận trực tiếp của F03. |
+| FR-009 | A/B mặc định dùng xác nhận trực tiếp của Platform Admin, với lý do 10–500 ký tự. Live yêu cầu app đã opt-in. Khi caller gửi `held_out_run_id`, hệ thống kiểm bằng chứng theo quy tắc tương thích cho đúng snapshot và runtime. Áp dụng vào policy active dùng xác nhận riêng của F03. |
 | FR-010 | Một app có tối đa một thử đang chạy. Ghim hai snapshot và định nghĩa traffic, đơn vị phân nhóm, tỷ lệ, thời hạn, cap, chỉ số và điều kiện dừng trước khi thử. Mỗi request chạy một nhánh. Thử live dùng ID request do Gateway tạo hoặc ID Gateway key đã xác thực. Chia theo Gateway key cần danh sách và đủ key phân biệt khi tạo và bắt đầu. Chia theo request cho phép bỏ trống danh sách để mọi key hợp lệ của app tham gia. Fixture chỉ chia theo request trong môi trường test. |
 | FR-011 | Giữ bằng chứng A/B cho cả request thành công và lỗi. Dừng cấp B khi guardrail chạm, hết hạn, vượt cap hoặc bằng chứng mất hiệu lực. Sau đó hệ thống dùng A cho request mới khi A vẫn là active. Các ràng buộc F01 áp dụng như nhau cho hai nhánh. |
 | FR-012 | Hiển thị số mẫu và độ phủ theo biến thể, p95, chi phí, tỷ lệ lỗi và chất lượng có nguồn. Cảnh báo lệch tỷ lệ gán và báo chưa kết luận nếu thiếu điều kiện. Kết quả A/B hợp lệ gắn với policy và làm đầu vào cho phân tích kỳ sau, không tự kích hoạt. Chi phí thiếu usage giữ phần dự trù và báo thiếu độ phủ. Báo cáo nêu đơn vị gán và dùng số đơn vị đó để kiểm cỡ mẫu và SRM. Kiểm SRM cần tối thiểu năm đơn vị kỳ vọng mỗi nhánh. Với live theo request, cảnh báo cùng một client có thể gặp cả hai nhánh được hiển thị độc lập với kết luận. |
@@ -112,7 +112,7 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 
 ### Measurable Outcomes
 
-- **SC-001** — Hai lời nhắc mẫu thành công trên fixture. Tối ưu tái hiện diff hard fallback v20 → v21. Tạo mới ghi chính xác trạng thái policy nguồn. Một câu hỏi tiếp theo dùng đúng app và proposal.
+- **SC-001** — Chat trả đúng chiến lược, trọng số và model theo trace Jev. Tối ưu sinh diff `smart_routing` và `constraints` có thể đối chiếu với bản nháp đã tạo. Câu hỏi tiếp theo dùng đúng app và proposal.
 - **SC-002** — Trong các ca thử retry và chạy đồng thời, một app/kỳ chỉ ghi một kết quả phân tích hữu hiệu, một tín hiệu chỉ mở một proposal tương đương đang chờ, một quyết định chỉ tạo một draft và phân tích định kỳ gọi LLM 0 lần.
 - **SC-003** — Các ca từ chối, thiếu quyền, thiếu/hết hạn/sai bằng chứng, đổi version và gửi lại quyết định đều giữ trạng thái active đúng theo hợp đồng F03.
 - **SC-004** — Tất cả request đủ điều kiện trong fixture A/B có một nhánh và một snapshot. Báo cáo chứa cả lượt lỗi, phát hiện lệch tỷ lệ fixture và dừng cấp request mới vào B khi chạm guardrail.
@@ -126,6 +126,6 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 - Mặc định pilot dùng cửa sổ 7 ngày và mỗi 24 giờ phân tích. Điều kiện mẫu và cận cải thiện của live được cấu hình trước khi bật. Fixture đi qua các ngưỡng đã ghi cho fixture của riêng nó.
 - A/B trước hết chạy fixture. Bật traffic thật chỉ sau khi Admin duyệt app, quyền egress, ngân sách, cách phân nhóm và ngưỡng dừng. Thiếu cấu hình thì để live tắt. 10% B là ví dụ, tỷ lệ còn phụ thuộc cỡ mẫu và mức ảnh hưởng được duyệt.
 - Live theo request phù hợp khi cần so chỉ số theo từng request. Nếu cần giữ các request của một Gateway key trong cùng nhánh, Admin chọn chia theo Gateway key.
-- Pilot giới hạn ở policy theo app và đổi fallback do timeout/ngân sách. Tự điều chỉnh threshold, rate limit, guardrail, Global Policy và rollout tự động nằm ngoài đợt này.
+- Ưu tiên và đề xuất tối ưu áp dụng theo app. Admin xác nhận riêng khi tạo draft và kích hoạt phiên bản.
 - Thông báo thật cần đích được Admin cấu hình. Có thể nghiệm thu bằng adapter giả lập. Memory chat theo giới hạn lưu và chính sách PII hiện hành. Trước live, Admin phải chốt thời hạn lưu và quyền gửi ngoài.
 

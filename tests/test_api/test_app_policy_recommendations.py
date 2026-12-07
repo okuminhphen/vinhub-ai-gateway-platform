@@ -8,12 +8,14 @@ from src.config import Settings
 from src.main import app
 from src.models.observability import RequestTrace
 from src.models.policy import Model, ModelSnapshot, PolicySnapshot, PolicyVersion, Provider, SnapshotPrice
+from src.models.policy_optimization import Preference
 from src.models.routing import ModelCandidate
 from src.models.routing import PolicySnapshot as RoutingPlan
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.services.catalog import catalog_revision
 from src.services.litellm_provider import GROQ_ENDPOINT, OPENAI_ENDPOINT
 from src.services.observability import InMemoryTraceStore, VersionedPricing
+from src.services.smart_routing.contracts import SmartRoutingObjective
 from tests.test_api.test_admin_policy import auth_headers, services  # noqa: F401
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
@@ -134,6 +136,42 @@ def test_agent_filters_nonmatching_timeout_traces(policy, plan, trace, other_tra
     ], {"oss"}) is None
 
 
+@pytest.mark.parametrize(("objective", "strategy", "signal"), [
+    ("reliability", "latency_optimized", "reliability"),
+    ("latency", "balanced", "latency"),
+    ("cost", "balanced", "cost"),
+    ("reliability", "balanced", "fallback"),
+])
+def test_smart_recommendation_uses_measured_jev_requests(policy, plan, trace, objective, strategy, signal):
+    from src.services.policy_recommendations import recommend_smart_routing
+
+    record = policy(plan.app_id)
+    record = record.model_copy(update={"snapshot": record.snapshot.model_copy(update={
+        "rules": [], "smart_routing": SmartRoutingObjective(strategy=strategy, allowed_model_ids=("strong", "oss")),
+    })})
+    history = [
+        trace("req_timeout", app_id=plan.app_id).model_copy(update={"classification": None}),
+        trace("req_slow", app_id=plan.app_id, success=True).model_copy(update={
+            "classification": None, "latency_ms": 5000, "estimated_cost_usd": Decimal("0.003"),
+        }),
+        trace("req_fast", app_id=plan.app_id, model="oss", success=True).model_copy(update={
+            "classification": None, "latency_ms": 700, "estimated_cost_usd": Decimal("0.0005"),
+        }),
+    ]
+    pref = Preference(objective=objective, p95_ms=1000 if objective == "latency" else None,
+                      cost_limit_usd="0.002" if objective == "cost" else None)
+    result = recommend_smart_routing(record, plan, history, {"strong", "oss"}, pref)
+    assert result.signal == signal
+    assert "req_fast" in result.trace_ids
+    if signal == "latency":
+        assert result.candidate_p95_ms == 700
+        assert result.smart_routing.normalized_weights() == (0.30, 0.15, 0.55)
+    if signal == "cost":
+        assert result.smart_routing.max_estimated_cost_usd == result.max_cost_per_request_usd == Decimal("0.002")
+    if signal == "fallback":
+        assert result.smart_routing.explicit_fallback_models == ("oss",)
+
+
 @pytest.fixture
 def runtime(monkeypatch, catalog, services):  # noqa: F811
     traces = InMemoryTraceStore(clock=lambda: NOW)
@@ -203,3 +241,33 @@ async def test_endpoint_exposes_diff_without_writing_policy(
     assert services.store.active_for(app_id) == record.version
     assert tuple(services.store.versions) == (record.version,)
     assert services.store.audit == []
+
+
+async def test_jev_endpoint_returns_only_eligible_app_evidence_without_writes(
+    client, services, auth_headers, runtime, policy, trace,  # noqa: F811
+):
+    admin, _, _ = auth_headers
+    app_id = (await client.get("/api/v1/applications", headers=admin)).json()[0]["id"]
+    record = policy(app_id)
+    record = record.model_copy(update={"snapshot": record.snapshot.model_copy(update={
+        "rules": (), "smart_routing": SmartRoutingObjective(allowed_model_ids=("strong", "oss")),
+    })})
+    services.store.clock = lambda: NOW
+    services.store.versions[record.version] = record
+    services.store.set_active(app_id, record.version)
+    runtime.save(trace("req_fail", app_id=app_id).model_copy(update={"classification": None}))
+    runtime.save(trace("req_explicit", app_id=app_id, model="oss", success=True, explicit=True))
+    runtime.save(trace("req_outside", app_id="app_other", model="oss", success=True))
+    empty = (await client.get(ROUTE.format(app_id), headers=admin)).json()
+    assert empty["status"] == "no_supported_signal" and empty["smart_routing_proposal"] is None
+    runtime.save(trace("req_win", app_id=app_id, model="oss", success=True).model_copy(update={"classification": None}))
+
+    response = await client.get(ROUTE.format(app_id), headers=admin)
+    assert response.status_code == 200
+    data = response.json()
+    smart = data["smart_routing_proposal"]
+    assert data["status"] == "proposed" and data["proposal"] is None
+    assert smart["signal"] == "fallback"
+    assert smart["smart_routing"]["explicit_fallback_models"] == ["oss"]
+    assert smart["trace_ids"] == ["req_fail", "req_win"]
+    assert tuple(services.store.versions) == (record.version,) and services.store.audit == []

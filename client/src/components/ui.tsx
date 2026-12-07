@@ -44,13 +44,32 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
 }
 
 /** Tab gạch chân (giống PageTabsList của LiteLLM), dùng để tách các khu vực lớn trong một trang. */
-export function SegmentTabs<T extends string>({ value, options, onChange, label, className = "" }: {
-  value: T; options: readonly { id: T; label: string }[]; onChange: (id: T) => void; label: string; className?: string;
+export function SegmentTabs<T extends string>({ value, options, onChange, label, panelIdPrefix, className = "" }: {
+  value: T; options: readonly { id: T; label: string }[]; onChange: (id: T) => void; label: string;
+  panelIdPrefix?: string; className?: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className={`flex flex-wrap gap-5 border-b border-[var(--line)] text-sm ${className}`}>
+    <div role="tablist" aria-label={label} className={`flex flex-wrap gap-5 border-b border-[var(--line)] text-sm ${className}`}
+      onKeyDown={(event) => {
+        if (!panelIdPrefix) return;
+        const index = options.findIndex((option) => option.id === value);
+        let next: number;
+        switch (event.key) {
+          case "ArrowLeft": next = (index + options.length - 1) % options.length; break;
+          case "ArrowRight": next = (index + 1) % options.length; break;
+          case "Home": next = 0; break;
+          case "End": next = options.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        onChange(options[next].id);
+        event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
+      }}>
       {options.map((o) => (
         <button key={o.id} type="button" role="tab" aria-selected={o.id === value} onClick={() => onChange(o.id)}
+          id={panelIdPrefix && `${panelIdPrefix}-${o.id}-tab`}
+          aria-controls={panelIdPrefix && `${panelIdPrefix}-${o.id}`}
+          tabIndex={panelIdPrefix ? (o.id === value ? 0 : -1) : undefined}
           className={`-mb-px min-h-10 border-b-2 px-0.5 ${o.id === value ? "border-[var(--brand)] font-semibold text-[var(--ink)]" : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"}`}>
           {o.label}
         </button>
