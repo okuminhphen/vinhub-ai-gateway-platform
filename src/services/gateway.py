@@ -127,6 +127,16 @@ class Gateway:
     def _available_models(routing: RequestRouting) -> tuple[str, ...]:
         policy = routing.policy
         routed = {model_id for route in chain(policy.routes.values(), policy.task_routes.values()) for model_id in route}
+        if not routed:
+            smart_obj = routing.smart_routing or (
+                routing.cache_policy.smart_routing if routing.cache_policy is not None else None
+            )
+            if smart_obj is not None:
+                routed = (
+                    set(smart_obj.allowed_model_ids)
+                    if smart_obj.allowed_model_ids
+                    else {candidate.model_id for candidate in policy.models}
+                )
         allowed = routed - policy.blocked_models - policy.unsafe_models
         return tuple(
             sorted(
@@ -382,7 +392,9 @@ class Gateway:
             # A removed primary can make the first actual dispatch a configured fallback.
             classification = trace.classification
             primary = model
-            if model == "auto" and classification:
+            if model == "auto" and smart_decision is not None:
+                primary = smart_decision.selected_model
+            elif model == "auto" and classification:
                 task = classification.task_type if trace.routing.reason == _ROUTING_REASONS["llm"] else "default"
                 rule = snapshot.route(task, classification.difficulty)
                 primary = rule.primary_model if rule else None
