@@ -697,6 +697,12 @@ class MockJevClient:
 # ---------------------------------------------------------------------------
 
 
+def _benchmark_prompt(dataset: str, prompt: str) -> str:
+    if dataset == "math-500" and "\\boxed" not in prompt:
+        return f"{prompt}\n\nSolve the problem step by step and put your final answer within \\boxed{{}}."
+    return prompt
+
+
 async def collect_fixed_async(
     *,
     dataset: str,
@@ -791,12 +797,13 @@ async def collect_fixed_async(
                 if cid in done:
                     continue
                 call_id = ledger.reserve(max_cost_per_request, arm=arm, case_id=cid)
+                prompt_text = _benchmark_prompt(dataset, case["prompt"])
                 if mode == "mock":
                     res = mock_generate(spec, case, is_strong=(arm == "strong"))
                 elif spec.vendor == "openai":
                     assert openai_client is not None
                     res = await call_openai_model(
-                        openai_client, spec, case["prompt"], max_output_tokens=cap, temperature=0.0
+                        openai_client, spec, prompt_text, max_output_tokens=cap, temperature=0.0
                     )
                 else:
                     assert http_client is not None
@@ -804,7 +811,7 @@ async def collect_fixed_async(
                         http_client,
                         gemini_key,
                         spec,
-                        case["prompt"],
+                        prompt_text,
                         max_output_tokens=cap,
                         temperature=0.0,
                     )
