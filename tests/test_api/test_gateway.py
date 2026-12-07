@@ -13,6 +13,23 @@ from tests.fixtures.f05.runtime import regression_request
 from tests.fixtures.g1_integration_preview import configure_demo
 
 
+@pytest.mark.parametrize(("fields", "status"), [
+    ({"max_tokens": 24}, 200),
+    ({"max_completion_tokens": 40, "max_tokens": 24}, 200),
+    ({"max_tokens": 0}, 422),
+    ({"max_completion_tokens": -1}, 422),
+    ({"max_completion_tokens": "12"}, 422),
+    ({"max_tokens": True}, 422),
+    ({"unexpected": 1}, 422),
+])
+def test_gateway_completion_token_fields(pilot, fields, status):
+    client, _, _, _, _, gateway = pilot
+    response = client.post("/v1/chat/completions", headers=gateway, json={
+        "model": "auto", "messages": [{"role": "user", "content": "Answer in one sentence."}], **fields,
+    })
+    assert response.status_code == status
+
+
 @pytest.fixture
 def pilot(monkeypatch):
     monkeypatch.setattr(app, "dependency_overrides", {})

@@ -17,10 +17,10 @@ export function GuidedTour({ step, onStep, onClose }: { step: number; onStep: (s
   const last = step === TOUR_STEPS.length - 1;
   return (
     <div
-      role="dialog"
+      role="region"
       aria-label={t.guideTitle}
       onKeyDown={(e) => e.key === "Escape" && onClose()}
-      className="fixed bottom-4 right-4 z-40 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--brand)] bg-[var(--surface)] p-5 text-sm shadow-xl"
+      className="mb-4 w-full rounded-xl border border-[var(--brand)] bg-[var(--surface)] p-3 text-sm md:fixed md:bottom-4 md:right-4 md:z-40 md:mb-0 md:w-[340px] md:p-5 md:shadow-xl"
     >
       <p className="text-xs text-[var(--muted)]">{t.step} {step + 1} / {TOUR_STEPS.length}</p>
       <h2 className="mt-1 text-base font-semibold">{t[current.title]}</h2>

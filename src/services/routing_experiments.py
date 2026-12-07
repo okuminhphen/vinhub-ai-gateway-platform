@@ -110,7 +110,6 @@ def decide_experiment(
         if manifest.mode == "fixture":
             if settings.app_env != "test":
                 raise conflict("FIXTURE_DISABLED", "Fixture experiments require an isolated test environment.")
-            evidence = activation.check_release_evidence(candidate, manifest.held_out_run_id)
         else:
             if app_id not in live_apps(settings):
                 raise conflict("EXPERIMENT_OPT_IN_REQUIRED", "Live routing experiments are disabled for this app.")
@@ -121,10 +120,16 @@ def decide_experiment(
                 """, (app_id, manifest.eligible_key_ids)).fetchall()
                 if {item["id"] for item in keys} != set(manifest.eligible_key_ids):
                     raise conflict("EXPERIMENT_SCOPE", "The experiment includes an invalid Gateway key ID.")
-            evidence = verify_production_gate(conn, candidate, manifest.held_out_run_id, fingerprint, now)
-        if (activation.criteria_approver and evidence.criteria_version
-                and activation.criteria_approver(evidence.criteria_version) == actor.id):
-            raise conflict("SECOND_APPROVER_REQUIRED", "Use an Admin who did not approve the evaluation criteria.")
+        evidence_expiry = manifest.ends_at
+        if manifest.held_out_run_id is not None:
+            evidence = (
+                activation.check_release_evidence(candidate, manifest.held_out_run_id) if manifest.mode == "fixture"
+                else verify_production_gate(conn, candidate, manifest.held_out_run_id, fingerprint, now)
+            )
+            if (activation.criteria_approver and evidence.criteria_version
+                    and activation.criteria_approver(evidence.criteria_version) == actor.id):
+                raise conflict("SECOND_APPROVER_REQUIRED", "Use an Admin who did not approve the evaluation criteria.")
+            evidence_expiry = evidence.valid_until
         conn.execute("""
             UPDATE f05_routing_experiments SET status = 'completed', ended_at = statement_timestamp(), stop_reason = 'ended'
             WHERE application_id = %s AND status = 'running'
@@ -137,7 +142,7 @@ def decide_experiment(
         conn.execute("""
             UPDATE f05_routing_experiments SET status = 'running', started_at = statement_timestamp(),
                 evidence_expiry = %s WHERE application_id = %s AND id = %s
-        """, (evidence.valid_until, app_id, experiment_id))
+        """, (evidence_expiry, app_id, experiment_id))
     else:
         if row["status"] != "running":
             raise conflict("EXPERIMENT_NOT_RUNNING", "This experiment is not running.")

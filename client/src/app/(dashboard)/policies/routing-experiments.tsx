@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { policyVersionHref } from "@/lib/advisor-chat";
 import { newIdempotencyKey } from "@/lib/evaluations";
 import { messageOf, type PolicyVersion } from "@/lib/f03Api";
 import { advisorApi, minimumLiveKeys, type Experiment, type ExperimentAssignmentUnit, type ExperimentInput, type ExperimentMode } from "@/lib/policy-optimization";
@@ -69,7 +70,7 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
     if (!draft) return;
     const text = (key: string) => String(fields.get(key) ?? "").trim();
     const body: ExperimentInput = {
-      policy_id: draft.id, version: draft.version, held_out_run_id: text("run"), mode,
+      policy_id: draft.id, version: draft.version, mode,
       assignment_unit: mode === "live" ? assignmentUnit : "request",
       eligible_key_ids: mode === "live" ? text("keys").split(/[\s,]+/).filter(Boolean) : [],
       share_bps: Math.round(Number(text("share")) * 100), cost_cap_usd: text("cap"),
@@ -157,8 +158,8 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
             {report.status === "draft" ? "Xác nhận bắt đầu thử" : "Xác nhận dừng thử"}
           </button>
         </div>}
-        <Link className={btnGhost} href={`/policies?policy_id=${report.manifest.b.policy_id}&policy_version=${report.manifest.b.version}`}>
-          Xem phiên bản B trong Policies
+        <Link className={btnGhost} href={policyVersionHref(report.manifest.b.policy_id, report.manifest.b.version)}>
+          Xem phiên bản B
         </Link>
       </div>}
       <details>
@@ -170,7 +171,6 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
               {item.name} · {item.version}
             </option>)}
           </select></label>
-          <label>ID run held-out<input className={input} name="run" required /></label>
           <label>Chế độ<select className={input} value={mode} onChange={(event) => setMode(event.target.value as ExperimentMode)}>
             <option value="live">Live</option><option value="fixture">Fixture</option>
           </select></label>

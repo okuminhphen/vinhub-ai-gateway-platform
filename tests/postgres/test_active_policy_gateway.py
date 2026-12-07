@@ -172,6 +172,56 @@ def draft_for(pilot, *, max_cost="0.01", global_scope=False, response_cache=None
     })
 
 
+def test_jev_http_cache_model_scope_token_caps_and_guardrail_count(pilot, monkeypatch):
+    nano = pilot.models["gpt-5-nano"]
+    mini = pilot.models["gpt-5-mini"]
+    gemini = pilot.models["gemini-3.5-flash-lite"]
+    draft = save_policy(pilot.client, pilot.admin, {
+        "name": "Dynamic Jev only", "application_id": pilot.app_id,
+        "smart_routing": {"allowed_model_ids": [nano, mini]},
+        "constraints": {"max_cost_per_request_usd": "0.01"},
+        "response_cache": {"enabled": True, "ttl_seconds": 60, "data_classification": "synthetic"},
+    })
+    activation = {"version": draft["version"], "confirm": True, "reason": "Confirm Dynamic Jev test policy"}
+    assert pilot.client.post(f'/api/v1/admin/routing-policies/{draft["id"]}/activate',
+                             headers=pilot.admin, json=activation).status_code == 200
+    guardrails = "/api/v1/admin/guardrail-policies"
+    guardrail = pilot.client.post(guardrails, headers=pilot.admin, json={
+        "name": "QA app guardrail", "application_id": pilot.app_id, "egress": {"blocked_model_ids": [mini]},
+    }).json()
+    assert pilot.client.post(f'{guardrails}/{guardrail["id"]}/activate', headers=pilot.admin,
+                             json={**activation, "version": guardrail["version"]}).status_code == 200
+    monkeypatch.setattr(app.state.gateway, "response_cache",
+                        ResponseCache(MemoryCacheStore(), Fernet.generate_key().decode()))
+    result = pilot.client.get("/v1/models", headers=pilot.gateway)
+    assert result.status_code == 200
+    assert [row["id"] for row in result.json()["data"]] == ["auto", nano]
+    assert send(pilot, EASY, model=mini).status_code == 403
+    assert send(pilot, EASY, model=gemini).status_code == 403
+
+    body = {"model": "auto", "messages": [{"role": "user", "content": EASY}], "max_tokens": 80}
+    first = pilot.client.post("/v1/chat/completions", json=body, headers=pilot.gateway)
+    again = pilot.client.post("/v1/chat/completions", json=body, headers=pilot.gateway)
+    assert first.status_code == again.status_code == 200
+    assert first.headers["x-gateway-cache"] == "miss" and again.headers["x-gateway-cache"] == "hit"
+    assert trace_for(pilot, again)["cache_source_request_id"] == first.headers["x-request-id"]
+    assert Decimal(trace_for(pilot, again)["estimated_cost_usd"]) == 0
+    assert pilot.llm.calls[-1]["max_completion_tokens"] == 80
+    capped = pilot.client.post("/v1/chat/completions", json={**body, "max_completion_tokens": 60},
+                               headers=pilot.gateway)
+    assert capped.status_code == 200 and capped.headers["x-gateway-cache"] == "miss"
+    assert pilot.llm.calls[-1]["max_completion_tokens"] == 60
+    direct = pilot.client.post("/v1/chat/completions", json={**body, "model": nano, "max_tokens": 100000},
+                                headers=pilot.gateway)
+    assert direct.status_code == 200
+    assert pilot.llm.calls[-1]["max_completion_tokens"] == 256
+
+    masked = send(pilot, "Reply briefly. Check qa@example.test, 079203012345 and 0901234567.")
+    assert masked.status_code == 200
+    assert trace_for(pilot, masked)["pii_masked_count"] == 3
+    assert masked.headers["x-gateway-cache"] == "bypass"
+
+
 def send(pilot, prompt, *, playground=False, model="auto"):
     messages = [{"role": "user", "content": prompt}]
     if playground:

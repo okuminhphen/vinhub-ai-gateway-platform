@@ -21,7 +21,7 @@ class LocalDemoGateway(Gateway):
 
     async def route(
         self, caller: CallerContext, messages: list[ChatMessage], temperature: float | None,
-        *, model: str = "auto", request_id: str | None = None,
+        *, model: str = "auto", request_id: str | None = None, max_output_tokens: int | None = None,
     ) -> dict:
         # Resolve app scope before revealing validation or catalog details.
         self._policy(caller)
@@ -29,7 +29,9 @@ class LocalDemoGateway(Gateway):
             validate_input(self.config, [m.model_dump() for m in self._strip_fault_tag(messages)])
         except ValueError:
             raise RoutingError(400, "VALIDATION_ERROR", "The local demo input exceeds its limit") from None
-        return await super().route(caller, messages, temperature, model=model, request_id=request_id)
+        return await super().route(
+            caller, messages, temperature, model=model, request_id=request_id, max_output_tokens=max_output_tokens,
+        )
 
     def _fault_delay_ms(self, caller: CallerContext) -> int | None:
         return self.config.fault_delay_ms if self.config.fault_injection else None

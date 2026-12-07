@@ -51,6 +51,7 @@ from src.services.prompt_routing import (
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
 from src.services.response_cache import STORE_ERRORS, CachedResponse, ResponseCache
 from src.services.smart_routing.contracts import FinalRoutingDecision, SmartRoutingObjective
+from src.services.smart_routing.request_extractor import DEFAULT_EXPECTED_OUTPUT_TOKENS
 from src.services.smart_routing.router import NoEligibleModelError, SmartRouter
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,11 @@ class RequestRouting:
     experiment: ExperimentAttribution | None = None
     guardrails: tuple[GuardrailPolicySnapshot, ...] = ()
     smart_routing: SmartRoutingObjective | None = None
+    requested_output_tokens: int | None = None
+
+    @property
+    def smart_objective(self) -> SmartRoutingObjective | None:
+        return self.smart_routing or (self.cache_policy.smart_routing if self.cache_policy else None)
 
 
 class Gateway:
@@ -126,7 +132,15 @@ class Gateway:
     @staticmethod
     def _available_models(routing: RequestRouting) -> tuple[str, ...]:
         policy = routing.policy
-        routed = {model_id for route in chain(policy.routes.values(), policy.task_routes.values()) for model_id in route}
+        objective = routing.smart_objective
+        if objective is None:
+            routed = {model_id for route in chain(policy.routes.values(), policy.task_routes.values()) for model_id in route}
+        else:
+            routed = {
+                model.model_id for model in policy.models
+                if (not objective.allowed_model_ids or model.model_id in objective.allowed_model_ids)
+                and (not objective.allowed_provider_ids or model.provider_id in objective.allowed_provider_ids)
+            }
         allowed = routed - policy.blocked_models - policy.unsafe_models
         return tuple(
             sorted(
@@ -145,14 +159,17 @@ class Gateway:
         return policy
 
     async def _resolve(
-        self, caller: CallerContext, messages: list[ChatMessage], at: datetime,
+        self, caller: CallerContext, messages: list[ChatMessage], at: datetime, *, max_output_tokens: int | None = None,
     ) -> RequestRouting:
         guardrails = (
             self.guardrail_resolver(caller.application_id)
             if self.guardrail_resolver and caller.application_id
             else ()
         )
-        return RequestRouting(self._policy(caller), self.providers, self.pricing, guardrails=guardrails)
+        return RequestRouting(
+            self._policy(caller), self.providers, self.pricing, guardrails=guardrails,
+            requested_output_tokens=max_output_tokens,
+        )
 
     async def _experiment_routing(
         self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
@@ -161,7 +178,15 @@ class Gateway:
         return routing
 
     async def models(self, caller: CallerContext) -> tuple[str, ...]:
-        return self._available_models(await self._resolve(caller, [], datetime.now(UTC)))
+        routing = await self._resolve(caller, [], datetime.now(UTC))
+        return self._available_models(self._with_guardrail_egress(routing))
+
+    @staticmethod
+    def _with_guardrail_egress(routing: RequestRouting) -> RequestRouting:
+        policy = routing.policy
+        for guardrail in routing.guardrails:
+            policy = apply_egress_to_routing_policy(policy, guardrail)
+        return routing if policy is routing.policy else replace(routing, policy=policy)
 
     def _fault_delay_ms(self, caller: CallerContext) -> int | None:
         return 0 if caller.application_id in self.fault_injection_app_ids else None
@@ -182,6 +207,7 @@ class Gateway:
         *,
         model: str = "auto",
         request_id: str | None = None,
+        max_output_tokens: int | None = None,
     ) -> dict:
         has_fault_tag = any(FAULT_TAG in message.content for message in messages if message.role == "user")
         simulated_timeout_ms = self._fault_delay_ms(caller) if has_fault_tag else None
@@ -191,16 +217,16 @@ class Gateway:
             raise RoutingError(400, "VALIDATION_ERROR", "At least one non-empty user message is required")
         created_at = datetime.now(UTC)
         started_ms = self.clock.now_ms()
-        routing = await self._resolve(caller, messages, created_at)
+        routing = await self._resolve(
+            caller, messages, created_at,
+            **({"max_output_tokens": max_output_tokens} if max_output_tokens is not None else {}),
+        )
         request_id = request_id or f"req_{uuid4().hex}"
         if model == "auto" and not has_fault_tag and not routing.preview:
             routing = await self._experiment_routing(routing, caller, messages, created_at, request_id)
         guardrails = routing.guardrails
+        routing = self._with_guardrail_egress(routing)
         policy = routing.policy
-        for guardrail in guardrails:
-            policy = apply_egress_to_routing_policy(policy, guardrail)
-        if guardrails:
-            routing = replace(routing, policy=policy)
         dashboard = caller.source == "dashboard"
         available = self._available_models(routing)
         if model != "auto" and model not in available:
@@ -217,8 +243,12 @@ class Gateway:
             circuit_breaker=self.circuit_breaker,
         )
         bypass = self._cache_bypass(routing, caller, messages)
+        guardrail_pii_count = 0
         if guardrails:
             input_eval = evaluate_app_input(guardrails, messages)
+            guardrail_pii_count = input_eval.pii_masked_count
+            if guardrail_pii_count and bypass is None:
+                bypass = "pii"
             safety_flags = tuple(flag for flag in input_eval.safety_flags if flag == PROMPT_INJECTION_FLAG)
             if input_eval.decision == "block":
                 error_code = input_eval.error_code or "GUARDRAIL_BLOCKED"
@@ -228,6 +258,7 @@ class Gateway:
                     latency_ms=int(self.clock.now_ms() - started_ms),
                     cache="bypass" if bypass is not None else None,
                     cache_bypass_reason=bypass, safety_flags=safety_flags, experiment=routing.experiment,
+                    pii_masked_count=guardrail_pii_count,
                 )
                 saved = await self._save_trace(blocked)
                 self._emit_trace(saved, None, started_ms)
@@ -272,6 +303,7 @@ class Gateway:
             fingerprint = ":".join((self.routing_fingerprint, *(guardrail.config_hash for guardrail in guardrails)))
             key = cache.key(
                 policy.app_id, policy.version, routing.activation_id, fingerprint, model, temperature, messages,
+                max_output_tokens=max_output_tokens,
             )
             try:
                 lookup = await cache.lookup(policy.app_id, key, ttl, available_models=available)
@@ -291,11 +323,8 @@ class Gateway:
                         entry.answer, "stop", saved, dashboard=dashboard, policy_name=routing.policy_name,
                     )
         smart_decision: FinalRoutingDecision | None = None
-        smart_objective = routing.smart_routing or (
-            routing.cache_policy.smart_routing if routing.cache_policy is not None else None
-        )
-        if model == "auto" and self.smart_router is not None:
-            effective_objective = smart_objective or SmartRoutingObjective(strategy="balanced")
+        smart_objective = routing.smart_objective
+        if model == "auto" and self.smart_router is not None and smart_objective is not None:
             circuit_open = (
                 self.circuit_breaker.open_providers()
                 if self.circuit_breaker is not None
@@ -306,13 +335,14 @@ class Gateway:
                     request_id=request_id,
                     application_id=policy.app_id,
                     messages=messages,
-                    objective=effective_objective,
+                    objective=smart_objective,
                     policy_version=policy.version,
                     allow_external_egress=policy.allow_external_egress,
                     blocked_model_ids=policy.blocked_models | policy.unsafe_models,
                     circuit_open_providers=circuit_open,
                     available_provider_ids=set(routing.providers.keys()),
                     available_model_ids={m.model_id for m in policy.models} if policy.models else None,
+                    expected_output_tokens=min(DEFAULT_EXPECTED_OUTPUT_TOKENS, max_output_tokens) if max_output_tokens else None,
                     at=created_at,
                 )
             except NoEligibleModelError as exc:
@@ -344,12 +374,13 @@ class Gateway:
                 request_id=request_id,
                 started_ms=started_ms,
                 simulated_timeout_ms=simulated_timeout_ms,
+                max_output_tokens=max_output_tokens,
             )
         except asyncio.CancelledError:
             try:
                 await self._record_trace(
                     router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags,
-                    routing.experiment, smart_decision=smart_decision,
+                    routing.experiment, smart_decision=smart_decision, guardrail_pii_count=guardrail_pii_count,
                 )
             except RoutingError:
                 pass  # Preserve cancellation even if trace storage failed.
@@ -357,7 +388,7 @@ class Gateway:
 
         trace = await self._record_trace(
             router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags,
-            routing.experiment, smart_decision=smart_decision,
+            routing.experiment, smart_decision=smart_decision, guardrail_pii_count=guardrail_pii_count,
         )
         if result.error_code:
             status, code = _ERRORS[result.error_code]
@@ -382,7 +413,9 @@ class Gateway:
             # A removed primary can make the first actual dispatch a configured fallback.
             classification = trace.classification
             primary = model
-            if model == "auto" and classification:
+            if smart_decision is not None:
+                primary = smart_decision.selected_model
+            elif model == "auto" and classification:
                 task = classification.task_type if trace.routing.reason == _ROUTING_REASONS["llm"] else "default"
                 rule = snapshot.route(task, classification.difficulty)
                 primary = rule.primary_model if rule else None
@@ -440,6 +473,7 @@ class Gateway:
         bypass: CacheBypassReason | None, safety_flags: tuple[SafetyFlag, ...],
         experiment: ExperimentAttribution | None = None,
         smart_decision: FinalRoutingDecision | None = None,
+        guardrail_pii_count: int = 0,
     ) -> RequestTrace | None:
         trace = router.traces.get(request_id)
         if trace is None:
@@ -453,6 +487,7 @@ class Gateway:
             "cache_bypass_reason": bypass,
             "safety_flags": safety_flags,
             "experiment": experiment,
+            "pii_masked_count": (record.pii_masked_count or 0) + guardrail_pii_count,
         }
         if smart_decision is not None:
             reason_by_source = {

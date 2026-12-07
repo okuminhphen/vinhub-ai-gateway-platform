@@ -60,6 +60,8 @@ def _error(
 class CompletionRequest(PlaygroundRequest):
     model: str = Field(min_length=1, max_length=128)
     stream: StrictBool = False
+    max_tokens: int | None = Field(default=None, strict=True, ge=1)
+    max_completion_tokens: int | None = Field(default=None, strict=True, ge=1)
 
 
 def gateway_caller(
@@ -126,12 +128,14 @@ async def completions(request: Request, body: CompletionRequest, caller: Caller)
         raise ApiError(400, "STREAM_NOT_SUPPORTED", "Streaming is not supported")
     if request.headers.get("X-Gateway-Cache", "").strip().lower() == "bypass":
         caller = caller.model_copy(update={"bypass_response_cache": True})
+    token_limit = min((value for value in (body.max_tokens, body.max_completion_tokens) if value is not None), default=None)
     result = await get_gateway(request).route(
         caller,
         body.messages,
         body.temperature,
         model=body.model,
         request_id=request.state.request_id,
+        **({"max_output_tokens": token_limit} if token_limit is not None else {}),
     )
     return JSONResponse(
         result,
