@@ -49,6 +49,23 @@
 
 ---
 
+## 2.1. Benchmark Response Cache trên Redis 7.4 (Spec 007 — Fernet AES + HMAC-SHA256)
+
+Đo trực tiếp qua HTTP `POST /v1/chat/completions` trên Uvicorn + FastAPI + **Redis 7.4.12** ([gateway-infra-benchmark/REPORT.md](../../eval/results/gateway-infra-benchmark/REPORT.md), độ trễ upstream hiệu chuẩn theo số đo live MMLU-Pro: `Jev = 203 ms`, `Cheap LLM = 530 ms`, `Strong LLM = 1.800 ms`):
+
+| Chế độ / Kịch bản | Số req | Cache Status | Lượt gọi Jev | Lượt gọi LLM | Chi phí / 1.000 req | Mean (ms) | `p50` (ms) | `p95` (ms) | Tiết kiệm / Nhận xét |
+| --- | ---: | :---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| **Cold (Cache Miss)** | 20 | `miss=20` | 20 | 20 | `$0,5983` | 796,6 | 790,6 | 820,1 | Baseline không cache |
+| **Warm (Cache Hit)** | 60 | `hit=60` | **0** | **0** | **`$0,0000`** | **13,3** | **12,1** | **21,9** | **Nhanh hơn 65,3× (`−98,47%` `p50`) · Tiết kiệm 100% phí** |
+| **Lưu lượng lặp 20%** | 40 | `hit=8 / miss=32` | 32 | 32 | `$0,4786` | 624,1 | 768,1 | 791,1 | Tiết kiệm **−20,0%** chi phí |
+| **Lưu lượng lặp 40%** | 40 | `hit=16 / miss=24` | 24 | 24 | `$0,3590` | 478,3 | 752,0 | 803,4 | Tiết kiệm **−40,0%** chi phí |
+| **Lưu lượng lặp 60%** | 40 | `hit=24 / miss=16` | 16 | 16 | `$0,2393` | 342,1 | **44,5** | 910,7 | Tiết kiệm **−60,0%** chi phí (`p50` giảm `−94,3%`) |
+| **Kiểm chứng PII (Email+SĐT)** | 20 | `bypass=20` (`0` hit) | 20 | 20 | — | — | — | — | **PASS (`0%` rò rỉ PII vào Redis)** |
+
+- **Vá lỗi tương thích Dynamic Jev + Response Cache**: Trong quá trình đo, phát hiện `src/services/gateway.py` trước đó bỏ qua ghi cache với `model="auto"` dưới Dynamic Jev (do `trace.classification` là `None`) và `_available_models()` trả rỗng khi policy không có bảng `Easy/Medium/Hard`. Đã sửa trực tiếp kèm test hồi quy trong `tests/test_services/test_response_cache.py` (**7/7 passed** trên cả Redis 7.4 thật).
+
+---
+
 ## 3. Chi phí Thực tế Toàn bộ Chương trình Benchmark Dynamic Jev (684 ca live · 3 bộ)
 
 Toàn bộ đợt benchmark live đều kiểm soát trần ngân sách qua `BudgetLedger`:
