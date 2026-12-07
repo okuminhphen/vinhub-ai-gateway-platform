@@ -11,6 +11,7 @@ import pytest
 
 from eval.outcomes import read_rows
 from eval.run_jev_public_benchmark import (
+    _benchmark_prompt,
     collect_fixed_async,
     collect_jev_async,
     compute_token_cost,
@@ -206,3 +207,15 @@ def test_missing_jev_cost_marks_g_core_insufficient_data(tmp_path: Path) -> None
     bal = next(r for r in report["summary"] if r["arm"] == "router-jev (balanced)")
     assert bal["cost_coverage_pct"] == 0.0
     assert bal["g_core"] == "INSUFFICIENT_DATA"
+
+
+def test_benchmark_prompt_appends_boxed_instruction_for_math_500() -> None:
+    raw = "Compute 2 + 2."
+    wrapped = _benchmark_prompt("math-500", raw)
+    assert "\\boxed{}" in wrapped
+    assert wrapped.startswith(raw)
+    # Idempotent if already requesting \boxed
+    assert _benchmark_prompt("math-500", wrapped) == wrapped
+    # Other datasets stay untouched
+    assert _benchmark_prompt("mmlu-pro", raw) == raw
+    assert _benchmark_prompt("humaneval-plus", raw) == raw

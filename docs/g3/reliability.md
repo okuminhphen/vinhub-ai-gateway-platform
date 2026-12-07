@@ -1,8 +1,8 @@
 # Reliability — Báo cáo Độ tin cậy & Khả năng Chịu lỗi (G3)
 
-- **Ngày tổng hợp**: 2026-12-06
-- **Nhánh / Commit nguồn**: `origin/develop` (`66fff80`)
-- **Tài liệu & dữ liệu gốc**: [validation.md (mục 3)](../../specs/009-router-safety-global-policy/validation.md#3-benchmark-độ-tin-cậy-reliability--fallback-circuit-breaker-deadline-chi-phí) · [reliability_report.json](../../eval/results/router-security-safety4/reliability_report.json) · [MMLU-Pro public-test REPORT.md](../../eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md)
+- **Ngày tổng hợp**: 2026-12-07
+- **Nhánh / Commit nguồn**: `origin/develop`
+- **Tài liệu & dữ liệu gốc**: [validation.md (mục 3)](../../specs/009-router-safety-global-policy/validation.md#3-benchmark-độ-tin-cậy-reliability--fallback-circuit-breaker-deadline-chi-phí) · [reliability_report.json](../../eval/results/router-security-safety4/reliability_report.json) · [MMLU-Pro public-test REPORT.md](../../eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md) · [MATH-500 dev REPORT.md](../../eval/results/jev-public-benchmark/math-500_dev_live_v2/REPORT.md) · [HumanEval+ public-test REPORT.md](../../eval/results/jev-public-benchmark/humaneval-plus_public-test_live/REPORT.md)
 
 ---
 
@@ -46,10 +46,10 @@ Chạy offline tái lập 100% từ [run_reliability_benchmark.py](../../eval/sa
 
 ---
 
-## 3. Bằng chứng Độ ổn định & Chịu lỗi Thực tế trên Provider Live (`2026-12-06`)
+## 3. Bằng chứng Độ ổn định & Chịu lỗi Thực tế trên Provider Live (`2026-12-06 – 2026-12-07`)
 
-1. **Độ ổn định Dynamic Jev trên 420 lượt gọi live MMLU-Pro**:
-   - Trên cả `dev` (120 ca) và `public-test` (300 ca), API TypeSafe Jev (`jev-1.14.0`) đạt **420/420 (100%) thành công**, **0 lỗi provider**, **0,0% fallback sang heuristic**, với độ trễ ổn định `p50 = 203 ms`, `p95 = 219–250 ms`.
+1. **Độ ổn định Dynamic Jev trên 948 lượt gọi live xuyên 3 bộ benchmark công khai (684 ca)**:
+   - Trên toàn bộ **5 split** gồm `MMLU-Pro dev` (120) + `public-test` (300), `MATH-500 dev` (100 × 2 chiến lược), `HumanEval+ dev` (44 × 2) và `public-test` (120 × 2), API TypeSafe Jev (`jev-1.14.0`) đạt **948/948 (100%) thành công**, **0 lỗi provider**, **0,0% fallback sang heuristic**, với độ trễ ổn định `p50 = 203 ms`, `p95 = 218–250 ms` trên cả 3 miền bài toán (kiến thức đa ngành, toán học, lập trình Python).
 2. **Phát hiện & vá lỗi tương thích tham số `gpt-5-nano` khi test E2E Playground**:
    - Trong đợt test full luồng trên `My APP` (`policy_v27`), khi biến môi trường `F01_GENERATOR_REASONING_EFFORT=none` được bật, Jev chọn `gpt-5-nano` gặp `UnsupportedParamsError` (HTTP 400 từ LiteLLM vì `gpt-5-nano` chỉ nhận `minimal`).
    - Đã thêm `normalize_openai_reasoning_effort()` trong `src/services/litellm_provider.py` kèm unit test hồi quy (`82 passed` trong `test_litellm_provider.py`) và xác minh lại trực tiếp trên Playground `My APP` đạt **200 OK** ở cả `gpt-5-nano` và `gemini-3.5-flash-lite`.

@@ -1,8 +1,8 @@
 # Evaluation Metrics — Báo cáo Đánh giá Dynamic Jev Smart Routing (G3)
 
-- **Ngày tổng hợp**: 2026-12-06
-- **Nhánh / Commit nguồn**: `origin/develop` (`66fff80`)
-- **Phạm vi**: Tổng hợp toàn bộ kết quả đánh giá định tuyến thông minh **Dynamic Jev Smart Routing** (`jev-1.14.0`, chiến lược mặc định `balanced 0.7/0.2/0.1`, bỏ hoàn toàn cơ chế phân tầng `Easy/Medium/Hard`) trên bộ benchmark công khai **MMLU-Pro (420 ca live)** cùng kết quả kiểm thử tự động & kiểm chứng E2E trực tiếp trên Gateway.
+- **Ngày tổng hợp**: 2026-12-07
+- **Nhánh / Commit nguồn**: `origin/develop`
+- **Phạm vi**: Tổng hợp toàn bộ kết quả đánh giá định tuyến thông minh **Dynamic Jev Smart Routing** (`jev-1.14.0`, chiến lược `balanced 0.7/0.2/0.1` và `quality_optimized 0.75/0.15/0.1`, bỏ hoàn toàn cơ chế phân tầng `Easy/Medium/Hard`) trên **3 bộ benchmark công khai quốc tế (684 ca live · 5/5 tập PASS G-Core)**: **MMLU-Pro** (`420` ca), **MATH-500** (`dev` `100` ca) và **HumanEval+** (`164` ca đầy đủ qua Docker EvalPlus), cùng kết quả kiểm thử tự động & kiểm chứng E2E trực tiếp trên Gateway.
 - **Quy ước khoa học**: Mọi tỷ lệ nêu rõ tử số/mẫu số (`k/n`), độ phủ số đo (`coverage`), số lỗi provider, đối chứng `Random` cùng tỷ lệ chọn Strong, mốc tham chiếu `Oracle` hậu nghiệm và giới hạn phép đo.
 
 ---
@@ -10,17 +10,30 @@
 ## 1. Thiết kế Đánh giá & Tiêu chí G-Core
 
 **Định nghĩa ngưỡng G-Core**:
-- **Chất lượng**: Accuracy giảm tối đa **5,0 điểm phần trăm (pp)** so với `Fixed-Strong` (`gpt-5.4`).
+- **Chất lượng**: Accuracy / `pass@1` giảm tối đa **5,0 điểm phần trăm (pp)** so với `Fixed-Strong` (`gpt-5.4`).
 - **Chi phí**: Tổng chi phí (bao gồm **cả chi phí sinh model đích + chi phí định tuyến Jev**) tối đa **70,0%** chi phí `Fixed-Strong`.
 - **Độ phủ (Coverage)**: **≥ 98%** số câu được chấm hợp lệ.
 
 **Cấu hình thực nghiệm tái lập** ([eval/run_jev_public_benchmark.py](../../eval/run_jev_public_benchmark.py) · [ROUTING_BENCHMARK.md](../ROUTING_BENCHMARK.md)):
-- **Dataset**: `TIGER-Lab/MMLU-Pro` (`split=test`), chọn ngẫu nhiên phân tầng trên **14 lĩnh vực học thuật** gồm **120 câu `dev`** và **300 câu `public-test`** (tổng **420 câu**; chấm tự động exact option letter A–J, trần output `2.048` token).
+- **3 bộ dữ liệu công khai (684 ca live)**:
+  1. **MMLU-Pro** (`TIGER-Lab/MMLU-Pro`, `split=test`): chọn ngẫu nhiên phân tầng trên **14 lĩnh vực học thuật** gồm **120 câu `dev`** và **300 câu `public-test`** (tổng **420 câu**, chấm exact option letter A–J, trần `2.048` token).
+  2. **MATH-500** (`HuggingFaceH4/MATH-500`): **100 câu `dev`** phân tầng trên **7 phân ngành toán học** (`Algebra`, `Counting & Probability`, `Geometry`, `Intermediate Algebra`, `Number Theory`, `Prealgebra`, `Precalculus`; chấm chuẩn hóa toán học `\boxed{}`, trần `4.096` token, dùng chung prompt hậu tố `\boxed{}` cho cả 2 model).
+  3. **HumanEval+** (`evalplus/humanevalplus` v0.1.10, **toàn bộ 164/164 bài toán**): **44 bài `dev`** và **120 bài `public-test`**, chấm thực thi code tự động **`pass@1`** trong Docker sandbox cô lập `ganler/evalplus:latest` (`--network none`, `--read-only`, `--cap-drop ALL`, trần `2.048` token).
 - **Cặp model đánh giá**:
   - `fixed-cheap`: `gemini-3.5-flash-lite` (`$0,30 / $2,50` mỗi 1M token theo bảng giá Google Standard).
   - `fixed-strong`: `gpt-5.4` (`$2,50 / $15,00`, `reasoning_effort = "low"`).
-- **Router đánh giá**: `router-jev (balanced)` dùng mô hình quyết định **TypeSafe Jev (`jev-1.14.0`)** với trọng số `(suitability=0.7, cost=0.2, latency=0.1)` và đơn giá định tuyến thực tế `$0,042 / 1M input tokens` (`$0,00` output).
+- **Router đánh giá**: `router-jev` dùng mô hình quyết định **TypeSafe Jev (`jev-1.14.0`)** với chiến lược mặc định `balanced (0.7 / 0.2 / 0.1)` (và đối chiếu thêm `quality_optimized (0.75 / 0.15 / 0.1)` trên `MATH-500` & `HumanEval+`), đơn giá định tuyến thực tế `$0,042 / 1M input tokens` (`$0,00` output).
 - **Phương pháp Matrix Replay**: Bước `collect-jev` tái sử dụng đầu ra đã thu của `fixed-cheap` và `fixed-strong` để loại bỏ nhiễu sinh ngẫu nhiên khi so sánh, nhưng gọi trực tiếp API TypeSafe Jev live cho từng câu hỏi và cộng đủ `routing_cost_usd` + `routing_latency_ms` thực đo.
+
+### Bảng tổng hợp 3 bộ benchmark công khai (684 ca live · 5/5 tập PASS G-Core)
+
+| Bộ dữ liệu / Split | Số ca | `fixed-cheap` | `fixed-strong` | `router-jev (balanced)` | `router-jev (quality_optimized)` | Tiết kiệm phí (`balanced`) | `p50` (`bal` vs Strong) | Khớp Oracle (`bal`) | G-Core |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: | ---: | :---: |
+| **MMLU-Pro `dev`** | 120 | 80,83% | 86,67% | **81,67%** (−5,00 đpt) | — | **−66,1%** | `733` vs `1.796 ms` | 91,7% | **PASS** |
+| **MMLU-Pro `public-test`** | 300 | 80,33% | 85,00% | **81,00%** (−4,00 đpt) | — | **−62,0%** | `734` vs `1.843 ms` | 89,7% | **PASS** |
+| **MATH-500 `dev`** | 100 | 81,00% | 83,00% | **80,00%** (−3,00 đpt) | **81,00%** (−2,00 đpt, −38,1% phí) | **−46,2%** | `1.812` vs `4.844 ms` | 79,0% | **PASS** |
+| **HumanEval+ `dev`** | 44 | 95,45% | 95,45% | **95,45%** (+0,00 đpt) | **95,45%** (+0,00 đpt, −65,4% phí) | **−65,5%** | `1.656` vs `2.812 ms` | 97,7% | **PASS** |
+| **HumanEval+ `public-test`** | 120 | 87,50% | 90,83% | **87,50%** (−3,33 đpt) | **88,33%** (−2,50 đpt, −62,8% phí) | **−66,6%** | `1.686` vs `2.953 ms` | 94,2% | **PASS** |
 
 ---
 
@@ -78,13 +91,62 @@ Nguồn: [mmlu-pro_public-test_live/REPORT.md](../../eval/results/jev-public-ben
 
 ---
 
-## 4. Kiểm chứng Tự động & Live End-to-End trên Gateway Production (`66fff80`)
+## 4. Kết quả trên Bộ Toán học `MATH-500` (`dev`, 100 câu · 7 phân ngành)
+
+Nguồn: [math-500_dev_live_v2/REPORT.md](../../eval/results/jev-public-benchmark/math-500_dev_live_v2/REPORT.md) (`2026-12-07T08:11:24Z`). Hoàn tất **100/100 ca** (`100%` coverage, `0` lỗi provider).
+
+| Arm | Đúng / tổng (Accuracy) | Δ vs Strong | Tổng chi phí (USD) | % Phí vs Strong | Phí Jev (USD) | `p50 / p95` (ms) | Jev `p50 / p95` (ms) | % Strong | Fallback | G-Core |
+| --- | ---: | ---: | ---: | ---: | ---: | :---: | :---: | ---: | ---: | :---: |
+| `fixed-cheap` (`flash-lite`) | 81/100 (81,00%) | −2,00 đpt | `$0,197772` | 24,0% | `$0,000000` | `1.608 / 5.000` | `0 / 0` | 0,0% | 0,0% | — *(baseline rẻ)* |
+| `fixed-strong` (`gpt-5.4`) | 83/100 (83,00%) | +0,00 đpt | `$0,825160` | 100,0% | `$0,000000` | `4.844 / 19.109` | `0 / 0` | 100,0% | 0,0% | Trượt *(phí > 70%)* |
+| **`router-jev (balanced)`** | **80/100 (80,00%)** | **−3,00 đpt** | **`$0,443698`** | **53,8%** *(−46,2%)* | `$0,004830` | **`1.812 / 19.312`** | **`203 / 233`** | **15,0%** | **0,0%** | **PASS** |
+| **`router-jev (quality_optimized)`** | **81/100 (81,00%)** | **−2,00 đpt** | **`$0,510996`** | **61,9%** *(−38,1%)* | `$0,004864` | **`1.810 / 19.343`** | **`203 / 218`** | **21,0%** | **0,0%** | **PASS** |
+| `random (15,0% strong)` | 81,3/100 (81,30%) | −1,70 đpt | `$0,291880` | 35,4% | `$0,000000` | `—` | `0 / 0` | 15,0% | 0,0% | — *(đối chứng)* |
+| `oracle` *(hậu nghiệm)* | 87/100 (87,00%) | +4,00 đpt | `$0,212034` | 25,7% | `$0,000000` | `1.640 / 7.641` | `0 / 0` | 6,0% | 0,0% | Tham chiếu |
+
+- **Chẩn đoán định tuyến vs Oracle (`MATH-500 dev`)**: `balanced` khớp Oracle **79/100 (79,0%)** (`6%` under-route, `9%` over-route); `quality_optimized` khớp Oracle **75/100 (75,0%)** (`5%` under-route, `14%` over-route).
+- **Phân bổ Strong theo độ khó bài toán (7 phân ngành)**: Jev đẩy **0,0%** lên Strong ở `Algebra` (22 câu, giữ 90,9%), nhưng tự động đẩy **57,1% (`balanced`) – 64,3% (`quality_optimized`)** ở `Intermediate Algebra` (14 câu — nhóm khó nhất có độ chênh 14,3 đpt giữa Strong và Cheap) và **27,3% – 45,5%** ở `Precalculus` (11 câu); ở `Counting & Probability` (7 câu), `quality_optimized` đạt **85,7%** (vượt cả `fixed-cheap` và `fixed-strong` cùng 71,4%). Độ trễ `p50` giảm **62,6%** (`4.844 ms → 1.810–1.812 ms`).
+
+---
+
+## 5. Kết quả trên Bộ Lập trình `HumanEval+` Đầy đủ (164 bài · Docker EvalPlus `pass@1`)
+
+Chấm thực thi code Python trong container `ganler/evalplus:latest` cô lập mạng & read-only. Hoàn tất **164/164 bài** (`44 dev` + `120 public-test`, `100%` coverage, `0` lỗi provider).
+
+### 5.1. Tập `dev` (44 bài) — [humaneval-plus_dev_live/REPORT.md](../../eval/results/jev-public-benchmark/humaneval-plus_dev_live/REPORT.md)
+
+| Arm | Pass@1 (`k/n`) | Δ vs Strong | Tổng chi phí (USD) | % Phí vs Strong | Phí Jev (USD) | `p50 / p95` (ms) | Jev `p50 / p95` (ms) | % Strong | Fallback | G-Core |
+| --- | ---: | ---: | ---: | ---: | ---: | :---: | :---: | ---: | ---: | :---: |
+| `fixed-cheap` (`flash-lite`) | 42/44 (95,45%) | +0,00 đpt | `$0,039589` | 25,9% | `$0,000000` | `1.453 / 2.266` | `0 / 0` | 0,0% | 0,0% | — *(baseline rẻ)* |
+| `fixed-strong` (`gpt-5.4`) | 42/44 (95,45%) | +0,00 đpt | `$0,152632` | 100,0% | `$0,000000` | `2.812 / 7.890` | `0 / 0` | 100,0% | 0,0% | Trượt *(phí > 70%)* |
+| **`router-jev (balanced)`** | **42/44 (95,45%)** | **+0,00 đpt** | **`$0,052731`** | **34,5%** *(−65,5%)* | `$0,002223` | **`1.656 / 2.468`** | **`203 / 250`** | **2,3%** | **0,0%** | **PASS** |
+| **`router-jev (quality_optimized)`** | **42/44 (95,45%)** | **+0,00 đpt** | **`$0,052746`** | **34,6%** *(−65,4%)* | `$0,002237` | **`1.656 / 2.453`** | **`203 / 233`** | **2,3%** | **0,0%** | **PASS** |
+| `oracle` *(hậu nghiệm)* | 42/44 (95,45%) | +0,00 đpt | `$0,039589` | 25,9% | `$0,000000` | `1.453 / 2.266` | `0 / 0` | 0,0% | 0,0% | Tham chiếu |
+
+- **Khớp Oracle (`dev`)**: **43/44 (97,7%)** (`0,0%` under-route, `2,3%` over-route); giữ nguyên **95,45% pass@1** trong khi tiết kiệm **65,5%** chi phí và giảm `p95` **68,7%** (`7.890 → 2.468 ms`).
+
+### 5.2. Tập Chính thức `public-test` (120 bài) — [humaneval-plus_public-test_live/REPORT.md](../../eval/results/jev-public-benchmark/humaneval-plus_public-test_live/REPORT.md)
+
+| Arm | Pass@1 (`k/n`) | Δ vs Strong | Tổng chi phí (USD) | % Phí vs Strong | Phí Jev (USD) | `p50 / p95` (ms) | Jev `p50 / p95` (ms) | % Strong | Fallback | G-Core |
+| --- | ---: | ---: | ---: | ---: | ---: | :---: | :---: | ---: | ---: | :---: |
+| `fixed-cheap` (`flash-lite`) | 105/120 (87,50%) | −3,33 đpt | `$0,114591` | 28,4% | `$0,000000` | `1.469 / 2.515` | `0 / 0` | 0,0% | 0,0% | — *(baseline rẻ)* |
+| `fixed-strong` (`gpt-5.4`) | 109/120 (90,83%) | +0,00 đpt | `$0,403618` | 100,0% | `$0,000000` | `2.953 / 4.750` | `0 / 0` | 100,0% | 0,0% | Trượt *(phí > 70%)* |
+| **`router-jev (balanced)`** | **105/120 (87,50%)** | **−3,33 đpt** | **`$0,134948`** | **33,4%** *(−66,6%)* | `$0,006226` | **`1.686 / 2.717`** | **`203 / 250`** | **0,8%** | **0,0%** | **PASS** |
+| **`router-jev (quality_optimized)`** | **106/120 (88,33%)** | **−2,50 đpt** | **`$0,149951`** | **37,2%** *(−62,8%)* | `$0,006261` | **`1.672 / 2.780`** | **`203 / 233`** | **2,5%** | **0,0%** | **PASS** |
+| `random (0,8% strong)` | 105,04/120 (87,53%) | −3,30 đpt | `$0,116903` | 29,0% | `$0,000000` | `—` | `0 / 0` | 0,8% | 0,0% | — *(đối chứng)* |
+| `oracle` *(hậu nghiệm)* | 111/120 (92,50%) | +1,67 đpt | `$0,127640` | 31,6% | `$0,000000` | `1.469 / 2.593` | `0 / 0` | 5,0% | 0,0% | Tham chiếu |
+
+- **Khớp Oracle (`public-test`)**: **113/120 (94,2%)** cho cả `balanced` (`5,0%` under-route, `0,8%` over-route) và `quality_optimized` (`4,2%` under-route, `0,8%` over-route). Khi chuyển sang `quality_optimized`, chất lượng tăng từ `87,50% → 88,33%` (giảm độ hụt từ −3,33 xuống −2,50 đpt) trong khi vẫn tiết kiệm **62,8%** chi phí và giảm `p50` **43,4%** (`2.953 → 1.672 ms`).
+
+---
+
+## 6. Kiểm chứng Tự động & Live End-to-End trên Gateway Production
 
 - **Kiểm thử tự động**:
   - Backend API + Smart Routing + Policy F03 + Guardrail + Feature 009 + Live Demo/Eval (clean-env): **322 passed, 1 skipped, 0 failed**.
   - Provider adapter (`tests/test_services/test_litellm_provider.py`, gồm hồi quy `gpt-5-nano`/`gpt-5-mini`): **82 passed**.
-  - Unit test benchmark runner (`eval/test_jev_public_benchmark.py`): **5 passed**.
-  - `ruff check` sạch; `scripts/check_local.py --only secrets,docs` **PASS** (931 file sạch secret, 119 file `.md`, 568 internal links khớp).
+  - Unit test benchmark runner (`eval/test_jev_public_benchmark.py`): **6 passed**.
+  - `ruff check` sạch; `scripts/check_local.py --only secrets,docs` **PASS**.
   - Production build Next.js + TypeScript 0 lỗi; gỡ sạch route thừa `/evaluations` và `/policies` (trả `404`), tách độc lập `/routing-policy` và `/guardrail-policy`.
 - **Kiểm chứng live trên Docker stack**:
   - Luồng `POST /api/v1/applications/{id}/playground` với `model="auto"` trên ứng dụng thật `My APP` (`policy_v27`, 4 model) định tuyến thành công (**200 OK**) qua cả `gpt-5-nano` (`prob = 0,85`, `router_ms = 218`, `total_cost = $0,00007277`) lẫn `gemini-3.5-flash-lite` (`prob = 0,60`, `router_ms = 281`, `total_cost = $0,00009736`).
@@ -92,8 +154,9 @@ Nguồn: [mmlu-pro_public-test_live/REPORT.md](../../eval/results/jev-public-ben
 
 ---
 
-## 5. Giới hạn & Tính trung thực của Phép đo
+## 7. Giới hạn & Tính trung thực của Phép đo
 
-1. **Khoảng cách năng lực giữa 2 model trên MMLU-Pro `public-test`**: Trên 300 câu `public-test`, `gemini-3.5-flash-lite` đã đạt `80,33%` so với `85,00%` của `gpt-5.4` (biên độ `4,67 đpt`). `router-jev (balanced)` cải thiện lên `81,00%` (+0,67 đpt so với `fixed-cheap`, +0,50 đpt so với `random` cùng tỷ lệ Strong) và đạt **G-Core PASS** trên cả 2 tập (`dev` và `public-test`).
-2. **Phạm vi benchmark công khai đã chạy live**: Hiện đã hoàn tất live **MMLU-Pro (420/420 câu)**; hạ tầng runner trong `eval/run_jev_public_benchmark.py` đã sẵn sàng mở rộng sang `MATH-500` và `HumanEval+` ở các giai đoạn tiếp theo.
-3. **Cơ chế Matrix Replay**: Bước `collect-jev` tái sử dụng đầu ra đã thu của `fixed-cheap` và `fixed-strong` để loại bỏ nhiễu sinh ngẫu nhiên khi đối chiếu các chiến lược Jev, đồng thời vẫn gọi trực tiếp API TypeSafe Jev thật và hạch toán đầy đủ chi phí + độ trễ thực đo của Jev.
+1. **Biên độ chênh lệch năng lực giữa `gemini-3.5-flash-lite` và `gpt-5.4 (low)`**: Trên cả 3 bộ công khai, `gemini-3.5-flash-lite` đã đạt chất lượng cao sẵn (`80,33%–80,83%` MMLU-Pro, `81,00%` MATH-500, `87,50%–95,45%` HumanEval+), nên khoảng cách tới `gpt-5.4 (low)` chỉ ở mức `0,00–5,84 đpt`. Do đó giá trị lớn nhất của Dynamic Jev thể hiện rõ ở: (a) **bảo vệ ngưỡng chất lượng G-Core** ngay cả trên các tập mà `fixed-cheap` trượt (`MMLU-Pro dev`: `−5,84 đpt → −5,00 đpt`), (b) **nâng độ chính xác khi chọn `quality_optimized`** (`MATH-500`: `80% → 81%`, `HumanEval+ test`: `87,50% → 88,33%`), và (c) **tiết kiệm 46,2%–66,6% chi phí cùng 41,1%–62,6% độ trễ `p50`** so với dùng cố định model mạnh.
+2. **Mức độ bảo thủ của Jev trên bài toán toán học (`MATH-500`)**: Trên `MATH-500 dev`, Jev gửi `15%–21%` bài toán sang `gpt-5.4` (cao hơn mốc Oracle `6%`) và một số bài `Intermediate Algebra` vẫn bị under-route, khiến `balanced` đạt `80,00%` so với `81,00%` của `fixed-cheap` (dù vẫn **PASS G-Core** ở mức −3,00 đpt và −46,2% chi phí). Đây là dữ liệu thực tế trung thực cho thấy với workload toán nặng có thể ưu tiên `quality_optimized` hoặc tinh chỉnh thêm mô tả năng lực model trong metadata.
+3. **Phạm vi tập `MATH-500`**: Hiện đã hoàn tất live **100/100 câu `MATH-500 dev`** phân tầng đủ 7 phân ngành (cùng toàn bộ **420/420 MMLU-Pro** và toàn bộ **164/164 HumanEval+**); tập `MATH-500 public-test` (400 câu) có thể chạy mở rộng bất kỳ lúc nào với cùng CLI trong `docs/ROUTING_BENCHMARK.md`.
+4. **Cơ chế Matrix Replay**: Bước `collect-jev` tái sử dụng đầu ra đã thu của `fixed-cheap` và `fixed-strong` để loại bỏ nhiễu sinh ngẫu nhiên khi đối chiếu các chiến lược Jev, đồng thời vẫn gọi trực tiếp API TypeSafe Jev thật và hạch toán đầy đủ chi phí + độ trễ thực đo của Jev.

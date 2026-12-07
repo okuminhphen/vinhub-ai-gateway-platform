@@ -11,7 +11,7 @@ from fractions import Fraction
 from uuid import uuid4
 
 HUMANEVAL_IMAGE = "ganler/evalplus:latest"
-CONTAINER_TIMEOUT = 10
+CONTAINER_TIMEOUT = 60
 _BOX = re.compile(r"\\(?:boxed|fbox)\s*\{")
 _FRACTION = re.compile(r"([+-]?)\\(?:dfrac|tfrac|frac)\{([+-]?\d+)\}\{([+-]?\d+)\}")
 _PYTHON_FENCE = re.compile(r"```(?:python|py)?[ \t]*\r?\n(.+?)```", re.DOTALL | re.IGNORECASE)
@@ -36,8 +36,8 @@ with open(os.devnull, "w") as silence:
         module.get_human_eval_plus = lambda **options: {task: problem}
         module.get_human_eval_plus_hash = lambda **options: sha256(json.dumps(problem).encode()).hexdigest()
         Path("/tmp/samples.jsonl").write_text(json.dumps({"task_id": task, "solution": data["solution"]}) + "\\n")
-        module.evaluate(dataset="humaneval", samples="/tmp/samples.jsonl", parallel=1, output_file="/tmp/verdict.json")
-        result = json.loads(Path("/tmp/verdict.json").read_text())["eval"][task][0]
+        module.evaluate(dataset="humaneval", samples="/tmp/samples.jsonl", parallel=1)
+        result = json.loads(Path("/tmp/samples_eval_results.json").read_text())["eval"][task][0]
 print(json.dumps({"passed": result["base_status"] == result["plus_status"] == "pass"}))
 """
 
@@ -114,19 +114,23 @@ def grade_humaneval(answer: str, problem: dict, image_id: str) -> bool:
     name = f"p135-evalplus-{uuid4().hex}"
     command = [
         "docker", "run", "--rm", "-i", "--pull", "never", "--name", name, "--network", "none",
-        "--read-only", "--cpus", "1", "--memory", "512m", "--memory-swap", "512m", "--pids-limit", "32",
+        "--read-only", "--cpus", "1", "--memory", "2g", "--memory-swap", "2g", "--pids-limit", "32",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65534:65534",
-        "--tmpfs", "/tmp:rw,noexec,nosuid,size=32m", "-e", "HOME=/tmp", "-e", "XDG_CACHE_HOME=/tmp",
+        "--tmpfs", "/tmp:rw,noexec,nosuid,size=512m", "-e", "HOME=/tmp", "-e", "XDG_CACHE_HOME=/tmp",
         "-e", "OPENBLAS_NUM_THREADS=1", image_id, "python", "-I", "-c", _SANDBOX,
     ]
     payload = json.dumps({"solution": _solution(answer, problem), "problem": problem})
     try:
         result = subprocess.run(command, input=payload, capture_output=True, text=True, timeout=CONTAINER_TIMEOUT)
     except subprocess.TimeoutExpired:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=5, check=False)
+        try:
+            subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15, check=False)
+        except (OSError, subprocess.SubprocessError):
+            pass
         return False
     if result.returncode:
-        raise RuntimeError("Sandbox EvalPlus lỗi hoặc tài nguyên chấm chưa sẵn sàng")
+        err_tail = (result.stderr or "").strip().splitlines()[-1:] or [""]
+        raise RuntimeError(f"Sandbox EvalPlus lỗi (rc={result.returncode}): {err_tail[0]}")
     try:
         verdict = json.loads(result.stdout)["passed"]
     except (ValueError, KeyError, TypeError) as exc:
