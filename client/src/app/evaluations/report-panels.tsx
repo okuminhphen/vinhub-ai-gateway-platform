@@ -69,9 +69,9 @@ export function GatePanel({ evidence }: { evidence: GateEvidence }) {
 }
 
 const metrics = [
-  { label: "Quality", value: (row: StrategySummary) => formatQuality(row.quality_score), meta: (row: StrategySummary) => `${row.coverage.quality.available}/${row.coverage.quality.expected} · ${row.source.quality}` },
+  { get label() { return tr("Chất lượng", "Quality"); }, value: (row: StrategySummary) => formatQuality(row.quality_score), meta: (row: StrategySummary) => `${row.coverage.quality.available}/${row.coverage.quality.expected} · ${row.source.quality}` },
   { get label() { return tr("Chi phí", "Cost"); }, value: (row: StrategySummary) => formatCost(row.total_cost_usd), meta: (row: StrategySummary) => tr(`${row.coverage.cost.available}/${row.coverage.cost.expected} cặp · ${row.coverage.cost_calls.available}/${row.coverage.cost_calls.expected} lượt gọi`, `${row.coverage.cost.available}/${row.coverage.cost.expected} pairs · ${row.coverage.cost_calls.available}/${row.coverage.cost_calls.expected} calls`) },
-  { label: "Latency p95", value: (row: StrategySummary) => formatLatency(row.p95_latency_ms), meta: (row: StrategySummary) => `${row.coverage.latency.available}/${row.coverage.latency.expected} · ${row.source.latency}` },
+  { get label() { return tr("Độ trễ p95", "Latency p95"); }, value: (row: StrategySummary) => formatLatency(row.p95_latency_ms), meta: (row: StrategySummary) => `${row.coverage.latency.available}/${row.coverage.latency.expected} · ${row.source.latency}` },
   { get label() { return tr("Tỷ lệ thành công", "Success rate"); }, value: (row: StrategySummary) => formatRate(row.success_rate), meta: (row: StrategySummary) => tr(`${row.successful_cases}/${row.total_cases} cặp`, `${row.successful_cases}/${row.total_cases} pairs`) },
   {
     get label() { return tr("Ca chấm 0 điểm", "Cases scored 0"); },

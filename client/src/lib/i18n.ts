@@ -156,3 +156,34 @@ export function useLanguage() {
 export function tr(vietnamese: string, english: string) {
   return current() === "en" ? english : vietnamese;
 }
+
+/** Mã locale theo ngôn ngữ hiện tại, dùng cho số, tiền và ngày để EN không hiện dấu phẩy thập phân kiểu Việt. */
+export function localeTag() {
+  return current() === "en" ? "en-US" : "vi-VN";
+}
+
+/** Bộ định dạng số theo ngôn ngữ hiện tại. Chọn locale mỗi lần gọi nên đổi ngôn ngữ có hiệu lực ngay. */
+export function numberFormat(options?: Intl.NumberFormatOptions) {
+  const cache = new Map<string, Intl.NumberFormat>();
+  return {
+    format(value: number | bigint) {
+      const locale = localeTag();
+      let formatter = cache.get(locale);
+      if (!formatter) cache.set(locale, formatter = new Intl.NumberFormat(locale, options));
+      return formatter.format(value);
+    },
+  };
+}
+
+/** Bộ định dạng ngày giờ theo ngôn ngữ hiện tại, cùng cách chọn locale như `numberFormat`. */
+export function dateFormat(options?: Intl.DateTimeFormatOptions) {
+  const cache = new Map<string, Intl.DateTimeFormat>();
+  return {
+    format(value: Date | number) {
+      const locale = localeTag();
+      let formatter = cache.get(locale);
+      if (!formatter) cache.set(locale, formatter = new Intl.DateTimeFormat(locale, options));
+      return formatter.format(value);
+    },
+  };
+}

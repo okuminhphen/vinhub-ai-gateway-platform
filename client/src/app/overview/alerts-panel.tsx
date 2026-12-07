@@ -12,9 +12,13 @@ import { tr } from "@/lib/i18n";
 type AlertResult = { key: string } & ({ items: Alert[] } | { error: true });
 
 const deliveryLabels = {
-  pending: "Chờ gửi", sending: "Đang gửi", sent: "Đã gửi", retry_wait: "Chờ thử lại",
-  failed: "Gửi thất bại", ambiguous: "Chưa xác nhận đã gửi",
-} as const;
+  get pending() { return tr("Chờ gửi", "Pending"); },
+  get sending() { return tr("Đang gửi", "Sending"); },
+  get sent() { return tr("Đã gửi", "Sent"); },
+  get retry_wait() { return tr("Chờ thử lại", "Waiting to retry"); },
+  get failed() { return tr("Gửi thất bại", "Failed to send"); },
+  get ambiguous() { return tr("Chưa xác nhận đã gửi", "Delivery not confirmed"); },
+};
 
 function AlertList({ token, filters, deliveries }: { token: string; filters: AlertFilters; deliveries?: Delivery[] }) {
   const { application_id, from, to } = filters;
@@ -116,8 +120,8 @@ function AppDeliveries({ token, filters, app }: { token: string; filters: AlertF
           {" "}{item.channel === "email" ? "Email" : "Slack"} · {item.destination_ref}
         </label>) : <p className="mt-2 text-sm">{tr("Máy chủ chưa cấu hình kênh gửi.", "No delivery channel is configured on the server.")}</p>}
     </details>}
-    {error && <p className={styles.empty} role="alert">Không tải hoặc cập nhật được kênh gửi.{" "}
-      <button className={styles.textButton} onClick={() => { setError(false); retry((n) => n + 1); }}>Tải lại</button>
+    {error && <p className={styles.empty} role="alert">{tr("Không tải hoặc cập nhật được kênh gửi.", "Could not load or update the delivery channels.")}{" "}
+      <button className={styles.textButton} onClick={() => { setError(false); retry((n) => n + 1); }}>{tr("Tải lại", "Reload")}</button>
     </p>}
   </>;
 }

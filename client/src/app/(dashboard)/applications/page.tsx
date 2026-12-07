@@ -7,10 +7,10 @@ import { useSessionUser } from "@/components/AppShell";
 import { Card, ConfirmDialog, DataTable, EmptyState, ErrorNote, Modal, PageHeader, SegmentTabs, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Integration, KeyCreated, KeyMeta } from "@/lib/f02Api";
-import { tr } from "@/lib/i18n";
+import { localeTag, tr } from "@/lib/i18n";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : tr("Có lỗi xảy ra.", "Something went wrong."));
-const fmt = (iso: string) => new Date(iso).toLocaleString("vi-VN");
+const fmt = (iso: string) => new Date(iso).toLocaleString(localeTag());
 
 async function copy(text: string) {
   try {

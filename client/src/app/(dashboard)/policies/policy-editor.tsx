@@ -47,7 +47,7 @@ export function PolicyEditor({ existing, models, apps, runtimeLimits, onSaved, o
     ?? { task_type: "default", difficulty, primary_model: "", fallback_models: [] }));
   const savedConstraints = existing?.constraints ?? null;
   const [constraints, setConstraints] = useState(() => initialConstraintFields(savedConstraints, runtimeLimits));
-  const invalid = constraintErrors(constraints, runtimeLimits, savedConstraints);
+  const invalid = constraintErrors(constraints, runtimeLimits, savedConstraints, tr("vi", "en") === "en");
   const legacyGroups = [...new Set(existing?.rules.filter((rule) => rule.task_type !== "default")
     .map((rule) => rule.task_type))];
   const [removeLegacyGroups, setRemoveLegacyGroups] = useState(false);

@@ -85,7 +85,7 @@ export function ParetoPanel({ access, report, onUnavailable }: {
           return <tr key={`${point.report_id}:${point.strategy}`}>
             <th scope="row">{strategyName[point.strategy]} · {point.configuration}<br />
               <Link className={dashboard.requestLink} href={resultHref(point, appId)}>{point.report_id}</Link><br />
-              <small title={point.snapshot_hash}>{summary.total_cases} ca · {summary.source.execution} · {point.snapshot_hash.slice(0, 8)} · {utcTime.format(new Date(point.completed_at))} UTC</small>
+              <small title={point.snapshot_hash}>{summary.total_cases} {tr("ca", "cases")} · {summary.source.execution} · {point.snapshot_hash.slice(0, 8)} · {utcTime.format(new Date(point.completed_at))} UTC</small>
             </th>
             <td>{formatCost(summary.total_cost_usd)}<br /><small>{summary.coverage.cost.available}/{summary.coverage.cost.expected} ca</small></td>
             <td>{formatLatency(summary.p95_latency_ms)}<br /><small>{summary.coverage.latency.available}/{summary.coverage.latency.expected} · {summary.source.latency}</small></td>

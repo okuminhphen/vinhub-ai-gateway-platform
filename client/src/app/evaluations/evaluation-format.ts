@@ -1,5 +1,5 @@
 import type { EvaluationRunView, EvaluationStrategy, GateStatus } from "@/lib/evaluations";
-import { tr } from "@/lib/i18n";
+import { numberFormat, tr } from "@/lib/i18n";
 
 export const strategyName: Record<EvaluationStrategy, string> = {
   fixed_model: "Fixed Model",
@@ -23,7 +23,7 @@ export const outcomeName = {
   get success() { return tr("Thành công", "Success"); }, get error() { return tr("Lỗi", "Error"); }, timeout: "Timeout", get cancelled() { return tr("Đã hủy", "Cancelled"); },
 };
 
-const quality = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 });
+const quality = numberFormat({ maximumFractionDigits: 3 });
 export function formatQuality(value: number | string | null) {
   return value === null ? "N/A" : quality.format(Number(value));
 }

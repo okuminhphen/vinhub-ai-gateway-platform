@@ -9,7 +9,7 @@ import { fallbackErrors, f03Api, messageOf, type Activation, type CatalogModel, 
   type PolicyVersion, type RuntimeCheck } from "@/lib/f03Api";
 import { GateChecksTable } from "../../evaluations/report-panels";
 import { PolicyEditor } from "./policy-editor";
-import { tr } from "@/lib/i18n";
+import { localeTag, tr } from "@/lib/i18n";
 
 const policyStatus = {
   get draft() { return [tr("Bản nháp", "Draft"), "gray"] as const; },
@@ -298,7 +298,7 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
         { header: tr("Người xác nhận", "Confirmed by"), cell: (row) => row.actor_id },
         { header: tr("Lượt hồi quy", "Regression run"), cell: (row) => <code>{row.evaluation_run_id}</code> },
         { header: tr("Lý do", "Reason"), cell: (row) => row.reason ?? tr("Chưa ghi nhận", "Not recorded") },
-        { header: tr("Thời điểm", "Time"), cell: (row) => new Date(row.created_at).toLocaleString("vi-VN") },
+        { header: tr("Thời điểm", "Time"), cell: (row) => new Date(row.created_at).toLocaleString(localeTag()) },
       ]} />
     </Card>
   </div>;

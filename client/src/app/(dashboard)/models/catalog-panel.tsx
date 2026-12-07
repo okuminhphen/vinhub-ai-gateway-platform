@@ -4,12 +4,12 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Card, DataTable, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { ApiClientError } from "@/lib/f02Api";
 import { f03Api, messageOf, type CatalogModel, type PriceInput, type Provider } from "@/lib/f03Api";
-import { tr } from "@/lib/i18n";
+import { dateFormat as localDate, tr } from "@/lib/i18n";
 
 const heading = "mb-4 flex flex-wrap items-center justify-between gap-3";
 const fields = "grid gap-4 sm:grid-cols-2";
 const label = "grid gap-1 text-sm font-medium";
-const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "UTC" });
+const dateFormat = localDate({ dateStyle: "short", timeStyle: "short", timeZone: "UTC" });
 const vendors = {
   openai: { label: "OpenAI", base_url: "https://api.openai.com/v1", secret_ref: "OPENAI_API_KEY" },
   gemini: { label: "Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta", secret_ref: "GEMINI_API_KEY" },

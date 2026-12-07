@@ -6,6 +6,12 @@ import { tr } from "@/lib/i18n";
 
 const show = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "—" : String(v));
 
+/** Độ tin cậy của bước phân loại. Rỗng khi người gọi chọn model thủ công hoặc bước phân loại bị bỏ qua, nên nói rõ thay vì chỉ hiện "—". */
+export function confidenceText(value: number | null | undefined, explicit: boolean) {
+  if (value !== null && value !== undefined) return `${Math.round(value * 100)}%`;
+  return explicit ? tr("Không áp dụng (chọn model thủ công)", "N/A (manual model)") : tr("Không có (bỏ qua phân loại)", "None (classification skipped)");
+}
+
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-3 border-b border-[var(--line)] py-1.5 text-sm last:border-0">
@@ -22,7 +28,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
   if (!meta) {
     return (
       <Frame>
-        <h2 className="mb-2 font-semibold">Routing Decision</h2>
+        <h2 className="mb-2 font-semibold">{tr("Quyết định định tuyến", "Routing decision")}</h2>
         <p className="text-sm text-[var(--muted)]">{tr("Gửi một prompt để xem quyết định định tuyến.", "Send a prompt to see the routing decision.")}</p>
       </Frame>
     );
@@ -31,7 +37,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
   const classifier = meta.call_costs?.classifier ?? [];
   return (
     <Frame>
-      <h2 className="mb-3 font-semibold">Routing Decision</h2>
+      <h2 className="mb-3 font-semibold">{tr("Quyết định định tuyến", "Routing decision")}</h2>
       <div className="mb-3 space-y-2 rounded-md bg-[var(--canvas)] p-3">
         <div>
           <h3 className="text-xs font-medium text-[var(--muted)]">{tr("Model thực thi", "Executing model")}</h3>
@@ -49,14 +55,14 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
         )}
       </div>
       <dl>
-        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : "Auto routing"} />
+        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : tr("Định tuyến tự động", "Auto routing")} />
         <Row label={tr("Model được chọn", "Selected model")} value={<ModelName id={meta.selected_model} fallback="—" />} />
         <Row label="Policy" value={<PolicyName version={meta.policy_version} name={meta.policy_name} fallback="—" />} />
-        <Row label="Task" value={show(meta.task_type)} />
-        <Row label="Difficulty" value={show(meta.difficulty)} />
+        <Row label={tr("Loại tác vụ", "Task type")} value={show(meta.task_type)} />
+        <Row label={tr("Độ khó", "Difficulty")} value={show(meta.difficulty)} />
         <Row
-          label="Confidence"
-          value={meta.classification_confidence === null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`}
+          label={tr("Độ tin cậy", "Confidence")}
+          value={confidenceText(meta.classification_confidence, meta.difficulty_source === "explicit")}
         />
         <Row label={tr("Chi phí tổng", "Total cost")} value={
           <RequestCostTotal total={meta.estimated_cost_usd} generation={generation} classifier={classifier} />

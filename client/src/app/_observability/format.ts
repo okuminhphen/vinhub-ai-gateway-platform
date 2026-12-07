@@ -1,11 +1,11 @@
-import { tr } from "../../lib/i18n";
-export const integer = new Intl.NumberFormat("vi-VN");
-export const decimals = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
-const dollars = new Intl.NumberFormat("vi-VN", {
+import { dateFormat, numberFormat, tr } from "../../lib/i18n";
+export const integer = numberFormat();
+export const decimals = numberFormat({ maximumFractionDigits: 2 });
+const dollars = numberFormat({
   style: "currency", currency: "USD", maximumFractionDigits: 8,
 });
-const percentage = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 });
-export const utcTime = new Intl.DateTimeFormat("vi-VN", {
+const percentage = numberFormat({ style: "percent", maximumFractionDigits: 1 });
+export const utcTime = dateFormat({
   day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
   hourCycle: "h23", timeZone: "UTC",
 });

@@ -112,7 +112,7 @@ function RoutingDistribution({ rows }: { rows: RoutingDistributionEntry[] }) {
         const total = group.reduce((sum, row) => sum + row.request_count, 0);
         return (
           <div key={id ?? "none"}>
-            <h3 className={styles.barGroup}>{label} · {integer.format(total)} request</h3>
+            <h3 className={styles.barGroup}>{label} · {integer.format(total)} {tr("request", "requests")}</h3>
             <Bars scale={scale} label={tr(`Model trả kết quả cho request độ khó ${label}`, `Responding models for ${label} requests`)} rows={group.map((row) => ({
               id: row.model_id === null ? "none" : "model:" + row.model_id,
               label: row.model_id ? names.model(row.model_id) : tr("Chưa có kết quả", "No results yet"),

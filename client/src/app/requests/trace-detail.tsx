@@ -62,7 +62,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
     [tr("Trạng thái", "Status"), requestStatus[trace.status]],
     [tr("Loại tác vụ", "Task type"), classification?.task_type ?? "N/A"],
     [tr("Độ khó", "Difficulty"), classification?.difficulty ?? "N/A"],
-    [tr("Độ tin cậy", "Confidence"), classification?.confidence == null ? "N/A" : decimals.format(classification.confidence)],
+    [tr("Độ tin cậy", "Confidence"), classification?.confidence == null ? tr("Không áp dụng", "N/A") : decimals.format(classification.confidence)],
     ["Policy", <PolicyName key="policy" version={routing?.policy_version} />],
     [tr("Model ưu tiên", "Preferred model"), <ModelName key="selected" id={routing?.selected_model} />],
     [tr("Model trả kết quả", "Responding model"), <ModelName key="actual" id={routing?.actual_model} />],

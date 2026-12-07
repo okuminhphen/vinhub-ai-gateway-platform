@@ -18,15 +18,24 @@ const MAX_PROMPT = 5000;
 const PROMPT_EXAMPLES = [
   {
     get label() { return tr("Tính hạn phản hồi SLA", "Compute SLA deadline"); },
-    text: "Ticket INC-204 được tạo lúc 09:10. Theo SLA, bộ phận IT phải phản hồi trong 30 phút kể từ lúc tạo ticket. Hạn phản hồi là mấy giờ? Chỉ trả lời theo định dạng HH:mm.",
+    get text() { return tr(
+      "Ticket INC-204 được tạo lúc 09:10. Theo SLA, bộ phận IT phải phản hồi trong 30 phút kể từ lúc tạo ticket. Hạn phản hồi là mấy giờ? Chỉ trả lời theo định dạng HH:mm.",
+      "Ticket INC-204 was created at 09:10. Under the SLA, IT must respond within 30 minutes of the ticket being created. What is the response deadline? Answer only in HH:mm format.",
+    ); },
   },
   {
     get label() { return tr("Bàn giao ticket cuối ca", "End-of-shift handover"); },
-    text: "Ghi chú cuối ca: INC-204 VPN đã khôi phục và ticket đã đóng; INC-207 máy in tầng 3 chưa xử lý, Linh kiểm tra lúc 14:00; INC-211 chờ người dùng xác nhận đã vào được tài khoản, Nam theo dõi lúc 15:00. Viết bàn giao cho ca sau. Chỉ liệt kê ticket còn mở, mỗi dòng gồm mã ticket, người phụ trách, giờ và việc tiếp theo. Sắp xếp theo giờ.",
+    get text() { return tr(
+      "Ghi chú cuối ca: INC-204 VPN đã khôi phục và ticket đã đóng; INC-207 máy in tầng 3 chưa xử lý, Linh kiểm tra lúc 14:00; INC-211 chờ người dùng xác nhận đã vào được tài khoản, Nam theo dõi lúc 15:00. Viết bàn giao cho ca sau. Chỉ liệt kê ticket còn mở, mỗi dòng gồm mã ticket, người phụ trách, giờ và việc tiếp theo. Sắp xếp theo giờ.",
+      "End-of-shift notes: INC-204 VPN is restored and the ticket is closed; INC-207 third-floor printer is unresolved, Linh to check at 14:00; INC-211 is waiting for the user to confirm account access, Nam to follow up at 15:00. Write the handover for the next shift. List only open tickets, one line each with ticket ID, owner, time and next step. Sort by time.",
+    ); },
   },
   {
     get label() { return tr("Ưu tiên xử lý sự cố", "Prioritise incidents"); },
-    text: "Bạn là trưởng ca IT, chỉ có hai kỹ sư trực. VPN lỗi khiến 25 nhân viên từ xa không làm việc được. Cùng lúc, cổng thanh toán chập chờn, 15% giao dịch thất bại trong 10 phút. Ưu tiên một sự cố, phân công hai kỹ sư và nêu điều kiện đổi ưu tiên. Trả lời trong 3 gạch đầu dòng ngắn.",
+    get text() { return tr(
+      "Bạn là trưởng ca IT, chỉ có hai kỹ sư trực. VPN lỗi khiến 25 nhân viên từ xa không làm việc được. Cùng lúc, cổng thanh toán chập chờn, 15% giao dịch thất bại trong 10 phút. Ưu tiên một sự cố, phân công hai kỹ sư và nêu điều kiện đổi ưu tiên. Trả lời trong 3 gạch đầu dòng ngắn.",
+      "You are the IT shift lead with only two engineers on duty. A VPN failure stops 25 remote staff from working. At the same time the payment gateway is unstable, with 15% of transactions failing over 10 minutes. Prioritise one incident, assign the two engineers and state what would change the priority. Answer in 3 short bullet points.",
+    ); },
   },
 ];
 
@@ -231,7 +240,7 @@ function Playground() {
               Model
               <select className={selectClass} value={model} disabled={!activeAppId || loading || models === null}
                 onChange={(event) => { if (activeAppId) setSelection({ appId: activeAppId, id: event.target.value }); }}>
-                <option value="auto">Auto routing</option>
+                <option value="auto">{tr("Định tuyến tự động", "Auto routing")}</option>
                 {(models?.items ?? []).map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
               </select>
             </label>
@@ -268,7 +277,7 @@ function Playground() {
               {meta && (
                 <dl className="grid grid-cols-3 gap-2 text-center">
                   {[[tr("Chi phí", "Cost"), formatCost(meta.estimated_cost_usd)], ["Latency", meta.latency_ms == null ? "—" : `${meta.latency_ms} ms`],
-                    ["Confidence", meta.classification_confidence == null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`]].map(([label, value]) => (
+                    [tr("Độ tin cậy", "Confidence"), meta.classification_confidence == null ? tr("Không áp dụng", "N/A") : `${Math.round(meta.classification_confidence * 100)}%`]].map(([label, value]) => (
                     <div key={label} className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] px-2 py-2.5">
                       <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">{label}</dt>
                       <dd className="mt-0.5 text-sm font-semibold">{value}</dd>
@@ -303,7 +312,7 @@ function CodeSample({ appId, model, prompt }: { appId?: string; model: string; p
   if (current.error || !current.data) return <ErrorNote message={current.error ?? ""} />;
   const endpoint = current.data.gateway_endpoint;
   const key = current.data.sample_key;
-  const content = prompt || "Xin chào";
+  const content = prompt || tr("Xin chào", "Hello");
   const body = JSON.stringify({ model, messages: [{ role: "user", content }] }, null, 2);
   const base = endpoint.replace(/\/chat\/completions$/, "");
   const snippets = {

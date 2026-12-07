@@ -93,9 +93,9 @@ export function CaseDetail({ access, reference, onClose, onUnavailable }: {
         <p>{strategyName[item.strategy]} · {outcomeName[item.outcome]}{" "}{tr("· Lần", "· Run")}{" "}{item.repetition}</p>
         <dl className={styles.versions}>
           <div><dt>{tr("Model trả lời", "Responding model")}</dt><dd><ModelName id={item.actual_model} /></dd></div>
-          <div><dt>Quality</dt><dd>{formatQuality(item.quality.value)} · {item.quality.source}</dd></div>
+          <div><dt>{tr("Chất lượng", "Quality")}</dt><dd>{formatQuality(item.quality.value)} · {item.quality.source}</dd></div>
           <div><dt>{tr("Chi phí", "Cost")}</dt><dd>{formatCost(item.cost.value)}</dd></div>
-          <div><dt>Latency</dt><dd>{latency(item)} · {item.latency.source}</dd></div>
+          <div><dt>{tr("Độ trễ", "Latency")}</dt><dd>{latency(item)} · {item.latency.source}</dd></div>
         </dl>
         <p className={styles.muted}>Request <code>{item.request_id}</code>{item.safe_error_code && <> · {item.safe_error_code}</>}</p>
         {item.attempts.length > 0 && <ol className={styles.flush} aria-label={tr("Các lượt gọi model", "Model calls")}>

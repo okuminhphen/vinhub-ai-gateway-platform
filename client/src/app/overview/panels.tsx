@@ -31,8 +31,8 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
     },
     { name: tr("Tỷ lệ lỗi", "Error rate"), value: formatRate(summary.error_rate), detail: tr(`${summary.error_count} request lỗi`, `${summary.error_count} failed requests`),
       href: requestHistoryHref({ ...filters, status: "error" }), action: tr("Xem request lỗi", "View failed requests") },
-    { name: "Fallback", value: formatRate(summary.fallback_rate), detail: `${summary.fallback_count} request fallback`,
-      href: requestHistoryHref({ ...filters, fallback_used: true }), action: "Xem request fallback" },
+    { name: "Fallback", value: formatRate(summary.fallback_rate), detail: tr(`${summary.fallback_count} request fallback`, `${summary.fallback_count} fallback requests`),
+      href: requestHistoryHref({ ...filters, fallback_used: true }), action: tr("Xem request fallback", "View fallback requests") },
   ];
 
   return (

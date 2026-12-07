@@ -9,15 +9,19 @@ export function initialConstraintFields(existing: Constraints | null, limits: Ru
 }
 
 export function constraintErrors(
-  fields: ConstraintFields, limits: RuntimeLimits, existing: Constraints | null,
+  fields: ConstraintFields, limits: RuntimeLimits, existing: Constraints | null, english = false,
 ): Partial<ConstraintFields> {
   const errors: Partial<ConstraintFields> = {};
   // A value already stored can be carried forward because the gateway still applies its ceiling.
   if (fields.budget !== existing?.max_cost_per_request_usd && Number(fields.budget) > Number(limits.max_cost_usd)) {
-    errors.budget = `Trần chi phí không được vượt quá ${limits.max_cost_usd} USD/request.`;
+    errors.budget = english
+      ? `The cost ceiling cannot exceed ${limits.max_cost_usd} USD/request.`
+      : `Trần chi phí không được vượt quá ${limits.max_cost_usd} USD/request.`;
   }
   if (fields.latency !== String(existing?.max_latency_ms ?? "") && Number(fields.latency) > limits.request_timeout_ms) {
-    errors.latency = `Giới hạn độ trễ không được vượt quá ${limits.request_timeout_ms} ms.`;
+    errors.latency = english
+      ? `The latency limit cannot exceed ${limits.request_timeout_ms} ms.`
+      : `Giới hạn độ trễ không được vượt quá ${limits.request_timeout_ms} ms.`;
   }
   return errors;
 }
