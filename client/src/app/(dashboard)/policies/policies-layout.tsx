@@ -20,8 +20,8 @@ export function PoliciesHeader({ tab, actions }: { tab: "routing" | "guardrail";
         subtitle={
           isRouting
             ? tr(
-                "Quản lý chiến lược định tuyến Dynamic Jev và danh sách model cho các ứng dụng.",
-                "Manage Dynamic Jev routing strategies and model pools across applications.",
+                "Quản lý định tuyến Router IRT (ngưỡng chất lượng τ) và danh sách model cho các ứng dụng.",
+                "Manage Router IRT routing (quality threshold τ) and model pools across applications.",
               )
             : tr(
                 "Quản lý quy tắc bảo vệ PII, prompt injection và egress cho các ứng dụng.",

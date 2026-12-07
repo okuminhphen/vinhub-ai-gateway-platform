@@ -24,15 +24,19 @@ os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 OPENAI_ENDPOINT = "https://api.openai.com/v1"
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta"
 GROQ_ENDPOINT = "https://api.groq.com/openai/v1"
+# Gateway LLM tương thích OpenAI của router IRT v1. Catalog chỉ lưu nhãn này;
+# URL thật lấy từ LLM_GATEWAY_BASE_URL nên key không bao giờ gắn với URL do người dùng nhập.
+LLM_GATEWAY_ENDPOINT = "llm-gateway://env"
+LLM_GATEWAY_SECRET_REF = "LLM_GATEWAY_API_KEY"
 
 # SDK dùng httpx hoặc httpx2 tuỳ đường gọi nên nhận lỗi của cả hai.
 _TIMEOUT_ERRORS = (APITimeoutError, httpx.TimeoutException, httpx2.TimeoutException)
 _TRANSPORT_ERRORS = (httpx.TransportError, httpx2.TransportError, ConnectionError)
 _HTTP_STATUS_ERRORS = (httpx.HTTPStatusError, httpx2.HTTPStatusError)
 
-Vendor = Literal["openai", "gemini", "groq"]
+Vendor = Literal["openai", "gemini", "groq", "llm_gateway"]
 _MODEL_SEGMENT = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
-_VENDOR_ENDPOINTS: dict[Vendor, str] = {"openai": OPENAI_ENDPOINT, "gemini": GEMINI_ENDPOINT, "groq": GROQ_ENDPOINT}
+_VENDOR_ENDPOINTS: dict[str, str] = {"openai": OPENAI_ENDPOINT, "gemini": GEMINI_ENDPOINT, "groq": GROQ_ENDPOINT}
 
 
 def official_vendor(endpoint: str, secret_ref: str, model_name: str) -> Vendor | None:
@@ -48,7 +52,20 @@ def official_vendor(endpoint: str, secret_ref: str, model_name: str) -> Vendor |
         return "openai"
     if endpoint == GEMINI_ENDPOINT and (managed or secret_ref == "GEMINI_API_KEY"):
         return "gemini"
+    if endpoint == LLM_GATEWAY_ENDPOINT and secret_ref == LLM_GATEWAY_SECRET_REF:
+        return "llm_gateway"
     return None
+
+
+def vendor_base_url(vendor: Vendor) -> str:
+    if vendor == "llm_gateway":
+        from src.config import get_settings
+
+        url = get_settings().llm_gateway_base_url.strip().rstrip("/")
+        if not url:
+            raise ValueError("LLM_GATEWAY_BASE_URL is not configured")
+        return url
+    return _VENDOR_ENDPOINTS[vendor]
 
 
 def input_token_bound(messages: list[dict[str, str]]) -> int:
@@ -181,10 +198,12 @@ class LiteLLMProvider:
                 options["temperature"] = temperature
 
         # Keep the API version in the explicit Gemini base URL sent to LiteLLM.
-        base_url = _VENDOR_ENDPOINTS[binding.vendor]
+        base_url = vendor_base_url(binding.vendor)
+        # Gateway tương thích OpenAI: LiteLLM gọi bằng tiền tố openai/ và api_base của gateway.
+        prefix = "openai" if binding.vendor == "llm_gateway" else binding.vendor
         try:
             result = await litellm.acompletion(
-                model=f"{binding.vendor}/{binding.model_name}", messages=messages, api_base=base_url,
+                model=f"{prefix}/{binding.model_name}", messages=messages, api_base=base_url,
                 api_key=binding.api_key, timeout=binding.timeout_seconds, num_retries=0, max_retries=0,
                 stream=False, **{"no-log": True}, **options,
             )

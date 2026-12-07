@@ -44,7 +44,7 @@ const STRATEGY_LABELS: Record<RoutingStrategy, () => string> = {
 
 function StrategyBadge({ sr }: { sr?: SmartRoutingObjective | null }) {
   if (!sr) {
-    return <StatusBadge tone="amber">{tr("Chưa cấu hình Jev", "No Jev config")}</StatusBadge>;
+    return <StatusBadge tone="amber">{tr("Chưa cấu hình Router IRT", "No Router IRT config")}</StatusBadge>;
   }
   const label = STRATEGY_LABELS[sr.strategy]?.() ?? sr.strategy;
   const weights = `${sr.suitability_weight}/${sr.cost_weight}/${sr.latency_weight}`;
@@ -183,7 +183,7 @@ function PolicyDetailCard({
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3">
-          <p className="text-xs text-[var(--muted)]">{tr("Chiến lược Jev", "Jev Strategy")}</p>
+          <p className="text-xs text-[var(--muted)]">{tr("Xếp hạng dự phòng (khi router không khả dụng)", "Fallback ranking (router unavailable)")}</p>
           <div className="mt-1">
             <StrategyBadge sr={sr} />
           </div>
@@ -203,11 +203,11 @@ function PolicyDetailCard({
           </p>
         </div>
         <div className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3">
-          <p className="text-xs text-[var(--muted)]">{tr("Ngưỡng xác suất Jev tối thiểu", "Min Jev probability")}</p>
+          <p className="text-xs text-[var(--muted)]">{tr("Ngưỡng chất lượng τ", "Quality threshold τ")}</p>
           <p className="mt-1 text-sm font-semibold">
             {sr?.min_selection_probability != null
               ? `${Math.round(sr.min_selection_probability * 100)}%`
-              : tr("Mặc định (không ép)", "Default (none)")}
+              : tr("Mặc định (90%)", "Default (90%)")}
           </p>
         </div>
       </div>
@@ -253,7 +253,10 @@ function PolicyDetailCard({
       <div className="grid gap-3 border-t border-[var(--line)] pt-3 text-xs sm:grid-cols-3">
         <div>
           <span className="font-semibold text-[var(--muted)]">{tr("Thứ tự dự phòng:", "Fallback order:")}</span>{" "}
-          <span>{tr("Tự động theo thứ hạng điểm Jev (#2 → #3…)", "Auto-ranked by Jev score (#2 → #3…)")}</span>
+          <span>{tr(
+            "#1 = rẻ nhất có P ≥ τ; lỗi thì chuyển model kế tiếp theo cùng quy tắc",
+            "#1 = cheapest model with P ≥ τ; on error, move to the next model by the same rule",
+          )}</span>
         </div>
         <div>
           <span className="font-semibold text-[var(--muted)]">{tr("Kích hoạt fallback khi:", "Fallback triggers:")}</span>{" "}
@@ -333,7 +336,7 @@ function ActivateRoutingPanel({
 
       <div className="grid gap-3 rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3 text-sm sm:grid-cols-2">
         <div className="space-y-1">
-          <p className="text-xs text-[var(--muted)]">{tr("Chiến lược định tuyến Jev", "Jev Routing Strategy")}</p>
+          <p className="text-xs text-[var(--muted)]">{tr("Xếp hạng dự phòng (khi router không khả dụng)", "Fallback ranking (router unavailable)")}</p>
           <StrategyBadge sr={policy.smart_routing} />
         </div>
         <div className="space-y-1">
@@ -497,8 +500,8 @@ export function RoutingPoliciesPanel({
           </button>
       </>} />
       <p className="text-sm text-[var(--muted)]">{tr(
-        "Mỗi app áp dụng một Routing Policy Dynamic Jev. Một policy có thể dùng cho nhiều app.",
-        "Each app uses one Dynamic Jev Routing Policy. A policy can be shared by multiple apps.",
+        "Mỗi app áp dụng một Routing Policy (Router IRT). Một policy có thể dùng cho nhiều app.",
+        "Each app uses one Router IRT Routing Policy. A policy can be shared by multiple apps.",
       )}</p>
 
       {detail && (

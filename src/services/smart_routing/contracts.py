@@ -1,7 +1,7 @@
-"""Contracts for Dynamic Capability-aware Zero-shot Smart Routing (Jev Decision Model).
+"""Contracts cho định tuyến model: router IRT v1 và các bước lọc cứng.
 
-All schemas keep Jev selection probability strictly separate from measured answer
-quality, and represent unknown capabilities/metrics explicitly as None.
+`selection_probability` / `candidate_probabilities` là P(đúng) do router IRT dự đoán.
+Năng lực / số đo chưa biết được ghi rõ là None.
 """
 
 from __future__ import annotations
@@ -21,10 +21,12 @@ RoutingStrategy = Literal[
 ]
 
 DecisionSource = Literal[
-    "jev",
-    "single_candidate",
+    "irt_router",
     "deterministic_fallback",
     "explicit_model",
+    # Chỉ để đọc trace cũ (trước khi gỡ Jev); không còn được sinh ra.
+    "jev",
+    "single_candidate",
 ]
 
 Modality = Literal["text", "vision", "audio"]
@@ -158,28 +160,6 @@ class CandidateFilterResult(BaseModel):
     excluded_models: tuple[ExcludedCandidate, ...]
 
 
-class JevDecisionResult(BaseModel):
-    """Provider-independent normalized output from Jev Decision Model.
-
-    Note: `selection_probability` is relative selection preference among candidates,
-    NOT response accuracy or predicted answer quality.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    decision_model: str = "jev"
-    selected_model: str | None = None
-    selection_probability: float | None = Field(default=None, ge=0, le=1)
-    candidate_probabilities: dict[str, float] = Field(default_factory=dict)
-    confidence: float | None = Field(default=None, ge=0, le=1)
-    routing_latency_ms: int = Field(default=0, ge=0)
-    routing_cost_usd: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
-    input_tokens: int | None = Field(default=None, ge=0)
-    output_tokens: int | None = Field(default=None, ge=0)
-    status: Literal["success", "timeout", "error", "invalid_response", "unconfigured"] = "success"
-    error: str | None = None
-
-
 class DecisionDetail(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -202,7 +182,7 @@ class FinalRoutingDecision(BaseModel):
 
     request_id: str
     application_id: str
-    strategy: str = "dynamic_jev_routing"
+    strategy: str = "irt_router_v1"
     selected_model: str
     selected_provider: str
     fallback_models: tuple[str, ...] = ()

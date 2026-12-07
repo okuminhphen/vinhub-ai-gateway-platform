@@ -214,6 +214,7 @@ class VersionedPricing:
             self._by_model[price.model_id].append(price)
 
     def _price_attempt(self, attempt: RequestAttempt) -> RequestAttempt:
+        # Trace cũ có lượt gọi Jev đã tự ghi chi phí; router IRT không tạo lượt gọi phụ nào.
         if attempt.model_id == "jev-router" and attempt.estimated_cost_usd is not None:
             return attempt
         if self._use_recorded_cost and attempt.usage is not None and attempt.estimated_cost_usd is not None:

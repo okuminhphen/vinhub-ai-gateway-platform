@@ -113,7 +113,7 @@ export function RoutingPolicyEditor({
 
     const parsedMinProb = minProb.trim() ? Number(minProb.trim()) : null;
     if (parsedMinProb !== null && (Number.isNaN(parsedMinProb) || parsedMinProb < 0 || parsedMinProb > 1)) {
-      setError(tr("Ngưỡng xác suất chọn Jev phải nằm trong [0, 1].", "Min selection probability must be between 0 and 1."));
+      setError(tr("Ngưỡng chất lượng τ phải nằm trong [0, 1].", "Quality threshold τ must be between 0 and 1."));
       return;
     }
 
@@ -169,13 +169,13 @@ export function RoutingPolicyEditor({
       <div className="mb-4">
         <h2 className="font-semibold">
           {existing
-            ? tr("Tạo phiên bản Routing Policy mới (Dynamic Jev)", "Create new Dynamic Routing Policy version")
+            ? tr("Tạo phiên bản Routing Policy mới (Router IRT)", "Create new Routing Policy version (Router IRT)")
             : tr("Tạo Routing Policy dùng chung", "Create shared Routing Policy")}
         </h2>
         <p className="text-xs text-[var(--muted)]">
           {tr(
-            "Jev đánh giá từng model theo hồ sơ năng lực và mục tiêu tối ưu — không còn chia tier Easy/Medium/Hard cố định.",
-            "Jev evaluates individual candidate models dynamically by capability profile and policy objective — no static Easy/Medium/Hard tiers.",
+            "Router IRT dự đoán xác suất trả lời đúng P của từng model và chọn model rẻ nhất có P ≥ τ (không model nào đạt thì chọn model có P cao nhất) — không còn chia tier Easy/Medium/Hard cố định.",
+            "Router IRT predicts each model's probability P of answering correctly and picks the cheapest model with P ≥ τ (if none reach τ, the highest-P model) — no static Easy/Medium/Hard tiers.",
           )}
         </p>
       </div>
@@ -214,14 +214,17 @@ export function RoutingPolicyEditor({
             </div>
           )}
 
-          {/* Dynamic Jev Strategy & Weights */}
+          {/* Router IRT: quality threshold τ + fallback ranking (strategy/weights used only when the router service is down) */}
           <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
             <legend className="px-1 text-sm font-semibold">
-              {tr("Chiến lược định tuyến thông minh (Jev)", "Smart Routing Strategy (Jev Decision Model)")}
+              {tr("Định tuyến Router IRT", "Router IRT routing")}
             </legend>
             <div className={groupFields}>
               <label className={labelCls}>
-                {tr("Chiến lược tối ưu", "Routing strategy")}
+                {tr(
+                  "Xếp hạng dự phòng (chỉ dùng khi dịch vụ router không khả dụng)",
+                  "Fallback ranking (used only when the router service is unavailable)",
+                )}
                 <select
                   className={input}
                   value={strategy}
@@ -236,7 +239,7 @@ export function RoutingPolicyEditor({
               </label>
 
               <label className={labelCls}>
-                {tr("Ngưỡng xác suất chọn Jev tối thiểu (0–1, tùy chọn)", "Min Jev selection probability (0–1, optional)")}
+                {tr("Ngưỡng chất lượng τ (0–1, để trống = 0,90)", "Quality threshold τ (0–1, empty = 0.90)")}
                 <input
                   className={input}
                   type="number"
@@ -244,7 +247,7 @@ export function RoutingPolicyEditor({
                   max="1"
                   step="0.05"
                   value={minProb}
-                  placeholder="0.40"
+                  placeholder="0.90"
                   onChange={(event) => setMinProb(event.target.value)}
                 />
               </label>
@@ -281,15 +284,15 @@ export function RoutingPolicyEditor({
             </label>
           </fieldset>
 
-          {/* Unified Model Pool (Jev scores & ranks primary + fallback automatically) */}
+          {/* Unified Model Pool (Router IRT picks primary + fallback automatically) */}
           <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
             <legend className="px-1 text-sm font-semibold">
-              {tr("Models tham gia định tuyến (Jev tự xếp hạng chính & dự phòng)", "Models in Policy (Jev auto-ranks primary & fallbacks)")}
+              {tr("Models tham gia định tuyến (Router IRT tự chọn chính & dự phòng)", "Models in Policy (Router IRT picks primary & fallbacks)")}
             </legend>
             <p className="text-xs text-[var(--muted)]">
               {tr(
-                "Tích các model được dùng cho policy này (để trống = dùng tất cả model đang bật). Jev sẽ tự chấm điểm chọn model #1 làm model chính và lấy các model xếp sau (#2, #3…) làm dự phòng khi gặp lỗi.",
-                "Tick the models allowed in this policy (leave empty to dynamically use all enabled models). Jev scores and ranks them automatically: #1 runs as primary, and #2, #3… act as the fallback chain on error.",
+                "Tích các model được dùng cho policy này (để trống = dùng tất cả model đang bật). #1 = rẻ nhất có P ≥ τ; lỗi thì chuyển model kế tiếp theo cùng quy tắc.",
+                "Tick the models allowed in this policy (leave empty to use all enabled models). #1 = cheapest model with P ≥ τ; on error, move to the next model by the same rule.",
               )}
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-2">

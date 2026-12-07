@@ -14,6 +14,7 @@ from src.services.litellm_provider import (
     input_token_bound,
     official_vendor,
     openai_reasoning_model,
+    vendor_base_url,
 )
 from src.services.policy_store import PolicyError
 from src.services.provider_credentials import resolve_provider_key
@@ -209,7 +210,8 @@ class CatalogVerifier:
             with httpx.Client(
                 transport=self._transport, timeout=_TIMEOUT, follow_redirects=False, trust_env=False,
             ) as client:
-                response = client.request(method, provider.base_url + path, headers=headers, json=json, params=params)
+                base_url = vendor_base_url(vendor) if vendor == "llm_gateway" else provider.base_url
+                response = client.request(method, base_url + path, headers=headers, json=json, params=params)
                 try:
                     payload = _object(response.json())
                 except ValueError:

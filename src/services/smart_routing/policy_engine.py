@@ -1,7 +1,7 @@
 """Policy-Constrained Candidate Ranking Engine (Section 13).
 
-Combines Jev semantic suitability preference with normalized cost efficiency and
-observed latency efficiency without double-counting or fabricating missing data.
+Dùng khi router IRT không trả lời: xếp model theo giá và độ trễ đã đo (cộng một điểm
+phù hợp trung tính từ tỉ lệ thành công đã quan sát), không bịa số liệu thiếu.
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ from decimal import Decimal
 
 from src.services.smart_routing.candidate_filter import estimate_request_cost_usd
 from src.services.smart_routing.contracts import (
-    JevDecisionResult,
     ModelCapabilityProfile,
     RequestMetadata,
     SmartRoutingObjective,
@@ -32,19 +31,11 @@ def rank_candidates(
     eligible: tuple[ModelCapabilityProfile, ...],
     request: RequestMetadata,
     objective: SmartRoutingObjective,
-    jev_result: JevDecisionResult | None = None,
 ) -> list[RankedCandidate]:
-    """Rank eligible candidates using documented normalized utility.
+    """Xếp hạng dự phòng khi router IRT không trả lời.
 
-    Strategy consistency (no double-counting):
-    - Jev evaluates request-to-capability semantic suitability (`candidate_probabilities`).
-    - Backend computes normalized cost efficiency & observed latency efficiency.
-    - When `jev_result` is valid and `objective.strategy == "quality_optimized"`,
-      suitability dominates (0.75); for `"cost_optimized"` cost efficiency dominates (0.55);
-      for `"latency_optimized"` latency dominates (0.55); `"balanced"` uses (0.70, 0.20, 0.10)
-      so high-confidence Jev selections can still beat cheaper/faster models on 2-model pairs.
-    - Missing latency or cost observations receive a neutral 0.5 efficiency score
-      rather than fabricated metrics.
+    utility = w_suit·(tỉ lệ thành công đã quan sát, 0.5 nếu chưa có) + w_cost·hiệu quả giá + w_lat·hiệu quả độ trễ,
+    trọng số theo `objective.strategy`. Số liệu thiếu nhận 0.5 thay vì bịa.
     """
     if not eligible:
         return []
@@ -66,17 +57,11 @@ def rank_candidates(
     min_lat = min(known_latencies) if known_latencies else None
     max_lat = max(known_latencies) if known_latencies else None
 
-    probs = jev_result.candidate_probabilities if (jev_result and jev_result.status == "success") else {}
-    max_prob = max(probs.values()) if probs else 0.0
 
     ranked: list[RankedCandidate] = []
     for profile in eligible:
-        # 1. Normalized semantic suitability from Jev (or neutral 0.5 when Jev unavailable)
-        if probs and max_prob > 0:
-            suitability = float(probs.get(profile.model_id, 0.0)) / max_prob
-        else:
-            # Deterministic capability richness tie-breaker when Jev is unavailable
-            suitability = _deterministic_suitability(profile)
+        # 1. Neutral suitability from observed success rate (0.5 when unobserved)
+        suitability = _deterministic_suitability(profile)
 
         # 2. Normalized cost efficiency (1.0 = cheapest, 0.0 = most expensive, 0.5 = unknown/equal)
         est_cost = costs[profile.model_id]
@@ -111,7 +96,6 @@ def rank_candidates(
     ranked.sort(
         key=lambda item: (
             -item.utility_score,
-            -(probs.get(item.profile.model_id, 0.0) if probs else 0.0),
             float(item.estimated_cost_usd) if item.estimated_cost_usd is not None else float("inf"),
             item.profile.model_id,
         )
@@ -120,7 +104,7 @@ def rank_candidates(
 
 
 def _deterministic_suitability(profile: ModelCapabilityProfile) -> float:
-    """Neutral baseline suitability when Jev is unavailable (never assumes flagship)."""
+    """Neutral baseline suitability (never assumes flagship)."""
     score = 0.5
     if profile.performance.success_rate is not None and profile.performance.sample_count >= 5:
         score = 0.3 + 0.7 * profile.performance.success_rate

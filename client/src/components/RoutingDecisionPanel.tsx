@@ -49,7 +49,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
         )}
       </div>
       <dl>
-        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : meta.routing_decision ? "Dynamic Jev Routing" : "Auto routing"} />
+        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : meta.routing_decision ? "Router IRT" : "Auto routing"} />
         <Row label={tr("Model được chọn", "Selected model")} value={<ModelName id={meta.selected_model} fallback="—" />} />
         <Row label="Policy" value={<PolicyName version={meta.policy_version} name={meta.policy_name} fallback="—" />} />
         {meta.routing_decision ? (
@@ -58,7 +58,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
             <Row label={tr("Nguồn quyết định", "Decision source")} value={meta.routing_decision.decision.source} />
             <Row label={tr("Ứng viên hợp lệ", "Eligible candidates")} value={`${meta.routing_decision.decision.candidate_count}`} />
             <Row
-              label={tr("Xác suất chọn (Jev)", "Jev selection prob.")}
+              label={tr("P(đúng) của model chọn", "P(correct) of chosen model")}
               value={
                 meta.routing_decision.decision.selection_probability == null
                   ? "—"
@@ -94,7 +94,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
       {meta.routing_decision && Object.keys(meta.routing_decision.decision.candidate_probabilities).length > 0 && (
         <div className="mt-3 space-y-1.5 border-t border-[var(--line)] pt-3">
           <p className="text-xs font-semibold uppercase text-[var(--muted)]">
-            {tr("Phân phối chọn Jev (không phải điểm chất lượng)", "Jev selection distribution (relative preference)")}
+            {tr("P(đúng) theo model", "P(correct) by model")}
           </p>
           {Object.entries(meta.routing_decision.decision.candidate_probabilities)
             .sort(([, a], [, b]) => b - a)

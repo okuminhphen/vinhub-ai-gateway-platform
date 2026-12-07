@@ -64,16 +64,16 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   ];
   if (rd) {
     fields.push(
-      [tr("Chiến lược Jev", "Jev strategy"), rd.strategy],
+      [tr("Chiến lược router", "Router strategy"), rd.strategy],
       [tr("Nguồn quyết định", "Decision source"), rd.decision.source],
       [tr("Ứng viên hợp lệ", "Eligible models"), `${rd.decision.candidate_count}`],
       [
-        tr("Xác suất chọn (Jev)", "Jev selection prob."),
+        tr("P(đúng) của model chọn", "P(correct) of chosen model"),
         rd.decision.selection_probability == null
           ? "N/A"
           : `${Math.round(rd.decision.selection_probability * 100)}%`,
       ],
-      [tr("Độ trễ Jev", "Jev latency"), formatLatency(rd.routing_latency_ms)],
+      [tr("Độ trễ router", "Router latency"), formatLatency(rd.routing_latency_ms)],
     );
   } else if (classification) {
     fields.push(
@@ -107,18 +107,18 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   }
   if (trace.error_code) fields.push([tr("Mã lỗi", "Error code"), trace.error_code]);
 
-  const jevProbs = rd ? Object.entries(rd.decision.candidate_probabilities).sort(([, a], [, b]) => b - a) : [];
+  const correctProbs = rd ?Object.entries(rd.decision.candidate_probabilities).sort(([, a], [, b]) => b - a) : [];
 
   return (
     <div className={traceStyles.timeline}>
       <dl className={traceStyles.metadata}>
         {fields.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
       </dl>
-      {jevProbs.length > 0 && (
+      {correctProbs.length > 0 && (
         <div>
-          <h3>{tr("Phân phối chọn Jev (xác suất tương đối)", "Jev selection distribution")}</h3>
+          <h3>{tr("P(đúng) theo model", "P(correct) by model")}</h3>
           <ul className="space-y-1.5 text-xs">
-            {jevProbs.map(([modelId, prob]) => (
+            {correctProbs.map(([modelId, prob]) => (
               <li key={modelId} className="space-y-0.5">
                 <div className="flex justify-between">
                   <ModelName id={modelId} fallback={modelId} />
@@ -134,7 +134,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       )}
       {auxiliaryCalls.length > 0 && (
         <>
-          <h3>{rd ? tr("Lượt định tuyến Jev", "Jev routing calls") : tr("Lượt phân loại", "Classification calls")}</h3>
+          <h3>{rd ? tr("Lượt gọi phụ trợ", "Auxiliary calls") : tr("Lượt phân loại", "Classification calls")}</h3>
           <CallList calls={auxiliaryCalls} />
         </>
       )}

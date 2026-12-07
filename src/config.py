@@ -26,14 +26,18 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default="", repr=False)
     gemini_api_key: str = Field(default="", repr=False)
     groq_api_key: str = Field(default="", repr=False)
-    typesafe_api_key: str = Field(default="", repr=False)
-    openrouter_api_key: str = Field(default="", repr=False)
-    jev_provider: Literal["typesafe", "openrouter"] = "typesafe"
-    jev_base_url: str = "https://api.typesafe.ai/v1/systemone"
-    jev_model: str = "jev-1.14.0"
-    jev_timeout_ms: int = Field(default=5000, ge=500, le=30000)
-    jev_max_retries: int = Field(default=1, ge=0, le=3)
-    jev_max_choices: int = Field(default=12, ge=2, le=255)
+    # Router IRT v1 (dịch vụ HTTP riêng): bộ chọn model duy nhất cho request model="auto".
+    router_url: str = "http://127.0.0.1:8090"
+    # None: dùng default_tau trong config của router (0,90).
+    router_tau: float | None = Field(default=None, gt=0, le=1)
+    router_timeout_ms: int = Field(default=2000, ge=100, le=30000)
+    # Model dùng khi router lỗi: model id trong catalog hoặc tên API (models.model_name).
+    router_default_model: str = ""
+    # Đọc lại danh sách model của router (GET /health) sau chừng này giây: model mới tự xuất hiện.
+    router_catalog_ttl_s: float = Field(default=60.0, ge=0, le=3600)
+    # Gateway LLM tương thích OpenAI chứa các model của router (Claude, Gemini 4, DeepSeek, Qwen...).
+    llm_gateway_base_url: str = Field(default="", repr=False)
+    llm_gateway_api_key: str = Field(default="", repr=False)
     provider_credential_encryption_key: str = Field(default="", repr=False)
     model_name: str = "gpt-4o"  # legacy alias cho model_generate
     model_classify: str = "gpt-4o-mini"  # cheap: classify / route / quyết định tool

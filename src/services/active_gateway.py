@@ -48,7 +48,7 @@ from src.services.prompt_routing import ProviderCircuitBreaker, RequestPII
 from src.services.provider_credentials import resolve_provider_key
 from src.services.response_cache import MAX_ENTRIES_PER_APP, MAX_ENTRY_BYTES, RULES_VERSION, ResponseCache
 from src.services.safety_rules import safety_rules_fingerprint
-from src.services.smart_routing.router import SmartRouter
+from src.services.smart_routing.irt_router import IrtRouter
 
 _PRICE_SCALE = Decimal(1_000_000)
 # Integer nanodollars keep budget comparisons exact, with reservations rounded upward.
@@ -248,7 +248,7 @@ class ActivePolicyGateway(Gateway):
         self, settings: Settings, config: ActiveRoutingSettings, traces: TraceStore,
         *, classifier: PromptClassifier | None = None, telemetry: TelemetryExporter | None = None,
         response_cache: ResponseCache | None = None,
-        smart_router: SmartRouter | None = None,
+        smart_router: IrtRouter | None = None,
     ):
         super().__init__(
             {}, {}, traces, VersionedPricing((), use_recorded_cost=True), classifier=classifier,
@@ -492,7 +492,7 @@ class ActivePolicyGateway(Gateway):
             for provider, model in catalog_pairs:
                 selected = pinned.get(model.id)
                 if snapshot.smart_routing is not None:
-                    # Dynamic Jev policies resolve eligible models from the live catalog so metadata refreshes
+                    # Smart-routing policies resolve eligible models from the live catalog so metadata refreshes
                     # (display_name/description) never drop models due to stale pinned catalog_revision.
                     active_price = next(
                         (p for p in reversed(model.prices) if p.effective_from <= at),
