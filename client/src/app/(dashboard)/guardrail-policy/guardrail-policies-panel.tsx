@@ -12,7 +12,7 @@ import {
   type GuardrailPolicyVersion,
   type GuardrailPreset,
 } from "@/lib/guardrailApi";
-import { tr } from "@/lib/i18n";
+import { localeTag, tr } from "@/lib/i18n";
 import { PoliciesHeader, PolicyLibraryCard } from "../policies/policies-layout";
 import { GuardrailPolicyEditor } from "./guardrail-policy-editor";
 import { GuardrailSimulator } from "./guardrail-simulator";
@@ -421,7 +421,7 @@ export function GuardrailPoliciesPanel({
               ),
             },
             { header: tr("Lý do", "Reason"), cell: (row) => row.reason ?? "—" },
-            { header: tr("Thời điểm", "Time"), cell: (row) => new Date(row.created_at).toLocaleString() },
+            { header: tr("Thời điểm", "Time"), cell: (row) => new Date(row.created_at).toLocaleString(localeTag()) },
           ]}
         />
       </Card>

@@ -17,7 +17,7 @@ import {
   type RoutingStrategy,
   type SmartRoutingObjective,
 } from "@/lib/f03Api";
-import { tr } from "@/lib/i18n";
+import { localeTag, tr } from "@/lib/i18n";
 import { PoliciesHeader, PolicyLibraryCard } from "../policies/policies-layout";
 import { RoutingPolicyEditor } from "./routing-policy-editor";
 
@@ -728,7 +728,7 @@ export function RoutingPoliciesPanel({
               ),
             },
             { header: tr("Lý do", "Reason"), cell: (row) => row.reason ?? "—" },
-            { header: tr("Thời điểm", "Time"), cell: (row) => new Date(row.created_at).toLocaleString() },
+            { header: tr("Thời điểm", "Time"), cell: (row) => new Date(row.created_at).toLocaleString(localeTag()) },
           ]}
         />
       </Card>
