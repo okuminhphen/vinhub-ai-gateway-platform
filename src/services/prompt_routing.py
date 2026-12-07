@@ -210,6 +210,14 @@ class ProviderCircuitBreaker:
         self._open_ms = open_seconds * 1000
         self._providers: dict[str, _ProviderCircuit] = {}
 
+    def open_providers(self) -> frozenset[str]:
+        now = self._clock()
+        return frozenset(
+            provider_id
+            for provider_id, state in self._providers.items()
+            if state.opened_until_ms is not None and now < state.opened_until_ms
+        )
+
     def acquire(self, provider_id: str) -> int | None:
         state = self._providers.setdefault(provider_id, _ProviderCircuit())
         if state.opened_until_ms is not None:

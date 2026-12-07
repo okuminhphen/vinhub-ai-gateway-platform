@@ -6,7 +6,7 @@
 
 **Status**: Đã duyệt 29/11/2026 · Đang triển khai
 
-**Input**: Cache phản hồi theo ứng dụng cho Gateway API và Playground; key gồm phiên bản policy, fingerprint runtime và nội dung đã che PII; có TTL; không cache khi có PII hoặc lỗi; trace ghi cache hit và chi phí 0; cấu hình cache nằm trong fingerprint của cổng hồi quy.
+**Input**: Cache phản hồi theo ứng dụng cho Gateway API và Playground; key gồm phiên bản policy, fingerprint runtime và nội dung đã che PII; có TTL; không cache khi có PII hoặc lỗi; trace ghi cache hit và chi phí 0; cấu hình cache nằm trong snapshot và fingerprint runtime.
 
 Ứng dụng nội bộ thường gửi lại cùng một câu hỏi. Mỗi lần gửi lại, Gateway gọi classifier và model, tốn chi phí và thời gian cho một câu trả lời đã có. Tính năng này cho phép Gateway trả lại phản hồi đã lưu khi request mới trùng khớp hoàn toàn và vẫn đủ điều kiện theo cấu hình đang áp dụng. Spec liên quan F01, F03, F04 và F05. [PRD G1](../../docs/g1/PRD.md) · [Spec F01](../002-f01-prompt-routing/spec.md) · [Spec F04](../005-f04-observability-monitoring/spec.md)
 
@@ -50,9 +50,9 @@ Việc trả phản hồi đã lưu không được làm yếu các kiểm tra m
 
 ### User Story 3 - Không dùng lại phản hồi của cấu hình cũ (Priority: P1)
 
-Platform Admin đổi policy, cấu hình runtime hoặc quy tắc an toàn. Phản hồi tạo bởi cấu hình cũ không được trả cho request chạy theo cấu hình mới, và việc bật hoặc đổi cache cũng phải qua cổng hồi quy.
+Platform Admin đổi policy, cấu hình runtime hoặc quy tắc an toàn. Phản hồi tạo bởi cấu hình cũ không được trả cho request chạy theo cấu hình mới, và việc bật hoặc đổi cache cần một phiên bản policy được Admin xác nhận.
 
-**Why this priority**: AIP-01 yêu cầu mọi thay đổi ảnh hưởng production có bằng chứng hồi quy cho đúng cấu hình.
+**Why this priority**: AIP-01 ghim cấu hình theo phiên bản để mỗi request và mục cache dùng đúng snapshot.
 
 **Independent Test**: Lưu một mục, rồi lần lượt kích hoạt policy khác, đổi cấu hình F01, đổi quy tắc an toàn và đổi TTL; kiểm tra kết quả `miss` và trạng thái bằng chứng.
 
@@ -60,7 +60,7 @@ Platform Admin đổi policy, cấu hình runtime hoặc quy tắc an toàn. Ph�
 
 1. **Given** mục lưu thuộc policy version A, **When** Admin kích hoạt version B, **Then** request mới không nhận mục của A.
 2. **Given** fingerprint runtime đổi do cấu hình, prompt classifier, quy tắc an toàn hoặc cấu hình cache, **When** gửi request trùng, **Then** kết quả là `miss`.
-3. **Given** bằng chứng hồi quy được tạo khi cache tắt, **When** bật cache hoặc đổi TTL rồi kích hoạt bằng bằng chứng đó, **Then** cổng hồi quy từ chối vì fingerprint lệch.
+3. **Given** một phiên bản đang phục vụ, **When** Platform Admin xác nhận áp dụng bản hợp lệ có TTL hoặc chế độ cache mới, **Then** Gateway dùng riêng vùng cache của lần kích hoạt mới.
 4. **Given** model đã tạo phản hồi bị tắt hoặc không còn trong tuyến gọi được của app, **When** gửi request trùng, **Then** kết quả là `miss`.
 
 ---
@@ -119,9 +119,9 @@ AI Engineer và Platform Admin phân biệt được request lấy từ cache v�
 - **FR-014**: Platform Admin MUST xoá được toàn bộ mục lưu của một app. Thao tác được ghi audit.
 - **FR-015**: Trước khi trả cache hit, Gateway MUST xác nhận model đã tạo phản hồi vẫn gọi được cho app theo snapshot hiện tại.
 
-**Cổng hồi quy**
+**Fingerprint và đánh giá cache**
 
-- **FR-016**: Theo Q1, cấu hình cache theo app (bật/tắt, TTL, loại dữ liệu) MUST nằm trong **config_hash** của snapshot F03. Quy tắc loại trừ, phiên bản quy tắc và thiết lập runtime có ảnh hưởng hành vi MUST nằm trong fingerprint runtime mà cổng hồi quy so sánh. Đổi cấu hình liên quan MUST làm bằng chứng cũ hết khớp.
+- **FR-016**: Theo Q1, cấu hình cache theo app (bật/tắt, TTL, loại dữ liệu) MUST nằm trong **config_hash** của snapshot F03. Quy tắc loại trừ, phiên bản quy tắc và thiết lập runtime có ảnh hưởng hành vi MUST nằm trong fingerprint runtime dùng để đối chiếu cấu hình. Đổi cấu hình liên quan MUST làm fingerprint thay đổi.
 - **FR-017**: Lượt hồi quy MUST đo chất lượng, chi phí và độ trễ của đường gọi thật. Bằng chứng gắn với cấu hình cache của ứng viên qua **config_hash** và phiên bản snapshot bất biến, từ đó tra được cấu hình đầy đủ.
 
 **Trace và hiển thị**
@@ -162,7 +162,7 @@ AI Engineer và Platform Admin phân biệt được request lấy từ cache v�
 - Redis trong **infrastructure.yml** dùng chung giữa các tiến trình. Kho trong bộ nhớ chỉ dùng trong test.
 - Quy tắc che PII dùng chung với F01; cache không định nghĩa bộ nhận diện riêng. Bộ che theo mẫu không phát hiện mọi dữ liệu cá nhân, nên việc bật cache cho một app cần xác nhận loại dữ liệu của app đó.
 - Trace cache hit cần mở rộng schema F04 bằng migration mới (số 009 trở đi) và thống nhất với chủ sở hữu F04.
-- Fingerprint runtime tiếp tục là cơ chế của cổng hồi quy F05; người phụ trách F05 review phần đưa cấu hình cache vào bằng chứng.
+- Fingerprint runtime giúp F05 nhận diện cấu hình cache của lượt đánh giá.
 
 ## Quyết định đã chốt (29/11/2026)
 

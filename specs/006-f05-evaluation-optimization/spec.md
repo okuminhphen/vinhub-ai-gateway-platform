@@ -10,15 +10,15 @@ Platform Admin đo hiệu quả định tuyến và kiểm chứng cấu hình m
 
 Admin chọn một phiên bản dataset, một Fixed Model làm baseline và một cấu hình Intelligent Routing. Hệ thống đánh giá offline hai chiến lược trên cùng bộ prompt và điều kiện tương đương, dùng lượt chạy riêng cho benchmark. Kiểm thử riêng bằng tập fixture có nhãn và router cố định, đối chiếu ID case, rubric và cấu hình dùng ở hai phía. Case provider lỗi vẫn hiện trong báo cáo.
 
-Khi mở form live, Admin chọn policy ứng viên trước khi gửi lượt chạy. Liên kết từ Policies giữ đúng phiên bản đã chọn. Nếu ứng dụng của lượt live chưa được phép gọi provider, màn Evaluation hiển thị lý do và lượt chạy không được tạo.
+Khi chạy đánh giá live qua API, Admin chỉ định policy và phiên bản ứng viên. API từ chối tạo lượt chạy nếu ứng dụng chưa được phép gọi provider.
 
 ### Story 2 — Đọc báo cáo và tìm nhóm cần điều chỉnh (P2)
 
 Admin mở lại báo cáo, xem quality, cost, latency, success rate và phân bố routing, rồi lọc tới nhóm tác vụ/model và ca lỗi để kiểm tra số liệu hỗ trợ. Engineer chỉ xem được báo cáo đã chia sẻ cho app được phép và không thể chạy benchmark. Kiểm thử độc lập bằng báo cáo mẫu cho hai app, gồm một nguồn benchmark thiếu latency.
 
-### Story 3 — Kiểm tra ứng viên trước khi áp dụng (P1)
+### Story 3 — Đối chiếu cấu hình của lượt đánh giá (P1)
 
-Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu chí đã chốt. F05 xuất kết quả gắn đúng ứng viên và gửi cho F03 dùng khi Admin xác nhận. Dùng fixture cho `PASS`, `FAIL`, chạy thiếu tiêu chí và hai ứng viên chỉ khác một phiên bản cấu hình. F03 phải từ chối dùng báo cáo của ứng viên cũ để kích hoạt ứng viên đã sửa.
+Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu chí đã chốt. F05 lưu kết quả gắn với đúng ứng viên để đối chiếu qua API hoặc công cụ offline. Dùng fixture cho `PASS`, `FAIL`, thiếu tiêu chí và hai ứng viên chỉ khác phiên bản cấu hình. Dashboard cho đọc báo cáo đã chia sẻ theo phạm vi ứng dụng.
 
 ### Edge Cases
 
@@ -37,7 +37,7 @@ Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu 
 | `F05-02`, `F05-03` | Chạy Fixed Model và Intelligent Routing trên cùng request và cấu hình đánh giá tương đương, ghi danh tính model baseline và snapshot cấu hình ứng viên. |
 | `F05-04`, `F05-05`, `F05-06` | Chấm theo đáp án, rubric hoặc judge đã hiệu chuẩn. Tính chi phí theo usage và giá hiệu lực; đo latency khi có phép đo, phân biệt nguồn đo hoặc dữ liệu benchmark. |
 | `F05-07`, `F05-08` | Lưu báo cáo và các ca có liên quan, gồm quality/cost/latency, success rate, phân bố routing và nhóm cần xem xét có số đo hoặc trace hỗ trợ. Chỉ Admin quản lý/chạy; Engineer chỉ xem nội dung đã chia sẻ theo phạm vi. |
-| `F05-09` | Chạy regression trên held-out, đối chiếu ngưỡng chất lượng, chi phí, độ trễ và an toàn đã chốt. Cung cấp bằng chứng gồm định danh cấu hình/version, dataset, tiêu chí, kết quả, thời điểm. Áp dụng cho thay đổi policy, prompt/model hoặc quy tắc bảo vệ ảnh hưởng cấu hình production. F03 kiểm tra bằng chứng và nhận xác nhận Admin khi kích hoạt. |
+| `F05-09` | Chạy regression trên held-out, đối chiếu ngưỡng chất lượng, chi phí, độ trễ và an toàn đã chốt. Cung cấp bằng chứng gồm định danh cấu hình/version, dataset, tiêu chí, kết quả, thời điểm. Dùng kết quả để phân tích thay đổi policy, prompt/model hoặc quy tắc bảo vệ. F03 kích hoạt trực tiếp theo đặc tả 011. |
 
 **Dữ liệu chính** gồm Dataset Version, Evaluation Case, Evaluation Run, Case Result, Evaluation Report, Regression Criteria và Gate Evidence.
 
@@ -47,23 +47,23 @@ Platform Admin chọn một app và xem tối đa một đề xuất cho policy 
 
 Tín hiệu đầu tiên là model chính gặp timeout thật, request kết thúc `NO_ROUTE` và chưa gọi fallback. Phép thử dùng giới hạn đầu vào F01 vì trace không giữ prompt. Hệ thống chỉ đề xuất khi fallback đầu đã cấu hình vượt phần ngân sách còn lại trong phép thử, còn một model khác provider trong snapshot có bằng chứng đã trả lời thành công cho app và đủ ngân sách lẫn thời gian. Số mẫu theo tuyến và lượt thành công của ứng viên được báo riêng. Bằng chứng của ứng viên ở tuyến khác chỉ dùng chọn model để thử.
 
-Đề xuất xác định policy ID, phiên bản, hash, một rule và danh sách fallback trước/sau, kèm trace và số tiền đặt trước. Admin dùng diff trong luồng F03 để tạo draft. Cần thử ca timeout và đạt hồi quy held-out cho draft trước khi Admin xác nhận kích hoạt. Tiến trình phân tích chỉ đọc metadata F04 và catalog, không gọi provider.
+Đề xuất xác định policy ID, phiên bản, hash, một rule và danh sách fallback trước/sau, kèm trace và số tiền đặt trước. Admin dùng diff trong luồng F03 để tạo draft. Khi xác nhận kích hoạt, Platform Admin dùng quy trình kiểm tra cấu hình F03. Tiến trình phân tích chỉ đọc metadata F04 và catalog, không gọi provider.
 
 ## Success Criteria
 
 - Hai chiến lược chạy cùng tập case; báo cáo có giá trị hoặc `N/A` kèm nguồn phù hợp cho quality/cost/latency, có ca lỗi và đọc lại được sau khi cấu hình thay đổi.
-- Bộ nghiệm thu có ca đạt đủ ngưỡng, một chỉ tiêu bắt buộc không đạt, dữ liệu bắt buộc thiếu và kết quả không cùng cấu hình. Ca duy nhất đủ điều kiện để xác nhận ở F03 là kết quả gate hợp lệ cho đúng ứng viên.
+- Bộ nghiệm thu có ca đạt đủ ngưỡng, một chỉ tiêu bắt buộc không đạt, dữ liệu bắt buộc thiếu và kết quả không cùng cấu hình. Báo cáo nhận diện đúng snapshot đã chạy.
 - Admin truy về test case hoặc trace cho ít nhất một nhóm có dấu hiệu chi phí cao, chất lượng thấp hoặc chậm. Ca phân quyền xác nhận Engineer chỉ xem đúng báo cáo được chia sẻ cho app được cấp.
 
 ## Assumptions
 
-- Team chốt benchmark, rubric, hiệu chuẩn judge, ngưỡng và hiệu lực kết quả trước khi dùng cho gate production. Trang chạy benchmark theo [Wireframe G1](../../docs/g1/Wireframe_UI_Flow.md); báo cáo được chia sẻ chỉ phục vụ xem theo quyền. G1 dùng số liệu để Admin ra quyết định tối ưu.
+- Team chốt benchmark, rubric, hiệu chuẩn judge và ngưỡng trước khi đánh giá. Benchmark chạy qua API hoặc công cụ offline. Báo cáo được chia sẻ chỉ phục vụ xem theo quyền. G1 dùng số liệu để Admin ra quyết định tối ưu.
 
 ## Pilot development cho hai ứng dụng
 
 - F05-01 có bộ synthetic IT Helpdesk và CSKH, mỗi app 200 case. Giữ 160 development và 40 held-out theo nhóm tình huống. Mỗi app có dữ liệu JSON riêng và 80 case kiểm tra đọc bằng tool, gồm hồ sơ không tồn tại và ca cần hai lượt đọc.
 - F05-02 đến F05-06 dùng bốn cấu hình trên cùng câu và câu trả lời mong đợi. Baseline rẻ dùng Gemini Flash-Lite, baseline tham chiếu dùng Gemini Flash. So router dùng rule và router dùng Small LLM với cùng danh mục model và fallback. Runner pilot kiểm tra cấu trúc JSON và quan sát tool call trong môi trường thử cô lập. F05 live nhận tập development text từ pilot và giữ số đo provider theo nguồn hiện có.
-- Kết quả smoke nguồn offline phục vụ kiểm tra cơ chế. Việc đo chất lượng, chi phí và độ trễ thực tế dùng provider live. Evidence production tiếp tục theo F05-09. [Dữ liệu và lệnh chạy](../../eval/README.md#pilot-it-helpdesk-và-cskh)
+- Kết quả smoke nguồn offline phục vụ kiểm tra cơ chế. Việc đo chất lượng, chi phí và độ trễ thực tế dùng provider live. Báo cáo hồi quy theo F05-09 dùng để đánh giá độc lập. [Dữ liệu và lệnh chạy](../../eval/README.md#pilot-it-helpdesk-và-cskh)
 
 ### Benchmark hợp nhất
 

@@ -4,24 +4,27 @@ Toàn bộ chuỗi kiểm tra + đổi active + audit chạy trong một lock c�
 Admin xác nhận cùng lúc sẽ nối tiếp nhau và để lại chuỗi lịch sử nhất quán
 (`previous_version` của lần sau = `version` của lần trước).
 
-Bằng chứng hồi quy lấy qua `GateEvidenceProvider`. Mặc định chưa có F05 thật
-nên provider rỗng → mọi kích hoạt bị từ chối `EVIDENCE_MISSING` (an toàn).
+Admin có thể kích hoạt hoặc khôi phục trực tiếp. Nếu caller truyền mã lượt
+hồi quy, `GateEvidenceProvider` kiểm tra bằng chứng cho lượt đó.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Protocol
+from typing import Literal, Protocol
 
 from src.models.policy import (
     ActivateRequest,
     ActivationRecord,
     Actor,
     GateReport,
+    PolicyAssignment,
     PolicySnapshot,
     PolicyStatus,
     PolicyVersion,
+    SharedPolicyDeployment,
+    SharedPolicyDeployRequest,
 )
 from src.services.policy import PolicyService
 from src.services.policy_store import (
@@ -97,6 +100,8 @@ class ActivationService:
             if meta is None or req.version not in meta.versions:
                 raise not_found("phiên bản policy")
             target = self.store.versions[req.version]
+            if target.snapshot.scope == "shared":
+                raise conflict("SHARED_POLICY_REQUIRES_DEPLOY", "Chọn ứng dụng qua luồng áp dụng policy dùng chung.")
 
             if not req.confirm:
                 raise conflict("CONFIRMATION_REQUIRED", "Cần Admin xác nhận để kích hoạt.")
@@ -105,49 +110,79 @@ class ActivationService:
             if previous == target.version:
                 raise conflict("ALREADY_ACTIVE", "Phiên bản này đang là policy active.")
 
-            result = self.policies.check_snapshot(target.snapshot)
-            if not result.valid:
-                raise PolicyError(
-                    400,
-                    "VALIDATION_ERROR",
-                    "Policy không hợp lệ với catalog hiện tại.",
-                    {"issues": [i.model_dump() for i in result.issues]},
-                )
-
-            if not self.policies.matches_catalog(target.snapshot):
-                raise conflict("CATALOG_CHANGED", "Catalog đã thay đổi. Hãy lưu draft mới và chạy lại regression.")
+            self._validate_target(target)
 
             prev_seq = self.store.versions[previous].seq if previous else None
             action = "rollback" if prev_seq is not None and target.seq < prev_seq else "activate"
             if rollback and action != "rollback":
                 raise conflict("NOT_A_PREVIOUS_VERSION", "Chọn phiên bản cũ hơn policy active trong cùng phạm vi.")
-            report = self.check_release_evidence(target, req.evaluation_run_id)
-            if self.criteria_approver and report.criteria_version and self.criteria_approver(report.criteria_version) == actor.id:
-                raise conflict("SECOND_APPROVER_REQUIRED", "Admin xác nhận phải khác người đã duyệt bộ tiêu chí.")
-            record = ActivationRecord(
-                id=self.store.next_id("activation"),
-                action=action,
-                policy_id=policy_id,
-                application_id=scope,
-                version=target.version,
-                previous_version=previous,
-                actor_id=actor.id,
-                evaluation_run_id=req.evaluation_run_id,
-                created_at=self.store.now(),
-                reason=req.reason,
+            if req.evaluation_run_id is not None:
+                report = self.check_release_evidence(target, req.evaluation_run_id)
+                if self.criteria_approver and report.criteria_version and self.criteria_approver(report.criteria_version) == actor.id:
+                    raise conflict("SECOND_APPROVER_REQUIRED", "Admin xác nhận phải khác người đã duyệt bộ tiêu chí.")
+            return self._record_activation(actor, target, scope, previous, action, req.reason, req.evaluation_run_id)
+
+    def deploy(
+        self, actor: Actor, policy_id: str, req: SharedPolicyDeployRequest, readable_apps: frozenset[str],
+    ) -> SharedPolicyDeployment:
+        require_admin(actor)
+        if not req.confirm:
+            raise conflict("CONFIRMATION_REQUIRED", "Cần Admin xác nhận phiên bản policy.")
+        if not readable_apps.issuperset(req.application_ids):
+            raise not_found("ứng dụng")
+        with self.store.lock:
+            target = self.policies.get_version(actor, policy_id, req.version)
+            if target.snapshot.scope != "shared":
+                raise conflict("POLICY_NOT_SHARED", "Chọn một phiên bản policy dùng chung.")
+            self._validate_target(target)
+
+            published_at = target.published_at
+            if published_at is None:
+                published_at = self.store.now()
+                self.store.versions[target.version] = target.model_copy(update={"published_at": published_at})
+                self.store.record_audit(
+                    actor, "policy.publish", "routing_policy_version", target.version, after={"reason": req.reason},
+                )
+            previously_used = {record.application_id for record in self.store.activations if record.version == target.version}
+            assignments = []
+            for app_id in req.application_ids:
+                previous = self.store.active_for(app_id)
+                if previous != target.version:
+                    action = "rollback" if previous and app_id in previously_used else "activate"
+                    self._record_activation(actor, target, app_id, previous, action, req.reason)
+                    assignments.append(PolicyAssignment(application_id=app_id, action=action, previous_version=previous))
+            return SharedPolicyDeployment(version=target.version, published_at=published_at, activations=assignments)
+
+    def _validate_target(self, target: PolicyVersion) -> None:
+        result = self.policies.check_snapshot(target.snapshot)
+        if not result.valid:
+            raise PolicyError(
+                400, "VALIDATION_ERROR", "Policy không hợp lệ với catalog hiện tại.",
+                {"issues": [issue.model_dump() for issue in result.issues]},
             )
-            self.store.set_active(scope, target.version)
-            self.store.activations.append(record)
-            self.store.record_audit(
-                actor, f"policy.{action}", "routing_policy_version", target.version,
-                before={"active_version": previous},
-                after={
-                    "active_version": target.version,
-                    "evaluation_run_id": req.evaluation_run_id,
-                    "reason": req.reason,
-                },
-            )
-            return record.model_copy(deep=True)
+        if not self.policies.matches_catalog(target.snapshot):
+            raise conflict("CATALOG_CHANGED", "Catalog đã thay đổi. Hãy lưu và kiểm tra bản nháp mới.")
+
+    def _record_activation(
+        self, actor: Actor, target: PolicyVersion, scope: str | None, previous: str | None,
+        action: Literal["activate", "rollback"], reason: str, evaluation_run_id: str | None = None,
+    ) -> ActivationRecord:
+        record = ActivationRecord(
+            id=self.store.next_id("activation"), action=action, policy_id=target.policy_id,
+            application_id=scope, version=target.version, previous_version=previous,
+            actor_id=actor.id, evaluation_run_id=evaluation_run_id, created_at=self.store.now(), reason=reason,
+        )
+        self.store.set_active(scope, target.version)
+        self.store.activations.append(record)
+        details = {"active_version": target.version, "evaluation_run_id": evaluation_run_id, "reason": reason}
+        if target.snapshot.scope == "shared":
+            details["application_id"] = scope
+        self.store.record_audit(
+            actor, f"policy.{action}", "routing_policy_version", target.version,
+            before={"active_version": previous},
+            after=details,
+        )
+        return record.model_copy(deep=True)
 
     def check_release_evidence(self, target: PolicyVersion, run_id: str) -> GateReport:
         def fail(reason: str, message: str) -> PolicyError:

@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default="", repr=False)
     gemini_api_key: str = Field(default="", repr=False)
     groq_api_key: str = Field(default="", repr=False)
+    typesafe_api_key: str = Field(default="", repr=False)
+    openrouter_api_key: str = Field(default="", repr=False)
+    jev_provider: Literal["typesafe", "openrouter"] = "typesafe"
+    jev_base_url: str = "https://api.typesafe.ai/v1/systemone"
+    jev_model: str = "jev-1.14.0"
+    jev_timeout_ms: int = Field(default=5000, ge=500, le=30000)
+    jev_max_retries: int = Field(default=1, ge=0, le=3)
+    jev_max_choices: int = Field(default=12, ge=2, le=255)
     provider_credential_encryption_key: str = Field(default="", repr=False)
     model_name: str = "gpt-4o"  # legacy alias cho model_generate
     model_classify: str = "gpt-4o-mini"  # cheap: classify / route / quyết định tool

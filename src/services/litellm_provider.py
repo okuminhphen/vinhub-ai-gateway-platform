@@ -82,6 +82,13 @@ def default_reasoning_effort(model_name: str) -> str:
     return "low" if re.match(r"gpt-5\.\d", model_name) else "minimal"
 
 
+def normalize_openai_reasoning_effort(model_name: str, effort: str) -> str:
+    """OpenAI gpt-5/gpt-5-mini/gpt-5-nano reject reasoning_effort='none'; map to model default ('minimal')."""
+    if effort == "none" and not (model_name == OPENAI_LUNA_MODEL or re.match(r"gpt-5\.[1-9]", model_name)):
+        return default_reasoning_effort(model_name)
+    return effort
+
+
 def groq_reasoning_effort(model_name: str) -> str | None:
     if model_name.startswith("openai/gpt-oss"):
         return "low"
@@ -157,7 +164,11 @@ class LiteLLMProvider:
         token_parameter = "max_completion_tokens" if openai_reasoning or binding.vendor == "groq" else "max_tokens"
         options = {token_parameter: binding.max_output_tokens}
         if binding.reasoning_effort is not None:
-            options["reasoning_effort"] = binding.reasoning_effort
+            options["reasoning_effort"] = (
+                normalize_openai_reasoning_effort(binding.model_name, binding.reasoning_effort)
+                if openai_reasoning
+                else binding.reasoning_effort
+            )
         elif binding.vendor == "groq" and (effort := groq_reasoning_effort(binding.model_name)) is not None:
             options["reasoning_effort"] = effort
         elif openai_reasoning or gemini_reasoning:

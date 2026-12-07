@@ -35,6 +35,8 @@ from src.models.policy import (
     Provider,
     ProviderCreate,
     ProviderUpdate,
+    SharedPolicyDeployment,
+    SharedPolicyDeployRequest,
     ValidationResult,
 )
 from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider, policy_status
@@ -44,6 +46,7 @@ from src.services.catalog import CatalogService
 from src.services.catalog_verification import CatalogVerifier
 from src.services.evaluation_gate import GateRecordSource, GateResolver
 from src.services.f03_evidence import F05GateProvider
+from src.services.guardrail import GuardrailPolicyService
 from src.services.observability import TraceQuery
 from src.services.policy import PolicyService
 from src.services.policy_recommendations import PolicyRecommendations, recommend_fallback
@@ -52,6 +55,8 @@ from src.services.postgres_policy_store import PostgresPolicyStore, policy_trans
 from src.services.postgres_regression import PostgresRegressionStore
 from src.services.response_cache import STORE_ERRORS
 from src.services.runtime_drift import check_active_policies, check_scope, log_runtime_checks
+from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
+from src.services.smart_routing.model_registry import DynamicModelRegistry
 
 
 @dataclass
@@ -63,6 +68,7 @@ class PolicyServices:
     def __post_init__(self) -> None:
         self.catalog = CatalogService.for_store(self.store, self.verifier)
         self.policies = PolicyService(self.store, self.catalog)
+        self.guardrails = GuardrailPolicyService(self.store)
         criteria_approver = None
         if isinstance(self.store, PostgresPolicyStore) and getenv("F03_REQUIRE_SECOND_APPROVER", "").lower() == "true":
             criteria_approver = self.store.criteria_approver
@@ -122,7 +128,10 @@ def get_policy_services(
     if not is_postgres(url):
         yield PolicyServices(store=_memory_policy_store(), verifier=verifier)
         return
-    write = request.method in {"POST", "PATCH", "DELETE"} and request.scope["route"].name != "validate_policy"
+    write = (
+        request.method in {"POST", "PATCH", "DELETE"}
+        and request.scope["route"].name not in {"validate_policy", "test_guardrail_policy"}
+    )
     with policy_transaction(url, write=write) as store:
         yield PolicyServices(store=store, gate=gate_factory(store), verifier=verifier)
 
@@ -161,18 +170,24 @@ def policy_error_handler(_request: Request, exc: PolicyError) -> JSONResponse:
 
 def _policy_body(v: PolicyVersion, store: PolicyStore, latest: dict | None = None) -> dict:
     s = v.snapshot
+    active = (
+        v.version if v.version in store.app_active_versions.values() else None
+    ) if s.scope == "shared" else store.active_for(s.application_id)
     return {
         "id": v.policy_id,
         "application_id": s.application_id,
+        "scope": s.scope,
+        "published_at": v.published_at.isoformat() if v.published_at else None,
         "version": v.version,
         "name": s.name,
         "status": policy_status(
-            v.version, store.active_for(s.application_id),
+            v.version, active,
             any(record.version == v.version for record in store.activations), latest, store.now(),
         ),
         "latest_evaluation_run_id": latest["run_id"] if latest else None,
         "criteria_approved_by": latest["approved_by"] if latest else None,
         "rules": [r.model_dump(mode="json") for r in s.rules],
+        "smart_routing": s.smart_routing.model_dump(mode="json") if s.smart_routing else None,
         "constraints": s.constraints.model_dump(mode="json"),
         "response_cache": s.response_cache.model_dump(mode="json"),
         "uncertain_difficulty": s.uncertain_difficulty,
@@ -246,6 +261,41 @@ def update_model(model_id: str, body: ModelUpdate, actor: AdminDep, catalog: Cat
     return catalog.update_model(actor, model_id, body)
 
 
+@router.get("/admin/models/capabilities")
+def list_model_capabilities(actor: AdminDep, svc: ServicesDep) -> dict:
+    """Return normalized dynamic capability profiles for all registered models (no secrets)."""
+    require_admin(actor)
+    registry = DynamicModelRegistry(svc.store)
+    profiles = registry.list_profiles(include_disabled=True)
+    return {"items": [p.model_dump(mode="json") for p in profiles]}
+
+
+@router.post("/admin/models/{model_id}/refresh-metadata")
+async def refresh_model_metadata(
+    model_id: str, actor: AdminDep, svc: ServicesDep, catalog: CatalogWriterDep, fetch_remote: bool = False,
+) -> dict:
+    """Explicitly refresh normalized capability metadata for a model (never called per user request)."""
+    require_admin(actor)
+    current = svc.store.models.get(model_id)
+    if current is None:
+        raise not_found("model")
+    external_override = None
+    if fetch_remote:
+        resolver = ModelMetadataResolver()
+        external_override = await resolver.fetch_openrouter_model(current.model_name)
+    updated = catalog.refresh_model_metadata(actor, model_id, external_override=external_override)
+    provider = svc.store.providers.get(updated.provider_id)
+    profile = (
+        ModelMetadataResolver().resolve_profile(updated, provider)
+        if provider is not None
+        else None
+    )
+    return {
+        "model": updated.model_dump(mode="json"),
+        "profile": profile.model_dump(mode="json") if profile else None,
+    }
+
+
 @router.get("/models")
 def list_public_models(actor: ActorDep, svc: ServicesDep, readable_apps: ReadableAppsDep) -> dict:
     """Return usable models without provider configuration."""
@@ -312,10 +362,42 @@ def list_policies(
     versions = svc.policies.list_policies(actor)
     latest = svc.store.latest_regression([v.version for v in versions]) if isinstance(svc.store, PostgresPolicyStore) else {}
     items = [_policy_body(v, svc.store, latest.get(v.version)) for v in versions]
-    active_versions = [{"application_id": app_id, "version": version}
-                       for app_id, version in svc.store.app_active_versions.items()]
+    active_versions = []
+    for app_id, version in svc.store.app_active_versions.items():
+        v_obj = svc.store.versions.get(version)
+        if v_obj is None:
+            continue
+        active_versions.append({
+            "application_id": app_id,
+            "version": version,
+            "policy_id": v_obj.policy_id,
+            "name": v_obj.snapshot.name,
+            "smart_routing": (
+                v_obj.snapshot.smart_routing.model_dump(mode="json")
+                if v_obj.snapshot.smart_routing
+                else None
+            ),
+            "fallback_on": list(v_obj.snapshot.fallback_on),
+            "response_cache": v_obj.snapshot.response_cache.model_dump(mode="json"),
+            "config_hash": v_obj.snapshot.config_hash,
+        })
     if svc.store.active_version:
-        active_versions.append({"application_id": None, "version": svc.store.active_version})
+        v_obj = svc.store.versions.get(svc.store.active_version)
+        entry = {"application_id": None, "version": svc.store.active_version}
+        if v_obj is not None:
+            entry.update({
+                "policy_id": v_obj.policy_id,
+                "name": v_obj.snapshot.name,
+                "smart_routing": (
+                    v_obj.snapshot.smart_routing.model_dump(mode="json")
+                    if v_obj.snapshot.smart_routing
+                    else None
+                ),
+                "fallback_on": list(v_obj.snapshot.fallback_on),
+                "response_cache": v_obj.snapshot.response_cache.model_dump(mode="json"),
+                "config_hash": v_obj.snapshot.config_hash,
+            })
+        active_versions.append(entry)
     mode = get_settings().f03_runtime_drift_mode
     checks = check_active_policies(svc.store, records, fingerprint) if mode == "warn" else []
     log_runtime_checks(checks)
@@ -338,7 +420,7 @@ def list_policies(
 def create_policy(body: PolicyDraft, actor: AdminDep, svc: ServicesDep, readable_apps: ReadableAppsDep) -> dict:
     if body.application_id is not None and body.application_id not in readable_apps:
         raise not_found("application")
-    version = svc.policies.create_policy(actor, body)
+    version = svc.policies.create_policy(actor, body, enforce_unique_app=True)
     return _policy_body(version, svc.store)
 
 
@@ -365,6 +447,13 @@ def validate_policy(
 @router.post("/admin/routing-policies/{policy_id}/activate")
 def activate_policy(policy_id: str, body: ActivateRequest, actor: AdminDep, svc: ServicesDep) -> ActivationRecord:
     return svc.activation.activate(actor, policy_id, body)
+
+
+@router.post("/admin/routing-policies/{policy_id}/deploy")
+def deploy_routing_policy(
+    policy_id: str, body: SharedPolicyDeployRequest, actor: AdminDep, svc: ServicesDep, readable_apps: ReadableAppsDep,
+) -> SharedPolicyDeployment:
+    return svc.activation.deploy(actor, policy_id, body, readable_apps)
 
 
 @router.post("/admin/routing-policies/{policy_id}/rollback")

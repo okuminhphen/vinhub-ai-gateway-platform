@@ -14,7 +14,7 @@ Frontend gọi API FastAPI. Backend chịu trách nhiệm validation, HTTP và m
 
 Đưa tool rủi ro qua bước human review của graph. Chỉ thực thi nếu người dùng chọn `approve` trong cùng phiên. Kiểm tra cả nhánh `approve` lẫn `reject` bằng tool thử. Áp dụng giới hạn số vòng xử lý hiện có cho luồng agent.
 
-Với AIP-01, thay đổi policy production cần phê duyệt của người có quyền trên đúng phiên bản ứng viên và kết quả hồi quy đạt. Kết quả hồi quy được đo trên dữ liệu held-out cho cả thay đổi routing, prompt/model và quy tắc chặn an toàn trước khi áp dụng.
+Với AIP-01, Platform Admin xác nhận phiên bản policy production hợp lệ và ghi lý do khi kích hoạt hoặc khôi phục. Benchmark và hồi quy F05 phục vụ đánh giá độc lập.
 
 ## IV. Kiểm tra được bằng dữ liệu thử
 

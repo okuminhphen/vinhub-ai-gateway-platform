@@ -423,8 +423,16 @@ export function ModelsPanel({ models, providers, refresh }: {
       </p>}
       {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
       <DataTable rows={models} rowKey={(row) => row.id} empty={tr("Chưa có model.", "No models yet.")} columns={[
-        { header: "Model", cell: (row) => <strong className="break-all">{row.model_name}</strong> },
+        { header: "Model", cell: (row) => <div><strong className="break-all">{row.display_name || row.model_name}</strong>{row.display_name && row.display_name !== row.model_name && <div className="text-xs text-[var(--muted)]">{row.model_name}</div>}</div> },
         { header: "Provider", cell: (row) => providersById.get(row.provider_id)?.name ?? row.provider_id },
+        { header: tr("Hồ sơ năng lực", "Capabilities"), cell: (row) => <div className="flex flex-wrap gap-1">
+          {row.context_limit && <StatusBadge tone="gray">{Math.round(row.context_limit / 1000)}k ctx</StatusBadge>}
+          {row.capabilities.function_calling === true && <StatusBadge tone="green">Tools</StatusBadge>}
+          {row.capabilities.vision === true && <StatusBadge tone="green">Vision</StatusBadge>}
+          {row.capabilities.structured_output === true && <StatusBadge tone="green">JSON</StatusBadge>}
+          {row.capabilities.reasoning === true && <StatusBadge tone="amber">Reasoning</StatusBadge>}
+          {row.metadata_source && <span className="text-xs text-[var(--muted)]">{row.metadata_source}</span>}
+        </div> },
         { header: tr("Token đầu ra", "Output tokens"), className: "whitespace-nowrap", cell: (row) => typeof row.capabilities.max_output_tokens === "number" ? row.capabilities.max_output_tokens : "—" },
         { header: tr("Trạng thái", "Status"), cell: (row) => <StatusBadge tone={row.enabled ? "green" : "gray"}>{row.enabled ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled")}</StatusBadge> },
         { header: tr("Xác minh", "Verification"), cell: (row) => <VerificationBadge verifiedAt={row.verified_at} /> },
@@ -440,7 +448,18 @@ export function ModelsPanel({ models, providers, refresh }: {
             {p.price_in ?? "—"} / {p.price_out ?? "—"} USD · {dateFormat.format(new Date(p.effective_from))} UTC
           </li>)}</ul>
         </details> : tr("Chưa có giá", "No price yet") },
-        { header: tr("Thao tác", "Actions"), cell: (row) => <button className={btnGhost} type="button" aria-label={tr("Sửa model ", "Edit model ") + row.model_name} onClick={() => select(row)}>{tr("Sửa", "Edit")}</button> },
+        { header: tr("Thao tác", "Actions"), cell: (row) => <div className="flex flex-wrap gap-2">
+          <button className={btnGhost} type="button" aria-label={tr("Sửa model ", "Edit model ") + row.model_name} onClick={() => select(row)}>{tr("Sửa", "Edit")}</button>
+          <button className={btnGhost} type="button" onClick={async () => {
+            try {
+              await f03Api.refreshModelMetadata(row.id, false);
+              await refresh();
+              setNotice(tr(`Đã cập nhật metadata cho ${row.model_name}.`, `Refreshed capability metadata for ${row.model_name}.`));
+            } catch (err) {
+              setNotice(messageOf(err));
+            }
+          }}>{tr("Làm mới metadata", "Refresh metadata")}</button>
+        </div> },
       ]} />
     </Card>
     {selected !== undefined && <ModelForm key={selected?.id ?? "new"} model={selected} models={models} providers={providers} refresh={refresh} cancel={() => select(undefined)} onVerified={setNotice} />}

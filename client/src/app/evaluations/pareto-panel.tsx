@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
-import { EvaluationHttpError, type ParetoComparison, type ParetoExclusion, type ParetoPoint,
+import { EvaluationHttpError, type ParetoComparison, type ParetoExclusion,
   type ReportProjection } from "@/lib/evaluations";
 import dashboard from "../_observability/dashboard.module.css";
 import { formatCost, formatLatency, utcTime } from "../_observability/format";
-import { formatQuality, strategyName } from "./evaluation-format";
+import { errorMessage, formatQuality, strategyName } from "./evaluation-format";
 import styles from "./evaluation.module.css";
 import type { ReportAccess } from "./report-access";
-import { errorMessage } from "./use-run-history";
 import { tr } from "@/lib/i18n";
 
 const exclusionLabel: Record<ParetoExclusion, string> = {
@@ -16,11 +15,6 @@ const exclusionLabel: Record<ParetoExclusion, string> = {
   get INCOMPLETE_COVERAGE() { return tr("Độ phủ chưa đủ", "Insufficient coverage"); },
   get EXECUTION_ERROR() { return tr("Có lỗi thực thi", "Execution errors"); },
 };
-
-function resultHref(point: ParetoPoint, appId?: string) {
-  return appId ? `/applications/${appId}/evaluation-reports/${point.report_id}`
-    : `/evaluations?run_id=${point.run_id}`;
-}
 
 export function ParetoPanel({ access, report, onUnavailable }: {
   access: ReportAccess; report: ReportProjection; onUnavailable?: () => void;
@@ -84,7 +78,9 @@ export function ParetoPanel({ access, report, onUnavailable }: {
           const { summary } = point;
           return <tr key={`${point.report_id}:${point.strategy}`}>
             <th scope="row">{strategyName[point.strategy]} · {point.configuration}<br />
-              <Link className={dashboard.requestLink} href={resultHref(point, appId)}>{point.report_id}</Link><br />
+              {appId ? (
+                <Link className={dashboard.requestLink} href={`/applications/${appId}/evaluation-reports/${point.report_id}`}>{point.report_id}</Link>
+              ) : point.report_id}<br />
               <small title={point.snapshot_hash}>{summary.total_cases} {tr("ca", "cases")} · {summary.source.execution} · {point.snapshot_hash.slice(0, 8)} · {utcTime.format(new Date(point.completed_at))} UTC</small>
             </th>
             <td>{formatCost(summary.total_cost_usd)}<br /><small>{summary.coverage.cost.available}/{summary.coverage.cost.expected} ca</small></td>

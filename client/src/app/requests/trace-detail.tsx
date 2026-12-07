@@ -54,15 +54,35 @@ export function TraceDetail({
 function TraceTimeline({ trace }: { trace: RequestTrace }) {
   const classification = trace.classification;
   const routing = trace.routing;
+  const rd = trace.routing_decision;
   const auxiliaryCalls = trace.auxiliary_calls ?? [];
   const attempts = routing?.fallback_models ?? [];
   const fields: [string, React.ReactNode][] = [
     [tr("Ứng dụng", "Application"), <ApplicationName key="app" id={trace.application_id} />],
     [tr("Thời điểm (UTC)", "Time (UTC)"), utcTime.format(new Date(trace.created_at))],
     [tr("Trạng thái", "Status"), requestStatus[trace.status]],
-    [tr("Loại tác vụ", "Task type"), classification?.task_type ?? "N/A"],
-    [tr("Độ khó", "Difficulty"), classification?.difficulty ?? "N/A"],
-    [tr("Độ tin cậy", "Confidence"), classification?.confidence == null ? tr("Không áp dụng", "N/A") : decimals.format(classification.confidence)],
+  ];
+  if (rd) {
+    fields.push(
+      [tr("Chiến lược Jev", "Jev strategy"), rd.strategy],
+      [tr("Nguồn quyết định", "Decision source"), rd.decision.source],
+      [tr("Ứng viên hợp lệ", "Eligible models"), `${rd.decision.candidate_count}`],
+      [
+        tr("Xác suất chọn (Jev)", "Jev selection prob."),
+        rd.decision.selection_probability == null
+          ? "N/A"
+          : `${Math.round(rd.decision.selection_probability * 100)}%`,
+      ],
+      [tr("Độ trễ Jev", "Jev latency"), formatLatency(rd.routing_latency_ms)],
+    );
+  } else if (classification) {
+    fields.push(
+      [tr("Loại tác vụ", "Task type"), classification.task_type ?? "N/A"],
+      [tr("Độ khó", "Difficulty"), classification.difficulty ?? "N/A"],
+      [tr("Độ tin cậy", "Confidence"), classification.confidence == null ? tr("Không áp dụng", "N/A") : decimals.format(classification.confidence)],
+    );
+  }
+  fields.push(
     ["Policy", <PolicyName key="policy" version={routing?.policy_version} />],
     [tr("Model ưu tiên", "Preferred model"), <ModelName key="selected" id={routing?.selected_model} />],
     [tr("Model trả kết quả", "Responding model"), <ModelName key="actual" id={routing?.actual_model} />],
@@ -78,7 +98,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
     [tr("Cờ an toàn", "Safety flags"), trace.safety_flags?.length
       ? trace.safety_flags.map((flag) => safetyFlagLabels[flag] ?? flag).join(", ")
       : tr("Không ghi nhận", "None recorded")],
-  ];
+  );
   if (trace.experiment) {
     const trial = trace.experiment;
     fields.push([tr("Thử nghiệm A/B", "A/B experiment"), trial.experiment_id],
@@ -87,14 +107,34 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   }
   if (trace.error_code) fields.push([tr("Mã lỗi", "Error code"), trace.error_code]);
 
+  const jevProbs = rd ? Object.entries(rd.decision.candidate_probabilities).sort(([, a], [, b]) => b - a) : [];
+
   return (
     <div className={traceStyles.timeline}>
       <dl className={traceStyles.metadata}>
         {fields.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
       </dl>
+      {jevProbs.length > 0 && (
+        <div>
+          <h3>{tr("Phân phối chọn Jev (xác suất tương đối)", "Jev selection distribution")}</h3>
+          <ul className="space-y-1.5 text-xs">
+            {jevProbs.map(([modelId, prob]) => (
+              <li key={modelId} className="space-y-0.5">
+                <div className="flex justify-between">
+                  <ModelName id={modelId} fallback={modelId} />
+                  <span>{Math.round(prob * 100)}%</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-[var(--soft)]">
+                  <div className="h-full bg-[var(--brand)]" style={{ width: `${Math.round(prob * 100)}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {auxiliaryCalls.length > 0 && (
         <>
-          <h3>{tr("Lượt phân loại", "Classification calls")}</h3>
+          <h3>{rd ? tr("Lượt định tuyến Jev", "Jev routing calls") : tr("Lượt phân loại", "Classification calls")}</h3>
           <CallList calls={auxiliaryCalls} />
         </>
       )}

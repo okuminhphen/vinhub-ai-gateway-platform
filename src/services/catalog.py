@@ -31,6 +31,7 @@ from src.services.policy_store import (
     require_admin,
 )
 from src.services.provider_credentials import managed_reference, new_credential, seal_key
+from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
 
 # Mã lý do một model không phải ứng viên routing.
 MODEL_NOT_FOUND = "MODEL_NOT_FOUND"
@@ -42,21 +43,42 @@ MODEL_PRICE_MISSING = "MODEL_PRICE_MISSING"
 MODEL_OUTPUT_TOKEN_LIMIT_INVALID = "MODEL_OUTPUT_TOKEN_LIMIT_INVALID"
 MODEL_NOT_VERIFIED = "MODEL_NOT_VERIFIED"
 PROVIDER_NOT_VERIFIED = "PROVIDER_NOT_VERIFIED"
+_JEV_METADATA_FIELDS = {"display_name", "description", "metadata_source", "metadata_updated_at"}
 
 
 def catalog_revision(
     provider: Provider, model: Model, *, prices: Sequence[ModelPrice] | None = None,
 ) -> str:
     """Hash the catalog for F03, or verify live bindings against F01's pinned prices."""
+    return PolicySnapshot.compute_hash(_catalog_revision_payload(provider, model, prices))
+
+
+def catalog_revision_matches(
+    expected: str | None, provider: Provider, model: Model, *, prices: Sequence[ModelPrice] | None = None,
+) -> bool:
+    payload = _catalog_revision_payload(provider, model, prices)
+    if expected == PolicySnapshot.compute_hash(payload):
+        return True
+
+    # Migration 023 added these nullable fields. Before Jev, the revision omitted them.
+    model_payload = payload["model"]
+    if any(model_payload[field] is not None for field in _JEV_METADATA_FIELDS):
+        return False
+    for field in _JEV_METADATA_FIELDS:
+        del model_payload[field]
+    return expected == PolicySnapshot.compute_hash(payload)
+
+
+def _catalog_revision_payload(provider: Provider, model: Model, prices: Sequence[ModelPrice] | None) -> dict:
     price_history = model.prices if prices is None else prices
-    return PolicySnapshot.compute_hash({
+    return {
         "provider": provider.model_dump(mode="json", exclude={"created_at", "name", "verified_at", "credential_last4"}),
         "model": model.model_dump(mode="json", exclude={"created_at", "prices", "verified_at"}),
         "prices": [
             price.model_dump(mode="json") | {"id": price.id}
             for price in sorted(price_history, key=lambda price: price.effective_from)
         ],
-    })
+    }
 
 CatalogTransaction = Callable[[bool], AbstractContextManager[PolicyStore]]
 
@@ -161,14 +183,31 @@ class CatalogService:
 
     def create_model(self, actor: Actor, data: ModelCreate) -> Model:
         require_admin(actor)
+        resolver = ModelMetadataResolver()
+        enriched = resolver.enrich_catalog_fields(
+            data.model_name,
+            existing_capabilities=dict(data.capabilities),
+            existing_context_limit=data.context_limit,
+            existing_display_name=data.display_name,
+            existing_description=data.description,
+        )
         with self._transaction(False) as store:
             provider = self._provider(store, data.provider_id).model_copy(deep=True)
             self._check_model_name(store, data.provider_id, data.model_name)
             at = store.now()
             model = Model(
-                id="", provider_id=data.provider_id, model_name=data.model_name, enabled=data.enabled,
-                context_limit=data.context_limit, capabilities=dict(data.capabilities),
-                prices=[self._price_row(data.price, at)] if data.price else [], created_at=at,
+                id="",
+                provider_id=data.provider_id,
+                model_name=data.model_name,
+                display_name=enriched["display_name"],
+                description=enriched["description"],
+                enabled=data.enabled,
+                context_limit=enriched["context_limit"],
+                capabilities=enriched["capabilities"],
+                prices=[self._price_row(data.price, at)] if data.price else [],
+                created_at=at,
+                metadata_source=enriched["metadata_source"],
+                metadata_updated_at=enriched["metadata_updated_at"],
             )
 
         self._probe_model(provider, model)
@@ -182,6 +221,28 @@ class CatalogService:
             store.models[model.id] = model
             store.record_audit(actor, "model.create", "model", model.id, after=model.model_dump(mode="json"))
             return model.model_copy(deep=True)
+
+    def refresh_model_metadata(
+        self,
+        actor: Actor,
+        model_id: str,
+        *,
+        external_override: dict | None = None,
+    ) -> Model:
+        require_admin(actor)
+        resolver = ModelMetadataResolver()
+        with self._transaction(True) as store:
+            current = self._model(store, model_id)
+            enriched = resolver.enrich_catalog_fields(
+                current.model_name,
+                existing_capabilities=dict(current.capabilities),
+                existing_context_limit=current.context_limit,
+                existing_display_name=current.display_name,
+                existing_description=current.description,
+                external_override=external_override,
+            )
+            updated = current.model_copy(update=enriched, deep=True)
+            return self._save_model_update(store, actor, current, updated)
 
     def update_model(self, actor: Actor, model_id: str, data: ModelUpdate) -> Model:
         require_admin(actor)

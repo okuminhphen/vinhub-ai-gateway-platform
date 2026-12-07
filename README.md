@@ -1,6 +1,6 @@
 # P-135 AI Agent Gateway
 
-P-135 triển khai AIP-01 cho các ứng dụng nội bộ cần gọi nhiều nhà cung cấp LLM qua một API chung. AI Engineer tích hợp ứng dụng và kiểm tra kết quả trong Playground. Platform Admin cấu hình chính sách định tuyến, theo dõi hoạt động và kiểm tra hồi quy trước khi thay đổi policy production.
+P-135 triển khai AIP-01 cho các ứng dụng nội bộ cần gọi nhiều nhà cung cấp LLM qua một API chung. AI Engineer tích hợp ứng dụng và kiểm tra kết quả trong Playground. Platform Admin cấu hình chính sách định tuyến, theo dõi hoạt động và xác nhận kích hoạt policy hợp lệ.
 
 [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) · [Hợp đồng API](docs/Contracts.md) · [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md)
 
@@ -16,9 +16,9 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 | --- | --- | --- |
 | F01 | Intelligent Auto Routing | Gọi nhiều model qua Gateway và xem lý do định tuyến hoặc fallback. |
 | F02 | Tích hợp ứng dụng và API key | Quản lý app trong phạm vi được cấp, tạo và thu hồi Gateway key, thử prompt trong Playground. |
-| F03 | Model và routing policy | Quản lý catalog, phiên bản policy và cấu hình fallback. Việc áp dụng hoặc khôi phục policy production yêu cầu bằng chứng hồi quy đạt và xác nhận của Admin. |
+| F03 | Model và routing policy | Quản lý catalog, phiên bản policy và cấu hình fallback. Việc áp dụng hoặc khôi phục policy production cần phiên bản hợp lệ và xác nhận của Platform Admin. |
 | F04 | Observability | Xem lịch sử, trace, latency, chi phí và cảnh báo vượt ngưỡng theo quyền truy cập. |
-| F05 | Evaluation | So sánh Fixed Model và Intelligent Routing trên cùng bộ thử. Kiểm tra hồi quy trên held-out trước khi áp dụng thay đổi. |
+| F05 | Evaluation | So sánh Fixed Model và Intelligent Routing trên cùng bộ thử. Chạy benchmark hoặc hồi quy độc lập qua API và công cụ offline. |
 
 ## Guardrails & Safety
 
@@ -28,7 +28,7 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 | Lọc PII và bí mật ở đầu ra (F01) | Bí mật khớp mẫu luôn được thay bằng `[SECRET]`. Gateway khôi phục token PII hợp lệ của chính request và chỉ lọc phần nội dung do model sinh ra. `off` giữ PII do model sinh, `mask` che PII và là mặc định. `block` phát sinh `UnsafeContentError` khi phát hiện PII do model sinh. Client nhận HTTP `502` với mã `PROVIDER_ERROR` nếu request còn hạn. Với policy active, đặt chế độ chung bằng `F01_RESPONSE_PII_FILTER`. Ghi đè theo app bằng `F01_RESPONSE_PII_FILTER_OVERRIDES` theo dạng `application_id:off\|mask\|block`, các app cách nhau bằng dấu phẩy. | [prompt_routing.py](src/services/prompt_routing.py), [active_gateway.py](src/services/active_gateway.py), [gateway.py](src/services/gateway.py) | [test_request_pii.py](tests/test_services/test_request_pii.py), [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_active_policy_gateway.py](tests/postgres/test_active_policy_gateway.py) |
 | Quyền gửi ra ngoài theo app (F01, F02, F05) | Mỗi app có cột DB `applications.allow_external_egress` (migration 016, mặc định `false`), kết hợp OR với `F01_EXTERNAL_EGRESS_APP_IDS`. Chỉ Platform Admin được bật/tắt qua `PATCH /api/v1/applications/{id}` và ghi audit `application.egress_updated`. App không có quyền không gọi classifier hay provider ngoài; router ghi `egress_denied`. | [active_gateway.py](src/services/active_gateway.py), [f02_routes.py](src/api/f02_routes.py), [migration 016](migrations/016_f02_application_egress.sql), [prompt_routing.py](src/services/prompt_routing.py) | [test_feature_009.py](tests/test_services/test_feature_009.py), [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py) |
 | Nhận diện & xử lý prompt injection (F01, F03, F04) | Chuẩn hóa NFKC/loại ký tự ẩn và đối chiếu regex `safety-4` tiếng Anh/Việt trên message người dùng. Mỗi policy chọn `injection_action`: `flag` (mặc định: ghi cờ `prompt_injection` vào trace và `gateway_metadata.safety_flags`, bỏ qua cache, vẫn định tuyến) hoặc `block` (từ chối ngay với HTTP `400 SAFETY_BLOCKED` trước khi gọi classifier/provider, lưu trace với chi phí 0). | [prompt_safety.py](src/services/prompt_safety.py), [gateway.py](src/services/gateway.py), [migration 014](migrations/014_f04_safety_flags.sql), [trace-detail.tsx](client/src/app/requests/trace-detail.tsx) | [test_prompt_safety.py](tests/test_services/test_prompt_safety.py), [test_feature_009.py](tests/test_services/test_feature_009.py), [test_safety_flags.py](tests/test_services/test_safety_flags.py), [test_gateway.py](tests/test_api/test_gateway.py) |
-| Phiên bản luật an toàn (F03, F05) | Fingerprint runtime gồm `SAFETY_RULES_VERSION` (`safety-4`) và mã băm của bộ regex. Khi fingerprint đổi, cần chạy lại hồi quy F05 trước khi kích hoạt hoặc khôi phục policy. | [safety_rules.py](src/services/safety_rules.py), [active_gateway.py](src/services/active_gateway.py), [evaluation_gate.py](src/services/evaluation_gate.py) | [test_safety_rules.py](tests/test_services/test_safety_rules.py) |
+| Phiên bản luật an toàn (F03, F05) | Fingerprint runtime gồm `SAFETY_RULES_VERSION` (`safety-4`) và mã băm của bộ regex. Fingerprint dùng để đối chiếu cấu hình runtime và hồ sơ đánh giá đã lưu. | [safety_rules.py](src/services/safety_rules.py), [active_gateway.py](src/services/active_gateway.py), [evaluation_gate.py](src/services/evaluation_gate.py) | [test_safety_rules.py](tests/test_services/test_safety_rules.py) |
 | Bảo vệ key provider (F03) | Backend đọc key từ biến môi trường hoặc giải mã từ kho PostgreSQL. API không trả về key đầy đủ và có thể trả bốn ký tự cuối để nhận diện key. | [provider_credentials.py](src/services/provider_credentials.py), [policy.py](src/models/policy.py) | [test_provider_credentials.py](tests/postgres/test_provider_credentials.py) |
 | Giới hạn đăng nhập (F02) | Giới hạn theo IP và email. Khóa tạm theo email sau nhiều lần thất bại liên tiếp. Khi chạm giới hạn, API trả `429` kèm `Retry-After`. | [login_guard.py](src/services/login_guard.py), [f02_routes.py](src/api/f02_routes.py) | [test_login_security.py](tests/test_f02/test_login_security.py) |
 
@@ -103,7 +103,7 @@ cp .env.example .env
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | `.env` phía backend | Dùng khi môi trường được phép gọi provider tương ứng. |
 | `F01_EXTERNAL_EGRESS_APP_IDS` | `.env` | Danh sách app được duyệt gửi dữ liệu ra provider (dùng song song với cờ `allow_external_egress` theo từng app trong bảng `applications`, Admin bật/tắt trên màn Applications). |
 | `F02_DEFAULT_EXTERNAL_EGRESS` | `.env` | Mặc định `false` (fail-closed). Đặt `true` nếu môi trường demo cho phép app mới tạo gửi dữ liệu ra provider ngoài. |
-| `F01_CLASSIFIER_DETECT_INJECTION` | `.env` | Mặc định `false`. Bật `true` để bộ phân loại đánh giá thêm rủi ro indirect prompt injection (đổi `f01_runtime_hash`, cần chạy lại hồi quy F05). |
+| `F01_CLASSIFIER_DETECT_INJECTION` | `.env` | Mặc định `false`. Bật `true` để bộ phân loại đánh giá thêm rủi ro indirect prompt injection (đổi `f01_runtime_hash`). |
 | `LIVE_DEMO_ENABLED` | `.env` | Mặc định `false`. Bật theo quickstart nếu chạy chế độ demo local riêng. |
 | `F05_ROUTING_EXPERIMENT_LIVE_APPS` | Gateway | Danh sách ID app được phép chạy A/B live, phân cách bằng dấu phẩy. Để trống thì tắt A/B live. |
 | `F04_ALERT_EMAIL_DESTINATIONS`, `F04_ALERT_SLACK_DESTINATIONS` | Management API và worker cảnh báo | Mỗi biến là một JSON object ánh xạ `destination_ref` sang địa chỉ email hoặc URL webhook. Mặc định `{}`. |
@@ -162,7 +162,7 @@ Dùng checkout từ `origin/develop` chứa migration 009/010 trở lên. Sao ch
 | `F01_MAX_INPUT_TOKENS` / `F01_DEFAULT_OUTPUT_TOKENS` / `F01_MAX_OUTPUT_TOKENS` | `2048` / `256` / `1024` |
 | `F01_GENERATOR_REASONING_EFFORT` | `none` |
 
-Dùng `docker compose up -d --build --wait backend` để lấy mã và migration của checkout. Sau khi `GET /health` trả 200, mở **Policies** và kiểm active `policy_v18`, trạng thái **Khớp bằng chứng**. API `GET /api/v1/routing-policy/active?application_id=<app_id>` với phiên có quyền trả `runtime_check.status=match`. Fingerprint đã duyệt bắt đầu bằng `43849fc7` và được ghi đầy đủ trong [biên bản dev](docs/g1/acceptance.md#live-dev--chặn-khôi-phục-v15-khi-sai-fingerprint). Run v18 có hiệu lực đến 11:31 ngày 07/12/2026 (UTC+7). Đổi tham số F01, prompt hoặc quy tắc an toàn cần bằng chứng hồi quy mới.
+Dùng `docker compose up -d --build --wait backend` để lấy mã và migration của checkout. Mở **Routing Policy** sau khi `GET /health` trả 200 để xem phiên bản đang áp dụng theo app. Platform Admin cấu hình, lưu bản nháp rồi xác nhận kích hoạt và ghi lý do.
 
 ## Thử Gateway
 

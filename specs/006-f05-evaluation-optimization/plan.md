@@ -18,7 +18,7 @@ Mốc đầu dùng execution port, scorer, giá và clock giả lập. Mốc tí
 | Dependencies | Thư viện hiện có. `get_llm("judge")` khi dùng LLM judge. Giá dùng `Decimal` và `VersionedPricing` F04 với giá F03. |
 | Storage | Repository trong bộ nhớ cho fixture. PostgreSQL G1 cho metadata, run/result, criteria/evidence và grants. Kho artifact và retention thuộc D07. |
 | Testing | pytest ở `tests/test_services/`, `tests/test_api/`, fixture trong `tests/conftest.py`. Tối thiểu 3 ca API. Nếu đổi agent, tối thiểu 2 ca agent. Lint/build và trình duyệt khi đổi UI. |
-| Target Platform | Windows phát triển và Linux CI/deployment. S6 Evaluation trong ứng dụng frontend hiện có. |
+| Target Platform | Windows phát triển và Linux CI/deployment. API và công cụ offline cho lượt chạy. Dashboard hỗ trợ báo cáo đã chia sẻ theo app. |
 | Project Type | Web service cùng CLI gọi chung dịch vụ F05. |
 | Performance Goals | Chưa có SLO đã duyệt. Nghiệm thu ghi số case/lượt gọi, concurrency, thời gian run và kích thước artifact. Fixture tuần tự, clock điều khiển được. |
 | Constraints | Held-out tách development, cùng cách chấm, snapshot bất biến, quyền app, bảo vệ dữ liệu, binding evidence đúng cấu hình. |
@@ -174,7 +174,7 @@ T024–T029 bổ sung query/share/quality fixture. Chính sách thử D08 là so
 
 ### Đọc báo cáo Pareto · đã duyệt ngày 29/11/2026
 
-G1 cho phép xem biên chi phí × P95 × quality trên báo cáo benchmark lưu tại Evaluation, theo quyền hiện tại của báo cáo. Tối ưu tự động, thay đổi định tuyến và phát lại trace thật vẫn ngoài phạm vi. [Đặc tả 008](../008-routing-pareto/spec.md)
+G1 cho phép xem biên chi phí × P95 × quality trên báo cáo benchmark đã chia sẻ theo quyền của ứng dụng. Tối ưu tự động, thay đổi định tuyến và phát lại trace thật vẫn ngoài phạm vi. [Đặc tả 008](../008-routing-pareto/spec.md)
 
 ## Complexity Tracking
 

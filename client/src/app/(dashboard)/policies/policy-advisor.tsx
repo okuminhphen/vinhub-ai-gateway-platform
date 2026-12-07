@@ -243,7 +243,7 @@ function ProposalCard({ app, proposal, onDecision }: { app: string; proposal: Pr
       </div>
     </div>}
     {decision?.draft_policy_id && decision.draft_version &&
-      <Link className={btnGhost} href={`/policies?policy_id=${decision.draft_policy_id}&policy_version=${decision.draft_version}`}>{tr("Mở draft để validate và hồi quy", "Open the draft to validate and run regression")}</Link>}
+      <Link className={btnGhost} href="/routing-policy">{tr("Mở Routing Policy", "Open Routing Policy")}</Link>}
     <ErrorNote message={error} />
   </div>;
 }

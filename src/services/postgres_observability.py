@@ -51,13 +51,14 @@ _INSERT_REQUEST = """
         selected_model_id, actual_model_id, policy_version_id, routing_reason, fallback_models,
         fallback_used, pii_masked_count, latency_ms, cost_usd, error_code,
         prompt_tokens, completion_tokens, total_tokens, cache, cache_bypass_reason, cache_source_request_id,
-        safety_flags, experiment
+        safety_flags, experiment, routing_decision
     ) VALUES (
         %(id)s, %(application_id)s, %(created_at)s, %(status)s, %(task_type)s, %(difficulty)s, %(confidence)s,
         %(selected_model)s, %(actual_model)s, %(policy_version)s, %(reason)s, %(fallback_models)s,
         %(fallback_used)s, %(pii_masked_count)s, %(latency_ms)s, %(estimated_cost_usd)s, %(error_code)s,
         %(prompt_tokens)s, %(completion_tokens)s, %(total_tokens)s,
-        %(cache)s, %(cache_bypass_reason)s, %(cache_source_request_id)s, %(safety_flags)s::text[], %(experiment)s
+        %(cache)s, %(cache_bypass_reason)s, %(cache_source_request_id)s,
+        %(safety_flags)s::text[], %(experiment)s, %(routing_decision)s
     ) ON CONFLICT (id) DO NOTHING RETURNING id
 """
 _INSERT_ATTEMPT = """
@@ -149,6 +150,7 @@ class PostgresTraceStore:
         routing["fallback_models"] = Jsonb(routing["fallback_models"]) if "fallback_models" in routing else None
         usage = payload.pop("usage") or dict.fromkeys(_TOKEN_FIELDS)
         payload["experiment"] = Jsonb(payload["experiment"]) if trace.experiment else None
+        payload["routing_decision"] = Jsonb(payload["routing_decision"]) if trace.routing_decision else None
         attempts = payload.pop("attempts")
         auxiliary_calls = payload.pop("auxiliary_calls")
         payload["safety_flags"] = list(payload["safety_flags"])  # psycopg đổi list thành mảng, tuple thành record
