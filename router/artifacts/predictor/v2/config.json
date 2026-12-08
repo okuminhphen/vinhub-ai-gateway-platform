@@ -8,6 +8,7 @@
     "emb_cfg": "A2_e5_small",
     "model_key": "e5_small",
     "hf_model": "intfloat/multilingual-e5-small",
+    "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
     "max_length": 512,
     "prefix": "query: ",
     "pooling": "mean",

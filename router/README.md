@@ -17,12 +17,26 @@ Bộ đoán v2 được train trên **câu gốc + bản viết lại đã bỏ 
 | `training/v2/` | Script đã dùng để tạo bộ đoán v2 (để tham khảo, chạy lại được) |
 | `docs/` | Tài liệu: kiến trúc, dữ liệu, phương pháp, triển khai, cấu hình, bộ chấm, thêm model, v2 |
 
-## 2. Model embedding
+## 2. Model embedding (bắt buộc đúng bản này)
 
-Encoder `intfloat/multilingual-e5-small`: đọc tối đa 512 token, trả 384 số mỗi câu. File nặng ~470 MB nên **không nằm trong git** (GitHub chặn file > 100 MB). Router **tự tải** từ Hugging Face ở lần chạy đầu:
+Bộ đoán v2 được train trên vector của **đúng** model và cấu hình dưới đây. Dùng model khác, bản khác hoặc cấu hình khác thì kết quả chọn model sai.
 
-- Chạy bằng Docker: tải lúc `docker build`, đóng vào ảnh, sau đó chạy không cần mạng.
+| Mục | Giá trị |
+|---|---|
+| Model | `intfloat/multilingual-e5-small` (Hugging Face) |
+| Bản (revision) | `614241f622f53c4eeff9890bdc4f31cfecc418b3` |
+| File tải về | `config.json`, `model.safetensors` (~449 MB), `tokenizer.json`, `tokenizer_config.json`, `special_tokens_map.json`, `sentencepiece.bpe.model` |
+| Đầu vào | Nối cả request thành một chuỗi (chế độ B1), thêm tiền tố `"query: "`, cắt ở **512 token** |
+| Gộp | Mean pooling, chuẩn hóa L2 |
+| Đầu ra | Vector **384** số |
+
+Các giá trị này ghi trong `artifacts/predictor/v2/config.json`, mục `embedding`. Mã đọc từ đó, không cần sửa tay.
+
+Model **không nằm trong git** (GitHub chặn file > 100 MB). Router tự tải đúng bản `614241f…`:
+
+- Chạy bằng Docker: tải lúc `docker build` (dòng `load_hf_encoder` trong `Dockerfile`), đóng vào ảnh, sau đó chạy không cần mạng.
 - Chạy thẳng bằng Python: tải vào `router/.cache/` lần đầu, các lần sau dùng lại.
+- Máy không có mạng: tải trước ở máy có mạng rồi chép thư mục `.cache/hf/` sang.
 
 ## 3. Dữ liệu (`data/`)
 
@@ -81,16 +95,59 @@ Không train lại bộ đoán. Công cụ **rút** một ít câu từ 3.560 c�
 
 Hướng dẫn đầy đủ: [docs/them_model_moi.md](docs/them_model_moi.md).
 
-## 5. Chạy
+## 5. Triển khai
 
-| Cách | Làm gì |
+### Bước 1. Lấy mã
+
+Clone P-135, nhánh `feature/irt-router-v2`.
+
+### Bước 2. Tạo `.env` ở thư mục gốc P-135
+
+Chép `.env.example` thành `.env`, rồi điền các biến bắt buộc:
+
+| Biến | Giá trị |
 |---|---|
-| Docker | `make infra` ở thư mục gốc P-135: dựng Postgres, Redis và router (cổng 8090) |
-| Không Docker | `pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt`, `pip install --no-deps -e .`, rồi `irt-router serve` |
+| `POSTGRES_PASSWORD` | Mật khẩu Postgres tự đặt |
+| `DATABASE_URL` | Phải là Postgres (`postgresql://...`). Dùng SQLite thì backend **không bật router** |
+| `ROUTER_URL` | `http://127.0.0.1:8090` (chạy trên máy) hoặc `http://router:8090` (trong compose EC2) |
+| `LLM_GATEWAY_BASE_URL`, `LLM_GATEWAY_API_KEY` | Địa chỉ và khóa của gateway LLM, để gọi model được router chọn |
+| `ROUTER_DEFAULT_MODEL` | Model dùng khi router không trả lời (mặc định `gemini-4-hydrogen`) |
 
-Backend P-135 chỉ bật router khi `DATABASE_URL` là Postgres. Router lỗi thì gateway dùng `ROUTER_DEFAULT_MODEL`.
+### Bước 3. Dựng Postgres, Redis và router
 
-API: `GET /health`, `GET /models`, `POST /route` (nhận hội thoại, trả model rẻ nhất có xác suất đúng ≥ τ). Cần ~1 GB RAM, CPU là đủ.
+```
+docker compose -f infrastructure.yml up -d --build
+```
+
+Lần đầu build router tải torch CPU và model embed (~2,5 GB ảnh, mất vài phút). Router lên ở cổng 8090.
+
+Không có Docker: cài Postgres riêng, rồi trong thư mục `router/`:
+
+```
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+pip install --no-deps -e .
+irt-router serve
+```
+
+### Bước 4. Kiểm tra router chạy đúng
+
+Gọi `GET http://127.0.0.1:8090/health`. Đúng khi thấy `"status": "ok"`, `"version": "2.0.0"`, `"predictor": "C1_no_form45_drop20"`. Lần đầu nạp mất khoảng 30 giây.
+
+### Bước 5. Chạy backend P-135
+
+Ở thư mục gốc P-135: `python -m uvicorn src.main:app --host 127.0.0.1 --port 8000`. Backend tự chạy migration (gồm 027, 028 thêm model của router) khi nối Postgres.
+
+### Bước 6. Thử
+
+Gửi request với `model="auto"` tới gateway. Router chọn model rẻ nhất có xác suất đúng ≥ τ (mặc định 0,85).
+
+### Đưa lên server (EC2)
+
+Xem `deploy/ec2/README.md`: build ảnh router ở máy có mạng (`docker build -t <registry>/irt-router:<tag> router/`), đẩy lên registry, đặt `EC2_ROUTER_IMAGE`.
+
+### Yêu cầu máy
+
+Router cần ~1 GB RAM, CPU là đủ, không cần GPU, không cần khóa API. API: `GET /health`, `GET /models`, `POST /route`.
 
 ## 6. Lưu ý về tài liệu trong `docs/`
 

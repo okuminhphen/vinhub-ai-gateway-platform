@@ -31,7 +31,7 @@ RUN pip install --no-deps -e . && mkdir -p /app/logs /app/.cache && chown -R rou
 
 USER router
 # Tải encoder vào ảnh (chỉ các file cần)
-RUN python -c "from irt_router.embedding.encoder import load_hf_encoder; load_hf_encoder('intfloat/multilingual-e5-small')"
+RUN python -c "from irt_router.embedding.encoder import load_hf_encoder; load_hf_encoder('intfloat/multilingual-e5-small', revision='614241f622f53c4eeff9890bdc4f31cfecc418b3')"
 ENV HF_HUB_OFFLINE=1
 
 EXPOSE 8090
