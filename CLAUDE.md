@@ -26,7 +26,7 @@ docker compose -f infrastructure.yml up -d --wait    # PostgreSQL + Redis local 
 make eval-strict                                   # hồi quy F05 offline bằng fixture
 ```
 
-Chạy `scripts/check_local.py` trước khi push. Các bước và tùy chọn xem [CONTRIBUTING.md](CONTRIBUTING.md).
+Chạy `scripts/check_local.py` trước khi push: GitHub Actions hiện không chạy nên đây là cổng kiểm trước khi merge. Bước `tests` chạy `tests/` cùng `eval/test_jev_public_benchmark.py` và in coverage của `src/` (báo cáo ở `coverage.xml`). Các bước và tùy chọn xem [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Current Invariants (để không drift)
 
