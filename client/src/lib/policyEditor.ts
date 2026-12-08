@@ -76,12 +76,12 @@ export function routingConstraintErrors(fields: RoutingConstraintFields, limits:
   };
 }
 
-export function routingConstraintsForSave(fields: RoutingConstraintFields, existing?: Constraints | null): Constraints {
+export function routingConstraintsForSave(fields: RoutingConstraintFields): Constraints {
   return {
     max_cost_per_request_usd: fields.budget.trim() || null,
     max_latency_ms: fields.latency.trim() ? Number(fields.latency) : null,
     max_input_tokens: fields.inputLimit.trim() ? Number(fields.inputLimit) : null,
-    quality_floor: existing?.quality_floor ?? null,
+    quality_floor: null,
   };
 }
 

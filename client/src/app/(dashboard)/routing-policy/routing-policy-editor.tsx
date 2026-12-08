@@ -179,7 +179,7 @@ export function RoutingPolicyEditor({
         ttl_seconds: cacheActive ? Number(cacheTtl) : (existing?.response_cache?.ttl_seconds ?? 300),
         data_classification: cacheActive ? cacheData : (existing?.response_cache?.data_classification ?? null),
       },
-      constraints: routingConstraintsForSave(constraints, savedConstraints),
+      constraints: routingConstraintsForSave(constraints),
     };
 
     setBusy(true);
@@ -358,6 +358,14 @@ export function RoutingPolicyEditor({
                 );
               })}
             </div>
+            {savedConstraints?.quality_floor != null && (
+              <p className="rounded-md bg-[var(--soft)] p-2 text-sm text-[var(--ink)]">
+                {tr(
+                  `Ngưỡng chất lượng ${savedConstraints.quality_floor} sẽ bị gỡ khi lưu vì Jev chưa có nguồn chấm chất lượng.`,
+                  `Quality floor ${savedConstraints.quality_floor} will be removed on save because Jev has no quality data source.`,
+                )}
+              </p>
+            )}
           </fieldset>
 
           {/* Unified Model Pool (Jev scores & ranks primary + fallback automatically) */}
