@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from src.main import app
 from src.models.routing import ProviderCompletion
 from src.services.prompt_routing import ProviderCallError
+from src.services.rate_limit import SlidingWindowRateLimiter
 from tests.fixtures.f05.runtime import regression_request
 from tests.fixtures.g1_integration_preview import configure_demo
 
@@ -200,6 +201,277 @@ def test_gateway_validates_request_before_dispatch(pilot, payload, status, code)
     result = client.post("/v1/chat/completions", json=body, headers=gateway)
     assert result.status_code == status and result.json()["error"]["code"] == code
     assert result.headers["x-request-id"] and provider.calls == []
+
+
+@pytest.mark.parametrize(
+    ("payload", "param"),
+    [
+        ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "tools"),
+        ({"tool_choice": "auto"}, "tool_choice"),
+        ({"parallel_tool_calls": False}, "parallel_tool_calls"),
+        ({"functions": [{"name": "lookup"}]}, "functions"),
+        ({"function_call": {"name": "lookup"}}, "function_call"),
+        ({"response_format": {"type": "json_object"}}, "response_format"),
+        ({"response_format": {"type": "json_schema", "json_schema": {"name": "result"}}}, "response_format"),
+        ({"messages": [
+            {"role": "user", "content": "Test"},
+            {"role": "tool", "content": "Internal tool result"},
+        ]}, "messages[1].role"),
+        ({"messages": [
+            {"role": "user", "content": [{"type": "text", "text": "Internal multimodal input"}]},
+        ]}, "messages[0].content"),
+    ],
+)
+def test_gateway_rejects_unsupported_completion_parameters(pilot, payload, param):
+    client, provider, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}]} | payload
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 400
+    assert response.json()["error"] == {
+        "code": "UNSUPPORTED_PARAMETER",
+        "type": "invalid_request_error",
+        "param": param,
+        "message": f"'{param}' is not supported by this gateway",
+    }
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+SDK_TOOL = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
+SDK_TOOL_CALL = {"id": "call_1", "type": "function", "function": {"name": "lookup", "arguments": "{}"}}
+SDK_TOOL_RESULT = {"role": "tool", "tool_call_id": "call_1", "content": "42"}
+SDK_ASSISTANT_TOOL_CALL = {"role": "assistant", "content": None, "tool_calls": [SDK_TOOL_CALL]}
+
+
+@pytest.mark.parametrize(("messages", "param"), [
+    pytest.param([{"role": "user", "content": "Test"}, SDK_TOOL_RESULT], "messages[1].role", id="tool-result"),
+    pytest.param(
+        [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL], "messages[1].tool_calls", id="assistant-tool-call",
+    ),
+    pytest.param(
+        [{"role": "user", "content": "Test"}, {"role": "assistant", "tool_calls": [SDK_TOOL_CALL]}],
+        "messages[1].tool_calls",
+        id="assistant-tool-call-without-content",
+    ),
+    pytest.param([{"role": "user", "name": "a", "content": "hi"}], "messages[0].name", id="named-user"),
+    pytest.param(
+        [{"role": "user", "content": "Test"}, {"role": "function", "name": "lookup", "content": "42"}],
+        "messages[1].role",
+        id="function-result-before-name",
+    ),
+    pytest.param(
+        [
+            {"role": "user", "content": "Test"},
+            {"role": "assistant", "content": None, "function_call": {"name": "lookup", "arguments": "{}"}},
+        ],
+        "messages[1].function_call",
+        id="assistant-function-call",
+    ),
+    pytest.param(
+        [
+            {"role": "user", "content": "Test"},
+            SDK_ASSISTANT_TOOL_CALL | {"function_call": {"name": "lookup", "arguments": "{}"}, "name": "agent"},
+        ],
+        "messages[1].tool_calls",
+        id="tool-calls-before-function-call-and-name",
+    ),
+    pytest.param(
+        [{"role": "user", "name": "a", "content": [{"type": "text", "text": "hi"}]}],
+        "messages[0].name",
+        id="name-before-content",
+    ),
+])
+def test_gateway_rejects_sdk_message_parameters(pilot, messages, param):
+    client, provider, _, _, _, gateway = pilot
+
+    response = client.post("/v1/chat/completions", json={"model": "auto", "messages": messages}, headers=gateway)
+
+    assert response.status_code == 400
+    assert response.json()["error"] == {
+        "code": "UNSUPPORTED_PARAMETER",
+        "type": "invalid_request_error",
+        "param": param,
+        "message": f"'{param}' is not supported by this gateway",
+    }
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize(("fields", "param"), [
+    ({"tools": [SDK_TOOL]}, "tools"),
+    ({}, "messages[1].tool_calls"),
+])
+def test_gateway_prioritizes_request_parameters_then_message_order_in_sdk_tool_turn(pilot, fields, param):
+    client, provider, _, _, _, gateway = pilot
+    body = {
+        "model": "auto",
+        "messages": [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL, SDK_TOOL_RESULT],
+        **fields,
+    }
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "UNSUPPORTED_PARAMETER"
+    assert response.json()["error"]["param"] == param
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize("fields", [
+    {"tool_calls": []},
+    dict.fromkeys(("tool_calls", "function_call", "tool_call_id", "name")),
+])
+def test_gateway_strips_no_op_sdk_message_parameters_before_dispatch(pilot, fields):
+    client, provider, _, _, _, gateway = pilot
+    messages = [{"role": "user", "content": "Test"}, {"role": "assistant", "content": "Acknowledged."}]
+    body = {"model": "auto", "messages": [messages[0], messages[1] | fields]}
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 200
+    assert response.headers["x-request-id"]
+    assert len(provider.calls) == 1
+    assert provider.calls[0][1] == messages
+
+
+@pytest.mark.parametrize("message", [
+    {"role": "assistant"},
+    {"role": "assistant", "content": None},
+    {"role": "assistant", "content": None, "tool_calls": []},
+    {"role": "assistant", "content": None, "function_call": None},
+    {"role": "developer", "content": "Test"},
+    {"role": "user", "content": "Test", "foo": "unknown"},
+    {"role": "assistant", "content": "Test", "tool_calls": [42]},
+    {"role": "assistant", "content": "Test", "function_call": "lookup"},
+    {"role": "tool", "content": "42", "tool_call_id": 42},
+    {"role": "user", "content": "Test", "name": 42},
+    {"role": "user", "content": "Test", "tool_calls": [SDK_TOOL_CALL]},
+    {"role": "user", "content": "Test", "tool_call_id": "call_1"},
+])
+def test_gateway_rejects_invalid_sdk_message_shapes(pilot, message):
+    client, provider, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}, message]}
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+def test_playground_still_rejects_sdk_tool_messages(pilot):
+    client, provider, dashboard, app_id, _, _ = pilot
+    body = {"messages": [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL, SDK_TOOL_RESULT]}
+
+    response = client.post(f"/api/v1/applications/{app_id}/playground", json=body, headers=dashboard)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize("payload", [
+    {"tools": []},
+    {"response_format": {"type": "text"}},
+    dict.fromkeys(("tools", "tool_choice", "parallel_tool_calls", "functions", "function_call", "response_format")),
+])
+def test_gateway_ignores_no_op_completion_parameters(pilot, payload):
+    client, provider, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}]} | payload
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 200
+    assert response.headers["x-request-id"]
+    assert len(provider.calls) == 1
+    assert provider.calls[0][1] == body["messages"]
+
+
+@pytest.mark.parametrize("payload", [
+    {"foo": 1},
+    {"tools": "invalid"},
+    {"response_format": {"type": "invalid"}},
+    {"messages": [{"role": "invalid", "content": "Test"}]},
+    {"messages": [{"role": "user", "content": {}}]},
+    {"tools": [{"type": "function", "function": {"name": "lookup"}}], "foo": 1},
+])
+def test_gateway_preserves_schema_errors_for_invalid_fields(pilot, payload):
+    client, provider, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}]} | payload
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer gw_invalid"}])
+def test_gateway_authenticates_before_identifying_unsupported_parameters(pilot, headers):
+    client, provider, _, _, _, _ = pilot
+    body = {
+        "model": "auto",
+        "messages": [{"role": "user", "content": "Test"}],
+        "tools": [{"type": "function", "function": {"name": "lookup"}}],
+    }
+
+    response = client.post("/v1/chat/completions", json=body, headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "UNAUTHORIZED"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+def test_playground_keeps_rejecting_tools_as_a_schema_error(pilot):
+    client, provider, dashboard, app_id, _, _ = pilot
+    body = {
+        "model": "auto",
+        "messages": [{"role": "user", "content": "Test"}],
+        "tools": [{"type": "function", "function": {"name": "lookup"}}],
+    }
+
+    response = client.post(f"/api/v1/applications/{app_id}/playground", json=body, headers=dashboard)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize(("fields", "code", "param"), [
+    ({"stream": True}, "STREAM_NOT_SUPPORTED", None),
+    ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "UNSUPPORTED_PARAMETER", "tools"),
+])
+def test_gateway_rate_limits_unsupported_features_without_writing_trace(pilot, monkeypatch, fields, code, param):
+    client, provider, dashboard, _, _, gateway = pilot
+    monkeypatch.setattr(app.state, "gateway_rate_limiter", SlidingWindowRateLimiter(1))
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}]} | fields
+
+    rejected = client.post("/v1/chat/completions", json=body, headers=gateway)
+    limited = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert rejected.status_code == 400
+    assert rejected.json()["error"]["code"] == code
+    assert rejected.json()["error"].get("param") == param
+    trace = client.get(f"/api/v1/requests/{rejected.headers['x-request-id']}", headers=dashboard)
+    assert trace.status_code == 404
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
+    assert "param" not in limited.json()["error"]
+    assert limited.headers["x-request-id"] and int(limited.headers["Retry-After"]) > 0
+    assert provider.calls == []
 
 
 def test_gateway_uses_new_f03_policy_only_after_f05_evidence_and_admin_confirmation(pilot):
