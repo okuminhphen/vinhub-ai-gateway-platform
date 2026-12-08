@@ -35,7 +35,7 @@ Hướng dẫn đầy đủ: [docs/them_model_moi.md](docs/them_model_moi.md). K
 
 | File | Dùng để |
 |---|---|
-| `data/anchors/anchor_pool.jsonl` | 3.560 câu mốc, có sẵn độ khó (a, b) |
+| `data/anchors/anchor_pool.jsonl` | Kho 3.560 câu train có sẵn độ khó (a, b). Công cụ rút câu mốc từ đây: quick 20 câu/nhóm (120), full 55 (330), precise 100 (600) |
 | `data/anchors/anchor_tokens.npz` | Số token tham khảo của câu mốc (ước lượng chi phí) |
 | `data/benchmark/requests.jsonl` | Nội dung câu hỏi, đáp án, test để chấm |
 | `data/benchmark/test_item_params.npz`, `test_P_12.npz`, `cell_cost_latency.npz` | Cổng kiểm hồi quy và so router với từng model |
