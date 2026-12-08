@@ -252,6 +252,8 @@ class PolicyConstraints(BaseModel):
     quality_floor: float | None = Field(default=None, ge=0, le=1)
     max_cost_per_request_usd: Decimal | None = Field(default=None, ge=0)
     max_latency_ms: int | None = Field(default=None, gt=0)
+    # Preserve canonical snapshots and proposal hashes that predate this optional limit.
+    max_input_tokens: int | None = Field(default=None, ge=128, strict=True, exclude_if=lambda value: value is None)
 
 
 class ResponseCachePolicy(BaseModel):

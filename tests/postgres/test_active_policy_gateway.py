@@ -152,6 +152,18 @@ def pilot(postgres_settings, monkeypatch, mock_catalog_verification):
         )
 
 
+def test_legacy_postgres_snapshot_without_input_limit(pilot):
+    draft = draft_for(pilot)
+    with open_postgres(pilot.url) as conn:
+        row = conn.execute(
+            "SELECT constraints FROM routing_policy_versions WHERE version = %s", (draft["version"],),
+        ).fetchone()
+    assert "max_input_tokens" not in row["constraints"]
+    snapshot = read_candidate_snapshot(pilot.url, draft["id"], draft["version"]).snapshot
+    assert snapshot.constraints.max_input_tokens is None
+    assert snapshot.config_hash == draft["config_hash"]
+
+
 def draft_for(pilot, *, max_cost="0.01", global_scope=False, response_cache=None):
     nano = pilot.models["gpt-5-nano"]
     mini = pilot.models["gpt-5-mini"]
