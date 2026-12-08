@@ -473,8 +473,13 @@ class ActivePolicyGateway(Gateway):
             {"content": max((message.content, pii.mask(message.content)[0]), key=lambda text: len(text.encode("utf-8")))}
             for message in messages
         ])
-        if input_bound > self._input_ceiling(record.snapshot.constraints):
-            raise RoutingError(400, "VALIDATION_ERROR", "The input exceeds the gateway token reservation")
+        ceiling = self._input_ceiling(record.snapshot.constraints)
+        if input_bound > ceiling:
+            raise RoutingError(
+                400, "INPUT_TOO_LARGE",
+                f"The input is estimated at {input_bound} bytes including framing, exceeding the application's "
+                f"limit of {ceiling} bytes. This is a conservative byte-based estimate.",
+            )
         return self.plan_snapshot(record, app_id, at, input_bound=input_bound, max_output_tokens=max_output_tokens)
 
     def plan_snapshot(
