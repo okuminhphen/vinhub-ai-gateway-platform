@@ -45,13 +45,13 @@ services:
       timeout: 3s
       retries: 12
 
-  # Router IRT (github.com/devouring-blade/irt-router, nhánh feature/predictor-v2, bộ đoán v2): chọn model cho request model="auto".
+  # Router IRT (github.com/devouring-blade/irt-router, nhánh main, bộ đoán v2): chọn model cho request model="auto".
   # Chạy encoder multilingual-e5-small + LightGBM trên CPU (~1 GB RAM, không cần khóa API).
   # Lần đầu build tải torch CPU và encoder (~2,5 GB ảnh); sau đó chạy không cần mạng.
   # Backend gọi qua ROUTER_URL=http://127.0.0.1:8090. Router tắt thì gateway dùng ROUTER_DEFAULT_MODEL.
   router:
     build:
-      context: https://github.com/devouring-blade/irt-router.git#${IRT_ROUTER_REF:-98b9bfca241ba4db34c60d76b63589f4e97e9666}
+      context: https://github.com/devouring-blade/irt-router.git#${IRT_ROUTER_REF:-4f1def733c24a72fa8f4e115cc874343a393fb44}
     image: irt-router:${IRT_ROUTER_TAG:-v2}
     environment:
       IRT_ROUTER_LOG_TEXT: "false"
