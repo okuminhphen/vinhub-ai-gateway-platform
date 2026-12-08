@@ -4,9 +4,14 @@ import asyncio
 import heapq
 import itertools
 import json
+import os
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+
+# Prevent litellm.__init__ from running dotenv.load_dotenv() and leaking a local
+# .env (DATABASE_URL, LANGFUSE_*, etc.) into os.environ mid-test run.
+os.environ.setdefault("LITELLM_MODE", "PRODUCTION")
 
 import pytest
 import pytest_asyncio

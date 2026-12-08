@@ -419,6 +419,7 @@ def list_policies(
         "runtime_checks": [check.model_dump(mode="json") for check in checks],
         "runtime_limits": {
             "max_cost_usd": str(config.max_cost_usd),
+            "max_input_tokens": config.max_input_tokens,
             "request_timeout_ms": config.request_timeout_ms,
             "attempt_timeout_ms": config.attempt_timeout_ms,
         },
