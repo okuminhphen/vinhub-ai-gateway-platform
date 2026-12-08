@@ -2,3 +2,5 @@
 logs/
 __pycache__/
 *.egg-info/
+data/work/
+data/benchmark/sql_dbs/

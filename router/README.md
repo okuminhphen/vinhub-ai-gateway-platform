@@ -28,3 +28,17 @@ Encoder `intfloat/multilingual-e5-small` (~470 MB) **không nằm trong git**. L
 | `POST /route` | Nhận hội thoại, trả model rẻ nhất có xác suất làm đúng ≥ τ |
 
 Cần ~1 GB RAM, CPU là đủ.
+
+## Thêm model mới
+
+Hướng dẫn đầy đủ: [docs/them_model_moi.md](docs/them_model_moi.md). Không cần train lại bộ đoán: cho model mới làm các câu mốc, ước lượng θ, ghi vào `artifacts/registry/models.json`.
+
+| File | Dùng để |
+|---|---|
+| `data/anchors/anchor_pool.jsonl` | 3.560 câu mốc, có sẵn độ khó (a, b) |
+| `data/anchors/anchor_tokens.npz` | Số token tham khảo của câu mốc (ước lượng chi phí) |
+| `data/benchmark/requests.jsonl` | Nội dung câu hỏi, đáp án, test để chấm |
+| `data/benchmark/test_item_params.npz`, `test_P_12.npz`, `cell_cost_latency.npz` | Cổng kiểm hồi quy và so router với từng model |
+| `data/benchmark/cell_scores.jsonl`, `folds_x.json` | Điểm 35.423 ô của 12 model, chia fold |
+
+Thiếu: 6 file SQLite của BIRD (581 MB) cho 46 câu mốc `sql_exec`. Tải bộ dev BIRD-bench, đặt vào `data/benchmark/sql_dbs/<tên_db>.sqlite`. Không có thì các câu đó bị bỏ qua khi chấm.
