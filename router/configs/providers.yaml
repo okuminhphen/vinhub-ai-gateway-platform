@@ -1,0 +1,25 @@
+# Điểm cuối tương thích OpenAI (chat/completions) của từng hãng và biến môi trường chứa khóa.
+# Khóa đặt trong .env (không commit). Có GATEWAY_BASE_URL + GATEWAY_API_KEY thì mọi model đi qua gateway đó.
+providers:
+  openai:
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+  anthropic:
+    base_url: https://api.anthropic.com/v1
+    api_key_env: ANTHROPIC_API_KEY
+  google:
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GOOGLE_API_KEY
+  deepseek:
+    base_url: https://api.deepseek.com/v1
+    api_key_env: DEEPSEEK_API_KEY
+  alibaba:
+    base_url: https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+    api_key_env: DASHSCOPE_API_KEY
+gateway:
+  base_url_env: GATEWAY_BASE_URL
+  api_key_env: GATEWAY_API_KEY
+request_defaults:
+  timeout_s: 180
+  max_tokens: 4096
+  temperature: 0

@@ -20,3 +20,6 @@ Dockerfile
 docker-compose.yml
 infrastructure.yml
 .worktrees/
+
+# Router chạy ở container riêng (router/Dockerfile), không đưa vào ảnh backend
+router/

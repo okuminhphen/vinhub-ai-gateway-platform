@@ -1,0 +1,472 @@
+price_unit: USD / 1M token (giá gốc của hãng, tra 2026-12-05)
+gateway: BASE_URL trong .env (OpenAI-compatible)
+sources:
+  anthropic: https://platform.claude.com/docs/en/about-claude/pricing
+  openai: https://developers.openai.com/api/docs/pricing
+  google: https://aistudio.google.com/docs/pricing
+  deepseek: https://api-docs.deepseek.com/quick_start/pricing
+  alibaba: https://www.alibabacloud.com/help/en/model-studio/model-pricing
+  xai: https://docs.grok.com/docs/pricing
+models:
+- name: qwen-flash
+  vendor: alibaba
+  price_in: 0.05
+  price_out: 0.4
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 6
+  overhead_in_gateway: 6
+  probe:
+    via: gateway
+    latency_s: 2.08
+    prompt_tokens: 26
+    completion_tokens: 3
+    reasoning_tokens: null
+    answer: Hà Nội
+    error: null
+  note: Singapore, ≤256K
+  price_source: https://www.alibabacloud.com/help/en/model-studio/model-pricing
+  hidden_tokens: 6
+  tools_ok: true
+  excluded_reason: null
+- name: claude-haiku-5-5
+  vendor: anthropic
+  price_in: 0.1
+  price_out: 0.5
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 16
+  overhead_in_gateway: 16
+  probe:
+    via: gateway
+    latency_s: 2.15
+    prompt_tokens: 36
+    completion_tokens: 6
+    reasoning_tokens: 0
+    answer: Hà Nội
+    error: null
+  note: 'prompt ≤100K; >100K: 0.50/2.50'
+  price_source: https://platform.claude.com/docs/en/about-claude/pricing
+  hidden_tokens: 16
+  tools_ok: true
+  excluded_reason: null
+- name: gpt-6-luna
+  vendor: openai
+  price_in: 0.1
+  price_out: 0.5
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 9100
+  overhead_in_gateway: 7394
+  probe:
+    via: gateway
+    latency_s: 13.96
+    prompt_tokens: 7414
+    completion_tokens: 14
+    reasoning_tokens: null
+    answer: Hà Nội
+    error: null
+  note: ''
+  price_source: https://developers.openai.com/api/docs/pricing
+  hidden_tokens: 9100
+  tools_ok: null
+  excluded_reason: trung gian chèn ~9100 token ẩn/lượt
+- name: gpt-5.6-luna
+  vendor: openai
+  price_in: 0.2
+  price_out: 1.2
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 5
+  overhead_in_gateway: 5
+  probe:
+    via: gateway
+    latency_s: 1.55
+    prompt_tokens: 25
+    completion_tokens: 7
+    reasoning_tokens: null
+    answer: Hà Nội
+    error: null
+  note: ''
+  price_source: https://developers.openai.com/api/docs/pricing
+  hidden_tokens: 5
+  tools_ok: true
+  excluded_reason: null
+- name: gemini-3.1-flash-lite
+  vendor: google
+  price_in: 0.25
+  price_out: 1.5
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 0
+  overhead_in_gateway: 0
+  probe:
+    via: gateway
+    latency_s: 13.65
+    prompt_tokens: 19
+    completion_tokens: 3
+    reasoning_tokens: 0
+    answer: Hà Nội
+    error: null
+  note: ''
+  price_source: https://aistudio.google.com/docs/pricing
+  hidden_tokens: 0
+  tools_ok: true
+  excluded_reason: null
+- name: deepseek-v4-flash
+  vendor: deepseek
+  price_in: 0.3
+  price_out: 1.2
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 36
+  overhead_in_gateway: 36
+  probe:
+    via: gateway
+    latency_s: 4.23
+    prompt_tokens: 56
+    completion_tokens: 34
+    reasoning_tokens: 28
+    answer: Hà Nội
+    error: null
+  note: giá giờ cao điểm; thấp điểm 0.15/0.60; tên cũ → V4.1-Flash
+  price_source: https://api-docs.deepseek.com/quick_start/pricing
+  hidden_tokens: 36
+  tools_ok: true
+  excluded_reason: null
+- name: gemini-3.5-flash-lite
+  vendor: google
+  price_in: 0.3
+  price_out: 2.5
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 0
+  overhead_in_gateway: null
+  probe:
+    via: gateway
+    latency_s: null
+    prompt_tokens: null
+    completion_tokens: null
+    reasoning_tokens: null
+    answer: ''
+    error: 'HTTP 403: {"error":{"message":"Không có quyền truy cập hoặc đã hết hạn mức. / Access denied or quota exhausted. (request id: 202612041737436789415498268d9d6eloaks6J)","type":"permission_error","param":"","code":"permission_denied","request_id":"202612041737436789415498268d9d6eloaks6J"}}'
+  note: ''
+  price_source: https://aistudio.google.com/docs/pricing
+  hidden_tokens: 0
+  tools_ok: false
+  excluded_reason: không trả tool_calls qua tham số tools
+- name: qwen3.5-plus
+  vendor: alibaba
+  price_in: 0.4
+  price_out: 2.4
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 8
+  overhead_in_gateway: 8
+  probe:
+    via: gateway
+    latency_s: 6.24
+    prompt_tokens: 28
+    completion_tokens: 207
+    reasoning_tokens: 200
+    answer: Hà Nội
+    error: null
+  note: Singapore, ≤256K
+  price_source: https://www.alibabacloud.com/help/en/model-studio/model-pricing
+  hidden_tokens: 8
+  tools_ok: true
+  excluded_reason: null
+- name: gemini-3.8-flash
+  vendor: google
+  price_in: 0.75
+  price_out: 3.75
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 0
+  overhead_in_gateway: 0
+  probe:
+    via: gateway
+    latency_s: 3.57
+    prompt_tokens: 19
+    completion_tokens: 91
+    reasoning_tokens: 88
+    answer: Hà Nội
+    error: null
+  note: 'giá giới thiệu đến 2026-12-31; từ 2027-01-01: 1.50/7.50'
+  price_source: https://aistudio.google.com/docs/pricing
+  hidden_tokens: 0
+  tools_ok: true
+  excluded_reason: null
+- name: gpt-6.1-terra
+  vendor: openai
+  price_in: 1.0
+  price_out: 5.0
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 4088
+  overhead_in_gateway: 4088
+  probe:
+    via: gateway
+    latency_s: 1.98
+    prompt_tokens: 4108
+    completion_tokens: 7
+    reasoning_tokens: null
+    answer: Hà Nội
+    error: null
+  note: ''
+  price_source: https://developers.openai.com/api/docs/pricing
+  hidden_tokens: 4088
+  tools_ok: null
+  excluded_reason: trung gian chèn ~4088 token ẩn/lượt
+- name: deepseek-v4-pro
+  vendor: deepseek
+  price_in: 1.32
+  price_out: 3.96
+  recommended: false
+  works: false
+  api: gateway
+  overhead_in: 89
+  overhead_in_gateway: null
+  probe:
+    via: gateway
+    latency_s: null
+    prompt_tokens: null
+    completion_tokens: null
+    reasoning_tokens: null
+    answer: ''
+    error: 'HTTPSConnectionPool(host=''api.shopaikey.com'', port=443): Read timed out. (read timeout=180)'
+  note: giá giờ cao điểm; thấp điểm 0.66/1.98; gọi thử bị timeout 180s
+  price_source: https://api-docs.deepseek.com/quick_start/pricing
+  hidden_tokens: null
+  tools_ok: null
+  excluded_reason: lỗi gọi
+- name: gemini-4-hydrogen
+  vendor: google
+  price_in: 1.5
+  price_out: 7.5
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 32
+  overhead_in_gateway: null
+  probe:
+    via: gateway
+    latency_s: null
+    prompt_tokens: null
+    completion_tokens: null
+    reasoning_tokens: null
+    answer: ''
+    error: 'HTTP 403: {"error":{"message":"Không có quyền truy cập hoặc đã hết hạn mức. / Access denied or quota exhausted. (request id: 20261204174056768865658268d9d6afGAqywO)","type":"permission_error","param":"","code":"permission_denied","request_id":"20261204174056768865658268d9d6afGAqywO"}}'
+  note: ''
+  price_source: https://aistudio.google.com/docs/pricing
+  hidden_tokens: 32
+  tools_ok: true
+  excluded_reason: null
+- name: qwen3.8-max
+  vendor: alibaba
+  price_in: 2.0
+  price_out: 6.0
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 648
+  overhead_in_gateway: 208
+  probe:
+    via: gateway
+    latency_s: 22.93
+    prompt_tokens: 228
+    completion_tokens: 770
+    reasoning_tokens: 763
+    answer: Hà Nội
+    error: null
+  note: Singapore, ≤256K
+  price_source: https://www.alibabacloud.com/help/en/model-studio/model-pricing
+  hidden_tokens: 648
+  tools_ok: null
+  excluded_reason: trung gian chèn ~648 token ẩn/lượt
+- name: grok-4.7
+  vendor: xai
+  price_in: 2.0
+  price_out: 6.0
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 1213
+  overhead_in_gateway: 203
+  probe:
+    via: gateway
+    latency_s: 15.15
+    prompt_tokens: 223
+    completion_tokens: 478
+    reasoning_tokens: 475
+    answer: Hà Nội
+    error: null
+  note: <200K
+  price_source: https://docs.grok.com/docs/pricing
+  hidden_tokens: 1213
+  tools_ok: null
+  excluded_reason: trung gian chèn ~1213 token ẩn/lượt
+- name: gpt-6.2-sol
+  vendor: openai
+  price_in: 2.0
+  price_out: 10.0
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 5068
+  overhead_in_gateway: 5068
+  probe:
+    via: gateway
+    latency_s: 1.65
+    prompt_tokens: 5088
+    completion_tokens: 7
+    reasoning_tokens: null
+    answer: Hà Nội
+    error: null
+  note: ''
+  price_source: https://developers.openai.com/api/docs/pricing
+  hidden_tokens: 5068
+  tools_ok: null
+  excluded_reason: trung gian chèn ~5068 token ẩn/lượt
+- name: claude-sonnet-5-5
+  vendor: anthropic
+  price_in: 2.0
+  price_out: 10.0
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 10036
+  overhead_in_gateway: 71861
+  probe:
+    via: gateway
+    latency_s: 2.64
+    prompt_tokens: 71881
+    completion_tokens: 8
+    reasoning_tokens: 0
+    answer: Hà Nội
+    error: null
+  note: ''
+  price_source: https://platform.claude.com/docs/en/about-claude/pricing
+  hidden_tokens: 10036
+  tools_ok: null
+  excluded_reason: trung gian chèn ~10036 token ẩn/lượt
+- name: claude-opus-5-5
+  vendor: anthropic
+  price_in: 4.0
+  price_out: 20.0
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 10036
+  overhead_in_gateway: 71857
+  probe:
+    via: gateway
+    latency_s: 2.91
+    prompt_tokens: 71877
+    completion_tokens: 8
+    reasoning_tokens: 0
+    answer: Hà Nội
+    error: null
+  note: ''
+  price_source: https://platform.claude.com/docs/en/about-claude/pricing
+  hidden_tokens: 10036
+  tools_ok: null
+  excluded_reason: trung gian chèn ~10036 token ẩn/lượt
+- name: gemini-4-carbon
+  vendor: google
+  price_in: 4.0
+  price_out: 20.0
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 14850
+  overhead_in_gateway: 15376
+  probe:
+    via: gateway
+    latency_s: 5.92
+    prompt_tokens: 15396
+    completion_tokens: 53
+    reasoning_tokens: 47
+    answer: Hà Nội
+    error: null
+  note: thay gemini-4-argon (argon ngừng 2026-12-15, tự chuyển sang carbon)
+  price_source: https://aistudio.google.com/docs/pricing
+  hidden_tokens: 14850
+  tools_ok: null
+  excluded_reason: trung gian chèn ~14850 token ẩn/lượt
+- name: gemini-4-argon
+  vendor: google
+  price_in: 4.0
+  price_out: 20.0
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 29
+  overhead_in_gateway: null
+  probe:
+    via: gateway
+    latency_s: null
+    prompt_tokens: null
+    completion_tokens: null
+    reasoning_tokens: null
+    answer: ''
+    error: 'HTTP 403: {"error":{"message":"Không có quyền truy cập hoặc đã hết hạn mức. / Access denied or quota exhausted. (request id: 202612041741477779896128268d9d6RMPvylkh)","type":"permission_error","param":"","code":"permission_denied","request_id":"202612041741477779896128268d9d6RMPvylkh"}}'
+  note: ngừng 2026-12-15 → route sang carbon; chỉ để nối dữ liệu cũ
+  price_source: https://aistudio.google.com/docs/pricing
+  hidden_tokens: 29
+  tools_ok: true
+  excluded_reason: null
+- name: gpt-6.2-astra
+  vendor: openai
+  price_in: 8.0
+  price_out: 40.0
+  recommended: false
+  works: true
+  api: gateway
+  overhead_in: 5068
+  overhead_in_gateway: 5068
+  probe:
+    via: gateway
+    latency_s: 2.34
+    prompt_tokens: 5088
+    completion_tokens: 7
+    reasoning_tokens: null
+    answer: Hà Nội
+    error: null
+  note: ''
+  price_source: https://developers.openai.com/api/docs/pricing
+  hidden_tokens: 5068
+  tools_ok: null
+  excluded_reason: trung gian chèn ~5068 token ẩn/lượt
+- name: claude-fable-5-2
+  vendor: anthropic
+  price_in: 8.0
+  price_out: 40.0
+  recommended: true
+  works: true
+  api: gateway
+  overhead_in: 16
+  overhead_in_gateway: null
+  probe:
+    via: gateway
+    latency_s: null
+    prompt_tokens: null
+    completion_tokens: null
+    reasoning_tokens: null
+    answer: ''
+    error: 'HTTP 502: {"error":{"message":"Dịch vụ tạm thời không phản hồi, vui lòng thử lại sau. / The service is temporarily unresponsive, please try again later. (request id: 202612041741515784283018268d9d6vVNdehSf)","type":"api_error","param":"","code":"service_unavailable","request_id":"2026120417415157842'
+  note: ''
+  price_source: https://platform.claude.com/docs/en/about-claude/pricing
+  hidden_tokens: 16
+  tools_ok: true
+  excluded_reason: null

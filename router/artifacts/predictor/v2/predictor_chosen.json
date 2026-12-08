@@ -1,0 +1,176 @@
+{
+  "chosen_spec_key": "C1",
+  "chosen_config": "C1_no_form45_drop20",
+  "version": "v2",
+  "selection_rule": "Log-loss nhóm OOF thấp nhất trên BẢN VIẾT LẠI (1.987 câu X); nếu chênh < 0,01 so với mức thấp nhất thì chọn cấu hình ít đặc trưng hơn. Không dùng eval_natural hay 305 câu test.",
+  "reason": "Chọn C1 (C1_no_form45_drop20, 45 đặc trưng): cấu hình có log-loss nhóm OOF thấp nhất trên bản viết lại là C0 (52 đặc trưng, 0.1037), nhưng C1 chỉ chênh +0.0019 < 0.01 (0.1057) và ít đặc trưng hơn (45 vs 52), đúng quy tắc chọn. Chi tiết 4 cấu hình: C0 (52 đặc trưng, GrpLL viết lại = 0.1037, Δ = +0.0000), C1 (45 đặc trưng, GrpLL viết lại = 0.1057, Δ = +0.0019), C2 (24 đặc trưng, GrpLL viết lại = 0.3063, Δ = +0.2025), C3 (13 đặc trưng, GrpLL viết lại = 0.3019, Δ = +0.1982).",
+  "oof_metrics_orig": {
+    "n_eval_x_items": 1987,
+    "group_acc": 0.9793658782083543,
+    "group_log_loss": 0.07564201930891945,
+    "per_group_acc": {
+      "Biến đổi": {
+        "n": 241,
+        "correct": 241,
+        "acc": 1.0
+      },
+      "Hành động": {
+        "n": 387,
+        "correct": 387,
+        "acc": 1.0
+      },
+      "Kiến thức": {
+        "n": 226,
+        "correct": 222,
+        "acc": 0.9823008849557522
+      },
+      "Suy luận": {
+        "n": 266,
+        "correct": 264,
+        "acc": 0.9924812030075187
+      },
+      "Sáng tạo": {
+        "n": 388,
+        "correct": 367,
+        "acc": 0.9458762886597938
+      },
+      "Đọc": {
+        "n": 479,
+        "correct": 465,
+        "acc": 0.9707724425887265
+      }
+    },
+    "b_mae": 1.0379719326097767,
+    "b_rmse": 1.2881874928020054,
+    "a_mae": 0.1393095085277358,
+    "a_rmse": 0.20051048839684948,
+    "log_a_mae": 0.128844008138225,
+    "log_a_rmse": 0.19183814019717038,
+    "log_loss": 0.2740987903375868,
+    "ll_se": 0.007131003678547433,
+    "ci95_lo": 0.26028147473312147,
+    "ci95_hi": 0.28877867336220514,
+    "auc": 0.8516119929707536,
+    "ece": 0.010379514762844513,
+    "apgr_oof_real": 0.8694717261904766,
+    "p50_ms": 147.1,
+    "p95_ms": 599.7,
+    "peak_ram_mb": 963.0
+  },
+  "oof_metrics_rewritten": {
+    "n_eval_x_items": 1987,
+    "group_acc": 0.9698037242073477,
+    "group_log_loss": 0.10565995674937899,
+    "per_group_acc": {
+      "Biến đổi": {
+        "n": 241,
+        "correct": 239,
+        "acc": 0.991701244813278
+      },
+      "Hành động": {
+        "n": 387,
+        "correct": 387,
+        "acc": 1.0
+      },
+      "Kiến thức": {
+        "n": 226,
+        "correct": 223,
+        "acc": 0.9867256637168141
+      },
+      "Suy luận": {
+        "n": 266,
+        "correct": 260,
+        "acc": 0.9774436090225563
+      },
+      "Sáng tạo": {
+        "n": 388,
+        "correct": 367,
+        "acc": 0.9458762886597938
+      },
+      "Đọc": {
+        "n": 479,
+        "correct": 451,
+        "acc": 0.941544885177453
+      }
+    },
+    "b_mae": 1.0345087694733535,
+    "b_rmse": 1.28227510884791,
+    "a_mae": 0.13896559588578425,
+    "a_rmse": 0.20004326921312812,
+    "log_a_mae": 0.12859629174276643,
+    "log_a_rmse": 0.19178104799711154,
+    "log_loss": 0.2743137676160473,
+    "ll_se": 0.007025024374584735,
+    "ci95_lo": 0.2612968179189695,
+    "ci95_hi": 0.2893934061763029,
+    "auc": 0.8509024283579149,
+    "ece": 0.007219250141487922,
+    "apgr_oof_real": 0.8567708333333334,
+    "p50_ms": 147.1,
+    "p95_ms": 599.7,
+    "peak_ram_mb": 963.0
+  },
+  "spec": {
+    "spec_key": "C1",
+    "description": "C1: Như C0 nhưng bỏ 7 đặc trưng hình thức (n_lines, n_paragraphs, first_para_chars, longest_block_chars, has_choices, n_choices, choices_chars) và mọi c3_* (45 đặc trưng), xóa 20% c4_*",
+    "emb_cfg": "A2_e5_small",
+    "model_key": "e5_small",
+    "b_mode": "B1",
+    "max_length": 512,
+    "backend": "torch",
+    "feature_cols": [
+      "req_n_chars",
+      "log_n_chars",
+      "log_n_tokens",
+      "log_q_n_tokens",
+      "frac_over_512",
+      "over_512",
+      "n_words",
+      "n_tools",
+      "tools_json_chars",
+      "n_tool_params_total",
+      "n_tool_params_max",
+      "n_tool_required_params_total",
+      "lang_vi_detect",
+      "vi_diacritic_ratio",
+      "n_code_fences",
+      "has_code",
+      "n_latex",
+      "digit_ratio",
+      "upper_ratio",
+      "punct_ratio",
+      "n_urls",
+      "n_json_braces",
+      "n_question_marks",
+      "n_bullets",
+      "c4_dom_chung",
+      "c4_dom_ky_thuat",
+      "c4_dom_tai_chinh_ngan_hang",
+      "c4_dom_noi_bo_chung",
+      "c4_dom_phap_ly",
+      "c4_dom_y_te",
+      "c4_dom_o_to",
+      "c4_dom_bat_dong_san",
+      "c4_uc_khong_ro",
+      "c4_uc_knowledge_qa",
+      "c4_uc_rag_qa",
+      "c4_uc_agent_tool",
+      "c4_uc_drafting",
+      "c4_uc_extraction",
+      "c4_uc_calculation",
+      "c4_uc_translation",
+      "c4_uc_coding",
+      "c4_uc_summarization",
+      "c4_uc_chat",
+      "c4_uc_text_to_sql",
+      "c4_uc_ticket_triage"
+    ],
+    "n_features": 45,
+    "feat_groups": [
+      "C4"
+    ],
+    "c4_train_drop_prob": 0.2,
+    "head_type": "lightgbm_pca64",
+    "calibration": "isotonic"
+  }
+}

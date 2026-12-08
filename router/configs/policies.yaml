@@ -1,0 +1,56 @@
+# Chính sách định tuyến. Đọc bởi irt_router.policy.load_policies.
+#
+# 5 chế độ đã chốt (số liệu trên 305 câu test, chi phí so với dùng Carbon cho mọi câu):
+#   sieu_tiet_kiem  τ=0,50  90,2% đúng   1,7% tiền
+#   tiet_kiem       τ=0,80  93,4%        9,1%
+#   can_bang        τ=0,85  94,1%       15,0%
+#   dam_bao         τ=0,95  98,0%       29,6%
+#   dam_bao_cao     τ=0,98  98,4%       47,2%
+# Người dùng vẫn được truyền `tau` bất kỳ trong (0, 1] để ghi đè.
+
+default_mode: can_bang
+
+modes:
+  sieu_tiet_kiem:
+    tau: 0.50
+    description: "Rẻ nhất có thể. Hợp chat thường, thử nghiệm."
+  tiet_kiem:
+    tau: 0.80
+    description: "Ưu tiên tiền, chấp nhận sai thêm vài phần trăm."
+  can_bang:
+    tau: 0.85
+    description: "Mặc định."
+  dam_bao:
+    tau: 0.95
+    description: "Chất lượng bằng model mạnh nhất với ~30% tiền."
+    hitl_if_max_p_below: 0.80      # không model nào tự tin -> gắn cờ cần người xem
+    hitl_pick_highest_p: true
+  dam_bao_cao:
+    tau: 0.98
+    description: "Y tế, pháp lý, tài chính: không chấp nhận rủi ro."
+    hitl_if_max_p_below: 0.90
+    hitl_pick_highest_p: true
+
+# Ánh xạ ứng dụng / lĩnh vực / loại việc -> chế độ, khi client không nói rõ chế độ.
+mappings:
+  app_id: {}
+  domain:
+    y_te: dam_bao_cao
+    phap_ly: dam_bao_cao
+    tai_chinh_ngan_hang: dam_bao
+    o_to: can_bang
+    bat_dong_san: can_bang
+  use_case:
+    chat: tiet_kiem
+    translation: can_bang
+    coding: dam_bao
+    text_to_sql: dam_bao
+    agent_tool: dam_bao
+
+# Request có PII chỉ được đi tới nhà cung cấp trong danh sách này (rỗng = không giới hạn).
+pii_allowed_providers: []
+
+# Ký tự mỗi token, ước tính nhanh số token vào (hiệu chỉnh trên dữ liệu train).
+chars_per_token:
+  in_vi: 2.851
+  in_en: 4.087

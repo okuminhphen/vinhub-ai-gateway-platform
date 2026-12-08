@@ -12,7 +12,7 @@ Luồng (cùng chữ ký route() mà Gateway gọi):
      P không đổi khi bỏ một model, nên tính chuỗi một lần là đủ (không gọi lại router).
   5. Router không trả lời: ROUTER_DEFAULT_MODEL trước, rồi các model còn lại của router theo giá/độ trễ.
 
-Dịch vụ router: repo irt-router (github.com/devouring-blade/irt-router), chạy bằng Docker cổng 8090.
+Dịch vụ router: thư mục router/ của repo này, chạy bằng Docker cổng 8090.
 Thêm model mới: đăng ký θ ở router (`irt-router add-model`, xem docs/them_model_moi.md của repo đó) rồi thêm model cùng tên API vào catalog
 provider `llm_gateway`. Danh sách của router được đọc lại sau mỗi ROUTER_CATALOG_TTL_S giây,
 nên không cần khởi động lại gateway.

@@ -1,0 +1,180 @@
+{
+  "version": "v2",
+  "created_at": "2026-12-08T23:16:47.307366+07:00",
+  "exp_name": "C1_no_form45_drop20",
+  "spec_key": "C1",
+  "description": "C1: Như C0 nhưng bỏ 7 đặc trưng hình thức (n_lines, n_paragraphs, first_para_chars, longest_block_chars, has_choices, n_choices, choices_chars) và mọi c3_* (45 đặc trưng), xóa 20% c4_*",
+  "embedding": {
+    "emb_cfg": "A2_e5_small",
+    "model_key": "e5_small",
+    "hf_model": "intfloat/multilingual-e5-small",
+    "max_length": 512,
+    "prefix": "query: ",
+    "pooling": "mean",
+    "trust_remote_code": false,
+    "b_mode": "B1",
+    "dim": 384,
+    "preferred_backend": "torch"
+  },
+  "architecture": {
+    "head_type": "lightgbm_pca64",
+    "pca_dim": 64,
+    "n_features": 45,
+    "n_est_g": 108,
+    "n_est_b": 59,
+    "n_est_a": 44,
+    "c4_metadata_dropout_train": 0.2
+  },
+  "calibration_method": "isotonic",
+  "irt_source": "data/router/v2/irt_grm_params.json",
+  "n_train_items": 3560,
+  "n_train_rows_with_rewrites": 7120,
+  "n_train_c4_blanked_rows": 1466,
+  "groups": [
+    "Biến đổi",
+    "Hành động",
+    "Kiến thức",
+    "Suy luận",
+    "Sáng tạo",
+    "Đọc"
+  ],
+  "models": [
+    "chat-claude-haiku-5-5",
+    "chat-claude-opus-5-5",
+    "chat-claude-sonnet-5-5",
+    "chat-gemini-4-carbon",
+    "chat-gemini-4-hydrogen",
+    "chat-gemini-4-neon",
+    "chat-gpt-6.2-astra",
+    "chat-gpt-6.2-sol",
+    "deepseek-v4-flash",
+    "gemini-3.1-flash-lite",
+    "gpt-5.6-luna",
+    "qwen-flash"
+  ],
+  "order_cheap_to_expensive": [
+    "chat-claude-haiku-5-5",
+    "qwen-flash",
+    "gemini-3.1-flash-lite",
+    "gpt-5.6-luna",
+    "deepseek-v4-flash",
+    "chat-gemini-4-hydrogen",
+    "chat-gpt-6.2-sol",
+    "chat-claude-sonnet-5-5",
+    "chat-gemini-4-neon",
+    "chat-claude-opus-5-5",
+    "chat-gemini-4-carbon",
+    "chat-gpt-6.2-astra"
+  ],
+  "theta": {
+    "chat-claude-haiku-5-5": {
+      "chung": 2.6179032369828823,
+      "Biến đổi": 3.947183023866173,
+      "Hành động": 3.925619743678994,
+      "Kiến thức": 1.1096930623768766,
+      "Suy luận": 2.781777068027925,
+      "Sáng tạo": 1.6770950658836443,
+      "Đọc": 2.920527291354075
+    },
+    "chat-claude-opus-5-5": {
+      "chung": 4.566345270474346,
+      "Biến đổi": 5.287789167771811,
+      "Hành động": 4.679757228689049,
+      "Kiến thức": 3.98346829625738,
+      "Suy luận": 4.851802270158397,
+      "Sáng tạo": 4.190681948036836,
+      "Đọc": 5.546158424899287
+    },
+    "chat-claude-sonnet-5-5": {
+      "chung": 3.922440958213469,
+      "Biến đổi": 4.854538323242997,
+      "Hành động": 4.385452248422046,
+      "Kiến thức": 2.869348937292603,
+      "Suy luận": 4.434355357385879,
+      "Sáng tạo": 3.416180168994198,
+      "Đọc": 4.555380509402055
+    },
+    "chat-gemini-4-carbon": {
+      "chung": 4.7487928851856696,
+      "Biến đổi": 5.031334766908814,
+      "Hành động": 5.2311634303924635,
+      "Kiến thức": 4.308772876863738,
+      "Suy luận": 5.007647414774961,
+      "Sáng tạo": 4.46174446694334,
+      "Đọc": 5.639291300357
+    },
+    "chat-gemini-4-hydrogen": {
+      "chung": 4.2971119629841565,
+      "Biến đổi": 4.706822123077598,
+      "Hành động": 4.910228221661186,
+      "Kiến thức": 3.90646072011876,
+      "Suy luận": 4.585871603046387,
+      "Sáng tạo": 3.480175417770699,
+      "Đọc": 5.267391375068287
+    },
+    "chat-gemini-4-neon": {
+      "chung": 4.742509348898619,
+      "Biến đổi": 5.1529708731385755,
+      "Hành động": 5.312104981193607,
+      "Kiến thức": 4.122033805886011,
+      "Suy luận": 5.070655058688968,
+      "Sáng tạo": 4.428699668752278,
+      "Đọc": 5.554217795775525
+    },
+    "chat-gpt-6.2-astra": {
+      "chung": 4.229280300261243,
+      "Biến đổi": 4.873237822094026,
+      "Hành động": 4.143516404428801,
+      "Kiến thức": 3.6154925806640215,
+      "Suy luận": 4.725059232757852,
+      "Sáng tạo": 3.980457700817988,
+      "Đọc": 5.095237445136378
+    },
+    "chat-gpt-6.2-sol": {
+      "chung": 4.416548898474618,
+      "Biến đổi": 4.855075509445753,
+      "Hành động": 4.311070203270178,
+      "Kiến thức": 3.6484236297814827,
+      "Suy luận": 4.946727006913731,
+      "Sáng tạo": 4.728785070727599,
+      "Đọc": 5.113348452597408
+    },
+    "deepseek-v4-flash": {
+      "chung": 3.107905497252263,
+      "Biến đổi": 3.5446904928618537,
+      "Hành động": 2.819153101767577,
+      "Kiến thức": 2.1824303697836824,
+      "Suy luận": 3.7645113801475234,
+      "Sáng tạo": 3.1022614488905784,
+      "Đọc": 4.011362382700803
+    },
+    "gemini-3.1-flash-lite": {
+      "chung": 1.9501656592582983,
+      "Biến đổi": 2.730566331394564,
+      "Hành động": 1.3045409842385065,
+      "Kiến thức": 1.77539961232283,
+      "Suy luận": 1.0299501453582516,
+      "Sáng tạo": 2.181386958826695,
+      "Đọc": 3.1666914420429513
+    },
+    "gpt-5.6-luna": {
+      "chung": 2.978319747306201,
+      "Biến đổi": 3.6886310925755144,
+      "Hành động": 3.248031007045604,
+      "Kiến thức": 2.312815496954869,
+      "Suy luận": 3.01601940147006,
+      "Sáng tạo": 2.802089111891109,
+      "Đọc": 3.5469123159488443
+    },
+    "qwen-flash": {
+      "chung": 1.1297131047411213,
+      "Biến đổi": 0.9310886548099986,
+      "Hành động": 1.5220183420022733,
+      "Kiến thức": 0.8809828773680795,
+      "Suy luận": 0.8149309106988627,
+      "Sáng tạo": 1.3760977052618275,
+      "Đọc": 1.5355885992940639
+    }
+  },
+  "new_models": {}
+}
