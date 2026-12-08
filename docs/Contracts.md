@@ -75,6 +75,8 @@
 `NO_ROUTE` do không còn model hợp lệ mang `error.details` (với Gateway API là `error.details` cạnh `code`):
 `{"reason":"NO_ELIGIBLE_MODEL","excluded_reasons":{"<mã lý do>":<số model>}}`. Chỉ lời gọi từ dashboard (Playground) có thêm `excluded_models: [{"model_id","reason"}]`; Gateway key không nhận danh sách model. `message` nêu số model bị loại theo từng mã lý do và không chứa nội dung prompt. Các `NO_ROUTE` khác (chưa có policy active, policy không khớp app) giữ `details` là `null` hoặc vắng.
 
+Trong `gateway_metadata.call_costs` của Playground, mỗi phần tử của `generation` và `classifier` có `model_id`, `status`, `error_code` (`null` khi thành công) và `estimated_cost_usd`; phản hồi `/v1` cho Gateway key không có `call_costs`. Dashboard dùng các trường này để hiện chuỗi lượt gọi khi `fallback_used` là `true`.
+
 Management API, gồm Playground, trả body lỗi như trên. Gateway API trả `{"error":{"message":"...","type":"...","code":"..."}}`. Trong Gateway, `type` là `invalid_request_error` cho 4xx (trừ 429), `rate_limit_error` cho 429 và `server_error` cho 5xx. Cả hai API dùng `x-request-id` trên phản hồi Gateway/Playground, kể cả lỗi trước bước routing. Một mã tương quan trên phản hồi lỗi không bảo đảm có trace.
 
 Tài nguyên thuộc app không tồn tại hoặc nằm ngoài phạm vi người gọi đều trả `404 NOT_FOUND`. Lỗi công khai chỉ chứa thông tin an toàn để hiển thị. Deadline toàn request thắng timeout của từng attempt khi hai mốc trùng nhau.
