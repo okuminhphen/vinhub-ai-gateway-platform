@@ -50,6 +50,7 @@
 
 .content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   min-width: 0;
 }
@@ -215,7 +216,12 @@
 .secondaryMetrics dt { color: var(--muted); }
 .secondaryMetrics dd { font-variant-numeric: tabular-nums; font-weight: 650; }
 
-.tableViewport { overflow-x: auto; }
+.tableViewport {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
 .tableViewport:focus-visible { outline-offset: -3px; }
 
 .table {

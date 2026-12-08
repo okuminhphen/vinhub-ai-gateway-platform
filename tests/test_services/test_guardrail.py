@@ -34,6 +34,23 @@ ADMIN = Actor(id="admin-1", role="platform_admin")
 ENGINEER = Actor(id="eng-1", role="ai_engineer")
 
 
+@pytest.mark.parametrize(("value", "marker", "entity"), [
+    ("079203012345", "[REDACTED_ID]", "national_id"),
+    ("0901234567", "[REDACTED_PHONE]", "phone"),
+    ("+84 90 123 4567", "[REDACTED_PHONE]", "phone"),
+    ("4111111111111111", "[REDACTED_CARD]", "credit_card"),
+    ("qa@example.test", "[REDACTED_EMAIL]", "email"),
+])
+def test_specific_pii_markers_and_mask_count(value, marker, entity):
+    service = GuardrailPolicyService(PolicyStore())
+    snapshot = service.create_policy(ADMIN, _draft()).snapshot
+    messages = [ChatMessage(role="user", content=f"Check {value}."), ChatMessage(role="user", content=f"Again {value}.")]
+    result = evaluate_app_input((snapshot, snapshot), messages)
+    assert [message.content for message in result.sanitized_messages] == [f"Check {marker}.", f"Again {marker}."]
+    assert result.pii_masked_count == 2
+    assert all(entity in hit.detail for hit in result.hits)
+
+
 def _draft(app_id: str | None = "app_a", **overrides) -> GuardrailPolicyDraft:
     data = {"name": "Enterprise Guardrail", "application_id": app_id, **overrides}
     return GuardrailPolicyDraft(**data)

@@ -743,6 +743,7 @@ class PromptRouter:
         request_id: str | None = None,
         started_ms: float | None = None,
         simulated_timeout_ms: int | None = None,
+        max_output_tokens: int | None = None,
     ) -> RoutingResult:
         """Định tuyến một prompt cho ứng dụng và trả đúng một kết quả cuối."""
         request_id = request_id or self._new_id()
@@ -771,11 +772,11 @@ class PromptRouter:
                 content, masked_count = pii.mask(message.content)
                 pii_count += masked_count
                 masked_messages.append(message.model_copy(update={"content": content}))
-            request = RoutingRequest(request_id, app_id, masked_prompt, tuple(masked_messages), temperature)
+            request = RoutingRequest(request_id, app_id, masked_prompt, tuple(masked_messages), temperature, max_output_tokens)
             if not messages:
                 pii_count = count
         else:
-            request = RoutingRequest(request_id, app_id, prompt, messages, temperature)
+            request = RoutingRequest(request_id, app_id, prompt, messages, temperature, max_output_tokens)
             texts = (message.content for message in messages) if messages else (prompt,)
             pii_count = sum(count_pii_redactions(text)[1] for text in texts)
         if model_id is not None and model_id not in {model.model_id for model in policy.models}:
@@ -967,7 +968,10 @@ class PromptRouter:
             if not outbound.allowed:
                 return outbound
             messages.append({"role": message.role, "content": outbound.content})
-        content = json.dumps({"messages": messages, "temperature": request.temperature}, ensure_ascii=False)
+        payload = {"messages": messages, "temperature": request.temperature}
+        if request.max_output_tokens is not None:
+            payload["max_output_tokens"] = request.max_output_tokens
+        content = json.dumps(payload, ensure_ascii=False)
         return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=content)
 
     def _prepare_text(

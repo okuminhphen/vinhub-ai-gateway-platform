@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Card, DataTable, EmptyState, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { SharedPolicyDeploymentPanel } from "@/components/SharedPolicyDeploymentPanel";
 import type { Application } from "@/lib/f02Api";
@@ -18,7 +18,7 @@ import {
   type SmartRoutingObjective,
 } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
-import { PoliciesHeader, PolicyLibraryCard } from "../policies/policies-layout";
+import { PolicyLibraryCard } from "../policies/policies-layout";
 import { RoutingPolicyEditor } from "./routing-policy-editor";
 
 function statusMeta(status: PolicyVersion["status"]) {
@@ -445,14 +445,14 @@ export function RoutingPoliciesPanel({
   apps,
   history,
   refresh,
-  headerAction,
+  target,
 }: {
   policies: PolicyList;
   models: CatalogModel[];
   apps: Application[];
   history: Activation[];
   refresh: () => Promise<void>;
-  headerAction?: ReactNode;
+  target?: { policyId: string; policyVersion: string };
 }) {
   const [edit, setEdit] = useState<PolicyVersion | null | undefined>();
   const [review, setReview] = useState<PolicyVersion>();
@@ -465,6 +465,20 @@ export function RoutingPoliciesPanel({
   const modelMap = new Map(models.map((m) => [m.id, m]));
   const appPolicies = policies.items.filter((p) => p.scope === "shared" || p.application_id !== null);
   const appActiveVersions: ActivePolicyEntry[] = policies.active_versions.filter((v) => v.application_id !== null);
+  const targetId = target?.policyId;
+  const targetVersion = target?.policyVersion;
+
+  useEffect(() => {
+    if (!targetId || !targetVersion) return;
+    let mounted = true;
+    f03Api.versions(targetId).then(({ items }) => {
+      if (!mounted) return;
+      const selected = items.find((item) => item.version === targetVersion);
+      if (selected) setDetail(selected);
+      else setError(tr("Không tìm thấy phiên bản policy.", "Policy version not found."));
+    }).catch((failure) => { if (mounted) setError(messageOf(failure)); });
+    return () => { mounted = false; };
+  }, [targetId, targetVersion]);
 
   async function showVersions(policy: PolicyVersion) {
     setLoadingVersions(true);
@@ -481,25 +495,24 @@ export function RoutingPoliciesPanel({
 
   return (
     <div className="space-y-4">
-      <PoliciesHeader tab="routing" actions={<>
-        {headerAction}
-          <button
-            className={btnPrimary}
-            type="button"
-            disabled={!models.some((model) => model.enabled)}
-            onClick={() => {
-              setReview(undefined);
-              setDetail(undefined);
-              setEdit(null);
-            }}
-          >
-            + {tr("Tạo policy", "Create policy")}
-          </button>
-      </>} />
-      <p className="text-sm text-[var(--muted)]">{tr(
-        "Mỗi app áp dụng một Routing Policy Dynamic Jev. Một policy có thể dùng cho nhiều app.",
-        "Each app uses one Dynamic Jev Routing Policy. A policy can be shared by multiple apps.",
-      )}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-[var(--muted)]">{tr(
+          "Mỗi app áp dụng một Routing Policy Dynamic Jev. Một policy có thể dùng cho nhiều app.",
+          "Each app uses one Dynamic Jev Routing Policy. A policy can be shared by multiple apps.",
+        )}</p>
+        <button
+          className={btnPrimary}
+          type="button"
+          disabled={!models.some((model) => model.enabled)}
+          onClick={() => {
+            setReview(undefined);
+            setDetail(undefined);
+            setEdit(null);
+          }}
+        >
+          + {tr("Tạo policy", "Create policy")}
+        </button>
+      </div>
 
       {detail && (
         <PolicyDetailCard

@@ -1,18 +1,29 @@
-"""FR-011: recommend a single fallback change from one application's F04 history."""
+"""FR-011 recommendations from measured, application-scoped F04 history."""
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence, Set
 from datetime import datetime
 from decimal import Decimal
+from math import ceil
 from typing import Literal
 
 from pydantic import BaseModel
 
 from src.models.observability import RequestTrace
 from src.models.policy import PolicyVersion, RoutingRule
+from src.models.policy_optimization import Preference
 from src.models.routing import PolicySnapshot as RoutingPlan
 from src.models.routing import RequestBudget
 from src.services.active_gateway import _COST_SCALE
+from src.services.smart_routing.contracts import RoutingStrategy, SmartRoutingObjective
+
+_RETRYABLE_ATTEMPTS = {
+    "ATTEMPT_TIMEOUT": "timeout",
+    "PROVIDER_RATE_LIMITED": "rate_limited",
+    "PROVIDER_SERVER_ERROR": "server_error",
+    "PROVIDER_CONNECTION_ERROR": "connection",
+    "PROVIDER_AUTH_ERROR": "auth",
+}
 
 
 class FallbackRecommendation(BaseModel):
@@ -31,6 +42,21 @@ class FallbackRecommendation(BaseModel):
     proposed_fallback_reservation_usd: Decimal
 
 
+class SmartRoutingRecommendation(BaseModel):
+    signal: Literal["fallback", "latency", "cost", "reliability"]
+    smart_routing: SmartRoutingObjective
+    max_cost_per_request_usd: Decimal | None
+    trace_ids: tuple[str, ...]
+    sample_count: int
+    candidate_model_id: str | None = None
+    observed_p95_ms: int | None = None
+    candidate_p95_ms: int | None = None
+    observed_mean_cost_usd: Decimal | None = None
+    candidate_mean_cost_usd: Decimal | None = None
+    error_rate: Decimal | None = None
+    remaining_budget_usd: Decimal | None = None
+
+
 class PolicyRecommendations(BaseModel):
     application_id: str
     window_start: datetime
@@ -42,6 +68,7 @@ class PolicyRecommendations(BaseModel):
     scanned_traces: int = 0
     truncated: bool = False
     proposal: FallbackRecommendation | None = None
+    smart_routing_proposal: SmartRoutingRecommendation | None = None
 
 
 def _is_unrecovered_timeout(trace: RequestTrace, rule: RoutingRule) -> bool:
@@ -63,6 +90,131 @@ def eligible_trace(trace: RequestTrace, app_id: str, version: str) -> bool:
         and routing.difficulty_source != "explicit" and trace.cache != "hit" and not trace.safety_flags
         and trace.status != "cancelled" and trace.experiment is None and all(a.error_code != "SIMULATED_TIMEOUT" for a in trace.attempts)
     )
+
+
+def percentile95(values: list[int]) -> int | None:
+    return sorted(values)[ceil(len(values) * .95) - 1] if values else None
+
+
+def _mean_cost(rows: Sequence[RequestTrace]) -> Decimal | None:
+    costs = [row.estimated_cost_usd for row in rows if row.estimated_cost_usd is not None]
+    return sum(costs) / len(costs) if costs else None
+
+
+def _strategy(objective: SmartRoutingObjective, strategy: RoutingStrategy) -> SmartRoutingObjective:
+    changed = objective.model_copy(update={"strategy": strategy})
+    suitability, cost, latency = changed.normalized_weights()
+    return changed.model_copy(update={
+        "suitability_weight": suitability, "cost_weight": cost, "latency_weight": latency,
+    })
+
+
+def recommend_smart_routing(
+    record: PolicyVersion, plan: RoutingPlan, history: Sequence[RequestTrace], verified_model_ids: Set[str],
+    preferences: Preference,
+) -> SmartRoutingRecommendation | None:
+    objective = record.snapshot.smart_routing
+    if (objective is None or record.version != plan.version
+            or record.snapshot.application_id not in (None, plan.app_id)):
+        return None
+    rows = [row for row in history if eligible_trace(row, plan.app_id, record.version)]
+    if not rows:
+        return None
+    models = {
+        model.model_id: model for model in plan.models
+        if (not objective.allowed_model_ids or model.model_id in objective.allowed_model_ids)
+        and (not objective.allowed_provider_ids or model.provider_id in objective.allowed_provider_ids)
+        and model.model_id not in (plan.blocked_models | plan.unsafe_models)
+        and (plan.allow_external_egress or not model.external)
+    }
+    wins: dict[str, list[RequestTrace]] = defaultdict(list)
+    for row in rows:
+        actual = row.routing.actual_model
+        if (row.status == "success" and actual in models and actual in verified_model_ids
+                and any(a.model_id == actual and a.status == "success" for a in row.attempts)):
+            wins[actual].append(row)
+    p95 = percentile95([row.latency_ms for row in rows if row.latency_ms is not None])
+    mean_cost = _mean_cost(rows)
+    failures = [row for row in rows if row.status == "error"]
+    error_rate = Decimal(len(failures)) / len(rows)
+    constraints = record.snapshot.constraints.max_cost_per_request_usd
+
+    def proposal(signal, changed, evidence, **values):
+        return SmartRoutingRecommendation(
+            signal=signal, smart_routing=changed,
+            trace_ids=tuple(dict.fromkeys(row.id for row in evidence)),
+            sample_count=len(rows), observed_p95_ms=p95, observed_mean_cost_usd=mean_cost, error_rate=error_rate,
+            **({"max_cost_per_request_usd": constraints} | values),
+        )
+
+    if (preferences.objective == "reliability" and objective.strategy in ("cost_optimized", "latency_optimized")
+            and error_rate >= Decimal("0.20")):
+        return proposal("reliability", _strategy(objective, "balanced"), failures[:5] + rows[:5])
+
+    goals = ("cost", "latency") if preferences.objective == "cost" else ("latency", "cost")
+    for goal in goals:
+        if goal == "latency" and objective.strategy != "latency_optimized" and p95 is not None:
+            if preferences.objective != goal and (preferences.p95_ms is None or p95 <= preferences.p95_ms):
+                continue
+            measured = {
+                model: value for model, samples in wins.items()
+                if (value := percentile95([r.latency_ms for r in samples if r.latency_ms is not None])) is not None
+            }
+            if len(measured) > 1:
+                fastest = min(measured, key=lambda model: (measured[model], model))
+                if measured[fastest] * 10 <= p95 * 9 and measured[fastest] < max(measured.values()):
+                    return proposal(
+                        "latency", _strategy(objective, "latency_optimized"), wins[fastest][:5] + rows[:5],
+                        candidate_model_id=fastest, candidate_p95_ms=measured[fastest],
+                    )
+        if goal == "cost" and mean_cost is not None:
+            limit = preferences.cost_limit_usd
+            if preferences.objective != goal and (limit is None or mean_cost <= limit):
+                continue
+            measured = {model: value for model, samples in wins.items() if (value := _mean_cost(samples)) is not None}
+            if len(measured) > 1:
+                cheapest = min(measured, key=lambda model: (measured[model], model))
+                if measured[cheapest] >= mean_cost or measured[cheapest] >= max(measured.values()):
+                    continue
+                changed = _strategy(objective, "cost_optimized")
+                cost_cap = constraints
+                if limit is not None:
+                    cost_cap = min(value for value in (limit, constraints, objective.max_estimated_cost_usd) if value is not None)
+                    changed = changed.model_copy(update={"max_estimated_cost_usd": cost_cap})
+                if changed != objective or cost_cap != constraints:
+                    return proposal(
+                        "cost", changed, wins[cheapest][:5] + rows[:5], candidate_model_id=cheapest,
+                        candidate_mean_cost_usd=measured[cheapest], max_cost_per_request_usd=cost_cap,
+                    )
+
+    for row in failures:
+        primary = models.get(row.routing.selected_model)
+        if primary is None or not row.attempts or row.attempts[0].model_id != primary.model_id:
+            continue
+        if (_RETRYABLE_ATTEMPTS.get(row.attempts[0].error_code) not in plan.fallback_on
+                or any(a.status == "success" for a in row.attempts)):
+            continue
+        budget_limit = Decimal(plan.max_cost_units) / _COST_SCALE
+        spent = sum(
+            (attempt.estimated_cost_usd if attempt.estimated_cost_usd is not None
+             else Decimal(models.get(attempt.model_id, primary).cost_units) / _COST_SCALE)
+            for attempt in row.attempts
+        ) + sum(attempt.estimated_cost_usd or Decimal(0) for attempt in row.auxiliary_calls)
+        remaining = budget_limit - spent
+        attempted = {attempt.model_id for attempt in row.attempts}
+        fallbacks = objective.explicit_fallback_models
+        candidates = [
+            model for model in wins if model not in attempted and models[model].provider_id != primary.provider_id
+            and Decimal(models[model].cost_units) / _COST_SCALE <= remaining and fallbacks[:1] != (model,)
+        ]
+        if candidates:
+            selected = min(candidates, key=lambda model: (-len(wins[model]), models[model].cost_units, model))
+            changed = objective.model_copy(update={
+                "explicit_fallback_models": (selected, *(m for m in fallbacks if m != selected)),
+            })
+            return proposal("fallback", changed, [row, *wins[selected][:5]],
+                            candidate_model_id=selected, remaining_budget_usd=remaining)
+    return None
 
 
 def recommend_fallback(

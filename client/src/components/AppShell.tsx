@@ -194,13 +194,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 p-4 md:px-8 md:py-6">
+            {tourStep !== null && <GuidedTour step={tourStep} onStep={setTourStep} onClose={closeTour} />}
             {g1DemoEnabled && <p className="mb-4 text-sm text-[var(--muted)]">{tr("Dữ liệu demo tổng hợp", "Synthetic demo data")}</p>}
             <DisplayNamesProvider key={user.id + "/" + user.role + "/" + language} role={user.role}>
               {children}
             </DisplayNamesProvider>
           </main>
         </div>
-        {tourStep !== null && <GuidedTour step={tourStep} onStep={setTourStep} onClose={closeTour} />}
       </div>
     </SessionContext.Provider>
   );

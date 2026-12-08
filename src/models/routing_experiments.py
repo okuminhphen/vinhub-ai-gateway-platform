@@ -12,7 +12,7 @@ from src.models.policy_optimization import ConfirmationReason, PolicyReference, 
 class ExperimentInput(ScopedInput):
     policy_id: Identifier
     version: Identifier
-    held_out_run_id: Identifier
+    held_out_run_id: Identifier | None = None
     mode: Literal["fixture", "live"] = "fixture"
     assignment_unit: Literal["request", "gateway_key"] = "request"
     eligible_key_ids: list[Identifier] = Field(default_factory=list, max_length=100)

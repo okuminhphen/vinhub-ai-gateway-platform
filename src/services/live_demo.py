@@ -131,16 +131,16 @@ class OpenAIDemoProvider:
     async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
         body = json.loads(payload)
         validate_input(self.config, body["messages"])
-        # The client is constructed with a fixed official URL, max_retries=0 and
-        # a finite timeout. Do not forward a client-supplied model or token cap.
+        # Only use the configured model and let callers lower the configured token cap.
         model = self.model_names.get(model_id, self.config.model)
         hard = bool(self.config.hard_model) and model == self.config.hard_model
+        configured_cap = self.config.hard_max_output_tokens if hard else self.config.max_output_tokens
         try:
             options = {"reasoning_effort": self.config.reasoning_effort} if self.config.reasoning_effort else {}
             result = await self.client.chat.completions.create(
                 model=model,
                 messages=body["messages"],
-                max_completion_tokens=self.config.hard_max_output_tokens if hard else self.config.max_output_tokens,
+                max_completion_tokens=min(configured_cap, body.get("max_output_tokens", configured_cap)),
                 **options,
             )
         except APITimeoutError:
@@ -174,7 +174,8 @@ class GeminiDemoProvider:
         self.client = client
 
     async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
-        messages = json.loads(payload)["messages"]
+        request = json.loads(payload)
+        messages = request["messages"]
         validate_input(self.config, messages)
         system_parts = []
         contents = []
@@ -188,7 +189,7 @@ class GeminiDemoProvider:
         body = {
             "contents": contents,
             "generationConfig": {
-                "maxOutputTokens": self.config.max_output_tokens,
+                "maxOutputTokens": min(self.config.max_output_tokens, request.get("max_output_tokens", self.config.max_output_tokens)),
                 "thinkingConfig": {"thinkingLevel": "MINIMAL"},
             },
         }

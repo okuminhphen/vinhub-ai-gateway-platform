@@ -1,8 +1,9 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useSessionUser } from "@/components/AppShell";
-import { ErrorNote, btnGhost } from "@/components/ui";
+import { ErrorNote, SegmentTabs, btnGhost } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import { f03Api, messageOf } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
@@ -20,11 +21,11 @@ async function loadRoutingData() {
   return { models: models.items, policies, history: history.items, apps };
 }
 
-export function RoutingPolicyWorkspace() {
+export function RoutingPolicyWorkspace({ target }: { target?: { policyId: string; policyVersion: string } }) {
   const actorId = useSessionUser()?.id;
+  const tab = useSearchParams().get("view") === "advisor" ? "advisor" : "manual";
   const [data, setData] = useState<Awaited<ReturnType<typeof loadRoutingData>>>();
   const [error, setError] = useState("");
-  const [advisorOpen, setAdvisorOpen] = useState(false);
   const [attempt, retry] = useState(0);
 
   useEffect(() => {
@@ -46,14 +47,26 @@ export function RoutingPolicyWorkspace() {
     setError("");
   }, []);
 
-  const libraryToggle = data && actorId && (
-    <button type="button" className={btnGhost} onClick={() => setAdvisorOpen((open) => !open)}>
-      {advisorOpen ? tr("Quay lại thư viện", "Back to library") : tr("Trợ lý policy", "Policy assistant")}
-    </button>
-  );
+  function selectTab(next: "manual" | "advisor") {
+    const url = new URL(window.location.href);
+    if (next === "advisor") url.searchParams.set("view", "advisor");
+    else url.searchParams.delete("view");
+    window.history.replaceState(null, "", url);
+  }
+
   return (
     <div className="space-y-5">
-      {(!data || advisorOpen) && <PoliciesHeader tab="routing" actions={libraryToggle} />}
+      <PoliciesHeader tab="routing" />
+      <SegmentTabs
+        label="Routing Policy"
+        panelIdPrefix="routing-policy"
+        value={tab}
+        onChange={selectTab}
+        options={[
+          { id: "manual", label: tr("Policy thủ công", "Manual policy") },
+          { id: "advisor", label: tr("Trợ lý policy", "Policy assistant") },
+        ]}
+      />
       <ErrorNote message={error} />
       {error && (
         <button
@@ -68,10 +81,14 @@ export function RoutingPolicyWorkspace() {
         </button>
       )}
       {!data && !error && <p role="status">{tr("Đang tải Routing Policy…", "Loading Routing Policies…")}</p>}
-      {data && !advisorOpen && <RoutingPoliciesPanel {...data} refresh={refresh} headerAction={libraryToggle} />}
-      {data && actorId && advisorOpen && (
-        <PolicyAdvisorPanel apps={data.apps} policies={data.policies.items} actorId={actorId} refresh={refresh} />
-      )}
+      <section role="tabpanel" id="routing-policy-manual" aria-labelledby="routing-policy-manual-tab" hidden={tab !== "manual"}>
+        {data && tab === "manual" && <RoutingPoliciesPanel {...data} refresh={refresh} target={target} />}
+      </section>
+      <section role="tabpanel" id="routing-policy-advisor" aria-labelledby="routing-policy-advisor-tab" hidden={tab !== "advisor"}>
+        {data && actorId && (
+          <PolicyAdvisorPanel apps={data.apps} policies={data.policies.items} actorId={actorId} refresh={refresh} />
+        )}
+      </section>
     </div>
   );
 }

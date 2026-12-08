@@ -1,0 +1,16 @@
+{
+  "dataset": "humaneval-plus",
+  "split": "dev",
+  "mode": "live",
+  "cheap_model": "gemini-3.5-flash-lite",
+  "strong_model": "gpt-5.4",
+  "cheap_thinking_budget": null,
+  "cheap_reasoning_effort": null,
+  "strong_thinking_budget": null,
+  "strong_reasoning_effort": "low",
+  "cheap_price_in": "0.30",
+  "cheap_price_out": "2.50",
+  "strong_price_in": "2.50",
+  "strong_price_out": "15.00",
+  "output_cap": 2048
+}

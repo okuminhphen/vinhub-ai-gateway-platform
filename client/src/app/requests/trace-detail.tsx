@@ -26,7 +26,10 @@ export function TraceDetail({
 
   useEffect(() => {
     if (selectedId) {
-      panel.current?.focus({ preventScroll: window.matchMedia("(min-width: 66rem)").matches });
+      panel.current?.focus({ preventScroll: true });
+      if (window.matchMedia("(max-width: 65.99rem)").matches) {
+        panel.current?.scrollIntoView({ block: "start" });
+      }
     }
   }, [selectedId]);
 

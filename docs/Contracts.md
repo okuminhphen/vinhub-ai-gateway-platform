@@ -200,9 +200,12 @@ Content-Type: application/json
     {"role":"user","content":"Phân tích nguyên nhân lỗi 502 trong hệ microservices"}
   ],
   "stream":false,
-  "temperature":0.2
+  "temperature":0.2,
+  "max_completion_tokens":256
 }
 ```
+
+`max_tokens` và `max_completion_tokens` là hai trường tùy chọn kiểu số nguyên dương. Khi có cả hai, Gateway lấy giá trị nhỏ hơn rồi áp trần runtime, model, context và ngân sách của policy. Giá trị sai kiểu, không dương hoặc trường không hỗ trợ trả `422`. Trần yêu cầu là một phần của khóa response cache.
 
 **Response `200` (tương thích cấu trúc Chat Completions, mở rộng `gateway_metadata`):**
 ```json
@@ -337,9 +340,9 @@ Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, k
 
 `injection_action` tùy chọn khi tạo (mặc định `"flag"`, chấp nhận `"flag"` hoặc `"block"`) và khi PATCH (bỏ trống kế thừa giá trị đã lưu). Trường này nằm trong snapshot và `config_hash`, nên thay đổi giữa `flag` và `block` sinh phiên bản mới và cần xác nhận Admin trước khi kích hoạt.
 
-**Đề xuất fallback theo app (FR-011).** `GET /api/v1/admin/applications/{application_id}/policy-recommendations?days=7` dành cho Platform Admin. `days` từ 1 đến 30. Kết quả chỉ đọc, gồm `application_id`, `window_start`, `window_end`, `scanned_traces`, `truncated`, `policy_id`, `policy_version`, `config_hash` và `proposal`.
+**Đề xuất Dynamic Jev theo app (FR-011).** `GET /api/v1/admin/applications/{application_id}/policy-recommendations?days=7` dành cho Platform Admin. `days` từ 1 đến 30. Kết quả chỉ đọc, gồm cửa sổ, số trace đã quét, policy hiệu lực và `smart_routing_proposal` khi có tín hiệu.
 
-`status` là `no_app_policy` khi app chưa có phiên bản active riêng, `no_supported_signal` khi mẫu chưa đủ bằng chứng cho quy tắc timeout/ngân sách, hoặc `proposed` khi có đúng một diff. `proposal` ghi `task_type`, `difficulty`, `primary_model`, `fallback_before`, `fallback_after`, số request theo tuyến, số timeout chưa phục hồi, số lượt thành công đã quan sát của ứng viên, tối đa năm trace ID cho mỗi nhóm và các khoản ngân sách USD dạng chuỗi thập phân. Ngân sách áp dụng phép tính F01 tại trần đầu vào hiện tại. Platform Admin có thể dùng đề xuất để tạo bản nháp, rồi xác nhận kích hoạt phiên bản hợp lệ. App thiếu hoặc tắt trả `404`. Khi nguồn F04 hoặc ActivePolicyGateway thiếu, app có policy riêng trả `503`. [Đặc tả FR-011](../specs/006-f05-evaluation-optimization/spec.md#fr-011-sau-g1--đề-xuất-fallback-từ-lịch-sử-của-một-app)
+`status` là `no_app_policy` khi thiếu policy áp dụng được, `no_supported_signal` khi không có thay đổi có căn cứ, hoặc `proposed`. Đề xuất Jev gồm `signal` (`fallback`, `latency`, `cost` hoặc `reliability`), `smart_routing`, `max_cost_per_request_usd`, `sample_count`, `trace_ids` và số đo liên quan. `proposal` tiếp tục phục vụ snapshot cũ dùng tuyến cố định. App thiếu hoặc tắt trả `404`, nguồn F04 hoặc Gateway không khả dụng trả `503`. [Đặc tả tối ưu theo app](../specs/010-app-policy-optimization/spec.md)
 
 **Policy response:**
 ```json
@@ -388,7 +391,9 @@ Các response của Advisor và A/B có `Cache-Control: no-store`. Các thao tá
 | `alert-destinations` | Đọc và cập nhật opt-in theo kênh email/Slack. API chỉ trả tham chiếu đích đã cấu hình. |
 | `alert-deliveries` | Đọc kết quả gửi từng kênh, bao gồm retry, lỗi và trạng thái chưa xác nhận. |
 
-Tạo hoặc bắt đầu A/B live với `assignment_unit=gateway_key` yêu cầu tối thiểu `ceil(10000 * max(5, min_samples_per_arm) / min(share_bps, 10000 - share_bps))` Gateway key phân biệt. Nếu thiếu, API trả `422 EXPERIMENT_UNDERPOWERED` với `required_keys` và `provided_keys`. Với `assignment_unit=request`, Gateway gán theo ID request do server tạo. Danh sách `eligible_key_ids` rỗng hoặc được bỏ qua cho phép tất cả Gateway key đang hiệu lực của app tham gia, còn danh sách có phần tử chỉ cho phép các ID đã liệt kê. Cả hai chế độ live chỉ nhận traffic xác thực bằng Gateway key của app đã opt-in và cùng yêu cầu gate held-out đã duyệt. Playground đi theo policy active và nằm ngoài mẫu.
+Tạo hoặc bắt đầu A/B live với `assignment_unit=gateway_key` yêu cầu tối thiểu `ceil(10000 * max(5, min_samples_per_arm) / min(share_bps, 10000 - share_bps))` Gateway key phân biệt. Nếu thiếu, API trả `422 EXPERIMENT_UNDERPOWERED` với `required_keys` và `provided_keys`. Chia theo request dùng ID do server tạo. Danh sách `eligible_key_ids` rỗng cho phép mọi Gateway key còn hiệu lực của app tham gia. A/B live yêu cầu app đã opt-in và dùng Gateway key, còn Playground chạy policy active.
+
+`held_out_run_id` tùy chọn. Admin bắt đầu bằng xác nhận trực tiếp và lý do 10–500 ký tự. Khi bỏ qua trường này, thời hạn bằng chứng bằng `ends_at`. Khi có ID, hệ thống kiểm gate tương thích với manifest cũ. Mỗi request đủ điều kiện chỉ thực thi snapshot A hoặc B, gồm cả cấu hình Dynamic Jev của nhánh được phục vụ.
 
 Báo cáo A/B trả `results.assignment_unit` và dùng đơn vị này để kiểm số mẫu quan sát và SRM. `results.warnings` có `request_unit_shared_clients` với live theo request để ghi nhận một client có thể gặp cả A và B. Cảnh báo này không làm mất delta. Báo cáo cũng trả `results.reservations.pending`, `results.reservations.unknown_usage` và `results.cost_coverage_complete`. Nếu cost là chỉ số chính và độ phủ chưa đủ, delta để trống. Sau 150 giây, job F04 thử đối chiếu trace đã lưu. Nếu chưa có trace, job giữ phần dự trù và ghi `unknown_usage`.
 

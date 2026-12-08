@@ -1,8 +1,8 @@
 # Reliability — Báo cáo Độ tin cậy & Khả năng Chịu lỗi (G3)
 
-- **Ngày tổng hợp**: 2026-12-06
-- **Nhánh / Commit nguồn**: `origin/develop` (`66fff80`)
-- **Tài liệu & dữ liệu gốc**: [validation.md (mục 3)](../../specs/009-router-safety-global-policy/validation.md#3-benchmark-độ-tin-cậy-reliability--fallback-circuit-breaker-deadline-chi-phí) · [reliability_report.json](../../eval/results/router-security-safety4/reliability_report.json) · [MMLU-Pro public-test REPORT.md](../../eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md)
+- **Ngày tổng hợp**: 2026-12-07
+- **Nhánh / Commit nguồn**: `origin/develop`
+- **Tài liệu & dữ liệu gốc**: [validation.md (mục 3)](../../specs/009-router-safety-global-policy/validation.md#3-benchmark-độ-tin-cậy-reliability--fallback-circuit-breaker-deadline-chi-phí) · [reliability_report.json](../../eval/results/router-security-safety4/reliability_report.json) · [MMLU-Pro public-test REPORT.md](../../eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md) · [MATH-500 dev REPORT.md](../../eval/results/jev-public-benchmark/math-500_dev_live_v2/REPORT.md) · [HumanEval+ public-test REPORT.md](../../eval/results/jev-public-benchmark/humaneval-plus_public-test_live/REPORT.md)
 
 ---
 
@@ -46,10 +46,27 @@ Chạy offline tái lập 100% từ [run_reliability_benchmark.py](../../eval/sa
 
 ---
 
-## 3. Bằng chứng Độ ổn định & Chịu lỗi Thực tế trên Provider Live (`2026-12-06`)
+## 3. Benchmark Chịu tải Đồng thời (Concurrency Load Test & Atomic Rate Limit)
 
-1. **Độ ổn định Dynamic Jev trên 420 lượt gọi live MMLU-Pro**:
-   - Trên cả `dev` (120 ca) và `public-test` (300 ca), API TypeSafe Jev (`jev-1.14.0`) đạt **420/420 (100%) thành công**, **0 lỗi provider**, **0,0% fallback sang heuristic**, với độ trễ ổn định `p50 = 203 ms`, `p95 = 219–250 ms`.
+Đo trực tiếp trên toàn bộ pipeline HTTP `POST /v1/chat/completions` (Uvicorn ASGI + FastAPI + Auth Bearer + Redis 7.4 Lua Rate Limiter + `safety-4` Guardrail + `ResponseCache` + `SmartRouter` + `ProviderCircuitBreaker`, 1 worker đơn, tái lập từ [run_gateway_infra_benchmark.py](../../eval/run_gateway_infra_benchmark.py) · [REPORT.md](../../eval/results/gateway-infra-benchmark/REPORT.md)):
+
+| Bài kiểm tra chịu tải | Quy mô / Mức đồng thời | Thành công (`200 OK`) | Tỷ lệ lỗi | Thông lượng (RPS) | `p50 / p95` (ms) | Ghi chú kỹ thuật |
+| --- | --- | ---: | ---: | ---: | :---: | --- |
+| **Pure Gateway Overhead** (`upstream=0ms`, `cache=off`) | `c = 10` (150 req) | `150/150` (**100%**) | 0,0% | **119,0 RPS** | `66,9 / 145,4` | Ổn định trên 1 worker đơn |
+| | `c = 50 / 100 / 200` (1.100 req) | `1.100/1.100` (**100%**) | 0,0% | **86,4 – 105,3 RPS** | `344–1.310 / 1.562–3.369` | 0 lỗi, 0 drop kết nối |
+| **Tải I/O-bound LLM** (`upstream=500ms` + `30%` Cache Hit) | `c = 50` đồng thời | `50/50` (**100%**) | 0,0% | **56,8 RPS** | Hit `89,1` · Miss `803,8` | Wall `0,88 s`, `35` in-flight |
+| | `c = 100` đồng thời | `100/100` (**100%**) | 0,0% | **59,0 RPS** | Hit `325,8` · Miss `1.239,5` | Wall `1,70 s`, `43` in-flight |
+| | `c = 200 / 500` đồng thời | `700/700` (**100%**) | 0,0% | **34,7 – 38,2 RPS** | Miss `3.770–6.159` | **500 kết nối đồng thời: 0 lỗi, 0 timeout** |
+| **Atomic Redis Rate Limit Burst** (`limit=60/phút`) | Bắn đồng thời `100` req (`1,09 s`) | **Đúng `60` `200 OK` + `40` `429`** | `0` lỗi khác | — | — | **PASS 100% atomic Lua** (`40/40` có `Retry-After`) |
+
+- **Khuyến nghị kiến trúc scale-up từ số đo thực tế**: Trên 1 tiến trình Uvicorn đơn, toàn bộ **2.200 request** ở các mức tải tới **500 kết nối song song** đều đạt **100% thành công (0% 5xx / 0 timeout)**, nhưng sau mốc `c = 100` bắt đầu xếp hàng tại threadpool đồng bộ mặc định (`~40` thread của `gateway_caller`). Để phục vụ tải doanh nghiệp `> 100` user đồng thời với độ trễ phẳng, triển khai nhiều Uvicorn worker (`4–8` worker) hoặc auto-scale nhiều replica stateless phía sau Load Balancer.
+
+---
+
+## 4. Bằng chứng Độ ổn định & Chịu lỗi Thực tế trên Provider Live (`2026-12-06 – 2026-12-07`)
+
+1. **Độ ổn định Dynamic Jev trên 948 lượt gọi live xuyên 3 bộ benchmark công khai (684 ca)**:
+   - Trên toàn bộ **5 split** gồm `MMLU-Pro dev` (120) + `public-test` (300), `MATH-500 dev` (100 × 2 chiến lược), `HumanEval+ dev` (44 × 2) và `public-test` (120 × 2), API TypeSafe Jev (`jev-1.14.0`) đạt **948/948 (100%) thành công**, **0 lỗi provider**, **0,0% fallback sang heuristic**, với độ trễ ổn định `p50 = 203 ms`, `p95 = 218–250 ms` trên cả 3 miền bài toán (kiến thức đa ngành, toán học, lập trình Python).
 2. **Phát hiện & vá lỗi tương thích tham số `gpt-5-nano` khi test E2E Playground**:
    - Trong đợt test full luồng trên `My APP` (`policy_v27`), khi biến môi trường `F01_GENERATOR_REASONING_EFFORT=none` được bật, Jev chọn `gpt-5-nano` gặp `UnsupportedParamsError` (HTTP 400 từ LiteLLM vì `gpt-5-nano` chỉ nhận `minimal`).
    - Đã thêm `normalize_openai_reasoning_effort()` trong `src/services/litellm_provider.py` kèm unit test hồi quy (`82 passed` trong `test_litellm_provider.py`) và xác minh lại trực tiếp trên Playground `My APP` đạt **200 OK** ở cả `gpt-5-nano` và `gemini-3.5-flash-lite`.
@@ -58,7 +75,7 @@ Chạy offline tái lập 100% từ [run_reliability_benchmark.py](../../eval/sa
 
 ---
 
-## 4. Giới hạn hiện tại
+## 5. Giới hạn hiện tại
 
 - **Trạng thái theo tiến trình (in-memory)**: Circuit Breaker và bộ đếm rate limit dự phòng (khi Redis lỗi) nằm trong bộ nhớ riêng của từng worker tiến trình. Khi scale nhiều worker cần đồng bộ trạng thái Circuit Breaker lên Redis ở phiên bản sau.
 - **Health check mức tiến trình**: `GET /health` hiện xác nhận API FastAPI đang phản hồi, chưa probe trực tiếp trạng thái PostgreSQL, Redis, TypeSafe Jev hay provider ngoài.
