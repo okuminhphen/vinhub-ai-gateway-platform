@@ -296,6 +296,12 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
           <div className="mt-2">
             <CopyButton text={guide.sample_curl} label="Copy sample curl" />
           </div>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            {tr(
+              "Gateway chưa hỗ trợ streaming, tool calling, định dạng phản hồi ngoài text hoặc nội dung tin nhắn dạng mảng.",
+              "Gateway does not yet support streaming, tool calling, non-text response formats, or message content arrays.",
+            )}
+          </p>
         </div>
       )}
 
@@ -358,7 +364,7 @@ export default function ApplicationsPage() {
         <button className={btnPrimary} onClick={() => setCreating(true)}>+ Create App</button>
       </PageHeader>
       <ErrorNote message={error} />
-      <div className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <section aria-label={tr("Danh sách ứng dụng", "Applications")} className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
           <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3 text-sm">
             <span className="font-semibold">{tr("Ứng dụng", "Applications")}</span>
