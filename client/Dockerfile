@@ -1,4 +1,4 @@
-# Dashboard Next.js cho production sau reverse proxy HTTPS (xem docs/deploy/https.md).
+# Dashboard Next.js cho production sau nginx HTTPS trên EC2 (xem deploy/ec2/README.md).
 # NEXT_PUBLIC_API_BASE_URL được nhúng lúc build: đổi domain thì build lại image.
 FROM node:24-alpine AS builder
 WORKDIR /app
