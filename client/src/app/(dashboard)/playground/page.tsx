@@ -7,6 +7,7 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { RoutingDecisionPanel } from "@/components/RoutingDecisionPanel";
 import { useDisplayNames } from "@/components/DisplayNames";
 import { Icon } from "@/components/icons";
+import { FallbackLine } from "@/components/FallbackNotice";
 import { NoRouteNotice } from "@/components/NoRouteNotice";
 import { ErrorNote, SegmentTabs, btnGhost } from "@/components/ui";
 import { formatCost } from "@/app/_observability/format";
@@ -204,6 +205,12 @@ function Playground() {
                           </span>
                         )}
                       </button>
+                    )}
+                    {turnMeta?.fallback_used && (
+                      <FallbackLine
+                        calls={turnMeta.call_costs?.generation} preferredModel={turnMeta.selected_model}
+                        actualModel={turnMeta.actual_model} renderModel={names.model}
+                      />
                     )}
                   </li>
                 );
