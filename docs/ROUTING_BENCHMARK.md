@@ -159,6 +159,26 @@ Kết quả dev (chạy live 08/12/2026 sau khi mốc khóa đã được commit
 - `choice_suitability` vẫn chọn model mạnh ở 100% số ca trên cả hai tập.
 - Dư địa của cặp này nhỏ: chỉ 7/120 và 6/100 ca mà model mạnh đúng còn Flash-Lite sai.
 
+Kết quả MMLU-Pro `public-test` (chạy live 08/12/2026 một lần, ngưỡng khóa `τ = 0,85`, mốc 3 pp, 900 lượt gọi Jev, khoảng 0,04 USD):
+
+| Arm | Quality | Δ vs Strong | % Strong | % Cost vs Strong | G-Core | AUC | Hơn random (pp) |
+| --- | ---: | ---: | ---: | ---: | :---: | ---: | :---: |
+| `fixed-cheap` (Flash-Lite) | 80.33% | -4.67 pp | 0.0% | 20.0% | — | — | — |
+| `fixed-strong` (GPT-5.4) | 85.00% | +0.00 pp | 100.0% | 100.0% | — | — | — |
+| `router-jev (balanced)` | 80.67% | -4.33 pp | 1.3% | 26.4% | PASS | 0.533 | +0.27 [-0.10, +0.95] |
+| `router-jev (binary @ tau=0.85)` | 82.67% | -2.33 pp | 32.7% | 73.8% | FAIL (Cost) | 0.646 | +0.81 [-1.29, +2.91] |
+| `router-jev (choice_suitability_balanced)` | 85.00% | +0.00 pp | 100.0% | 101.6% | FAIL (Cost) | 0.412 | +0.00 |
+| `oracle` | 89.00% | +4.00 pp | 8.7% | 29.4% | — | — | — |
+
+**Kết quả public-test: FAIL.** Cận dưới bootstrap của binary là −1,29, không lớn hơn 0. [Report](../eval/results/jev-public-benchmark/mmlu-pro_public-test_flashlite_54_low/REPORT.md)
+
+- Binary thêm 7 ca đúng so với luôn Flash-Lite (248 so với 241/300) nhưng gọi model mạnh ở 98 ca, đưa chi phí lên 73,8% và vượt trần 70% của G-Core. Random cùng số lượt Strong đã đạt 81,86%.
+- AUC giảm từ 0,724 trên dev xuống 0,646 trên public-test.
+- `choice` đạt G-Core chỉ vì luôn Flash-Lite đã đạt sẵn: nó leo thang 4/300 ca.
+- Kết luận cho cặp production: trên MMLU-Pro (dev và public-test) và MATH-500 (dev), chưa có biến thể Jev nào cho mức cải thiện phân biệt được với random. Dư địa lý thuyết (oracle) là +8,67 pp so với luôn Flash-Lite ở 29,4% chi phí.
+
+Public-test MMLU-Pro của cặp này đã dùng xong. Không chọn lại ngưỡng rồi chạy lại trên tập đó.
+
 
 ## 5. Kết quả thực tế đã xác minh (3 bộ công khai · 684 câu live · 5/5 split PASS G-Core)
 
