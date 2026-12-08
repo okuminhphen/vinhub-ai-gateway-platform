@@ -1,19 +1,19 @@
 """OpenAI-compatible HTTP endpoints with F02 application-key authentication."""
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from psycopg import OperationalError
-from pydantic import Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from src.api.deps import get_store
 from src.api.errors import ApiError, new_request_id
 from src.config import get_settings
-from src.models.f02 import CallerContext, PlaygroundRequest
+from src.models.f02 import CallerContext, ChatMessage, PlaygroundRequest
 from src.services.applications import ApplicationStore
 from src.services.gateway import Gateway
 from src.services.playground import RoutingError
@@ -45,11 +45,14 @@ class GatewayRoute(APIRoute):
 
 def _error(
     status: int, code: str, message: str, cache_metadata: dict[str, str | None] | None = None,
+    *, param: str | None = None,
 ) -> JSONResponse:
     error_type = "server_error" if status >= 500 else "invalid_request_error"
     if status == 429:
         error_type = "rate_limit_error"
     body = {"error": {"message": message, "type": error_type, "code": code}}
+    if param is not None:
+        body["error"]["param"] = param
     headers = {}
     if cache_metadata and (cache_status := cache_metadata.get("cache")):
         body["gateway_metadata"] = cache_metadata
@@ -57,11 +60,45 @@ def _error(
     return JSONResponse(body, status_code=status, headers=headers)
 
 
+class CompletionMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str | list[object]
+
+
+class CompletionResponseFormat(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    type: Literal["text", "json_object", "json_schema"]
+
+
 class CompletionRequest(PlaygroundRequest):
+    messages: list[CompletionMessage] = Field(min_length=1)
     model: str = Field(min_length=1, max_length=128)
     stream: StrictBool = False
     max_tokens: int | None = Field(default=None, strict=True, ge=1)
     max_completion_tokens: int | None = Field(default=None, strict=True, ge=1)
+    tools: list[dict[str, object]] | None = None
+    tool_choice: Literal["none", "auto", "required"] | dict[str, object] | None = None
+    parallel_tool_calls: StrictBool | None = None
+    functions: list[dict[str, object]] | None = None
+    function_call: Literal["none", "auto"] | dict[str, object] | None = None
+    response_format: CompletionResponseFormat | None = None
+
+    def unsupported_parameter(self) -> str | None:
+        if self.tools:
+            return "tools"
+        for param in ("tool_choice", "parallel_tool_calls", "functions", "function_call"):
+            if getattr(self, param) is not None:
+                return param
+        if self.response_format is not None and (self.response_format.type != "text" or self.response_format.model_extra):
+            return "response_format"
+
+        for index, message in enumerate(self.messages):
+            if message.role == "tool":
+                return f"messages[{index}].role"
+            if isinstance(message.content, list):
+                return f"messages[{index}].content"
+        return None
 
 
 def gateway_caller(
@@ -126,12 +163,14 @@ async def completions(request: Request, body: CompletionRequest, caller: Caller)
     await enforce_rate_limit(request, caller)
     if body.stream:
         raise ApiError(400, "STREAM_NOT_SUPPORTED", "Streaming is not supported")
+    if param := body.unsupported_parameter():
+        return _error(400, "UNSUPPORTED_PARAMETER", f"'{param}' is not supported by this gateway", param=param)
     if request.headers.get("X-Gateway-Cache", "").strip().lower() == "bypass":
         caller = caller.model_copy(update={"bypass_response_cache": True})
     token_limit = min((value for value in (body.max_tokens, body.max_completion_tokens) if value is not None), default=None)
     result = await get_gateway(request).route(
         caller,
-        body.messages,
+        [ChatMessage(role=message.role, content=message.content) for message in body.messages],
         body.temperature,
         model=body.model,
         request_id=request.state.request_id,

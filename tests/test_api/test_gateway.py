@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from src.main import app
 from src.models.routing import ProviderCompletion
 from src.services.prompt_routing import ProviderCallError
+from src.services.rate_limit import SlidingWindowRateLimiter
 from tests.fixtures.f05.runtime import regression_request
 from tests.fixtures.g1_integration_preview import configure_demo
 
@@ -200,6 +201,139 @@ def test_gateway_validates_request_before_dispatch(pilot, payload, status, code)
     result = client.post("/v1/chat/completions", json=body, headers=gateway)
     assert result.status_code == status and result.json()["error"]["code"] == code
     assert result.headers["x-request-id"] and provider.calls == []
+
+
+@pytest.mark.parametrize(
+    ("payload", "param"),
+    [
+        ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "tools"),
+        ({"tool_choice": "auto"}, "tool_choice"),
+        ({"parallel_tool_calls": False}, "parallel_tool_calls"),
+        ({"functions": [{"name": "lookup"}]}, "functions"),
+        ({"function_call": {"name": "lookup"}}, "function_call"),
+        ({"response_format": {"type": "json_object"}}, "response_format"),
+        ({"response_format": {"type": "json_schema", "json_schema": {"name": "result"}}}, "response_format"),
+        ({"messages": [
+            {"role": "user", "content": "Test"},
+            {"role": "tool", "content": "Internal tool result"},
+        ]}, "messages[1].role"),
+        ({"messages": [
+            {"role": "user", "content": [{"type": "text", "text": "Internal multimodal input"}]},
+        ]}, "messages[0].content"),
+    ],
+)
+def test_gateway_rejects_unsupported_completion_parameters(pilot, payload, param):
+    client, provider, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}]} | payload
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 400
+    assert response.json()["error"] == {
+        "code": "UNSUPPORTED_PARAMETER",
+        "type": "invalid_request_error",
+        "param": param,
+        "message": f"'{param}' is not supported by this gateway",
+    }
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize("payload", [
+    {"tools": []},
+    {"response_format": {"type": "text"}},
+    dict.fromkeys(("tools", "tool_choice", "parallel_tool_calls", "functions", "function_call", "response_format")),
+])
+def test_gateway_ignores_no_op_completion_parameters(pilot, payload):
+    client, provider, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}]} | payload
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 200
+    assert response.headers["x-request-id"]
+    assert len(provider.calls) == 1
+    assert provider.calls[0][1] == body["messages"]
+
+
+@pytest.mark.parametrize("payload", [
+    {"foo": 1},
+    {"tools": "invalid"},
+    {"response_format": {"type": "invalid"}},
+    {"messages": [{"role": "invalid", "content": "Test"}]},
+    {"messages": [{"role": "user", "content": {}}]},
+    {"tools": [{"type": "function", "function": {"name": "lookup"}}], "foo": 1},
+])
+def test_gateway_preserves_schema_errors_for_invalid_fields(pilot, payload):
+    client, provider, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}]} | payload
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer gw_invalid"}])
+def test_gateway_authenticates_before_identifying_unsupported_parameters(pilot, headers):
+    client, provider, _, _, _, _ = pilot
+    body = {
+        "model": "auto",
+        "messages": [{"role": "user", "content": "Test"}],
+        "tools": [{"type": "function", "function": {"name": "lookup"}}],
+    }
+
+    response = client.post("/v1/chat/completions", json=body, headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "UNAUTHORIZED"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+def test_playground_keeps_rejecting_tools_as_a_schema_error(pilot):
+    client, provider, dashboard, app_id, _, _ = pilot
+    body = {
+        "model": "auto",
+        "messages": [{"role": "user", "content": "Test"}],
+        "tools": [{"type": "function", "function": {"name": "lookup"}}],
+    }
+
+    response = client.post(f"/api/v1/applications/{app_id}/playground", json=body, headers=dashboard)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize(("fields", "code", "param"), [
+    ({"stream": True}, "STREAM_NOT_SUPPORTED", None),
+    ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "UNSUPPORTED_PARAMETER", "tools"),
+])
+def test_gateway_rate_limits_unsupported_features_without_writing_trace(pilot, monkeypatch, fields, code, param):
+    client, provider, dashboard, _, _, gateway = pilot
+    monkeypatch.setattr(app.state, "gateway_rate_limiter", SlidingWindowRateLimiter(1))
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}]} | fields
+
+    rejected = client.post("/v1/chat/completions", json=body, headers=gateway)
+    limited = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert rejected.status_code == 400
+    assert rejected.json()["error"]["code"] == code
+    assert rejected.json()["error"].get("param") == param
+    trace = client.get(f"/api/v1/requests/{rejected.headers['x-request-id']}", headers=dashboard)
+    assert trace.status_code == 404
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
+    assert "param" not in limited.json()["error"]
+    assert limited.headers["x-request-id"] and int(limited.headers["Retry-After"]) > 0
+    assert provider.calls == []
 
 
 def test_gateway_uses_new_f03_policy_only_after_f05_evidence_and_admin_confirmation(pilot):

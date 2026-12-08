@@ -207,6 +207,10 @@ Invoke-RestMethod -Method Post `
 
 Khi request thành công, xem model thực thi và `gateway_metadata.request_id` để đối chiếu với trace. Endpoint cần Gateway key hợp lệ và app có cấu hình định tuyến đang hoạt động.
 
+#### Giới hạn hiện tại
+
+Gateway chỉ xử lý Chat Completions dạng văn bản. Endpoint chưa hỗ trợ streaming, tool calling, `response_format` khác `{"type":"text"}` và `messages[].content` dạng mảng. Lỗi `UNSUPPORTED_PARAMETER` chỉ rõ trường cần bỏ hoặc đổi trong `error.param`.
+
 [Gateway API và schema phản hồi](docs/Contracts.md#32-f01--gateway--intelligent-auto-routing)
 
 ## Kiểm thử và đánh giá
