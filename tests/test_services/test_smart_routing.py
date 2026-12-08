@@ -477,3 +477,178 @@ async def test_gateway_end_to_end_single_target_execution_and_trace():
     assert rd["decision"]["source"] == "jev"
     assert rd["decision"]["selection_probability"] == 0.88
     assert rd["decision"]["measured_quality_score"] is None
+
+
+# --- F01: che PII trước mọi lượt gửi sang Jev (mentor 07/12, P0) -------------------------
+
+_PII_PROMPT = "nv Trần Thị Test, sdt 0912345678, cccd 001099012345"
+_PII_VALUES = ("0912345678", "001099012345")
+
+
+def _jev_picks_m_a() -> MockJevClient:
+    return MockJevClient(lambda p: JevDecisionResult(
+        selected_model="m_a",
+        selection_probability=0.9,
+        candidate_probabilities={"m_a": 0.9, "m_b": 0.06, "m_c": 0.04},
+    ))
+
+
+def _assert_no_pii(payload: dict[str, Any]) -> None:
+    import json
+
+    blob = json.dumps(payload, ensure_ascii=False)
+    for value in _PII_VALUES:
+        assert value not in blob
+
+
+@pytest.mark.asyncio
+async def test_jev_payload_masks_pii_in_user_message():
+    jev = _jev_picks_m_a()
+    router = SmartRouter(DynamicModelRegistry(_seed_store_with_models()), jev_client=jev)
+    dec = await router.route(
+        request_id="req_pii_user",
+        application_id="app_1",
+        messages=[ChatMessage(role="user", content=_PII_PROMPT)],
+        objective=SmartRoutingObjective(),
+    )
+    assert dec.decision.source == "jev"
+    assert len(jev.calls) == 1
+    _assert_no_pii(jev.calls[0])
+    import json
+
+    blob = json.dumps(jev.calls[0], ensure_ascii=False)
+    assert "[PHONE]" in blob or "[ID_NUMBER]" in blob
+
+
+@pytest.mark.asyncio
+async def test_jev_payload_masks_pii_in_system_and_assistant_messages():
+    jev = _jev_picks_m_a()
+    router = SmartRouter(DynamicModelRegistry(_seed_store_with_models()), jev_client=jev)
+    await router.route(
+        request_id="req_pii_roles",
+        application_id="app_1",
+        messages=[
+            ChatMessage(role="system", content=f"Hồ sơ: {_PII_PROMPT}"),
+            ChatMessage(role="assistant", content=f"Đã ghi nhận {_PII_PROMPT}"),
+            ChatMessage(role="user", content="Tóm tắt giúp tôi"),
+        ],
+        objective=SmartRoutingObjective(),
+    )
+    assert len(jev.calls) == 1
+    _assert_no_pii(jev.calls[0])
+
+
+@pytest.mark.asyncio
+async def test_jev_payload_masks_pii_straddling_truncation_limit():
+    from src.services.smart_routing.decision_builder import MAX_PROMPT_CHARS_FOR_JEV
+
+    jev = _jev_picks_m_a()
+    router = SmartRouter(DynamicModelRegistry(_seed_store_with_models()), jev_client=jev)
+    filler = "x" * (MAX_PROMPT_CHARS_FOR_JEV - 10)
+    await router.route(
+        request_id="req_pii_cut",
+        application_id="app_1",
+        messages=[ChatMessage(role="user", content=f"{filler} sdt 0912345678 cccd 001099012345")],
+        objective=SmartRoutingObjective(),
+    )
+    assert len(jev.calls) == 1
+    import json
+
+    blob = json.dumps(jev.calls[0], ensure_ascii=False)
+    for fragment in ("0912", "09123", "00109901"):
+        assert fragment not in blob
+
+
+@pytest.mark.asyncio
+async def test_jev_payload_keeps_text_without_pii():
+    jev = _jev_picks_m_a()
+    router = SmartRouter(DynamicModelRegistry(_seed_store_with_models()), jev_client=jev)
+    await router.route(
+        request_id="req_no_pii",
+        application_id="app_1",
+        messages=[ChatMessage(role="user", content="Analyze SQL deadlock in orders table")],
+        objective=SmartRoutingObjective(),
+    )
+    import json
+
+    assert "Analyze SQL deadlock in orders table" in json.dumps(jev.calls[0], ensure_ascii=False)
+
+
+@pytest.mark.asyncio
+async def test_jev_skipped_fail_closed_when_redaction_unverifiable(monkeypatch):
+    from src.services.smart_routing import decision_builder
+
+    monkeypatch.setattr(decision_builder, "contains_pii", lambda _text: True)
+    jev = _jev_picks_m_a()
+    router = SmartRouter(DynamicModelRegistry(_seed_store_with_models()), jev_client=jev)
+    dec = await router.route(
+        request_id="req_fail_closed",
+        application_id="app_1",
+        messages=[ChatMessage(role="user", content=_PII_PROMPT)],
+        objective=SmartRoutingObjective(),
+    )
+    assert jev.calls == []
+    assert dec.decision.source == "deterministic_fallback"
+    assert dec.decision.routing_cost_usd is None
+    assert dec.routing_latency_ms == 0
+    assert dec.selected_model in {"m_a", "m_b", "m_c"}
+    assert any("không xác minh được bản che" in r for r in dec.decision_reasons)
+    assert not any(v in " ".join(dec.decision_reasons) for v in _PII_VALUES)
+
+
+@pytest.mark.asyncio
+async def test_gateway_without_guardrail_masks_pii_before_jev_and_provider():
+    store = _seed_store_with_models()
+    jev = _jev_picks_m_a()
+    smart_router = SmartRouter(DynamicModelRegistry(store), jev_client=jev)
+    provider_payloads: list[Any] = []
+
+    class FakeProvider:
+        async def invoke(self, model_id: str, payload) -> ProviderCompletion:
+            provider_payloads.append(payload)
+            return ProviderCompletion(
+                content="ok",
+                usage=TokenUsage(prompt_tokens=20, completion_tokens=15, total_tokens=35),
+                finish_reason="stop",
+            )
+
+    policy = LegacyRoutingSnapshot(
+        app_id="app_1",
+        version="policy_v1",
+        models=(
+            ModelCandidate("m_a", "prov_ext", True, 150, 600),
+            ModelCandidate("m_b", "prov_ext", True, 2500, 10000),
+            ModelCandidate("m_c", "prov_int", False, 50, 80),
+        ),
+        routes={"easy": ("m_a",), "medium": ("m_a",), "hard": ("m_b",)},
+        uncertain_difficulty="medium",
+        max_latency_ms=20000,
+        max_cost_units=10_000_000,
+        allow_external_egress=True,
+    )
+    pricing = VersionedPricing(())
+
+    class SmartTestGateway(Gateway):
+        async def _resolve(self, caller, messages, at):
+            return RequestRouting(
+                policy=policy,
+                providers={"prov_ext": FakeProvider(), "prov_int": FakeProvider()},
+                pricing=pricing,
+                smart_routing=SmartRoutingObjective(strategy="balanced"),
+            )
+
+    gw = SmartTestGateway(
+        policies={"app_1": policy},
+        providers={"prov_ext": FakeProvider(), "prov_int": FakeProvider()},
+        traces=InMemoryTraceStore(),
+        pricing=pricing,
+        smart_router=smart_router,
+    )
+    caller = CallerContext(user_id="admin-1", role="platform_admin", application_id="app_1", source="dashboard")
+    await gw.route(caller, [ChatMessage(role="user", content=_PII_PROMPT)], temperature=0.2)
+
+    assert len(jev.calls) == 1
+    _assert_no_pii(jev.calls[0])
+    assert provider_payloads
+    for payload in provider_payloads:
+        assert not any(v in repr(payload) for v in _PII_VALUES)
