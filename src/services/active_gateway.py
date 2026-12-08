@@ -20,7 +20,7 @@ from src.config import Settings
 from src.db import is_postgres, open_postgres
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import ModelPrice as TracePrice
-from src.models.policy import Model, ModelSnapshot, PolicyVersion, Provider
+from src.models.policy import Model, ModelSnapshot, PolicyConstraints, PolicyVersion, Provider
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
 from src.models.routing_experiments import ExperimentManifest
 from src.services.catalog import catalog_revision, catalog_revision_matches
@@ -82,12 +82,12 @@ class ActiveRoutingSettings(BaseSettings):
     response_pii_filter_overrides: str = ""
     playground_preview_version: str = ""
     playground_preview_until: AwareDatetime | None = None
-    max_input_tokens: int = Field(default=2048, ge=128, le=8192)
+    max_input_tokens: int = Field(default=32768, ge=128, le=131072)
     default_output_tokens: int = Field(default=256, ge=1, le=2048)
     max_output_tokens: int = Field(default=2048, ge=1, le=8192)
     attempt_timeout_ms: int = Field(default=8000, ge=1, le=60000)
     request_timeout_ms: int = Field(default=20000, ge=1, le=120000)
-    max_cost_usd: Decimal = Field(default=Decimal("0.01"), gt=0, le=10, allow_inf_nan=False)
+    max_cost_usd: Decimal = Field(default=Decimal("0.10"), gt=0, le=10, allow_inf_nan=False)
     classifier_model: str = "gpt-4o-mini"
     classifier_provider_id: str = ""
     classifier_prompt_version: ClassifierPromptVersion = "v1"
@@ -448,6 +448,11 @@ class ActivePolicyGateway(Gateway):
             return False
         return bool(row and row["allow_external_egress"])
 
+    def _input_ceiling(self, constraints: PolicyConstraints) -> int:
+        server_ceiling = self._config.max_input_tokens
+        policy_ceiling = constraints.max_input_tokens
+        return server_ceiling if policy_ceiling is None else min(server_ceiling, policy_ceiling)
+
     def bind_snapshot(
         self, record: PolicyVersion, app_id: str, messages: list[ChatMessage], at: datetime,
         *, max_output_tokens: int | None = None,
@@ -460,7 +465,7 @@ class ActivePolicyGateway(Gateway):
             {"content": max((message.content, pii.mask(message.content)[0]), key=lambda text: len(text.encode("utf-8")))}
             for message in messages
         ])
-        if input_bound > self._config.max_input_tokens:
+        if input_bound > self._input_ceiling(record.snapshot.constraints):
             raise RoutingError(400, "VALIDATION_ERROR", "The input exceeds the gateway token reservation")
         return self.plan_snapshot(record, app_id, at, input_bound=input_bound, max_output_tokens=max_output_tokens)
 
@@ -468,14 +473,14 @@ class ActivePolicyGateway(Gateway):
         self, record: PolicyVersion, app_id: str, at: datetime, *, input_bound: int | None = None,
         max_output_tokens: int | None = None,
     ) -> RequestRouting:
-        """Build dispatch bindings without calling providers. Default to the configured input ceiling."""
+        """Build dispatch bindings without calling providers. Default to the effective input ceiling."""
         snapshot = record.snapshot
         if snapshot.application_id not in (None, app_id):
             raise RoutingError(503, "NO_ROUTE", "Routing policy does not match the application")
         config = self._config
-        if input_bound is None:
-            input_bound = config.max_input_tokens
         constraints = snapshot.constraints
+        if input_bound is None:
+            input_bound = self._input_ceiling(constraints)
         request_ms = min(constraints.max_latency_ms or config.request_timeout_ms, config.request_timeout_ms)
         # Reserve time for classification and a possible second provider attempt.
         attempt_ms = min(config.attempt_timeout_ms, max(1, request_ms * 2 // 5))
