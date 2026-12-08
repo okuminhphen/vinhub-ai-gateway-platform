@@ -239,6 +239,144 @@ def test_gateway_rejects_unsupported_completion_parameters(pilot, payload, param
     assert provider.calls == []
 
 
+SDK_TOOL = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
+SDK_TOOL_CALL = {"id": "call_1", "type": "function", "function": {"name": "lookup", "arguments": "{}"}}
+SDK_TOOL_RESULT = {"role": "tool", "tool_call_id": "call_1", "content": "42"}
+SDK_ASSISTANT_TOOL_CALL = {"role": "assistant", "content": None, "tool_calls": [SDK_TOOL_CALL]}
+
+
+@pytest.mark.parametrize(("messages", "param"), [
+    pytest.param([{"role": "user", "content": "Test"}, SDK_TOOL_RESULT], "messages[1].role", id="tool-result"),
+    pytest.param(
+        [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL], "messages[1].tool_calls", id="assistant-tool-call",
+    ),
+    pytest.param(
+        [{"role": "user", "content": "Test"}, {"role": "assistant", "tool_calls": [SDK_TOOL_CALL]}],
+        "messages[1].tool_calls",
+        id="assistant-tool-call-without-content",
+    ),
+    pytest.param([{"role": "user", "name": "a", "content": "hi"}], "messages[0].name", id="named-user"),
+    pytest.param(
+        [{"role": "user", "content": "Test"}, {"role": "function", "name": "lookup", "content": "42"}],
+        "messages[1].role",
+        id="function-result-before-name",
+    ),
+    pytest.param(
+        [
+            {"role": "user", "content": "Test"},
+            {"role": "assistant", "content": None, "function_call": {"name": "lookup", "arguments": "{}"}},
+        ],
+        "messages[1].function_call",
+        id="assistant-function-call",
+    ),
+    pytest.param(
+        [
+            {"role": "user", "content": "Test"},
+            SDK_ASSISTANT_TOOL_CALL | {"function_call": {"name": "lookup", "arguments": "{}"}, "name": "agent"},
+        ],
+        "messages[1].tool_calls",
+        id="tool-calls-before-function-call-and-name",
+    ),
+    pytest.param(
+        [{"role": "user", "name": "a", "content": [{"type": "text", "text": "hi"}]}],
+        "messages[0].name",
+        id="name-before-content",
+    ),
+])
+def test_gateway_rejects_sdk_message_parameters(pilot, messages, param):
+    client, provider, _, _, _, gateway = pilot
+
+    response = client.post("/v1/chat/completions", json={"model": "auto", "messages": messages}, headers=gateway)
+
+    assert response.status_code == 400
+    assert response.json()["error"] == {
+        "code": "UNSUPPORTED_PARAMETER",
+        "type": "invalid_request_error",
+        "param": param,
+        "message": f"'{param}' is not supported by this gateway",
+    }
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize(("fields", "param"), [
+    ({"tools": [SDK_TOOL]}, "tools"),
+    ({}, "messages[1].tool_calls"),
+])
+def test_gateway_prioritizes_request_parameters_then_message_order_in_sdk_tool_turn(pilot, fields, param):
+    client, provider, _, _, _, gateway = pilot
+    body = {
+        "model": "auto",
+        "messages": [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL, SDK_TOOL_RESULT],
+        **fields,
+    }
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "UNSUPPORTED_PARAMETER"
+    assert response.json()["error"]["param"] == param
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+@pytest.mark.parametrize("fields", [
+    {"tool_calls": []},
+    dict.fromkeys(("tool_calls", "function_call", "tool_call_id", "name")),
+])
+def test_gateway_strips_no_op_sdk_message_parameters_before_dispatch(pilot, fields):
+    client, provider, _, _, _, gateway = pilot
+    messages = [{"role": "user", "content": "Test"}, {"role": "assistant", "content": "Acknowledged."}]
+    body = {"model": "auto", "messages": [messages[0], messages[1] | fields]}
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 200
+    assert response.headers["x-request-id"]
+    assert len(provider.calls) == 1
+    assert provider.calls[0][1] == messages
+
+
+@pytest.mark.parametrize("message", [
+    {"role": "assistant"},
+    {"role": "assistant", "content": None},
+    {"role": "assistant", "content": None, "tool_calls": []},
+    {"role": "assistant", "content": None, "function_call": None},
+    {"role": "developer", "content": "Test"},
+    {"role": "user", "content": "Test", "foo": "unknown"},
+    {"role": "assistant", "content": "Test", "tool_calls": [42]},
+    {"role": "assistant", "content": "Test", "function_call": "lookup"},
+    {"role": "tool", "content": "42", "tool_call_id": 42},
+    {"role": "user", "content": "Test", "name": 42},
+    {"role": "user", "content": "Test", "tool_calls": [SDK_TOOL_CALL]},
+    {"role": "user", "content": "Test", "tool_call_id": "call_1"},
+])
+def test_gateway_rejects_invalid_sdk_message_shapes(pilot, message):
+    client, provider, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}, message]}
+
+    response = client.post("/v1/chat/completions", json=body, headers=gateway)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+def test_playground_still_rejects_sdk_tool_messages(pilot):
+    client, provider, dashboard, app_id, _, _ = pilot
+    body = {"messages": [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL, SDK_TOOL_RESULT]}
+
+    response = client.post(f"/api/v1/applications/{app_id}/playground", json=body, headers=dashboard)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
+    assert "param" not in response.json()["error"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
 @pytest.mark.parametrize("payload", [
     {"tools": []},
     {"response_format": {"type": "text"}},
