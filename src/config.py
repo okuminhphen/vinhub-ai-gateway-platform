@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     groq_api_key: str = Field(default="", repr=False)
     # Router IRT v1 (dịch vụ HTTP riêng): bộ chọn model duy nhất cho request model="auto".
     router_url: str = "http://127.0.0.1:8090"
-    # None: dùng default_tau trong config của router (0,90).
+    # None: dùng chế độ mặc định của router (can_bang, τ=0,85).
     router_tau: float | None = Field(default=None, gt=0, le=1)
     router_timeout_ms: int = Field(default=2000, ge=100, le=30000)
     # Model dùng khi router lỗi: model id trong catalog hoặc tên API (models.model_name).

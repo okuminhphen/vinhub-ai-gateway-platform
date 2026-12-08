@@ -18,7 +18,7 @@
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/run_dev.py        # backend :8000 + dashboard :3000 (= make run)
-docker compose -f infrastructure.yml up -d --wait    # PostgreSQL + Redis local (= make infra)
+docker compose -f infrastructure.yml up -d --wait    # PostgreSQL + Redis + router IRT local (= make infra)
 .\.venv\Scripts\python.exe scripts/check_local.py    # cùng bộ kiểm tra với CI (= make check-local)
 .\.venv\Scripts\python.exe scripts/check_local.py --only lint,tests
 .\.venv\Scripts\python.exe -m pytest tests/ -v       # = make test
@@ -36,6 +36,7 @@ Chạy `scripts/check_local.py` trước khi push. Các bước và tùy chọn 
 - **Policy production (F03/F05)** — Kích hoạt hoặc khôi phục policy cần bằng chứng hồi quy F05 đạt, đúng snapshot ứng viên và đúng fingerprint runtime, cùng xác nhận của Admin. Fingerprint gồm cấu hình F01 từ env, prompt classifier và `SAFETY_RULES_VERSION`; đổi một trong số đó làm bằng chứng cũ hết khớp. Lệch chỉ cảnh báo trên màn Policies, không chặn traffic.
 - **Global Policy (F03/F05)** — App chưa có policy riêng đang active dùng Global Policy. Hồi quy global cần `--eval-app-id` trỏ tới một app active có quyền egress.
 - **Fallback (F01-07)** — Chỉ thử model dự phòng với loại lỗi trong `fallback_on` của policy (mặc định bật cả năm loại lỗi gồm timeout, 429, 5xx, lỗi kết nối và lỗi xác thực provider). Eval F05 phải dùng đúng `fallback_on` của ứng viên.
+- **Router IRT (F01, bộ đoán v2 từ 2026-12-09)** — Request `model="auto"` do `IrtRouter` (`src/services/smart_routing/irt_router.py`) chọn qua dịch vụ [irt-router](https://github.com/devouring-blade/irt-router) (`ROUTER_URL`, service `router` trong `infrastructure.yml` và `deploy/ec2/compose.yml`). Client đọc `GET /health` + `GET /models`, gửi hội thoại đã che PII tới `POST /route`. Chỉ chọn model provider `llm_gateway` cùng tên API với sổ của router. Router lỗi thì dùng `ROUTER_DEFAULT_MODEL`.
 - **Rate limit** — Đếm chung trong Redis khi có `REDIS_URL`, Redis lỗi thì tạm đếm trong bộ nhớ.
 - **Cache phản hồi (F01/F04)** — App bật cache theo policy F03 và key gắn lần kích hoạt, fingerprint runtime và nội dung đã che PII. Cache hit có request ID mới, nguồn trace, usage rỗng và chi phí 0. Langfuse ghi root span cho hit.
 - **Chi phí classifier (F04/F05)** — F01 ghi usage đã nhận vào trace kể cả khi schema sai. F04 và F05 dùng lượt phụ để tính phí classifier theo cấu hình runtime. Lượt phụ đứng ngoài chuỗi fallback. Thiếu usage thì chi phí request chưa đo.

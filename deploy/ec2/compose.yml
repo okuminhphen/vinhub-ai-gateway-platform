@@ -32,6 +32,18 @@ services:
     image: ${EC2_FRONTEND_IMAGE:?set EC2_FRONTEND_IMAGE}
     restart: unless-stopped
 
+  # Router IRT v1 (github.com/devouring-blade/irt-router), backend gọi ROUTER_URL=http://router:8090.
+  # Không mở cổng ra ngoài: /route không có xác thực. Cần ~2 GB RAM trống trên máy.
+  router:
+    image: ${EC2_ROUTER_IMAGE:?set EC2_ROUTER_IMAGE}
+    restart: unless-stopped
+    environment:
+      IRT_ROUTER_LOG_TEXT: "false"
+      IRT_ROUTER_ADMIN_TOKEN: ${IRT_ROUTER_ADMIN_TOKEN:-}
+    mem_limit: 2g
+    volumes:
+      - router-logs:/app/logs
+
   postgres:
     image: pgvector/pgvector:0.8.7-pg17
     restart: unless-stopped
@@ -77,3 +89,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  router-logs:

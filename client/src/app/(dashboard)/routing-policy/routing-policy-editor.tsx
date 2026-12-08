@@ -239,7 +239,7 @@ export function RoutingPolicyEditor({
               </label>
 
               <label className={labelCls}>
-                {tr("Ngưỡng chất lượng τ (0–1, để trống = 0,90)", "Quality threshold τ (0–1, empty = 0.90)")}
+                {tr("Ngưỡng chất lượng τ (0–1, để trống = mặc định của router, 0,85)", "Quality threshold τ (0–1, empty = router default, 0.85)")}
                 <input
                   className={input}
                   type="number"

@@ -3,15 +3,17 @@
 Luồng (cùng chữ ký route() mà Gateway gọi):
   1. Trích metadata request, lấy catalog, lọc cứng (quyền, guardrail, circuit, tools, context, ngân sách).
   2. Chỉ giữ model thuộc provider của router (mặc định `llm_gateway`) VÀ có trong danh sách của
-     router (GET /health, khớp theo tên API = models.model_name). Model cũ (openai/gemini/groq) không bao giờ được chọn.
-  3. POST {ROUTER_URL}/route lấy P(đúng) của từng model.
+     router (GET /health lấy thứ tự giá và model tắt, GET /models lấy tên API; khớp theo tên API =
+     models.model_name). Model cũ (openai/gemini/groq) không bao giờ được chọn.
+  3. POST {ROUTER_URL}/route với cả hội thoại (đã che PII) lấy P(đúng) của từng model.
   4. Xếp chuỗi theo đúng quy tắc của router, lặp lại sau mỗi model bị loại:
         model rẻ nhất có P >= τ; không còn model nào đạt thì model P cao nhất (hòa chọn rẻ hơn).
      Model #1 chạy trước; lỗi thì Gateway bỏ model đó và chạy model kế tiếp trong chuỗi.
      P không đổi khi bỏ một model, nên tính chuỗi một lần là đủ (không gọi lại router).
   5. Router không trả lời: ROUTER_DEFAULT_MODEL trước, rồi các model còn lại của router theo giá/độ trễ.
 
-Thêm model mới: đăng ký θ ở router (router-v1-deploy) rồi thêm model cùng tên API vào catalog
+Dịch vụ router: repo irt-router (github.com/devouring-blade/irt-router), chạy bằng Docker cổng 8090.
+Thêm model mới: đăng ký θ ở router (`irt-router add-model`, xem docs/them_model_moi.md của repo đó) rồi thêm model cùng tên API vào catalog
 provider `llm_gateway`. Danh sách của router được đọc lại sau mỗi ROUTER_CATALOG_TTL_S giây,
 nên không cần khởi động lại gateway.
 """
@@ -54,7 +56,7 @@ class IrtRouterError(Exception):
 
 
 class IrtRouterClient:
-    """Gọi dịch vụ router v1. Danh sách model lấy từ GET /health, đọc lại sau `catalog_ttl_s` giây."""
+    """Gọi dịch vụ router v1. Danh sách model lấy từ GET /health + GET /models, đọc lại sau `catalog_ttl_s` giây."""
 
     def __init__(self, base_url: str, *, timeout_s: float = 2.0, tau: float | None = None,
                  catalog_ttl_s: float = 60.0, transport: httpx.AsyncBaseTransport | None = None):
@@ -85,7 +87,10 @@ class IrtRouterClient:
         return body
 
     async def catalog(self) -> tuple[tuple[str, ...], dict[str, str]]:
-        """(model router được phép chọn, từ rẻ đến đắt), {tên router: tên API}."""
+        """(model router được phép chọn, từ rẻ đến đắt), {tên router: tên API}.
+
+        GET /health cho thứ tự rẻ -> đắt và model đang tắt; GET /models cho tên API và cờ enabled.
+        """
         fresh = self._catalog is not None and time.monotonic() - self._catalog_at < self.catalog_ttl_s
         if fresh:
             assert self._catalog is not None
@@ -93,23 +98,46 @@ class IrtRouterClient:
         try:
             health = await self._get_json("GET", "/health")
             order = health.get("order_cheap_to_expensive")
-            allowed = health.get("allowed_models")
-            api = health.get("api_model")
-            if not isinstance(order, list) or not isinstance(allowed, list) or not isinstance(api, dict):
+            disabled = health.get("disabled_models") or []
+            if not isinstance(order, list) or not isinstance(disabled, list):
                 raise IrtRouterError("invalid_health")
+            registry = (await self._get_json("GET", "/models")).get("models")
+            if not isinstance(registry, list):
+                raise IrtRouterError("invalid_models")
         except IrtRouterError:
             if self._catalog is not None:  # router tạm lỗi: dùng danh sách cũ, thử lại lần sau
                 return self._catalog
             raise
-        allowed_set = set(allowed)
-        names = tuple(m for m in order if m in allowed_set)
-        api_map = {m: v for m, v in api.items() if isinstance(v, str) and v}
+        api_map: dict[str, str] = {}
+        for entry in registry:
+            if not isinstance(entry, dict) or entry.get("enabled") is False:
+                continue
+            name, api = entry.get("name"), entry.get("api_model")
+            if isinstance(name, str) and isinstance(api, str) and api:
+                api_map[name] = api
+        off = set(disabled)
+        names = tuple(m for m in order if m in api_map and m not in off)
         self._catalog, self._catalog_at = (names, api_map), time.monotonic()
         return self._catalog
 
-    async def score(self, question: str, tau: float | None) -> tuple[dict[str, float], float, int]:
-        """P(đúng) của từng model router biết, τ đã dùng, độ trễ (ms)."""
-        payload: dict[str, Any] = {"question": question}
+    async def score(
+        self,
+        messages: list[dict[str, str]],
+        tau: float | None,
+        *,
+        tools: list[dict[str, Any]] | None = None,
+        response_format: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, float], float, int]:
+        """P(đúng) của từng model router biết, τ đã dùng, độ trễ (ms).
+
+        Gửi cả hội thoại kiểu OpenAI: router ghép system + lượt trước + câu hỏi cuối và đặc trưng tools
+        đúng như lúc train.
+        """
+        payload: dict[str, Any] = {"model": "auto", "messages": messages}
+        if tools:
+            payload["tools"] = tools
+        if response_format:
+            payload["response_format"] = response_format
         tau = tau if tau is not None else self.tau
         if tau is not None:
             payload["tau"] = tau
@@ -126,11 +154,11 @@ class IrtRouterClient:
         return clean, float(used_tau), latency_ms
 
 
-def _last_user_text(messages: list[ChatMessage]) -> str:
-    for msg in reversed(messages):
-        if msg.role == "user" and msg.content.strip():
-            return msg.content
-    return ""
+def _router_messages(messages: list[ChatMessage]) -> list[dict[str, str]]:
+    """Hội thoại gửi router, đã che PII (router có thể chạy ở máy khác)."""
+    from src.services.prompt_routing import redact_pii  # tránh vòng import lúc nạp gói smart_routing
+
+    return [{"role": m.role, "content": redact_pii(m.content)} for m in messages]
 
 
 def pick_by_threshold(probs: dict[str, float], tau: float, order_cheap: tuple[str, ...]) -> tuple[str, bool]:
@@ -232,7 +260,8 @@ class IrtRouter:
             if not known:
                 raise IrtRouterError("no_eligible_model_known_to_router")
             probs, tau, latency_ms = await self.client.score(
-                _last_user_text(messages), objective.min_selection_probability,
+                _router_messages(messages), objective.min_selection_probability,
+                tools=tools, response_format=response_format,
             )
             if any(name not in probs for name in known):
                 raise IrtRouterError("invalid_route_response")

@@ -1,6 +1,6 @@
 # Triển khai SmartRoute trên EC2
 
-Bộ Compose này dùng cho stack `smartroute` đang chạy nginx trên EC2. `compose.yml` khai báo backend, frontend nội bộ, PostgreSQL, Redis, proxy nội bộ và worker `jobs`. `compose.public.yml` thêm frontend public và cổng HTTP cho ACME. `compose.https.yml` thêm cổng HTTPS và mount chứng chỉ Let’s Encrypt. Dùng cả ba file theo đúng thứ tự.
+Bộ Compose này dùng cho stack `smartroute` đang chạy nginx trên EC2. `compose.yml` khai báo backend, frontend nội bộ, PostgreSQL, Redis, proxy nội bộ, worker `jobs` và service `router` (router IRT v1). `compose.public.yml` thêm frontend public và cổng HTTP cho ACME. `compose.https.yml` thêm cổng HTTPS và mount chứng chỉ Let’s Encrypt. Dùng cả ba file theo đúng thứ tự.
 
 ## Chuẩn bị bản phát hành
 
@@ -22,6 +22,19 @@ dc=(sudo --preserve-env=EC2_RUNTIME_ENV_FILE docker compose --env-file "$EC2_ENV
 ```
 
 Kiểm tra `/health`, migration mới nhất và log lượt đầu của `jobs`. Chỉ sửa policy hoặc bật A/B theo quy trình duyệt riêng.
+
+## Router IRT v1
+
+Request `model="auto"` do service `router` chọn model. Service này là [irt-router](https://github.com/devouring-blade/irt-router): encoder `multilingual-e5-small` và LightGBM chạy trên CPU, không gọi LLM, không cần khóa API. Cần khoảng 2 GB RAM trống (ví dụ `t3.medium` nếu chung máy với backend và PostgreSQL). Ảnh nặng khoảng 2,5 GB vì chứa sẵn torch CPU và encoder, nên chạy không cần mạng.
+
+Build ảnh một lần từ commit đã duyệt của repo router, đẩy lên registry rồi đặt `EC2_ROUTER_IMAGE`:
+
+```bash
+docker build -t <registry>/irt-router:<commit> https://github.com/devouring-blade/irt-router.git#<commit>
+docker push <registry>/irt-router:<commit>
+```
+
+Backend gọi `ROUTER_URL=http://router:8090` trong mạng nội bộ của stack. Không mở cổng router ra ngoài, vì `/route` không có xác thực. Router lần đầu cần khoảng 15–30 giây để nạp model. Nếu router chưa sẵn sàng hoặc lỗi, gateway dùng `ROUTER_DEFAULT_MODEL` rồi các model còn lại theo giá/độ trễ, nên traffic không bị chặn. Kiểm tra bằng `"${dc[@]}" exec router python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8090/health').read()[:200])"`.
 
 ## Worker cảnh báo và Policy Advisor
 

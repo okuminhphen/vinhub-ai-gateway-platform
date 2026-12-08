@@ -41,9 +41,16 @@ ORDER = [
 API = {m: (None if m == "chat-gemini-4-neon" else m.removeprefix("chat-")) for m in ORDER}
 
 
-def _health(order=ORDER, api=API) -> dict:
-    return {"status": "ok", "allowed_models": list(order), "order_cheap_to_expensive": list(order),
-            "api_model": dict(api)}
+def _health(order=ORDER, disabled=()) -> dict:
+    """Đúng dạng GET /health của irt-router."""
+    return {"status": "ok", "order_cheap_to_expensive": list(order), "disabled_models": list(disabled)}
+
+
+def _models(order=ORDER, api=API, enabled_off=()) -> dict:
+    """Đúng dạng GET /models của irt-router."""
+    return {"registry_version": "test", "models": [
+        {"name": m, "api_model": api.get(m), "enabled": m not in enabled_off} for m in order
+    ]}
 
 
 def _probs(**over: float) -> dict[str, float]:
@@ -89,6 +96,7 @@ class FakeRouter:
 
     def __init__(self, probs: dict[str, float] | None = None):
         self.health = _health()
+        self.models = _models()
         self.probs = probs or _probs()
         self.fail: str | None = None
         self.route_calls: list[dict] = []
@@ -100,6 +108,8 @@ class FakeRouter:
             return httpx.Response(500, json={"error": "boom"})
         if request.url.path == "/health":
             return httpx.Response(200, json=self.health)
+        if request.url.path == "/models":
+            return httpx.Response(200, json=self.models)
         body = json.loads(request.content)
         self.route_calls.append(body)
         return httpx.Response(200, json={
@@ -139,7 +149,10 @@ async def test_picks_cheapest_model_reaching_tau_and_orders_fallbacks_by_same_ru
     # Bỏ hydrogen -> opus (rẻ nhất còn lại đạt τ) -> haiku.
     assert d.fallback_models == ("gw-opus", "gw-haiku")
     assert set(d.decision.candidate_probabilities) == {"gw-haiku", "gw-hydrogen", "gw-opus"}
-    assert fake.route_calls == [{"question": "Giải phương trình x^2 = 4", "tau": 0.9}]
+    assert fake.route_calls == [{
+        "model": "auto", "tau": 0.9,
+        "messages": [{"role": "system", "content": "sys"}, {"role": "user", "content": "Giải phương trình x^2 = 4"}],
+    }]
 
 
 @pytest.mark.asyncio
@@ -237,7 +250,8 @@ async def test_new_model_appears_without_restart():
 
     # Bước 2: router đăng ký model mới (rẻ hơn hydrogen, P đạt τ) -> được chọn ngay, không khởi động lại.
     order = [*ORDER[:5], "new-model-x", *ORDER[5:]]
-    fake.health = _health(order, {**API, "new-model-x": "new-model-x"})
+    fake.health = _health(order)
+    fake.models = _models(order, {**API, "new-model-x": "new-model-x"})
     fake.probs = {**fake.probs, "new-model-x": 0.94}
     d = await _route(router)
     assert d.selected_model == "gw-new"
@@ -246,6 +260,49 @@ async def test_new_model_appears_without_restart():
     # Bước 3: tắt model trong catalog -> biến mất khỏi ứng viên.
     store.models["gw-new"] = store.models["gw-new"].model_copy(update={"enabled": False})
     assert (await _route(router)).selected_model == "gw-hydrogen"
+
+
+@pytest.mark.asyncio
+async def test_router_disabled_models_are_not_candidates():
+    """Model tắt ở router (disabled_models hoặc enabled=false trong /models) không được chọn."""
+    fake = FakeRouter(_probs(**{"claude-haiku-5-5": 0.95, "gemini-4-hydrogen": 0.96, "claude-opus-5-5": 0.97}))
+    fake.health = _health(disabled=["chat-claude-haiku-5-5"])
+    fake.models = _models(enabled_off=["chat-gemini-4-hydrogen"])
+    d = await _route(IrtRouter(DynamicModelRegistry(_store()), fake.client()))
+    assert d.selected_model == "gw-opus"
+    assert d.fallback_models == ()
+    reasons = {e.model_id: e.reason for e in d.excluded_models}
+    assert reasons["gw-haiku"] == reasons["gw-hydrogen"] == "unknown_to_router"
+
+
+@pytest.mark.asyncio
+async def test_router_receives_redacted_conversation_and_tools():
+    """Router nhận cả hội thoại đã che PII và tools, không nhận PII thô."""
+    fake = FakeRouter(_probs(**{"claude-haiku-5-5": 0.95}))
+    tools = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}]
+    await _route(IrtRouter(DynamicModelRegistry(_store()), fake.client()),
+                 text="Email tôi là nguyen.van.a@example.com, tóm tắt giúp", tools=tools)
+    body = fake.route_calls[-1]
+    assert body["tools"] == tools
+    assert "nguyen.van.a@example.com" not in json.dumps(body, ensure_ascii=False)
+    assert body["messages"][0] == {"role": "system", "content": "sys"}
+
+
+@pytest.mark.asyncio
+async def test_missing_models_endpoint_falls_back_without_crash():
+    """Router cũ không có GET /models: coi như router không dùng được, dùng model mặc định."""
+    fake = FakeRouter()
+    original = fake.handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/models":
+            return httpx.Response(404, json={"detail": "Not Found"})
+        return original(request)
+
+    client = IrtRouterClient("http://router.test", tau=0.9, transport=httpx.MockTransport(handler))
+    d = await _route(IrtRouter(DynamicModelRegistry(_store()), client, default_model="gemini-4-hydrogen"))
+    assert d.status == "fallback"
+    assert d.selected_model == "gw-hydrogen"
 
 
 def test_llm_gateway_binding_is_only_for_its_own_secret():
