@@ -11,7 +11,7 @@ from src.services.active_gateway import ActiveRoutingSettings
 from src.services.litellm_provider import input_token_bound
 from src.services.playground import RoutingError
 from src.services.prompt_routing import RequestPII
-from tests.fixtures.f01_input_limit import input_limit_runtime  # noqa: F401
+from tests.fixtures.f01_input_limit import make_input_limit_runtime  # noqa: F401
 
 APP_ID = "app_limits"
 

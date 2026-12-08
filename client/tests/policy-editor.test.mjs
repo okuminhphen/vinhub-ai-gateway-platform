@@ -1,8 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { constraintErrors, constraintsForSave, initialConstraintFields, rulesForSave } from "../src/lib/policyEditor.ts";
+import {
+  constraintErrors, constraintsForSave, initialConstraintFields, initialInputLimit, inputLimitError, rulesForSave,
+} from "../src/lib/policyEditor.ts";
 
-const limits = { max_cost_usd: "0.027", request_timeout_ms: 15300, attempt_timeout_ms: 4100 };
+const limits = { max_cost_usd: "0.027", max_input_tokens: 32768, request_timeout_ms: 15300, attempt_timeout_ms: 4100 };
+
+test("input limit starts blank to inherit the server or shows the saved value", () => {
+  const existing = { max_cost_per_request_usd: null, max_latency_ms: null, quality_floor: null };
+  assert.equal(initialInputLimit(null), "");
+  assert.equal(initialInputLimit(existing), "");
+  assert.equal(initialInputLimit({ ...existing, max_input_tokens: 4096 }), "4096");
+});
+
+test("input limit rejects wrong numbers and new values above the server ceiling", () => {
+  const ceiling = limits.max_input_tokens;
+  assert.equal(inputLimitError("", ceiling), undefined);
+  assert.equal(inputLimitError(String(ceiling), ceiling), undefined);
+  assert.equal(inputLimitError("128", ceiling), undefined);
+  assert.equal(inputLimitError("127", ceiling), "invalid");
+  assert.equal(inputLimitError("128.5", ceiling), "invalid");
+  assert.equal(inputLimitError("invalid", ceiling), "invalid");
+  assert.equal(inputLimitError("32769", ceiling), "above_server");
+  assert.equal(inputLimitError("65536", ceiling, 65536), undefined);
+});
 
 test("a new policy uses the runtime cost and request timeout", () => {
   assert.deepEqual(initialConstraintFields(null, limits), { budget: "0.027", latency: "15300" });

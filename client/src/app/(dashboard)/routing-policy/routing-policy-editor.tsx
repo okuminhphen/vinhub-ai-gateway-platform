@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import {
   fallbackErrors,
@@ -12,9 +12,11 @@ import {
   type PolicyVersion,
   type ResponseCachePolicy,
   type RoutingStrategy,
+  type RuntimeLimits,
   type SmartRoutingObjective,
 } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
+import { initialInputLimit, inputLimitError } from "@/lib/policyEditor";
 
 const labelCls = "grid gap-1 text-sm font-medium";
 const groupFields = "grid gap-3 sm:grid-cols-2";
@@ -31,12 +33,14 @@ export function RoutingPolicyEditor({
   existing,
   existingPolicies,
   models,
+  runtimeLimits,
   onSaved,
   onCancel,
 }: {
   existing: PolicyVersion | null;
   existingPolicies: PolicyVersion[];
   models: CatalogModel[];
+  runtimeLimits: RuntimeLimits;
   onSaved: (policy: PolicyVersion) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -60,11 +64,19 @@ export function RoutingPolicyEditor({
     existing?.response_cache?.data_classification ?? null,
   );
   const [cloneSourceId, setCloneSourceId] = useState("");
+  const [inputLimit, setInputLimit] = useState(() => initialInputLimit(existing?.constraints));
+  const inputLimitId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const enabledModels = models.filter((model) => model.enabled);
   const cacheActive = cacheEnabled;
+  const savedConstraints = existing?.constraints ?? existingPolicies.find((policy) => policy.id === cloneSourceId)?.constraints;
+  const serverInputLimit = runtimeLimits.max_input_tokens;
+  const limitIssue = inputLimitError(inputLimit, serverInputLimit, existing?.constraints.max_input_tokens);
+  const limitMessage = limitIssue === "above_server"
+    ? tr(`Trần input không được vượt quá ${serverInputLimit} byte.`, `Input limit must be at most ${serverInputLimit} bytes.`)
+    : tr("Trần input phải là số nguyên từ 128 byte.", "Input limit must be a whole number of at least 128 bytes.");
 
   function selectStrategy(next: RoutingStrategy) {
     setStrategy(next);
@@ -79,6 +91,7 @@ export function RoutingPolicyEditor({
   function applyClone(policyId: string) {
     setCloneSourceId(policyId);
     const source = existingPolicies.find((p) => p.id === policyId);
+    setInputLimit(initialInputLimit(source?.constraints));
     if (!source) return;
     if (source.smart_routing) {
       setStrategy(source.smart_routing.strategy);
@@ -101,6 +114,7 @@ export function RoutingPolicyEditor({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (limitIssue) return;
     if (!fallbackOn.length) {
       setError(
         tr(
@@ -144,9 +158,10 @@ export function RoutingPolicyEditor({
         data_classification: cacheActive ? cacheData : (existing?.response_cache?.data_classification ?? null),
       },
       constraints: {
-        max_cost_per_request_usd: null,
-        quality_floor: null,
-        max_latency_ms: null,
+        max_cost_per_request_usd: savedConstraints?.max_cost_per_request_usd ?? null,
+        quality_floor: savedConstraints?.quality_floor ?? null,
+        max_latency_ms: savedConstraints?.max_latency_ms ?? null,
+        max_input_tokens: inputLimit.trim() ? Number(inputLimit) : null,
       },
     };
 
@@ -281,6 +296,34 @@ export function RoutingPolicyEditor({
             </label>
           </fieldset>
 
+          <div className={groupFields}>
+            <div className="space-y-1">
+              <label className={labelCls} htmlFor={inputLimitId}>
+                {tr("Trần input (byte)", "Input limit (bytes)")}
+              </label>
+              <input
+                id={inputLimitId}
+                className={`w-full ${input}`}
+                name="max_input_tokens"
+                type="number"
+                min="128"
+                step="1"
+                value={inputLimit}
+                placeholder={String(serverInputLimit)}
+                aria-invalid={Boolean(limitIssue)}
+                aria-describedby={`${inputLimitId}-hint${limitIssue ? ` ${inputLimitId}-error` : ""}`}
+                onChange={(event) => setInputLimit(event.target.value)}
+              />
+              <p id={`${inputLimitId}-hint`} className="text-xs text-[var(--muted)]">
+                {tr(
+                  `Ước lượng bảo thủ theo byte UTF-8, gồm phần đóng gói tin nhắn. Bỏ trống để dùng trần server ${serverInputLimit} byte.`,
+                  `Conservative UTF-8 byte estimate including message framing. Leave blank to use the server limit of ${serverInputLimit} bytes.`,
+                )}
+              </p>
+              {limitIssue && <p id={`${inputLimitId}-error`} className="text-sm text-[var(--error)]" role="alert">{limitMessage}</p>}
+            </div>
+          </div>
+
           {/* Unified Model Pool (Jev scores & ranks primary + fallback automatically) */}
           <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
             <legend className="px-1 text-sm font-semibold">
@@ -392,7 +435,7 @@ export function RoutingPolicyEditor({
           <button className={btnGhost} type="button" onClick={onCancel} disabled={busy}>
             {tr("Hủy", "Cancel")}
           </button>
-          <button className={btnPrimary} type="submit" disabled={busy}>
+          <button className={btnPrimary} type="submit" disabled={busy || Boolean(limitIssue)}>
             {busy ? tr("Đang lưu…", "Saving…") : tr("Lưu bản nháp", "Save draft")}
           </button>
         </div>

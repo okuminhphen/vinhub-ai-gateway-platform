@@ -33,6 +33,18 @@ export function constraintsForSave(
   };
 }
 
+export function initialInputLimit(existing?: Constraints | null): string {
+  return String(existing?.max_input_tokens ?? "");
+}
+
+export function inputLimitError(value: string, serverLimit: number, savedLimit?: number | null) {
+  if (!value.trim()) return undefined;
+  const limit = Number(value);
+  if (!Number.isInteger(limit) || limit < 128) return "invalid";
+  if (limit !== savedLimit && limit > serverLimit) return "above_server";
+  return undefined;
+}
+
 export function rulesForSave(
   defaultRoutes: RoutingRule[], savedRules: RoutingRule[], removeLegacyGroups = false,
 ): RoutingRule[] {

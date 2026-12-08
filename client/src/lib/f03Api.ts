@@ -98,6 +98,7 @@ export type RuntimeCheck = {
 };
 export type RuntimeLimits = {
   max_cost_usd: string;
+  max_input_tokens: number;
   request_timeout_ms: number;
   attempt_timeout_ms: number;
 };

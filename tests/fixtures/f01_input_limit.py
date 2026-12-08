@@ -15,8 +15,8 @@ from src.services.policy_store import PolicyStore
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 
 
-@pytest.fixture
-def input_limit_runtime(monkeypatch):
+@pytest.fixture(name="input_limit_runtime")
+def make_input_limit_runtime(monkeypatch):
     actor = Actor(id="admin_limits", role="platform_admin")
     store = PolicyStore()
     catalog = CatalogService.for_store(store, SuccessfulCatalogVerifier())

@@ -11,7 +11,7 @@ from src.models.routing import ProviderCompletion
 from src.services.litellm_provider import LiteLLMProvider
 from src.services.prompt_routing import ProviderCallError
 from src.services.rate_limit import SlidingWindowRateLimiter
-from tests.fixtures.f01_input_limit import input_limit_runtime  # noqa: F401
+from tests.fixtures.f01_input_limit import make_input_limit_runtime  # noqa: F401
 from tests.fixtures.f05.runtime import regression_request
 from tests.fixtures.g1_integration_preview import configure_demo
 
