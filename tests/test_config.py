@@ -1,4 +1,9 @@
-from src.config import Settings
+import logging
+
+import pytest
+from pydantic import ValidationError
+
+from src.config import Settings, log_gateway_public_base_url_status
 
 
 def test_agent_max_iterations_default_matches_env_example():
@@ -22,3 +27,70 @@ def test_local_infrastructure_urls_are_loaded_from_dotenv(tmp_path, monkeypatch)
 
     assert settings.database_url == database_url
     assert settings.redis_url == redis_url
+
+
+# ---- F02-05: GATEWAY_PUBLIC_BASE_URL ----
+
+
+def test_gateway_public_base_url_defaults_to_empty(monkeypatch):
+    monkeypatch.delenv("GATEWAY_PUBLIC_BASE_URL", raising=False)
+    assert Settings(_env_file=None).gateway_public_base_url == ""
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("https://gw.example.test/", "https://gw.example.test"),
+        ("  https://gw.example.test:8443  ", "https://gw.example.test:8443"),
+        ("http://localhost:8000", "http://localhost:8000"),
+    ],
+)
+def test_gateway_public_base_url_is_normalized(raw, expected):
+    assert Settings(_env_file=None, gateway_public_base_url=raw).gateway_public_base_url == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "gw.example.test",
+        "ftp://gw.example.test",
+        "https://",
+        "https://gw.example.test/api",
+        "https://gw.example.test?x=1",
+        "https://gw.example.test#frag",
+        "not a url",
+    ],
+)
+def test_gateway_public_base_url_rejects_malformed_values(raw):
+    with pytest.raises(ValidationError, match="GATEWAY_PUBLIC_BASE_URL"):
+        Settings(_env_file=None, gateway_public_base_url=raw)
+
+
+def test_gateway_public_base_url_production_requires_https():
+    with pytest.raises(ValidationError, match="GATEWAY_PUBLIC_BASE_URL"):
+        Settings(_env_file=None, app_env="production", gateway_public_base_url="http://gw.example.test")
+
+
+def test_gateway_public_base_url_production_accepts_https():
+    settings = Settings(_env_file=None, app_env="production", gateway_public_base_url="https://gw.example.test")
+    assert settings.gateway_public_base_url == "https://gw.example.test"
+
+
+def test_gateway_public_base_url_loaded_from_env(monkeypatch):
+    monkeypatch.setenv("GATEWAY_PUBLIC_BASE_URL", "https://gw.example.test/")
+    assert Settings(_env_file=None).gateway_public_base_url == "https://gw.example.test"
+
+
+def test_production_without_public_base_url_logs_warning(caplog):
+    settings = Settings(_env_file=None, app_env="production", gateway_public_base_url="")
+    with caplog.at_level(logging.WARNING, logger="src.config"):
+        log_gateway_public_base_url_status(settings)
+    assert "GATEWAY_PUBLIC_BASE_URL" in caplog.text
+
+
+@pytest.mark.parametrize(("env", "url"), [("development", ""), ("production", "https://gw.example.test")])
+def test_public_base_url_warning_only_for_production_without_value(caplog, env, url):
+    settings = Settings(_env_file=None, app_env=env, gateway_public_base_url=url)
+    with caplog.at_level(logging.WARNING, logger="src.config"):
+        log_gateway_public_base_url_status(settings)
+    assert "GATEWAY_PUBLIC_BASE_URL" not in caplog.text

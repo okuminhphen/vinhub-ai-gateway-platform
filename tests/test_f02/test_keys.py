@@ -141,3 +141,55 @@ def test_integration_guide_out_of_scope_404_and_requires_auth(client, eng_a, eng
     app_b = _app(client, eng_b)
     assert client.get(f"/api/v1/applications/{app_b['id']}/integration", headers=eng_a).status_code == 404
     assert client.get(f"/api/v1/applications/{app_b['id']}/integration").status_code == 401
+
+
+# ---- F02-05: URL công khai của Gateway trong mẫu tích hợp ----
+
+
+def _public_base(monkeypatch, value):
+    from src.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "gateway_public_base_url", value)
+
+
+def test_integration_guide_uses_public_base_url_not_request_host(client, eng_a, monkeypatch):
+    _public_base(monkeypatch, "https://gw.example.test")
+    app = _app(client, eng_a)
+    r = client.get(f"/api/v1/applications/{app['id']}/integration", headers={**eng_a, "Host": "10.1.2.3:8000"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["gateway_endpoint"] == "https://gw.example.test/v1/chat/completions"
+    assert body["models_endpoint"] == "https://gw.example.test/v1/models"
+    assert "curl -X POST https://gw.example.test/v1/chat/completions" in body["sample_curl"]
+    assert "10.1.2.3" not in r.text and "http://" not in r.text
+
+
+def test_integration_guide_public_base_url_trailing_slash_has_no_double_slash(client, eng_a, monkeypatch):
+    from src.config import Settings
+
+    normalized = Settings(_env_file=None, gateway_public_base_url="https://gw.example.test/").gateway_public_base_url
+    _public_base(monkeypatch, normalized)
+    app = _app(client, eng_a)
+    body = client.get(f"/api/v1/applications/{app['id']}/integration", headers=eng_a).json()
+    assert body["gateway_endpoint"] == "https://gw.example.test/v1/chat/completions"
+    assert "//v1" not in body["gateway_endpoint"] and "//v1" not in body["sample_curl"]
+
+
+def test_integration_guide_without_public_base_url_uses_request_url(client, eng_a, monkeypatch):
+    _public_base(monkeypatch, "")
+    app = _app(client, eng_a)
+    r = client.get(f"/api/v1/applications/{app['id']}/integration", headers={**eng_a, "Host": "10.1.2.3:8000"})
+    body = r.json()
+    assert body["gateway_endpoint"] == "http://10.1.2.3:8000/v1/chat/completions"
+    assert body["models_endpoint"] == "http://10.1.2.3:8000/v1/models"
+
+
+def test_integration_guide_with_public_base_url_keeps_scope_and_sample_key(client, eng_a, eng_b, monkeypatch):
+    _public_base(monkeypatch, "https://gw.example.test")
+    app_a = _app(client, eng_a)
+    created = _make_key(client, eng_a, app_a["id"])
+    r = client.get(f"/api/v1/applications/{app_a['id']}/integration", headers=eng_a)
+    assert r.json()["sample_key"] == "gw_YOUR_GATEWAY_KEY" and created["key"] not in r.text
+    app_b = _app(client, eng_b)
+    assert client.get(f"/api/v1/applications/{app_b['id']}/integration", headers=eng_a).status_code == 404
+    assert client.get(f"/api/v1/applications/{app_b['id']}/integration").status_code == 401

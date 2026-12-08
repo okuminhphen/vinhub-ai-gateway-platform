@@ -63,9 +63,9 @@ Compose dừng ngay khi thiếu một trong các biến sau.
 | `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | Mật khẩu ngẫu nhiên, chỉ dùng trong mạng nội bộ |
 | `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` | Fernet key mã hoá provider key lưu trong PostgreSQL. Lưu bản sao an toàn ngoài máy chủ |
 
-Compose tự đặt `APP_ENV=production`, `CORS_ORIGINS=https://<domain>`, `AUTH_TRUST_FORWARDED_FOR=true` (Caddy ghi đè `X-Forwarded-For` bằng IP kết nối thật) và `LIVE_DEMO_ENABLED=false`. Các biến khác (`F01_*`, `LANGFUSE_*`, ngưỡng đăng nhập) đọc từ `deploy/https/.env`.
+Compose tự đặt `APP_ENV=production`, `CORS_ORIGINS=https://<domain>`, `GATEWAY_PUBLIC_BASE_URL=https://<domain>` (endpoint và mẫu `curl` ở tab Code của Playground, F02-05), `AUTH_TRUST_FORWARDED_FOR=true` (Caddy ghi đè `X-Forwarded-For` bằng IP kết nối thật) và `LIVE_DEMO_ENABLED=false`. Các biến khác (`F01_*`, `LANGFUSE_*`, ngưỡng đăng nhập) đọc từ `deploy/https/.env`.
 
-Backend production còn tự kiểm tra lúc khởi động: `DATABASE_URL` phải là PostgreSQL, `AUTH_SECRET` đủ dài, `CORS_ORIGINS` không rỗng, không có `*` và không có origin `http://` công khai.
+Backend production còn tự kiểm tra lúc khởi động: `DATABASE_URL` phải là PostgreSQL, `AUTH_SECRET` đủ dài, `CORS_ORIGINS` không rỗng, không có `*` và không có origin `http://` công khai, `GATEWAY_PUBLIC_BASE_URL` (nếu đặt) phải là origin `https` không có path. Để trống biến này thì backend vẫn chạy nhưng ghi cảnh báo, và mẫu tích hợp suy ra URL từ request (thường là `http` sau proxy).
 
 ## Các bước khi đã có máy chủ và domain
 
