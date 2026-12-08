@@ -51,7 +51,7 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 ### Giới hạn hiện tại
 
 - Circuit breaker và bộ đếm dự phòng khi Redis lỗi nằm trong bộ nhớ của từng tiến trình. Các worker giữ trạng thái riêng trong những trường hợp này. [Circuit breaker](src/services/prompt_routing.py) · [Bộ đếm dự phòng](src/services/rate_limit.py)
-- `/health` xác nhận API đang phản hồi. Endpoint chưa kiểm tra trạng thái PostgreSQL, Redis hoặc provider. [Health endpoint](src/main.py)
+- `/health` xác nhận API đang phản hồi và không kiểm tra PostgreSQL, Redis hoặc provider. `/ready` kiểm tra thêm PostgreSQL và trả `503` khi bản backend đó không dùng được DB. [Health và readiness](src/main.py) · [Chạy nhiều bản backend](docs/architecture_diagram.md#triển-khai-và-scale-ngang)
 
 ## Tech stack
 

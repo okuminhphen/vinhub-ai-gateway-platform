@@ -18,7 +18,7 @@ litellm==1.110.2
 httpx2>=2.10.0,<3
 
 # Database
-psycopg[binary]>=3.2,<4
+psycopg[binary,pool]>=3.2,<4
 cryptography>=50.0.2,<51
 
 # Shared Gateway rate limit when REDIS_URL is set

@@ -182,3 +182,50 @@ flowchart TD
 Jev nhận nội dung đã xử lý bởi Guardrail Policy khi app có guardrail active. Với app chưa kích hoạt guardrail, đường định tuyến thông minh hiện chuyển tiếp nội dung vào Jev trước bước che PII ở `PromptRouter`.
 
 Nguồn code: [ActivePolicyGateway](../src/services/active_gateway.py) · [Gateway](../src/services/gateway.py) · [SmartRouter](../src/services/smart_routing/router.py) · [JevClient](../src/services/smart_routing/jev_client.py) · [Xếp hạng](../src/services/smart_routing/policy_engine.py).
+
+## Triển khai và scale ngang
+
+Backend là tầng duy nhất được nhân bản. Mọi dữ liệu mà hai request liên tiếp cần chung đều nằm ở PostgreSQL hoặc Redis, nên load balancer chia request cho bản nào cũng được và không cần sticky session.
+
+```mermaid
+flowchart TB
+    accTitle: Triển khai nhiều bản backend
+    accDescr: Load balancer chia request cho nhiều bản backend không giữ state. Các bản dùng chung PostgreSQL và Redis, và cùng gọi provider. Worker jobs chạy một bản riêng.
+
+    Client["Ứng dụng nội bộ và Dashboard"]
+    LB["Load balancer · chia vòng tròn, bỏ bản không nhận kết nối"]
+    subgraph Api["Tầng API không giữ state · thêm bớt bản tự do"]
+        B1["Backend 1 · pool PostgreSQL có trần"]
+        B2["Backend 2 · pool PostgreSQL có trần"]
+        BN["Backend N"]
+    end
+    Jobs["Worker jobs · một bản"]
+    PG[("PostgreSQL · app, key, policy, trace")]
+    Redis[("Redis · rate limit, cache phản hồi")]
+    Provider["Provider LLM · quota theo key"]
+
+    Client --> LB
+    LB --> B1 & B2 & BN
+    B1 & B2 & BN --> PG
+    B1 & B2 & BN --> Redis
+    B1 & B2 & BN --> Provider
+    Jobs --> PG
+```
+
+| Dữ liệu | Nơi giữ | Hệ quả khi chạy nhiều bản |
+| --- | --- | --- |
+| Policy active, guardrail, catalog, key provider | PostgreSQL, đọc lại ở mỗi request | Kích hoạt hoặc khôi phục policy có hiệu lực trên mọi bản ở request kế tiếp. |
+| Gateway key, phiên đăng nhập, quyền theo app | PostgreSQL | Thu hồi key hoặc phiên có hiệu lực trên mọi bản. |
+| Trace và lượt gọi | PostgreSQL, ghi trước khi trả kết quả | Dashboard thấy đủ request dù bản nào phục vụ. |
+| Bộ đếm rate limit | Redis, tính bằng đồng hồ của Redis | Giới hạn theo app là một con số chung. Khi Redis lỗi, mỗi bản tạm đếm riêng nên giới hạn thực tế nhân theo số bản. |
+| Cache phản hồi | Redis, nội dung đã mã hoá | Bản này ghi, bản khác đọc được. Xoá cache theo app có hiệu lực chung. |
+| Migration lúc khởi động | PostgreSQL advisory lock | Nhiều bản khởi động cùng lúc, chỉ một bản chạy DDL. |
+| Lượt chạy eval F05 | Bảng claim trong PostgreSQL | Hai bản không chạy trùng một run. Run chạy nền trong tiến trình của bản đã nhận. |
+| Circuit breaker theo provider | Bộ nhớ của từng bản | Mỗi bản tự đếm lỗi và tự mở mạch. |
+| Fingerprint runtime | Biến `F01_*` của từng bản | Các bản phải dùng chung một file env, nếu không bằng chứng F05 khớp bản này mà lệch bản kia. |
+
+Pool PostgreSQL tắt theo mặc định (`DATABASE_POOL_MAX_SIZE=0`): mỗi truy vấn mở một kết nối riêng. Khi nhân bản backend, đặt trần cho từng bản sao cho số bản × `DATABASE_POOL_MAX_SIZE` nhỏ hơn `max_connections` của PostgreSQL. Lượt mượn kết nối chờ quá `DATABASE_POOL_TIMEOUT_SECONDS` nhận `503 SERVICE_UNAVAILABLE`. Request A/B ở nhánh B giữ một kết nối trong lúc mở thêm kết nối khác, nên trần của pool cần lớn hơn số request A/B đồng thời dự kiến.
+
+`GET /health` cho biết tiến trình còn chạy. `GET /ready` chạy thêm một truy vấn tới PostgreSQL và trả `503` khi bản đó không dùng được DB, để load balancer có kiểm tra chủ động loại bản đó ra. Thêm bản backend không làm tăng quota của provider: khi provider trả 429, Gateway xử lý bằng fallback theo policy.
+
+Nguồn code: [Pool và migration](../src/db.py) · [Lifespan, `/health` và `/ready`](../src/main.py) · [Rate limit](../src/services/rate_limit.py) · [Cache phản hồi](../src/services/response_cache.py) · [Compose demo nhiều bản](../deploy/scale-demo/compose.yml) · [Kịch bản demo](deploy/scale-out-demo.md)
