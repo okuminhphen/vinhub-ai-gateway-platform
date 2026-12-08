@@ -232,6 +232,7 @@ def test_jev_http_cache_model_scope_token_caps_and_guardrail_count(pilot, monkey
     assert masked.status_code == 200
     assert trace_for(pilot, masked)["pii_masked_count"] == 3
     assert masked.headers["x-gateway-cache"] == "bypass"
+    assert pilot.llm.classifier_inputs == []
 
 
 def send(pilot, prompt, *, playground=False, model="auto"):

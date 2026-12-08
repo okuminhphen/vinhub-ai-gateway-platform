@@ -8,6 +8,7 @@ import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
+from functools import cache
 from hashlib import sha256
 from time import monotonic
 from typing import Annotated, Literal, cast
@@ -66,6 +67,12 @@ def classifier_reasoning_effort(model: str) -> str | None:
     if model.startswith(("gpt-5", "o")):
         return "minimal"
     return None
+
+
+@cache
+def _classifier_input_overhead(version: ClassifierPromptVersion) -> int:
+    # Reserve the classifier template, delimiters and response schema.
+    return len(load_classifier_prompt(version).encode("utf-8")) + 512
 
 
 class ActiveRoutingSettings(BaseSettings):
@@ -128,9 +135,11 @@ class ActiveRoutingSettings(BaseSettings):
 
     @property
     def classifier_reservation(self) -> int:
-        # The extra framing includes the delimiters, response schema and classifier template.
-        max_input = self.max_input_tokens + len(load_classifier_prompt(self.classifier_prompt_version).encode("utf-8")) + 512
-        maximum = (max_input * self.classifier_price_in + self.classifier_max_output * self.classifier_price_out)
+        return self.classifier_reservation_for(self.max_input_tokens)
+
+    def classifier_reservation_for(self, input_bound: int) -> int:
+        classifier_input = input_bound + _classifier_input_overhead(self.classifier_prompt_version)
+        maximum = classifier_input * self.classifier_price_in + self.classifier_max_output * self.classifier_price_out
         return _reserve(maximum / _PRICE_SCALE)
 
     def fingerprint(self, *, classifier_available: bool, environment: str) -> str:
@@ -274,7 +283,6 @@ class ActivePolicyGateway(Gateway):
             item.strip() for item in settings.f05_routing_experiment_live_apps.split(",") if item.strip()
         )
         self._egress_apps = {value.strip() for value in config.external_egress_app_ids.split(",") if value.strip()}
-        self._classifier_cost = config.classifier_reservation if classifier else 0
         self.routing_fingerprint = config.fingerprint(
             classifier_available=classifier is not None, environment=settings.app_env,
         )
@@ -582,11 +590,13 @@ class ActivePolicyGateway(Gateway):
             for rule in snapshot.rules
         }
         defaults = {difficulty: task_routes.pop(("default", difficulty), ()) for difficulty in DIFFICULTIES}
+        uses_jev = snapshot.smart_routing is not None and self.smart_router is not None
+        classifier_cost = config.classifier_reservation_for(input_bound) if self.classifier is not None and not uses_jev else 0
         policy = PolicySnapshot(
             version=record.version, app_id=app_id, models=tuple(models), routes=defaults,
             task_routes=task_routes, uncertain_difficulty=snapshot.uncertain_difficulty,
             max_latency_ms=request_ms, max_cost_units=int(cost_limit * _COST_SCALE), allow_external_egress=allow_egress,
-            classifier_cost_units=self._classifier_cost, use_rubric_on_classifier_failure=False,
+            classifier_cost_units=classifier_cost, use_rubric_on_classifier_failure=False,
             fallback_on=frozenset(snapshot.fallback_on), injection_action=snapshot.injection_action,
             numbered_pii=True, response_pii_filter=config.pii_mode_for(app_id),
         )

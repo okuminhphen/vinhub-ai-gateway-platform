@@ -2,11 +2,13 @@
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from unittest.mock import Mock
 
 import pytest
 
 from src.models.f02 import ChatMessage
 from src.services.active_gateway import ActiveRoutingSettings
+from src.services.litellm_provider import input_token_bound
 from src.services.playground import RoutingError
 from tests.fixtures.f01_input_limit import input_limit_runtime  # noqa: F401
 
@@ -54,3 +56,32 @@ def test_default_budget_considers_long_input_at_two_fifty_per_million(input_limi
     plan = gateway.bind_snapshot(record, APP_ID, messages, datetime.now(UTC))
 
     assert bool(plan.policy.models) is eligible
+
+
+def test_short_request_reservation_and_output_do_not_scale_with_server_ceiling(input_limit_runtime):
+    record = input_limit_runtime.save_policy(APP_ID, limit=4096)
+    messages = [ChatMessage(role="user", content="Short prompt")]
+    at = datetime.now(UTC)
+    plans = []
+    for ceiling in (2048, 32768):
+        config = ActiveRoutingSettings(_env_file=None, max_input_tokens=ceiling)
+        gateway = input_limit_runtime.gateway(config, classifier=Mock())
+        request = gateway.bind_snapshot(record, APP_ID, messages, at)
+        assert request.policy.classifier_cost_units == config.classifier_reservation_for(
+            input_token_bound([messages[0].model_dump()]),
+        )
+        ceiling_plan = gateway.plan_snapshot(record, APP_ID, at)
+        assert ceiling_plan.policy.classifier_cost_units == config.classifier_reservation_for(min(ceiling, 4096))
+        binding = request.providers[input_limit_runtime.provider.id]._bindings[input_limit_runtime.model.id]
+        plans.append((request.policy.models, binding.max_output_tokens, request.policy.classifier_cost_units))
+    assert plans[0] == plans[1]
+
+
+def test_jev_reserves_nothing_for_the_legacy_classifier(input_limit_runtime):
+    record = input_limit_runtime.save_policy(APP_ID, smart_routing={"strategy": "balanced"})
+    gateway = input_limit_runtime.gateway(classifier=Mock(), smart_router=Mock())
+    at = datetime.now(UTC)
+
+    assert gateway.plan_snapshot(record, APP_ID, at).policy.classifier_cost_units == 0
+    messages = [ChatMessage(role="user", content="Short prompt")]
+    assert gateway.bind_snapshot(record, APP_ID, messages, at).policy.classifier_cost_units == 0
