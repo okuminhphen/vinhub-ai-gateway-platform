@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { f02Api, getToken, setToken } from "@/lib/f02Api";
@@ -46,6 +47,7 @@ const ROLE_LABEL = { ai_engineer: "AI Engineer", platform_admin: "Platform Admin
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -164,6 +166,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onClick={async () => {
                     setSigningOut(true);
                     await f02Api.logout();
+                    queryClient.clear();
                     setUser(null);
                     router.replace("/login");
                   }}

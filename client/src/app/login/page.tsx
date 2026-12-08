@@ -40,7 +40,7 @@ export default function LoginPage() {
       const destination = knownPage || dashboardQueryPath.test(next) || reportPath.test(next) ? next : "/applications";
       router.prefetch(destination);
       setTarget(destination);
-      const wait = matchMedia("(prefers-reduced-motion: reduce)").matches ? 300 : 1600;
+      const wait = matchMedia("(prefers-reduced-motion: reduce)").matches ? 150 : 500;
       window.setTimeout(() => router.replace(destination), wait);
     } catch (err) {
       setError(

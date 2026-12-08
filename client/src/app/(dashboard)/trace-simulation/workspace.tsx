@@ -1,11 +1,14 @@
 "use client";
 
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useSessionUser } from "@/components/AppShell";
 import { ApplicationName, ModelName, useDisplayNames } from "@/components/DisplayNames";
+import { queryKeys } from "@/components/QueryProvider";
 import {
   Card,
+  DataTable,
   EmptyState,
   ErrorNote,
   Modal,
@@ -15,6 +18,7 @@ import {
   btnGhost,
   btnPrimary,
   input,
+  type Column,
 } from "@/components/ui";
 import { useReadableApps } from "@/app/_observability/use-readable-apps";
 import { ApiClientError } from "@/lib/f02Api";
@@ -25,8 +29,6 @@ import {
   type ParetoExclusion,
   type SimulatedParetoPoint,
   type SimulationScenarioInput,
-  type TraceDiagnosticsResponse,
-  type TraceSimulationResponse,
 } from "@/lib/traceSimulation";
 import { DiagnosticsPanel } from "./diagnostics-panel";
 import { ParetoChart } from "./pareto-chart";
@@ -68,100 +70,108 @@ function exclusionText(code: ParetoExclusion) {
   return tr("Có request không định tuyến được", "Unroutable requests");
 }
 
+function buildWindow(windowOpt: WindowOption) {
+  const end = new Date();
+  const start = new Date(end.getTime() - WINDOW_HOURS[windowOpt] * 3600 * 1000);
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
 export function TraceSimulationWorkspace() {
   const user = useSessionUser();
   const appIds = useReadableApps();
   const names = useDisplayNames();
+  const queryClient = useQueryClient();
   const isAdmin = user?.role === "platform_admin";
 
   const [tab, setTab] = useState<ActiveTab>("simulation");
   const [appId, setAppId] = useState<string>("");
   const [windowOpt, setWindowOpt] = useState<WindowOption>("7d");
   const [customScenarios, setCustomScenarios] = useState<SimulationScenarioInput[]>([]);
-  const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(null);
-
-  const [simData, setSimData] = useState<TraceSimulationResponse | null>(null);
-  const [diagData, setDiagData] = useState<TraceDiagnosticsResponse | null>(null);
-  const [reloadTick, setReloadTick] = useState(0);
-  const [settledTick, setSettledTick] = useState(-1);
-  const [error, setError] = useState("");
-  const loading = settledTick !== reloadTick;
+  const [expandedScenarioId, setExpandedScenarioId] = useState<string | null>(null);
+  const [scenarioSearch, setScenarioSearch] = useState("");
 
   // Admin Draft Creation Modal state
   const [draftTarget, setDraftTarget] = useState<SimulatedParetoPoint | null>(null);
   const [draftAppId, setDraftAppId] = useState("");
   const [draftName, setDraftName] = useState("");
   const [draftReason, setDraftReason] = useState("");
-  const [draftBusy, setDraftBusy] = useState(false);
-  const [draftError, setDraftError] = useState("");
   const [createdDraft, setCreatedDraft] = useState<PolicyVersion | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    const targetTick = reloadTick;
-    const now = new Date();
-    const start = new Date(now.getTime() - WINDOW_HOURS[windowOpt] * 3600 * 1000);
+  const scenariosSignature = useMemo(() => JSON.stringify(customScenarios), [customScenarios]);
 
-    async function fetchAll() {
-      try {
-        const [sim, diag] = await Promise.all([
-          traceSimulationApi.runSimulation({
-            application_id: appId || null,
-            start: start.toISOString(),
-            end: now.toISOString(),
-            include_default_presets: true,
-            scenarios: customScenarios,
-          }),
-          traceSimulationApi.fetchDiagnostics({
-            application_id: appId || null,
-            from: start.toISOString(),
-            to: now.toISOString(),
-          }),
-        ]);
-        if (cancelled) return;
-        setError("");
-        setSimData(sim);
-        setDiagData(diag);
-        setSelectedScenarioId((prev) =>
-          prev && sim.points.some((p) => p.scenario_id === prev)
-            ? prev
-            : (sim.points.find((p) => p.status === "frontier" && !p.is_baseline)?.scenario_id ??
-              sim.points[0]?.scenario_id ??
-              null),
-        );
-      } catch (err) {
-        if (cancelled) return;
-        setError(
-          err instanceof ApiClientError
-            ? err.message
-            : tr("Không tải được dữ liệu mô phỏng và chẩn đoán.", "Failed to load simulation and diagnostics data."),
-        );
-      } finally {
-        if (!cancelled) setSettledTick(targetTick);
-      }
-    }
+  const simQuery = useQuery({
+    queryKey: queryKeys.traceSimulation({ appId: appId || "all", windowOpt, scenariosSignature }),
+    queryFn: () => {
+      const { start, end } = buildWindow(windowOpt);
+      return traceSimulationApi.runSimulation({
+        application_id: appId || null,
+        start,
+        end,
+        include_default_presets: true,
+        scenarios: customScenarios,
+      });
+    },
+    placeholderData: keepPreviousData,
+  });
 
-    void fetchAll();
-    return () => {
-      cancelled = true;
-    };
-  }, [appId, windowOpt, customScenarios, reloadTick]);
+  const diagQuery = useQuery({
+    queryKey: queryKeys.traceDiagnostics({ appId: appId || "all", windowOpt }),
+    queryFn: () => {
+      const { start, end } = buildWindow(windowOpt);
+      return traceSimulationApi.fetchDiagnostics({
+        application_id: appId || null,
+        from: start,
+        to: end,
+      });
+    },
+    placeholderData: keepPreviousData,
+  });
 
-  function triggerReload() {
-    setReloadTick((t) => t + 1);
+  const createDraftMutation = useMutation({
+    mutationFn: (vars: {
+      applicationId: string;
+      scenarioId: string;
+      name: string;
+      objective: NonNullable<SimulatedParetoPoint["objective"]>;
+      blockedModelIds: string[];
+      reason: string;
+    }) =>
+      traceSimulationApi.createDraftFromSimulation(vars.applicationId, {
+        scenario_id: vars.scenarioId,
+        name: vars.name,
+        objective: vars.objective,
+        blocked_model_ids: vars.blockedModelIds,
+        reason: vars.reason,
+      }),
+    onSuccess: (created) => {
+      setCreatedDraft(created);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.policies() });
+    },
+  });
+
+  const simData = simQuery.data ?? null;
+  const diagData = diagQuery.data ?? null;
+  const isFetching = simQuery.isFetching || diagQuery.isFetching;
+  const queryError = simQuery.error ?? diagQuery.error;
+  const errorMessage = queryError
+    ? queryError instanceof ApiClientError
+      ? queryError.message
+      : tr("Không tải được dữ liệu mô phỏng và chẩn đoán.", "Failed to load simulation and diagnostics data.")
+    : "";
+
+  function refreshAll() {
+    void Promise.all([simQuery.refetch(), diagQuery.refetch()]);
   }
 
   function addCustomScenario(scenario: SimulationScenarioInput) {
-    const next = [...customScenarios.filter((s) => s.id !== scenario.id), scenario].slice(0, 12);
-    setCustomScenarios(next);
-    setSelectedScenarioId(scenario.id);
+    setCustomScenarios((prev) => [...prev.filter((s) => s.id !== scenario.id), scenario].slice(0, 12));
+    setExpandedScenarioId(scenario.id);
     setTab("simulation");
-    setReloadTick((t) => t + 1);
   }
 
   function removeCustomScenario(id: string) {
     setCustomScenarios((prev) => prev.filter((s) => s.id !== id));
-    setReloadTick((t) => t + 1);
+    if (expandedScenarioId === id) setExpandedScenarioId(null);
   }
 
   function openDraftModal(point: SimulatedParetoPoint) {
@@ -175,43 +185,184 @@ export function TraceSimulationWorkspace() {
         `Created from Pareto simulation (${point.scenario_id}): ${point.configuration}`,
       ),
     );
-    setDraftError("");
+    createDraftMutation.reset();
     setCreatedDraft(null);
   }
 
-  async function submitDraft(event: FormEvent<HTMLFormElement>) {
+  function submitDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draftTarget || !draftTarget.objective || !draftAppId) return;
-    setDraftBusy(true);
-    setDraftError("");
-    try {
-      const created = await traceSimulationApi.createDraftFromSimulation(draftAppId, {
-        scenario_id: draftTarget.scenario_id,
-        name: draftName.trim(),
-        objective: draftTarget.objective,
-        blocked_model_ids: draftTarget.blocked_model_ids,
-        reason: draftReason.trim(),
-      });
-      setCreatedDraft(created);
-    } catch (err) {
-      setDraftError(
-        err instanceof ApiClientError
-          ? err.message
-          : tr("Không thể tạo Draft Policy.", "Could not create Draft Policy."),
-      );
-    } finally {
-      setDraftBusy(false);
-    }
+    createDraftMutation.mutate({
+      applicationId: draftAppId,
+      scenarioId: draftTarget.scenario_id,
+      name: draftName.trim(),
+      objective: draftTarget.objective,
+      blockedModelIds: draftTarget.blocked_model_ids,
+      reason: draftReason.trim(),
+    });
   }
 
   const frontierCount = useMemo(
     () => simData?.points.filter((p) => p.status === "frontier").length ?? 0,
     [simData],
   );
-  const selectedPoint = useMemo(
-    () => simData?.points.find((p) => p.scenario_id === selectedScenarioId) ?? null,
-    [simData, selectedScenarioId],
-  );
+
+  const filteredPoints = useMemo(() => {
+    const pts = simData?.points ?? [];
+    const q = scenarioSearch.trim().toLowerCase();
+    if (!q) return pts;
+    return pts.filter(
+      (pt) =>
+        pt.name.toLowerCase().includes(q) ||
+        pt.configuration.toLowerCase().includes(q) ||
+        pt.status.toLowerCase().includes(q),
+    );
+  }, [simData, scenarioSearch]);
+
+  const tableColumns = useMemo<Column<SimulatedParetoPoint>[]>(() => {
+    const cols: Column<SimulatedParetoPoint>[] = [
+      {
+        header: tr("Kịch bản", "Scenario"),
+        cell: (pt) => {
+          const isOpen = expandedScenarioId === pt.scenario_id;
+          return (
+            <div className="flex items-start gap-2">
+              <span
+                aria-hidden="true"
+                className="mt-0.5 inline-block w-3 text-xs text-[var(--muted)]"
+              >
+                {isOpen ? "▾" : "▸"}
+              </span>
+              <div>
+                <div className="font-medium text-[var(--ink)]">{pt.name}</div>
+                <div className="text-[11px] text-[var(--muted)]">
+                  {pt.configuration} · <span className="uppercase">{pt.metrics.measurement_mode}</span>
+                </div>
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        header: tr("Chi phí (USD)", "Cost (USD)"),
+        cell: (pt) => {
+          const delta = pt.delta_vs_baseline;
+          return (
+            <div>
+              <div className="font-medium">{fmtCost(pt.metrics.total_cost_usd)}</div>
+              {delta?.cost_delta_pct != null && (
+                <div className={`text-[11px] ${delta.cost_delta_pct <= 0 ? "text-[var(--success)]" : "text-[var(--error)]"}`}>
+                  {fmtDeltaPct(delta.cost_delta_pct)}
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        header: "P95 Latency",
+        cell: (pt) => {
+          const delta = pt.delta_vs_baseline;
+          return (
+            <div>
+              <div className="font-medium">
+                {pt.metrics.p95_latency_ms != null ? `${pt.metrics.p95_latency_ms} ms` : "N/A"}
+              </div>
+              {delta?.p95_latency_delta_ms != null && (
+                <div className={`text-[11px] ${delta.p95_latency_delta_ms <= 0 ? "text-[var(--success)]" : "text-[var(--error)]"}`}>
+                  {delta.p95_latency_delta_ms > 0 ? "+" : ""}
+                  {delta.p95_latency_delta_ms} ms
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        header: tr("Chất lượng F05", "F05 Quality"),
+        cell: (pt) => (
+          <div>
+            <div>{fmtPct(pt.metrics.quality_score)}</div>
+            <div className="text-[11px] text-[var(--muted)]">
+              {pt.metrics.coverage.quality.available}/{pt.metrics.coverage.quality.total}
+            </div>
+          </div>
+        ),
+      },
+      {
+        header: "Jev Suitability",
+        cell: (pt) => (
+          <div>
+            <div>{fmtPct(pt.metrics.expected_suitability)}</div>
+            <div className="text-[11px] text-[var(--muted)]">
+              {pt.metrics.coverage.suitability.available}/{pt.metrics.coverage.suitability.total}
+            </div>
+          </div>
+        ),
+      },
+      {
+        header: tr("Rủi ro lỗi", "Error Risk"),
+        cell: (pt) => (
+          <div>
+            <div>{fmtPct(pt.metrics.estimated_error_rate)}</div>
+            {pt.metrics.no_route_count > 0 && (
+              <div className="text-[11px] text-[var(--error)]">NO_ROUTE: {pt.metrics.no_route_count}</div>
+            )}
+          </div>
+        ),
+      },
+      {
+        header: tr("Biên Pareto", "Pareto"),
+        cell: (pt) =>
+          pt.status === "frontier" ? (
+            <StatusBadge tone="green">{tr("Trên biên", "On frontier")}</StatusBadge>
+          ) : pt.status === "dominated" ? (
+            <div>
+              <StatusBadge tone="gray">{tr("Bị trội", "Dominated")}</StatusBadge>
+              <div className="mt-0.5 text-[11px] text-[var(--muted)]">
+                {tr("bởi", "by")} {pt.dominated_by.slice(0, 2).join(", ")}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <StatusBadge tone="amber">{tr("Loại khỏi biên", "Excluded")}</StatusBadge>
+              <div className="mt-0.5 text-[11px] text-[var(--muted)]">
+                {pt.exclusions.map(exclusionText).join(" · ")}
+              </div>
+            </div>
+          ),
+      },
+    ];
+
+    if (isAdmin) {
+      cols.push({
+        header: tr("Thao tác", "Action"),
+        cell: (pt) =>
+          pt.kind === "smart_routing" && pt.objective ? (
+            <button
+              type="button"
+              className={btnGhost}
+              onClick={(e) => {
+                e.stopPropagation();
+                openDraftModal(pt);
+              }}
+            >
+              {tr("Tạo Draft F03", "Create Draft")}
+            </button>
+          ) : (
+            <span className="text-xs text-[var(--muted)]">—</span>
+          ),
+      });
+    }
+    return cols;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, expandedScenarioId]);
+
+  const draftError = createDraftMutation.error
+    ? createDraftMutation.error instanceof ApiClientError
+      ? createDraftMutation.error.message
+      : tr("Không thể tạo Draft Policy.", "Could not create Draft Policy.")
+    : "";
 
   return (
     <div className="space-y-5">
@@ -222,8 +373,8 @@ export function TraceSimulationWorkspace() {
           "Quantitative Cost–Quality–Latency counterfactual simulation on real traces with zero LLM calls, plus 6-stage automated failure localization.",
         )}
       >
-        <button type="button" className={btnPrimary} onClick={triggerReload} disabled={loading}>
-          {loading ? tr("Đang phân tích…", "Analyzing…") : tr("Chạy lại phân tích", "Re-run analysis")}
+        <button type="button" className={btnPrimary} onClick={refreshAll} disabled={isFetching}>
+          {isFetching ? tr("Đang phân tích…", "Analyzing…") : tr("Chạy lại phân tích", "Re-run analysis")}
         </button>
       </PageHeader>
 
@@ -232,15 +383,10 @@ export function TraceSimulationWorkspace() {
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid min-w-[200px] flex-1 gap-1 text-xs font-medium text-[var(--muted)]">
             {tr("Phạm vi ứng dụng", "Application scope")}
-            <select
-              className={input}
-              value={appId}
-              onChange={(e) => {
-                setAppId(e.target.value);
-                setReloadTick((t) => t + 1);
-              }}
-            >
-              <option value="">{isAdmin ? tr("Toàn hệ thống", "All applications") : tr("Tất cả app được cấp quyền", "All authorized apps")}</option>
+            <select className={input} value={appId} onChange={(e) => setAppId(e.target.value)}>
+              <option value="">
+                {isAdmin ? tr("Toàn hệ thống", "All applications") : tr("Tất cả app được cấp quyền", "All authorized apps")}
+              </option>
               {appIds.map((id) => (
                 <option key={id} value={id}>
                   {names.app(id)}
@@ -254,10 +400,7 @@ export function TraceSimulationWorkspace() {
             <select
               className={input}
               value={windowOpt}
-              onChange={(e) => {
-                setWindowOpt(e.target.value as WindowOption);
-                setReloadTick((t) => t + 1);
-              }}
+              onChange={(e) => setWindowOpt(e.target.value as WindowOption)}
             >
               <option value="24h">{tr("24 giờ qua", "Last 24 hours")}</option>
               <option value="7d">{tr("7 ngày qua", "Last 7 days")}</option>
@@ -268,17 +411,20 @@ export function TraceSimulationWorkspace() {
 
           {appId && (
             <div className="pb-2 text-xs text-[var(--muted)]">
-              {tr("Đang chọn:", "Selected:")} <strong className="text-[var(--ink)]"><ApplicationName id={appId} /></strong>
+              {tr("Đang chọn:", "Selected:")}{" "}
+              <strong className="text-[var(--ink)]">
+                <ApplicationName id={appId} />
+              </strong>
             </div>
           )}
         </div>
       </Card>
 
-      <ErrorNote message={error} />
+      <ErrorNote message={errorMessage} />
 
       {/* Top KPI Summary */}
       {(simData || diagData) && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={`grid gap-3 sm:grid-cols-2 lg:grid-cols-4 transition-opacity ${isFetching ? "opacity-75" : ""}`}>
           <Card>
             <p className="text-xs text-[var(--muted)]">{tr("Trace đủ điều kiện mô phỏng", "Simulation-eligible traces")}</p>
             <p className="mt-1 text-2xl font-semibold">
@@ -299,16 +445,13 @@ export function TraceSimulationWorkspace() {
               <span className="ml-1 text-xs font-normal text-[var(--muted)]">/ {simData?.points.length ?? 0}</span>
             </p>
             <p className="mt-1 text-[11px] text-[var(--muted)]">
-              {tr("Trục chất lượng:", "Quality axis:")}{" "}
-              <code>{simData?.pareto_quality_axis ?? "none"}</code>
+              {tr("Trục chất lượng:", "Quality axis:")} <code>{simData?.pareto_quality_axis ?? "none"}</code>
             </p>
           </Card>
 
           <Card>
             <p className="text-xs text-[var(--muted)]">{tr("Điểm lỗi đã khoanh vùng", "Localized failure hotspots")}</p>
-            <p className="mt-1 text-2xl font-semibold text-[var(--error)]">
-              {diagData?.hotspots.length ?? 0}
-            </p>
+            <p className="mt-1 text-2xl font-semibold text-[var(--error)]">{diagData?.hotspots.length ?? 0}</p>
             <p className="mt-1 text-[11px] text-[var(--muted)]">
               {tr("Tỷ lệ lỗi:", "Error rate:")} {fmtPct(diagData?.overall_error_rate ?? null)} · Fallback:{" "}
               {fmtPct(diagData?.overall_fallback_rate ?? null)}
@@ -317,9 +460,7 @@ export function TraceSimulationWorkspace() {
 
           <Card>
             <p className="text-xs text-[var(--muted)]">{tr("Chi phí lãng phí do lỗi", "Wasted cost on failures")}</p>
-            <p className="mt-1 text-2xl font-semibold">
-              {fmtCost(diagData?.total_wasted_cost_usd ?? "0")}
-            </p>
+            <p className="mt-1 text-2xl font-semibold">{fmtCost(diagData?.total_wasted_cost_usd ?? "0")}</p>
             <p className="mt-1 text-[11px] text-[var(--muted)]">
               Baseline window: {diagData?.baseline_traces ?? 0} traces
             </p>
@@ -331,6 +472,7 @@ export function TraceSimulationWorkspace() {
         value={tab}
         onChange={setTab}
         label={tr("Chế độ phân tích", "Analysis mode")}
+        panelIdPrefix="trace-sim"
         options={[
           {
             id: "simulation",
@@ -360,8 +502,8 @@ export function TraceSimulationWorkspace() {
               <ParetoChart
                 points={simData.points}
                 qualityAxis={simData.pareto_quality_axis}
-                selectedId={selectedScenarioId}
-                onSelect={setSelectedScenarioId}
+                selectedId={expandedScenarioId}
+                onSelect={(id) => setExpandedScenarioId((cur) => (cur === id ? null : id))}
               />
 
               <ScenarioBuilder
@@ -369,10 +511,10 @@ export function TraceSimulationWorkspace() {
                 customScenarios={customScenarios}
                 onAdd={addCustomScenario}
                 onRemove={removeCustomScenario}
-                busy={loading}
+                busy={isFetching}
               />
 
-              {/* Quantitative Comparison Table */}
+              {/* Quantitative Comparison Table with Pagination + Inline Expandable Row */}
               <Card className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -381,157 +523,135 @@ export function TraceSimulationWorkspace() {
                     </h2>
                     <p className="text-xs text-[var(--muted)]">
                       {tr(
-                        "Tách bạch số thực đo (Baseline) và ước tính (Counterfactual). F05 Quality tách khỏi Jev Suitability.",
-                        "Observed baseline metrics are separated from counterfactual estimates. F05 Quality is separated from Jev Suitability.",
+                        "Nhấn vào bất kỳ hàng nào để xổ chi tiết phân bổ model, độ phủ số đo và cấu hình ngay bên dưới.",
+                        "Click any row to expand model distribution, coverage breakdown, and config inline below it.",
                       )}
                     </p>
                   </div>
+                  <input
+                    className="w-full max-w-xs rounded-md border border-[var(--field-border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)]"
+                    type="search"
+                    value={scenarioSearch}
+                    onChange={(e) => setScenarioSearch(e.target.value)}
+                    placeholder={tr("Lọc kịch bản…", "Filter scenarios…")}
+                    aria-label={tr("Lọc kịch bản mô phỏng", "Filter simulation scenarios")}
+                  />
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="min-w-full whitespace-nowrap text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-[var(--line)] bg-[var(--canvas)] text-[11px] uppercase tracking-wide text-[var(--muted)]">
-                        <th className="px-3 py-2.5">{tr("Kịch bản", "Scenario")}</th>
-                        <th className="px-3 py-2.5">{tr("Chi phí (USD)", "Cost (USD)")}</th>
-                        <th className="px-3 py-2.5">P95 Latency</th>
-                        <th className="px-3 py-2.5">{tr("Chất lượng F05", "F05 Quality")}</th>
-                        <th className="px-3 py-2.5">{tr("Jev Suitability", "Jev Suitability")}</th>
-                        <th className="px-3 py-2.5">{tr("Rủi ro lỗi", "Error Risk")}</th>
-                        <th className="px-3 py-2.5">{tr("Biên Pareto", "Pareto")}</th>
-                        {isAdmin && <th className="px-3 py-2.5">{tr("Thao tác", "Action")}</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {simData.points.map((pt) => {
-                        const selected = pt.scenario_id === selectedScenarioId;
-                        const delta = pt.delta_vs_baseline;
-                        return (
-                          <tr
-                            key={pt.scenario_id}
-                            onClick={() => setSelectedScenarioId(pt.scenario_id)}
-                            className={`cursor-pointer border-b border-[var(--line)] last:border-0 hover:bg-[var(--soft)] ${
-                              selected ? "bg-[var(--brand-soft)]" : ""
-                            }`}
-                          >
-                            <td className="px-3 py-2.5">
-                              <div className="font-medium text-[var(--ink)]">{pt.name}</div>
-                              <div className="text-[11px] text-[var(--muted)]">
-                                {pt.configuration} ·{" "}
-                                <span className="uppercase">{pt.metrics.measurement_mode}</span>
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <div className="font-medium">{fmtCost(pt.metrics.total_cost_usd)}</div>
-                              {delta?.cost_delta_pct != null && (
-                                <div
-                                  className={`text-[11px] ${
-                                    delta.cost_delta_pct <= 0 ? "text-[var(--success)]" : "text-[var(--error)]"
-                                  }`}
+                <DataTable
+                  columns={tableColumns}
+                  rows={filteredPoints}
+                  rowKey={(pt) => pt.scenario_id}
+                  pageSize={8}
+                  pageSizeOptions={[5, 8, 15]}
+                  empty={tr("Không tìm thấy kịch bản phù hợp.", "No matching scenarios.")}
+                  expandedKey={expandedScenarioId}
+                  onRowClick={(pt) =>
+                    setExpandedScenarioId((cur) => (cur === pt.scenario_id ? null : pt.scenario_id))
+                  }
+                  renderExpandedRow={(pt) => (
+                    <div className="space-y-3 text-xs">
+                      <div className="grid gap-3 md:grid-cols-3">
+                        <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3">
+                          <p className="font-semibold text-[var(--ink)]">
+                            {tr("Phân bổ model", "Model distribution")}
+                          </p>
+                          {pt.metrics.model_distribution.length === 0 ? (
+                            <p className="mt-1 text-[var(--muted)]">—</p>
+                          ) : (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {pt.metrics.model_distribution.map((entry) => (
+                                <span
+                                  key={entry.model_id}
+                                  className="rounded-md border border-[var(--line)] bg-[var(--canvas)] px-2 py-0.5"
                                 >
-                                  {fmtDeltaPct(delta.cost_delta_pct)}
-                                </div>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <div className="font-medium">
-                                {pt.metrics.p95_latency_ms != null ? `${pt.metrics.p95_latency_ms} ms` : "N/A"}
+                                  <ModelName id={entry.model_id} />:{" "}
+                                  <strong>{entry.request_count}</strong> ({(entry.share * 100).toFixed(1)}%)
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3">
+                          <p className="font-semibold text-[var(--ink)]">
+                            {tr("Độ phủ số đo (Coverage)", "Measurement coverage")}
+                          </p>
+                          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[var(--muted)]">
+                            <dt>Cost:</dt>
+                            <dd className="text-right font-medium text-[var(--ink)]">
+                              {pt.metrics.coverage.cost.available}/{pt.metrics.coverage.cost.total}
+                            </dd>
+                            <dt>Latency (P50 / Avg):</dt>
+                            <dd className="text-right font-medium text-[var(--ink)]">
+                              {pt.metrics.p50_latency_ms ?? "N/A"} / {pt.metrics.average_latency_ms ?? "N/A"} ms
+                            </dd>
+                            <dt>Jev Decisions:</dt>
+                            <dd className="text-right font-medium text-[var(--ink)]">
+                              {pt.metrics.coverage.jev_decisions.available}/{pt.metrics.coverage.jev_decisions.total}
+                            </dd>
+                            <dt>Fallback risk:</dt>
+                            <dd className="text-right font-medium text-[var(--ink)]">
+                              {fmtPct(pt.metrics.fallback_risk_rate)}
+                            </dd>
+                          </dl>
+                        </div>
+
+                        <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3">
+                          <p className="font-semibold text-[var(--ink)]">
+                            {tr("Chi tiết cấu hình", "Configuration details")}
+                          </p>
+                          <div className="mt-2 space-y-1 text-[var(--muted)]">
+                            <div>
+                              Mode: <strong className="text-[var(--ink)]">{pt.kind}</strong>
+                            </div>
+                            {pt.blocked_model_ids.length > 0 && (
+                              <div>
+                                {tr("Model bị chặn:", "Blocked models:")}{" "}
+                                {pt.blocked_model_ids.map((mid, idx) => (
+                                  <span key={mid}>
+                                    {idx > 0 && ", "}
+                                    <ModelName id={mid} />
+                                  </span>
+                                ))}
                               </div>
-                              {delta?.p95_latency_delta_ms != null && (
-                                <div
-                                  className={`text-[11px] ${
-                                    delta.p95_latency_delta_ms <= 0 ? "text-[var(--success)]" : "text-[var(--error)]"
-                                  }`}
-                                >
-                                  {delta.p95_latency_delta_ms > 0 ? "+" : ""}
-                                  {delta.p95_latency_delta_ms} ms
-                                </div>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <div>{fmtPct(pt.metrics.quality_score)}</div>
-                              <div className="text-[11px] text-[var(--muted)]">
-                                {pt.metrics.coverage.quality.available}/{pt.metrics.coverage.quality.total}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <div>{fmtPct(pt.metrics.expected_suitability)}</div>
-                              <div className="text-[11px] text-[var(--muted)]">
-                                {pt.metrics.coverage.suitability.available}/{pt.metrics.coverage.suitability.total}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <div>{fmtPct(pt.metrics.estimated_error_rate)}</div>
-                              {pt.metrics.no_route_count > 0 && (
-                                <div className="text-[11px] text-[var(--error)]">
-                                  NO_ROUTE: {pt.metrics.no_route_count}
-                                </div>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5">
-                              {pt.status === "frontier" ? (
-                                <StatusBadge tone="green">{tr("Trên biên", "On frontier")}</StatusBadge>
-                              ) : pt.status === "dominated" ? (
-                                <div>
-                                  <StatusBadge tone="gray">{tr("Bị trội", "Dominated")}</StatusBadge>
-                                  <div className="mt-0.5 text-[11px] text-[var(--muted)]">
-                                    {tr("bởi", "by")} {pt.dominated_by.slice(0, 2).join(", ")}
-                                  </div>
-                                </div>
-                              ) : (
-                                <div>
-                                  <StatusBadge tone="amber">{tr("Loại khỏi biên", "Excluded")}</StatusBadge>
-                                  <div className="mt-0.5 text-[11px] text-[var(--muted)]">
-                                    {pt.exclusions.map(exclusionText).join(" · ")}
-                                  </div>
-                                </div>
-                              )}
-                            </td>
-                            {isAdmin && (
-                              <td className="px-3 py-2.5">
-                                {pt.kind === "smart_routing" && pt.objective ? (
-                                  <button
-                                    type="button"
-                                    className={btnGhost}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      openDraftModal(pt);
-                                    }}
-                                  >
-                                    {tr("Tạo Draft F03", "Create Draft")}
-                                  </button>
-                                ) : (
-                                  <span className="text-xs text-[var(--muted)]">—</span>
-                                )}
-                              </td>
                             )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                            {pt.objective?.max_estimated_cost_usd && (
+                              <div>
+                                {tr("Trần chi phí/req:", "Cost cap/req:")}{" "}
+                                <code>${pt.objective.max_estimated_cost_usd}</code>
+                              </div>
+                            )}
+                            {pt.dominated_by.length > 0 && (
+                              <div>
+                                {tr("Bị trội bởi:", "Dominated by:")} <code>{pt.dominated_by.join(", ")}</code>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
 
-                {/* Selected Scenario Model Distribution */}
-                {selectedPoint && selectedPoint.metrics.model_distribution.length > 0 && (
-                  <div className="border-t border-[var(--line)] pt-3">
-                    <p className="mb-2 text-xs font-semibold text-[var(--muted)]">
-                      {tr("Phân bổ model của kịch bản đang chọn:", "Model distribution for selected scenario:")}{" "}
-                      <span className="text-[var(--ink)]">{selectedPoint.name}</span>
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedPoint.metrics.model_distribution.map((entry) => (
-                        <span
-                          key={entry.model_id}
-                          className="rounded-md border border-[var(--line)] bg-[var(--canvas)] px-2.5 py-1 text-xs"
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          className={btnGhost}
+                          onClick={() => setExpandedScenarioId(null)}
                         >
-                          <ModelName id={entry.model_id} />:{" "}
-                          <strong>{entry.request_count}</strong> ({(entry.share * 100).toFixed(1)}%)
-                        </span>
-                      ))}
+                          {tr("Thu gọn", "Collapse")}
+                        </button>
+                        {isAdmin && pt.kind === "smart_routing" && pt.objective && (
+                          <button
+                            type="button"
+                            className={btnPrimary}
+                            onClick={() => openDraftModal(pt)}
+                          >
+                            {tr("Tạo Draft Policy F03 từ kịch bản này", "Create F03 Draft from this scenario")}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                />
 
                 {/* Transparent Assumptions */}
                 {simData.assumptions.length > 0 && (
@@ -632,11 +752,20 @@ export function TraceSimulationWorkspace() {
               <ErrorNote message={draftError} />
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" className={btnGhost} onClick={() => setDraftTarget(null)} disabled={draftBusy}>
+                <button
+                  type="button"
+                  className={btnGhost}
+                  onClick={() => setDraftTarget(null)}
+                  disabled={createDraftMutation.isPending}
+                >
                   {tr("Hủy", "Cancel")}
                 </button>
-                <button type="submit" className={btnPrimary} disabled={draftBusy || !draftAppId}>
-                  {draftBusy ? tr("Đang tạo…", "Creating…") : tr("Tạo Draft Policy", "Create Draft Policy")}
+                <button
+                  type="submit"
+                  className={btnPrimary}
+                  disabled={createDraftMutation.isPending || !draftAppId}
+                >
+                  {createDraftMutation.isPending ? tr("Đang tạo…", "Creating…") : tr("Tạo Draft Policy", "Create Draft Policy")}
                 </button>
               </div>
             </form>

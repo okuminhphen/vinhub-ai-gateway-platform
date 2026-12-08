@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useSessionUser } from "@/components/AppShell";
+import { queryKeys } from "@/components/QueryProvider";
 import { Card, ConfirmDialog, DataTable, EmptyState, ErrorNote, Modal, PageHeader, SegmentTabs, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Integration, KeyCreated, KeyMeta } from "@/lib/f02Api";
@@ -329,31 +331,26 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
 }
 
 export default function ApplicationsPage() {
-  const [apps, setApps] = useState<Application[] | null>(null);
+  const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string>();
+  const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
-  const [error, setError] = useState("");
 
-  useEffect(() => {
-    let live = true;
-    f02Api
-      .listApps()
-      .then((list) => {
-        if (!live) return;
-        setApps(list);
-        setSelectedId((cur) => cur ?? list[0]?.id);
-      })
-      .catch((e) => {
-        if (!live) return;
-        setError(msg(e));
-        setApps([]);
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
+  const appsQuery = useQuery({
+    queryKey: queryKeys.apps(),
+    queryFn: () => f02Api.listApps(),
+  });
 
-  const selected = apps?.find((a) => a.id === selectedId) ?? apps?.[0];
+  const apps = appsQuery.data ?? null;
+  const error = appsQuery.error ? msg(appsQuery.error) : "";
+  const query = search.trim().toLowerCase();
+  const visibleApps = apps
+    ? query
+      ? apps.filter((a) => a.name.toLowerCase().includes(query) || a.id.toLowerCase().includes(query))
+      : apps
+    : null;
+
+  const selected = apps?.find((a) => a.id === selectedId) ?? visibleApps?.[0] ?? apps?.[0];
 
   return (
     <div className="space-y-4">
@@ -365,15 +362,27 @@ export default function ApplicationsPage() {
         <section aria-label={tr("Danh sách ứng dụng", "Applications")} className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
           <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3 text-sm">
             <span className="font-semibold">{tr("Ứng dụng", "Applications")}</span>
-            <span className="text-[var(--muted)]">{apps?.length ?? 0}</span>
+            <span className="text-[var(--muted)]">{visibleApps?.length ?? 0}</span>
           </div>
-          {apps === null ? (
+          {apps && apps.length > 0 && (
+            <div className="border-b border-[var(--line)] p-2">
+              <input
+                type="search"
+                className="w-full rounded-md border border-[var(--field-border)] bg-[var(--canvas)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={tr("Tìm ứng dụng…", "Filter applications…")}
+                aria-label={tr("Tìm ứng dụng", "Filter applications")}
+              />
+            </div>
+          )}
+          {visibleApps === null ? (
             <p className="p-4 text-sm text-[var(--muted)]" role="status">{tr("Đang tải…", "Loading…")}</p>
-          ) : apps.length === 0 ? (
-            <EmptyState>{tr("Chưa có application nào. Bấm + Create App để bắt đầu.", "No applications yet. Press + Create App to start.")}</EmptyState>
+          ) : visibleApps.length === 0 ? (
+            <EmptyState>{apps?.length ? tr("Không tìm thấy ứng dụng khớp bộ lọc.", "No applications match the filter.") : tr("Chưa có application nào. Bấm + Create App để bắt đầu.", "No applications yet. Press + Create App to start.")}</EmptyState>
           ) : (
             <ul className="max-h-[60dvh] overflow-y-auto p-2">
-              {apps.map((a) => (
+              {visibleApps.map((a) => (
                 <li key={a.id}>
                   <button type="button" onClick={() => setSelectedId(a.id)} aria-pressed={a.id === selected?.id}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm ${a.id === selected?.id ? "bg-[var(--brand-soft)] text-[var(--brand)]" : "hover:bg-[var(--soft)]"}`}>
@@ -392,7 +401,11 @@ export default function ApplicationsPage() {
           <AppDetail
             key={selected.id}
             app={selected}
-            onChanged={(u) => setApps((cur) => cur?.map((a) => (a.id === u.id ? u : a)) ?? cur)}
+            onChanged={(u) => {
+              queryClient.setQueryData<Application[]>(queryKeys.apps(), (cur) =>
+                cur ? cur.map((a) => (a.id === u.id ? u : a)) : cur,
+              );
+            }}
           />
         ) : apps?.length ? (
           <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)]"><EmptyState>{tr("Chọn một ứng dụng ở bên trái để xem key và cấu hình.", "Pick an application on the left to see its keys and settings.")}</EmptyState></section>
@@ -402,7 +415,8 @@ export default function ApplicationsPage() {
         <CreateAppModal
           onClose={() => setCreating(false)}
           onCreated={(a) => {
-            setApps((cur) => [...(cur ?? []), a]);
+            queryClient.setQueryData<Application[]>(queryKeys.apps(), (cur) => [...(cur ?? []), a]);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.apps() });
             setSelectedId(a.id);
             setCreating(false);
           }}
