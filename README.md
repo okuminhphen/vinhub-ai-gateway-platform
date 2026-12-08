@@ -154,13 +154,16 @@ Dùng checkout từ `origin/develop` chứa migration 009/010 trở lên. Sao ch
 
 | Tham số F01 | Giá trị đã duyệt |
 | --- | --- |
-| `F01_MAX_COST_USD` | `0.01` |
+| `F01_MAX_COST_USD` | `0.10` USD/request, khoảng `(0, 10]` |
 | `F01_CLASSIFIER_MODEL` | `gpt-5.4-nano-2026-03-17` |
 | `F01_CLASSIFIER_PRICE_IN` / `F01_CLASSIFIER_PRICE_OUT` | `0.20` / `1.25` USD mỗi triệu token |
 | `F01_CLASSIFIER_PROMPT_VERSION` / `F01_CONFIDENCE_THRESHOLD` | `v4` / `0.70` |
 | `F01_CLASSIFIER_TIMEOUT_MS` / `F01_ATTEMPT_TIMEOUT_MS` / `F01_REQUEST_TIMEOUT_MS` | `2500` / `4500` / `12000` |
-| `F01_MAX_INPUT_TOKENS` / `F01_DEFAULT_OUTPUT_TOKENS` / `F01_MAX_OUTPUT_TOKENS` | `2048` / `256` / `1024` |
+| `F01_MAX_INPUT_TOKENS` | `32768` byte ước lượng bảo thủ theo UTF-8 và phần đóng gói message, khoảng `128–131072` |
+| `F01_DEFAULT_OUTPUT_TOKENS` / `F01_MAX_OUTPUT_TOKENS` | `256` / `1024` |
 | `F01_GENERATOR_REASONING_EFFORT` | `none` |
+
+Routing policy có thể siết trần đầu vào và trần chi phí của server. Với 60 request/phút và trần mặc định 0,10 USD/request, một app có thể giữ chỗ tới 6 USD trong một phút. Thay đổi `F01_MAX_INPUT_TOKENS` làm fingerprint runtime thay đổi và có thể hiện cảnh báo lệch bằng chứng ở màn Policies.
 
 Dùng `docker compose up -d --build --wait backend` để lấy mã và migration của checkout. Mở **Routing Policy** sau khi `GET /health` trả 200 để xem phiên bản đang áp dụng theo app. Platform Admin cấu hình, lưu bản nháp rồi xác nhận kích hoạt và ghi lý do.
 

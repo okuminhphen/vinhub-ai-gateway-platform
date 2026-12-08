@@ -557,6 +557,7 @@ export function RoutingPoliciesPanel({
             existing={edit}
             existingPolicies={appPolicies}
             models={models}
+            runtimeLimits={policies.runtime_limits}
             onCancel={() => setEdit(undefined)}
             onSaved={async (saved) => {
               setEdit(undefined);
@@ -706,6 +707,7 @@ export function RoutingPoliciesPanel({
           existing={null}
           existingPolicies={appPolicies}
           models={models}
+          runtimeLimits={policies.runtime_limits}
           onCancel={() => setEdit(undefined)}
           onSaved={async (saved) => {
             setEdit(undefined);

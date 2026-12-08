@@ -72,6 +72,7 @@ export type PolicyInput = {
     max_cost_per_request_usd: string | null;
     quality_floor: number | null;
     max_latency_ms: number | null;
+    max_input_tokens?: number | null;
   };
 };
 
@@ -97,6 +98,7 @@ export type RuntimeCheck = {
 };
 export type RuntimeLimits = {
   max_cost_usd: string;
+  max_input_tokens: number;
   request_timeout_ms: number;
   attempt_timeout_ms: number;
 };
