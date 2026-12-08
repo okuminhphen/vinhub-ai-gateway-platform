@@ -7,7 +7,7 @@ from decimal import Decimal
 from math import ceil
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.models.observability import RequestTrace
 from src.models.policy import PolicyVersion, RoutingRule
@@ -46,6 +46,7 @@ class SmartRoutingRecommendation(BaseModel):
     signal: Literal["fallback", "latency", "cost", "reliability"]
     smart_routing: SmartRoutingObjective
     max_cost_per_request_usd: Decimal | None
+    max_input_tokens: int | None = Field(default=None, exclude_if=lambda value: value is None)
     trace_ids: tuple[str, ...]
     sample_count: int
     candidate_model_id: str | None = None
@@ -141,7 +142,7 @@ def recommend_smart_routing(
 
     def proposal(signal, changed, evidence, **values):
         return SmartRoutingRecommendation(
-            signal=signal, smart_routing=changed,
+            signal=signal, smart_routing=changed, max_input_tokens=record.snapshot.constraints.max_input_tokens,
             trace_ids=tuple(dict.fromkeys(row.id for row in evidence)),
             sample_count=len(rows), observed_p95_ms=p95, observed_mean_cost_usd=mean_cost, error_rate=error_rate,
             **({"max_cost_per_request_usd": constraints} | values),

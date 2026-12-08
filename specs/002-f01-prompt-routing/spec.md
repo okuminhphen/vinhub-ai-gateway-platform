@@ -83,6 +83,8 @@ Kỹ sư AI chỉ được định tuyến request của ứng dụng đã đư�
 - **FR-007b (F01; F04 phần hiển thị)** — Dashboard hiển thị "Lý do chọn" bằng câu đọc được, ghép từ dữ liệu backend đã trả (nguồn quyết định, xác suất, số ứng viên, chiến lược). Khi câu trả lời đến từ model dự phòng, Playground và panel định tuyến nêu model ưu tiên, từng lượt gọi kèm lý do lỗi và model đã trả lời, không để nhãn Fallback đứng một mình.
 - **FR-008 (F01)** — Sau xác thực key và kiểm tra rate limit, `POST /v1/chat/completions` trả `400 UNSUPPORTED_PARAMETER` kèm tên hoặc đường dẫn trường trong `error.param` cho tham số tool calling, định dạng phản hồi ngoài văn bản và các trường message chưa hỗ trợ theo hợp đồng Gateway, gồm role `tool` hoặc `function`, `tool_calls` và `function_call` của assistant, `name` và `content` dạng mảng. Gateway bỏ qua các giá trị tương thích SDK đã nêu trong hợp đồng và giữ mã `422 SCHEMA_VALIDATION_ERROR` cho trường lạ, kiểu sai hoặc enum sai. [Hợp đồng Gateway](../../docs/Contracts.md#32-f01--gateway--intelligent-auto-routing)
 
+- **FR-009 (F01/F03)** — Active Policy Gateway dùng trần đầu vào nhỏ hơn giữa cấu hình server và routing policy hiệu lực của app cho Gateway API và Playground. Trần dùng ước lượng bảo thủ theo byte UTF-8, kể cả phần đóng gói message và mức tăng sau khi che PII. Request vượt trần trả `400 INPUT_TOO_LARGE` kèm kích thước ước lượng, trần và `x-request-id`.
+
 ### Key Entities *(include if feature involves data)*
 
 - **Request định tuyến**: Prompt của ứng dụng được cấp quyền, nhãn độ khó và ngân sách thời gian, chi phí của request.

@@ -52,7 +52,7 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 
 ### F03-05 đến F03-07 — Giới hạn và mặc định trong editor
 
-- Form tạo policy điền trần chi phí và độ trễ từ `runtime_limits` của API. Bỏ trống dùng giới hạn server. Giá trị nhập vượt trần hiện lỗi cạnh trường và chặn lưu. Form sửa giữ các giá trị đã lưu khi mở, kể cả trường rỗng. Giá trị cũ vượt trần vẫn có thể được lưu lại nếu giữ nguyên, với giới hạn thực thi do Gateway áp dụng.
+- **F03/F01** — Routing Policy editor hiển thị trần input (từ 128 byte), chi phí (USD/request) và độ trễ (ms). Tạo policy mới để trống cả ba ô để kế thừa mức server từ `runtime_limits`. Khi sửa hoặc nhân bản, editor nạp giá trị đã lưu. Giá trị mới vượt trần server hiện lỗi cạnh trường và chặn lưu. Giá trị quá trần đã có trên policy đang sửa được giữ nếu giữ nguyên ô đó, với trần server vẫn áp dụng khi thực thi. Editor thông báo khi thấy `quality_floor` đã lưu và gửi `quality_floor: null` khi lưu vì Jev chưa có nguồn chấm chất lượng. Snapshot thiếu trần input riêng giữ nguyên `config_hash`.
 - Form tạo mặc định chọn `medium` khi classifier thiếu tín hiệu và trả lỗi khi hết ứng viên. Mặc định tick bốn lỗi fallback gồm timeout, 429, 5xx và lỗi kết nối. Admin có thể bật thêm lỗi xác thực provider. Form sửa giữ các lựa chọn đã lưu.
 - Ô ngưỡng chất lượng ở trạng thái khóa cho tới khi có nguồn chất lượng F05. Giá trị đã lưu được giữ khi tạo phiên bản mới. Nếu Admin bấm **Bỏ ngưỡng**, phiên bản mới lưu `quality_floor: null`.
 

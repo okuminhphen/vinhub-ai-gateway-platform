@@ -8,8 +8,10 @@ from fastapi.testclient import TestClient
 
 from src.main import app
 from src.models.routing import ProviderCompletion
+from src.services.litellm_provider import LiteLLMProvider
 from src.services.prompt_routing import ProviderCallError
 from src.services.rate_limit import SlidingWindowRateLimiter
+from tests.fixtures.f01_input_limit import make_input_limit_runtime  # noqa: F401
 from tests.fixtures.f05.runtime import regression_request
 from tests.fixtures.g1_integration_preview import configure_demo
 
@@ -46,6 +48,88 @@ def pilot(monkeypatch):
             f"/api/v1/applications/{application['id']}/keys", json={"name": "Pilot key"}, headers=dashboard
         ).json()
         yield client, provider, dashboard, application["id"], key, {"Authorization": f"Bearer {key['key']}"}
+
+
+@pytest.fixture
+def limited_pilot(pilot, input_limit_runtime, monkeypatch):
+    provider = pilot[1]
+
+    async def dispatch(_adapter, model_id, payload):
+        return await provider.invoke(model_id, payload)
+
+    monkeypatch.setattr(LiteLLMProvider, "invoke", dispatch)
+    monkeypatch.setattr(app.state, "gateway", input_limit_runtime.gateway())
+    return pilot, input_limit_runtime.save_policy
+
+
+@pytest.mark.parametrize("playground", [False, True], ids=["gateway", "playground"])
+def test_gateway_and_playground_report_input_too_large(limited_pilot, playground):
+    (client, provider, dashboard, app_id, _, gateway), save_policy = limited_pilot
+    save_policy(app_id, limit=128)
+    body = {"model": "auto", "messages": [{"role": "user", "content": "word " * 16}]}
+    path = f"/api/v1/applications/{app_id}/playground" if playground else "/v1/chat/completions"
+
+    response = client.post(path, headers=dashboard if playground else gateway, json=body)
+
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "INPUT_TOO_LARGE"
+    assert "176 bytes" in error["message"]
+    assert "128 bytes" in error["message"]
+    assert "conservative byte-based estimate" in error["message"]
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
+
+
+def test_gateway_accepts_multiturn_text_above_the_former_ceiling(limited_pilot):
+    (client, provider, _, app_id, _, gateway), save_policy = limited_pilot
+    save_policy(app_id, limit=8192)
+    messages = [
+        {"role": "user", "content": "first context " * 110},
+        {"role": "assistant", "content": "previous answer " * 110},
+        {"role": "user", "content": "Summarize the thread."},
+    ]
+
+    response = client.post("/v1/chat/completions", headers=gateway, json={"model": "auto", "messages": messages})
+
+    assert response.status_code == 200
+    assert response.headers["x-request-id"]
+    assert len(provider.calls) == 1
+    assert provider.calls[0][1] == messages
+
+
+def test_gateway_resolves_input_ceiling_independently_for_each_app(limited_pilot):
+    (client, provider, dashboard, app_id, _, gateway), save_policy = limited_pilot
+    other_app = client.post("/api/v1/applications", headers=dashboard, json={"name": "Larger inputs"})
+    assert other_app.status_code == 201
+    other_id = other_app.json()["id"]
+    other_key = client.post(f"/api/v1/applications/{other_id}/keys", headers=dashboard, json={"name": "Access"})
+    assert other_key.status_code == 201
+    other_gateway = {"Authorization": f"Bearer {other_key.json()['key']}"}
+    save_policy(app_id, limit=128)
+    save_policy(other_id, limit=512)
+    body = {"model": "auto", "messages": [{"role": "user", "content": "word " * 16}]}
+
+    rejected = client.post("/v1/chat/completions", headers=gateway, json=body)
+    assert rejected.status_code == 400 and rejected.json()["error"]["code"] == "INPUT_TOO_LARGE"
+    assert rejected.headers["x-request-id"]
+    assert provider.calls == []
+    accepted = client.post("/v1/chat/completions", headers=other_gateway, json=body)
+    assert accepted.status_code == 200
+    assert len(provider.calls) == 1
+
+
+def test_gateway_reports_no_route_when_bounded_input_exceeds_model_budget(limited_pilot):
+    (client, provider, _, app_id, _, gateway), save_policy = limited_pilot
+    save_policy(app_id, limit=30000, cost="0.01")
+    body = {"model": "auto", "messages": [{"role": "user", "content": "word " * 4000}]}
+
+    response = client.post("/v1/chat/completions", headers=gateway, json=body)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "NO_ROUTE"
+    assert response.headers["x-request-id"]
+    assert provider.calls == []
 
 
 def test_gateway_and_playground_share_router_and_trace(pilot):
