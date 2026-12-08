@@ -1,14 +1,14 @@
 """OpenAI-compatible HTTP endpoints with F02 application-key authentication."""
 
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from psycopg import OperationalError
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from src.api.deps import get_store
 from src.api.errors import ApiError, new_request_id
@@ -62,8 +62,36 @@ def _error(
 
 class CompletionMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    role: Literal["system", "user", "assistant", "tool"]
-    content: str | list[object]
+    role: Literal["system", "user", "assistant", "tool", "function"]
+    content: str | list[object] | None = None
+    tool_calls: list[dict[str, object]] | None = None
+    function_call: dict[str, object] | None = None
+    tool_call_id: str | None = None
+    name: str | None = None
+
+    @model_validator(mode="after")
+    def validate_tool_fields(self) -> Self:
+        has_tool_call = bool(self.tool_calls) or self.function_call is not None
+        if has_tool_call and self.role != "assistant":
+            raise ValueError("Only assistant messages can contain tool calls")
+        if self.tool_call_id is not None and self.role != "tool":
+            raise ValueError("Only tool messages can contain a tool_call_id")
+        if self.content is None and not has_tool_call:
+            raise ValueError("Message content is required unless the assistant makes a tool call")
+        return self
+
+    def unsupported_field(self) -> str | None:
+        if self.role in ("tool", "function"):
+            return "role"
+        if self.tool_calls:
+            return "tool_calls"
+        if self.function_call is not None:
+            return "function_call"
+        if self.name is not None:
+            return "name"
+        if isinstance(self.content, list):
+            return "content"
+        return None
 
 
 class CompletionResponseFormat(BaseModel):
@@ -94,10 +122,8 @@ class CompletionRequest(PlaygroundRequest):
             return "response_format"
 
         for index, message in enumerate(self.messages):
-            if message.role == "tool":
-                return f"messages[{index}].role"
-            if isinstance(message.content, list):
-                return f"messages[{index}].content"
+            if field := message.unsupported_field():
+                return f"messages[{index}].{field}"
         return None
 
 
