@@ -32,7 +32,10 @@ class GatewayRoute(APIRoute):
                 response = _error(422, "SCHEMA_VALIDATION_ERROR", "Request schema is invalid")
             except (ApiError, RoutingError) as error:
                 cache_metadata = error.cache_metadata if isinstance(error, RoutingError) else None
-                response = _error(error.status, error.code, error.message, cache_metadata)
+                response = _error(
+                    error.status, error.code, error.message, cache_metadata,
+                    details=getattr(error, "details", None),
+                )
                 if retry_after := getattr(error, "retry_after", None):
                     response.headers["Retry-After"] = str(retry_after)
             except OperationalError:
@@ -45,7 +48,7 @@ class GatewayRoute(APIRoute):
 
 def _error(
     status: int, code: str, message: str, cache_metadata: dict[str, str | None] | None = None,
-    *, param: str | None = None,
+    *, param: str | None = None, details: dict | None = None,
 ) -> JSONResponse:
     error_type = "server_error" if status >= 500 else "invalid_request_error"
     if status == 429:
@@ -53,6 +56,8 @@ def _error(
     body = {"error": {"message": message, "type": error_type, "code": code}}
     if param is not None:
         body["error"]["param"] = param
+    if details is not None:
+        body["error"]["details"] = details
     headers = {}
     if cache_metadata and (cache_status := cache_metadata.get("cache")):
         body["gateway_metadata"] = cache_metadata
