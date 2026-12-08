@@ -196,4 +196,100 @@ Nhật ký dựng lại từ lịch sử Git của `develop` và các biên bả
 
 ---
 
+## 2026-12-01
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| hoangtukhoi | Đồng bộ bảo mật F02 với `develop` | ✅ Done | PR #50 | — |
+| bububu051-ui | Ghi xác minh kích hoạt v18, chẩn đoán timeout classifier, hướng dẫn dev F01, nghiệm thu quyền Quality F04 | ✅ Done | PR #44, #45, #46, #47 | — |
+| bububu051-ui | Chi phí từng phần của classifier (F04), đếm tiến độ hồi quy một lượt (F05) | ✅ Done | PR #48, #51 | — |
+| bububu051-ui, devouring-blade | Đối chiếu bằng chứng nghiên cứu classifier F01 | ✅ Done | PR #52 | — |
+| bububu051-ui | Chuỗi eval Router v2: bộ Clean v2, G-Core, ma trận dev, quét ngưỡng, learned router, RouterBench replay, held-out final | ✅ Done | PR #53, #54, #55, #56, #57, #58, #59, #60 | — |
+| vugialinh905-wq | Heartbeat run F05, cờ an toàn trong trace F04, giá model cho ca so sánh chi phí, vá `cross-spawn` | ✅ Done | PR #61, #62, #63, #64 | — |
+| bububu051-ui | F01: mở rộng PII, khôi phục PII theo request, fallback 401/403, circuit breaker, fault injection, cờ injection trong trace, fixture provider cho preview | ✅ Done | PR #49, #81, #82, #83, #84, #88, #90 | — |
+| bububu051-ui | Release: gỡ chat prototype, hợp đồng duyệt kích hoạt F03, cấu hình Render, chốt G-Core trong PRD G1 v0.2 | ✅ Done | PR #80, #85, #86, #87 | — |
+| bububu051-ui | Chuẩn bị benchmark router công khai; trang chủ chuyển sang đăng nhập | ✅ Done | PR #89; commit `9facb3b` | — |
+
+**Tổng kết ngày:** `okuminhphen` merge 32 PR vào `develop`, phần lớn là chuỗi eval Router v2 và các sửa F01 về PII, fallback và độ tin cậy.
+
+---
+
+## 2026-12-02
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| bububu051-ui | Router v2 trên dev Clean v2, ứng viên model mạnh, kết quả cuối, chuẩn bị và vận hành held-out, kết quả held-out | ✅ Done | PR #91, #92, #93, #94, #95, #96 | — |
+| bububu051-ui | Policy demo, tương thích Groq GPT-OSS | ✅ Done | PR #97, #103 | — |
+| vugialinh905-wq | Classifier độ khó trên RouterBench | ✅ Done | PR #98 | — |
+
+---
+
+## 2026-12-03
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| bububu051-ui | Safety-4, quyền egress theo app, cổng Global Policy, benchmark bảo mật | ✅ Done | commit `4e3081e`; PR #109, #110 | — |
+| bububu051-ui | Đề xuất F01 sau Demo Day, editor policy F03 đơn giản, README Guardrails & Reliability | ✅ Done | PR #99, #100, #102 | — |
+| bububu051-ui, okuminhphen | Router pair 2 và bằng chứng G-Core lượt 2 | ✅ Done | PR #101 | — |
+| bububu051-ui | Baseline BIPIA, chỉ số held-out trên Policies, bằng chứng policy v20, phụ lục G-Core | ✅ Done | PR #104, #105, #106, #111 | — |
+| bububu051-ui | Gắn scope global cho hồi quy live của Global Policy | ✅ Done | commit `bcac9b2` | — |
+
+---
+
+## 2026-12-04
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| bububu051-ui | Liên kết bằng chứng Safety 009, đồng bộ PRD và kiến trúc 009 | ✅ Done | PR #112, #120 | — |
+| bububu051-ui | Classifier Luna, Groq GPT-OSS reasoning mức thấp, đề xuất policy theo app | ✅ Done | PR #114, #116, #117 | — |
+
+---
+
+## 2026-12-05
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| bububu051-ui | Bằng chứng runtime policy v21, v23 và Global v24 | ✅ Done | PR #115, #118, #123, #124 | — |
+| bububu051-ui | Báo cáo G3 (Evaluation, Guardrails, Reliability, Cost & Performance) | ✅ Done | PR #119 | — |
+| bububu051-ui | Compose EC2 và job nền | ✅ Done | PR #121 | — |
+| vugialinh905-wq | Làm mới giao diện dashboard G1 | ✅ Done | PR #122 | — |
+| bububu051-ui | Sửa chat Policy Advisor, chọn policy cho Evaluation | ✅ Done | PR #125, #127 | — |
+
+---
+
+## 2026-12-06
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| bububu051-ui | Tách Routing Policy và Guardrail Policy, thêm Dynamic Jev smart routing | ✅ Done | commit `fc4cb6c`, `31d1bba` | — |
+| vugialinh905-wq, bububu051-ui | Tách menu Routing Policy và Guardrail Policy | ✅ Done | merge `3cc5520` | — |
+| bububu051-ui | Bộ chạy benchmark công khai Jev và báo cáo MMLU-Pro live | ✅ Done | commit `cfeea31` | — |
+| bububu051-ui | Chỉ còn định tuyến Jev, gộp bộ chọn model, gỡ `/evaluations`, cập nhật tài liệu | ✅ Done | commit `92735b8`, `66fff80` | — |
+| bububu051-ui | Cập nhật hồ sơ G3 theo Jev, gỡ mục hồi quy policy và held-out Router v2, bảng phản hồi người dùng thử | ✅ Done | commit `ae10f07`, `4e7bdc3`, `2fb572e` | — |
+
+**Tổng kết ngày:** Lõi định tuyến `model=auto` chuyển sang Dynamic Jev. Lý do và người quyết định chưa ghi nhận trong repo.
+
+---
+
+## 2026-12-07
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| bububu051-ui | Benchmark live MATH-500 dev và HumanEval+ | ✅ Done | commit `f4a965d` | — |
+| bububu051-ui | Sửa hồi quy routing policy và Gateway, bật cache cho định tuyến Jev | ✅ Done | commit `baf8d8b`, `de3510e` | — |
+| bububu051-ui | Cập nhật phản hồi khảo sát SmartRoute | ✅ Done | commit `bc25ad5` | — |
+
+---
+
+## 2026-12-08
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| bububu051-ui | Mô phỏng trace định lượng, biên Pareto, định vị lỗi 6 giai đoạn | ✅ Done | commit `30b2012` | — |
+| bububu051-ui | TanStack Query, phân trang và drawer mở rộng trên dashboard | ✅ Done | commit `5c75f6e` | — |
+| bububu051-ui | Nhận diện tham số không hỗ trợ và message tool của OpenAI SDK, hiện giới hạn Gateway ở tab Integration | ✅ Done | PR #131 | — |
+| bububu051-ui | Prompt giao việc xử lý phản hồi mentor 07/12 | ✅ Done | commit `2535ca7` | — |
+
+---
+
 <!-- Format: copy block trên cho mỗi ngày làm việc -->

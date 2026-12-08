@@ -112,6 +112,13 @@
 ### Đã hoàn thành
 - Chi phí classifier vào trace F04 (PR #35), dọn sau review (PR #37), chẩn đoán hồi quy và file tiến độ bền vững (PR #36).
 - Held-out v2 `eval_dba77ad8…` đạt PASS: router 59/60, Fixed Gemini 59/60, delta 0 trên 60 cặp, p95 3.188 ms, 0 vi phạm an toàn so với 1 của đối chứng, tổng phí 0,017 USD.
+- 01–03/12: chuỗi eval Router v2 và held-out (PR #53–#60, #91–#96, #101, #111); F01 về PII, fallback 401/403, circuit breaker và fault injection (PR #49, #81–#84); safety-4, quyền egress theo app và cổng Global Policy (commit `4e3081e`).
+- 04–05/12: báo cáo G3 (PR #119), Compose EC2 và job nền (PR #121), làm mới dashboard G1 (PR #122), bằng chứng runtime policy v21/v23/Global v24 (PR #115, #118, #123, #124).
+- 06/12, quyết định chuyển lõi định tuyến `model=auto` sang Dynamic Jev:
+  - Commit: `fc4cb6c` (03:09, tách Routing/Guardrail Policy và thêm Dynamic Jev smart routing), `92735b8` (19:12, chỉ còn định tuyến Jev, gỡ `/evaluations`, cập nhật tài liệu), `4e7bdc3` (20:21, gỡ mục hồi quy policy và held-out Router v2 khỏi tài liệu G3).
+  - Phạm vi: Gateway lọc model hợp lệ theo ràng buộc cứng, gửi request và mô tả model sang API quyết định Jev của TypeSafe, kết hợp xác suất phù hợp với giá và độ trễ theo trọng số policy. Migration 026 chuyển policy theo độ khó cũ sang Jev. Routing Policy và Guardrail Policy tách thành hai loại có phiên bản riêng. [Thay đổi định tuyến](docs/ROUTING_MIGRATION.md)
+  - Hệ quả đã biết: kích hoạt policy không còn yêu cầu bằng chứng hồi quy F05; trang `/evaluations` gỡ khỏi dashboard, benchmark chạy bằng `eval/run_jev_public_benchmark.py`.
+  - Lý do chuyển sang Jev: chưa ghi nhận. Người quyết định: chưa ghi nhận. Lý do bỏ cổng hồi quy: chưa ghi nhận.
 
 ### Khó khăn & Giải pháp
 | Khó khăn | Giải pháp | Kết quả |
@@ -130,4 +137,34 @@
 
 ---
 
-<!-- Tiếp tục copy block trên cho Week 5, 6 -->
+## Week 5: 07/12/2026 - 13/12/2026
+
+### Mục tiêu tuần này
+- [ ] Che PII trước khi gửi sang Jev kể cả khi app chưa gắn Guardrail Policy
+- [ ] Mẫu tích hợp trên dashboard dùng URL HTTPS công khai
+- [ ] Đưa test bộ chạy benchmark Jev vào bộ kiểm tra local và đo coverage
+- [ ] README, nhật ký và worklog khớp sản phẩm đang chạy
+
+### Đã hoàn thành
+- 07/12: benchmark live MATH-500 dev và HumanEval+ (commit `f4a965d`), sửa hồi quy routing policy và bật cache cho định tuyến Jev (commit `baf8d8b`, `de3510e`).
+- 08/12: mô phỏng trace định lượng và biên Pareto (commit `30b2012`), TanStack Query trên dashboard (commit `5c75f6e`), nhận diện tham số không hỗ trợ và hiện giới hạn Gateway ở tab Integration (PR #131), prompt giao việc xử lý phản hồi mentor (commit `2535ca7`).
+
+### Khó khăn & Giải pháp
+| Khó khăn | Giải pháp | Kết quả |
+|----------|-----------|---------|
+| Mentor 07/12: điểm sơ bộ Demo Day 43/70, lượt trước 45/70 | Xử lý từng điểm mentor nêu bên dưới | Đang làm |
+| Mentor 07/12, lỗi P0: prompt có SĐT/CCCD đi sang Jev khi app chưa gắn Guardrail Policy | Nhánh `fix/f01-jev-pii-mask` (Lin Lin, 08/12): che PII trước khi gửi Jev, fail-closed khi không xác minh được | Chưa merge vào `develop` |
+| Mentor 07/12: trên MMLU-Pro 300 ca, router đúng 243, "luôn dùng Flash-Lite" đúng 241, router tốn khoảng 1,9 lần phí Flash-Lite; chưa có bằng chứng router hơn model rẻ. [Báo cáo](eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md) | Nhánh `feature/irt-router-v1` (Huy Kien, 07/12) thử thay Jev bằng IRT router v1. Hướng xử lý chính thức: chưa ghi nhận | Chưa merge vào `develop` |
+| Mentor 07/12: PRD, README, tài liệu G3 và bản live mô tả sản phẩm theo bốn cách khác nhau | Viết lại README theo code `develop`, bổ sung nhật ký và worklog (nhánh `docs/readme-jev-live-url`). Tab Code của Playground dùng URL HTTPS công khai (nhánh `fix/f02-integration-public-url`) | Đang làm |
+
+### Bài học
+- Đổi lõi định tuyến phải cập nhật README, PRD, tài liệu G3 và bản live cùng lúc, nếu không người chấm thấy bốn mô tả khác nhau.
+- Gate PASS trên benchmark chưa đủ: cần so router với model rẻ nhất về cả chất lượng lẫn chi phí.
+
+### Kế hoạch tuần sau
+- [ ] Merge các PR xử lý phản hồi mentor 07/12
+- [ ] Điền Live URL của Dashboard và Gateway vào README
+
+---
+
+<!-- Tiếp tục copy block trên cho Week 6 -->

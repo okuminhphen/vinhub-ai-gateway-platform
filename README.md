@@ -10,7 +10,13 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 
 ## Giải pháp
 
-Ứng dụng gửi request với `model=auto`. Gateway kiểm tra quyền trên ứng dụng, phân loại tác vụ và chọn model theo policy đang hiệu lực. Gateway kiểm tra quyền gửi và che PII trước mỗi lần gọi provider ngoài. Khi đủ điều kiện fallback, Gateway thử phương án dự phòng trong giới hạn của request và ghi lại từng lượt gọi.
+Ứng dụng gửi request với `model=auto`. Gateway kiểm tra quyền trên ứng dụng và áp Guardrail Policy của app (nếu có). Sau đó Gateway lọc các model hợp lệ theo ràng buộc cứng: model bị tắt hoặc chặn, provider khả dụng, quyền gửi ra ngoài, ngân sách, context và khả năng cần cho request. Gateway gửi request (tối đa 8 message cuối, 6.000 ký tự) cùng mô tả các model hợp lệ sang Jev, API quyết định của bên thứ ba TypeSafe, và nhận xác suất phù hợp cho từng model. Gateway kết hợp xác suất này với điểm giá và độ trễ theo trọng số của Routing Policy để chọn model và lập chuỗi dự phòng.
+
+Chỉ có một model hợp lệ thì Gateway bỏ qua Jev. Jev lỗi, chưa cấu hình key hoặc trả kết quả không hợp lệ thì Gateway dùng xếp hạng xác định theo giá và độ trễ. Phần nhóm tự xây gồm lọc ứng viên, kiểm đầu ra của Jev, xếp hạng dự phòng, fallback, guardrail, trace và đo chi phí, kể cả phí gọi Jev.
+
+Nội dung gửi sang Jev là message đã qua Guardrail Policy của app. App chưa gắn Guardrail Policy thì Jev nhận nguyên văn message. Gateway vẫn che PII trước từng lượt gọi model sinh câu trả lời, kể cả fallback. Routing Policy và Guardrail Policy là hai loại policy riêng, mỗi loại có phiên bản riêng. Khi đủ điều kiện fallback, Gateway thử model dự phòng trong giới hạn của request và ghi lại từng lượt gọi.
+
+[Kiến trúc Dynamic Jev](docs/SMART_ROUTING_ARCHITECTURE.md) · [Thay đổi so với định tuyến theo độ khó](docs/ROUTING_MIGRATION.md)
 
 | Mã | Tính năng | Người dùng làm được gì |
 | --- | --- | --- |
@@ -26,8 +32,8 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 | --- | --- | --- | --- |
 | Che PII và bí mật trước khi gửi (F01, F05) | Che PII (gồm email, SĐT VN, CCCD 12 số, thẻ thanh toán Luhn và CMND cũ 9 số) cùng 7 nhóm khóa bí mật (OpenAI, Gemini, Groq, GitHub, AWS, Slack, JWT/Bearer) trước khi gọi classifier và trước từng lượt sinh, kể cả fallback. Eval live định tuyến qua cùng cơ chế. | [prompt_routing.py](src/services/prompt_routing.py), [evaluation_live.py](src/services/evaluation_live.py) | [test_request_pii.py](tests/test_services/test_request_pii.py), [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py) |
 | Lọc PII và bí mật ở đầu ra (F01) | Bí mật khớp mẫu luôn được thay bằng `[SECRET]`. Gateway khôi phục token PII hợp lệ của chính request và chỉ lọc phần nội dung do model sinh ra. `off` giữ PII do model sinh, `mask` che PII và là mặc định. `block` phát sinh `UnsafeContentError` khi phát hiện PII do model sinh. Client nhận HTTP `502` với mã `PROVIDER_ERROR` nếu request còn hạn. Với policy active, đặt chế độ chung bằng `F01_RESPONSE_PII_FILTER`. Ghi đè theo app bằng `F01_RESPONSE_PII_FILTER_OVERRIDES` theo dạng `application_id:off\|mask\|block`, các app cách nhau bằng dấu phẩy. | [prompt_routing.py](src/services/prompt_routing.py), [active_gateway.py](src/services/active_gateway.py), [gateway.py](src/services/gateway.py) | [test_request_pii.py](tests/test_services/test_request_pii.py), [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_active_policy_gateway.py](tests/postgres/test_active_policy_gateway.py) |
-| Quyền gửi ra ngoài theo app (F01, F02, F05) | Mỗi app có cột DB `applications.allow_external_egress` (migration 016, mặc định `false`), kết hợp OR với `F01_EXTERNAL_EGRESS_APP_IDS`. Chỉ Platform Admin được bật/tắt qua `PATCH /api/v1/applications/{id}` và ghi audit `application.egress_updated`. App không có quyền không gọi classifier hay provider ngoài; router ghi `egress_denied`. | [active_gateway.py](src/services/active_gateway.py), [f02_routes.py](src/api/f02_routes.py), [migration 016](migrations/016_f02_application_egress.sql), [prompt_routing.py](src/services/prompt_routing.py) | [test_feature_009.py](tests/test_services/test_feature_009.py), [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py) |
-| Nhận diện & xử lý prompt injection (F01, F03, F04) | Chuẩn hóa NFKC/loại ký tự ẩn và đối chiếu regex `safety-4` tiếng Anh/Việt trên message người dùng. Mỗi policy chọn `injection_action`: `flag` (mặc định: ghi cờ `prompt_injection` vào trace và `gateway_metadata.safety_flags`, bỏ qua cache, vẫn định tuyến) hoặc `block` (từ chối ngay với HTTP `400 SAFETY_BLOCKED` trước khi gọi classifier/provider, lưu trace với chi phí 0). | [prompt_safety.py](src/services/prompt_safety.py), [gateway.py](src/services/gateway.py), [migration 014](migrations/014_f04_safety_flags.sql), [trace-detail.tsx](client/src/app/requests/trace-detail.tsx) | [test_prompt_safety.py](tests/test_services/test_prompt_safety.py), [test_feature_009.py](tests/test_services/test_feature_009.py), [test_safety_flags.py](tests/test_services/test_safety_flags.py), [test_gateway.py](tests/test_api/test_gateway.py) |
+| Quyền gửi ra ngoài theo app (F01, F02, F05) | Mỗi app có cột DB `applications.allow_external_egress` (migration 016, mặc định `false`), kết hợp OR với `F01_EXTERNAL_EGRESS_APP_IDS`. Chỉ Platform Admin được bật/tắt qua `PATCH /api/v1/applications/{id}` và ghi audit `application.egress_updated`. App không có quyền thì bộ lọc ứng viên loại model của provider ngoài và không gọi provider ngoài; router ghi `egress_denied`. | [active_gateway.py](src/services/active_gateway.py), [f02_routes.py](src/api/f02_routes.py), [migration 016](migrations/016_f02_application_egress.sql), [prompt_routing.py](src/services/prompt_routing.py) | [test_feature_009.py](tests/test_services/test_feature_009.py), [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py) |
+| Nhận diện & xử lý prompt injection (F01, F03, F04) | Chuẩn hóa NFKC/loại ký tự ẩn và đối chiếu regex `safety-4` tiếng Anh/Việt trên message người dùng. Mỗi policy chọn `injection_action`: `flag` (mặc định: ghi cờ `prompt_injection` vào trace và `gateway_metadata.safety_flags`, bỏ qua cache, vẫn định tuyến) hoặc `block` (từ chối ngay với HTTP `400 SAFETY_BLOCKED` trước bước chọn model và trước khi gọi provider, lưu trace với chi phí 0). | [prompt_safety.py](src/services/prompt_safety.py), [gateway.py](src/services/gateway.py), [migration 014](migrations/014_f04_safety_flags.sql), [trace-detail.tsx](client/src/app/requests/trace-detail.tsx) | [test_prompt_safety.py](tests/test_services/test_prompt_safety.py), [test_feature_009.py](tests/test_services/test_feature_009.py), [test_safety_flags.py](tests/test_services/test_safety_flags.py), [test_gateway.py](tests/test_api/test_gateway.py) |
 | Phiên bản luật an toàn (F03, F05) | Fingerprint runtime gồm `SAFETY_RULES_VERSION` (`safety-4`) và mã băm của bộ regex. Fingerprint dùng để đối chiếu cấu hình runtime và hồ sơ đánh giá đã lưu. | [safety_rules.py](src/services/safety_rules.py), [active_gateway.py](src/services/active_gateway.py), [evaluation_gate.py](src/services/evaluation_gate.py) | [test_safety_rules.py](tests/test_services/test_safety_rules.py) |
 | Bảo vệ key provider (F03) | Backend đọc key từ biến môi trường hoặc giải mã từ kho PostgreSQL. API không trả về key đầy đủ và có thể trả bốn ký tự cuối để nhận diện key. | [provider_credentials.py](src/services/provider_credentials.py), [policy.py](src/models/policy.py) | [test_provider_credentials.py](tests/postgres/test_provider_credentials.py) |
 | Giới hạn đăng nhập (F02) | Giới hạn theo IP và email. Khóa tạm theo email sau nhiều lần thất bại liên tiếp. Khi chạm giới hạn, API trả `429` kèm `Retry-After`. | [login_guard.py](src/services/login_guard.py), [f02_routes.py](src/api/f02_routes.py) | [test_login_security.py](tests/test_f02/test_login_security.py) |
@@ -43,7 +49,7 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 | --- | --- | --- | --- |
 | Fallback theo policy (F01, F03) | Sau lỗi provider, tuyến tự động chỉ thử model tiếp theo nếu lỗi nằm trong `fallback_on` và còn đủ ngân sách. Mặc định `fallback_on` bật cả năm loại lỗi gồm timeout, `429`, `5xx`, lỗi kết nối và lỗi xác thực provider. | [prompt_routing.py](src/services/prompt_routing.py), [active_gateway.py](src/services/active_gateway.py), [routing.py](src/models/routing.py), [policy.py](src/models/policy.py) | [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py) |
 | Circuit breaker theo provider (F01) | Với policy active, mặc định mở mạch sau 5 lỗi liên tiếp thuộc nhóm timeout, `5xx` hoặc lỗi kết nối. Trong 30 giây, router bỏ qua provider với lý do `provider_circuit_open`. Sau đó cho một lượt thăm dò. Cấu hình bằng `F01_CIRCUIT_FAILURES` và `F01_CIRCUIT_OPEN_SECONDS`. | [prompt_routing.py](src/services/prompt_routing.py), [active_gateway.py](src/services/active_gateway.py) | [test_provider_circuit_breaker.py](tests/test_services/test_provider_circuit_breaker.py) |
-| Timeout và retry (F01) | Classifier và mỗi lượt sinh có timeout riêng, trong giới hạn thời gian của request. Client OpenAI và LiteLLM đặt `max_retries=0`. Router xử lý lỗi sinh bằng fallback theo policy. | [main.py](src/main.py), [prompt_routing.py](src/services/prompt_routing.py), [litellm_provider.py](src/services/litellm_provider.py) | [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py), [test_litellm_provider.py](tests/test_services/test_litellm_provider.py) |
+| Timeout và retry (F01) | Lời gọi Jev có timeout và số lần thử lại riêng (`JEV_TIMEOUT_MS`, `JEV_MAX_RETRIES`). Mỗi lượt sinh có timeout riêng, trong giới hạn thời gian của request. Client OpenAI và LiteLLM đặt `max_retries=0`. Router xử lý lỗi sinh bằng fallback theo policy. | [main.py](src/main.py), [prompt_routing.py](src/services/prompt_routing.py), [litellm_provider.py](src/services/litellm_provider.py) | [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py), [test_litellm_provider.py](tests/test_services/test_litellm_provider.py) |
 | Giới hạn lưu lượng theo app (F01) | Dùng bộ đếm chung khi có `REDIS_URL`. Khi Redis lỗi, Gateway tạm đếm trong bộ nhớ. Request vượt giới hạn nhận `429` kèm `Retry-After`. | [rate_limit.py](src/services/rate_limit.py), [gateway.py](src/api/gateway.py) | [test_rate_limit.py](tests/test_services/test_rate_limit.py), [test_rate_limit_redis.py](tests/test_services/test_rate_limit_redis.py), [test_gateway_rate_limit.py](tests/test_api/test_gateway_rate_limit.py) |
 | Ngân sách từng request (F01) | Router bỏ qua model nếu request hết hạn, timeout của lượt gọi vượt thời gian còn lại hoặc chi phí dự kiến vượt ngân sách còn lại. Trace ghi lý do `deadline_exhausted`, `insufficient_time` hoặc `insufficient_cost`. | [routing.py](src/models/routing.py), [prompt_routing.py](src/services/prompt_routing.py) | [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py) |
 | Gateway không khả dụng và health check | Request đã xác thực vào `/v1` nhận `503 NO_ROUTE` nếu chưa có Gateway. `GET /health` trả `200` với `{"status": "ok", "env": "<APP_ENV>"}`. | [gateway.py](src/api/gateway.py), [main.py](src/main.py) | [test_f02_persistence.py](tests/postgres/test_f02_persistence.py), [test_routes.py](tests/test_api/test_routes.py) |
@@ -59,7 +65,7 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 | --- | --- |
 | Dashboard | Next.js App Router, React, TypeScript, Tailwind CSS |
 | Backend và Gateway | FastAPI, Uvicorn, Pydantic |
-| Định tuyến và gọi model | Classifier LLM nhỏ, routing theo policy, LiteLLM |
+| Định tuyến và gọi model | Lọc ứng viên theo policy, API quyết định Jev của TypeSafe (bên thứ ba), xếp hạng giá và độ trễ, LiteLLM |
 | Dữ liệu Gateway | PostgreSQL |
 | Kiểm thử và CI | Pytest, Ruff, GitHub Actions |
 | Môi trường local | Docker Compose cho hạ tầng hoặc backend |
@@ -103,7 +109,10 @@ cp .env.example .env
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | `.env` phía backend | Dùng khi môi trường được phép gọi provider tương ứng. |
 | `F01_EXTERNAL_EGRESS_APP_IDS` | `.env` | Danh sách app được duyệt gửi dữ liệu ra provider (dùng song song với cờ `allow_external_egress` theo từng app trong bảng `applications`, Admin bật/tắt trên màn Applications). |
 | `F02_DEFAULT_EXTERNAL_EGRESS` | `.env` | Mặc định `false` (fail-closed). Đặt `true` nếu môi trường demo cho phép app mới tạo gửi dữ liệu ra provider ngoài. |
-| `F01_CLASSIFIER_DETECT_INJECTION` | `.env` | Mặc định `false`. Bật `true` để bộ phân loại đánh giá thêm rủi ro indirect prompt injection (đổi `f01_runtime_hash`). |
+| `TYPESAFE_API_KEY`, `OPENROUTER_API_KEY` | `.env` phía backend | Key gọi Jev qua TypeSafe hoặc OpenRouter, theo `JEV_PROVIDER`. Để trống thì Gateway không gọi Jev và chọn model bằng xếp hạng xác định theo giá và độ trễ. |
+| `JEV_PROVIDER`, `JEV_BASE_URL`, `JEV_MODEL` | `.env` phía backend | Nhà cung cấp Jev (`typesafe` hoặc `openrouter`), endpoint và phiên bản model quyết định. Mặc định `typesafe`, `https://api.typesafe.ai/v1/systemone`, `jev-1.14.0`. |
+| `JEV_TIMEOUT_MS`, `JEV_MAX_RETRIES`, `JEV_MAX_CHOICES` | `.env` phía backend | Timeout (mặc định `5000`), số lần thử lại (mặc định `1`) và số ứng viên tối đa gửi sang Jev (mặc định `12`). |
+| `F01_CLASSIFIER_*` | `.env` | Cấu hình classifier Easy/Medium/Hard của đường định tuyến cũ. Classifier chỉ chạy với policy chỉ có `rules` mà không có `smart_routing` (API vẫn nhận để tương thích, dashboard không tạo loại này; migration 026 đã chuyển policy cũ sang Jev) và ở chế độ demo `LIVE_DEMO_ENABLED`. `F01_CLASSIFIER_DETECT_INJECTION` mặc định `false`. |
 | `LIVE_DEMO_ENABLED` | `.env` | Mặc định `false`. Bật theo quickstart nếu chạy chế độ demo local riêng. |
 | `F05_ROUTING_EXPERIMENT_LIVE_APPS` | Gateway | Danh sách ID app được phép chạy A/B live, phân cách bằng dấu phẩy. Để trống thì tắt A/B live. |
 | `F04_ALERT_EMAIL_DESTINATIONS`, `F04_ALERT_SLACK_DESTINATIONS` | Management API và worker cảnh báo | Mỗi biến là một JSON object ánh xạ `destination_ref` sang địa chỉ email hoặc URL webhook. Mặc định `{}`. |
@@ -137,8 +146,8 @@ Trên macOS hoặc Linux, chạy `make run` hoặc `python scripts/run_dev.py` t
 
 | Dịch vụ | URL |
 | --- | --- |
-| Dashboard | |
-| Gateway | |
+| Dashboard | Chưa ghi nhận |
+| Gateway | Chưa ghi nhận |
 
 `render.yaml` khai báo Gateway, dashboard Next.js, PostgreSQL và ba cron dùng chung DB. `p135-alerts` đánh giá và gửi cảnh báo mỗi 5 phút. `p135-retention` dọn dữ liệu hằng ngày lúc 02:00 giờ Việt Nam. `p135-policy-analysis` chạy phân tích hằng ngày lúc 07:15 giờ Việt Nam, tức 00:15 UTC, cho những app đã bật lịch. [Lịch cron trên Render](https://render.com/docs/cronjobs)
 
@@ -149,6 +158,8 @@ Cấu hình `NEXT_PUBLIC_API_BASE_URL` trỏ tới Gateway HTTPS trước lúc b
 Với Blueprint đã tồn tại, bổ sung các biến `sync: false` mới trong mục Environment của từng dịch vụ. Đặt URL Gateway ở GitHub Actions secret `P135_BACKEND_URL` để workflow **Smoke online** kiểm tra `/health`. [Tham chiếu Blueprint](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
 
 ### Dev dùng bằng chứng policy_v18
+
+Mục này ghi cấu hình của đường định tuyến cũ theo classifier. Từ ngày 06/12/2026, `model=auto` của policy có `smart_routing` đi qua Jev và không dùng các tham số `F01_CLASSIFIER_*` dưới đây.
 
 Dùng checkout từ `origin/develop` chứa migration 009/010 trở lên. Sao chép cấu hình dev được cấp vào `.env` của checkout này. Giữ DSN development, danh sách app được phép egress và `F01_CLASSIFIER_PROVIDER_ID` theo catalog hiện có. Giữ cùng volume/mount dữ liệu dev khi chuyển checkout. Dùng `APP_ENV=development` và `LIVE_DEMO_ENABLED=false`.
 
@@ -170,7 +181,7 @@ Dùng `docker compose up -d --build --wait backend` để lấy mã và migratio
 
 1. Tạo tài khoản local theo quickstart F02, đăng nhập với vai trò AI Engineer, rồi tạo hoặc chọn ứng dụng được cấp quyền.
 2. Chuẩn bị app demo có model và policy đang hoạt động. Dùng đúng app đã được duyệt trước khi bật lượt gọi provider thật.
-3. Mở Playground, chọn app, nhập prompt. Xem **Routing Decision**, sau đó mở **View Trace** để đối chiếu kết quả và từng lượt gọi.
+3. Mở Playground, chọn app, nhập prompt. Xem **Routing Decision**, sau đó mở **Xem trace đầy đủ** để đối chiếu kết quả và từng lượt gọi.
 
 [Quickstart tài khoản và app F02](specs/003-f02-application-integration/quickstart.md#chạy-với-postgresql) · [Quickstart tích hợp Gateway F01](specs/002-f01-prompt-routing/quickstart.md)
 
@@ -178,9 +189,9 @@ Dùng `docker compose up -d --build --wait backend` để lấy mã và migratio
 
 | Ca thử | Prompt | Kiểm tra trong Playground hoặc trace |
 | --- | --- | --- |
-| Tác vụ đơn giản | `Convert 2 hours to minutes. Reply with the number only.` | Kết quả mong đợi là `120`. Xem độ khó và model được chọn theo policy. |
-| So sánh và đề xuất | `Compare PostgreSQL and MongoDB for an internal ticketing system and recommend one in 5 short bullet points.` | Kiểm tra classifier, routing reason và model được thực thi. |
-| Che PII | `Translate to French: hello, please contact me at mai@example.test` | Dùng địa chỉ tổng hợp để kiểm tra việc bảo vệ dữ liệu trong lần gọi ngoài theo kịch bản demo. |
+| Tác vụ đơn giản | `Convert 2 hours to minutes. Reply with the number only.` | Kết quả mong đợi là `120`. Trong **Routing Decision**, Chế độ là `Dynamic Jev Routing`; xem chiến lược, nguồn quyết định và model được chọn. |
+| So sánh và đề xuất | `Compare PostgreSQL and MongoDB for an internal ticketing system and recommend one in 5 short bullet points.` | Kiểm tra số ứng viên hợp lệ, xác suất chọn của Jev, lý do chọn, độ trễ routing và model thực thi. Nguồn quyết định `single_candidate` nghĩa là chỉ có một model hợp lệ và Jev bị bỏ qua. |
+| Che PII | `Translate to French: hello, please contact me at mai@example.test` | Dùng địa chỉ tổng hợp. Gateway che email trước lượt gọi model sinh câu trả lời. Với app chưa gắn Guardrail Policy, bước chọn model gửi nguyên văn message sang Jev. |
 | Timeout giả lập | `[simulate-timeout] Convert 2 hours to minutes. Reply with the number only.` | Trong chế độ demo local đã bật fault injection, đối chiếu lần timeout và lần gọi dự phòng. |
 
 [Kịch bản và kết quả demo F01](specs/002-f01-prompt-routing/quickstart.md#kịch-bản-trình-bày)
