@@ -540,6 +540,19 @@ Admin chia sẻ báo cáo benchmark development đã hoàn tất qua `POST /api/
 
 Khi chạy CLI hồi quy `python -m src.manage_regression` cho **Global Policy** (`application_id = null`), bắt buộc truyền thêm `--eval-app-id <app_id>` trỏ tới một ứng dụng đang `active` có quyền egress hợp lệ để thực thi tập đánh giá; bằng chứng hồi quy lưu ra vẫn gắn phạm vi `scope = ("global",)` để cổng kích hoạt F03 đối chiếu đúng cho Global Policy.
 
+### 3.6. F04/F05 — Quantitative Trace Simulation & Failure Diagnostics (FR-010)
+
+Metadata-only counterfactual simulation trên dữ liệu trace thực tế (`routing_decision.candidate_probabilities`, `usage`, `attempts`, `VersionedPricing`, `QualityScore`) và tự động phát hiện, khoanh vùng điểm lỗi theo 6 tầng pipeline Gateway. Không thực hiện gọi provider LLM ngoài và không đọc/lưu prompt hay output thô. [Đặc tả 012](../specs/012-quantitative-trace-simulation/spec.md)
+
+| Method | Path | Quyền | Ghi chú |
+|---|---|---|---|
+| POST | `/api/v1/observability/simulations/run` | Admin hoặc Engineer có quyền trên app | Chạy mô phỏng đa kịch bản (presets + custom) & tính biên Pareto 3 chiều (Cost × Quality/Suitability × P95 Latency) |
+| GET | `/api/v1/observability/diagnostics` | Admin hoặc Engineer có quyền trên app | Phát hiện và khoanh vùng điểm lỗi 6 tầng + drift so với cửa sổ baseline, trả về `evidence_trace_ids` và `suggested_fix` |
+| POST | `/api/v1/admin/applications/{application_id}/simulations/create-draft` | Admin | Chuyển phương án `smart_routing` đã mô phỏng thành Draft Policy (F03) bất biến; không tự kích hoạt production |
+
+- **RBAC**: Engineer chỉ truy cập được dữ liệu trong `readable_app_ids`; truy cập app ngoài phạm vi nhận `404 NOT_FOUND`. Engineer gọi `create-draft` nhận `403 FORBIDDEN`.
+- **Tách bạch chỉ số**: `quality_score` (từ F05 `QualityScore`) tách biệt hoàn toàn với `expected_suitability` (từ xác suất Jev). Trường `pareto_quality_axis` ghi rõ trục chất lượng được dùng (`f05_quality_score` hoặc `expected_suitability`).
+
 ## 4. AI Service Contracts (Backend ↔ AI Core)
 
 AI Core là module Python trong backend FastAPI. Gateway và Playground đều gọi `route_prompt` bất đồng bộ. Bảng dưới đây mô tả biên tích hợp G1. Mốc giả lập vẫn dùng hợp đồng Python của F01, nhận prompt và chỉ fallback khi attempt timeout.
