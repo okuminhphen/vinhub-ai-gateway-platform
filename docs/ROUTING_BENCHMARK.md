@@ -147,6 +147,18 @@ python -m eval.run_jev_public_benchmark run math-500 --split dev @shared `
   --output-dir (Join-Path $out 'math-500_dev_flashlite_54_low')
 ```
 
+Kết quả dev (chạy live 08/12/2026 sau khi mốc khóa đã được commit; 660 lượt gọi Jev, khoảng 0,03 USD, không có lượt gọi model trả lời nào):
+
+| Dataset / Split | Cases | Fixed-Cheap | Fixed-Strong | Cheap sai / chỉ Strong đúng | `choice` | Binary tại τ\* | % Strong | % Cost vs Strong | AUC binary | Hơn random (pp) | Cổng dev | Report |
+| --- | ---: | :---: | :---: | :---: | :---: | :---: | ---: | ---: | ---: | :---: | :---: | --- |
+| **MMLU-Pro** `dev` | 120 | 80.83% | 86.67% | 23 / 7 | 80.83% (0.8% Strong, AUC 0.606) | 84.17% (-2.50 pp) @ τ=0,85 | 35.8% | 76.0% | 0.724 | +1.24 [-0.75, +3.60] | Mở | [report](../eval/results/jev-public-benchmark/mmlu-pro_dev_flashlite_54_low/REPORT.md) |
+| **MATH-500** `dev` | 100 | 81.00% | 83.00% | 19 / 6 | 80.00% (8.0% Strong, AUC 0.621) | 81.00% (-2.00 pp) @ τ=0,05 | 0.0% | 24.4% | 0.611 | +0.00 | Dừng | [report](../eval/results/jev-public-benchmark/math-500_dev_flashlite_54_low/REPORT.md) |
+
+- MMLU-Pro `dev`: điểm binary xếp hạng được ca Flash-Lite trả lời sai (AUC 0,724), nhưng để đạt mốc 3 pp phải gọi model mạnh ở 35,8% số ca cho 4 ca đúng thêm. Chi phí 76,0% vượt trần 70% của G-Core, và khoảng tin cậy của mức hơn random còn chứa 0.
+- MATH-500 `dev`: luôn dùng Flash-Lite đã thỏa cả hai mốc, nên ngưỡng thắng không leo thang ca nào và cổng dev dừng. Ở các ngưỡng 0,70–0,85, leo thang còn cho kết quả bằng hoặc thấp hơn luôn dùng Flash-Lite.
+- `choice_suitability` vẫn chọn model mạnh ở 100% số ca trên cả hai tập.
+- Dư địa của cặp này nhỏ: chỉ 7/120 và 6/100 ca mà model mạnh đúng còn Flash-Lite sai.
+
 
 ## 5. Kết quả thực tế đã xác minh (3 bộ công khai · 684 câu live · 5/5 split PASS G-Core)
 
