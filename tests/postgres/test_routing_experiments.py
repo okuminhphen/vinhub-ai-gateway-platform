@@ -42,7 +42,8 @@ def test_opt_in_starts_jev_live_without_evidence_and_serves_b(pilot, monkeypatch
     path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
     created = pilot.client.post(path, headers=pilot.admin, json={
         "policy_id": candidate["id"], "version": candidate["version"], "mode": "live",
-        "share_bps": 9999, "cost_cap_usd": "0.08", "ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+        # The trial needs to cover the default 0.10 USD reservation for its first B request.
+        "share_bps": 9999, "cost_cap_usd": "0.20", "ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
     })
     assert created.status_code == 201
     trial = created.json()
