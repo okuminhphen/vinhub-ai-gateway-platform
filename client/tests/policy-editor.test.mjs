@@ -28,12 +28,14 @@ test("entered constraints above the server limits report both errors", () => {
 });
 
 test("saving keeps an existing quality floor until the admin removes it", () => {
-  const existing = { max_cost_per_request_usd: "0.01", max_latency_ms: 10000, quality_floor: 0.75 };
+  const existing = { max_cost_per_request_usd: "0.01", max_latency_ms: 10000, quality_floor: 0.75, max_input_tokens: 4096 };
   const fields = { budget: "0.02", latency: "12000" };
 
   assert.equal(constraintsForSave(fields, existing).quality_floor, 0.75);
+  assert.equal(constraintsForSave(fields, existing).max_input_tokens, 4096);
+  assert.equal(constraintsForSave(fields, null).max_input_tokens, null);
   assert.deepEqual(constraintsForSave(fields, existing, true), {
-    max_cost_per_request_usd: "0.02", max_latency_ms: 12000, quality_floor: null,
+    max_cost_per_request_usd: "0.02", max_latency_ms: 12000, quality_floor: null, max_input_tokens: 4096,
   });
   assert.equal(constraintsForSave(fields, { ...existing, quality_floor: 0 }).quality_floor, 0);
   assert.equal(constraintsForSave(fields, null).quality_floor, null);

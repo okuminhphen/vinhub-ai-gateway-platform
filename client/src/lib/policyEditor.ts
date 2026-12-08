@@ -28,6 +28,7 @@ export function constraintsForSave(
   return {
     max_cost_per_request_usd: fields.budget || null,
     max_latency_ms: fields.latency ? Number(fields.latency) : null,
+    max_input_tokens: existing?.max_input_tokens ?? null,
     quality_floor: removeQualityFloor ? null : (existing?.quality_floor ?? null),
   };
 }
