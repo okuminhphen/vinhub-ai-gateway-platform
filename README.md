@@ -140,13 +140,9 @@ Trên macOS hoặc Linux, chạy `make run` hoặc `python scripts/run_dev.py` t
 | Dashboard | |
 | Gateway | |
 
-`render.yaml` khai báo Gateway, dashboard Next.js, PostgreSQL và ba cron dùng chung DB. `p135-alerts` đánh giá và gửi cảnh báo mỗi 5 phút. `p135-retention` dọn dữ liệu hằng ngày lúc 02:00 giờ Việt Nam. `p135-policy-analysis` chạy phân tích hằng ngày lúc 07:15 giờ Việt Nam, tức 00:15 UTC, cho những app đã bật lịch. [Lịch cron trên Render](https://render.com/docs/cronjobs)
+Production trên AWS EC2 dùng các service Compose để phục vụ HTTPS và chạy job nền. Xem [hướng dẫn triển khai EC2](deploy/ec2/README.md) và [lịch job và cấu hình thông báo](docs/deploy/https.md#job-nền-trên-ec2).
 
-Production trên AWS EC2 cần service Compose riêng để chạy job nền. Xem [lịch job và cấu hình thông báo trên EC2](docs/deploy/https.md#job-nền-trên-ec2).
-
-Cấu hình `NEXT_PUBLIC_API_BASE_URL` trỏ tới Gateway HTTPS trước lúc build dashboard và `CORS_ORIGINS` trỏ tới origin dashboard. Trên Render, điền cùng danh sách đích cảnh báo cho `p135-gateway` và `p135-alerts`. Điền cấu hình gửi ở `p135-alerts` và cấp cho `p135-policy-analysis` cùng tham số ngân sách, token, timeout, quyền egress và credential liên quan của Gateway để tái lập dự trù F01. Worker dùng các tham số đó để tính đề xuất và không gọi provider.
-
-Với Blueprint đã tồn tại, bổ sung các biến `sync: false` mới trong mục Environment của từng dịch vụ. Đặt URL Gateway ở GitHub Actions secret `P135_BACKEND_URL` để workflow **Smoke online** kiểm tra `/health`. [Tham chiếu Blueprint](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
+Cấu hình `NEXT_PUBLIC_API_BASE_URL` trỏ tới Gateway HTTPS trước lúc build dashboard và `CORS_ORIGINS` trỏ tới origin dashboard. Đặt URL Gateway ở GitHub Actions secret `P135_BACKEND_URL` để workflow **Smoke online** kiểm tra `/health`.
 
 ### Dev dùng bằng chứng policy_v18
 

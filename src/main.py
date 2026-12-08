@@ -22,8 +22,6 @@ from src.api.observability import ObservabilitySources
 from src.api.observability import router as observability_router
 from src.api.policy_optimization import router as policy_optimization_router
 from src.api.routing_experiments import router as routing_experiments_router
-from src.api.trace_simulation import admin_router as trace_simulation_admin_router
-from src.api.trace_simulation import router as trace_simulation_router
 from src.api.security import (
     CORS_ALLOW_HEADERS,
     CORS_ALLOW_METHODS,
@@ -32,6 +30,8 @@ from src.api.security import (
     parse_cors_origins,
     validate_cors_origins,
 )
+from src.api.trace_simulation import admin_router as trace_simulation_admin_router
+from src.api.trace_simulation import router as trace_simulation_router
 from src.config import get_settings
 from src.db import is_postgres, migrate
 from src.services.active_gateway import (
