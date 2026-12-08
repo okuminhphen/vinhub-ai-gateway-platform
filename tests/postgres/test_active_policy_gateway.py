@@ -481,7 +481,7 @@ def test_playground_exposes_cost_of_each_call_without_filling_missing_total(pilo
     persisted = trace_for(pilot, response)
 
     def costs(calls):
-        return [{key: item[key] for key in ("status", "estimated_cost_usd")} for item in calls]
+        return [{key: item[key] for key in ("model_id", "status", "error_code", "estimated_cost_usd")} for item in calls]
 
     assert meta["call_costs"] == {
         "generation": costs(persisted["attempts"]), "classifier": costs(persisted["auxiliary_calls"]),
