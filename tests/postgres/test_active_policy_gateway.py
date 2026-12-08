@@ -1339,7 +1339,8 @@ async def test_openai_reasoning_override_does_not_leak_into_groq(pilot, monkeypa
                   for level in ("easy", "medium", "hard")],
     })
     snapshot = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
-    config = ActiveRoutingSettings(_env_file=None, external_egress_app_ids=pilot.app_id, generator_reasoning_effort="none")
+    # gpt-5-mini defaults to minimal. A supported non-default effort proves the override is forwarded.
+    config = ActiveRoutingSettings(_env_file=None, external_egress_app_ids=pilot.app_id, generator_reasoning_effort="medium")
     gateway = ActivePolicyGateway(
         pilot.settings.model_copy(update={"groq_api_key": "fixture-only"}), config, PostgresTraceStore(pilot.url),
     )
@@ -1359,4 +1360,5 @@ async def test_openai_reasoning_override_does_not_leak_into_groq(pilot, monkeypa
     await routing.providers[next(m.provider_id for m in routing.policy.models if m.model_id == openai_id)].invoke(openai_id, payload)
     assert calls[0]["model"] == "groq/openai/gpt-oss-120b"
     assert calls[0]["reasoning_effort"] == "low"
-    assert calls[1]["reasoning_effort"] == "none"
+    assert calls[1]["model"] == "openai/gpt-5-mini"
+    assert calls[1]["reasoning_effort"] == "medium"
