@@ -37,18 +37,40 @@ import httpx
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
+from eval.jev_benchmark_experiment import (
+    BINARY_PROMPT,
+    DEFAULT_LOCK_MARGIN_PP,
+    DEFAULT_THRESHOLD,
+    DEV_MIN_AUC,
+    DOMAINS,
+    GEMINI_CONTROL,
+    LOCK_MARGINS_PP,
+    SCORED,
+    binary_probability,
+    build_experiment_payload,
+    compare_to_random,
+    replay_binary_rows,
+    replay_row,
+    reuse_fixed_matrix,
+    roc_auc,
+    threshold_sweep,
+)
 from eval.outcomes import append_row, percentile, read_rows
 from eval.public_benchmark_data import DATA_ROOT, OUTPUT_CAPS, SPLITS, read_jsonl
 from eval.public_benchmark_grading import HUMANEVAL_IMAGE, grade_answer, grade_humaneval, resolve_sandbox
 from src.models.f02 import ChatMessage
 from src.models.policy import Model, ModelPrice, Provider
 from src.services.policy_store import PolicyStore
+from src.services.smart_routing.candidate_filter import filter_candidates
 from src.services.smart_routing.contracts import (
     JevDecisionResult,
+    ModelCapabilityProfile,
     ModelPerformanceInfo,
     RoutingStrategy,
     SmartRoutingObjective,
 )
+from src.services.smart_routing.decision_builder import build_jev_payload
+from src.services.smart_routing.fallback_manager import build_fallback_order
 from src.services.smart_routing.jev_client import (
     DEFAULT_JEV_MODEL,
     DEFAULT_OPENROUTER_URL,
@@ -57,7 +79,12 @@ from src.services.smart_routing.jev_client import (
     JevClientProtocol,
 )
 from src.services.smart_routing.model_registry import DynamicModelRegistry
-from src.services.smart_routing.router import SmartRouter
+from src.services.smart_routing.policy_engine import rank_candidates
+from src.services.smart_routing.request_extractor import extract_request_metadata
+from src.services.smart_routing.router import NoEligibleModelError, SmartRouter
+
+RoutingMode = Literal["choice", "choice_suitability", "binary_escalation"]
+ROUTING_MODES = ("choice", "choice_suitability", "binary_escalation")
 
 
 def _env_str(name: str, default: str = "") -> str:
@@ -394,7 +421,8 @@ def build_mock_cases(dataset: str, split: str, count: int = 20) -> list[dict[str
         else ("python",)
     )
     rows: list[dict[str, Any]] = []
-    for idx in range(count):
+    for position in range(count):
+        idx = position + (1000 if split == "public-test" else 0)
         cat = categories[idx % len(categories)]
         is_hard = (idx % 3 == 0)
         if dataset == "mmlu-pro":
@@ -602,6 +630,7 @@ def build_benchmark_registry(
     specs: list[ModelSpec],
     *,
     performance_by_model: dict[str, ModelPerformanceInfo] | None = None,
+    description_source: Literal["benchmark", "production"] = "benchmark",
 ) -> DynamicModelRegistry:
     store = PolicyStore()
     now = datetime(2026, 1, 1, tzinfo=UTC)
@@ -624,7 +653,7 @@ def build_benchmark_registry(
             provider_id=provider_id,
             model_name=spec.model_name,
             display_name=spec.display_name,
-            description=spec.description,
+            description=spec.description if description_source == "benchmark" else None,
             context_limit=spec.context_window,
             capabilities={
                 "text": True,
@@ -675,11 +704,15 @@ class MockJevClient:
         else:
             p_strong, p_cheap = 0.20, 0.80
             selected = self.cheap_id
+        binary = "yes" in payload["questions"]["selected_model"]["criteria"]
+        probabilities = {"yes": p_cheap, "no": p_strong} if binary else {
+            self.cheap_id: p_cheap, self.strong_id: p_strong,
+        }
         return JevDecisionResult(
             decision_model=self.model,
-            selected_model=selected,
+            selected_model=max(probabilities, key=probabilities.__getitem__) if binary else selected,
             selection_probability=max(p_strong, p_cheap),
-            candidate_probabilities={self.cheap_id: p_cheap, self.strong_id: p_strong},
+            candidate_probabilities=probabilities,
             confidence=max(p_strong, p_cheap),
             routing_latency_ms=95 + (digest % 90),
             routing_cost_usd=Decimal("0.00015000"),
@@ -711,7 +744,10 @@ async def collect_fixed_async(
     strong: ModelSpec,
     output_dir: Path,
     mode: Literal["live", "mock"],
-    arms: tuple[Literal["cheap", "strong"], ...] = ("cheap", "strong"),
+    arms: tuple[Literal["cheap", "strong", "gemini"], ...] = ("cheap", "strong"),
+    reuse_cheap_from: Path | None = None,
+    reuse_strong_from: Path | None = None,
+    reuse_gemini_from: Path | None = None,
     budget_usd: Decimal = Decimal("2.00"),
     max_cost_per_request: Decimal = Decimal("0.05"),
     limit: int | None = None,
@@ -740,9 +776,12 @@ async def collect_fixed_async(
 
     openai_key = _env_str("OPENAI_API_KEY")
     gemini_key = _env_str("GEMINI_API_KEY")
-    arm_specs: dict[str, ModelSpec] = {"cheap": cheap, "strong": strong}
+    arm_specs = {"cheap": cheap, "strong": strong, "gemini": resolve_model_spec(GEMINI_CONTROL)}
+    reuse = {"cheap": reuse_cheap_from, "strong": reuse_strong_from, "gemini": reuse_gemini_from}
     if mode == "live":
         for arm in arms:
+            if reuse.get(arm) is not None:
+                continue
             spec = arm_specs[arm]
             if spec.vendor == "openai" and not openai_key:
                 raise ValueError(f"OPENAI_API_KEY is required in .env or environment for {spec.model_id}")
@@ -764,8 +803,36 @@ async def collect_fixed_async(
         "strong_price_in": str(strong.price_in),
         "strong_price_out": str(strong.price_out),
         "output_cap": cap,
+        "case_ids": [str(case["id"]) for case in cases],
     }
-    (output_dir / "profile.json").write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
+    profile_path = output_dir / "profile.json"
+    if profile_path.exists():
+        previous = json.loads(profile_path.read_text(encoding="utf-8"))
+        prior_ids = previous.get("case_ids", [])
+        if profile["case_ids"][:len(prior_ids)] != prior_ids or any(
+            profile.get(key) != val for key, val in previous.items() if key != "case_ids"
+        ):
+            raise ValueError(f"Fixed matrix configuration changed in {output_dir}; use a new output directory.")
+
+    # Validate imports before generating or overwriting any fixed rows.
+    for arm in arms:
+        source = reuse.get(arm)
+        if source is None:
+            continue
+        source_arm = "cheap" if arm == "gemini" else arm
+        spec = arm_specs[arm]
+        reuse_fixed_matrix(
+            source, output_dir / f"fixed_{arm}.jsonl", arm=source_arm, cases=cases, model_id=spec.model_id,
+            expected_profile={
+                "dataset": dataset, "split": split, "mode": mode, "output_cap": cap,
+                f"{source_arm}_model": spec.model_id,
+                f"{source_arm}_price_in": str(spec.price_in),
+                f"{source_arm}_price_out": str(spec.price_out),
+                f"{source_arm}_thinking_budget": spec.thinking_budget,
+                f"{source_arm}_reasoning_effort": spec.reasoning_effort,
+            },
+        )
+    profile_path.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
 
     ledger = BudgetLedger(output_dir / "fixed_budget.jsonl", budget_usd)
     openai_client = (
@@ -777,6 +844,8 @@ async def collect_fixed_async(
 
     try:
         for arm in arms:
+            if reuse.get(arm) is not None:
+                continue
             spec = arm_specs[arm]
             arm_path = output_dir / f"fixed_{arm}.jsonl"
             existing = read_rows(arm_path)
@@ -870,6 +939,149 @@ async def collect_fixed_async(
     return ledger.totals()
 
 
+class SuitabilityJevClient:
+    """Opt-in payload adapter; the production choice router still ranks the response."""
+
+    def __init__(self, client: JevClientProtocol, performance: dict[str, ModelPerformanceInfo], domain: str):
+        self.client = client
+        self.model = client.model
+        self.performance = performance
+        self.domain = domain
+
+    async def decide(self, payload: dict[str, Any]) -> JevDecisionResult:
+        return await self.client.decide(build_experiment_payload(
+            payload, performance_by_model=self.performance, domain=self.domain, suitability_only=True,
+        ))
+
+    async def aclose(self) -> None:
+        await self.client.aclose()
+
+
+async def _route_binary(
+    *, client: JevClientProtocol, profiles: list[ModelCapabilityProfile], cheap_id: str,
+    strong_id: str, threshold: float, prompt_template: str, domain: str,
+    objective: SmartRoutingObjective, messages: list[ChatMessage], request_args: dict,
+) -> dict[str, Any]:
+    request = extract_request_metadata(messages=messages, **request_args)
+    eligible = filter_candidates(profiles, request, objective).eligible_models
+    if not eligible:
+        raise NoEligibleModelError("No policy-eligible candidate for binary benchmark case.")
+    ranked = rank_candidates(eligible, request, objective)
+    selected_model = ranked[0].profile.model_id
+    source = "single_candidate"
+    reasons = ["Only one candidate passed policy constraints"]
+    probability = None
+    result = None
+    if len(eligible) > 2:
+        raise ValueError("Binary escalation requires a two-model pool.")
+    if len(eligible) == 2:
+        payload, _ = build_jev_payload(
+            jev_model=client.model, messages=messages, request=request,
+            eligible=eligible, objective=objective,
+        )
+        payload = build_experiment_payload(
+            payload, performance_by_model={profile.model_id: profile.performance for profile in eligible},
+            domain=domain, binary_prompt=prompt_template, cheap_id=cheap_id,
+        )
+        result = await client.decide(payload)
+        probability = binary_probability(result)
+        if probability is None:
+            source = "deterministic_fallback"
+            reasons = [f"Binary Jev probability unavailable ({result.status}); used policy ranking"]
+        else:
+            selected_model = strong_id if probability < threshold else cheap_id
+            source = "jev"
+            reasons = [f"Applied binary escalation threshold {threshold:.2f}"]
+    return {
+        "selected_model": selected_model,
+        "decision_source": source,
+        "selection_probability": None,
+        "candidate_probabilities": {},
+        "p_cheap_correct": probability,
+        "routing_call_made": result is not None,
+        "escalation_threshold": threshold,
+        "routing_cost_usd": result.routing_cost_usd if result else None,
+        "routing_latency_ms": result.routing_latency_ms if result else 0,
+        "decision_reasons": reasons,
+        "fallback_models": list(build_fallback_order(selected_model, ranked, eligible, objective, max_fallbacks=3)),
+    }
+
+
+def _fixed_performance(dataset: str, rows: dict[str, dict[str, Any]]) -> ModelPerformanceInfo:
+    lats = [row["latency_ms"] for row in rows.values() if isinstance(row.get("latency_ms"), int)]
+    scored = [row for row in rows.values() if row.get("status") in SCORED]
+    domain_dev = [row for row in scored if row.get("dataset") == dataset and row.get("split") == "dev"]
+    return ModelPerformanceInfo(
+        average_latency_ms=sum(lats) / len(lats) if lats else None,
+        p95_latency_ms=percentile(lats, 0.95),
+        success_rate=len(scored) / len(rows) if rows else None,
+        quality_score=sum(row["status"] == "correct" for row in domain_dev) / len(domain_dev) if domain_dev else None,
+        sample_count=len(rows),
+    )
+
+
+def _experiment_configuration(
+    *, dataset: str, split: str, mode: str, cheap: ModelSpec, strong: ModelSpec,
+    strategies: tuple[RoutingStrategy, ...], routing_modes: tuple[RoutingMode, ...],
+    description_source: Literal["benchmark", "production"], locked_dev_report: Path | None,
+    escalation_threshold: float | None, lock_margin: int = DEFAULT_LOCK_MARGIN_PP,
+) -> tuple[dict, dict | None, str]:
+    for strategy in strategies:
+        SmartRoutingObjective(strategy=strategy)
+    if lock_margin not in LOCK_MARGINS_PP:
+        raise ValueError(f"Choose the lock margin from {', '.join(map(str, LOCK_MARGINS_PP))} pp.")
+    if not routing_modes or len(set(routing_modes)) != len(routing_modes) or any(m not in ROUTING_MODES for m in routing_modes):
+        raise ValueError(f"Choose distinct routing modes from {', '.join(ROUTING_MODES)}.")
+    binary = "binary_escalation" in routing_modes
+    if cheap.model_id == strong.model_id:
+        raise ValueError("The benchmark needs two distinct models.")
+    if binary and split == "all":
+        raise ValueError("Run binary escalation on dev and public-test separately.")
+    if escalation_threshold is not None and (not binary or split != "dev" or not 0 <= escalation_threshold <= 1):
+        raise ValueError("An explicit threshold in [0, 1] is available for dev binary score collection only.")
+    if locked_dev_report is not None and (not binary or split != "public-test"):
+        raise ValueError("A locked dev report applies to a binary public-test run.")
+    if lock_margin != DEFAULT_LOCK_MARGIN_PP and not binary:
+        raise ValueError("A lock margin applies to binary escalation only.")
+    prompt = BINARY_PROMPT.read_text(encoding="utf-8") if binary else ""
+    profiles = build_benchmark_registry([cheap, strong], description_source=description_source).list_profiles()
+    config = {
+        "dataset": dataset, "mode": mode, "quality_domain": DOMAINS[dataset],
+        "description_source": description_source,
+        "descriptions": {profile.model_id: profile.description for profile in profiles},
+        "models": [
+            {"id": spec.model_id, "price_in": str(spec.price_in), "price_out": str(spec.price_out),
+             "reasoning_effort": spec.reasoning_effort, "thinking_budget": spec.thinking_budget}
+            for spec in (cheap, strong)
+        ],
+        "routing_modes": list(routing_modes), "strategies": list(strategies),
+        "binary_prompt_sha256": sha256(prompt.encode("utf-8")).hexdigest() if binary else None,
+        "jev_provider": "mock" if mode == "mock" else _env_str("JEV_PROVIDER", "typesafe").lower(),
+        "jev_model": "jev-mock-1.14.0" if mode == "mock" else _env_str("JEV_MODEL", DEFAULT_JEV_MODEL),
+    }
+    if lock_margin != DEFAULT_LOCK_MARGIN_PP:
+        # Recorded only when it departs from the default so earlier dev locks keep their hash.
+        config["lock_margin_pp"] = lock_margin
+    lock = None
+    if binary and split == "public-test":
+        if locked_dev_report is None:
+            raise ValueError("Binary public-test requires --locked-dev-report from the matching dev run.")
+        report_bytes = locked_dev_report.read_bytes()
+        report = json.loads(report_bytes)
+        dev = report.get("threshold_evaluation") or {}
+        lock = dev.get("public_test_lock")
+        if (
+            report.get("profile", {}).get("split") != "dev" or not lock or not dev.get("can_run_public_test")
+            or report.get("experiment", {}).get("configuration") != config
+            or not 0.05 <= lock["tau"] <= 0.95
+            or not lock["dev_auc"] > DEV_MIN_AUC or not lock["dev_lift_pp"] > 0
+        ):
+            raise ValueError("Dev report must match the configuration and pass the AUC and matched-random gates.")
+        lock_hash = sha256(json.dumps([config, lock], sort_keys=True).encode()).hexdigest()
+        lock = {**lock, "lock_sha256": lock_hash}
+    return config, lock, prompt
+
+
 async def collect_jev_async(
     *,
     dataset: str,
@@ -879,6 +1091,11 @@ async def collect_jev_async(
     output_dir: Path,
     mode: Literal["live", "mock"],
     strategies: tuple[RoutingStrategy, ...] = ("balanced",),
+    routing_modes: tuple[RoutingMode, ...] = ("choice",),
+    escalation_threshold: float | None = None,
+    description_source: Literal["benchmark", "production"] = "benchmark",
+    locked_dev_report: Path | None = None,
+    lock_margin: int = DEFAULT_LOCK_MARGIN_PP,
     budget_usd: Decimal = Decimal("1.00"),
     max_cost_per_request: Decimal = Decimal("0.01"),
     jev_fallback_cost_usd: Decimal | None = None,
@@ -886,6 +1103,14 @@ async def collect_jev_async(
     interval_seconds: float | None = None,
     data_root: Path = DATA_ROOT,
 ) -> dict[str, Any]:
+    config, lock, binary_prompt = _experiment_configuration(
+        dataset=dataset, split=split, mode=mode, cheap=cheap, strong=strong, strategies=strategies,
+        routing_modes=routing_modes, description_source=description_source, locked_dev_report=locked_dev_report,
+        escalation_threshold=escalation_threshold, lock_margin=lock_margin,
+    )
+    threshold = lock["tau"] if lock is not None else (
+        DEFAULT_THRESHOLD if escalation_threshold is None else escalation_threshold
+    )
     cheap_rows = read_rows(output_dir / "fixed_cheap.jsonl")
     strong_rows = read_rows(output_dir / "fixed_strong.jsonl")
     if not cheap_rows or not strong_rows:
@@ -899,101 +1124,131 @@ async def collect_jev_async(
         if mode == "mock"
         else load_public_cases(dataset, split, data_root=data_root, limit=limit)
     )
-    # Only evaluate cases present in the fixed matrix.
-    cases = [c for c in cases if str(c["id"]) in cheap_rows and str(c["id"]) in strong_rows]
-
-    # Compute observed mean/p95 latency from the fixed matrix so latency_optimized has real telemetry.
-    perf_map: dict[str, ModelPerformanceInfo] = {}
-    for spec, rows_map in ((cheap, cheap_rows), (strong, strong_rows)):
-        lats = [r["latency_ms"] for r in rows_map.values() if isinstance(r.get("latency_ms"), int)]
-        ok = sum(1 for r in rows_map.values() if r.get("status") in ("correct", "wrong"))
-        perf_map[spec.model_id] = ModelPerformanceInfo(
-            average_latency_ms=(sum(lats) / len(lats)) if lats else None,
-            p95_latency_ms=float(percentile(lats, 0.95)) if lats else None,
-            success_rate=(ok / len(rows_map)) if rows_map else None,
-            sample_count=len(rows_map),
-        )
-
-    registry = build_benchmark_registry([cheap, strong], performance_by_model=perf_map)
-
-    jev_client: JevClientProtocol
-    if mode == "mock":
-        jev_client = MockJevClient(cheap.model_id, strong.model_id)
-    else:
-        jev_client = _build_live_jev_client()
-
-    router = SmartRouter(registry, jev_client=jev_client)
-    ledger = BudgetLedger(output_dir / "jev_budget.jsonl", budget_usd)
+    case_ids = [str(case["id"]) for case in cases]
     matrix_by_model = {cheap.model_id: cheap_rows, strong.model_id: strong_rows}
+    if "binary_escalation" in routing_modes or cheap.model_id == "gpt-4o-mini":
+        compared = list(matrix_by_model.items())
+        if cheap.model_id == "gpt-4o-mini":
+            compared.append((GEMINI_CONTROL, read_rows(output_dir / "fixed_gemini.jsonl")))
+        for model_id, rows in compared:
+            if rows.keys() != set(case_ids) or any(
+                row.get("dataset") != dataset or row.get("split") != split or row.get("model") != model_id
+                for row in rows.values()
+            ):
+                raise ValueError(f"Need the full {dataset} {split} fixed matrix for {model_id}.")
+
+    if lock is not None:
+        perf_map = {mid: ModelPerformanceInfo.model_validate(perf) for mid, perf in lock["dev_performance"].items()}
+    else:
+        perf_map = {
+            model_id: _fixed_performance(dataset, {cid: rows[cid] for cid in case_ids if cid in rows})
+            for model_id, rows in matrix_by_model.items()
+        }
+    perf = {mid: value.model_dump(mode="json") for mid, value in perf_map.items()}
+    experiment = {
+        "configuration": config, "split": split, "case_ids": case_ids,
+        "collection_threshold": threshold, "locked_dev": lock, "performance_by_model": perf,
+    }
+    experiment_path = output_dir / "routing_experiment.json"
+    is_experiment = routing_modes != ("choice",) or description_source != "benchmark"
+    previous = json.loads(experiment_path.read_text(encoding="utf-8")) if experiment_path.exists() else None
+    if previous is not None and (is_experiment or previous["configuration"]["routing_modes"] != ["choice"]
+                                 or previous["configuration"]["description_source"] != "benchmark"):
+        # Keep the features originally sent to Jev even if a fixed-matrix retry changed telemetry.
+        original_perf = previous["performance_by_model"]
+        if {**experiment, "performance_by_model": original_perf} != previous:
+            raise ValueError(f"Routing configuration changed in {output_dir}; use a new output directory.")
+        perf_map = {mid: ModelPerformanceInfo.model_validate(value) for mid, value in original_perf.items()}
+    else:
+        if previous is None and is_experiment and any(
+            path.name != "jev_budget.jsonl" for path in output_dir.glob("jev_*.jsonl")
+        ):
+            raise ValueError("Use a new output directory to start an experiment with historical Jev rows.")
+        experiment_path.write_text(json.dumps(experiment, indent=2) + "\n", encoding="utf-8")
+
+    registry = build_benchmark_registry(
+        [cheap, strong], performance_by_model=perf_map, description_source=description_source,
+    )
+    profiles = registry.list_profiles()
+    client: JevClientProtocol = (
+        MockJevClient(cheap.model_id, strong.model_id) if mode == "mock" else _build_live_jev_client()
+    )
+    choice_routers = {
+        "choice": SmartRouter(registry, jev_client=client),
+        "choice_suitability": SmartRouter(
+            registry, jev_client=SuitabilityJevClient(client, perf_map, DOMAINS[dataset]),
+        ),
+    }
+    ledger = BudgetLedger(output_dir / "jev_budget.jsonl", budget_usd)
+    # Legacy collect-jev supports partial fixed collections; experiment cohorts were checked above.
+    cases = [case for case in cases if all(str(case["id"]) in rows for rows in matrix_by_model.values())]
+    variants = [
+        (routing_mode, strategy,
+         strategy if routing_mode == "choice" else f"{routing_mode}_{strategy}")
+        for routing_mode in routing_modes if routing_mode != "binary_escalation" for strategy in strategies
+    ]
+    if "binary_escalation" in routing_modes:
+        variants.append(("binary_escalation", "balanced", "binary_escalation"))
 
     try:
-        for strategy in strategies:
+        for routing_mode, strategy, variant in variants:
             objective = SmartRoutingObjective(strategy=strategy)
-            out_path = output_dir / f"jev_{strategy}.jsonl"
+            out_path = output_dir / f"jev_{variant}.jsonl"
             done = read_rows(out_path)
             for case in cases:
                 cid = str(case["id"])
                 if cid in done:
                     continue
-                call_id = ledger.reserve(max_cost_per_request, strategy=strategy, case_id=cid)
-                decision = await router.route(
-                    request_id=f"bench_{dataset}_{strategy}_{cid}",
-                    application_id=f"bench_{dataset}",
-                    messages=[ChatMessage(role="user", content=case["prompt"])],
-                    objective=objective,
-                    policy_version=f"jev_bench_{strategy}",
-                    allow_external_egress=True,
-                    max_output_tokens=OUTPUT_CAPS[dataset],
-                )
-                jev_cost = decision.decision.routing_cost_usd
-                if jev_cost is None and decision.decision.source == "jev" and jev_fallback_cost_usd is not None:
-                    jev_cost = jev_fallback_cost_usd
-                if jev_cost is not None:
-                    ledger.settle(call_id, jev_cost)
-                elif decision.decision.source != "jev":
-                    ledger.settle(call_id, ZERO)
-
-                selected_model = decision.selected_model
-                base_row = matrix_by_model[selected_model][cid]
-                gen_cost = Decimal(base_row["cost_usd"]) if base_row.get("cost_usd") is not None else None
-                gen_lat = base_row.get("latency_ms")
-                jev_lat = decision.routing_latency_ms
-                if gen_cost is not None and (jev_cost is not None or decision.decision.source != "jev"):
-                    total_cost = gen_cost + (jev_cost or ZERO)
+                call_id = ledger.reserve(max_cost_per_request, strategy=variant, case_id=cid)
+                messages = [ChatMessage(role="user", content=case["prompt"])]
+                request_args = {
+                    "request_id": f"bench_{dataset}_{variant}_{cid}",
+                    "application_id": f"bench_{dataset}",
+                    "max_output_tokens": OUTPUT_CAPS[dataset],
+                }
+                if routing_mode == "binary_escalation":
+                    choice = await _route_binary(
+                        client=client, profiles=profiles, cheap_id=cheap.model_id, strong_id=strong.model_id,
+                        threshold=threshold, prompt_template=binary_prompt, domain=DOMAINS[dataset],
+                        objective=objective, messages=messages, request_args=request_args,
+                    )
                 else:
-                    total_cost = None
-                total_lat = (gen_lat + jev_lat) if isinstance(gen_lat, int) else None
-
-                append_row(
-                    out_path,
-                    {
-                        "case_id": cid,
-                        "dataset": dataset,
-                        "split": case["split"],
-                        "category": case.get("category", "unknown"),
-                        "arm": f"router-jev ({strategy})",
-                        "strategy": strategy,
-                        "selected_model": selected_model,
-                        "is_strong": selected_model == strong.model_id,
+                    decision = await choice_routers[routing_mode].route(
+                        **request_args, messages=messages, objective=objective,
+                        policy_version=f"jev_bench_{variant}", allow_external_egress=True,
+                    )
+                    choice = {
+                        "selected_model": decision.selected_model,
                         "decision_source": decision.decision.source,
                         "selection_probability": decision.decision.selection_probability,
                         "candidate_probabilities": decision.decision.candidate_probabilities,
-                        "status": base_row["status"],
-                        "generation_cost_usd": str(gen_cost) if gen_cost is not None else None,
-                        "routing_cost_usd": str(jev_cost) if jev_cost is not None else None,
-                        "cost_usd": str(total_cost) if total_cost is not None else None,
-                        "generation_latency_ms": gen_lat,
-                        "routing_latency_ms": jev_lat,
-                        "latency_ms": total_lat,
+                        "routing_cost_usd": decision.decision.routing_cost_usd,
+                        "routing_latency_ms": decision.routing_latency_ms,
                         "decision_reasons": list(decision.decision_reasons),
-                    },
-                )
+                    }
+
+                jev_cost = choice["routing_cost_usd"]
+                routed = choice["decision_source"] == "jev" or choice.get("routing_call_made", False)
+                if jev_cost is None and routed:
+                    jev_cost = jev_fallback_cost_usd
+                if jev_cost is not None:
+                    ledger.settle(call_id, jev_cost)
+                elif not routed:
+                    ledger.settle(call_id, ZERO)
+                choice["routing_cost_usd"] = str(jev_cost) if jev_cost is not None else None
+                selected = choice["selected_model"]
+                row = replay_row(choice, matrix_by_model[selected][cid], is_strong=selected == strong.model_id)
+                append_row(out_path, {
+                    **row, "case_id": cid, "dataset": dataset, "split": case["split"],
+                    "category": case.get("category", "unknown"), "arm": f"router-jev ({variant})",
+                    "strategy": strategy, "routing_mode": routing_mode,
+                })
                 if ledger.exhausted:
                     raise BudgetExceededError("Jev routing budget exhausted; partial progress saved for resume.")
                 if interval_seconds is not None and interval_seconds > 0:
                     await asyncio.sleep(interval_seconds)
     finally:
-        await jev_client.aclose()
+        await client.aclose()
 
     return ledger.totals()
 
@@ -1068,7 +1323,9 @@ def _summarize_arm(
     g_core = "—"
     g_core_reason: str | None = None
     if strong_summary is not None:
-        delta_vs_strong_pp = round(accuracy_pct - strong_summary["accuracy_pct"], 2)
+        strong_total = strong_summary["total_cases"]
+        strong_accuracy = strong_summary["correct_cases"] / strong_total if strong_total else 0
+        delta_vs_strong_pp = round(100 * ((correct / total if total else 0) - strong_accuracy), 2)
         strong_cost = (
             Decimal(strong_summary["total_cost_usd"])
             if strong_summary.get("total_cost_usd") is not None
@@ -1243,46 +1500,157 @@ def _compute_routing_audit(
     }
 
 
-def generate_report(output_dir: Path) -> dict[str, Any]:
+def _routing_comparison(ids: list[str], cheap: dict, strong: dict, rows: dict, *, binary: bool) -> dict:
+    scores = []
+    pairs = []
+    for cid in ids:
+        route = rows[cid]
+        c_ok = cheap[cid]["status"] == "correct"
+        s_ok = strong[cid]["status"] == "correct"
+        pairs.append((c_ok, s_ok, bool(route["is_strong"])))
+        if binary:
+            p_cheap = route.get("p_cheap_correct")
+            score = 1 - p_cheap if p_cheap is not None else None
+        else:
+            score = route.get("candidate_probabilities", {}).get(strong[cid].get("model"))
+        if (
+            route["decision_source"] == "jev" and score is not None
+            and cheap[cid]["status"] in SCORED
+        ):
+            scores.append((score, not c_ok))
+    matched = compare_to_random(pairs) if pairs else None
+    return {"auc_cheap_wrong": roc_auc(scores), "auc_cases": len(scores), "matched_random": matched}
+
+
+def generate_report(output_dir: Path, *, sweep_only: bool = False) -> dict[str, Any]:
     cheap_map = read_rows(output_dir / "fixed_cheap.jsonl")
     strong_map = read_rows(output_dir / "fixed_strong.jsonl")
     if not cheap_map or not strong_map:
         raise FileNotFoundError(f"Missing fixed_cheap.jsonl or fixed_strong.jsonl in {output_dir}")
 
+    profile_path = output_dir / "profile.json"
+    profile = json.loads(profile_path.read_text(encoding="utf-8")) if profile_path.exists() else {}
+    experiment_path = output_dir / "routing_experiment.json"
+    experiment = json.loads(experiment_path.read_text(encoding="utf-8")) if experiment_path.exists() else {}
+    split = experiment.get("split", profile.get("split"))
+    binary_map = read_rows(output_dir / "jev_binary_escalation.jsonl")
+    if sweep_only and (split != "dev" or not binary_map):
+        raise ValueError("Threshold sweep needs binary JSONL from a dev run.")
+
     common_ids = sorted(set(cheap_map) & set(strong_map))
-    cheap_rows = [cheap_map[i] for i in common_ids]
-    strong_rows = [strong_map[i] for i in common_ids]
+    expected_ids = experiment.get("case_ids", common_ids)
+    cheap_map = {cid: cheap_map[cid] for cid in common_ids}
+    strong_map = {cid: strong_map[cid] for cid in common_ids}
+    cheap_rows = list(cheap_map.values())
+    strong_rows = list(strong_map.values())
     oracle_rows = _build_oracle_rows(cheap_map, strong_map)
 
     strong_summary = _summarize_arm("fixed-strong", strong_rows)
     strong_summary = _summarize_arm("fixed-strong", strong_rows, strong_summary=strong_summary)
     cheap_summary = _summarize_arm("fixed-cheap", cheap_rows, strong_summary=strong_summary)
     arms_summary = [cheap_summary, strong_summary]
+    controls_complete = True
+    if profile.get("cheap_model") == "gpt-4o-mini" or any(row.get("model") == "gpt-4o-mini" for row in cheap_rows):
+        control = read_rows(output_dir / "fixed_gemini.jsonl")
+        controls_complete = all(cid in control and control[cid]["status"] in SCORED for cid in common_ids)
+        arms_summary.append(_summarize_arm(
+            f"fixed {GEMINI_CONTROL}",
+            [control.get(cid, {"status": "not_run"}) for cid in common_ids],
+            strong_summary=strong_summary,
+        ))
 
-    jev_files = sorted(output_dir.glob("jev_*.jsonl"))
+    lock_margin = experiment.get("configuration", {}).get("lock_margin_pp", DEFAULT_LOCK_MARGIN_PP)
+    threshold_evaluation = None
+    if binary_map and split == "dev":
+        raw = {cid: binary_map[cid] for cid in common_ids if cid in binary_map}
+        threshold_evaluation = threshold_sweep(raw, cheap_map, strong_map)
+        threshold_evaluation["lock_margin_pp"] = lock_margin
+    elif binary_map and split == "public-test":
+        if not experiment.get("locked_dev"):
+            raise ValueError("Binary public-test results require the matching dev threshold lock.")
+        threshold_evaluation = {"locked_dev": experiment["locked_dev"]}
+
     jev_maps: dict[str, dict[str, dict[str, Any]]] = {}
-    jev_summaries: list[dict[str, Any]] = []
     routing_audit: list[dict[str, Any]] = []
-    for jf in jev_files:
+    random_summaries = []
+    for jf in sorted(output_dir.glob("jev_*.jsonl")):
         if jf.name == "jev_budget.jsonl":
             continue
         strategy = jf.stem.removeprefix("jev_")
         jmap = read_rows(jf)
-        jrows = [jmap[i] for i in common_ids if i in jmap]
+        jmap = {cid: jmap[cid] for cid in common_ids if cid in jmap}
+        binary = strategy == "binary_escalation"
+        winner = None
+        tau = None
+        if binary:
+            if threshold_evaluation is None:
+                raise ValueError("Binary results need valid dev or public-test provenance.")
+            if split == "dev":
+                winner = threshold_evaluation["winners"][str(-float(lock_margin))]
+                tau = winner["tau"] if winner is not None else None
+                # The cheapest qualifying threshold never escalates: the cheap model alone meets the margin.
+                threshold_evaluation["cheap_alone_meets_margin"] = winner is not None and winner["strong_count"] == 0
+            else:
+                tau = threshold_evaluation["locked_dev"]["tau"]
+            if tau is not None:
+                if split == "dev":
+                    jmap = replay_binary_rows(jmap, cheap_map, strong_map, tau)
+                elif any(row.get("escalation_threshold") != tau for row in jmap.values()):
+                    raise ValueError("Public-test rows were collected with a different threshold.")
+                strategy = f"binary @ tau={tau:.2f}"
+            else:
+                strategy = f"binary @ tau={experiment['collection_threshold']:.2f} (no qualifying tau*)"
         jev_maps[strategy] = jmap
-        jsum = _summarize_arm(f"router-jev ({strategy})", jrows, strong_summary=strong_summary, is_jev=True)
-        jev_summaries.append(jsum)
+        ids = [cid for cid in common_ids if cid in jmap]
+        jsum = _summarize_arm(f"router-jev ({strategy})", list(jmap.values()), strong_summary=strong_summary, is_jev=True)
+        jsum.update(_routing_comparison(ids, cheap_map, strong_map, jmap, binary=binary))
         arms_summary.append(jsum)
         routing_audit.append(_compute_routing_audit(strategy, common_ids, cheap_map, strong_map, jmap))
-
-    # Add analytical `random` baseline matched to primary Jev arm's `% Strong` rate
-    if jev_summaries:
-        primary_jev = next((s for s in jev_summaries if s["arm"] == "router-jev (balanced)"), jev_summaries[0])
-        if primary_jev.get("strong_route_rate_pct") is not None:
-            arms_summary.append(
-                _build_random_summary(cheap_summary, strong_summary, primary_jev["strong_route_rate_pct"])
+        matched = jsum["matched_random"]
+        if matched:
+            random_summary = _build_random_summary(
+                _summarize_arm("fixed-cheap", [cheap_map[i] for i in ids]),
+                _summarize_arm("fixed-strong", [strong_map[i] for i in ids]),
+                100 * matched["strong_count"] / matched["cases"],
             )
+            random_summary["accuracy_pct"] = matched["random_accuracy_pct"]
+            random_summary["delta_vs_strong_pp"] = matched["random_accuracy_pct"] - 100 * sum(
+                strong_map[i]["status"] == "correct" for i in ids
+            ) / len(ids)
+            random_summary["correct_cases"] = matched["random_accuracy_pct"] * len(ids) / 100
+            random_summary["arm"] = f"{random_summary['arm']} matched to {strategy}"
+            random_summary["matched_arm"] = jsum["arm"]
+            random_summary["strong_count"] = matched["strong_count"]
+            random_summaries.append(random_summary)
 
+        if binary:
+            full = len(ids) == len(common_ids) == len(expected_ids) and set(ids) == set(expected_ids)
+            expected_mode = profile.get("mode", experiment.get("configuration", {}).get("mode"))
+            if expected_mode == "live":
+                full = full and len(ids) == SPLITS[experiment["configuration"]["dataset"]][int(split == "public-test")]
+            full = full and controls_complete and all(
+                row["status"] in SCORED for matrix in (cheap_map, strong_map) for row in matrix.values()
+            )
+            auc = jsum["auc_cheap_wrong"]
+            lift = matched["lift_pp"] if matched else None
+            if split == "dev":
+                can_run = (
+                    full and winner is not None and auc is not None and auc > DEV_MIN_AUC
+                    and lift is not None and lift > 0
+                )
+                threshold_evaluation["can_run_public_test"] = can_run
+                threshold_evaluation["public_test_lock"] = {
+                    "tau": tau, "dev_auc": auc, "dev_lift_pp": lift,
+                    "dev_performance": experiment["performance_by_model"],
+                    **({"lock_margin_pp": lock_margin} if lock_margin != DEFAULT_LOCK_MARGIN_PP else {}),
+                } if can_run else None
+            else:
+                lower = matched["bootstrap_95_pp"][0] if matched else None
+                threshold_evaluation["public_test_gate"] = (
+                    "INSUFFICIENT_DATA" if not full or lower is None else ("PASS" if lower > 0 else "FAIL")
+                )
+
+    arms_summary.extend(random_summaries)
     arms_summary.append(_summarize_arm("oracle", oracle_rows, strong_summary=strong_summary))
 
     # Per-category breakdown (especially useful for MMLU-Pro's 14 domains)
@@ -1303,14 +1671,11 @@ def generate_report(output_dir: Path) -> dict[str, Any]:
                 )
             )
 
-    profile = (
-        json.loads((output_dir / "profile.json").read_text(encoding="utf-8"))
-        if (output_dir / "profile.json").exists()
-        else {}
-    )
     report = {
         "generated_at": datetime.now(UTC).isoformat(),
         "profile": profile,
+        "experiment": experiment,
+        "threshold_evaluation": threshold_evaluation,
         "common_cases": len(common_ids),
         "summary": arms_summary,
         "routing_audit": routing_audit,
@@ -1335,19 +1700,24 @@ def _render_markdown(report: dict[str, Any]) -> str:
     cheap = profile.get("cheap_model", "cheap")
     strong = profile.get("strong_model", "strong")
 
+    experiment = report.get("experiment") or {}
+    config = experiment.get("configuration", {})
+    description_source = config.get("description_source", "benchmark (historical)")
     lines = [
         f"# Dynamic Jev Smart Routing Benchmark Report — `{dataset}` ({split})",
         "",
         f"- **Generated at**: `{report['generated_at']}`",
         f"- **Mode**: `{mode}` | **Cases**: `{report['common_cases']}`",
         f"- **Models**: `fixed-cheap = {cheap}`, `fixed-strong = {strong}`",
-        f"- **G-Core Gate**: Quality ≥ `fixed-strong` {GCORE_QUALITY_MARGIN_PP:+.1f} pp, "
+        f"- **Mô tả model**: `{description_source}`",
+        f"- **Miền chất lượng quan sát từ dev**: `{config.get('quality_domain', '—')}`",
+        f"- **G-Core lịch sử**: Quality ≥ `fixed-strong` {GCORE_QUALITY_MARGIN_PP:+.1f} pp, "
         f"Total Cost ≤ {GCORE_MAX_COST_RATIO_PCT:.0f}% of `fixed-strong`, Coverage ≥ {GCORE_MIN_COVERAGE_PCT:.0f}%",
         "",
         "## Tổng hợp (Quality · Cost · Latency · p50/p95)",
         "",
-        "| Arm | Quality (%) | Δ vs Strong | Cov / Err | Total Cost ($) | % Cost vs Strong | Jev Cost ($) | Mean Lat (ms) | p50 (ms) | p95 (ms) | Jev p50/p95 (ms) | % Strong | Fallback (%) | G-Core |",
-        "| --- | ---: | ---: | :---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :---: |",
+        "| Arm | Quality (%) | Δ vs Strong | Cov / Err | Total Cost ($) | % Cost vs Strong | Jev Cost ($) | Mean Lat (ms) | p50 (ms) | p95 (ms) | Jev p50/p95 (ms) | % Strong | Fallback (%) | G-Core | AUC cheap sai (n) | Δ vs matched random, bootstrap 95% (pp) |",
+        "| --- | ---: | ---: | :---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :---: | ---: | ---: |",
     ]
     for row in report["summary"]:
         jev_p = (
@@ -1357,14 +1727,52 @@ def _render_markdown(report: dict[str, Any]) -> str:
         )
         delta = f"{row['delta_vs_strong_pp']:+.2f} pp" if row["delta_vs_strong_pp"] is not None else "—"
         cov_err = f"{row['coverage_pct']:.0f}% / {row['provider_errors']}"
+        auc = row.get("auc_cheap_wrong")
+        auc_display = f"{auc:.3f} ({row['auc_cases']})" if auc is not None else "—"
+        lift = row.get("matched_random")
+        lift_display = "—"
+        if lift:
+            lo, hi = lift["bootstrap_95_pp"]
+            lift_display = f"{lift['lift_pp']:+.2f} [{lo:+.2f}, {hi:+.2f}]"
         lines.append(
             f"| `{row['arm']}` | {row['accuracy_pct']:.2f}% | {delta} | {cov_err} | "
             f"{_fmt_num(row['total_cost_usd'], prefix='$')} | {_fmt_num(row['cost_ratio_vs_strong_pct'], suffix='%')} | "
             f"{_fmt_num(row['jev_cost_usd'], prefix='$')} | {_fmt_num(row['mean_latency_ms'])} | "
             f"{_fmt_num(row['p50_latency_ms'])} | {_fmt_num(row['p95_latency_ms'])} | {jev_p} | "
             f"{_fmt_num(row['strong_route_rate_pct'], suffix='%')} | {_fmt_num(row['fallback_rate_pct'], suffix='%')} | "
-            f"**{row['g_core']}** |"
+            f"**{row['g_core']}** | {auc_display} | {lift_display} |"
         )
+
+    threshold = report.get("threshold_evaluation")
+    if threshold and "grid" in threshold:
+        selection = "có thể chạy public-test" if threshold["can_run_public_test"] else "dừng ở dev"
+        margin = threshold.get("lock_margin_pp", DEFAULT_LOCK_MARGIN_PP)
+        lines.extend(["", "## Quét ngưỡng offline trên dev", "", f"**Kết quả cổng dev**: {selection}.  ",
+                      f"**Mốc khóa τ\\***: kém `fixed-strong` tối đa {margin} pp."])
+        if threshold.get("cheap_alone_meets_margin"):
+            lines.append("")
+            lines.append("Luôn dùng model rẻ đã thỏa mốc chất lượng này; không cần leo thang.")
+        lines.extend(["",
+                      "| Biên chất lượng | τ* | Chi phí thấp nhất ($) | Δ vs Strong (pp) |",
+                      "| ---: | ---: | ---: | ---: |"])
+        for margin, winner in threshold["winners"].items():
+            if winner is None:
+                lines.append(f"| {margin} pp | — | — | — |")
+            else:
+                lines.append(
+                    f"| {margin} pp | {winner['tau']:.2f} | {winner['total_cost_usd']} | "
+                    f"{winner['delta_vs_strong_pp']:+.2f} |"
+                )
+        lines.extend(["", "| τ | Số ca Strong | Tổng chi phí ($) | Δ vs Strong (pp) |",
+                      "| ---: | ---: | ---: | ---: |"])
+        for row in threshold["grid"]:
+            lines.append(f"| {row['tau']:.2f} | {row['strong_count']} | "
+                         f"{_fmt_num(row['total_cost_usd'])} | {_fmt_num(row['delta_vs_strong_pp'])} |")
+    elif threshold:
+        margin = threshold["locked_dev"].get("lock_margin_pp", DEFAULT_LOCK_MARGIN_PP)
+        lines.extend(["", f"**Ngưỡng khóa từ dev**: {threshold['locked_dev']['tau']:.2f}  ",
+                      f"**Mốc khóa τ\\***: kém `fixed-strong` tối đa {margin} pp  ",
+                      f"**Kết quả public-test**: {threshold['public_test_gate']}"])
 
     if report.get("routing_audit"):
         lines.extend(
@@ -1451,8 +1859,29 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--strong-thinking-budget", type=int, default=None)
     parser.add_argument("--strong-reasoning-effort", default=None)
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--data-root", type=Path, default=DATA_ROOT, help="Root of prepared public datasets (read only).")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--interval-seconds", type=float, default=None)
+
+
+def _add_fixed_reuse_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--reuse-cheap-from", type=Path, help="Prior run directory or fixed_cheap.jsonl for the cheap model.")
+    parser.add_argument("--reuse-strong-from", type=Path, help="Prior run directory or fixed_strong.jsonl.")
+    parser.add_argument("--reuse-gemini-from", type=Path, help="Prior Gemini cheap run directory or fixed_cheap.jsonl.")
+
+
+def _add_experiment_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--routing-modes", "--routing-mode", default="choice",
+        help="Comma-separated choice, choice_suitability, and binary_escalation.",
+    )
+    parser.add_argument("--escalation-threshold", type=float, help="Initial binary threshold on dev (default 0.5).")
+    parser.add_argument("--description-source", choices=("benchmark", "production"), default="benchmark")
+    parser.add_argument("--locked-dev-report", type=Path, help="Required frozen dev report.json for binary public-test.")
+    parser.add_argument(
+        "--lock-margin", type=int, choices=LOCK_MARGINS_PP, default=DEFAULT_LOCK_MARGIN_PP,
+        help="Points below fixed-strong the locked binary threshold may give up (default 5).",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1462,7 +1891,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_fixed = sub.add_parser("collect-fixed", help="Collect fixed-cheap and fixed-strong answer matrix.")
     _add_common_args(p_fixed)
-    p_fixed.add_argument("--arms", default="cheap,strong")
+    _add_fixed_reuse_args(p_fixed)
+    p_fixed.add_argument("--arms", help="Comma-separated cheap,strong,gemini. Defaults include Gemini for gpt-4o-mini.")
     p_fixed.add_argument("--budget", type=_decimal_arg, default=Decimal("1.50"))
     p_fixed.add_argument("--max-cost-per-request", type=_decimal_arg, default=Decimal("0.05"))
     p_fixed.add_argument("--humaneval-source", type=Path, default=None)
@@ -1470,6 +1900,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_jev = sub.add_parser("collect-jev", help="Replay SmartRouter + Jev on top of the fixed matrix.")
     _add_common_args(p_jev)
+    _add_experiment_args(p_jev)
     p_jev.add_argument("--strategies", default="balanced", help="Comma-separated strategies (e.g. balanced,cost_optimized).")
     p_jev.add_argument("--budget", type=_decimal_arg, default=Decimal("0.50"))
     p_jev.add_argument("--max-cost-per-request", type=_decimal_arg, default=Decimal("0.01"))
@@ -1477,9 +1908,13 @@ def main(argv: list[str] | None = None) -> int:
 
     p_rep = sub.add_parser("report", help="Generate report.json and REPORT.md from collected JSONL files.")
     p_rep.add_argument("--output-dir", type=Path, required=True)
+    p_sweep = sub.add_parser("sweep", help="Sweep dev thresholds using existing JSONL only.")
+    p_sweep.add_argument("--output-dir", type=Path, required=True)
 
     p_run = sub.add_parser("run", help="Run collect-fixed -> collect-jev -> report end-to-end.")
     _add_common_args(p_run)
+    _add_fixed_reuse_args(p_run)
+    _add_experiment_args(p_run)
     p_run.add_argument("--strategies", default="balanced")
     p_run.add_argument("--fixed-budget", type=_decimal_arg, default=Decimal("1.50"))
     p_run.add_argument("--jev-budget", type=_decimal_arg, default=Decimal("0.50"))
@@ -1492,9 +1927,9 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "env_file", None) is not None:
         load_dotenv(dotenv_path=args.env_file, override=True)
 
-    if args.command == "report":
-        report = generate_report(args.output_dir)
-        print(json.dumps(report["summary"], indent=2))
+    if args.command in {"report", "sweep"}:
+        report = generate_report(args.output_dir, sweep_only=args.command == "sweep")
+        print(json.dumps(report["threshold_evaluation"] if args.command == "sweep" else report["summary"], indent=2))
         return 0
 
     cheap = resolve_model_spec(
@@ -1513,8 +1948,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     out_dir = args.output_dir or (DEFAULT_OUTPUT_ROOT / f"{args.dataset}_{args.split}_{args.mode}")
 
+    arms = ("cheap", "strong", "gemini") if cheap.model_id == "gpt-4o-mini" else ("cheap", "strong")
+    fixed_options = {}
+    if args.command in {"run", "collect-fixed"}:
+        if getattr(args, "arms", None):
+            arms = tuple(a.strip() for a in args.arms.split(",") if a.strip())
+        if not arms or len(set(arms)) != len(arms) or set(arms) - {"cheap", "strong", "gemini"}:
+            parser.error("--arms requires distinct entries from cheap,strong,gemini.")
+        reuse_sources = {
+            "cheap": args.reuse_cheap_from, "strong": args.reuse_strong_from, "gemini": args.reuse_gemini_from,
+        }
+        for arm, source in reuse_sources.items():
+            if source is not None and arm not in arms:
+                parser.error(f"--reuse-{arm}-from requires the {arm} fixed arm.")
+        fixed_options = {
+            "arms": arms, "data_root": args.data_root,
+            **{f"reuse_{arm}_from": source for arm, source in reuse_sources.items()},
+        }
+
     if args.command == "collect-fixed":
-        arms = tuple(a.strip() for a in args.arms.split(",") if a.strip())
         totals = asyncio.run(
             collect_fixed_async(
                 dataset=args.dataset,
@@ -1523,7 +1975,7 @@ def main(argv: list[str] | None = None) -> int:
                 strong=strong,
                 output_dir=out_dir,
                 mode=args.mode,
-                arms=arms,  # type: ignore[arg-type]
+                **fixed_options,
                 budget_usd=args.budget,
                 max_cost_per_request=args.max_cost_per_request,
                 limit=args.limit,
@@ -1535,8 +1987,24 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"output_dir": str(out_dir), "budget": totals}, default=str))
         return 0
 
+    strategies = tuple(s.strip() for s in args.strategies.split(",") if s.strip())
+    routing_modes = tuple(m.strip() for m in args.routing_modes.split(",") if m.strip())
+    experiment_options = {
+        "strategies": strategies, "routing_modes": routing_modes, "description_source": args.description_source,
+        "locked_dev_report": args.locked_dev_report, "escalation_threshold": args.escalation_threshold,
+        "lock_margin": args.lock_margin,
+    }
+    if "binary_escalation" in routing_modes and args.split == "public-test" and args.mode == "live" and args.limit is not None:
+        parser.error("Binary live public-test must use the complete held-out split without --limit.")
+    try:
+        # Validate holdout authorization and the lock before collecting any paid fixed rows.
+        _experiment_configuration(
+            dataset=args.dataset, split=args.split, mode=args.mode, cheap=cheap, strong=strong, **experiment_options,
+        )
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+
     if args.command == "collect-jev":
-        strategies = tuple(s.strip() for s in args.strategies.split(",") if s.strip())
         totals = asyncio.run(
             collect_jev_async(
                 dataset=args.dataset,
@@ -1545,7 +2013,8 @@ def main(argv: list[str] | None = None) -> int:
                 strong=strong,
                 output_dir=out_dir,
                 mode=args.mode,
-                strategies=strategies,  # type: ignore[arg-type]
+                **experiment_options,
+                data_root=args.data_root,
                 budget_usd=args.budget,
                 max_cost_per_request=args.max_cost_per_request,
                 jev_fallback_cost_usd=args.jev_fallback_cost_usd,
@@ -1557,7 +2026,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # `run`: collect-fixed -> collect-jev -> report
-    strategies = tuple(s.strip() for s in args.strategies.split(",") if s.strip())
     fixed_totals = asyncio.run(
         collect_fixed_async(
             dataset=args.dataset,
@@ -1566,6 +2034,7 @@ def main(argv: list[str] | None = None) -> int:
             strong=strong,
             output_dir=out_dir,
             mode=args.mode,
+            **fixed_options,
             budget_usd=args.fixed_budget,
             max_cost_per_request=args.max_cost_per_request,
             limit=args.limit,
@@ -1582,7 +2051,8 @@ def main(argv: list[str] | None = None) -> int:
             strong=strong,
             output_dir=out_dir,
             mode=args.mode,
-            strategies=strategies,  # type: ignore[arg-type]
+            **experiment_options,
+            data_root=args.data_root,
             budget_usd=args.jev_budget,
             max_cost_per_request=Decimal("0.001"),
             jev_fallback_cost_usd=args.jev_fallback_cost_usd,
@@ -1599,6 +2069,7 @@ def main(argv: list[str] | None = None) -> int:
                 "fixed_budget": fixed_totals,
                 "jev_budget": jev_totals,
                 "summary": report["summary"],
+                "threshold_evaluation": report["threshold_evaluation"],
             },
             indent=2,
             default=str,
