@@ -1,0 +1,8 @@
+{
+  "n_orig_train": 3560,
+  "n_rew_train": 3560,
+  "n_total_train_rows": 7120,
+  "n_test_touched": 0,
+  "feature_extract_time_s": 46.63,
+  "total_prepare_time_s": 63.29
+}

@@ -4,3 +4,4 @@ __pycache__/
 *.egg-info/
 data/work/
 data/benchmark/sql_dbs/
+data/sql_dbs/

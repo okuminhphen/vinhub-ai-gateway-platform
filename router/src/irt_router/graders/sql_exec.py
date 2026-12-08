@@ -1,6 +1,6 @@
 """Chấm sql_exec: chạy SQL của model và SQL đáp án trên cùng DB SQLite (chỉ đọc), so tập hàng kết quả.
 
-Thư mục chứa DB: biến môi trường IRT_ROUTER_SQL_DBS, mặc định data/benchmark/sql_dbs; file `<db_id>.sqlite`.
+Thư mục chứa DB: biến môi trường IRT_ROUTER_SQL_DBS, mặc định data/sql_dbs; file `<db_id>.sqlite`.
 Thiếu file DB -> ném GraderUnavailable (không phải False). SQL của model lỗi -> False.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from ..paths import BENCHMARK
+from ..paths import SQL_DBS
 from .base import GraderUnavailable
 
 MAX_ROWS = 10000
@@ -22,7 +22,7 @@ MAX_ROWS = 10000
 def sql_dbs_dir() -> Path:
     """Thư mục DB SQLite (đọc biến môi trường mỗi lần gọi để test dễ đổi)."""
     env = os.environ.get("IRT_ROUTER_SQL_DBS")
-    return Path(env) if env else BENCHMARK / "sql_dbs"
+    return Path(env) if env else SQL_DBS
 
 
 def db_path(db: str) -> Path:

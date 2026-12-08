@@ -4,7 +4,7 @@
 P(model m làm đúng) = σ(a·(θ[m, nhóm] − b)); router chọn model rẻ nhất có P ≥ τ.
 
 Các gói con:
-  features    : phân tích request, đặc trưng số (v2: 45, v1_retrain: 52)
+  features    : phân tích request, đặc trưng số (v2: 45)
   embedding   : encoder câu (multilingual-e5-small), chế độ B1 cắt 512 token
   predictor   : nạp gói mô hình đã train, suy luận P cho mọi model trong sổ
   core        : toán IRT (fit toàn bộ, fit model mới), hiệu chỉnh, quy tắc chọn

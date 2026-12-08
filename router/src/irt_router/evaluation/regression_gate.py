@@ -27,7 +27,7 @@ MODE_TAUS = {"sieu_tiet_kiem": 0.50, "tiet_kiem": 0.80, "can_bang": 0.85, "dam_b
 def _p_new_from_theta(theta: dict[str, float], test_ids: list[str]) -> np.ndarray:
     """P đã hiệu chỉnh của model mới trên các câu test, từ (p_group, a, b) đã lưu khi thi (test_item_params.npz).
     File này do scripts/export_test_item_params.py tạo; thiếu thì ném lỗi rõ."""
-    p = paths.BENCHMARK / "test_item_params.npz"
+    p = paths.TEST / "test_item_params.npz"
     if not p.exists():
         raise FileNotFoundError(f"thiếu {p}: chạy `python scripts/export_test_item_params.py`")
     z = np.load(p, allow_pickle=True)

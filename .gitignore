@@ -35,6 +35,7 @@ Thumbs.db
 
 # Data (never commit large data)
 data/
+!router/data/
 *.db
 *.sqlite3
 

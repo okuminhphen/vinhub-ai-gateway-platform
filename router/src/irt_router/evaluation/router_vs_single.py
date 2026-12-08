@@ -2,8 +2,8 @@
 
 Router với τ: chọn model rẻ nhất có P ≥ τ; không model nào đạt thì chọn P lớn nhất.
 Oracle: model rẻ nhất làm đúng thật (câu không model nào đúng: tính sai, tiền của model rẻ nhất).
-Dữ liệu test: data/benchmark/cell_cost_latency.npz (đúng/sai, tiền, token của 3.865 câu × 12 model)
-và data/benchmark/test_P_12.npz (P của bộ đoán trên 305 câu test, lưu khi thi).
+Dữ liệu test: data/test/cell_cost_latency.npz (đúng/sai, tiền, token của 305 câu test × 12 model)
+và data/test/test_P_12.npz (P của bộ đoán trên 305 câu test, lưu khi thi).
 """
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ def load_test_matrix(order: list[str] | None = None) -> dict[str, Any]:
     """P, Y (đúng/sai), C (USD), L (trễ ước tính) của 305 câu test theo thứ tự `order` (mặc định rẻ → đắt)."""
     ct = json.loads(paths.COST_LATENCY_TABLE.read_text(encoding="utf-8"))
     order = order or list(ct["order_cheap_to_expensive_12"])
-    z = np.load(paths.BENCHMARK / "cell_cost_latency.npz", allow_pickle=True)
-    saved = np.load(paths.BENCHMARK / "test_P_12.npz")
+    z = np.load(paths.TEST / "cell_cost_latency.npz", allow_pickle=True)
+    saved = np.load(paths.TEST / "test_P_12.npz")
     test_ids = [str(x) for x in saved["item_ids"]]
     p_models = [str(x) for x in saved["models"]]
     all_ids = [str(x) for x in z["item_ids"]]

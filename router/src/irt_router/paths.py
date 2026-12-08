@@ -2,7 +2,7 @@
 
 Mọi đường dẫn tương đối với thư mục gốc project (nơi có pyproject.toml), có thể ghi đè bằng biến môi trường:
   IRT_ROUTER_ROOT        gốc project
-  IRT_ROUTER_PREDICTOR   gói bộ đoán (mặc định artifacts/predictor/v2; bản cũ: artifacts/predictor/v1_retrain)
+  IRT_ROUTER_PREDICTOR   gói bộ đoán (mặc định artifacts/predictor/v2)
   IRT_ROUTER_REGISTRY    sổ model (mặc định artifacts/registry/models.json)
   IRT_ROUTER_NUM_THREADS số luồng CPU cho torch (mặc định 1: bản đã đo p50 147 ms, RAM đỉnh < 1 GB)
 
@@ -35,7 +35,9 @@ LATENCY_PUBLIC = ARTIFACTS / "cost_latency" / "latency_public.json"
 VENDOR_MODELS_YAML = ARTIFACTS / "cost_latency" / "vendor_models.yaml"
 CONFIGS = ROOT / "configs"
 DATA = ROOT / "data"
-BENCHMARK = DATA / "benchmark"
+TRAIN = DATA / "train"   # 3.560 câu train (câu gốc, bản viết lại, điểm, câu trả lời)
+TEST = DATA / "test"     # 305 câu test, không dùng để train hay chỉnh tham số
+SQL_DBS = DATA / "sql_dbs"
 ANCHORS = DATA / "anchors"
 WORK = DATA / "work"
 LOGS = ROOT / "logs"
