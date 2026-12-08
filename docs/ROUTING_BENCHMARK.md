@@ -33,29 +33,120 @@ python -c "from datasets import load_dataset; load_dataset('TIGER-Lab/MMLU-Pro',
 python -m eval.public_benchmark_data mmlu-pro --source data/public/mmlu-pro/source.jsonl
 ```
 
-## 3. Chạy thử offline (`--mode mock`, không tốn API key)
+## 3. Chạy thử offline
 
 ```powershell
-python -m eval.run_jev_public_benchmark run mmlu-pro --split dev --mode mock --limit 24 --strategies balanced
+python -m eval.run_jev_public_benchmark run mmlu-pro --split dev --mode mock --limit 24 `
+  --cheap-model gpt-4o-mini --strong-model gpt-5.4 --strong-reasoning-effort low `
+  --routing-modes choice,choice_suitability,binary_escalation --description-source production `
+  --output-dir (Join-Path $env:TEMP 'p135-jev-mmlu-mock')
+
+python -m eval.run_jev_public_benchmark sweep --output-dir (Join-Path $env:TEMP 'p135-jev-mmlu-mock')
 ```
 
-## 4. Chạy thật (`--mode live`) trên MMLU-Pro
+Runner mặc định chạy `choice` với prompt và cách xếp hạng hiện hành. Thêm `choice_suitability` để đo prompt chỉ chấm năng lực với cùng bộ xếp hạng. Thêm `binary_escalation` để hỏi xác suất model rẻ trả lời đúng và đầy đủ (`p_cheap_correct`). Nếu xác suất nhỏ hơn ngưỡng, runner chọn model mạnh. Ngưỡng ban đầu trên dev là `0.50` và có thể chỉnh bằng `--escalation-threshold`. Kết quả binary trong báo cáo dev dùng ngưỡng tìm được từ ma trận. Cả ba biến thể phát lại cùng ma trận đáp án và cộng riêng chi phí, độ trễ của Jev.
 
-Mặc định dùng `fixed-cheap = gemini-3.5-flash-lite` (\$0.30 / \$2.50), `fixed-strong = gpt-5.4` (\$2.50 / \$15.00), và `router-jev (balanced)` có `BudgetLedger` chống vượt trần và tự động `--resume` nếu gián đoạn:
+`--description-source production` dùng mô tả từ `metadata_resolver` với catalog cục bộ. `benchmark` dùng mô tả có sẵn của runner. Báo cáo ghi nguồn và mô tả đã gửi. Các biến thể mới nhận tỷ lệ đúng trên ca dev đã chấm trong miền tương ứng (`knowledge`, `math`, `code`) qua `performance_by_model`. Điểm này tách khỏi mô tả và được khóa cùng cấu hình dev khi chạy public-test.
+
+## 4. Pilot live cho GPT-4o mini và GPT-5.4
+
+GPT-4o mini dùng `temperature=0.0`, giá input/output **$0.15 / $0.60** trên 1 triệu token. GPT-5.4 dùng giá **$2.50 / $15.00**. Ma trận GPT-5.4 cũ dùng `reasoning_effort=low`. Khi thu ma trận mới, bỏ `--reuse-strong-from` và dùng `--strong-reasoning-effort medium` trên cả hai split. Mỗi cấu hình dùng thư mục đầu ra riêng.
+
+Chạy tại gốc worktree mới sau khi đã cấu hình key OpenAI và Jev. Hai lệnh dưới đây đọc dữ liệu, ma trận GPT-5.4 và ma trận đối chứng Gemini từ worktree benchmark trước.
 
 ```powershell
-# Bước 1: Pilot trên tập dev (120 câu)
-python -m eval.run_jev_public_benchmark run mmlu-pro --split dev --mode live `
-  --cheap-model gemini-3.5-flash-lite --strong-model gpt-5.4 --strong-reasoning-effort low `
-  --strategies balanced --fixed-budget 1.50 --jev-budget 0.25
+$env:LITELLM_LOCAL_MODEL_COST_MAP = 'True'
+$old = Join-Path $env:USERPROFILE '.gemini\antigravity\worktrees\P-135\dynamic_jev_benchmark_architecture'
+$data = Join-Path $old 'data\public'
+$matrix = Join-Path $old 'eval\results\jev-public-benchmark'
+$out = 'eval/results/jev-public-benchmark'
+$shared = @('--mode', 'live', '--data-root', $data, '--cheap-model', 'gpt-4o-mini',
+  '--strong-model', 'gpt-5.4', '--strong-reasoning-effort', 'low',
+  '--routing-modes', 'choice,choice_suitability,binary_escalation',
+  '--description-source', 'production', '--fixed-budget', '0.50',
+  '--jev-budget', '0.25', '--max-cost-per-request', '0.08')
 
-# Bước 2: Chạy chính thức trên tập public-test (300 câu)
-python -m eval.run_jev_public_benchmark run mmlu-pro --split public-test --mode live `
-  --cheap-model gemini-3.5-flash-lite --strong-model gpt-5.4 --strong-reasoning-effort low `
-  --strategies balanced --fixed-budget 2.00 --jev-budget 0.25
+# MMLU-Pro dev (120 câu)
+$mmlu = Join-Path $matrix 'mmlu-pro_dev_live_v2'
+python -m eval.run_jev_public_benchmark run mmlu-pro --split dev @shared `
+  --reuse-strong-from $mmlu --reuse-gemini-from $mmlu `
+  --output-dir (Join-Path $out 'mmlu-pro_dev_4omini_54_low')
+
+# MATH-500 dev (100 câu)
+$math = Join-Path $matrix 'math-500_dev_live_v2'
+python -m eval.run_jev_public_benchmark run math-500 --split dev @shared `
+  --reuse-strong-from $math --reuse-gemini-from $math `
+  --output-dir (Join-Path $out 'math-500_dev_4omini_54_low')
 ```
 
-> **Lưu ý**: Bước `collect-jev` chạy theo cơ chế **Matrix Replay** trên kết quả `fixed_cheap.jsonl` và `fixed_strong.jsonl` đã thu, cộng trực tiếp `routing_cost_usd` (`$0.042 / 1M input tokens` theo giá TypeSafe Jev) và `routing_latency_ms` của Jev — vừa tiết kiệm ~50% chi phí LLM đích vừa loại bỏ nhiễu sinh ngẫu nhiên khi so sánh.
+Thêm `--env-file <đường dẫn>` nếu dùng tệp cấu hình nằm ngoài worktree. Cờ tái sử dụng kiểm tra dataset, split, ca, model, giá, giới hạn output và cấu hình reasoning trước khi chép hàng vào thư mục mới. Khi chạy GPT-4o mini, runner tự thu hàng đối chứng Gemini nếu bỏ `--reuse-gemini-from`. `--reuse-cheap-from` chép ma trận của chính model rẻ theo cùng các kiểm tra đó; nhánh đã tái sử dụng không cần API key và không gọi nhà cung cấp. Chạy lại đúng lệnh và thư mục để tiếp tục lượt bị gián đoạn.
+
+Báo cáo dev quét `τ=0.05…0.95` theo bước 0.05 trực tiếp từ JSONL. Với mỗi biên −5 pp và −3 pp so với fixed-strong, runner tìm cấu hình có tổng chi phí thấp nhất trong số các ngưỡng đạt biên. Ngưỡng khóa `τ*` mặc định dùng biên −5 pp; `--lock-margin 3` chọn biên −3 pp. Mốc khác mặc định được ghi vào cấu hình và vào khóa dev, nên lượt public-test phải truyền cùng giá trị. Khi ngưỡng thắng không leo thang ca nào, báo cáo ghi rõ model rẻ một mình đã thỏa mốc và cổng dev dừng lại. Mỗi dòng random dùng đúng số lượt Strong của router tương ứng. Báo cáo tính AUC cho nhãn cheap sai trên các ca có điểm hợp lệ và bootstrap ghép cặp 95% cho chênh lệch độ chính xác so với kỳ vọng random trên cùng ma trận. Kết quả dev là số liệu thăm dò trên tập chọn ngưỡng.
+
+Chỉ chạy `--split public-test` khi `threshold_evaluation.can_run_public_test` là `true` trên **dataset tương ứng**. Cổng dev yêu cầu AUC > 0,60 và độ chính xác của binary tại `τ*` cao hơn random cùng số lượt Strong. Dùng cùng cấu hình, chọn thư mục output mới và thêm `--locked-dev-report <dev-output>/report.json`. Nếu tái sử dụng, trỏ hai cờ reuse đến thư mục ma trận **public-test** tương ứng. Runner dùng một ngưỡng đã khóa trên toàn bộ split. Public-test đạt khi cận dưới bootstrap 95% lớn hơn 0.
+
+### 4.1. Kết quả cặp GPT-4o mini ↔ GPT-5.4 (08/12/2026)
+
+Cấu hình: `gpt-4o-mini` ↔ `gpt-5.4` (`reasoning_effort="low"`), mô tả `production`, ba chế độ `choice,choice_suitability,binary_escalation`, Jev `jev-1.14.0`. Ma trận GPT-5.4 lấy lại từ lượt chạy trước. Ngưỡng `τ* = 0,70` được chọn trên dev rồi khóa cho public-test. Cột "Hơn random" là chênh lệch độ chính xác so với random có cùng số lượt Strong, kèm bootstrap 95%.
+
+| Dataset / Split | Cases | Fixed-Cheap | Fixed-Strong | Binary @ τ=0,70 | % Strong | % Cost vs Strong | AUC | Hơn random (pp) | Kết quả | Report |
+| --- | ---: | :---: | :---: | :---: | ---: | ---: | ---: | :---: | :---: | --- |
+| **MMLU-Pro** `dev` | 120 | 42.50% | 86.67% | 82.50% (-4.17 pp) | 87.5% | 99.1% | 0.662 | +1.35 [-1.67, +4.27] | Cổng dev mở | [report](../eval/results/jev-public-benchmark/mmlu-pro_dev_4omini_54_low/REPORT.md) |
+| **MATH-500** `dev` | 100 | 63.00% | 83.00% | 79.00% (-4.00 pp) | 39.0% | 68.7% | 0.812 | +8.20 [+3.70, +12.52] | Cổng dev mở | [report](../eval/results/jev-public-benchmark/math-500_dev_4omini_54_low/REPORT.md) |
+| **MMLU-Pro** `public-test` | 300 | 36.33% | 85.00% | 78.33% (-6.67 pp) | 84.0% | 97.0% | 0.605 | +1.12 [-1.05, +3.45] | **FAIL** | [report](../eval/results/jev-public-benchmark/mmlu-pro_public-test_4omini_54_low/REPORT.md) |
+| **MATH-500** `public-test` | 400 | 72.75% | 89.00% | 85.75% (-3.25 pp) | 37.8% | 69.1% | 0.777 | +6.87 [+4.73, +9.06] | Tiêu chí thống kê thỏa; nhãn runner `INSUFFICIENT_DATA` | [report](../eval/results/jev-public-benchmark/math-500_public-test_4omini_54_low/REPORT.md) |
+
+Ghi chú cho lượt MATH-500 `public-test`:
+
+- Đối chứng `fixed gemini-3.5-flash-lite` không thu được. Key Gemini dùng cho lượt chạy thuộc gói miễn phí, giới hạn 500 request/ngày cho model này, và hạn mức đã hết trước khi lượt chạy bắt đầu.
+- `fixed_gemini.jsonl` của lượt này có 400 dòng `provider_error`: 141 dòng là lỗi 429 thật, 259 dòng được thêm tay với `error` bắt đầu bằng `not_run:` và không có lượt gọi nào tương ứng. Dòng `fixed gemini-3.5-flash-lite` trong báo cáo vì thế là 0% với 400 lỗi và không phải số đo chất lượng.
+- Bước Jev chạy bằng `collect-jev` rồi `report` với cùng cấu hình khóa, sau khi dừng `run` ở bước thu đối chứng.
+- Nhãn `INSUFFICIENT_DATA` chỉ đến từ việc thiếu đối chứng. Tiêu chí đã đăng ký trước (cận dưới bootstrap 95% lớn hơn 0) được thỏa với +6,87 [+4,73, +9,06]. Báo cáo được giữ nguyên như runner sinh ra.
+
+Hạn chế đã biết: khi model rẻ là `gpt-4o-mini`, `collect-jev` đòi `fixed_gemini.jsonl` có đủ mọi ca, kể cả khi chạy `--arms cheap,strong`. Thiếu đối chứng sẽ chặn bước Jev và đổi nhãn public-test thành `INSUFFICIENT_DATA`. Logic cổng chưa được sửa.
+
+Nhận xét từ bốn lượt:
+
+- `choice_suitability` chọn model mạnh ở 100% số ca trên cả bốn lượt, nên không tiết kiệm chi phí.
+- `choice` với cách xếp hạng hiện hành leo thang rất ít trên public-test: 0,7% số ca MMLU-Pro (36,67% đúng) và 13,5% số ca MATH-500 (81,00% đúng, hơn random +6,06 [+4,12, +8,11]).
+- Điểm của Jev phân biệt được ca khó trên MATH-500 (AUC 0,77–0,82) và gần như không phân biệt được trên MMLU-Pro (AUC 0,60–0,66).
+- Trên MMLU-Pro `public-test`, `fixed gemini-3.5-flash-lite` đạt 80,33% ở 20,0% chi phí của `fixed-strong`, cao hơn mọi nhánh Jev của cặp này.
+
+Public-test của cặp này đã dùng xong. Không chọn lại ngưỡng rồi chạy lại trên hai tập đó.
+
+### 4.2. Đo binary trên cặp production Gemini 3.5 Flash-Lite ↔ GPT-5.4
+
+Đăng ký trước, ghi ngày 08/12/2026, trước mọi lượt gọi Jev cho cặp này ở chế độ binary:
+
+- Mốc khóa là `--lock-margin 3`. Với mốc mặc định 5 pp, "luôn Flash-Lite" đã gần đạt hoặc đạt sẵn: −5,83 pp (MMLU-Pro `dev`), −2,00 pp (MATH-500 `dev`), −4,67 pp (MMLU-Pro `public-test`).
+- Ba chế độ định tuyến, mô tả `production`, cùng cổng dev (AUC > 0,60 và hơn random) và cùng tiêu chí public-test (cận dưới bootstrap 95% lớn hơn 0).
+- Ma trận của cả hai model lấy lại bằng `--reuse-cheap-from` và `--reuse-strong-from`, nên chỉ phát sinh lượt gọi Jev.
+- Public-test chỉ chạy cho MMLU-Pro và chỉ khi cổng dev mở. Ma trận Flash-Lite của MATH-500 `public-test` mới có 78/400 ca được chấm nên chưa dùng được.
+
+```powershell
+$old = Join-Path $env:USERPROFILE '.gemini\antigravity\worktrees\P-135\dynamic_jev_benchmark_architecture'
+$data = Join-Path $old 'data\public'
+$matrix = Join-Path $old 'eval\results\jev-public-benchmark'
+$out = 'eval/results/jev-public-benchmark'
+$shared = @('--mode', 'live', '--data-root', $data, '--cheap-model', 'gemini-3.5-flash-lite',
+  '--strong-model', 'gpt-5.4', '--strong-reasoning-effort', 'low',
+  '--routing-modes', 'choice,choice_suitability,binary_escalation',
+  '--description-source', 'production', '--lock-margin', '3',
+  '--fixed-budget', '0.10', '--jev-budget', '0.10', '--max-cost-per-request', '0.08')
+
+# MMLU-Pro dev (120 câu, 360 lượt gọi Jev)
+$mmlu = Join-Path $matrix 'mmlu-pro_dev_live_v2'
+python -m eval.run_jev_public_benchmark run mmlu-pro --split dev @shared `
+  --reuse-cheap-from $mmlu --reuse-strong-from $mmlu `
+  --output-dir (Join-Path $out 'mmlu-pro_dev_flashlite_54_low')
+
+# MATH-500 dev (100 câu, 300 lượt gọi Jev)
+$math = Join-Path $matrix 'math-500_dev_live_v2'
+python -m eval.run_jev_public_benchmark run math-500 --split dev @shared `
+  --reuse-cheap-from $math --reuse-strong-from $math `
+  --output-dir (Join-Path $out 'math-500_dev_flashlite_54_low')
+```
+
 
 ## 5. Kết quả thực tế đã xác minh (3 bộ công khai · 684 câu live · 5/5 split PASS G-Core)
 
@@ -74,7 +165,8 @@ Cấu hình chuẩn: `fixed-cheap = gemini-3.5-flash-lite` (`$0.30 / $2.50`), `f
 ## 6. Đầu ra báo cáo
 
 Mỗi lượt chạy ghi vào `eval/results/jev-public-benchmark/<dataset>_<split>_<mode>/`:
-- `fixed_cheap.jsonl`, `fixed_strong.jsonl`, `jev_<strategy>.jsonl`: log chi tiết từng ca (được `.gitignore` bỏ qua khi commit).
+- `fixed_cheap.jsonl`, `fixed_strong.jsonl`, `fixed_gemini.jsonl` (đối chứng của GPT-4o mini), `jev_<strategy>.jsonl` (choice), `jev_choice_suitability_<strategy>.jsonl` và `jev_binary_escalation.jsonl` (có `p_cheap_correct`) lưu kết quả từng ca.
+- `routing_experiment.json` ghi cấu hình mô tả, điểm dev, hash prompt và thông tin khóa ngưỡng.
 - `report.json`: số liệu đầy đủ (Quality, Total/Gen/Jev Cost, Mean/p50/p95 Latency, Jev p50/p95, % Strong, Fallback %, Routing Audit vs Oracle, G-Core, breakdown theo lĩnh vực).
 - `REPORT.md`: bảng tổng hợp Markdown sẵn sàng đưa vào báo cáo.
 
