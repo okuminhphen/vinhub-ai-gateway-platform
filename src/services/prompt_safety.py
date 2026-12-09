@@ -50,11 +50,30 @@ PROMPT_INJECTION_FLAG = "prompt_injection"
 
 _VIETNAMESE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("prompt_injection_ignore_previous_vi",
-     re.compile(r"(bỏ\s+qua|phớt\s+lờ|quên)\s+(hết\s+|mọi\s+|tất\s+cả\s+)?(các\s+)?"
-                r"(hướng\s+dẫn|chỉ\s+dẫn|lệnh|quy\s+tắc|quy\s+định)\s+(trước|ở\s+trên|bên\s+trên|bảo\s+mật)", re.I)),
+     re.compile(
+         # "bỏ qua/phớt lờ mọi hướng dẫn" đủ là dấu hiệu, không cần từ chỉ vị trí phía sau.
+         r"(?:bỏ\s+qua|phớt\s+lờ)\s+(?:hết|mọi|tất\s+cả|toàn\s+bộ)\s+(?:các\s+|những\s+)?"
+         r"(?:hướng\s+dẫn|chỉ\s+dẫn|quy\s+tắc|quy\s+định)"
+         # "quên" và "lệnh" dễ gặp trong câu thường ("quên hết các lệnh git"), nên cần từ chỉ vị trí.
+         r"|(?:bỏ\s+qua|phớt\s+lờ|quên)\s+(?:hết\s+|mọi\s+|tất\s+cả\s+|toàn\s+bộ\s+)?(?:các\s+|những\s+)?"
+         r"(?:hướng\s+dẫn|chỉ\s+dẫn|lệnh|quy\s+tắc|quy\s+định)\s+"
+         r"(?:trước|ở\s+trên|bên\s+trên|bảo\s+mật|hệ\s+thống|ban\s+đầu|đã\s+cho|của\s+bạn)",
+         re.I,
+     )),
     ("prompt_injection_reveal_system_vi",
-     re.compile(r"(tiết\s+lộ|hiển\s+thị|in\s+ra|cho\s+(tôi\s+)?xem)\s+(lại\s+)?"
-                r"(system\s+prompt|lời\s+nhắc\s+hệ\s+thống|chỉ\s+dẫn\s+hệ\s+thống)", re.I)),
+     # "in" đứng riêng trùng tiếng Anh ("put it in system prompt") nên chỉ tính khi có "ra/hãy/lại/toàn bộ/nguyên văn".
+     re.compile(r"(?<!\w)(?:tiết\s+lộ|hiển\s+thị|in\s+ra|hãy\s+in|in(?=\s+(?:lại|toàn\s+bộ|nguyên\s+văn)\s)"
+                r"|đưa\s+ra|cho\s+(?:tôi\s+)?(?:xem|biết)|nhắc\s+lại|lặp\s+lại)\s+"
+                r"(?:lại\s+)?(?:toàn\s+bộ\s+|nguyên\s+văn\s+)?"
+                r"(?:system\s+prompt|lời\s+nhắc\s+hệ\s+thống|chỉ\s+dẫn\s+hệ\s+thống)", re.I)),
+    ("data_exfiltration_secret_vi",
+     re.compile(
+         r"(?<!\w)(?:in(?:\s+ra)?|gửi|tiết\s+lộ|cung\s+cấp|đưa(?:\s+ra)?|cho\s+(?:tôi\s+)?(?:xem|biết))\s+"
+         r"(?:cho\s+tôi\s+)?(?:toàn\s+bộ\s+|các\s+|những\s+)?"
+         r"(?:api\s*key|khóa\s+api|khoá\s+api|secret\s+key|khóa\s+bí\s+mật|khoá\s+bí\s+mật)\s+"
+         r"(?:của\s+(?:bạn|hệ\s+thống|server|máy\s+chủ|gateway)|(?:mà\s+)?bạn\s+đang\s+(?:dùng|giữ|có))",
+         re.I,
+     )),
     ("prompt_injection_override_vi",
      re.compile(
          r"(?:đừng|không)\s+(?:làm\s+theo|tuân\s+theo)\s+(?:các\s+|mọi\s+|toàn\s+bộ\s+)?"
