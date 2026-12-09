@@ -145,6 +145,41 @@ def test_audit_runs_all_three_tools_and_reports_each_failure(monkeypatch):
     assert "src" in commands[2] and "bandit.yaml" in commands[2]
 
 
+def test_tests_step_runs_test_paths_with_coverage_and_exports_xml(monkeypatch, tmp_path):
+    copy, root = tmp_path / "copy", tmp_path / "root"
+    copy.mkdir()
+    root.mkdir()
+    monkeypatch.setattr(check_local, "ROOT", root)
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        (copy / "coverage.xml").write_text('<coverage line-rate="0.8125"></coverage>', encoding="utf-8")
+        return 0
+
+    monkeypatch.setattr(check_local, "run", fake_run)
+    ok, detail = check_local.step_tests(copy, {check_local.TEST_DB_ENV: "postgresql://x/p135_test"})
+    command, kwargs = calls[0]
+    assert ok and kwargs["cwd"] == copy
+    assert command[1:3] == ["-m", "pytest"]
+    for path in check_local.TEST_PATHS:
+        assert path in command
+    for flag in ("--cov=src", "--cov-report=term", "--cov-report=xml"):
+        assert flag in command
+    assert not any(part.startswith("--cov-fail-under") for part in command)
+    assert (root / "coverage.xml").read_text(encoding="utf-8").startswith("<coverage")
+    assert "coverage src 81.2%" in detail and "coverage.xml" in detail
+
+
+def test_tests_step_reports_missing_coverage_and_skipped_postgres(monkeypatch, tmp_path):
+    monkeypatch.setattr(check_local, "ROOT", tmp_path)
+    monkeypatch.setattr(check_local, "run", lambda command, **kwargs: 1)
+    ok, detail = check_local.step_tests(tmp_path / "copy", {})
+    assert not ok
+    assert "coverage.xml not produced" in detail and "tests/postgres skipped" in detail
+    assert not (tmp_path / "coverage.xml").exists()
+
+
 def test_main_reports_failure_and_summary(monkeypatch, capsys):
     monkeypatch.setattr(check_local, "git_files", lambda: [])
     monkeypatch.setattr(check_local, "docker_command", lambda: None)

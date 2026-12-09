@@ -42,6 +42,12 @@ SECURITY_TOOLS = "requirements-security.txt"
 # Chỉ thêm khi chưa có bản sửa hoặc nâng cấp làm hỏng tính năng; ghi lại trong PR.
 PIP_AUDIT_IGNORED: dict[str, str] = {}
 LINT_PATHS = ("src/", "tests/", "scripts/check_local.py", "scripts/smoke_test.py")
+# Paths the `tests` step hands to pytest; keep in sync with `testpaths` in pytest.ini.
+# eval/test_public_router_benchmark.py stays out until its HumanEval timeout assertion matches the runner.
+# Coverage is measured on src/ only; no fail-under threshold yet.
+TEST_PATHS = ("tests", "eval/test_jev_public_benchmark.py")
+COVERAGE_ARGS = ("--cov=src", "--cov-report=term", "--cov-report=xml")
+COVERAGE_XML = "coverage.xml"
 TEST_DB_ENV = "P135_TEST_POSTGRES_URL"
 # Same values the CI workflow sets for the test job.
 CI_TEST_ENV = {"APP_ENV": "test", "OPENAI_API_KEY": "test-key"}
@@ -280,10 +286,28 @@ def step_docs() -> tuple[bool, str]:
     return run([sys.executable, "scripts/check_docs.py"], env=env) == 0, ""
 
 
+def coverage_percent(xml_path: Path) -> float | None:
+    """Total line coverage from a Cobertura `coverage.xml`, or None if unreadable."""
+    match = re.search(r'line-rate="([0-9.]+)"', xml_path.read_text(encoding="utf-8")[:2000])
+    return float(match.group(1)) * 100 if match else None
+
+
 def step_tests(copy: Path, env: dict[str, str]) -> tuple[bool, str]:
-    code = run([sys.executable, "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider"], cwd=copy, env=env)
-    note = "" if env.get(TEST_DB_ENV) else f"{TEST_DB_ENV} not set: tests/postgres skipped"
-    return code == 0, note
+    command = [sys.executable, "-m", "pytest", *TEST_PATHS, "-q", "-p", "no:cacheprovider", *COVERAGE_ARGS]
+    code = run(command, cwd=copy, env=env)
+    notes = []
+    report = copy / COVERAGE_XML
+    if report.is_file():
+        # The clean copy is deleted afterwards; keep the report at a fixed path in the repo root.
+        shutil.copyfile(report, ROOT / COVERAGE_XML)
+        percent = coverage_percent(report)
+        total = "unknown" if percent is None else f"{percent:.1f}%"
+        notes.append(f"coverage src {total} -> {COVERAGE_XML}")
+    else:
+        notes.append(f"{COVERAGE_XML} not produced")
+    if not env.get(TEST_DB_ENV):
+        notes.append(f"{TEST_DB_ENV} not set: tests/postgres skipped")
+    return code == 0, "; ".join(notes)
 
 
 def step_eval_gate(copy: Path, env: dict[str, str]) -> tuple[bool, str]:
