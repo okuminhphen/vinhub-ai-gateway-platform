@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Card, DataTable, EmptyState, ErrorNote, PaginationBar, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { SharedPolicyDeploymentPanel } from "@/components/SharedPolicyDeploymentPanel";
+import { AUDIT_REASON_MIN_CHARS, auditReasonHint, isAuditReasonValid } from "@/lib/auditReason";
 import type { Application } from "@/lib/f02Api";
 import { messageOf, type CatalogModel } from "@/lib/f03Api";
 import {
@@ -70,7 +71,7 @@ function ActivateGuardrailPanel({
   const allowed = Boolean(detach) || policy.status !== "active";
   const actionLabel = detach ? tr("Gỡ policy", "Detach policy")
     : action === "rollback" ? tr("Khôi phục phiên bản", "Restore version") : tr("Kích hoạt phiên bản", "Activate version");
-  const reasonValid = reason.trim().length >= 10;
+  const reasonValid = isAuditReasonValid(reason);
 
   async function apply() {
     setBusy(true);
@@ -111,10 +112,10 @@ function ActivateGuardrailPanel({
         <textarea
           className={input}
           rows={2}
-          minLength={10}
+          minLength={AUDIT_REASON_MIN_CHARS}
           maxLength={500}
           value={reason}
-          placeholder={tr("Nhập tối thiểu 10 ký tự để lưu lịch sử kiểm toán…", "Enter at least 10 characters for audit log…")}
+          placeholder={auditReasonHint()}
           onChange={(e) => {
             setReason(e.target.value);
             setConfirmed(false);

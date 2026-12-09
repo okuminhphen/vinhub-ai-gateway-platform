@@ -5,6 +5,7 @@ import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import type { Application } from "@/lib/f02Api";
 import { messageOf, type ActivePolicyAssignment } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
+import { AUDIT_REASON_MIN_CHARS, auditReasonHint, isAuditReasonValid } from "@/lib/auditReason";
 
 export function SharedPolicyDeploymentPanel({ policy, apps, assignments, deploy, onClose }: {
   policy: { name: string; version: string; published_at: string | null };
@@ -20,7 +21,7 @@ export function SharedPolicyDeploymentPanel({ policy, apps, assignments, deploy,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const currentVersions = new Map(assignments.map(({ application_id, version }) => [application_id, version]));
-  const canSubmit = confirmed && reason.trim().length >= 10 && selected.length <= 100
+  const canSubmit = confirmed && isAuditReasonValid(reason) && selected.length <= 100
     && (selected.length > 0 || !policy.published_at);
   useEffect(() => {
     heading.current?.focus();
@@ -78,9 +79,9 @@ export function SharedPolicyDeploymentPanel({ policy, apps, assignments, deploy,
           </fieldset>
           <label className="grid gap-1 text-sm">
             {tr("Lý do áp dụng", "Reason")}
-            <textarea className={input} rows={2} minLength={10} maxLength={500} required value={reason}
+            <textarea className={input} rows={2} minLength={AUDIT_REASON_MIN_CHARS} maxLength={500} required value={reason}
               onChange={(event) => { setReason(event.target.value); setConfirmed(false); }} />
-            <span className="text-xs text-[var(--muted)]">{tr("Tối thiểu 10 ký tự.", "At least 10 characters.")}</span>
+            <span className="text-xs text-[var(--muted)]">{auditReasonHint()}</span>
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
