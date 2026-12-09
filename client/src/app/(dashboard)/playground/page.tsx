@@ -201,7 +201,7 @@ function Playground() {
                             <span>{formatCost(turnMeta.estimated_cost_usd)}</span>
                             {turnMeta.latency_ms != null && <span>{turnMeta.latency_ms} ms</span>}
                             {turn.completion?.usage && <span>{turn.completion.usage.total_tokens} tokens</span>}
-                            {turnMeta.fallback_used && <span className="text-[var(--warning)]">Fallback</span>}
+                            {turnMeta.fallback_used && <span className="text-[var(--warning)]">{tr("Dự phòng", "Fallback")}</span>}
                           </span>
                         )}
                       </button>
@@ -244,7 +244,7 @@ function Playground() {
               Model
               <select className={selectClass} value={model} disabled={!activeAppId || loading || models === null}
                 onChange={(event) => { if (activeAppId) setSelection({ appId: activeAppId, id: event.target.value }); }}>
-                <option value="auto">Auto routing</option>
+                <option value="auto">{tr("Tự định tuyến (auto)", "Auto routing")}</option>
                 {(models?.items ?? []).map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
               </select>
             </label>
@@ -280,8 +280,8 @@ function Playground() {
             <div className="space-y-3">
               {meta && (
                 <dl className="grid grid-cols-3 gap-2 text-center">
-                  {[[tr("Chi phí", "Cost"), formatCost(meta.estimated_cost_usd)], ["Latency", meta.latency_ms == null ? "—" : `${meta.latency_ms} ms`],
-                    ["Confidence", meta.classification_confidence == null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`]].map(([label, value]) => (
+                  {[[tr("Chi phí", "Cost"), formatCost(meta.estimated_cost_usd)], [tr("Độ trễ", "Latency"), meta.latency_ms == null ? "—" : `${meta.latency_ms} ms`],
+                    [tr("Độ tin cậy", "Confidence"), meta.classification_confidence == null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`]].map(([label, value]) => (
                     <div key={label} className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] px-2 py-2.5">
                       <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">{label}</dt>
                       <dd className="mt-0.5 text-sm font-semibold">{value}</dd>
