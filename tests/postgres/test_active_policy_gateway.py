@@ -235,6 +235,49 @@ def test_jev_http_cache_model_scope_token_caps_and_guardrail_count(pilot, monkey
     assert pilot.llm.classifier_inputs == []
 
 
+def test_jev_payload_is_masked_when_app_has_no_guardrail(pilot, monkeypatch):
+    """F01 (mentor 07/12, P0): app không gắn guardrail vẫn không gửi SĐT/CCCD gốc sang Jev."""
+    import json
+
+    from src.services.smart_routing import JevDecisionResult
+
+    nano = pilot.models["gpt-5-nano"]
+    gemini = pilot.models["gemini-3.5-flash-lite"]
+    draft = save_policy(pilot.client, pilot.admin, {
+        "name": "Dynamic Jev no guardrail", "application_id": pilot.app_id,
+        "smart_routing": {"allowed_model_ids": [nano, gemini]},
+        "constraints": {"max_cost_per_request_usd": "0.01"},
+    })
+    activation = {"version": draft["version"], "confirm": True, "reason": "Confirm Dynamic Jev test policy"}
+    assert pilot.client.post(f'/api/v1/admin/routing-policies/{draft["id"]}/activate',
+                             headers=pilot.admin, json=activation).status_code == 200
+
+    class RecordingJev:
+        model = "jev-1.14.0"
+
+        def __init__(self):
+            self.calls = []
+
+        async def decide(self, payload):
+            self.calls.append(payload)
+            return JevDecisionResult(
+                selected_model=nano, selection_probability=0.9,
+                candidate_probabilities={nano: 0.9, gemini: 0.1},
+            )
+
+    jev = RecordingJev()
+    monkeypatch.setattr(app.state.gateway.smart_router, "jev_client", jev)
+    raw = ("0912345678", "001099012345")
+    response = send(pilot, "Reply briefly. nv Trần Thị Test, sdt 0912345678, cccd 001099012345")
+
+    assert response.status_code == 200
+    assert len(jev.calls) == 1
+    blob = json.dumps(jev.calls[0], ensure_ascii=False)
+    assert not any(value in blob for value in raw)
+    assert "[PHONE]" in blob or "[ID_NUMBER]" in blob
+    assert not any(value in json.dumps(call, ensure_ascii=False, default=str) for call in pilot.llm.calls for value in raw)
+
+
 def send(pilot, prompt, *, playground=False, model="auto"):
     messages = [{"role": "user", "content": prompt}]
     if playground:
