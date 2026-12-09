@@ -118,7 +118,11 @@
   - Commit: `fc4cb6c` (03:09, tách Routing/Guardrail Policy và thêm Dynamic Jev smart routing), `92735b8` (19:12, chỉ còn định tuyến Jev, gỡ `/evaluations`, cập nhật tài liệu), `4e7bdc3` (20:21, gỡ mục hồi quy policy và held-out Router v2 khỏi tài liệu G3).
   - Phạm vi: Gateway lọc model hợp lệ theo ràng buộc cứng, gửi request và mô tả model sang API quyết định Jev của TypeSafe, kết hợp xác suất phù hợp với giá và độ trễ theo trọng số policy. Migration 026 chuyển policy theo độ khó cũ sang Jev. Routing Policy và Guardrail Policy tách thành hai loại có phiên bản riêng. [Thay đổi định tuyến](docs/ROUTING_MIGRATION.md)
   - Hệ quả đã biết: kích hoạt policy không còn yêu cầu bằng chứng hồi quy F05; trang `/evaluations` gỡ khỏi dashboard, benchmark chạy bằng `eval/run_jev_public_benchmark.py`.
-  - Lý do chuyển sang Jev: chưa ghi nhận. Người quyết định: chưa ghi nhận. Lý do bỏ cổng hồi quy: chưa ghi nhận.
+  - Người quyết định: nhóm trưởng (bububu051-ui).
+  - Lý do chuyển sang Jev: chi phí thấp và logic chọn model linh hoạt, kết hợp xác suất phù hợp của Jev với giá và độ trễ theo trọng số policy.
+  - Lý do bỏ cổng hồi quy: quy trình kích hoạt qua bằng chứng held-out có nhiều bước. Nhóm chọn để Platform Admin kích hoạt trực tiếp, có xác nhận và lý do audit. Nếu cần sẽ bổ sung lại cổng sau. [Spec 011](specs/011-split-routing-guardrail-policies/spec.md)
+  - Nhận xét về chi phí: trên MMLU-Pro 300 ca, Jev tốn 38% phí so với luôn dùng GPT-5.4 và đạt G-Core; phí gọi Jev chiếm khoảng 5% tổng phí. So với luôn dùng Flash-Lite, Jev tốn khoảng 1,9 lần nhưng chỉ đúng hơn 2 ca (243 so với 241). Jev rẻ khi so với model mạnh, chưa chứng minh được là rẻ hơn model rẻ nhất. [Báo cáo](eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md)
+  - Nhận xét về cổng hồi quy: đề bài AIP-01 yêu cầu HITL khi đổi policy production và yêu cầu mọi thay đổi routing, prompt, model hoặc quy tắc an toàn qua held-out regression gate trước khi áp dụng. Kích hoạt trực tiếp có xác nhận và audit đáp ứng HITL, chưa đáp ứng regression gate. API kích hoạt vẫn kiểm tra bằng chứng F05 khi yêu cầu có `evaluation_run_id`, nên có thể bắt buộc lại cho production mà không phải viết lại luồng.
 
 ### Khó khăn & Giải pháp
 | Khó khăn | Giải pháp | Kết quả |

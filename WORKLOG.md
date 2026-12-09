@@ -267,7 +267,7 @@ Nhật ký dựng lại từ lịch sử Git của `develop` và các biên bả
 | bububu051-ui | Chỉ còn định tuyến Jev, gộp bộ chọn model, gỡ `/evaluations`, cập nhật tài liệu | ✅ Done | commit `92735b8`, `66fff80` | — |
 | bububu051-ui | Cập nhật hồ sơ G3 theo Jev, gỡ mục hồi quy policy và held-out Router v2, bảng phản hồi người dùng thử | ✅ Done | commit `ae10f07`, `4e7bdc3`, `2fb572e` | — |
 
-**Tổng kết ngày:** Lõi định tuyến `model=auto` chuyển sang Dynamic Jev. Lý do và người quyết định chưa ghi nhận trong repo.
+**Tổng kết ngày:** Lõi định tuyến `model=auto` chuyển sang Dynamic Jev theo quyết định của nhóm trưởng (bububu051-ui), vì chi phí thấp và logic chọn model linh hoạt. Kích hoạt policy bỏ cổng hồi quy, Platform Admin kích hoạt trực tiếp có xác nhận và lý do audit. Chi tiết và nhận xét ở JOURNAL tuần 4.
 
 ---
 
