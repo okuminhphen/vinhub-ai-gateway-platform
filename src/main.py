@@ -32,7 +32,7 @@ from src.api.security import (
 )
 from src.api.trace_simulation import admin_router as trace_simulation_admin_router
 from src.api.trace_simulation import router as trace_simulation_router
-from src.config import get_settings
+from src.config import get_settings, log_gateway_public_base_url_status
 from src.db import is_postgres, migrate
 from src.services.active_gateway import (
     ActivePolicyGateway,
@@ -89,6 +89,7 @@ async def lifespan(app: FastAPI):
         if len(settings.auth_secret) < 32 or settings.auth_secret == "change-me-to-a-long-random-string":
             raise RuntimeError("Production requires a private AUTH_SECRET of at least 32 characters")
         validate_cors_origins(parse_cors_origins(settings.cors_origins), settings.app_env)
+    log_gateway_public_base_url_status(settings)
     installed_observability = False
     live_config = LiveDemoSettings()
     if live_config.enabled:

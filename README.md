@@ -110,6 +110,7 @@ cp .env.example .env
 | `F04_ALERT_SMTP_HOST`, `F04_ALERT_SMTP_PORT`, `F04_ALERT_SMTP_FROM` | Worker cảnh báo | Cần cho kênh email. SMTP SSL dùng cổng mặc định `465`. |
 | `F04_ALERT_SMTP_USERNAME`, `F04_ALERT_SMTP_PASSWORD` | Worker cảnh báo | Điền khi máy chủ SMTP yêu cầu xác thực. |
 | `F04_ALERT_DASHBOARD_URL` | Worker cảnh báo | Tùy chọn URL dashboard HTTPS để đính kèm vào thông báo. |
+| `GATEWAY_PUBLIC_BASE_URL` | `.env` phía backend | Origin HTTPS công khai của Gateway (không path) dùng cho endpoint và mẫu `curl` ở tab Code (F02-05). Để trống thì suy ra từ request. Production chỉ nhận `https`. |
 | `NEXT_PUBLIC_API_BASE_URL` | `client/.env.local` | Đổi địa chỉ backend của frontend nếu khác mặc định `http://localhost:8000`. |
 | `AI_LOG_API_KEY` | `.env` | Key cá nhân trên Phoenix để gửi log AI phục vụ chấm bài. |
 

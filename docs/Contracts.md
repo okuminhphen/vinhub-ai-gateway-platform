@@ -99,7 +99,10 @@ Tài nguyên thuộc app không tồn tại hoặc nằm ngoài phạm vi ngư�
 | POST | `/api/v1/applications/{id}/keys` | Có quyền quản lý app hoặc Admin | Tạo key, hiện plaintext **một lần** |
 | DELETE | `/api/v1/keys/{id}` | Có quyền quản lý app hoặc Admin | Thu hồi key, trả `204` |
 | GET | `/api/v1/admin/audit-events` | Admin | Nhật ký audit F02, mới nhất trước, phân trang bằng cursor |
+| GET | `/api/v1/applications/{id}/integration` | Có quyền đọc app hoặc Admin | F02-05: `gateway_endpoint`, `models_endpoint`, hướng dẫn xác thực và mẫu `curl` với key giả `gw_YOUR_GATEWAY_KEY` |
 | POST | `/api/v1/applications/{app_id}/playground` | Engineer có quyền trên app hoặc Admin | Thử Auto Routing bằng danh tính app, trả `200` với kết quả F01 |
+
+F02-05: `gateway_endpoint`, `models_endpoint` và mẫu `curl` dựng từ `GATEWAY_PUBLIC_BASE_URL` khi biến được đặt, không phụ thuộc `Host` hay scheme của request. Biến trống thì dựng từ URL của request.
 
 Người tạo app có quyền quản lý app. Quyền đọc, quyền quản lý và quyền sử dụng Playground được kiểm tra theo quyền đã cấp. Với endpoint thu hồi key, backend tra app của key trước khi kiểm tra quyền. App tồn tại trong phạm vi nhưng đã tắt trả `409 CONFLICT` ở Playground.
 
