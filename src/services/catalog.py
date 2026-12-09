@@ -31,6 +31,7 @@ from src.services.policy_store import (
     require_admin,
 )
 from src.services.provider_credentials import managed_reference, new_credential, seal_key
+from src.services.smart_routing.contracts import ModelCapabilityProfile
 from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
 
 # Mã lý do một model không phải ứng viên routing.
@@ -222,13 +223,18 @@ class CatalogService:
             store.record_audit(actor, "model.create", "model", model.id, after=model.model_dump(mode="json"))
             return model.model_copy(deep=True)
 
+    def get_model_name(self, actor: Actor, model_id: str) -> str:
+        require_admin(actor)
+        with self._transaction(False) as store:
+            return self._model(store, model_id).model_name
+
     def refresh_model_metadata(
         self,
         actor: Actor,
         model_id: str,
         *,
         external_override: dict | None = None,
-    ) -> Model:
+    ) -> tuple[Model, ModelCapabilityProfile | None]:
         require_admin(actor)
         resolver = ModelMetadataResolver()
         with self._transaction(True) as store:
@@ -242,7 +248,10 @@ class CatalogService:
                 external_override=external_override,
             )
             updated = current.model_copy(update=enriched, deep=True)
-            return self._save_model_update(store, actor, current, updated)
+            saved = self._save_model_update(store, actor, current, updated)
+            provider = store.providers.get(saved.provider_id)
+        profile = resolver.resolve_profile(saved, provider) if provider is not None else None
+        return saved, profile
 
     def update_model(self, actor: Actor, model_id: str, data: ModelUpdate) -> Model:
         require_admin(actor)

@@ -148,6 +148,7 @@ def test_smart_recommendation_uses_measured_jev_requests(policy, plan, trace, ob
     record = policy(plan.app_id)
     record = record.model_copy(update={"snapshot": record.snapshot.model_copy(update={
         "rules": [], "smart_routing": SmartRoutingObjective(strategy=strategy, allowed_model_ids=("strong", "oss")),
+        "constraints": record.snapshot.constraints.model_copy(update={"max_input_tokens": 4096}),
     })})
     history = [
         trace("req_timeout", app_id=plan.app_id).model_copy(update={"classification": None}),
@@ -162,6 +163,7 @@ def test_smart_recommendation_uses_measured_jev_requests(policy, plan, trace, ob
                       cost_limit_usd="0.002" if objective == "cost" else None)
     result = recommend_smart_routing(record, plan, history, {"strong", "oss"}, pref)
     assert result.signal == signal
+    assert result.max_input_tokens == 4096
     assert "req_fast" in result.trace_ids
     if signal == "latency":
         assert result.candidate_p95_ms == 700

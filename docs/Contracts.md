@@ -59,6 +59,7 @@
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Request không hợp lệ theo business rule |
 | 400 | `STREAM_NOT_SUPPORTED` | Gateway G1 nhận `stream: true` |
+| 400 | `INPUT_TOO_LARGE` | Ước lượng đầu vào vượt trần hiệu lực của app trên Active Policy Gateway hoặc Playground. |
 | 400 | `UNSUPPORTED_PARAMETER` | Chat Completions nhận tham số OpenAI hợp lệ về schema nhưng Gateway chưa hỗ trợ. `error.param` chỉ rõ trường bị từ chối. |
 | 401 | `UNAUTHORIZED` | Thiếu, sai, hết hạn hoặc bị thu hồi credential |
 | 403 | `FORBIDDEN` | Role không được phép thực hiện thao tác, hoặc Gateway key thuộc app đã tắt hay không được dùng model yêu cầu |
@@ -71,6 +72,11 @@
 | 503 | `NO_ROUTE` | Không còn ứng viên hợp lệ và deadline request vẫn còn |
 | 503 | `SERVICE_UNAVAILABLE` | Kho PostgreSQL không sẵn sàng hoặc chưa commit được trace của lượt gọi |
 | 504 | `GATEWAY_TIMEOUT` | Vượt deadline toàn request |
+
+`NO_ROUTE` do không còn model hợp lệ mang `error.details` (với Gateway API là `error.details` cạnh `code`):
+`{"reason":"NO_ELIGIBLE_MODEL","excluded_reasons":{"<mã lý do>":<số model>}}`. Chỉ lời gọi từ dashboard (Playground) có thêm `excluded_models: [{"model_id","reason"}]`; Gateway key không nhận danh sách model. `message` nêu số model bị loại theo từng mã lý do và không chứa nội dung prompt. Các `NO_ROUTE` khác (chưa có policy active, policy không khớp app) giữ `details` là `null` hoặc vắng.
+
+Trong `gateway_metadata.call_costs` của Playground, mỗi phần tử của `generation` và `classifier` có `model_id`, `status`, `error_code` (`null` khi thành công) và `estimated_cost_usd`; phản hồi `/v1` cho Gateway key không có `call_costs`. Dashboard dùng các trường này để hiện chuỗi lượt gọi khi `fallback_used` là `true`.
 
 Management API, gồm Playground, trả body lỗi như trên. Gateway API trả `{"error":{"message":"...","type":"...","code":"..."}}`. Trong Gateway, `type` là `invalid_request_error` cho 4xx (trừ 429), `rate_limit_error` cho 429 và `server_error` cho 5xx. Cả hai API dùng `x-request-id` trên phản hồi Gateway/Playground, kể cả lỗi trước bước routing. Một mã tương quan trên phản hồi lỗi không bảo đảm có trace.
 
@@ -253,6 +259,7 @@ Content-Type: application/json
 - Gateway xét message theo chỉ số tăng dần. Trong từng message, `400 UNSUPPORTED_PARAMETER` ưu tiên theo thứ tự `role: "tool"` (có thể kèm `tool_call_id`) hoặc `role: "function"`, `tool_calls` có phần tử của assistant, `function_call` khác `null` của assistant, `name` khác `null`, rồi đến `content` dạng mảng. `error.param` chỉ trường bị từ chối, ví dụ `tools`, `messages[1].role`, `messages[1].tool_calls`, `messages[1].function_call`, `messages[0].name` hoặc `messages[0].content`.
 - Gateway bỏ qua `tool_calls: []` và giá trị `null` của `tool_calls`, `function_call`, `tool_call_id` và `name`. Chỉ message assistant có `tool_calls` chứa phần tử hoặc `function_call` khác `null` có thể bỏ `content` hoặc gửi `content: null` mà qua được schema. `tool_call_id` khác `null` chỉ hợp lệ về schema trên role `tool`. Các trường lạ, role không hợp lệ, kiểu sai và trường tool ở sai role trả `422 SCHEMA_VALIDATION_ERROR`.
 - Cả `STREAM_NOT_SUPPORTED` và `UNSUPPORTED_PARAMETER` đều tính vào rate limit và trả `x-request-id`. Gateway dừng trước khi định tuyến hoặc lưu trace.
+- Active Policy Gateway và Playground áp dụng trần đầu vào nhỏ hơn giữa `F01_MAX_INPUT_TOKENS` và `constraints.max_input_tokens` của routing policy đang hiệu lực. Gateway tính `64 + tổng(32 + số byte UTF-8)`, dùng nội dung dài hơn giữa bản gốc và bản đã che PII cho mỗi message. Vượt trần trả `400 INPUT_TOO_LARGE` cùng kích thước ước lượng, trần hiệu lực và `x-request-id` trước khi gọi classifier, Jev hoặc provider. Request trong trần nhưng thiếu tuyến do context model hoặc ngân sách trả lỗi định tuyến theo policy.
 - Gateway chỉ thử model dự phòng khi loại lỗi của lượt nằm trong `fallback_on` của policy: `timeout`, `rate_limited` (429), `server_error` (5xx được phân loại lỗi máy chủ), `connection` hoặc `auth` (401/403 từ provider). Policy mới mặc định bật cả năm loại. Lỗi 400, lỗi nội dung, phản hồi rỗng và lỗi chưa phân loại kết thúc request. Mỗi lượt ghi `error_code` là `ATTEMPT_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `PROVIDER_SERVER_ERROR`, `PROVIDER_CONNECTION_ERROR`, `PROVIDER_BAD_REQUEST`, `PROVIDER_AUTH_ERROR`, `PROVIDER_CONTENT_REJECTED`, `PROVIDER_ERROR`, `OUTPUT_TOKEN_LIMIT` hoặc `EMPTY_COMPLETION`; lượt thành công là `null`. Ở cấp request, ngoài tập mã lỗi trước đó, bổ sung `400 SAFETY_BLOCKED` khi policy đặt `injection_action="block"` và prompt khớp dấu hiệu prompt injection (chặn trước khi gọi classifier và provider, lưu trace với `safety_flags=["prompt_injection"]`, chi phí bằng `0`, trả kèm `request_id`). [Quy tắc F01-07](../specs/002-f01-prompt-routing/spec.md#f01-07--fallback-theo-loại-lỗi) · [Đặc tả nâng cấp bảo mật 009](../specs/009-router-safety-global-policy/spec.md)
 - Khi circuit của provider mở, router ghi lý do bỏ qua `provider_circuit_open` cho model tương ứng. Bước bỏ qua diễn ra trước khi dispatch nên không phát sinh lượt gọi hoặc chi phí.
 - Ví dụ là một ca fallback thành công. `selected_model` là lựa chọn ban đầu. `actual_model` là model tạo kết quả cuối và bằng `model` ở cấp completion. `fallback_used` cho biết đã gọi model khác sau khi gọi model được chọn ban đầu. Retry trên cùng model không tính là fallback.
@@ -324,7 +331,7 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
 
 **Trạng thái cấu hình runtime.** `GET /api/v1/admin/routing-policies` trả thêm `runtime_drift_mode` (`warn` hoặc `off`) và `runtime_checks[]`, mỗi phần tử cho một scope đang có policy active: `{application_id, version, evaluation_run_id, status, reason}`. `status` là `match`, `drift` hoặc `unverified`; `reason` là `FINGERPRINT_MISMATCH`, `RUNTIME_UNAVAILABLE`, `EVIDENCE_UNAVAILABLE`, `FINGERPRINT_NOT_RECORDED` hoặc `null`. `GET /api/v1/routing-policy/active` trả thêm `runtime_check: {status, reason}` cạnh `active` (`null` khi tắt báo cáo; response `{"active": null}` không đổi). Trạng thái phục vụ quan sát runtime. Nếu client truyền `evaluation_run_id`, activate và rollback trả `409 SNAPSHOT_MISMATCH` khi bằng chứng được yêu cầu lệch cấu hình đã ghim. Nhóm chốt chỉ cảnh báo, không chặn traffic (đã duyệt ngày 29/11/2026).
 
-**Giới hạn server.** `GET /api/v1/admin/routing-policies` trả `runtime_limits` cho Platform Admin, gồm `max_cost_usd` (chuỗi thập phân USD/request), `request_timeout_ms` (số nguyên ms cho toàn request) và `attempt_timeout_ms` (số nguyên ms cấu hình cho mỗi lượt gọi). API đọc cấu hình của Active Policy Gateway đang chạy. Khi gateway đó chưa được khởi tạo, API đọc cấu hình F01 từ môi trường. Giá trị policy có thể siết thêm giới hạn của server.
+**Giới hạn server.** `GET /api/v1/admin/routing-policies` trả `runtime_limits` cho Platform Admin, gồm `max_cost_usd` (chuỗi thập phân USD/request), `max_input_tokens` (ước lượng byte UTF-8 gồm phần đóng gói message), `request_timeout_ms` (số nguyên ms cho toàn request) và `attempt_timeout_ms` (số nguyên ms cấu hình cho mỗi lượt gọi). API đọc cấu hình của Active Policy Gateway đang chạy. Khi gateway đó chưa được khởi tạo, API đọc cấu hình F01 từ môi trường. Giá trị policy có thể siết thêm giới hạn của server. `constraints.max_input_tokens` nhận số nguyên từ 128 hoặc `null`. Bỏ trường này hoặc đặt `null` sẽ dùng trần server. PATCH thay toàn bộ object `constraints` khi gửi object này. Phiên bản thiếu trần riêng giữ `config_hash` tương thích với snapshot trước thay đổi.
 
 **Policy create request:**
 ```json
@@ -335,7 +342,7 @@ Policy chưa từng áp dụng chỉ validate thành công khi mọi model đư�
     {"difficulty":"medium","primary_model":"model_balanced","fallback_models":["model_strong"]},
     {"difficulty":"hard","primary_model":"model_strong","fallback_models":["model_balanced"]}
   ],
-  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05"},
+  "constraints":{"quality_floor":0.85,"max_cost_per_request_usd":"0.05","max_input_tokens":8192},
   "fallback_on":["timeout","rate_limited","server_error","connection","auth"]
 }
 ```
@@ -350,7 +357,7 @@ Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, k
 
 **Đề xuất Dynamic Jev theo app (FR-011).** `GET /api/v1/admin/applications/{application_id}/policy-recommendations?days=7` dành cho Platform Admin. `days` từ 1 đến 30. Kết quả chỉ đọc, gồm cửa sổ, số trace đã quét, policy hiệu lực và `smart_routing_proposal` khi có tín hiệu.
 
-`status` là `no_app_policy` khi thiếu policy áp dụng được, `no_supported_signal` khi không có thay đổi có căn cứ, hoặc `proposed`. Đề xuất Jev gồm `signal` (`fallback`, `latency`, `cost` hoặc `reliability`), `smart_routing`, `max_cost_per_request_usd`, `sample_count`, `trace_ids` và số đo liên quan. `proposal` tiếp tục phục vụ snapshot cũ dùng tuyến cố định. App thiếu hoặc tắt trả `404`, nguồn F04 hoặc Gateway không khả dụng trả `503`. [Đặc tả tối ưu theo app](../specs/010-app-policy-optimization/spec.md)
+`status` là `no_app_policy` khi thiếu policy áp dụng được, `no_supported_signal` khi không có thay đổi có căn cứ, hoặc `proposed`. Đề xuất Jev gồm `signal` (`fallback`, `latency`, `cost` hoặc `reliability`), `smart_routing`, `max_cost_per_request_usd`, `sample_count`, `trace_ids` và số đo liên quan. Khi policy có trần input riêng, đề xuất trả thêm `max_input_tokens` với giá trị đang lưu. `proposal` tiếp tục phục vụ snapshot cũ dùng tuyến cố định. App thiếu hoặc tắt trả `404`, nguồn F04 hoặc Gateway không khả dụng trả `503`. [Đặc tả tối ưu theo app](../specs/010-app-policy-optimization/spec.md)
 
 **Policy response:**
 ```json

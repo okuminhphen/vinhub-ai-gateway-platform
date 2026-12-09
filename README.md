@@ -24,7 +24,7 @@ Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố đ�
 
 | Cơ chế | Hành vi | Code | Test |
 | --- | --- | --- | --- |
-| Che PII và bí mật trước khi gửi (F01, F05) | Che PII (gồm email, SĐT VN, CCCD 12 số, thẻ thanh toán Luhn và CMND cũ 9 số) cùng 7 nhóm khóa bí mật (OpenAI, Gemini, Groq, GitHub, AWS, Slack, JWT/Bearer) trước khi gọi classifier và trước từng lượt sinh, kể cả fallback. Eval live định tuyến qua cùng cơ chế. | [prompt_routing.py](src/services/prompt_routing.py), [evaluation_live.py](src/services/evaluation_live.py) | [test_request_pii.py](tests/test_services/test_request_pii.py), [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py) |
+| Che PII và bí mật trước khi gửi (F01, F05) | Che PII (gồm email, SĐT VN, CCCD 12 số, thẻ thanh toán Luhn và CMND cũ 9 số) cùng 7 nhóm khóa bí mật (OpenAI, Gemini, Groq, GitHub, AWS, Slack, JWT/Bearer) trước khi gọi Jev, classifier và trước từng lượt sinh, kể cả fallback; Jev luôn nhận bản đã che dù app chưa có guardrail. Eval live định tuyến qua cùng cơ chế. | [prompt_routing.py](src/services/prompt_routing.py), [evaluation_live.py](src/services/evaluation_live.py) | [test_request_pii.py](tests/test_services/test_request_pii.py), [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py) |
 | Lọc PII và bí mật ở đầu ra (F01) | Bí mật khớp mẫu luôn được thay bằng `[SECRET]`. Gateway khôi phục token PII hợp lệ của chính request và chỉ lọc phần nội dung do model sinh ra. `off` giữ PII do model sinh, `mask` che PII và là mặc định. `block` phát sinh `UnsafeContentError` khi phát hiện PII do model sinh. Client nhận HTTP `502` với mã `PROVIDER_ERROR` nếu request còn hạn. Với policy active, đặt chế độ chung bằng `F01_RESPONSE_PII_FILTER`. Ghi đè theo app bằng `F01_RESPONSE_PII_FILTER_OVERRIDES` theo dạng `application_id:off\|mask\|block`, các app cách nhau bằng dấu phẩy. | [prompt_routing.py](src/services/prompt_routing.py), [active_gateway.py](src/services/active_gateway.py), [gateway.py](src/services/gateway.py) | [test_request_pii.py](tests/test_services/test_request_pii.py), [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_active_policy_gateway.py](tests/postgres/test_active_policy_gateway.py) |
 | Quyền gửi ra ngoài theo app (F01, F02, F05) | Mỗi app có cột DB `applications.allow_external_egress` (migration 016, mặc định `false`), kết hợp OR với `F01_EXTERNAL_EGRESS_APP_IDS`. Chỉ Platform Admin được bật/tắt qua `PATCH /api/v1/applications/{id}` và ghi audit `application.egress_updated`. App không có quyền không gọi classifier hay provider ngoài; router ghi `egress_denied`. | [active_gateway.py](src/services/active_gateway.py), [f02_routes.py](src/api/f02_routes.py), [migration 016](migrations/016_f02_application_egress.sql), [prompt_routing.py](src/services/prompt_routing.py) | [test_feature_009.py](tests/test_services/test_feature_009.py), [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py) |
 | Nhận diện & xử lý prompt injection (F01, F03, F04) | Chuẩn hóa NFKC/loại ký tự ẩn và đối chiếu regex `safety-4` tiếng Anh/Việt trên message người dùng. Mỗi policy chọn `injection_action`: `flag` (mặc định: ghi cờ `prompt_injection` vào trace và `gateway_metadata.safety_flags`, bỏ qua cache, vẫn định tuyến) hoặc `block` (từ chối ngay với HTTP `400 SAFETY_BLOCKED` trước khi gọi classifier/provider, lưu trace với chi phí 0). | [prompt_safety.py](src/services/prompt_safety.py), [gateway.py](src/services/gateway.py), [migration 014](migrations/014_f04_safety_flags.sql), [trace-detail.tsx](client/src/app/requests/trace-detail.tsx) | [test_prompt_safety.py](tests/test_services/test_prompt_safety.py), [test_feature_009.py](tests/test_services/test_feature_009.py), [test_safety_flags.py](tests/test_services/test_safety_flags.py), [test_gateway.py](tests/test_api/test_gateway.py) |
@@ -141,13 +141,9 @@ Trên macOS hoặc Linux, chạy `make run` hoặc `python scripts/run_dev.py` t
 | Dashboard | |
 | Gateway | |
 
-`render.yaml` khai báo Gateway, dashboard Next.js, PostgreSQL và ba cron dùng chung DB. `p135-alerts` đánh giá và gửi cảnh báo mỗi 5 phút. `p135-retention` dọn dữ liệu hằng ngày lúc 02:00 giờ Việt Nam. `p135-policy-analysis` chạy phân tích hằng ngày lúc 07:15 giờ Việt Nam, tức 00:15 UTC, cho những app đã bật lịch. [Lịch cron trên Render](https://render.com/docs/cronjobs)
+Production trên AWS EC2 dùng các service Compose để phục vụ HTTPS và chạy job nền. Xem [hướng dẫn triển khai EC2](deploy/ec2/README.md) và [lịch job và cấu hình thông báo](docs/deploy/https.md#job-nền-trên-ec2).
 
-Production trên AWS EC2 cần service Compose riêng để chạy job nền. Xem [lịch job và cấu hình thông báo trên EC2](docs/deploy/https.md#job-nền-trên-ec2).
-
-Cấu hình `NEXT_PUBLIC_API_BASE_URL` trỏ tới Gateway HTTPS trước lúc build dashboard và `CORS_ORIGINS` trỏ tới origin dashboard. Trên Render, điền cùng danh sách đích cảnh báo cho `p135-gateway` và `p135-alerts`. Điền cấu hình gửi ở `p135-alerts` và cấp cho `p135-policy-analysis` cùng tham số ngân sách, token, timeout, quyền egress và credential liên quan của Gateway để tái lập dự trù F01. Worker dùng các tham số đó để tính đề xuất và không gọi provider.
-
-Với Blueprint đã tồn tại, bổ sung các biến `sync: false` mới trong mục Environment của từng dịch vụ. Đặt URL Gateway ở GitHub Actions secret `P135_BACKEND_URL` để workflow **Smoke online** kiểm tra `/health`. [Tham chiếu Blueprint](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
+Cấu hình `NEXT_PUBLIC_API_BASE_URL` trỏ tới Gateway HTTPS trước lúc build dashboard và `CORS_ORIGINS` trỏ tới origin dashboard. Đặt URL Gateway ở GitHub Actions secret `P135_BACKEND_URL` để workflow **Smoke online** kiểm tra `/health`.
 
 ### Dev dùng bằng chứng policy_v18
 
@@ -155,13 +151,16 @@ Dùng checkout từ `origin/develop` chứa migration 009/010 trở lên. Sao ch
 
 | Tham số F01 | Giá trị đã duyệt |
 | --- | --- |
-| `F01_MAX_COST_USD` | `0.01` |
+| `F01_MAX_COST_USD` | `0.10` USD/request, khoảng `(0, 10]` |
 | `F01_CLASSIFIER_MODEL` | `gpt-5.4-nano-2026-03-17` |
 | `F01_CLASSIFIER_PRICE_IN` / `F01_CLASSIFIER_PRICE_OUT` | `0.20` / `1.25` USD mỗi triệu token |
 | `F01_CLASSIFIER_PROMPT_VERSION` / `F01_CONFIDENCE_THRESHOLD` | `v4` / `0.70` |
 | `F01_CLASSIFIER_TIMEOUT_MS` / `F01_ATTEMPT_TIMEOUT_MS` / `F01_REQUEST_TIMEOUT_MS` | `2500` / `4500` / `12000` |
-| `F01_MAX_INPUT_TOKENS` / `F01_DEFAULT_OUTPUT_TOKENS` / `F01_MAX_OUTPUT_TOKENS` | `2048` / `256` / `1024` |
+| `F01_MAX_INPUT_TOKENS` | `32768` byte ước lượng bảo thủ theo UTF-8 và phần đóng gói message, khoảng `128–131072` |
+| `F01_DEFAULT_OUTPUT_TOKENS` / `F01_MAX_OUTPUT_TOKENS` | `256` / `1024` |
 | `F01_GENERATOR_REASONING_EFFORT` | `none` |
+
+Routing policy có thể siết trần đầu vào và trần chi phí của server. Với 60 request/phút và trần mặc định 0,10 USD/request, một app có thể giữ chỗ tới 6 USD trong một phút. Thay đổi `F01_MAX_INPUT_TOKENS` làm fingerprint runtime thay đổi và có thể hiện cảnh báo lệch bằng chứng ở màn Policies.
 
 Dùng `docker compose up -d --build --wait backend` để lấy mã và migration của checkout. Mở **Routing Policy** sau khi `GET /health` trả 200 để xem phiên bản đang áp dụng theo app. Platform Admin cấu hình, lưu bản nháp rồi xác nhận kích hoạt và ghi lý do.
 

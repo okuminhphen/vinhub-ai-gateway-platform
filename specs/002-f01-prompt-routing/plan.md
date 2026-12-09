@@ -87,7 +87,7 @@ Mục tiêu T022 là chạy một lượt thật từ Playground và đọc đú
 | Provider | OpenAI `gpt-5-nano`. Adapter nhận `OPENAI_API_KEY` từ môi trường backend. DB lưu `secret_ref`. |
 | Policy thử | Ba nhãn `easy`, `medium`, `hard` cùng trỏ về model thử. Mỗi request có tối đa một lượt dispatch, kể cả khi SDK hỗ trợ retry. Khi quá hạn, Gateway trả lỗi kèm request ID. |
 | Thời hạn và token | Mặc định đề xuất 15 giây cho lượt gọi và 20 giây cho routing. Giới hạn 2.048 token input và 256 token output cho một request thử. Cấu hình các giới hạn này ở backend. |
-| Chi phí | Trần đề xuất `0.01` USD/request. Kiểm tra trước dispatch bằng giới hạn token và giá đã xác nhận cho model thử. Trace hiển thị chi phí khi có đủ usage và giá hợp lệ. Lịch sử giá và ghim giá vào từng lượt thuộc F04 T027. |
+| Chi phí | Trần server mặc định `0.10` USD/request theo quyết định ngày 08/12/2026. Routing policy có thể đặt mức thấp hơn. Kiểm tra trước dispatch bằng giới hạn token và giá đã xác nhận cho model thử. Trace hiển thị chi phí khi có đủ usage và giá hợp lệ. Lịch sử giá và ghim giá vào từng lượt thuộc F04 T027. |
 
 1. **F02 T023.** Dùng CLI hiện có để tạo hai vai trò trong PostgreSQL. Xác nhận Engineer quản lý được app thử theo quyền.
 2. **F03 T010.** Nạp provider, model, giá và policy version cho app thử bằng thao tác có thể chạy lặp. Dùng dữ liệu từ các bảng nền đã có để bảo đảm khóa ngoại của `requests` và `request_attempts`. Nguồn policy thử chỉ phục vụ local và giữ snapshot ổn định trong mỗi request.

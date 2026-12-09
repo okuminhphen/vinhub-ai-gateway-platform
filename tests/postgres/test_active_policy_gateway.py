@@ -152,6 +152,18 @@ def pilot(postgres_settings, monkeypatch, mock_catalog_verification):
         )
 
 
+def test_legacy_postgres_snapshot_without_input_limit(pilot):
+    draft = draft_for(pilot)
+    with open_postgres(pilot.url) as conn:
+        row = conn.execute(
+            "SELECT constraints FROM routing_policy_versions WHERE version = %s", (draft["version"],),
+        ).fetchone()
+    assert "max_input_tokens" not in row["constraints"]
+    snapshot = read_candidate_snapshot(pilot.url, draft["id"], draft["version"]).snapshot
+    assert snapshot.constraints.max_input_tokens is None
+    assert snapshot.config_hash == draft["config_hash"]
+
+
 def draft_for(pilot, *, max_cost="0.01", global_scope=False, response_cache=None):
     nano = pilot.models["gpt-5-nano"]
     mini = pilot.models["gpt-5-mini"]
@@ -220,6 +232,50 @@ def test_jev_http_cache_model_scope_token_caps_and_guardrail_count(pilot, monkey
     assert masked.status_code == 200
     assert trace_for(pilot, masked)["pii_masked_count"] == 3
     assert masked.headers["x-gateway-cache"] == "bypass"
+    assert pilot.llm.classifier_inputs == []
+
+
+def test_jev_payload_is_masked_when_app_has_no_guardrail(pilot, monkeypatch):
+    """F01 (mentor 07/12, P0): app không gắn guardrail vẫn không gửi SĐT/CCCD gốc sang Jev."""
+    import json
+
+    from src.services.smart_routing import JevDecisionResult
+
+    nano = pilot.models["gpt-5-nano"]
+    gemini = pilot.models["gemini-3.5-flash-lite"]
+    draft = save_policy(pilot.client, pilot.admin, {
+        "name": "Dynamic Jev no guardrail", "application_id": pilot.app_id,
+        "smart_routing": {"allowed_model_ids": [nano, gemini]},
+        "constraints": {"max_cost_per_request_usd": "0.01"},
+    })
+    activation = {"version": draft["version"], "confirm": True, "reason": "Confirm Dynamic Jev test policy"}
+    assert pilot.client.post(f'/api/v1/admin/routing-policies/{draft["id"]}/activate',
+                             headers=pilot.admin, json=activation).status_code == 200
+
+    class RecordingJev:
+        model = "jev-1.14.0"
+
+        def __init__(self):
+            self.calls = []
+
+        async def decide(self, payload):
+            self.calls.append(payload)
+            return JevDecisionResult(
+                selected_model=nano, selection_probability=0.9,
+                candidate_probabilities={nano: 0.9, gemini: 0.1},
+            )
+
+    jev = RecordingJev()
+    monkeypatch.setattr(app.state.gateway.smart_router, "jev_client", jev)
+    raw = ("0912345678", "001099012345")
+    response = send(pilot, "Reply briefly. nv Trần Thị Test, sdt 0912345678, cccd 001099012345")
+
+    assert response.status_code == 200
+    assert len(jev.calls) == 1
+    blob = json.dumps(jev.calls[0], ensure_ascii=False)
+    assert not any(value in blob for value in raw)
+    assert "[PHONE]" in blob or "[ID_NUMBER]" in blob
+    assert not any(value in json.dumps(call, ensure_ascii=False, default=str) for call in pilot.llm.calls for value in raw)
 
 
 def send(pilot, prompt, *, playground=False, model="auto"):
@@ -481,7 +537,7 @@ def test_playground_exposes_cost_of_each_call_without_filling_missing_total(pilo
     persisted = trace_for(pilot, response)
 
     def costs(calls):
-        return [{key: item[key] for key in ("status", "estimated_cost_usd")} for item in calls]
+        return [{key: item[key] for key in ("model_id", "status", "error_code", "estimated_cost_usd")} for item in calls]
 
     assert meta["call_costs"] == {
         "generation": costs(persisted["attempts"]), "classifier": costs(persisted["auxiliary_calls"]),
@@ -1326,7 +1382,8 @@ async def test_openai_reasoning_override_does_not_leak_into_groq(pilot, monkeypa
                   for level in ("easy", "medium", "hard")],
     })
     snapshot = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
-    config = ActiveRoutingSettings(_env_file=None, external_egress_app_ids=pilot.app_id, generator_reasoning_effort="none")
+    # gpt-5-mini defaults to minimal. A supported non-default effort proves the override is forwarded.
+    config = ActiveRoutingSettings(_env_file=None, external_egress_app_ids=pilot.app_id, generator_reasoning_effort="medium")
     gateway = ActivePolicyGateway(
         pilot.settings.model_copy(update={"groq_api_key": "fixture-only"}), config, PostgresTraceStore(pilot.url),
     )
@@ -1346,4 +1403,5 @@ async def test_openai_reasoning_override_does_not_leak_into_groq(pilot, monkeypa
     await routing.providers[next(m.provider_id for m in routing.policy.models if m.model_id == openai_id)].invoke(openai_id, payload)
     assert calls[0]["model"] == "groq/openai/gpt-oss-120b"
     assert calls[0]["reasoning_effort"] == "low"
-    assert calls[1]["reasoning_effort"] == "none"
+    assert calls[1]["model"] == "openai/gpt-5-mini"
+    assert calls[1]["reasoning_effort"] == "medium"

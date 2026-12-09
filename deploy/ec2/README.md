@@ -23,6 +23,10 @@ dc=(sudo --preserve-env=EC2_RUNTIME_ENV_FILE docker compose --env-file "$EC2_ENV
 
 Kiểm tra `/health`, migration mới nhất và log lượt đầu của `jobs`. Chỉ sửa policy hoặc bật A/B theo quy trình duyệt riêng.
 
+## Giới hạn Gateway
+
+Gateway mặc định dùng `32768` byte ước lượng cho đầu vào và `0,10 USD/request` cho chi phí. Để trống hai ô trong mẫu nghĩa là bỏ các dòng `F01_MAX_INPUT_TOKENS` và `F01_MAX_COST_USD` khỏi file env chạy thật để dùng mặc định. Khi đặt giá trị khác, fingerprint runtime thay đổi và bằng chứng F05 cũ có thể hiện trạng thái lệch.
+
 ## Worker cảnh báo và Policy Advisor
 
 `jobs` dùng cùng image và cấu hình backend. Compose đợi backend healthy sau khi migration hoàn tất. Worker không mở cổng. Tắt healthcheck HTTP kế thừa từ image backend, rồi kiểm tra lượt chạy đầu qua log. Mạng mặc định của stack có đường ra ngoài cho SMTP và Slack khi cấu hình đích gửi.

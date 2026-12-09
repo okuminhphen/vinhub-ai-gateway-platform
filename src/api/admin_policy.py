@@ -10,6 +10,7 @@ from os import getenv
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 
@@ -274,23 +275,15 @@ def list_model_capabilities(actor: AdminDep, svc: ServicesDep) -> dict:
 
 @router.post("/admin/models/{model_id}/refresh-metadata")
 async def refresh_model_metadata(
-    model_id: str, actor: AdminDep, svc: ServicesDep, catalog: CatalogWriterDep, fetch_remote: bool = False,
+    model_id: str, actor: AdminDep, catalog: CatalogWriterDep, fetch_remote: bool = False,
 ) -> dict:
     """Explicitly refresh normalized capability metadata for a model (never called per user request)."""
-    require_admin(actor)
-    current = svc.store.models.get(model_id)
-    if current is None:
-        raise not_found("model")
     external_override = None
     if fetch_remote:
-        resolver = ModelMetadataResolver()
-        external_override = await resolver.fetch_openrouter_model(current.model_name)
-    updated = catalog.refresh_model_metadata(actor, model_id, external_override=external_override)
-    provider = svc.store.providers.get(updated.provider_id)
-    profile = (
-        ModelMetadataResolver().resolve_profile(updated, provider)
-        if provider is not None
-        else None
+        model_name = await run_in_threadpool(catalog.get_model_name, actor, model_id)
+        external_override = await ModelMetadataResolver().fetch_openrouter_model(model_name)
+    updated, profile = await run_in_threadpool(
+        catalog.refresh_model_metadata, actor, model_id, external_override=external_override,
     )
     return {
         "model": updated.model_dump(mode="json"),
@@ -419,6 +412,7 @@ def list_policies(
         "runtime_checks": [check.model_dump(mode="json") for check in checks],
         "runtime_limits": {
             "max_cost_usd": str(config.max_cost_usd),
+            "max_input_tokens": config.max_input_tokens,
             "request_timeout_ms": config.request_timeout_ms,
             "attempt_timeout_ms": config.attempt_timeout_ms,
         },

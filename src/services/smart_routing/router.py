@@ -26,7 +26,7 @@ from src.services.smart_routing.contracts import (
     ModelCapabilityProfile,
     SmartRoutingObjective,
 )
-from src.services.smart_routing.decision_builder import build_jev_payload
+from src.services.smart_routing.decision_builder import build_jev_payload, redact_messages_for_jev
 from src.services.smart_routing.decision_validator import validate_jev_decision
 from src.services.smart_routing.fallback_manager import build_fallback_order
 from src.services.smart_routing.jev_client import DEFAULT_JEV_MODEL, JevClientProtocol
@@ -158,11 +158,18 @@ class SmartRouter:
         candidate_probs: dict[str, float] = {}
         selected_profile: ModelCapabilityProfile | None = None
 
-        if self.jev_client is not None:
+        jev_messages, redaction_verified = redact_messages_for_jev(messages)
+        if self.jev_client is not None and not redaction_verified:
+            # Fail-closed: không xác minh được bản che thì không gọi Jev (không ghi nội dung vào lý do).
+            reasons.append("Bỏ qua Jev vì không xác minh được bản che PII")
+            ranked = rank_candidates(eligible, req_meta, objective, jev_result=None)
+            selected_profile = ranked[0].profile
+            reasons.append(f"Selected via deterministic policy ranking under '{objective.strategy}'")
+        elif self.jev_client is not None:
             jev_model = getattr(self.jev_client, "model", DEFAULT_JEV_MODEL)
             payload, shortlisted = build_jev_payload(
                 jev_model=jev_model,
-                messages=messages,
+                messages=jev_messages,
                 request=req_meta,
                 eligible=eligible,
                 objective=objective,

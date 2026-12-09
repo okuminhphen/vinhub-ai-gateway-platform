@@ -297,7 +297,8 @@ async def playground(
         return response
     except RoutingError as exc:
         return error_response(
-            exc.status, exc.code, exc.message, request_id=exc.request_id, cache_metadata=exc.cache_metadata,
+            exc.status, exc.code, exc.message, exc.details, request_id=exc.request_id,
+            cache_metadata=exc.cache_metadata,
         )
     metadata = result.get("gateway_metadata") or {}
     headers = {}
