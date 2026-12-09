@@ -142,6 +142,8 @@ Chấm thực thi code Python trong container `ganler/evalplus:latest` cô lập
 
 ## 6. Kiểm chứng Tự động & Live End-to-End trên Gateway Production
 
+> Coverage `src/`, bảng tiêu chí Must → test và phản hồi người dùng thử nằm ở [Bằng chứng đánh giá bổ sung](evaluation-evidence.md). Số test dưới đây lấy từ lần tổng hợp ngày 07/12.
+
 - **Kiểm thử tự động**:
   - Backend API + Smart Routing + Policy F03 + Guardrail + Feature 009 + Live Demo/Eval (clean-env): **322 passed, 1 skipped, 0 failed**.
   - Provider adapter (`tests/test_services/test_litellm_provider.py`, gồm hồi quy `gpt-5-nano`/`gpt-5-mini`): **82 passed**.

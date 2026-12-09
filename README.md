@@ -40,7 +40,7 @@ Nội dung gửi sang Jev là message đã qua Guardrail Policy của app (nếu
 
 ### Giới hạn hiện tại
 
-- Regex `safety-4` chỉ bắt được các mẫu injection trực tiếp đã khai báo (xem kết quả held-out độc lập `deepset/prompt-injections` và `BIPIA` trong [báo cáo nghiệm thu bảo mật & độ tin cậy Feature 009](specs/009-router-safety-global-policy/validation.md)). Cờ `F01_CLASSIFIER_DETECT_INJECTION` (`detect_injection`) ở bộ phân loại hiện là **tính năng thử nghiệm và đang tắt mặc định (`false`)**, chưa tác động tới `flag` hay `block` trên runtime. [Đặc tả F04](specs/005-f04-observability-monitoring/spec.md) · [Đặc tả 009](specs/009-router-safety-global-policy/spec.md)
+- Regex `safety-5` chỉ bắt được các mẫu injection trực tiếp đã khai báo (xem kết quả đo trên `safety-4` với bộ held-out độc lập `deepset/prompt-injections` và `BIPIA` trong [báo cáo nghiệm thu bảo mật & độ tin cậy Feature 009](specs/009-router-safety-global-policy/validation.md)). Cờ `F01_CLASSIFIER_DETECT_INJECTION` (`detect_injection`) ở bộ phân loại hiện là **tính năng thử nghiệm và đang tắt mặc định (`false`)**, chưa tác động tới `flag` hay `block` trên runtime. [Đặc tả F04](specs/005-f04-observability-monitoring/spec.md) · [Đặc tả 009](specs/009-router-safety-global-policy/spec.md)
 - Gateway chưa có bộ kiểm duyệt nội dung tổng quát cho câu trả lời, chẳng hạn nội dung bạo lực hoặc độc hại. Eval F05 kiểm tra an toàn nội dung theo điều kiện của từng ca. [Kiểm tra đầu ra F05](src/services/evaluation_runner.py) · [Điều kiện chấm](src/services/evaluation_scoring.py)
 
 ## Reliability
@@ -58,6 +58,23 @@ Nội dung gửi sang Jev là message đã qua Guardrail Policy của app (nếu
 
 - Circuit breaker và bộ đếm dự phòng khi Redis lỗi nằm trong bộ nhớ của từng tiến trình. Các worker giữ trạng thái riêng trong những trường hợp này. [Circuit breaker](src/services/prompt_routing.py) · [Bộ đếm dự phòng](src/services/rate_limit.py)
 - `/health` xác nhận API đang phản hồi. Endpoint chưa kiểm tra trạng thái PostgreSQL, Redis hoặc provider. [Health endpoint](src/main.py)
+
+## Ai chịu trách nhiệm khi định tuyến sai
+
+Gateway chọn model theo policy do người kích hoạt. Khi router chọn model yếu và app trả lời sai, trách nhiệm và cách xử lý chia như sau.
+
+| Vai trò | Chịu trách nhiệm | Công cụ trong P-135 |
+| --- | --- | --- |
+| Platform Admin | Routing Policy và Guardrail Policy đang chạy trên từng app: danh sách model, chuỗi dự phòng, trần chi phí và độ trễ. Admin kích hoạt hoặc khôi phục policy và phải ghi lý do audit tối thiểu 20 ký tự, 3 từ. | Lịch sử kích hoạt trên Routing Policy, `GET /api/v1/admin/f03/audit`, khôi phục phiên bản trước |
+| AI Engineer (chủ app) | Cách app dùng câu trả lời với người dùng cuối, ví dụ có cần người duyệt hay không. Chủ app báo lỗi định tuyến cho Admin kèm request ID. | Request Traces của app mình, header `x-request-id` trên mọi phản hồi `/v1` |
+| Product Owner | Quyết định chấp nhận đánh đổi chất lượng lấy chi phí và chốt bằng chứng benchmark dùng để duyệt policy. | Báo cáo trong [docs/g3](docs/g3/README.md) |
+
+Khi có câu trả lời sai:
+
+1. **Phát hiện.** Người dùng hoặc chủ app báo lỗi, hoặc Overview báo vượt ngưỡng chi phí hay độ trễ (F04). Gateway chưa tự phát hiện câu trả lời sai về nội dung.
+2. **Truy vết.** Mở trace theo request ID để xem model được chọn, lý do chọn, các lượt dự phòng, phiên bản policy, độ trễ và chi phí.
+3. **Khắc phục.** Platform Admin khôi phục phiên bản policy trước hoặc bỏ model yếu khỏi danh sách, ghi lý do kèm request ID. Request mới dùng phiên bản vừa áp dụng, request đang chạy giữ phiên bản cũ.
+4. **Ngăn tái diễn.** Thêm prompt lỗi vào bộ benchmark và chạy lại trước khi kích hoạt policy mới.
 
 ## Tech stack
 
