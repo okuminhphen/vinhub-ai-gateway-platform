@@ -74,7 +74,7 @@ from src.services.prompt_classifier import OpenAIPromptClassifier
 from src.services.rate_limit import create_rate_limiter
 from src.services.response_cache import RedisCacheStore, make_redis_response_cache
 from src.services.runtime_drift import report_startup_drift
-from src.services.smart_routing import DynamicModelRegistry, JevClient, SmartRouter
+from src.services.smart_routing import DynamicModelRegistry, IrtRouter, IrtRouterClient
 
 
 @asynccontextmanager
@@ -225,13 +225,15 @@ async def lifespan(app: FastAPI):
                     )
                     if cache is not None and isinstance(cache.store, RedisCacheStore):
                         resources.push_async_callback(cache.store.close)
-                jev_client = JevClient.from_settings(settings)
-                if jev_client is not None:
-                    resources.push_async_callback(jev_client.aclose)
-                smart_router = SmartRouter(
-                    DynamicModelRegistry.for_postgres(settings.database_url),
-                    jev_client=jev_client,
-                    max_choices=settings.jev_max_choices,
+                # Router IRT v3: bộ chọn model cho request model="auto" (thay Jev).
+                irt_client = IrtRouterClient(
+                    settings.router_url, timeout_s=settings.router_timeout_ms / 1000, mode=settings.router_mode,
+                    catalog_ttl_s=settings.router_catalog_ttl_s,
+                )
+                resources.push_async_callback(irt_client.aclose)
+                smart_router = IrtRouter(
+                    DynamicModelRegistry.for_postgres(settings.database_url), irt_client,
+                    default_model=settings.router_default_model,
                 )
                 active_gateway = ActivePolicyGateway(
                     settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry,

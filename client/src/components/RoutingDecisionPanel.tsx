@@ -57,7 +57,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
         )}
       </div>
       <dl>
-        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : meta.routing_decision ? "Dynamic Jev Routing" : "Auto routing"} />
+        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : meta.routing_decision ? (meta.routing_decision.strategy.startsWith("irt_router") ? "IRT Router v3" : "Dynamic Jev Routing") : "Auto routing"} />
         <Row label={tr("Model được chọn", "Selected model")} value={<ModelName id={meta.selected_model} fallback="—" />} />
         <Row label="Policy" value={<PolicyName version={meta.policy_version} name={meta.policy_name} fallback="—" />} />
         {meta.routing_decision ? (

@@ -24,15 +24,31 @@ os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 OPENAI_ENDPOINT = "https://api.openai.com/v1"
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta"
 GROQ_ENDPOINT = "https://api.groq.com/openai/v1"
+# Điểm cuối tương thích OpenAI (chat/completions) của các hãng mà router IRT chọn được,
+# giống router/configs/providers.yaml. Mỗi hãng một key riêng.
+ANTHROPIC_ENDPOINT = "https://api.anthropic.com/v1"
+DEEPSEEK_ENDPOINT = "https://api.deepseek.com/v1"
+DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 
 # SDK dùng httpx hoặc httpx2 tuỳ đường gọi nên nhận lỗi của cả hai.
 _TIMEOUT_ERRORS = (APITimeoutError, httpx.TimeoutException, httpx2.TimeoutException)
 _TRANSPORT_ERRORS = (httpx.TransportError, httpx2.TransportError, ConnectionError)
 _HTTP_STATUS_ERRORS = (httpx.HTTPStatusError, httpx2.HTTPStatusError)
 
-Vendor = Literal["openai", "gemini", "groq"]
+Vendor = Literal["openai", "gemini", "groq", "anthropic", "deepseek", "alibaba"]
 _MODEL_SEGMENT = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
-_VENDOR_ENDPOINTS: dict[Vendor, str] = {"openai": OPENAI_ENDPOINT, "gemini": GEMINI_ENDPOINT, "groq": GROQ_ENDPOINT}
+_VENDOR_ENDPOINTS: dict[Vendor, str] = {
+    "openai": OPENAI_ENDPOINT, "gemini": GEMINI_ENDPOINT, "groq": GROQ_ENDPOINT,
+    "anthropic": ANTHROPIC_ENDPOINT, "deepseek": DEEPSEEK_ENDPOINT, "alibaba": DASHSCOPE_ENDPOINT,
+}
+# Hãng gọi qua điểm cuối tương thích OpenAI: LiteLLM dùng tiền tố openai/ với api_base của hãng.
+OPENAI_COMPATIBLE_VENDORS: frozenset[Vendor] = frozenset({"anthropic", "deepseek", "alibaba"})
+_COMPATIBLE_ENDPOINTS: dict[str, Vendor] = {
+    ANTHROPIC_ENDPOINT: "anthropic", DEEPSEEK_ENDPOINT: "deepseek", DASHSCOPE_ENDPOINT: "alibaba",
+}
+_COMPATIBLE_KEYS: dict[Vendor, str] = {
+    "anthropic": "ANTHROPIC_API_KEY", "deepseek": "DEEPSEEK_API_KEY", "alibaba": "DASHSCOPE_API_KEY",
+}
 
 
 def official_vendor(endpoint: str, secret_ref: str, model_name: str) -> Vendor | None:
@@ -48,6 +64,9 @@ def official_vendor(endpoint: str, secret_ref: str, model_name: str) -> Vendor |
         return "openai"
     if endpoint == GEMINI_ENDPOINT and (managed or secret_ref == "GEMINI_API_KEY"):
         return "gemini"
+    vendor = _COMPATIBLE_ENDPOINTS.get(endpoint)
+    if vendor is not None and (managed or secret_ref == _COMPATIBLE_KEYS[vendor]):
+        return vendor
     return None
 
 
@@ -182,9 +201,10 @@ class LiteLLMProvider:
 
         # Keep the API version in the explicit Gemini base URL sent to LiteLLM.
         base_url = _VENDOR_ENDPOINTS[binding.vendor]
+        prefix = "openai" if binding.vendor in OPENAI_COMPATIBLE_VENDORS else binding.vendor
         try:
             result = await litellm.acompletion(
-                model=f"{binding.vendor}/{binding.model_name}", messages=messages, api_base=base_url,
+                model=f"{prefix}/{binding.model_name}", messages=messages, api_base=base_url,
                 api_key=binding.api_key, timeout=binding.timeout_seconds, num_retries=0, max_retries=0,
                 stream=False, **{"no-log": True}, **options,
             )

@@ -1,0 +1,835 @@
+{
+ "n_test": 305,
+ "ref_cost_usd": 1.8365130033298107,
+ "points": [
+  {
+   "kind": "single",
+   "name": "Haiku",
+   "model": "chat-claude-haiku-5-5",
+   "acc": 0.898360655737705,
+   "cost_usd": 0.030793645103521724,
+   "latency_s": 9.82085679616784,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "single",
+   "name": "Qwen",
+   "model": "qwen-flash",
+   "acc": 0.7540983606557377,
+   "cost_usd": 0.044596800000000006,
+   "latency_s": 4.88,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": true
+  },
+  {
+   "kind": "single",
+   "name": "Flash-Lite",
+   "model": "gemini-3.1-flash-lite",
+   "acc": 0.8459016393442623,
+   "cost_usd": 0.142061,
+   "latency_s": 10.706153657939808,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "single",
+   "name": "Luna",
+   "model": "gpt-5.6-luna",
+   "acc": 0.9245901639344263,
+   "cost_usd": 0.13988197457799847,
+   "latency_s": 5.489885590003447,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "single",
+   "name": "DeepSeek",
+   "model": "deepseek-v4-flash",
+   "acc": 0.940983606557377,
+   "cost_usd": 0.6131457,
+   "latency_s": 34.87508762012436,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "single",
+   "name": "Hydrogen",
+   "model": "chat-gemini-4-hydrogen",
+   "acc": 0.9737704918032787,
+   "cost_usd": 0.5304808336230977,
+   "latency_s": 11.695031566652103,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "single",
+   "name": "Sol",
+   "model": "chat-gpt-6.2-sol",
+   "acc": 0.9704918032786886,
+   "cost_usd": 0.6378006459165209,
+   "latency_s": 4.930583964135821,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": true
+  },
+  {
+   "kind": "single",
+   "name": "Sonnet",
+   "model": "chat-claude-sonnet-5-5",
+   "acc": 0.9540983606557377,
+   "cost_usd": 0.7330347438663355,
+   "latency_s": 5.434164234935739,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "single",
+   "name": "Neon",
+   "model": "chat-gemini-4-neon",
+   "acc": 0.9836065573770492,
+   "cost_usd": 1.514026023971558,
+   "latency_s": 26.30885657707255,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "single",
+   "name": "Opus",
+   "model": "chat-claude-opus-5-5",
+   "acc": 0.9836065573770492,
+   "cost_usd": 1.585091808682135,
+   "latency_s": 16.736896036424564,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "single",
+   "name": "Carbon",
+   "model": "chat-gemini-4-carbon",
+   "acc": 0.980327868852459,
+   "cost_usd": 1.8365130033298107,
+   "latency_s": 36.44845670111958,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "single",
+   "name": "Astra",
+   "model": "chat-gpt-6.2-astra",
+   "acc": 0.9770491803278688,
+   "cost_usd": 2.140542165644879,
+   "latency_s": 6.325376373121275,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": true
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.30",
+   "tau": 0.3,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.030793645103521724,
+   "latency_s": 9.82085679616784,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.31",
+   "tau": 0.31,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.030793645103521724,
+   "latency_s": 9.82085679616784,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.32",
+   "tau": 0.32,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.030793645103521724,
+   "latency_s": 9.82085679616784,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.33",
+   "tau": 0.33,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03079516409647375,
+   "latency_s": 9.822938426646093,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.34",
+   "tau": 0.34,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03079516409647375,
+   "latency_s": 9.822938426646093,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.35",
+   "tau": 0.35,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03079516409647375,
+   "latency_s": 9.822938426646093,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.36",
+   "tau": 0.36,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03079516409647375,
+   "latency_s": 9.822938426646093,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.37",
+   "tau": 0.37,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03079516409647375,
+   "latency_s": 9.822938426646093,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.38",
+   "tau": 0.38,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03201518056669482,
+   "latency_s": 9.834596791765408,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.39",
+   "tau": 0.39,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03201518056669482,
+   "latency_s": 9.834596791765408,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.40",
+   "tau": 0.4,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03201518056669482,
+   "latency_s": 9.834596791765408,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.41",
+   "tau": 0.41,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03201518056669482,
+   "latency_s": 9.834596791765408,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.42",
+   "tau": 0.42,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03201518056669482,
+   "latency_s": 9.834596791765408,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.43",
+   "tau": 0.43,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.03201518056669482,
+   "latency_s": 9.834596791765408,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.44",
+   "tau": 0.44,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03236178056669482,
+   "latency_s": 9.819522787285184,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.45",
+   "tau": 0.45,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.032554880566694824,
+   "latency_s": 9.808997897806112,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.46",
+   "tau": 0.46,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.032554880566694824,
+   "latency_s": 9.808997897806112,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.47",
+   "tau": 0.47,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.032554880566694824,
+   "latency_s": 9.808997897806112,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.48",
+   "tau": 0.48,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03213833065183637,
+   "latency_s": 9.804971120135411,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.49",
+   "tau": 0.49,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03213833065183637,
+   "latency_s": 9.804971120135411,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.50",
+   "tau": 0.5,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03213833065183637,
+   "latency_s": 9.804971120135411,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.51",
+   "tau": 0.51,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03213833065183637,
+   "latency_s": 9.804971120135411,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.52",
+   "tau": 0.52,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03213833065183637,
+   "latency_s": 9.804971120135411,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.53",
+   "tau": 0.53,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03213833065183637,
+   "latency_s": 9.804971120135411,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.54",
+   "tau": 0.54,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03229526423440848,
+   "latency_s": 9.822686659821766,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.55",
+   "tau": 0.55,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03229526423440848,
+   "latency_s": 9.822686659821766,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.56",
+   "tau": 0.56,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03229526423440848,
+   "latency_s": 9.822686659821766,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.57",
+   "tau": 0.57,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03229526423440848,
+   "latency_s": 9.822686659821766,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.58",
+   "tau": 0.58,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.03229526423440848,
+   "latency_s": 9.822686659821766,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.59",
+   "tau": 0.59,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.036406605216851615,
+   "latency_s": 9.864742787388977,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.60",
+   "tau": 0.6,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.036406605216851615,
+   "latency_s": 9.864742787388977,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.61",
+   "tau": 0.61,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.036406605216851615,
+   "latency_s": 9.864742787388977,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.62",
+   "tau": 0.62,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.036406605216851615,
+   "latency_s": 9.864742787388977,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.63",
+   "tau": 0.63,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.04410867923669734,
+   "latency_s": 9.939580990065817,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.64",
+   "tau": 0.64,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.04410867923669734,
+   "latency_s": 9.939580990065817,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.65",
+   "tau": 0.65,
+   "acc": 0.898360655737705,
+   "cost_usd": 0.04410867923669734,
+   "latency_s": 9.939580990065817,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.66",
+   "tau": 0.66,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.053049188600445434,
+   "latency_s": 9.957376703284933,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.67",
+   "tau": 0.67,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.053049188600445434,
+   "latency_s": 9.957376703284933,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.68",
+   "tau": 0.68,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.053049188600445434,
+   "latency_s": 9.957376703284933,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.69",
+   "tau": 0.69,
+   "acc": 0.9016393442622951,
+   "cost_usd": 0.053049188600445434,
+   "latency_s": 9.957376703284933,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.70",
+   "tau": 0.7,
+   "acc": 0.9147540983606557,
+   "cost_usd": 0.07642062993515104,
+   "latency_s": 10.02363317769351,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.71",
+   "tau": 0.71,
+   "acc": 0.9114754098360656,
+   "cost_usd": 0.07727632431091114,
+   "latency_s": 9.998968670869726,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.72",
+   "tau": 0.72,
+   "acc": 0.9114754098360656,
+   "cost_usd": 0.07727632431091114,
+   "latency_s": 9.998968670869726,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.73",
+   "tau": 0.73,
+   "acc": 0.9180327868852459,
+   "cost_usd": 0.09722433280624931,
+   "latency_s": 10.40770539586537,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.74",
+   "tau": 0.74,
+   "acc": 0.9180327868852459,
+   "cost_usd": 0.09722433280624931,
+   "latency_s": 10.40770539586537,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.75",
+   "tau": 0.75,
+   "acc": 0.9180327868852459,
+   "cost_usd": 0.09722433280624931,
+   "latency_s": 10.40770539586537,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.76",
+   "tau": 0.76,
+   "acc": 0.9180327868852459,
+   "cost_usd": 0.09722433280624931,
+   "latency_s": 10.40770539586537,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.77",
+   "tau": 0.77,
+   "acc": 0.9180327868852459,
+   "cost_usd": 0.09722433280624931,
+   "latency_s": 10.40770539586537,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.78",
+   "tau": 0.78,
+   "acc": 0.9180327868852459,
+   "cost_usd": 0.09722433280624931,
+   "latency_s": 10.40770539586537,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.79",
+   "tau": 0.79,
+   "acc": 0.9278688524590164,
+   "cost_usd": 0.13554122136211016,
+   "latency_s": 10.728365655381252,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.80",
+   "tau": 0.8,
+   "acc": 0.9344262295081968,
+   "cost_usd": 0.16660856468806806,
+   "latency_s": 11.128979127650942,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.81",
+   "tau": 0.81,
+   "acc": 0.9344262295081968,
+   "cost_usd": 0.16660856468806806,
+   "latency_s": 11.128979127650942,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.82",
+   "tau": 0.82,
+   "acc": 0.9344262295081968,
+   "cost_usd": 0.16660856468806806,
+   "latency_s": 11.128979127650942,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.83",
+   "tau": 0.83,
+   "acc": 0.9344262295081968,
+   "cost_usd": 0.16660856468806806,
+   "latency_s": 11.128979127650942,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.84",
+   "tau": 0.84,
+   "acc": 0.9442622950819672,
+   "cost_usd": 0.23945500037240688,
+   "latency_s": 12.805982687104613,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.85",
+   "tau": 0.85,
+   "acc": 0.940983606557377,
+   "cost_usd": 0.27523818439317893,
+   "latency_s": 13.309658165214634,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.86",
+   "tau": 0.86,
+   "acc": 0.940983606557377,
+   "cost_usd": 0.27523818439317893,
+   "latency_s": 13.309658165214634,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.87",
+   "tau": 0.87,
+   "acc": 0.9508196721311475,
+   "cost_usd": 0.3161282632790846,
+   "latency_s": 14.70553942172332,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.88",
+   "tau": 0.88,
+   "acc": 0.9508196721311475,
+   "cost_usd": 0.3161282632790846,
+   "latency_s": 14.70553942172332,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.89",
+   "tau": 0.89,
+   "acc": 0.9508196721311475,
+   "cost_usd": 0.31613864264219316,
+   "latency_s": 14.707840343945323,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.90",
+   "tau": 0.9,
+   "acc": 0.9508196721311475,
+   "cost_usd": 0.31613864264219316,
+   "latency_s": 14.707840343945323,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.91",
+   "tau": 0.91,
+   "acc": 0.9508196721311475,
+   "cost_usd": 0.3677001927813799,
+   "latency_s": 16.038025038714544,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.92",
+   "tau": 0.92,
+   "acc": 0.9540983606557377,
+   "cost_usd": 0.4276297093909698,
+   "latency_s": 14.705396036752845,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.93",
+   "tau": 0.93,
+   "acc": 0.9540983606557377,
+   "cost_usd": 0.4276297093909698,
+   "latency_s": 14.705396036752845,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.94",
+   "tau": 0.94,
+   "acc": 0.9540983606557377,
+   "cost_usd": 0.4299815230649445,
+   "latency_s": 13.781329212462426,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.95",
+   "tau": 0.95,
+   "acc": 0.980327868852459,
+   "cost_usd": 0.5430171228125739,
+   "latency_s": 14.322419098187895,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.96",
+   "tau": 0.96,
+   "acc": 0.980327868852459,
+   "cost_usd": 0.6208259998420598,
+   "latency_s": 13.350518534992682,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": true
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.97",
+   "tau": 0.97,
+   "acc": 0.9868852459016394,
+   "cost_usd": 0.693111037829644,
+   "latency_s": 13.536203743742911,
+   "pareto_cost_usd": true,
+   "pareto_latency_s": true
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.98",
+   "tau": 0.98,
+   "acc": 0.9836065573770492,
+   "cost_usd": 0.8663464813147052,
+   "latency_s": 16.509200066655925,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "router",
+   "name": "τ=0.99",
+   "tau": 0.99,
+   "acc": 0.9836065573770492,
+   "cost_usd": 1.1046742016207118,
+   "latency_s": 21.080480144357605,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  },
+  {
+   "kind": "oracle",
+   "name": "Oracle",
+   "acc": 0.9967213114754099,
+   "cost_usd": 0.06566078840985232,
+   "latency_s": 10.260952707282618,
+   "pareto_cost_usd": false,
+   "pareto_latency_s": false
+  }
+ ]
+}

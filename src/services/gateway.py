@@ -51,6 +51,7 @@ from src.services.prompt_routing import (
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
 from src.services.response_cache import STORE_ERRORS, CachedResponse, ResponseCache
 from src.services.smart_routing.contracts import FinalRoutingDecision, SmartRoutingObjective
+from src.services.smart_routing.irt_router import IrtRouter
 from src.services.smart_routing.request_extractor import DEFAULT_EXPECTED_OUTPUT_TOKENS
 from src.services.smart_routing.router import NoEligibleModelError, SmartRouter
 
@@ -126,7 +127,7 @@ class Gateway:
         classifier_model_id: str | None = None,
         response_cache: ResponseCache | None = None,
         guardrail_resolver: Callable[[str], tuple[GuardrailPolicySnapshot, ...]] | None = None,
-        smart_router: SmartRouter | None = None,
+        smart_router: IrtRouter | SmartRouter | None = None,
     ) -> None:
         self.classifier = classifier
         # Định danh trùng với mục giá của classifier; mặc định suy ra từ tên model trong trace.
@@ -375,7 +376,7 @@ class Gateway:
                 providers=routing.providers,
                 policies={dynamic_policy.app_id: dynamic_policy},
                 clock=self.clock,
-                classifier=None,  # Dynamic Jev routing bypasses legacy Easy/Medium/Hard classifier
+                classifier=None,  # Router IRT v3 chọn model; bỏ qua classifier Easy/Medium/Hard cũ
                 confidence_threshold=self.confidence_threshold,
                 classifier_timeout_ms=self.classifier_timeout_ms,
                 circuit_breaker=self.circuit_breaker,
@@ -509,16 +510,18 @@ class Gateway:
         }
         if smart_decision is not None:
             reason_by_source = {
+                "irt_router": "IRT router v3",
                 "jev": "Dynamic Jev smart routing",
                 "single_candidate": "Single eligible model (Jev bypassed)",
                 "deterministic_fallback": "Deterministic policy fallback",
             }
+            reason = reason_by_source.get(smart_decision.decision.source, "IRT router v3")
+            if smart_decision.strategy.startswith("irt_router") and smart_decision.decision.source == "deterministic_fallback":
+                reason = "IRT router unavailable; default model"
             updates["classification"] = None
             updates["routing_decision"] = smart_decision.model_dump(mode="json")
             if record.routing is not None:
-                updates["routing"] = record.routing.model_copy(
-                    update={"reason": reason_by_source.get(smart_decision.decision.source, "Dynamic Jev smart routing")}
-                )
+                updates["routing"] = record.routing.model_copy(update={"reason": reason})
             if smart_decision.decision.source == "jev":
                 jev_call = RequestAttempt(
                     model_id="jev-router",

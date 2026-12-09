@@ -18,7 +18,7 @@
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/run_dev.py        # backend :8000 + dashboard :3000 (= make run)
-docker compose -f infrastructure.yml up -d --wait    # PostgreSQL + Redis local (= make infra)
+docker compose -f infrastructure.yml up -d --wait    # PostgreSQL + Redis + router IRT local (= make infra)
 .\.venv\Scripts\python.exe scripts/check_local.py    # cùng bộ kiểm tra với CI (= make check-local)
 .\.venv\Scripts\python.exe scripts/check_local.py --only lint,tests
 .\.venv\Scripts\python.exe -m pytest tests/ -v       # = make test
@@ -38,6 +38,7 @@ Chạy `scripts/check_local.py` trước khi push: GitHub Actions hiện không 
 - **Global Policy (F03/F05)** — App chưa có policy riêng đang active dùng Global Policy. Hồi quy global cần `--eval-app-id` trỏ tới một app active có quyền egress.
 - **Dynamic Jev (F01)** — Với `model=auto`, khi policy khai báo `smart_routing` và Jev khả dụng, Gateway dùng Jev để chọn model và sắp thứ tự dự phòng. Lượt classifier Easy/Medium/Hard dành cho đường định tuyến cố định.
 - **Fallback (F01-07)** — Chỉ thử model dự phòng với loại lỗi trong `fallback_on` của policy (mặc định bật cả năm loại lỗi gồm timeout, 429, 5xx, lỗi kết nối và lỗi xác thực provider). Eval F05 phải dùng đúng `fallback_on` của ứng viên.
+- **Router IRT (F01, bộ đoán v3 từ 2026-12-10)** — Request `model="auto"` do `IrtRouter` (`src/services/smart_routing/irt_router.py`) chọn qua dịch vụ router trong thư mục `router/` (`ROUTER_URL`, service `router` trong `infrastructure.yml` và `deploy/ec2/compose.yml`). Client đọc `GET /health` + `GET /models`, gửi hội thoại đã che PII tới `POST /route`. Chọn theo quy tắc P − λ×giá của router; chế độ lấy từ `ROUTER_MODE` hoặc chiến lược policy (cost_optimized → tiet_kiem, quality_optimized → dam_bao, còn lại can_bang). Chỉ chọn model của 5 provider `irt_*` (migration 027, gọi thẳng API từng hãng bằng key riêng) cùng tên API với sổ của router; model cũ đã tắt. Router lỗi thì dùng `ROUTER_DEFAULT_MODEL`. Module Jev còn trong code nhưng không được nối vào Gateway.
 - **Rate limit** — Đếm chung trong Redis khi có `REDIS_URL`, Redis lỗi thì tạm đếm trong bộ nhớ.
 - **Cache phản hồi (F01/F04)** — App bật cache theo policy F03 và key gắn lần kích hoạt, fingerprint runtime, hash của các Guardrail Policy đã áp dụng và nội dung sau xử lý guardrail. Cache hit có request ID mới, nguồn trace, usage rỗng và chi phí 0. Langfuse ghi root span cho hit.
 - **Chi phí classifier (F04/F05)** — F01 ghi usage đã nhận vào trace kể cả khi schema sai. F04 và F05 dùng lượt phụ để tính phí classifier theo cấu hình runtime. Lượt phụ đứng ngoài chuỗi fallback. Thiếu usage thì chi phí request chưa đo.

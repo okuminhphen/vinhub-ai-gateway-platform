@@ -1,0 +1,15 @@
+# Giám khảo LLM (chấm llm_judge và phần nội dung của ifeval), quy tắc CHẤM CHÉO HÃNG:
+# model trả lời của hãng nào thì giám khảo phải là hãng khác.
+pass_score: 7            # đạt khi điểm >= 7/10
+
+# vendor của model trả lời -> danh sách giám khảo theo thứ tự ưu tiên (api_model)
+judges_by_answer_vendor:
+  anthropic: ["gemini-4-argon", "gpt-6.2-sol"]
+  google:    ["claude-opus-5-5", "gpt-6.2-sol"]
+  openai:    ["claude-opus-5-5", "gemini-4-argon"]
+  deepseek:  ["claude-opus-5-5", "gemini-4-argon"]
+  alibaba:   ["claude-opus-5-5", "gemini-4-argon"]
+  default:   ["claude-opus-5-5", "gemini-4-argon"]
+
+# Câu code bị chấm trượt bởi test: cho LLM xét lại là sai thật hay sai giả (lỗi trích code, định dạng).
+recheck_code_fails_with_llm: true

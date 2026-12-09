@@ -88,6 +88,9 @@ class RoutingMetadata(TraceMetadata):
         "Model specified by caller",
         "Small LLM classification",
         "Low classifier confidence; policy safe route",
+        "IRT router v3",
+        "IRT router unavailable; default model",
+        # Chỉ để đọc trace cũ (trước khi thay Jev bằng router IRT v3).
         "Dynamic Jev smart routing",
         "Single eligible model (Jev bypassed)",
         "Deterministic policy fallback",

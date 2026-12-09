@@ -1,0 +1,59 @@
+# Router IRT (bộ đoán v3)
+
+Dịch vụ HTTP chọn model cho request `model="auto"` của gateway P-135. Backend gọi `ROUTER_URL` (mặc định `http://127.0.0.1:8090`). Mã lấy từ irt-router 3.0.0. Thư mục này chỉ có bộ đoán **v3**.
+
+## 1. Cách chọn model
+
+- Bộ đoán dự đoán nhóm câu hỏi (6 nhóm), độ khó `b`, độ phân biệt `a` và độ bất định `σ_b` của câu hỏi. Năng lực `θ` của từng model theo nhóm lấy từ `artifacts/registry/models.json`.
+- P(model làm đúng) = Σ_nhóm p(nhóm) · σ(a(θ − b) / √(1 + π a² σ_b² / 8)).
+- Quy tắc mặc định **lambda**: chọn model có `P − λ × giá ước tính / giá tham chiếu` lớn nhất. Chế độ `dam_bao`, `dam_bao_cao` có thêm sàn P (0,90 và 0,98).
+- Quy tắc cũ **threshold** (model rẻ nhất có P ≥ τ) vẫn dùng được: gửi `selection_rule: "threshold"` hoặc `tau`.
+
+| Chế độ | τ (threshold) | λ |
+|---|---|---|
+| sieu_tiet_kiem | 0,60 | 3,078 |
+| tiet_kiem | 0,70 | 0,794 |
+| can_bang (mặc định) | 0,80 | 0,386 |
+| dam_bao | 0,90 | 0,326 (sàn 0,90) |
+| dam_bao_cao | 0,98 | 0,134 (sàn 0,98) |
+
+Gateway gửi `candidates` (tên API các model đang bật và có key), router chỉ chọn trong danh sách đó.
+
+## 2. API
+
+| Đường dẫn | Việc |
+|---|---|
+| `GET /health` | Trạng thái, phiên bản bộ đoán, quy tắc chọn, thứ tự model theo giá |
+| `GET /models` | 12 model: tên, tên API, hãng, giá |
+| `POST /route` | `{messages, mode?, tau?, selection_rule?, candidates?, max_cost_usd?, tools?, response_format?}` → model được chọn và P của từng model |
+
+## 3. Thư mục
+
+| Thư mục | Nội dung |
+|---|---|
+| `src/irt_router/` | Mã dịch vụ |
+| `configs/` | Chế độ, τ, λ (`policies.yaml`), dịch vụ, hãng, bộ chấm |
+| `artifacts/predictor/v3/` | Bộ đoán v3: PCA-64 + LightGBM (`lgbm_bundle.pkl`, có đầu phân vị cho σ_b), chuẩn hóa đặc trưng, tham số IRT |
+| `artifacts/registry/models.json` | θ của 12 model theo 6 nhóm, giá, số token ra trung bình theo nhóm |
+| `artifacts/cost_latency/` | Giá (đã soát lại cho v3, `price_audit_v3.json`) và độ trễ |
+| `data/anchors/` | Bộ câu neo cho `irt-router add-model` |
+| `data/benchmark/` | Câu hỏi train/test (gốc và bản viết lại) và ma trận chi phí test, cho `irt-router report test` |
+| `tests/` | pytest |
+| `training/v3/` | Script đã dùng để train v3 (tham khảo) |
+| `docs/` | Tài liệu; kết quả v3 ở `docs/v3/ket_qua_v3.md`, soát giá ở `docs/v3/soat_gia.md` |
+
+## 4. Model embedding
+
+`intfloat/multilingual-e5-small`, revision `614241f622f53c4eeff9890bdc4f31cfecc418b3`, tiền tố `"query: "`, cắt 512 token, mean pooling, chuẩn hóa L2 (ghi trong `artifacts/predictor/v3/config.json`). Model không nằm trong git: Docker tải lúc build và đóng vào ảnh; chạy bằng Python thì tải vào `.cache/` lần đầu.
+
+## 5. Chạy
+
+```bash
+docker compose -f ../infrastructure.yml up -d router     # từ gốc repo: make infra
+# hoặc
+pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt && pip install -e .
+irt-router serve                                           # cổng 8090
+pytest tests
+```
+
+Thêm model mới: [docs/them_model_moi.md](docs/them_model_moi.md), rồi thêm model cùng tên API vào catalog gateway dưới provider đúng hãng (`irt_openai`, `irt_google`, `irt_anthropic`, `irt_deepseek`, `irt_alibaba`).

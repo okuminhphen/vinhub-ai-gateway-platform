@@ -1,4 +1,7 @@
-"""Dynamic Capability-aware Zero-shot Smart Routing powered by Jev Decision Model."""
+"""Smart routing cho request model="auto": router IRT v3 (irt_router.py) chọn model.
+
+Các module Jev (jev_client, decision_builder, decision_validator, router.SmartRouter) không còn được Gateway dùng;
+giữ lại để đọc trace cũ và cho các công cụ chẩn đoán/mô phỏng đang tham chiếu chúng."""
 
 from src.services.smart_routing.candidate_filter import estimate_request_cost_usd, filter_candidates
 from src.services.smart_routing.contracts import (
@@ -19,6 +22,7 @@ from src.services.smart_routing.contracts import (
 from src.services.smart_routing.decision_builder import build_capability_description, build_jev_payload
 from src.services.smart_routing.decision_validator import validate_jev_decision
 from src.services.smart_routing.fallback_manager import build_fallback_order
+from src.services.smart_routing.irt_router import IrtRouter, IrtRouterClient, IrtRouterError
 from src.services.smart_routing.jev_client import JevClient, JevClientProtocol, normalize_jev_response
 from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
 from src.services.smart_routing.model_registry import DynamicModelRegistry
@@ -33,6 +37,9 @@ __all__ = [
     "DynamicModelRegistry",
     "ExcludedCandidate",
     "FinalRoutingDecision",
+    "IrtRouter",
+    "IrtRouterClient",
+    "IrtRouterError",
     "JevClient",
     "JevClientProtocol",
     "JevDecisionResult",

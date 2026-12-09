@@ -39,7 +39,7 @@ export type SmartRoutingDecision = {
   selected_provider: string;
   fallback_models: string[];
   decision: {
-    source: "jev" | "single_candidate" | "deterministic_fallback" | "explicit_model";
+    source: "irt_router" | "jev" | "single_candidate" | "deterministic_fallback" | "explicit_model";
     selection_probability: number | null;
     candidate_probabilities: Record<string, number>;
     candidate_count: number;

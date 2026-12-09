@@ -35,6 +35,20 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default="", repr=False)
     gemini_api_key: str = Field(default="", repr=False)
     groq_api_key: str = Field(default="", repr=False)
+    # Hãng của các model router IRT v3 chọn được (gọi thẳng API từng hãng, mỗi hãng một key).
+    anthropic_api_key: str = Field(default="", repr=False)
+    deepseek_api_key: str = Field(default="", repr=False)
+    dashscope_api_key: str = Field(default="", repr=False)
+    # Router IRT v3 (dịch vụ HTTP riêng, thư mục router/): bộ chọn model cho request model="auto".
+    router_url: str = "http://127.0.0.1:8090"
+    # Chế độ router khi policy không nói rõ (rỗng: suy từ chiến lược policy, mặc định can_bang).
+    router_mode: str = ""
+    router_timeout_ms: int = Field(default=2000, ge=100, le=30000)
+    # Model dùng khi router lỗi: model id trong catalog hoặc tên API (models.model_name).
+    router_default_model: str = ""
+    # Đọc lại sổ model của router (GET /health, /models) sau chừng này giây: model mới tự xuất hiện.
+    router_catalog_ttl_s: float = Field(default=60.0, ge=0, le=3600)
+    # Jev (cũ, không còn dùng để định tuyến; giữ để đọc cấu hình cũ).
     typesafe_api_key: str = Field(default="", repr=False)
     openrouter_api_key: str = Field(default="", repr=False)
     jev_provider: Literal["typesafe", "openrouter"] = "typesafe"

@@ -201,6 +201,9 @@ class CatalogVerifier:
         key = api_key if api_key is not None else resolve_provider_key(provider, get_settings())
         if vendor == "gemini":
             headers = {"x-goog-api-key": key}
+        elif vendor == "anthropic":
+            # API danh sách model của Anthropic đọc x-api-key; chat/completions tương thích OpenAI đọc Bearer.
+            headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "Authorization": f"Bearer {key}"}
         else:
             headers = {"Authorization": f"Bearer {key}"}
         if not key:

@@ -1,6 +1,6 @@
 # Triển khai SmartRoute trên EC2
 
-Bộ Compose này dùng cho stack `smartroute` đang chạy nginx trên EC2. `compose.yml` khai báo backend, frontend nội bộ, PostgreSQL, Redis, proxy nội bộ và worker `jobs`. `compose.public.yml` thêm frontend public và cổng HTTP cho ACME. `compose.https.yml` thêm cổng HTTPS và mount chứng chỉ Let’s Encrypt. Dùng cả ba file theo đúng thứ tự.
+Bộ Compose này dùng cho stack `smartroute` đang chạy nginx trên EC2. `compose.yml` khai báo backend, frontend nội bộ, PostgreSQL, Redis, proxy nội bộ, worker `jobs` và service `router` (router IRT v3). `compose.public.yml` thêm frontend public và cổng HTTP cho ACME. `compose.https.yml` thêm cổng HTTPS và mount chứng chỉ Let’s Encrypt. Dùng cả ba file theo đúng thứ tự.
 
 ## Chuẩn bị bản phát hành
 
@@ -26,6 +26,21 @@ Kiểm tra `/health`, migration mới nhất và log lượt đầu của `jobs`
 ## Giới hạn Gateway
 
 Gateway mặc định dùng `32768` byte ước lượng cho đầu vào và `0,10 USD/request` cho chi phí. Để trống hai ô trong mẫu nghĩa là bỏ các dòng `F01_MAX_INPUT_TOKENS` và `F01_MAX_COST_USD` khỏi file env chạy thật để dùng mặc định. Khi đặt giá trị khác, fingerprint runtime thay đổi và bằng chứng F05 cũ có thể hiện trạng thái lệch.
+
+## Router IRT
+
+Request `model="auto"` do service `router` chọn model. Mã ở thư mục `router/` của repo này (bộ đoán v3): encoder `multilingual-e5-small` và LightGBM chạy trên CPU, không gọi LLM, không cần khóa API. Router chỉ trả tên model; backend gọi thẳng API của hãng sở hữu model bằng key riêng (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, `DASHSCOPE_API_KEY`). Hãng thiếu key thì router không chọn model của hãng đó. Cần khoảng 2 GB RAM trống (ví dụ `t3.medium` nếu chung máy với backend và PostgreSQL). Ảnh nặng khoảng 2,5 GB vì chứa sẵn torch CPU và encoder, nên chạy không cần mạng.
+
+Encoder (~470 MB) không nằm trong git: lúc build, Dockerfile tải nó từ Hugging Face và đóng vào ảnh. Build ảnh một lần ở máy có mạng, đẩy lên registry rồi đặt `EC2_ROUTER_IMAGE`:
+
+```bash
+docker build -t <registry>/irt-router:<commit> router/
+docker push <registry>/irt-router:<commit>
+```
+
+Không có registry: `docker save <registry>/irt-router:<commit> | gzip > router.tar.gz`, chép sang server, `docker load < router.tar.gz`.
+
+Backend gọi `ROUTER_URL=http://router:8090` trong mạng nội bộ của stack. Không mở cổng router ra ngoài, vì `/route` không có xác thực. Router lần đầu cần khoảng 15–30 giây để nạp model. Nếu router chưa sẵn sàng hoặc lỗi, gateway dùng `ROUTER_DEFAULT_MODEL` rồi các model còn lại theo giá/độ trễ, nên traffic không bị chặn. Kiểm tra bằng `"${dc[@]}" exec router python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8090/health').read()[:200])"`.
 
 ## Worker cảnh báo và Policy Advisor
 

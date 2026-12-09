@@ -50,7 +50,9 @@ def seal_key(provider: Provider, key: str, cipher: Fernet | MultiFernet) -> byte
 def resolve_provider_key(provider: Provider, settings: Settings) -> str:
     if not managed_reference(provider.secret_ref):
         return {"OPENAI_API_KEY": settings.openai_api_key, "GEMINI_API_KEY": settings.gemini_api_key,
-                "GROQ_API_KEY": settings.groq_api_key}.get(provider.secret_ref, "").strip()
+                "GROQ_API_KEY": settings.groq_api_key, "ANTHROPIC_API_KEY": settings.anthropic_api_key,
+                "DEEPSEEK_API_KEY": settings.deepseek_api_key,
+                "DASHSCOPE_API_KEY": settings.dashscope_api_key}.get(provider.secret_ref, "").strip()
     cipher = _cipher(settings)
     if cipher is None or not is_postgres(settings.database_url):
         return ""

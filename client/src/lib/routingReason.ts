@@ -33,10 +33,25 @@ const LEGACY: Record<string, [string, string]> = {
   "Low classifier confidence; policy safe route": ["Bộ phân loại chưa đủ tin cậy; dùng tuyến an toàn của policy.", "Classifier confidence was low; the policy's safe route was used."],
 };
 const JEV = new Set(["Dynamic Jev smart routing", "Single eligible model (Jev bypassed)", "Deterministic policy fallback"]);
+const IRT = new Set(["IRT router v3", "IRT router unavailable; default model"]);
 
 /** Câu "Lý do chọn". Chuỗi lạ hoặc thiếu dữ liệu thì trả nguyên giá trị backend, không đoán. */
 export function routingReasonText(meta: ReasonInput, modelLabel: (id: string) => string = (id) => id): string | null {
   const rd = meta.routing_decision;
+  if (rd && IRT.has(meta.routing_reason ?? "")) {
+    const model = modelLabel(rd.selected_model);
+    const mode = rd.strategy.split(":")[1] ?? "";
+    const p = rd.decision.selection_probability;
+    const n = rd.decision.candidate_count;
+    if (rd.decision.source !== "irt_router") {
+      return tr("Router IRT không khả dụng. Gateway dùng model mặc định rồi xếp theo chi phí và độ trễ.",
+        "The IRT router was unavailable. The gateway used the default model, then ranked by cost and latency.");
+    }
+    return p == null
+      ? tr(`Router IRT v3 chọn ${model} trong ${n} model, chế độ ${mode}.`, `IRT router v3 chose ${model} among ${n} models, mode ${mode}.`)
+      : tr(`Router IRT v3 chọn ${model} (P đúng ${Math.round(p * 100)}%) trong ${n} model, chế độ ${mode}.`,
+        `IRT router v3 chose ${model} (P correct ${Math.round(p * 100)}%) among ${n} models, mode ${mode}.`);
+  }
   const source = rd && JEV.has(meta.routing_reason ?? "") ? rd.decision.source : null;
   if (rd && source === "jev") {
     const model = modelLabel(rd.selected_model);

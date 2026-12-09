@@ -1,0 +1,1116 @@
+{
+  "models": {
+    "chat-claude-haiku-5-5": {
+      "api_model": "claude-haiku-5-5",
+      "price_in_per_1m": 0.1,
+      "price_out_per_1m": 0.5,
+      "cost_per_request_usd_registry": 0.00011426686649183257,
+      "cost_mean_train_real": 0.00011424314364627503,
+      "cost_mean_X": 0.0001274997640388196,
+      "cost_mean_train_group_standardized": 0.00011424314364627502,
+      "n_real_train": 3561,
+      "n_api_token_train": 0,
+      "cost_consistency": {
+        "quy_doi": {
+          "n": 3865,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.9978817736876794e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 90.16337585449219,
+          "mean": 93.64803314208984,
+          "n": 506
+        },
+        "Hành động": {
+          "median": 33.32957458496094,
+          "mean": 67.21004486083984,
+          "n": 560
+        },
+        "Kiến thức": {
+          "median": 0.2624277174472809,
+          "mean": 8.521045684814453,
+          "n": 453
+        },
+        "Suy luận": {
+          "median": 0.2624277174472809,
+          "mean": 16.69083595275879,
+          "n": 537
+        },
+        "Sáng tạo": {
+          "median": 254.29246520996094,
+          "mean": 424.2974548339844,
+          "n": 667
+        },
+        "Đọc": {
+          "median": 23.071735382080078,
+          "mean": 58.970149993896484,
+          "n": 838
+        }
+      },
+      "out_tok_median_all": 36.05171585083008,
+      "out_tok_mean_all": 120.82839965820312,
+      "in_tok_mean_train_real": 538.2894287109375,
+      "req_est_in_tok_mean_same_cells": 518.9616725831111,
+      "cost_per_request_usd_v3_proposed": 0.00011424314364627503
+    },
+    "chat-claude-opus-5-5": {
+      "api_model": "claude-opus-5-5",
+      "price_in_per_1m": 4.0,
+      "price_out_per_1m": 20.0,
+      "cost_per_request_usd_registry": 0.008158716180973585,
+      "cost_mean_train_real": 0.008155225638066515,
+      "cost_mean_X": 0.008158199476383942,
+      "cost_mean_train_group_standardized": 0.007869456664825565,
+      "n_real_train": 1996,
+      "n_api_token_train": 0,
+      "cost_consistency": {
+        "quy_doi": {
+          "n": 2300,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.62937390119554e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 101.28617858886719,
+          "mean": 110.88845825195312,
+          "n": 242
+        },
+        "Hành động": {
+          "median": 30.966472625732422,
+          "mean": 72.72779846191406,
+          "n": 387
+        },
+        "Kiến thức": {
+          "median": 1.0497108697891235,
+          "mean": 5.906538009643555,
+          "n": 229
+        },
+        "Suy luận": {
+          "median": 1.0497108697891235,
+          "mean": 22.146100997924805,
+          "n": 269
+        },
+        "Sáng tạo": {
+          "median": 562.1201782226562,
+          "mean": 1196.8260498046875,
+          "n": 390
+        },
+        "Đọc": {
+          "median": 50.33635711669922,
+          "mean": 113.75984954833984,
+          "n": 479
+        }
+      },
+      "out_tok_median_all": 45.39999771118164,
+      "out_tok_mean_all": 292.3565368652344,
+      "in_tok_mean_train_real": 577.023681640625,
+      "req_est_in_tok_mean_same_cells": 536.3339127849242,
+      "cost_per_request_usd_v3_proposed": 0.008155225638066515
+    },
+    "chat-claude-sonnet-5-5": {
+      "api_model": "claude-sonnet-5-5",
+      "price_in_per_1m": 2.0,
+      "price_out_per_1m": 10.0,
+      "cost_per_request_usd_registry": 0.003353835663828798,
+      "cost_mean_train_real": 0.0033524545724944966,
+      "cost_mean_X": 0.003350483913646227,
+      "cost_mean_train_group_standardized": 0.0032399605934733135,
+      "n_real_train": 1997,
+      "n_api_token_train": 0,
+      "cost_consistency": {
+        "quy_doi": {
+          "n": 2301,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.4858185874125543e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 98.410400390625,
+          "mean": 105.93443298339844,
+          "n": 242
+        },
+        "Hành động": {
+          "median": 29.929725646972656,
+          "mean": 69.8670883178711,
+          "n": 387
+        },
+        "Kiến thức": {
+          "median": 1.0497108697891235,
+          "mean": 5.4851179122924805,
+          "n": 229
+        },
+        "Suy luận": {
+          "median": 1.0497108697891235,
+          "mean": 21.95008659362793,
+          "n": 270
+        },
+        "Sáng tạo": {
+          "median": 454.38763427734375,
+          "mean": 848.1029052734375,
+          "n": 390
+        },
+        "Đọc": {
+          "median": 47.27536392211914,
+          "mean": 101.94590759277344,
+          "n": 479
+        }
+      },
+      "out_tok_median_all": 43.56300354003906,
+      "out_tok_mean_all": 220.05482482910156,
+      "in_tok_mean_train_real": 575.9530639648438,
+      "req_est_in_tok_mean_same_cells": 536.7607447801379,
+      "cost_per_request_usd_v3_proposed": 0.0033524545724944966
+    },
+    "chat-gemini-4-carbon": {
+      "api_model": "gemini-4-carbon",
+      "price_in_per_1m": 4.0,
+      "price_out_per_1m": 20.0,
+      "cost_per_request_usd_registry": 0.008729516597476599,
+      "cost_mean_train_real": 0.00872574197351114,
+      "cost_mean_X": 0.008731172387447708,
+      "cost_mean_train_group_standardized": 0.008423356048795058,
+      "n_real_train": 1997,
+      "n_api_token_train": 0,
+      "cost_consistency": {
+        "quy_doi": {
+          "n": 2301,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.4329028099008354e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 99.82243347167969,
+          "mean": 117.08519744873047,
+          "n": 242
+        },
+        "Hành động": {
+          "median": 26.50520133972168,
+          "mean": 70.5644302368164,
+          "n": 387
+        },
+        "Kiến thức": {
+          "median": 1.0497108697891235,
+          "mean": 6.626219749450684,
+          "n": 229
+        },
+        "Suy luận": {
+          "median": 0.787283182144165,
+          "mean": 21.89910888671875,
+          "n": 270
+        },
+        "Sáng tạo": {
+          "median": 633.7959594726562,
+          "mean": 1313.12841796875,
+          "n": 390
+        },
+        "Đọc": {
+          "median": 61.40808868408203,
+          "mean": 132.5872344970703,
+          "n": 479
+        }
+      },
+      "out_tok_median_all": 45.57481002807617,
+      "out_tok_mean_all": 319.8310241699219,
+      "in_tok_mean_train_real": 582.2803955078125,
+      "req_est_in_tok_mean_same_cells": 536.7607447801379,
+      "cost_per_request_usd_v3_proposed": 0.00872574197351114
+    },
+    "chat-gemini-4-hydrogen": {
+      "api_model": "gemini-4-hydrogen",
+      "price_in_per_1m": 1.5,
+      "price_out_per_1m": 7.5,
+      "cost_per_request_usd_registry": 0.0023682205259836107,
+      "cost_mean_train_real": 0.0023672583961267947,
+      "cost_mean_X": 0.0023696235732136722,
+      "cost_mean_train_group_standardized": 0.002288464493232135,
+      "n_real_train": 1997,
+      "n_api_token_train": 0,
+      "cost_consistency": {
+        "quy_doi": {
+          "n": 2301,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.6899564792432749e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 98.29193878173828,
+          "mean": 107.3290786743164,
+          "n": 242
+        },
+        "Hành động": {
+          "median": 26.767627716064453,
+          "mean": 68.71562957763672,
+          "n": 387
+        },
+        "Kiến thức": {
+          "median": 1.0497108697891235,
+          "mean": 4.39456033706665,
+          "n": 229
+        },
+        "Suy luận": {
+          "median": 0.787283182144165,
+          "mean": 18.643884658813477,
+          "n": 270
+        },
+        "Sáng tạo": {
+          "median": 425.47564697265625,
+          "mean": 770.6846313476562,
+          "n": 390
+        },
+        "Đọc": {
+          "median": 40.813262939453125,
+          "mean": 86.96675872802734,
+          "n": 479
+        }
+      },
+      "out_tok_median_all": 38.57687759399414,
+      "out_tok_mean_all": 200.71649169921875,
+      "in_tok_mean_train_real": 574.5897827148438,
+      "req_est_in_tok_mean_same_cells": 536.7607447801379,
+      "cost_per_request_usd_v3_proposed": 0.0023672583961267947
+    },
+    "chat-gemini-4-neon": {
+      "api_model": "gemini-4-neon",
+      "price_in_per_1m": 4.0,
+      "price_out_per_1m": 20.0,
+      "cost_per_request_usd_registry": 0.0075921085879718745,
+      "cost_mean_train_real": 0.007588903522348683,
+      "cost_mean_X": 0.007594978051903982,
+      "cost_mean_train_group_standardized": 0.007326291707263416,
+      "n_real_train": 1997,
+      "n_api_token_train": 0,
+      "cost_consistency": {
+        "quy_doi": {
+          "n": 2301,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.4657991469485825e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 98.29193878173828,
+          "mean": 108.2317886352539,
+          "n": 242
+        },
+        "Hành động": {
+          "median": 26.242773056030273,
+          "mean": 70.16044616699219,
+          "n": 387
+        },
+        "Kiến thức": {
+          "median": 1.0497108697891235,
+          "mean": 4.319650650024414,
+          "n": 229
+        },
+        "Suy luận": {
+          "median": 0.787283182144165,
+          "mean": 23.551300048828125,
+          "n": 270
+        },
+        "Sáng tạo": {
+          "median": 505.74432373046875,
+          "mean": 1079.091796875,
+          "n": 390
+        },
+        "Đọc": {
+          "median": 43.53414535522461,
+          "mean": 93.71876525878906,
+          "n": 479
+        }
+      },
+      "out_tok_median_all": 40.67629623413086,
+      "out_tok_mean_all": 263.6100769042969,
+      "in_tok_mean_train_real": 579.1755981445312,
+      "req_est_in_tok_mean_same_cells": 536.7607447801379,
+      "cost_per_request_usd_v3_proposed": 0.007588903522348683
+    },
+    "chat-gpt-6.2-astra": {
+      "api_model": "gpt-6.2-astra",
+      "price_in_per_1m": 8.0,
+      "price_out_per_1m": 40.0,
+      "cost_per_request_usd_registry": 0.010641056053953473,
+      "cost_mean_train_real": 0.01063692091575766,
+      "cost_mean_X": 0.010655570291352355,
+      "cost_mean_train_group_standardized": 0.01035162061393594,
+      "n_real_train": 1997,
+      "n_api_token_train": 0,
+      "cost_consistency": {
+        "quy_doi": {
+          "n": 2301,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.3986511051838294e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 87.7485122680664,
+          "mean": 90.032958984375,
+          "n": 242
+        },
+        "Hành động": {
+          "median": 27.03005599975586,
+          "mean": 36.449893951416016,
+          "n": 387
+        },
+        "Kiến thức": {
+          "median": 1.0497108697891235,
+          "mean": 3.142681837081909,
+          "n": 229
+        },
+        "Suy luận": {
+          "median": 1.57456636428833,
+          "mean": 17.51517677307129,
+          "n": 270
+        },
+        "Sáng tạo": {
+          "median": 230.76498413085938,
+          "mean": 647.2177734375,
+          "n": 390
+        },
+        "Đọc": {
+          "median": 24.487957000732422,
+          "mean": 47.82512283325195,
+          "n": 479
+        }
+      },
+      "out_tok_median_all": 31.970388412475586,
+      "out_tok_mean_all": 158.57086181640625,
+      "in_tok_mean_train_real": 536.7607421875,
+      "req_est_in_tok_mean_same_cells": 536.7607447801379,
+      "cost_per_request_usd_v3_proposed": 0.01063692091575766
+    },
+    "chat-gpt-6.2-sol": {
+      "api_model": "gpt-6.2-sol",
+      "price_in_per_1m": 2.0,
+      "price_out_per_1m": 10.0,
+      "cost_per_request_usd_registry": 0.0031349755968955286,
+      "cost_mean_train_real": 0.003133704099986331,
+      "cost_mean_X": 0.0031366755929503136,
+      "cost_mean_train_group_standardized": 0.0030240091329424806,
+      "n_real_train": 1997,
+      "n_api_token_train": 0,
+      "cost_consistency": {
+        "quy_doi": {
+          "n": 2301,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.5754322926210106e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 88.96299743652344,
+          "mean": 92.35030364990234,
+          "n": 242
+        },
+        "Hành động": {
+          "median": 27.03005599975586,
+          "mean": 68.85455322265625,
+          "n": 387
+        },
+        "Kiến thức": {
+          "median": 1.0497108697891235,
+          "mean": 3.0242421627044678,
+          "n": 229
+        },
+        "Suy luận": {
+          "median": 1.57456636428833,
+          "mean": 22.427289962768555,
+          "n": 270
+        },
+        "Sáng tạo": {
+          "median": 278.95501708984375,
+          "mean": 799.75927734375,
+          "n": 390
+        },
+        "Đọc": {
+          "median": 29.129478454589844,
+          "mean": 57.917320251464844,
+          "n": 479
+        }
+      },
+      "out_tok_median_all": 33.59074783325195,
+      "out_tok_mean_all": 197.99293518066406,
+      "in_tok_mean_train_real": 576.8873291015625,
+      "req_est_in_tok_mean_same_cells": 536.7607447801379,
+      "cost_per_request_usd_v3_proposed": 0.003133704099986331
+    },
+    "deepseek-v4-flash": {
+      "api_model": "deepseek-v4-flash",
+      "price_in_per_1m": 0.3,
+      "price_out_per_1m": 1.2,
+      "cost_per_request_usd_registry": 0.0019262144063027574,
+      "cost_mean_train_real": 0.001925766835443038,
+      "cost_mean_X": 0.002361048440643863,
+      "cost_mean_train_group_standardized": 0.001926722490859542,
+      "n_real_train": 3555,
+      "n_api_token_train": 3555,
+      "cost_consistency": {
+        "api": {
+          "n": 3859,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.7517228616032982e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 614.5,
+          "mean": 827.2351684570312,
+          "n": 506
+        },
+        "Hành động": {
+          "median": 169.5,
+          "mean": 292.3571472167969,
+          "n": 560
+        },
+        "Kiến thức": {
+          "median": 348.5,
+          "mean": 1740.9244384765625,
+          "n": 450
+        },
+        "Suy luận": {
+          "median": 321.0,
+          "mean": 1559.35888671875,
+          "n": 535
+        },
+        "Sáng tạo": {
+          "median": 2297.5,
+          "mean": 3743.38134765625,
+          "n": 666
+        },
+        "Đọc": {
+          "median": 230.5,
+          "mean": 588.202880859375,
+          "n": 838
+        }
+      },
+      "out_tok_median_all": 404.0,
+      "out_tok_mean_all": 1458.7847900390625,
+      "in_tok_mean_train_real": 584.0835571289062,
+      "req_est_in_tok_mean_same_cells": 519.6572936236439,
+      "cost_per_request_usd_v3_proposed": 0.001925766835443038
+    },
+    "gemini-3.1-flash-lite": {
+      "api_model": "gemini-3.1-flash-lite",
+      "price_in_per_1m": 0.25,
+      "price_out_per_1m": 1.5,
+      "cost_per_request_usd_registry": 0.0005096426664793481,
+      "cost_mean_train_real": 0.0005095154494382022,
+      "cost_mean_X": 0.0005586081488933601,
+      "cost_mean_train_group_standardized": 0.000509497186378284,
+      "n_real_train": 3560,
+      "n_api_token_train": 3560,
+      "cost_consistency": {
+        "api": {
+          "n": 3864,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.0243137233627192e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 172.0,
+          "mean": 188.1643524169922,
+          "n": 505
+        },
+        "Hành động": {
+          "median": 41.0,
+          "mean": 87.61250305175781,
+          "n": 560
+        },
+        "Kiến thức": {
+          "median": 1.0,
+          "mean": 23.77924919128418,
+          "n": 453
+        },
+        "Suy luận": {
+          "median": 4.0,
+          "mean": 125.00186157226562,
+          "n": 537
+        },
+        "Sáng tạo": {
+          "median": 639.0,
+          "mean": 816.5726928710938,
+          "n": 667
+        },
+        "Đọc": {
+          "median": 42.0,
+          "mean": 133.1348419189453,
+          "n": 838
+        }
+      },
+      "out_tok_median_all": 77.0,
+      "out_tok_mean_all": 246.68679809570312,
+      "in_tok_mean_train_real": 557.9410400390625,
+      "req_est_in_tok_mean_same_cells": 519.0503973802823,
+      "cost_per_request_usd_v3_proposed": 0.0005095154494382022
+    },
+    "gpt-5.6-luna": {
+      "api_model": "gpt-5.6-luna",
+      "price_in_per_1m": 0.2,
+      "price_out_per_1m": 1.2,
+      "cost_per_request_usd_registry": 0.0006154526765565519,
+      "cost_mean_train_real": 0.0006153232599105098,
+      "cost_mean_X": 0.000713667239414922,
+      "cost_mean_train_group_standardized": 0.0006153232599105095,
+      "n_real_train": 3561,
+      "n_api_token_train": 2951,
+      "cost_consistency": {
+        "api": {
+          "n": 3207,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.6788429812965173e-07
+        },
+        "quy_doi": {
+          "n": 658,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.8147847087588029e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 181.0,
+          "mean": 179.12742614746094,
+          "n": 506
+        },
+        "Hành động": {
+          "median": 50.0,
+          "mean": 95.18070220947266,
+          "n": 560
+        },
+        "Kiến thức": {
+          "median": 58.0,
+          "mean": 309.8984680175781,
+          "n": 453
+        },
+        "Suy luận": {
+          "median": 107.0,
+          "mean": 333.2867736816406,
+          "n": 537
+        },
+        "Sáng tạo": {
+          "median": 539.0,
+          "mean": 1506.0924072265625,
+          "n": 667
+        },
+        "Đọc": {
+          "median": 22.043930053710938,
+          "mean": 74.03048706054688,
+          "n": 838
+        }
+      },
+      "out_tok_median_all": 95.26126861572266,
+      "out_tok_mean_all": 429.62646484375,
+      "in_tok_mean_train_real": 498.8574523925781,
+      "req_est_in_tok_mean_same_cells": 518.9616725831111,
+      "cost_per_request_usd_v3_proposed": 0.0006153232599105098
+    },
+    "qwen-flash": {
+      "api_model": "qwen-flash",
+      "price_in_per_1m": 0.05,
+      "price_out_per_1m": 0.4,
+      "cost_per_request_usd_registry": 0.00018348092160719304,
+      "cost_mean_train_real": 0.00018343300561797754,
+      "cost_mean_X": 0.0002119938883299799,
+      "cost_mean_train_group_standardized": 0.00018350700283265573,
+      "n_real_train": 3560,
+      "n_api_token_train": 3560,
+      "cost_consistency": {
+        "api": {
+          "n": 3864,
+          "frac_gt_1pct": 0.0,
+          "max_rel": 1.6319264745300705e-07
+        }
+      },
+      "out_tok_by_group": {
+        "Biến đổi": {
+          "median": 141.5,
+          "mean": 161.5375518798828,
+          "n": 506
+        },
+        "Hành động": {
+          "median": 46.0,
+          "mean": 83.85356903076172,
+          "n": 560
+        },
+        "Kiến thức": {
+          "median": 4.0,
+          "mean": 21.750551223754883,
+          "n": 453
+        },
+        "Suy luận": {
+          "median": 148.0,
+          "mean": 503.2383728027344,
+          "n": 537
+        },
+        "Sáng tạo": {
+          "median": 639.0,
+          "mean": 1088.7928466796875,
+          "n": 666
+        },
+        "Đọc": {
+          "median": 73.5,
+          "mean": 297.2386779785156,
+          "n": 838
+        }
+      },
+      "out_tok_median_all": 90.5,
+      "out_tok_mean_all": 388.4859619140625,
+      "in_tok_mean_train_real": 560.7724609375,
+      "req_est_in_tok_mean_same_cells": 519.0618749214023,
+      "cost_per_request_usd_v3_proposed": 0.00018343300561797754
+    }
+  },
+  "order_cheap_registry": [
+    "chat-claude-haiku-5-5",
+    "qwen-flash",
+    "gemini-3.1-flash-lite",
+    "gpt-5.6-luna",
+    "deepseek-v4-flash",
+    "chat-gemini-4-hydrogen",
+    "chat-gpt-6.2-sol",
+    "chat-claude-sonnet-5-5",
+    "chat-gemini-4-neon",
+    "chat-claude-opus-5-5",
+    "chat-gemini-4-carbon",
+    "chat-gpt-6.2-astra"
+  ],
+  "order_cheap_real": [
+    "chat-claude-haiku-5-5",
+    "qwen-flash",
+    "gemini-3.1-flash-lite",
+    "gpt-5.6-luna",
+    "deepseek-v4-flash",
+    "chat-gemini-4-hydrogen",
+    "chat-gpt-6.2-sol",
+    "chat-claude-sonnet-5-5",
+    "chat-gemini-4-neon",
+    "chat-claude-opus-5-5",
+    "chat-gemini-4-carbon",
+    "chat-gpt-6.2-astra"
+  ],
+  "order_cheap_X": [
+    "chat-claude-haiku-5-5",
+    "qwen-flash",
+    "gemini-3.1-flash-lite",
+    "gpt-5.6-luna",
+    "deepseek-v4-flash",
+    "chat-gemini-4-hydrogen",
+    "chat-gpt-6.2-sol",
+    "chat-claude-sonnet-5-5",
+    "chat-gemini-4-neon",
+    "chat-claude-opus-5-5",
+    "chat-gemini-4-carbon",
+    "chat-gpt-6.2-astra"
+  ],
+  "order_cheap_group_standardized": [
+    "chat-claude-haiku-5-5",
+    "qwen-flash",
+    "gemini-3.1-flash-lite",
+    "gpt-5.6-luna",
+    "deepseek-v4-flash",
+    "chat-gemini-4-hydrogen",
+    "chat-gpt-6.2-sol",
+    "chat-claude-sonnet-5-5",
+    "chat-gemini-4-neon",
+    "chat-claude-opus-5-5",
+    "chat-gemini-4-carbon",
+    "chat-gpt-6.2-astra"
+  ],
+  "per_request_estimate_eval": {
+    "note": "Trên ô thật của split train. Ước tính theo câu = req_est_in_tok*price_in/1e6 + out_tok(model,nhóm)*price_out/1e6; giá cố định = cost_mean_train_real. MAE đơn vị USD; mae_rel = MAE / chi phí thật trung bình. In-sample (bảng token lấy từ chính train).",
+    "models": {
+      "chat-claude-haiku-5-5": {
+        "fixed_mean": {
+          "mae": 9.762334704625192e-05,
+          "mae_rel": 0.8545225904192368,
+          "bias_rel": -2.3725760204972606e-16
+        },
+        "per_req_group_mean_out": {
+          "mae": 4.989380255850027e-05,
+          "mae_rel": 0.4367334525823606,
+          "bias_rel": -0.016918097526143292
+        },
+        "per_req_group_median_out": {
+          "mae": 4.4118139191652446e-05,
+          "mae_rel": 0.38617756640392437,
+          "bias_rel": -0.23418344894907867
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 4.796102589818901e-05,
+          "mae_rel": 0.41981535493007954,
+          "bias_rel": 1.0104183808388498e-08
+        },
+        "n": 3561,
+        "spearman_like_corr": 0.6825673417901316
+      },
+      "chat-claude-opus-5-5": {
+        "fixed_mean": {
+          "mae": 0.008461221681034617,
+          "mae_rel": 1.0375214686323075,
+          "bias_rel": 2.1271311830779518e-16
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.005393871513270674,
+          "mae_rel": 0.661400646978234,
+          "bias_rel": -0.01995761067739487
+        },
+        "per_req_group_median_out": {
+          "mae": 0.004596320879687015,
+          "mae_rel": 0.5636043787964077,
+          "bias_rel": -0.39247368065732524
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.005231112551682948,
+          "mae_rel": 0.6414430187272131,
+          "bias_rel": 1.7573626101463058e-08
+        },
+        "n": 1996,
+        "spearman_like_corr": 0.5821839892925466
+      },
+      "chat-claude-sonnet-5-5": {
+        "fixed_mean": {
+          "mae": 0.003205732635850598,
+          "mae_rel": 0.956234474331825,
+          "bias_rel": -2.587243821600889e-16
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.0019123385823222095,
+          "mae_rel": 0.5704293797184179,
+          "bias_rel": -0.023381253292240722
+        },
+        "per_req_group_median_out": {
+          "mae": 0.0016691697051129234,
+          "mae_rel": 0.49789480185884416,
+          "bias_rel": -0.32760237372949785
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.0018339539928342178,
+          "mae_rel": 0.5470481264328089,
+          "bias_rel": -6.6317527257184785e-12
+        },
+        "n": 1997,
+        "spearman_like_corr": 0.6383941247231878
+      },
+      "chat-gemini-4-carbon": {
+        "fixed_mean": {
+          "mae": 0.009243428833903937,
+          "mae_rel": 1.0593286922721696,
+          "bias_rel": 0.0
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.0059113456962259035,
+          "mae_rel": 0.6774605201679192,
+          "bias_rel": -0.02086678936870109
+        },
+        "per_req_group_median_out": {
+          "mae": 0.005092460163791049,
+          "mae_rel": 0.5836134255688862,
+          "bias_rel": -0.3964586786074888
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.005729267076037319,
+          "mae_rel": 0.6565936849186851,
+          "bias_rel": 4.5880533144225325e-08
+        },
+        "n": 1997,
+        "spearman_like_corr": 0.5242287421333699
+      },
+      "chat-gemini-4-hydrogen": {
+        "fixed_mean": {
+          "mae": 0.0022459821246411872,
+          "mae_rel": 0.9487693140368477,
+          "bias_rel": -1.8319963283424048e-16
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.0013355288406812175,
+          "mae_rel": 0.5641669041564502,
+          "bias_rel": -0.023970110893360066
+        },
+        "per_req_group_median_out": {
+          "mae": 0.0011623143392482272,
+          "mae_rel": 0.4909959728730735,
+          "bias_rel": -0.3107237784436733
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.0012787853385001027,
+          "mae_rel": 0.5401967696439035,
+          "bias_rel": 2.304646727784071e-08
+        },
+        "n": 1997,
+        "spearman_like_corr": 0.580085682118665
+      },
+      "chat-gemini-4-neon": {
+        "fixed_mean": {
+          "mae": 0.007799666852680786,
+          "mae_rel": 1.0277725668420243,
+          "bias_rel": 3.4288026014592074e-16
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.00502210524912861,
+          "mae_rel": 0.6617695473844057,
+          "bias_rel": -0.022356191734536117
+        },
+        "per_req_group_median_out": {
+          "mae": 0.004227960537544769,
+          "mae_rel": 0.55712403314837,
+          "bias_rel": -0.38387371375050955
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.004852446077448727,
+          "mae_rel": 0.6394133306819202,
+          "bias_rel": 2.496794930396404e-08
+        },
+        "n": 1997,
+        "spearman_like_corr": 0.507234331936901
+      },
+      "chat-gpt-6.2-astra": {
+        "fixed_mean": {
+          "mae": 0.010172821372722341,
+          "mae_rel": 0.9563689956228032,
+          "bias_rel": 0.0
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.006319997428222681,
+          "mae_rel": 0.5941566622780999,
+          "bias_rel": -2.4241531600335517e-08
+        },
+        "per_req_group_median_out": {
+          "mae": 0.005107645558642423,
+          "mae_rel": 0.48018083419948127,
+          "bias_rel": -0.34380428238890764
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.006319997428222681,
+          "mae_rel": 0.5941566622780999,
+          "bias_rel": -2.4241531600335517e-08
+        },
+        "n": 1997,
+        "spearman_like_corr": 0.5179870620681829
+      },
+      "chat-gpt-6.2-sol": {
+        "fixed_mean": {
+          "mae": 0.0031775935839755635,
+          "mae_rel": 1.0140056248416767,
+          "bias_rel": 4.1517723609841794e-16
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.0020539349720112266,
+          "mae_rel": 0.6554336039641349,
+          "bias_rel": -0.025609666443950976
+        },
+        "per_req_group_median_out": {
+          "mae": 0.001699880771771645,
+          "mae_rel": 0.542450951823773,
+          "bias_rel": -0.4091043572042719
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.0019736818037762076,
+          "mae_rel": 0.6298239210858538,
+          "bias_rel": 1.6434329905831393e-08
+        },
+        "n": 1997,
+        "spearman_like_corr": 0.5285464821801974
+      },
+      "deepseek-v4-flash": {
+        "fixed_mean": {
+          "mae": 0.0020161635276398013,
+          "mae_rel": 1.046940621539973,
+          "bias_rel": -2.2519905370290063e-16
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.001650301109068585,
+          "mae_rel": 0.856957903052121,
+          "bias_rel": -0.010036458129977466
+        },
+        "per_req_group_median_out": {
+          "mae": 0.0013531315383543345,
+          "mae_rel": 0.7026455713383576,
+          "bias_rel": -0.4882535836858126
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.0016466723256610648,
+          "mae_rel": 0.8550735713974609,
+          "bias_rel": 2.154177129645581e-09
+        },
+        "n": 3555,
+        "spearman_like_corr": 0.38840811186420304
+      },
+      "gemini-3.1-flash-lite": {
+        "fixed_mean": {
+          "mae": 0.0004438506201868451,
+          "mae_rel": 0.8711229869010646,
+          "bias_rel": 0.0
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.00029190274557966867,
+          "mae_rel": 0.572902638971054,
+          "bias_rel": -0.019082170480666932
+        },
+        "per_req_group_median_out": {
+          "mae": 0.0002755600985561194,
+          "mae_rel": 0.5408277587263649,
+          "bias_rel": -0.27078775898645097
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.0002783877764008019,
+          "mae_rel": 0.5463774978908992,
+          "bias_rel": -1.4140484150529084e-08
+        },
+        "n": 3560,
+        "spearman_like_corr": 0.611038839180132
+      },
+      "gpt-5.6-luna": {
+        "fixed_mean": {
+          "mae": 0.0006650188966230062,
+          "mae_rel": 1.0807634619886204,
+          "bias_rel": 0.0
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.0005291421077082796,
+          "mae_rel": 0.859941663484712,
+          "bias_rel": 0.006534513396496064
+        },
+        "per_req_group_median_out": {
+          "mae": 0.00044193390727415434,
+          "mae_rel": 0.7182142071769357,
+          "bias_rel": -0.5129669697905899
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.0005181297559234422,
+          "mae_rel": 0.842044807470462,
+          "bias_rel": -8.947286623768412e-09
+        },
+        "n": 3561,
+        "spearman_like_corr": 0.4932122248693961
+      },
+      "qwen-flash": {
+        "fixed_mean": {
+          "mae": 0.00019010791203762152,
+          "mae_rel": 1.0363887970823817,
+          "bias_rel": 1.4776541561221167e-16
+        },
+        "per_req_group_mean_out": {
+          "mae": 0.00014713074037874682,
+          "mae_rel": 0.8020952384390693,
+          "bias_rel": -0.011369403192655348
+        },
+        "per_req_group_median_out": {
+          "mae": 0.0001284399062844475,
+          "mae_rel": 0.7002006310246034,
+          "bias_rel": -0.45067870853255265
+        },
+        "per_req_group_mean_out_true_in_tok": {
+          "mae": 0.00014639218136263028,
+          "mae_rel": 0.7980689236892871,
+          "bias_rel": 3.5588113646148404e-08
+        },
+        "n": 3560,
+        "spearman_like_corr": 0.4403010586844445
+      }
+    },
+    "mean_mae_rel_over_models": {
+      "fixed_mean": 0.990811632875911,
+      "per_req_group_mean_out": 0.659454013431415,
+      "per_req_group_median_out": 0.5636608444115851,
+      "per_req_group_mean_out_true_in_tok": 0.6425046390955561
+    },
+    "req_est_in_tok_vs_real_in_tok": {
+      "chat-claude-haiku-5-5": 0.9640941190799318,
+      "chat-claude-opus-5-5": 0.9294833641142606,
+      "chat-claude-sonnet-5-5": 0.9319522342412642,
+      "chat-gemini-4-carbon": 0.9218252046971692,
+      "chat-gemini-4-hydrogen": 0.9341633995718306,
+      "chat-gemini-4-neon": 0.9267668501568864,
+      "chat-gpt-6.2-astra": 1.0000000048301556,
+      "chat-gpt-6.2-sol": 0.9304429438866039,
+      "deepseek-v4-flash": 0.8896968375176437,
+      "gemini-3.1-flash-lite": 0.9302961426604192,
+      "gpt-5.6-luna": 1.040300530931453,
+      "qwen-flash": 0.9256194108634259
+    }
+  },
+  "meta": {
+    "source_npz": "data/benchmark/cell_cost_latency.npz",
+    "n_train": 3561,
+    "n_test": 304,
+    "n_X": 1988,
+    "group_share_train": {
+      "Biến đổi": 0.14209491715810166,
+      "Hành động": 0.15725919685481607,
+      "Kiến thức": 0.12721145745577084,
+      "Suy luận": 0.15080033698399326,
+      "Sáng tạo": 0.18730693625386127,
+      "Đọc": 0.2353271552934569
+    },
+    "created": "2026-12-09",
+    "by": "soát giá v3 (chỉ đọc)"
+  },
+  "issues": [
+    {
+      "id": "neon_no_vendor_price",
+      "model": "chat-gemini-4-neon",
+      "severity": "trung bình",
+      "detail": "gemini-4-neon không có trong vendor_models.yaml lẫn router-benchmark models.yaml; registry ghi api_model=gemini-4-neon giá 4.0/20.0, thực chất mượn giá gemini-4-carbon (cost_latency_table ghi rõ price_note). Cần tra giá thật trước khi dùng cho v3."
+    },
+    {
+      "id": "unit_price_consistent",
+      "severity": "thông tin",
+      "detail": "11/12 model: đơn giá khớp hoàn toàn giữa registry, cost_latency_table, vendor_models.yaml và router-benchmark models.yaml (hai file yaml giống hệt byte)."
+    },
+    {
+      "id": "deepseek_peak_price",
+      "model": "deepseek-v4-flash",
+      "severity": "thấp",
+      "detail": "Dùng giá giờ cao điểm 0.30/1.20; giờ thấp điểm 0.15/0.60 (rẻ một nửa) không được mô hình hoá."
+    },
+    {
+      "id": "haiku_long_context_tier",
+      "model": "chat-claude-haiku-5-5",
+      "severity": "thấp",
+      "detail": "Giá 0.1/0.5 chỉ đúng với prompt ≤100K; >100K là 0.50/2.50. Không ảnh hưởng tập benchmark."
+    },
+    {
+      "id": "cost_mat_consistent",
+      "severity": "thông tin",
+      "detail": "cost_usd_mat = in_tok*price_in/1e6 + out_tok*price_out/1e6 trên 100% ô thật (0% lệch >1%), cả ô token API lẫn ô quy đổi. out_tok là completion_tokens ĐÃ gồm token suy luận (deepseek ~79%, gpt-5.6-luna ~38% completion là reasoning); không có giá cache. So với matrix.jsonl gốc của router-benchmark: ~99% ô API khớp token và cost; phần lệch nhỏ do item có nhiều bản ghi (chạy lại)."
+    },
+    {
+      "id": "registry_subset_bias",
+      "severity": "cao",
+      "detail": "cost_per_request_usd trong sổ là trung bình trên các tập câu KHÁC NHAU: 4 model API + haiku trên ~3.560 câu train, 7 model chat-* (trừ haiku) chỉ trên ~1.997 câu (gần trùng tập X=1.988). Tập X đắt hơn phần còn lại: deepseek 2.36 vs 1.37 m$/câu, luna 0.71 vs 0.49. Vì vậy sổ đánh giá thấp model rẻ so với model chat-*: deepseek sổ 1.93 m$ nhưng trên X là 2.361 m$, gần bằng Hydrogen 2.370 m$ (chênh 0.4%, sổ cho thấy chênh 23%). Thứ tự rẻ→đắt không đổi giữa sổ, trung bình train và X, nhưng khoảng cách deepseek–hydrogen gần như biến mất; theo nhóm trên X, deepseek rẻ hơn hydrogen ở Biến đổi/Hành động/Sáng tạo/Đọc, còn ở Kiến thức và Suy luận hydrogen rẻ hơn cả deepseek lẫn một số model rẻ."
+    },
+    {
+      "id": "registry_split_drift",
+      "severity": "thấp",
+      "detail": "cost_latency_table/registry tính trên split cũ (n_train haiku=3.560, chat-*=1.995–1.996); split đã chốt có 3.561/1.996–1.997 ô. Lệch giá trung bình <0.2%."
+    },
+    {
+      "id": "chat_conversion_underestimate",
+      "severity": "trung bình",
+      "detail": "Ô chat-* là chi phí quy đổi từ số ký tự. Đối chiếu 248 câu có cả claude-haiku-5-5 qua API: token ra API gấp 2.74 lần token quy đổi, chi phí gấp 2.13 lần; chủ yếu vì câu trả lời API dài hơn câu trả lời chat 2.46 lần (ký tự), phần còn lại do hệ số ký tự/token quy đổi (≈3.33 ký tự/token ngầm định) lạc quan hơn tokenizer thật. Chi phí của 8 model chat-* có thể bị đánh giá thấp nếu gọi qua API trong v3. Ngoài ra ô chat-* không chứa token suy luận ẩn (trung vị token ra ở Kiến thức/Suy luận ≈1), trong khi deepseek/luna bị tính cả reasoning — so sánh chi phí giữa hai loại ô không cân bằng."
+    },
+    {
+      "id": "req_est_in_tok_bias",
+      "severity": "thấp",
+      "detail": "req_est_in_tok thấp hơn in_tok thực/ quy đổi ~7% (deepseek 11%, do overhead ẩn 36 token/lượt; gpt-5.6-luna cao hơn 4%). Ảnh hưởng nhỏ vì chi phí chủ yếu nằm ở token ra."
+    },
+    {
+      "id": "tiny_converted_out_tok",
+      "model": "chat-claude-haiku-5-5",
+      "severity": "thấp",
+      "detail": "Trung vị token ra quy đổi của haiku ở Kiến thức/Suy luận = 0.26 token (câu trả lời 1 ký tự); số token lẻ <1 là hệ quả quy đổi, nên đặt sàn ≥1 token khi ước tính."
+    }
+  ],
+  "recommendation": {
+    "a_cost_per_request": "Dùng cost_mean_train_real (split đã chốt) làm cost_per_request_usd mới — gần như không đổi so với sổ (<0.2%). Nhưng để XẾP rẻ→đắt nên so trên cùng tập câu (cost_mean_X) hoặc dùng ước tính theo câu; tránh so trực tiếp trung bình trên các tập câu khác nhau.",
+    "b_out_tok_table": "Dùng out_tok_by_group['mean'] (không phải median) cho ước tính theo câu: median làm chi phí thấp 25–51% (phân phối lệch phải), mean gần không lệch (|bias| ≤2.6%).",
+    "c_per_request": "Ước tính theo câu (req_est_in_tok × price_in + mean_out_tok(model,nhóm) × price_out) giảm MAE tương đối trung bình từ 0.99 xuống 0.66 (đánh giá in-sample trên train); nên kiểm lại trên test.",
+    "other": "Tra giá thật của gemini-4-neon; cân nhắc hiệu chỉnh hệ số quy đổi chat-* (hoặc đo lại qua API) trước khi chốt giá v3."
+  }
+}
