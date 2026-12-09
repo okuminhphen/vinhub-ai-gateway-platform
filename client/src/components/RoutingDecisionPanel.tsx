@@ -2,8 +2,11 @@ import { Card, StatusBadge } from "@/components/ui";
 import type { GatewayMetadata } from "@/lib/f02Api";
 import { ModelName, PolicyName } from "@/components/DisplayNames";
 import { CallCostValue, RequestCostTotal } from "@/components/RequestCost";
+import { FallbackChain } from "@/components/FallbackNotice";
 import { tr } from "@/lib/i18n";
 import { describeExclusion } from "@/lib/noRoute";
+import { routingReasonText } from "@/lib/routingReason";
+import { useDisplayNames } from "@/components/DisplayNames";
 
 const show = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "—" : String(v));
 
@@ -20,6 +23,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 /** `framed=false` khi panel đã nằm trong một khung khác, ví dụ tab bên phải của Playground. */
 export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMetadata | null; framed?: boolean }) {
   const Frame = framed ? Card : Plain;
+  const names = useDisplayNames();
   if (!meta) {
     return (
       <Frame>
@@ -40,12 +44,15 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
         </div>
         <div>
           <h3 className="text-xs font-medium text-[var(--muted)]">{tr("Lý do chọn", "Reason")}</h3>
-          <p className="break-words text-sm">{show(meta.routing_reason)}</p>
+          <p className="break-words text-sm">{show(routingReasonText(meta, names.model))}</p>
         </div>
         {meta.fallback_used && (
           <div className="space-y-1">
             <StatusBadge tone="amber">Fallback</StatusBadge>
-            <p className="break-words text-sm"><ModelName id={meta.selected_model} fallback="—" /> → <ModelName id={meta.actual_model} fallback="—" /></p>
+            <FallbackChain
+              calls={generation} preferredModel={meta.selected_model} actualModel={meta.actual_model}
+              renderModel={(id) => <ModelName id={id} />}
+            />
           </div>
         )}
       </div>

@@ -568,7 +568,7 @@ class Gateway:
                 "routing_decision": trace.routing_decision,
                 "call_costs": {
                     key: [
-                        call.model_dump(mode="json", include={"status", "estimated_cost_usd"})
+                        call.model_dump(mode="json", include={"model_id", "status", "error_code", "estimated_cost_usd"})
                         for call in calls
                     ]
                     for key, calls in (("generation", trace.attempts), ("classifier", trace.auxiliary_calls))
