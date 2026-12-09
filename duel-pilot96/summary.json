@@ -1,0 +1,690 @@
+{
+ "n": 96,
+ "strategies": [
+  {
+   "name": "IRT local τ=0.50",
+   "acc": 0.8333333333333334,
+   "acc_ci": [
+    0.7604166666666666,
+    0.90625
+   ],
+   "model_cost_usd": 0.010840217846202125,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.010840217846202125,
+   "router_ms_p50": 95.035,
+   "router_ms_p95": 359.77500000000003,
+   "model_ms_p50": 9538.806270039877,
+   "model_ms_p95": 11958.350613353372,
+   "e2e_ms_p50": 9755.159498573492,
+   "e2e_ms_p95": 12010.088804321393,
+   "random_same_mix_acc": 0.8333333333333334,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-claude-haiku-5-5": 96
+   }
+  },
+  {
+   "name": "IRT local τ=0.60",
+   "acc": 0.8333333333333334,
+   "acc_ci": [
+    0.7604166666666666,
+    0.90625
+   ],
+   "model_cost_usd": 0.010840217846202125,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.010840217846202125,
+   "router_ms_p50": 95.035,
+   "router_ms_p95": 359.77500000000003,
+   "model_ms_p50": 9538.806270039877,
+   "model_ms_p95": 11958.350613353372,
+   "e2e_ms_p50": 9755.159498573492,
+   "e2e_ms_p95": 12010.088804321393,
+   "random_same_mix_acc": 0.8333333333333334,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-claude-haiku-5-5": 96
+   }
+  },
+  {
+   "name": "IRT local τ=0.70",
+   "acc": 0.875,
+   "acc_ci": [
+    0.8020833333333334,
+    0.9375
+   ],
+   "model_cost_usd": 0.026891800614683475,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.026891800614683475,
+   "router_ms_p50": 95.035,
+   "router_ms_p95": 359.77500000000003,
+   "model_ms_p50": 9562.882208365087,
+   "model_ms_p95": 11989.553848601132,
+   "e2e_ms_p50": 9764.488476871955,
+   "e2e_ms_p95": 12015.296348601132,
+   "random_same_mix_acc": 0.8337673611111112,
+   "lift_vs_random": 0.04123263888888884,
+   "lift_ci": [
+    -0.001955837673611108,
+    0.08745930989583339
+   ],
+   "mix": {
+    "chat-claude-haiku-5-5": 86,
+    "gemini-3.1-flash-lite": 9,
+    "chat-gemini-4-hydrogen": 1
+   }
+  },
+  {
+   "name": "IRT local τ=0.80",
+   "acc": 0.90625,
+   "acc_ci": [
+    0.84375,
+    0.9583333333333334
+   ],
+   "model_cost_usd": 0.04111242761995697,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.04111242761995697,
+   "router_ms_p50": 95.035,
+   "router_ms_p95": 359.77500000000003,
+   "model_ms_p50": 9476.223698309102,
+   "model_ms_p95": 13912.238805970148,
+   "e2e_ms_p50": 9672.50362092158,
+   "e2e_ms_p95": 13961.61130597015,
+   "random_same_mix_acc": 0.8532986111111112,
+   "lift_vs_random": 0.05295138888888884,
+   "lift_ci": [
+    0.011284722222222317,
+    0.09396972656250002
+   ],
+   "mix": {
+    "chat-claude-haiku-5-5": 63,
+    "gpt-5.6-luna": 24,
+    "gemini-3.1-flash-lite": 7,
+    "chat-gemini-4-hydrogen": 1,
+    "deepseek-v4-flash": 1
+   }
+  },
+  {
+   "name": "IRT local τ=0.85",
+   "acc": 0.90625,
+   "acc_ci": [
+    0.84375,
+    0.9583333333333334
+   ],
+   "model_cost_usd": 0.0726762115694213,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.0726762115694213,
+   "router_ms_p50": 95.035,
+   "router_ms_p95": 359.77500000000003,
+   "model_ms_p50": 9481.766440058962,
+   "model_ms_p95": 29915.62506475404,
+   "e2e_ms_p50": 9640.157740116643,
+   "e2e_ms_p95": 30199.914137931035,
+   "random_same_mix_acc": 0.8628472222222222,
+   "lift_vs_random": 0.04340277777777779,
+   "lift_ci": [
+    -0.00455729166666663,
+    0.0908203125
+   ],
+   "mix": {
+    "chat-claude-haiku-5-5": 55,
+    "gpt-5.6-luna": 30,
+    "gemini-3.1-flash-lite": 5,
+    "deepseek-v4-flash": 4,
+    "chat-gemini-4-neon": 1,
+    "chat-gemini-4-hydrogen": 1
+   }
+  },
+  {
+   "name": "IRT local τ=0.90",
+   "acc": 0.9270833333333334,
+   "acc_ci": [
+    0.875,
+    0.9791666666666666
+   ],
+   "model_cost_usd": 0.21831469018217775,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.21831469018217775,
+   "router_ms_p50": 95.035,
+   "router_ms_p95": 359.77500000000003,
+   "model_ms_p50": 10112.985074626864,
+   "model_ms_p95": 57757.5,
+   "e2e_ms_p50": 10258.370127657592,
+   "e2e_ms_p95": 57809.5775,
+   "random_same_mix_acc": 0.8897569444444445,
+   "lift_vs_random": 0.03732638888888884,
+   "lift_ci": [
+    -0.004882812500000003,
+    0.07747667100694455
+   ],
+   "mix": {
+    "chat-claude-haiku-5-5": 41,
+    "deepseek-v4-flash": 20,
+    "chat-gemini-4-hydrogen": 18,
+    "gpt-5.6-luna": 11,
+    "gemini-3.1-flash-lite": 5,
+    "chat-gemini-4-neon": 1
+   }
+  },
+  {
+   "name": "IRT local τ=0.95",
+   "acc": 0.9479166666666666,
+   "acc_ci": [
+    0.8958333333333334,
+    0.9895833333333334
+   ],
+   "model_cost_usd": 0.1683423114230399,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.1683423114230399,
+   "router_ms_p50": 95.035,
+   "router_ms_p95": 359.77500000000003,
+   "model_ms_p50": 11001.525742603168,
+   "model_ms_p95": 26843.706896551725,
+   "e2e_ms_p50": 11041.345742603167,
+   "e2e_ms_p95": 27196.419396551722,
+   "random_same_mix_acc": 0.9217664930555556,
+   "lift_vs_random": 0.02615017361111105,
+   "lift_ci": [
+    -0.014648437499999892,
+    0.06402180989583349
+   ],
+   "mix": {
+    "chat-claude-haiku-5-5": 29,
+    "chat-gemini-4-hydrogen": 28,
+    "deepseek-v4-flash": 17,
+    "chat-gpt-6.2-sol": 15,
+    "gpt-5.6-luna": 6,
+    "chat-gemini-4-neon": 1
+   }
+  },
+  {
+   "name": "IRT local τ=0.98",
+   "acc": 0.9895833333333334,
+   "acc_ci": [
+    0.96875,
+    1.0
+   ],
+   "model_cost_usd": 0.3115035816949311,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.3115035816949311,
+   "router_ms_p50": 95.035,
+   "router_ms_p95": 359.77500000000003,
+   "model_ms_p50": 11200.635152316514,
+   "model_ms_p95": 33254.447927588895,
+   "e2e_ms_p50": 11383.722377206108,
+   "e2e_ms_p95": 33339.35792758889,
+   "random_same_mix_acc": 0.9786241319444445,
+   "lift_vs_random": 0.01095920138888884,
+   "lift_ci": [
+    -0.010636393229166794,
+    0.033203125
+   ],
+   "mix": {
+    "chat-gemini-4-hydrogen": 35,
+    "chat-gpt-6.2-sol": 30,
+    "chat-gemini-4-neon": 19,
+    "chat-gemini-4-carbon": 12
+   }
+  },
+  {
+   "name": "Jev (production, balanced)",
+   "acc": 0.7708333333333334,
+   "acc_ci": [
+    0.6875,
+    0.8541666666666666
+   ],
+   "model_cost_usd": 0.05635174877574435,
+   "router_cost_usd": 0.015189359999999999,
+   "total_cost_usd": 0.07154110877574435,
+   "router_ms_p50": 217.0,
+   "router_ms_p95": 238.75,
+   "model_ms_p50": 1816.25,
+   "model_ms_p95": 13814.712431634929,
+   "e2e_ms_p50": 2026.75,
+   "e2e_ms_p95": 14031.962431634929,
+   "random_same_mix_acc": 0.7747395833333334,
+   "lift_vs_random": -0.00390625,
+   "lift_ci": [
+    -0.04448784722222232,
+    0.03645833333333326
+   ],
+   "mix": {
+    "qwen-flash": 80,
+    "chat-claude-haiku-5-5": 14,
+    "deepseek-v4-flash": 2
+   }
+  },
+  {
+   "name": "Jev + số đo train",
+   "acc": 0.7916666666666666,
+   "acc_ci": [
+    0.7083333333333334,
+    0.8645833333333334
+   ],
+   "model_cost_usd": 0.05462777384549826,
+   "router_cost_usd": 0.01876175,
+   "total_cost_usd": 0.07338952384549827,
+   "router_ms_p50": 217.0,
+   "router_ms_p95": 282.0,
+   "model_ms_p50": 9514.128433256536,
+   "model_ms_p95": 11964.886304321391,
+   "e2e_ms_p50": 9755.251833035003,
+   "e2e_ms_p95": 12178.048845951222,
+   "random_same_mix_acc": 0.8134765625,
+   "lift_vs_random": -0.02180989583333337,
+   "lift_ci": [
+    -0.06391059027777768,
+    0.01888020833333337
+   ],
+   "mix": {
+    "chat-claude-haiku-5-5": 65,
+    "qwen-flash": 29,
+    "deepseek-v4-flash": 2
+   }
+  },
+  {
+   "name": "Luôn chat-claude-haiku-5-5",
+   "acc": 0.8333333333333334,
+   "acc_ci": [
+    0.7604166666666666,
+    0.90625
+   ],
+   "model_cost_usd": 0.010840217846202125,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.010840217846202125,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 9538.806270039877,
+   "model_ms_p95": 11958.350613353372,
+   "e2e_ms_p50": 9538.806270039877,
+   "e2e_ms_p95": 11958.350613353372,
+   "random_same_mix_acc": 0.8333333333333334,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-claude-haiku-5-5": 96
+   }
+  },
+  {
+   "name": "Luôn chat-claude-opus-5-5",
+   "acc": 0.9791666666666666,
+   "acc_ci": [
+    0.9479166666666666,
+    1.0
+   ],
+   "model_cost_usd": 0.597976399446448,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.597976399446448,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 15680.084623032788,
+   "model_ms_p95": 23671.093435633156,
+   "e2e_ms_p50": 15680.084623032788,
+   "e2e_ms_p95": 23671.093435633156,
+   "random_same_mix_acc": 0.9791666666666666,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-claude-opus-5-5": 96
+   }
+  },
+  {
+   "name": "Luôn chat-claude-sonnet-5-5",
+   "acc": 0.9583333333333334,
+   "acc_ci": [
+    0.9166666666666666,
+    0.9895833333333334
+   ],
+   "model_cost_usd": 0.2739119975422978,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.2739119975422978,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 4701.130740242361,
+   "model_ms_p95": 9947.790766260532,
+   "e2e_ms_p50": 4701.130740242361,
+   "e2e_ms_p95": 9947.790766260532,
+   "random_same_mix_acc": 0.9583333333333334,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-claude-sonnet-5-5": 96
+   }
+  },
+  {
+   "name": "Luôn chat-gemini-4-carbon",
+   "acc": 0.9791666666666666,
+   "acc_ci": [
+    0.9479166666666666,
+    1.0
+   ],
+   "model_cost_usd": 0.6665037153566487,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.6665037153566487,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 33743.71996236733,
+   "model_ms_p95": 54300.234247191765,
+   "e2e_ms_p50": 33743.71996236733,
+   "e2e_ms_p95": 54300.234247191765,
+   "random_same_mix_acc": 0.9791666666666666,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-gemini-4-carbon": 96
+   }
+  },
+  {
+   "name": "Luôn chat-gemini-4-hydrogen",
+   "acc": 0.96875,
+   "acc_ci": [
+    0.9270833333333334,
+    1.0
+   ],
+   "model_cost_usd": 0.1855547227677295,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.1855547227677295,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 11160.20297333258,
+   "model_ms_p95": 15051.008329955916,
+   "e2e_ms_p50": 11160.20297333258,
+   "e2e_ms_p95": 15051.008329955916,
+   "random_same_mix_acc": 0.96875,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-gemini-4-hydrogen": 96
+   }
+  },
+  {
+   "name": "Luôn chat-gemini-4-neon",
+   "acc": 0.9791666666666666,
+   "acc_ci": [
+    0.9479166666666666,
+    1.0
+   ],
+   "model_cost_usd": 0.5411051947395424,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.5411051947395424,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 25257.523411778675,
+   "model_ms_p95": 32915.995721514366,
+   "e2e_ms_p50": 25257.523411778675,
+   "e2e_ms_p95": 32915.995721514366,
+   "random_same_mix_acc": 0.9791666666666666,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-gemini-4-neon": 96
+   }
+  },
+  {
+   "name": "Luôn chat-gpt-6.2-astra",
+   "acc": 0.96875,
+   "acc_ci": [
+    0.9270833333333334,
+    1.0
+   ],
+   "model_cost_usd": 0.7826983601993491,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.7826983601993491,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 5113.58377381303,
+   "model_ms_p95": 14490.118079449485,
+   "e2e_ms_p50": 5113.58377381303,
+   "e2e_ms_p95": 14490.118079449485,
+   "random_same_mix_acc": 0.96875,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-gpt-6.2-astra": 96
+   }
+  },
+  {
+   "name": "Luôn chat-gpt-6.2-sol",
+   "acc": 0.9895833333333334,
+   "acc_ci": [
+    0.96875,
+    1.0
+   ],
+   "model_cost_usd": 0.22719621691891856,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.22719621691891856,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 3748.8271231154713,
+   "model_ms_p95": 12723.284008648834,
+   "e2e_ms_p50": 3748.8271231154713,
+   "e2e_ms_p95": 12723.284008648834,
+   "random_same_mix_acc": 0.9895833333333334,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "chat-gpt-6.2-sol": 96
+   }
+  },
+  {
+   "name": "Luôn deepseek-v4-flash",
+   "acc": 0.9375,
+   "acc_ci": [
+    0.8854166666666666,
+    0.9791666666666666
+   ],
+   "model_cost_usd": 0.2748801,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.2748801,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 25940.689655172413,
+   "model_ms_p95": 126050.60344827586,
+   "e2e_ms_p50": 25940.689655172413,
+   "e2e_ms_p95": 126050.60344827586,
+   "random_same_mix_acc": 0.9375,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "deepseek-v4-flash": 96
+   }
+  },
+  {
+   "name": "Luôn gemini-3.1-flash-lite",
+   "acc": 0.8229166666666666,
+   "acc_ci": [
+    0.7395833333333334,
+    0.8958333333333334
+   ],
+   "model_cost_usd": 0.04757525,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.04757525,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 10263.73134328358,
+   "model_ms_p95": 12971.940298507463,
+   "e2e_ms_p50": 10263.73134328358,
+   "e2e_ms_p95": 12971.940298507463,
+   "random_same_mix_acc": 0.8229166666666666,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "gemini-3.1-flash-lite": 96
+   }
+  },
+  {
+   "name": "Luôn gpt-5.6-luna",
+   "acc": 0.90625,
+   "acc_ci": [
+    0.84375,
+    0.9583333333333334
+   ],
+   "model_cost_usd": 0.052824898277397586,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.052824898277397586,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 3427.2815533980583,
+   "model_ms_p95": 19021.94174757282,
+   "e2e_ms_p50": 3427.2815533980583,
+   "e2e_ms_p95": 19021.94174757282,
+   "random_same_mix_acc": 0.90625,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "gpt-5.6-luna": 96
+   }
+  },
+  {
+   "name": "Luôn qwen-flash",
+   "acc": 0.7604166666666666,
+   "acc_ci": [
+    0.6666666666666666,
+    0.84375
+   ],
+   "model_cost_usd": 0.016131950000000003,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.016131950000000003,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 1772.5,
+   "model_ms_p95": 24010.000000000004,
+   "e2e_ms_p50": 1772.5,
+   "e2e_ms_p95": 24010.000000000004,
+   "random_same_mix_acc": 0.7604166666666666,
+   "lift_vs_random": 0.0,
+   "lift_ci": [
+    0.0,
+    0.0
+   ],
+   "mix": {
+    "qwen-flash": 96
+   }
+  },
+  {
+   "name": "Oracle (rẻ nhất làm đúng)",
+   "acc": 1.0,
+   "acc_ci": [
+    1.0,
+    1.0
+   ],
+   "model_cost_usd": 0.011503966497224261,
+   "router_cost_usd": 0.0,
+   "total_cost_usd": 0.011503966497224261,
+   "router_ms_p50": 0.0,
+   "router_ms_p95": 0.0,
+   "model_ms_p50": 2853.75,
+   "model_ms_p95": 11964.886304321391,
+   "e2e_ms_p50": 2853.75,
+   "e2e_ms_p95": 11964.886304321391,
+   "random_same_mix_acc": 0.7989366319444444,
+   "lift_vs_random": 0.20106336805555558,
+   "lift_ci": [
+    0.1415988498263889,
+    0.25466851128472223
+   ],
+   "mix": {
+    "qwen-flash": 56,
+    "chat-claude-haiku-5-5": 30,
+    "gpt-5.6-luna": 4,
+    "chat-gemini-4-hydrogen": 3,
+    "gemini-3.1-flash-lite": 2,
+    "deepseek-v4-flash": 1
+   }
+  }
+ ],
+ "paired": {
+  "IRT τ=0.85 trừ Jev": {
+   "diff_pp": 13.541666666666666,
+   "ci": [
+    5.208333333333334,
+    21.875
+   ],
+   "both": 71,
+   "only_irt": 16,
+   "only_jev": 3,
+   "cost_ratio_model": 1.2896886635877314
+  },
+  "IRT τ=0.80 (tiền model gần Jev nhất) trừ Jev": {
+   "diff_pp": 13.541666666666666,
+   "ci": [
+    6.25,
+    21.875
+   ],
+   "both": 72,
+   "only_irt": 15,
+   "only_jev": 2,
+   "cost_ratio_model": 0.7295679107238835
+  },
+  "IRT τ=0.85 trừ Jev+số đo": {
+   "diff_pp": 11.458333333333332,
+   "ci": [
+    5.208333333333334,
+    18.75
+   ],
+   "only_first": 12,
+   "only_second": 1,
+   "cost_ratio_model": 1.33038940548756
+  },
+  "IRT τ=0.80 trừ Jev+số đo": {
+   "diff_pp": 11.458333333333332,
+   "ci": [
+    5.208333333333334,
+    17.708333333333336
+   ],
+   "only_first": 11,
+   "only_second": 0,
+   "cost_ratio_model": 0.7525920374539469
+  },
+  "Jev+số đo trừ Jev gốc": {
+   "diff_pp": 2.083333333333333,
+   "ci": [
+    -3.125,
+    8.333333333333332
+   ],
+   "only_first": 5,
+   "only_second": 3,
+   "cost_ratio_model": 0.969406895656304
+  }
+ }
+}

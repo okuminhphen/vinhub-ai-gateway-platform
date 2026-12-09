@@ -1,0 +1,30 @@
+{
+ "_note": "Mô tả 12 model đưa cho Jev trong lượt thử 96 câu. Khóa ngày 2026-12-09 TRƯỚC khi gọi Jev. Mô tả do Claude viết theo kiểu câu của metadata_resolver production, chỉ dựa trên hãng và bậc giá; không chứa số đo accuracy, θ hay kết quả benchmark. Giá lấy từ router/artifacts/registry/models.json. Không đưa độ trễ quan sát hay tỷ lệ thành công (để None).",
+ "capabilities_all": {"text": true, "function_calling": true, "structured_output": true},
+ "models": [
+  {"model_id": "chat-claude-haiku-5-5", "display_name": "Claude Haiku 5.5", "provider": "anthropic", "price_in": 0.10, "price_out": 0.50,
+   "description": "Anthropic's small, fast, low-cost model for everyday chat, extraction, summarization, and tool use."},
+  {"model_id": "qwen-flash", "display_name": "Qwen Flash", "provider": "alibaba", "price_in": 0.05, "price_out": 0.40,
+   "description": "Alibaba's ultra-low-cost fast model for simple classification, extraction, and short replies."},
+  {"model_id": "gemini-3.1-flash-lite", "display_name": "Gemini 3.1 Flash-Lite", "provider": "google", "price_in": 0.25, "price_out": 1.50,
+   "description": "Google's ultra-fast, low-cost Gemini model for straightforward Q&A, summaries, and routine tasks."},
+  {"model_id": "gpt-5.6-luna", "display_name": "GPT-5.6 Luna", "provider": "openai", "price_in": 0.20, "price_out": 1.20,
+   "description": "OpenAI's fast, low-cost model for everyday tasks, structured outputs, and lightweight generation."},
+  {"model_id": "deepseek-v4-flash", "display_name": "DeepSeek V4 Flash", "provider": "deepseek", "price_in": 0.30, "price_out": 1.20,
+   "description": "DeepSeek's fast, low-cost model with light reasoning for general text, coding, and tool calling."},
+  {"model_id": "chat-gemini-4-hydrogen", "display_name": "Gemini 4 Hydrogen", "provider": "google", "price_in": 1.50, "price_out": 7.50,
+   "description": "Google's mid-tier Gemini model balancing speed, reasoning, and cost for general workloads."},
+  {"model_id": "chat-gpt-6.2-sol", "display_name": "GPT-6.2 Sol", "provider": "openai", "price_in": 2.00, "price_out": 10.00,
+   "description": "OpenAI's strong mid-tier reasoning and coding model balancing quality and cost."},
+  {"model_id": "chat-claude-sonnet-5-5", "display_name": "Claude Sonnet 5.5", "provider": "anthropic", "price_in": 2.00, "price_out": 10.00,
+   "description": "Anthropic's strong mid-tier model for software engineering, structured analysis, and nuanced writing."},
+  {"model_id": "chat-gemini-4-neon", "display_name": "Gemini 4 Neon", "provider": "google", "price_in": 4.00, "price_out": 20.00,
+   "description": "Google's advanced Gemini model for multi-step reasoning, long-context analysis, and complex coding."},
+  {"model_id": "chat-claude-opus-5-5", "display_name": "Claude Opus 5.5", "provider": "anthropic", "price_in": 4.00, "price_out": 20.00,
+   "description": "Anthropic's flagship model for complex multi-step reasoning, coding, and high-stakes analysis."},
+  {"model_id": "chat-gemini-4-carbon", "display_name": "Gemini 4 Carbon", "provider": "google", "price_in": 4.00, "price_out": 20.00,
+   "description": "Google's flagship Gemini reasoning model for complex STEM, coding, and high-stakes analysis."},
+  {"model_id": "chat-gpt-6.2-astra", "display_name": "GPT-6.2 Astra", "provider": "openai", "price_in": 8.00, "price_out": 40.00,
+   "description": "OpenAI's frontier flagship model for the most complex multi-step reasoning, STEM, coding, and high-stakes analysis."}
+ ]
+}

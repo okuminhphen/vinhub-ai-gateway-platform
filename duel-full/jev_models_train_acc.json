@@ -1,0 +1,204 @@
+{
+ "_note": "Biến thể 'Jev có số đo từ train', khóa 2026-12-09 TRƯỚC khi gọi Jev. Giống jev_models.json, chỉ thêm ở đầu mô tả tỷ lệ đạt kỳ vọng (%) theo 6 nhóm bài trên cả 3.560 câu train, tính từ năng lực θ của từng model (router/artifacts/registry/models.json) và độ khó a, b của câu train (router/data/anchors/anchor_pool.jsonl). Đây đúng là điều router IRT biết về từng model. Không dùng dữ liệu test. Lý do không dùng tỷ lệ quan sát thô: 7 model đắt chỉ có ô trên ~1.990 câu, nên tỷ lệ thô không so được giữa các model.",
+ "capabilities_all": {
+  "text": true,
+  "function_calling": true,
+  "structured_output": true
+ },
+ "models": [
+  {
+   "model_id": "chat-claude-haiku-5-5",
+   "display_name": "Claude Haiku 5.5",
+   "provider": "anthropic",
+   "price_in": 0.1,
+   "price_out": 0.5,
+   "description": "Measured pass% by task: transform 98, tools 96, knowledge 68, reasoning 91, creative 79, reading 94. Anthropic's small, fast, low-cost model for everyday chat, extraction, summarization, and tool use."
+  },
+  {
+   "model_id": "qwen-flash",
+   "display_name": "Qwen Flash",
+   "provider": "alibaba",
+   "price_in": 0.05,
+   "price_out": 0.4,
+   "description": "Measured pass% by task: transform 75, tools 80, knowledge 65, reasoning 69, creative 75, reading 83. Alibaba's ultra-low-cost fast model for simple classification, extraction, and short replies."
+  },
+  {
+   "model_id": "gemini-3.1-flash-lite",
+   "display_name": "Gemini 3.1 Flash-Lite",
+   "provider": "google",
+   "price_in": 0.25,
+   "price_out": 1.5,
+   "description": "Measured pass% by task: transform 94, tools 78, knowledge 75, reasoning 72, creative 85, reading 95. Google's ultra-fast, low-cost Gemini model for straightforward Q&A, summaries, and routine tasks."
+  },
+  {
+   "model_id": "gpt-5.6-luna",
+   "display_name": "GPT-5.6 Luna",
+   "provider": "openai",
+   "price_in": 0.2,
+   "price_out": 1.2,
+   "description": "Measured pass% by task: transform 97, tools 94, knowledge 80, reasoning 93, creative 90, reading 97. OpenAI's fast, low-cost model for everyday tasks, structured outputs, and lightweight generation."
+  },
+  {
+   "model_id": "deepseek-v4-flash",
+   "display_name": "DeepSeek V4 Flash",
+   "provider": "deepseek",
+   "price_in": 0.3,
+   "price_out": 1.2,
+   "description": "Measured pass% by task: transform 97, tools 92, knowledge 79, reasoning 96, creative 92, reading 98. DeepSeek's fast, low-cost model with light reasoning for general text, coding, and tool calling."
+  },
+  {
+   "model_id": "chat-gemini-4-hydrogen",
+   "display_name": "Gemini 4 Hydrogen",
+   "provider": "google",
+   "price_in": 1.5,
+   "price_out": 7.5,
+   "description": "Measured pass% by task: transform 99, tools 98, knowledge 90, reasoning 98, creative 94, reading 99. Google's mid-tier Gemini model balancing speed, reasoning, and cost for general workloads."
+  },
+  {
+   "model_id": "chat-gpt-6.2-sol",
+   "display_name": "GPT-6.2 Sol",
+   "provider": "openai",
+   "price_in": 2.0,
+   "price_out": 10.0,
+   "description": "Measured pass% by task: transform 99, tools 97, knowledge 89, reasoning 98, creative 98, reading 99. OpenAI's strong mid-tier reasoning and coding model balancing quality and cost."
+  },
+  {
+   "model_id": "chat-claude-sonnet-5-5",
+   "display_name": "Claude Sonnet 5.5",
+   "provider": "anthropic",
+   "price_in": 2.0,
+   "price_out": 10.0,
+   "description": "Measured pass% by task: transform 99, tools 97, knowledge 84, reasoning 98, creative 94, reading 99. Anthropic's strong mid-tier model for software engineering, structured analysis, and nuanced writing."
+  },
+  {
+   "model_id": "chat-gemini-4-neon",
+   "display_name": "Gemini 4 Neon",
+   "provider": "google",
+   "price_in": 4.0,
+   "price_out": 20.0,
+   "description": "Measured pass% by task: transform 99, tools 99, knowledge 91, reasoning 99, creative 97, reading 99. Google's advanced Gemini model for multi-step reasoning, long-context analysis, and complex coding."
+  },
+  {
+   "model_id": "chat-claude-opus-5-5",
+   "display_name": "Claude Opus 5.5",
+   "provider": "anthropic",
+   "price_in": 4.0,
+   "price_out": 20.0,
+   "description": "Measured pass% by task: transform 99, tools 98, knowledge 91, reasoning 98, creative 97, reading 99. Anthropic's flagship model for complex multi-step reasoning, coding, and high-stakes analysis."
+  },
+  {
+   "model_id": "chat-gemini-4-carbon",
+   "display_name": "Gemini 4 Carbon",
+   "provider": "google",
+   "price_in": 4.0,
+   "price_out": 20.0,
+   "description": "Measured pass% by task: transform 99, tools 99, knowledge 92, reasoning 99, creative 97, reading 99. Google's flagship Gemini reasoning model for complex STEM, coding, and high-stakes analysis."
+  },
+  {
+   "model_id": "chat-gpt-6.2-astra",
+   "display_name": "GPT-6.2 Astra",
+   "provider": "openai",
+   "price_in": 8.0,
+   "price_out": 40.0,
+   "description": "Measured pass% by task: transform 99, tools 97, knowledge 89, reasoning 98, creative 96, reading 99. OpenAI's frontier flagship model for the most complex multi-step reasoning, STEM, coding, and high-stakes analysis."
+  }
+ ],
+ "train_pass_rate_pct": {
+  "chat-claude-haiku-5-5": {
+   "Biến đổi": 98,
+   "Hành động": 96,
+   "Kiến thức": 68,
+   "Suy luận": 91,
+   "Sáng tạo": 79,
+   "Đọc": 94
+  },
+  "qwen-flash": {
+   "Biến đổi": 75,
+   "Hành động": 80,
+   "Kiến thức": 65,
+   "Suy luận": 69,
+   "Sáng tạo": 75,
+   "Đọc": 83
+  },
+  "gemini-3.1-flash-lite": {
+   "Biến đổi": 94,
+   "Hành động": 78,
+   "Kiến thức": 75,
+   "Suy luận": 72,
+   "Sáng tạo": 85,
+   "Đọc": 95
+  },
+  "gpt-5.6-luna": {
+   "Biến đổi": 97,
+   "Hành động": 94,
+   "Kiến thức": 80,
+   "Suy luận": 93,
+   "Sáng tạo": 90,
+   "Đọc": 97
+  },
+  "deepseek-v4-flash": {
+   "Biến đổi": 97,
+   "Hành động": 92,
+   "Kiến thức": 79,
+   "Suy luận": 96,
+   "Sáng tạo": 92,
+   "Đọc": 98
+  },
+  "chat-gemini-4-hydrogen": {
+   "Biến đổi": 99,
+   "Hành động": 98,
+   "Kiến thức": 90,
+   "Suy luận": 98,
+   "Sáng tạo": 94,
+   "Đọc": 99
+  },
+  "chat-gpt-6.2-sol": {
+   "Biến đổi": 99,
+   "Hành động": 97,
+   "Kiến thức": 89,
+   "Suy luận": 98,
+   "Sáng tạo": 98,
+   "Đọc": 99
+  },
+  "chat-claude-sonnet-5-5": {
+   "Biến đổi": 99,
+   "Hành động": 97,
+   "Kiến thức": 84,
+   "Suy luận": 98,
+   "Sáng tạo": 94,
+   "Đọc": 99
+  },
+  "chat-gemini-4-neon": {
+   "Biến đổi": 99,
+   "Hành động": 99,
+   "Kiến thức": 91,
+   "Suy luận": 99,
+   "Sáng tạo": 97,
+   "Đọc": 99
+  },
+  "chat-claude-opus-5-5": {
+   "Biến đổi": 99,
+   "Hành động": 98,
+   "Kiến thức": 91,
+   "Suy luận": 98,
+   "Sáng tạo": 97,
+   "Đọc": 99
+  },
+  "chat-gemini-4-carbon": {
+   "Biến đổi": 99,
+   "Hành động": 99,
+   "Kiến thức": 92,
+   "Suy luận": 99,
+   "Sáng tạo": 97,
+   "Đọc": 99
+  },
+  "chat-gpt-6.2-astra": {
+   "Biến đổi": 99,
+   "Hành động": 97,
+   "Kiến thức": 89,
+   "Suy luận": 98,
+   "Sáng tạo": 96,
+   "Đọc": 99
+  }
+ }
+}
