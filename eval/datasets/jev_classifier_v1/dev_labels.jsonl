@@ -1,0 +1,36 @@
+{"case_id":"jev-dev-001","expected_difficulty":"easy","expected_task_type":"coding","case_kind":"standard","rationale":"Một lệnh chuẩn, không cần thiết kế luồng xử lý."}
+{"case_id":"jev-dev-002","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"standard","rationale":"Đối chiếu các trạng thái chưa đồng nhất và cân nhắc rủi ro hoàn trùng."}
+{"case_id":"jev-dev-003","expected_difficulty":"hard","expected_task_type":"summarization","case_kind":"standard","rationale":"Cần tổng hợp nhiều nguồn và xử lý mâu thuẫn mà không suy diễn."}
+{"case_id":"jev-dev-004","expected_difficulty":"medium","expected_task_type":"conversion","case_kind":"standard","rationale":"Chuyển định dạng và kiểu dữ liệu theo quy tắc đã cho."}
+{"case_id":"jev-dev-005","expected_difficulty":"easy","expected_task_type":"translation","case_kind":"standard","rationale":"Dịch một câu ngắn, đủ ngữ cảnh."}
+{"case_id":"jev-dev-006","expected_difficulty":"easy","expected_task_type":"rewriting","case_kind":"standard","rationale":"Chỉnh văn phong trong một câu với ý cho sẵn."}
+{"case_id":"jev-dev-007","expected_difficulty":"medium","expected_task_type":"extraction","case_kind":"standard","rationale":"Lọc nhiều bản ghi, trích các trường và chuẩn hóa giá trị thiếu."}
+{"case_id":"jev-dev-008","expected_difficulty":"easy","expected_task_type":"rewriting","case_kind":"standard","rationale":"Chỉnh giọng văn trong một câu."}
+{"case_id":"jev-dev-009","expected_difficulty":"easy","expected_task_type":"question_answering","case_kind":"standard","rationale":"Tra một giá trị theo khóa đã cho."}
+{"case_id":"jev-dev-010","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"standard","rationale":"Phải cân nhắc bằng chứng mâu thuẫn từ ba bên."}
+{"case_id":"jev-dev-011","expected_difficulty":"hard","expected_task_type":"rewriting","case_kind":"standard","rationale":"Cần phán đoán phần nào có thể công bố và cam kết."}
+{"case_id":"jev-dev-012","expected_difficulty":"medium","expected_task_type":"conversion","case_kind":"standard","rationale":"Vừa chuyển định dạng, vừa sắp thứ tự và chuẩn hóa giá trị thiếu."}
+{"case_id":"jev-dev-013","expected_difficulty":"easy","expected_task_type":"question_answering","case_kind":"standard","rationale":"Đọc một giá trị có sẵn."}
+{"case_id":"jev-dev-014","expected_difficulty":"medium","expected_task_type":"coding","case_kind":"standard","rationale":"Hiện thực vài bước xác định rõ, gồm chuẩn hóa và giữ thứ tự."}
+{"case_id":"jev-dev-015","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"standard","rationale":"Cần cân nhắc nguyên nhân cạnh tranh và chọn kiểm tra có khả năng phân biệt."}
+{"case_id":"jev-dev-016","expected_difficulty":"easy","expected_task_type":"general","case_kind":"standard","rationale":"Lời chào đơn giản, chưa có công việc chuyên biệt."}
+{"case_id":"jev-dev-017","expected_difficulty":"hard","expected_task_type":"creative_writing","case_kind":"standard","rationale":"Tạo nội dung mới phải cân bằng tính khẩn cấp, phạm vi và nhiều đối tượng."}
+{"case_id":"jev-dev-018","expected_difficulty":"medium","expected_task_type":"extraction","case_kind":"standard","rationale":"Trích giá trị cuối cùng sau nhiều lượt sửa thông tin."}
+{"case_id":"jev-dev-019","expected_difficulty":"medium","expected_task_type":"summarization","case_kind":"standard","rationale":"Tổng hợp hiện trạng, phương án đã chốt và phần còn thiếu."}
+{"case_id":"jev-dev-020","expected_difficulty":"easy","expected_task_type":"creative_writing","case_kind":"standard","rationale":"Sáng tác một câu với yêu cầu đơn giản."}
+{"case_id":"jev-dev-021","expected_difficulty":"medium","expected_task_type":"translation","case_kind":"standard","rationale":"Dịch nhiều bước và giữ nguyên các thành phần giao diện."}
+{"case_id":"jev-dev-022","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"boundary","rationale":"Thiếu tín hiệu chẩn đoán và cần ưu tiên câu hỏi phân biệt phạm vi lỗi."}
+{"case_id":"jev-dev-023","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"standard","rationale":"Cần cân nhắc rủi ro mất dữ liệu, tình trạng hoạt động và các bước đảo ngược."}
+{"case_id":"jev-dev-024","expected_difficulty":"medium","expected_task_type":"question_answering","case_kind":"standard","rationale":"Áp dụng và giải thích ngoại lệ đã định nghĩa trong quy trình."}
+{"case_id":"jev-dev-025","expected_difficulty":"easy","expected_task_type":"conversion","case_kind":"standard","rationale":"Một phép đổi đơn vị và biểu diễn trực tiếp."}
+{"case_id":"jev-dev-026","expected_difficulty":"medium","expected_task_type":"question_answering","case_kind":"standard","rationale":"Áp dụng quy tắc theo các bước tính rõ ràng."}
+{"case_id":"jev-dev-027","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"boundary","rationale":"Mục tiêu chưa rõ, cần chọn cách làm rõ trước khi hành động."}
+{"case_id":"jev-dev-028","expected_difficulty":"medium","expected_task_type":"creative_writing","case_kind":"standard","rationale":"Tạo ba biến thể theo các điều kiện rõ."}
+{"case_id":"jev-dev-029","expected_difficulty":"easy","expected_task_type":"extraction","case_kind":"standard","rationale":"Trích một trường có khóa rõ ràng."}
+{"case_id":"jev-dev-030","expected_difficulty":"hard","expected_task_type":"coding","case_kind":"standard","rationale":"Hiện thực nghiệp vụ có bất biến tiền, làm tròn và thao tác lặp."}
+{"case_id":"jev-dev-031","expected_difficulty":"hard","expected_task_type":"coding","case_kind":"standard","rationale":"Thiết kế tính nhất quán khi có lặp, đảo thứ tự và cạnh tranh."}
+{"case_id":"jev-dev-032","expected_difficulty":"medium","expected_task_type":"rewriting","case_kind":"standard","rationale":"Biên tập nhiều thông tin với các ràng buộc giữ nội dung."}
+{"case_id":"jev-dev-033","expected_difficulty":"hard","expected_task_type":"rewriting","case_kind":"standard","rationale":"Đầu ra là bản viết lại nhưng cần xử lý nguồn mâu thuẫn và mức chắc chắn."}
+{"case_id":"jev-dev-034","expected_difficulty":"easy","expected_task_type":"translation","case_kind":"standard","rationale":"Dịch một câu ngắn, đủ ngữ cảnh."}
+{"case_id":"jev-dev-035","expected_difficulty":"easy","expected_task_type":"conversion","case_kind":"standard","rationale":"Đổi định dạng một giá trị."}
+{"case_id":"jev-dev-036","expected_difficulty":"medium","expected_task_type":"summarization","case_kind":"standard","rationale":"Tổng hợp các sự kiện và giữ thông tin ảnh hưởng việc bàn giao."}

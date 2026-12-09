@@ -1,0 +1,24 @@
+{"case_id":"jev-test-001","expected_difficulty":"easy","expected_task_type":"translation","case_kind":"standard","rationale":"Dịch một câu đã đủ nội dung."}
+{"case_id":"jev-test-002","expected_difficulty":"easy","expected_task_type":"extraction","case_kind":"standard","rationale":"Trích một trường được chỉ rõ bằng tên."}
+{"case_id":"jev-test-003","expected_difficulty":"medium","expected_task_type":"extraction","case_kind":"standard","rationale":"Theo dõi thay đổi rồi trích kết quả có cấu trúc."}
+{"case_id":"jev-test-004","expected_difficulty":"hard","expected_task_type":"coding","case_kind":"standard","rationale":"Cần giải quyết cạnh tranh, phục hồi và tác dụng phụ lặp."}
+{"case_id":"jev-test-005","expected_difficulty":"easy","expected_task_type":"rewriting","case_kind":"standard","rationale":"Chỉnh văn phong với nội dung giữ nguyên."}
+{"case_id":"jev-test-006","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"standard","rationale":"Cần thiết kế kiểm tra phân biệt các kịch bản trước khi xử lý."}
+{"case_id":"jev-test-007","expected_difficulty":"easy","expected_task_type":"creative_writing","case_kind":"standard","rationale":"Sáng tác một câu theo yêu cầu đơn giản."}
+{"case_id":"jev-test-008","expected_difficulty":"medium","expected_task_type":"translation","case_kind":"standard","rationale":"Dịch nhiều câu và bảo toàn định dạng theo yêu cầu."}
+{"case_id":"jev-test-009","expected_difficulty":"hard","expected_task_type":"summarization","case_kind":"standard","rationale":"Tổng hợp nguồn mâu thuẫn và nhận diện giới hạn khi suy ra thời gian."}
+{"case_id":"jev-test-010","expected_difficulty":"medium","expected_task_type":"creative_writing","case_kind":"standard","rationale":"Tạo nội dung theo hai kịch bản và bộ yêu cầu cụ thể."}
+{"case_id":"jev-test-011","expected_difficulty":"medium","expected_task_type":"coding","case_kind":"standard","rationale":"Hiện thực vài phép biến đổi và đếm theo đặc tả đầy đủ."}
+{"case_id":"jev-test-012","expected_difficulty":"medium","expected_task_type":"question_answering","case_kind":"standard","rationale":"So nhiều dữ kiện với một bộ quy tắc đã cho."}
+{"case_id":"jev-test-013","expected_difficulty":"medium","expected_task_type":"rewriting","case_kind":"standard","rationale":"Tổ chức lại nhiều hành động có điều kiện đã nêu."}
+{"case_id":"jev-test-014","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"standard","rationale":"Cần phân biệt cấu hình máy, phạm vi mạng và lỗi phân giải tên."}
+{"case_id":"jev-test-015","expected_difficulty":"easy","expected_task_type":"conversion","case_kind":"standard","rationale":"Một phép chuyển định dạng."}
+{"case_id":"jev-test-016","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"boundary","rationale":"Thiếu dữ kiện, cần ưu tiên xác minh hai khả năng có hệ quả khác nhau."}
+{"case_id":"jev-test-017","expected_difficulty":"easy","expected_task_type":"conversion","case_kind":"standard","rationale":"Đổi trực tiếp giữa hai đơn vị."}
+{"case_id":"jev-test-018","expected_difficulty":"hard","expected_task_type":"coding","case_kind":"standard","rationale":"Có nhiều ràng buộc liên quan giá, lịch sử và ngoại lệ."}
+{"case_id":"jev-test-019","expected_difficulty":"medium","expected_task_type":"summarization","case_kind":"standard","rationale":"Tổng hợp nhiều dữ kiện thành trạng thái và việc tiếp theo."}
+{"case_id":"jev-test-020","expected_difficulty":"easy","expected_task_type":"general","case_kind":"standard","rationale":"Lời mở đầu cuộc trò chuyện hỗ trợ."}
+{"case_id":"jev-test-021","expected_difficulty":"hard","expected_task_type":"reasoning","case_kind":"boundary","rationale":"Thiếu ngữ cảnh, cần chọn câu hỏi có giá trị phân biệt cao."}
+{"case_id":"jev-test-022","expected_difficulty":"hard","expected_task_type":"rewriting","case_kind":"standard","rationale":"Phải cân nhắc phạm vi cam kết, bằng chứng và kỳ vọng của khách."}
+{"case_id":"jev-test-023","expected_difficulty":"medium","expected_task_type":"question_answering","case_kind":"standard","rationale":"Tổng hợp thời hạn và điều kiện có sẵn để trả lời ngắn."}
+{"case_id":"jev-test-024","expected_difficulty":"easy","expected_task_type":"question_answering","case_kind":"standard","rationale":"Thông tin có sẵn và tra trực tiếp."}

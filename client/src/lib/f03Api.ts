@@ -55,7 +55,10 @@ export type PolicyInput = {
 };
 
 export type PolicyVersion = PolicyInput & { id: string; version: string; status: "draft" | "active"; config_hash: string };
-export type PolicyValidation = { valid: boolean; issues: { code: string; path: string; message: string }[] };
+export type ActivationReadiness = {
+  ready: boolean; reason: string | null; message: string; valid_until: string | null;
+  issues: { code: string; path: string; message: string }[];
+};
 export type Activation = {
   id: string; action: "activate" | "rollback"; policy_id: string; application_id: string | null;
   version: string; previous_version: string | null; actor_id: string; evaluation_run_id: string; created_at: string;
@@ -98,8 +101,9 @@ export const f03Api = {
   addPolicy: (policy: PolicyInput) => requestApi<PolicyVersion>("POST", policyPath, policy),
   editPolicy: (id: string, policy: Omit<PolicyInput, "application_id">) =>
     requestApi<PolicyVersion>("PATCH", idPath(policyPath, id), policy),
-  validate: (policy: PolicyVersion) => requestApi<PolicyValidation>(
-    "POST", idPath(policyPath, policy.id) + "/validate?version=" + encodeURIComponent(policy.version),
+  activationReadiness: (policy: PolicyVersion, runId: string) => requestApi<ActivationReadiness>(
+    "GET", idPath(idPath(policyPath, policy.id) + "/versions", policy.version) + "/activation-readiness"
+      + (runId ? "?" + new URLSearchParams({ evaluation_run_id: runId }) : ""),
   ),
   activate: (policy: PolicyVersion, runId: string) => requestApi<Activation>(
     "POST", idPath(policyPath, policy.id) + "/activate", { version: policy.version, evaluation_run_id: runId, confirm: true },

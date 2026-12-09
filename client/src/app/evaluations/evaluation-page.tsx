@@ -23,6 +23,7 @@ import dashboard from "../_observability/dashboard.module.css";
 import { CompletedRun } from "./completed-run";
 import { runStatus } from "./evaluation-format";
 import styles from "./evaluation.module.css";
+import { G3Metrics } from "./g3-metrics";
 import {
   createFixtureInput,
   datasetKey,
@@ -129,6 +130,7 @@ export function EvaluationPage() {
         : <p className={dashboard.notice} role="status">{g1DemoEnabled
             ? "Nguồn Evaluation mẫu chưa hỗ trợ đúng policy và phiên bản này."
             : "Nguồn hồi quy live chưa được cấu hình cho môi trường này."}</p>}
+    {!hasCandidate && <G3Metrics key={user.id} token={token} />}
   </div>;
 }
 

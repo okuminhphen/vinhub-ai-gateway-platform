@@ -234,11 +234,14 @@ Content-Type: application/json
 | POST | `/api/v1/admin/routing-policies/{id}/activate`, `/rollback` | Admin | Áp dụng phiên bản đã đạt regression và được xác nhận |
 | GET | `/api/v1/admin/routing-policies/{id}/versions` | Admin | Liệt kê phiên bản |
 | GET | `/api/v1/admin/routing-policies/{id}/versions/{version}/snapshot` | Admin | Đọc snapshot ứng viên chính xác |
+| GET | `/api/v1/admin/routing-policies/{id}/versions/{version}/activation-readiness` | Admin | Kiểm tra điều kiện kích hoạt với mã lượt regression tùy chọn |
 | GET | `/api/v1/admin/routing-policies/activations` | Admin | Lịch sử kích hoạt và khôi phục |
 | GET | `/api/v1/admin/f03/audit` | Admin | Sự kiện audit gần nhất |
 | DELETE | `/api/v1/admin/applications/{app_id}/response-cache` | Admin | Xóa cache của app và ghi audit |
 | GET | `/api/v1/routing-policy/active?application_id={id}` | Engineer/Admin | Snapshot đang áp dụng theo quyền app |
 | GET | `/api/v1/models` | Engineer/Admin | Thông tin public của model khả dụng |
+
+**Kiểm tra điều kiện kích hoạt.** Query tùy chọn `evaluation_run_id` dài 1–128 ký tự. HTTP 200 trả `ready`, `reason`, `message`, `issues` (cùng định dạng với validate) và `valid_until`. Khi đủ điều kiện, `reason` là `null` và `valid_until` là thời điểm bằng chứng hết hiệu lực. Khi bị chặn, `reason` là mã điều kiện đầu tiên (ví dụ `VALIDATION_ERROR`, `REGRESSION_REQUIRED`, `CATALOG_CHANGED`, `EVIDENCE_EXPIRED`). API trả 401/403 khi thiếu quyền và 404 khi cặp policy/version không tồn tại. Kết quả có `Cache-Control: no-store`. Lượt kiểm tra chỉ đọc. API activate và rollback vẫn yêu cầu xác nhận và kiểm tra lại trong giao dịch ghi.
 
 **Xác minh catalog.** POST provider nhận `name`, `base_url`, `secret_ref`, `kind` và `status` như trước. Backend nhận `kind=external` và các cặp chính xác `https://api.openai.com/v1` / `OPENAI_API_KEY`, `https://generativelanguage.googleapis.com/v1beta` / `GEMINI_API_KEY` và `https://api.groq.com/openai/v1` / `GROQ_API_KEY`. Backend kiểm tra kết nối qua API danh sách model của hãng. POST model yêu cầu provider đã xác minh và đang bật, model ID chính xác, `context_limit`, `capabilities.max_output_tokens` và giá input/output. Backend gửi một prompt tổng hợp ngắn để xác nhận model có thể trả văn bản.
 
@@ -403,9 +406,12 @@ Response:
 | Method | Endpoint | Role | Nội dung |
 |---|---|---|---|
 | GET | `/api/v1/admin/evaluations/datasets` | Admin | Danh sách dataset |
+| GET | `/api/v1/admin/evaluations/benchmarks/g3` | Admin | Chỉ số tổng hợp của năm chiến lược B3 |
 | POST | `/api/v1/admin/evaluations/runs` | Admin | Bắt đầu run, trả `202` |
 | GET | `/api/v1/admin/evaluations/runs/{id}` | Admin | Trạng thái + báo cáo |
 | GET | `/api/v1/applications/{app_id}/evaluation-reports/{report_id}` | Engineer có quyền trên app hoặc Admin | Xem báo cáo đã chia sẻ cho app |
+
+Báo cáo B3 đọc artifact tổng hợp của `python -m eval.run_benchmark_g3 b3-report`. Đặt `EVALUATION_G3_REPORT_PATH` nếu backend đọc tệp từ vị trí khác với `eval/results/f05-g3-benchmark/b3-evaluation.json`, ví dụ khi artifact được mount vào container. API trả `pending`, `partial` hoặc `completed`. Trường `rows` chứa metric tổng hợp và độ phủ. Trường `verdict` là `pass`, `fail` hoặc `insufficient_data`. Giá trị chưa đo là `null`. Tỷ lệ chất lượng và tiết kiệm cần đủ số đo tương ứng của hai chiến lược. Tệp chưa có cho kết quả `pending`. Tệp lỗi trả 503.
 
 **Request:**
 ```json

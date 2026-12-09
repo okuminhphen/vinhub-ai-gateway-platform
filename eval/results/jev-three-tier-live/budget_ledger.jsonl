@@ -1,0 +1,61 @@
+{"event": "limit", "amount": "0.25"}
+{"event": "reserve", "call_id": "9a6e86ef1a63472992fa92605fa011c8", "amount": "0.000169428", "kind": "classifier", "model": "jev-1.14.0", "request_id": "ff2e2bfcf672437b9b2ffd4a0817f991", "case_id": "easy-pickup", "arm": "router"}
+{"event": "settle", "call_id": "9a6e86ef1a63472992fa92605fa011c8", "actual": "0.000046494"}
+{"event": "reserve", "call_id": "03f42f9a1b114e68ba15c53c3795fca3", "amount": "0.0019791", "kind": "generation", "model": "cheap", "request_id": "ff2e2bfcf672437b9b2ffd4a0817f991", "case_id": "easy-pickup", "arm": "router"}
+{"event": "settle", "call_id": "03f42f9a1b114e68ba15c53c3795fca3", "actual": "0.00005"}
+{"event": "reserve", "call_id": "7437993496904ecb83e3a33772428304", "amount": "0.0019791", "kind": "generation", "model": "cheap", "request_id": "4276ae6961ef48c7b5eec7c8cbe9dcaa", "case_id": "easy-pickup", "arm": "cheap"}
+{"event": "settle", "call_id": "7437993496904ecb83e3a33772428304", "actual": "0.00005"}
+{"event": "reserve", "call_id": "489a1ba473bb447ea47e908562229b11", "amount": "0.00360375", "kind": "generation", "model": "medium", "request_id": "61728798428e4a2090fb1c81da373ea4", "case_id": "easy-pickup", "arm": "medium"}
+{"event": "settle", "call_id": "489a1ba473bb447ea47e908562229b11", "actual": "0.000063"}
+{"event": "reserve", "call_id": "446bc22ae2774e50820800892d57703e", "amount": "0.0120125", "kind": "generation", "model": "strong", "request_id": "67a22883729349ffbf607677df9ae31a", "case_id": "easy-pickup", "arm": "strong"}
+{"event": "settle", "call_id": "446bc22ae2774e50820800892d57703e", "actual": "0.000975"}
+{"event": "reserve", "call_id": "0662c6e57e0546989523f9dde1228c33", "amount": "0.000170184", "kind": "classifier", "model": "jev-1.14.0", "request_id": "768ef1e664ed4d35b371d899973f0919", "case_id": "easy-ticket", "arm": "router"}
+{"event": "settle", "call_id": "0662c6e57e0546989523f9dde1228c33", "actual": "0.000046788"}
+{"event": "reserve", "call_id": "5889ef103400457bbfa78f9270fa3283", "amount": "0.0019845", "kind": "generation", "model": "cheap", "request_id": "768ef1e664ed4d35b371d899973f0919", "case_id": "easy-ticket", "arm": "router"}
+{"event": "settle", "call_id": "5889ef103400457bbfa78f9270fa3283", "actual": "0.0000602"}
+{"event": "reserve", "call_id": "31b4ede83e1c46248779f315d91650bf", "amount": "0.0019845", "kind": "generation", "model": "cheap", "request_id": "e86b323b5cf54aa0bf5b50f00ddf24a1", "case_id": "easy-ticket", "arm": "cheap"}
+{"event": "settle", "call_id": "31b4ede83e1c46248779f315d91650bf", "actual": "0.0000602"}
+{"event": "reserve", "call_id": "ccd480ea7a014b02ba4a1953530474bd", "amount": "0.00361725", "kind": "generation", "model": "medium", "request_id": "9cb5ed04df1d4c00b1a67269fd047b44", "case_id": "easy-ticket", "arm": "medium"}
+{"event": "settle", "call_id": "ccd480ea7a014b02ba4a1953530474bd", "actual": "0.000072"}
+{"event": "reserve", "call_id": "ba0ec665886b4caf8d8a3aeafacd5fa8", "amount": "0.0120575", "kind": "generation", "model": "strong", "request_id": "286c6d24c876407386aea94bd20d9e4c", "case_id": "easy-ticket", "arm": "strong"}
+{"event": "settle", "call_id": "ba0ec665886b4caf8d8a3aeafacd5fa8", "actual": "0.000555"}
+{"event": "reserve", "call_id": "b24e6da28f73427fae113afe670e9723", "amount": "0.000178122", "kind": "classifier", "model": "jev-1.14.0", "request_id": "ac322ad988ef47d48cd3deae1ec48a52", "case_id": "medium-queue", "arm": "router"}
+{"event": "settle", "call_id": "b24e6da28f73427fae113afe670e9723", "actual": "0.00004914"}
+{"event": "reserve", "call_id": "39c3eed2782643d6a9b70c3c622cd424", "amount": "0.003759", "kind": "generation", "model": "medium", "request_id": "ac322ad988ef47d48cd3deae1ec48a52", "case_id": "medium-queue", "arm": "router"}
+{"event": "settle", "call_id": "39c3eed2782643d6a9b70c3c622cd424", "actual": "0.0001755"}
+{"event": "reserve", "call_id": "297d35771c7041449c7312c133e8eb94", "amount": "0.0020412", "kind": "generation", "model": "cheap", "request_id": "3241d97bc217485084a7caf60077dfaa", "case_id": "medium-queue", "arm": "cheap"}
+{"event": "settle", "call_id": "297d35771c7041449c7312c133e8eb94", "actual": "0.0001815"}
+{"event": "reserve", "call_id": "c16be73ef45d478195b1cf9f9d35a23b", "amount": "0.003759", "kind": "generation", "model": "medium", "request_id": "8489fe73cf4b4f6c9ae0f715aae4219c", "case_id": "medium-queue", "arm": "medium"}
+{"event": "settle", "call_id": "c16be73ef45d478195b1cf9f9d35a23b", "actual": "0.0003015"}
+{"event": "reserve", "call_id": "bb72ddaf19a04653b4cfe8cfef25ea23", "amount": "0.01253", "kind": "generation", "model": "strong", "request_id": "9fd3d35729e84c80bff4958c30508f71", "case_id": "medium-queue", "arm": "strong"}
+{"event": "settle", "call_id": "bb72ddaf19a04653b4cfe8cfef25ea23", "actual": "0.00162"}
+{"event": "reserve", "call_id": "bc346a0ddc8a48ee8db2f1801c6bc566", "amount": "0.000180306", "kind": "classifier", "model": "jev-1.14.0", "request_id": "8eea126bbecf44b4bbb78eb03060d8da", "case_id": "medium-credit", "arm": "router"}
+{"event": "settle", "call_id": "bc346a0ddc8a48ee8db2f1801c6bc566", "actual": "0.000050064"}
+{"event": "reserve", "call_id": "af7c67a5034b4fdbb621d8117f6c51aa", "amount": "0.003798", "kind": "generation", "model": "medium", "request_id": "8eea126bbecf44b4bbb78eb03060d8da", "case_id": "medium-credit", "arm": "router"}
+{"event": "settle", "call_id": "af7c67a5034b4fdbb621d8117f6c51aa", "actual": "0.000153"}
+{"event": "reserve", "call_id": "4facbe72c6814ec5b2501d95ce828c32", "amount": "0.0020568", "kind": "generation", "model": "cheap", "request_id": "aa9c2c2b7776450da8dba1b0014ed0c3", "case_id": "medium-credit", "arm": "cheap"}
+{"event": "settle", "call_id": "4facbe72c6814ec5b2501d95ce828c32", "actual": "0.000094"}
+{"event": "reserve", "call_id": "3bdcf45ac49b4e26aafc2a1dfe8a72cf", "amount": "0.003798", "kind": "generation", "model": "medium", "request_id": "1c5adbdc5da24c0181d76778fdd3ee71", "case_id": "medium-credit", "arm": "medium"}
+{"event": "settle", "call_id": "3bdcf45ac49b4e26aafc2a1dfe8a72cf", "actual": "0.000153"}
+{"event": "reserve", "call_id": "1d4933484e1a4e67b7f2962f2a5c4811", "amount": "0.01266", "kind": "generation", "model": "strong", "request_id": "7658aed8895c450bb5553a72a5fb9a56", "case_id": "medium-credit", "arm": "strong"}
+{"event": "settle", "call_id": "1d4933484e1a4e67b7f2962f2a5c4811", "actual": "0.00126"}
+{"event": "reserve", "call_id": "2f4d3f2a3a6f4ae99d2e8d6a88b2aeb1", "amount": "0.000193242", "kind": "classifier", "model": "jev-1.14.0", "request_id": "0e22f2aa617241128544d55a7c8b364b", "case_id": "hard-outage", "arm": "router"}
+{"event": "settle", "call_id": "2f4d3f2a3a6f4ae99d2e8d6a88b2aeb1", "actual": "0.00005208"}
+{"event": "reserve", "call_id": "a362d86b6a3d443cbf444201e3f7d778", "amount": "0.01343", "kind": "generation", "model": "strong", "request_id": "0e22f2aa617241128544d55a7c8b364b", "case_id": "hard-outage", "arm": "router"}
+{"event": "settle", "call_id": "a362d86b6a3d443cbf444201e3f7d778", "actual": "0.002675"}
+{"event": "reserve", "call_id": "cf6fbd51518b4432a7be19a87ce2aa74", "amount": "0.0021492", "kind": "generation", "model": "cheap", "request_id": "77aedf48ae764f54a13bb028d2311aa2", "case_id": "hard-outage", "arm": "cheap"}
+{"event": "settle", "call_id": "cf6fbd51518b4432a7be19a87ce2aa74", "actual": "0.000122"}
+{"event": "reserve", "call_id": "bc80245312504a948d96a2526f4cf586", "amount": "0.004029", "kind": "generation", "model": "medium", "request_id": "398bf6e2eedd4f59a837056be6f3203a", "case_id": "hard-outage", "arm": "medium"}
+{"event": "settle", "call_id": "bc80245312504a948d96a2526f4cf586", "actual": "0.000195"}
+{"event": "reserve", "call_id": "f49e8f0d26a44d2ab6e6484c4ebd718f", "amount": "0.01343", "kind": "generation", "model": "strong", "request_id": "9422e15804bb4a73bfeff2a2a900d6ef", "case_id": "hard-outage", "arm": "strong"}
+{"event": "settle", "call_id": "f49e8f0d26a44d2ab6e6484c4ebd718f", "actual": "0.002075"}
+{"event": "reserve", "call_id": "6a2f9b4ea26d4c51b0287e2fab464772", "amount": "0.00018732", "kind": "classifier", "model": "jev-1.14.0", "request_id": "893566d558ec411fb95b34d4456cdee8", "case_id": "hard-refund", "arm": "router"}
+{"event": "settle", "call_id": "6a2f9b4ea26d4c51b0287e2fab464772", "actual": "0.000050694"}
+{"event": "reserve", "call_id": "8b33001e95f84d72bb7442a11b3aad6b", "amount": "0.0130775", "kind": "generation", "model": "strong", "request_id": "893566d558ec411fb95b34d4456cdee8", "case_id": "hard-refund", "arm": "router"}
+{"event": "settle", "call_id": "8b33001e95f84d72bb7442a11b3aad6b", "actual": "0.0011175"}
+{"event": "reserve", "call_id": "e4286de0e4b7422abfd20e513912fe3b", "amount": "0.0021069", "kind": "generation", "model": "cheap", "request_id": "d5b785cf87104ecebcc17e0c433647a2", "case_id": "hard-refund", "arm": "cheap"}
+{"event": "settle", "call_id": "e4286de0e4b7422abfd20e513912fe3b", "actual": "0.0001188"}
+{"event": "reserve", "call_id": "c70fc92906b34f67ac9a484cd862524f", "amount": "0.00392325", "kind": "generation", "model": "medium", "request_id": "403ffb8956ff440dbeb8b7578254c52a", "case_id": "hard-refund", "arm": "medium"}
+{"event": "settle", "call_id": "c70fc92906b34f67ac9a484cd862524f", "actual": "0.00019575"}
+{"event": "reserve", "call_id": "f4ddc82005cb4d9a981eb7e43ab29923", "amount": "0.0130775", "kind": "generation", "model": "strong", "request_id": "77252f95c1b64bdba1fd22cb8ecbd7b7", "case_id": "hard-refund", "arm": "strong"}
+{"event": "settle", "call_id": "f4ddc82005cb4d9a981eb7e43ab29923", "actual": "0.0013725"}

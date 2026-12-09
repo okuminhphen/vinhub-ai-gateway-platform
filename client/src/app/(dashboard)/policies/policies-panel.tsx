@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Card, DataTable, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
-import { getEvaluationRun, type EvaluationRunView } from "@/lib/evaluations";
+import { getEvaluationRun } from "@/lib/evaluations";
 import { getToken, type Application } from "@/lib/f02Api";
-import { fallbackErrors, f03Api, messageOf, type Activation, type CatalogModel, type PolicyList, type PolicyValidation,
+import { fallbackErrors, f03Api, messageOf, type Activation, type ActivationReadiness, type CatalogModel, type PolicyList,
   type PolicyVersion, type RuntimeCheck } from "@/lib/f03Api";
 import { GateChecksTable } from "../../evaluations/report-panels";
 import { PolicyEditor } from "./policy-editor";
@@ -41,25 +41,78 @@ async function readRegression(policy: PolicyVersion, runId: string, signal?: Abo
   return result;
 }
 
-function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
-  policy: PolicyVersion; gateAvailable: boolean; initialRunId: string;
+const nextSteps: Record<string, string> = {
+  VALIDATION_ERROR: "Sửa các trường dưới đây rồi lưu phiên bản mới.",
+  EVIDENCE_MISSING: "Kiểm tra mã lượt chạy hoặc chạy hồi quy cho phiên bản này.",
+  EVIDENCE_RUN_INCOMPLETE: "Đợi lượt chạy hoàn tất rồi kiểm tra lại.",
+  RUN_NOT_COMPLETED: "Đợi lượt chạy hoàn tất rồi kiểm tra lại.",
+  EVIDENCE_FAILED: "Xem tiêu chí chưa đạt, điều chỉnh policy và chạy lại hồi quy.",
+  GATE_FAILED: "Xem tiêu chí chưa đạt, điều chỉnh policy và chạy lại hồi quy.",
+  EVIDENCE_VERSION_MISMATCH: "Chọn báo cáo của đúng phiên bản hoặc chạy lại hồi quy.",
+  SNAPSHOT_MISMATCH: "Chọn báo cáo khớp phiên bản và cấu hình hiện tại hoặc chạy lại hồi quy.",
+  EVIDENCE_REVOKED: "Chạy lại hồi quy cho phiên bản này.",
+  EVIDENCE_EXPIRED: "Chạy lại hồi quy cho phiên bản này.",
+  NON_PRODUCTION_SOURCE: "Chọn lượt hồi quy live đủ điều kiện production.",
+  EVIDENCE_INSUFFICIENT: "Bổ sung số đo còn thiếu rồi chạy lại hồi quy.",
+  INSUFFICIENT_DATA: "Bổ sung số đo còn thiếu rồi chạy lại hồi quy.",
+};
+
+async function readReview(policy: PolicyVersion, runId: string, signal?: AbortSignal) {
+  const [readiness, report] = await Promise.all([
+    f03Api.activationReadiness(policy, runId),
+    runId ? readRegression(policy, runId, signal).then(
+      (result) => ({ report: result, reportError: "" }),
+      (reason: unknown) => ({ report: undefined, reportError: messageOf(reason) }),
+    ) : Promise.resolve({ report: undefined, reportError: "" }),
+  ]);
+  return { readiness, ...report, checkedAt: Date.now() };
+}
+
+function ReadinessStatus({ result, reportError, busy }: {
+  result?: ActivationReadiness; reportError?: string; busy: boolean;
+}) {
+  if (!result && !busy) return null;
+  const ready = result?.ready && !reportError;
+  const active = result?.reason === "ALREADY_ACTIVE";
+  const tip = result?.reason ? nextSteps[result.reason] : undefined;
+  return <div className="space-y-2 rounded-md border border-[var(--line)] px-3 py-2 text-sm">
+    <div role="status" className="flex flex-wrap items-center gap-2">
+      {busy ? "Đang kiểm tra điều kiện kích hoạt…" : result && <>
+        <StatusBadge tone={ready || active ? "green" : "amber"}>
+          {active ? "Đang áp dụng" : ready ? "Có thể kích hoạt" : "Chưa thể kích hoạt"}
+        </StatusBadge>
+        {!active && <span>{result.ready && reportError ? reportError + " Hãy kiểm tra lại báo cáo." : result.message}</span>}
+      </>}
+    </div>
+    {!busy && tip && <p className="text-[var(--muted)]">{tip}</p>}
+    {!busy && result && result.issues.length > 0 && <ul className="list-disc space-y-1 pl-5 text-[var(--error)]">
+      {result.issues.map((issue) => <li key={issue.code + issue.path}><code>{issue.path}</code> · {issue.message}</li>)}
+    </ul>}
+  </div>;
+}
+
+const expiredReadiness: ActivationReadiness = {
+  ready: false, reason: "EVIDENCE_EXPIRED", message: "Bằng chứng hồi quy đã hết hiệu lực.", issues: [], valid_until: null,
+};
+const fixtureReadiness: ActivationReadiness = {
+  ready: false, reason: "NON_PRODUCTION_SOURCE", message: "Lượt hồi quy dùng dữ liệu mẫu.", issues: [], valid_until: null,
+};
+
+function ReviewPolicy({ policy, initialRunId, refresh, close }: {
+  policy: PolicyVersion; initialRunId: string;
   refresh: () => Promise<void>; close: () => void;
 }) {
-  const [validation, setValidation] = useState<PolicyValidation>();
   const [runId, setRunId] = useState(initialRunId);
-  const [report, setReport] = useState<Extract<EvaluationRunView, { status: "completed" }>>();
-  const [reportCheckedAt, setReportCheckedAt] = useState(0);
+  const [review, setReview] = useState<Awaited<ReturnType<typeof readReview>>>();
+  const [clock, setClock] = useState(0);
   const [confirmed, confirm] = useState(false);
-  const [busy, setBusy] = useState(Boolean(initialRunId));
+  const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!initialRunId) return;
     const controller = new AbortController();
-    void readRegression(policy, initialRunId, controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      setReport(result);
-      setReportCheckedAt(Date.now());
+    void readReview(policy, initialRunId, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setReview(result);
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) setError(messageOf(reason));
     }).finally(() => {
@@ -76,38 +129,40 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
 
   function checkReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setReport(undefined);
+    setReview(undefined);
     confirm(false);
-    void perform(async () => {
-      setReport(await readRegression(policy, runId.trim()));
-      setReportCheckedAt(Date.now());
-    });
+    void perform(async () => { setReview(await readReview(policy, runId.trim())); });
   }
 
-  const evidence = report?.evidence;
-  const expiresAt = Date.parse(evidence?.valid_until ?? "");
-  const expired = Number.isFinite(expiresAt) && expiresAt <= reportCheckedAt;
+  const report = review?.report;
+  const isFixture = report?.execution_mode === "fixture";
+  const expiresAt = Date.parse(review?.readiness.valid_until ?? "");
+  const expired = Number.isFinite(expiresAt) && expiresAt <= Math.max(clock, review?.checkedAt ?? 0);
 
   useEffect(() => {
     if (!Number.isFinite(expiresAt) || expired) return;
     const delay = Math.max(0, Math.min(expiresAt - Date.now(), 2_147_483_647));
-    const timer = window.setTimeout(() => { setReportCheckedAt(Date.now()); confirm(false); }, delay);
+    const timer = window.setTimeout(() => { setClock(Date.now()); confirm(false); }, delay);
     return () => window.clearTimeout(timer);
-  }, [expiresAt, expired, reportCheckedAt]);
+  }, [expiresAt, expired, clock, review]);
 
-  const eligible = gateAvailable && report?.execution_mode === "live" && report.report.execution_mode === "live"
-    && report.report.eligible_for_production && report.regression?.status === "pass"
-    && evidence?.execution_mode === "live" && evidence.eligible_for_production && evidence.regression.status === "pass"
-    && evidence.binding.dataset_split === "held_out" && !evidence.revoked_at
-    && Date.parse(evidence.completed_at) <= reportCheckedAt && expiresAt > reportCheckedAt;
+  const readiness = expired ? expiredReadiness : review?.readiness.ready && isFixture ? fixtureReadiness : review?.readiness;
+  const eligible = readiness?.ready && report;
   const activate = () => perform(async () => {
-    if (!report || !eligible || !validation?.valid || !confirmed || policy.status === "active") return;
-    if (!evidence?.valid_until || Date.parse(evidence.valid_until) <= Date.now()) {
-      setReportCheckedAt(Date.now());
+    if (!eligible || !confirmed) return;
+    if (expiresAt <= Date.now()) {
+      setClock(Date.now());
       confirm(false);
-      throw new Error("Bằng chứng hồi quy đã hết hiệu lực.");
+      return;
     }
-    await f03Api.activate(policy, report.run_id);
+    try {
+      await f03Api.activate(policy, report.run_id);
+    } catch (reason) {
+      confirm(false);
+      setReview(undefined);
+      setReview(await readReview(policy, report.run_id).catch(() => undefined));
+      throw reason;
+    }
     await refresh();
     close();
   });
@@ -119,31 +174,24 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
     </div>
     <p className="text-sm">Thử model dự phòng khi: {fallbackErrors.filter((item) => policy.fallback_on.includes(item.id))
       .map((item) => item.label).join(", ") || "không có loại lỗi nào"}.</p>
-    <button className={btnGhost} disabled={busy} type="button" onClick={() => void perform(async () => {
-      setValidation(await f03Api.validate(policy));
-      confirm(false);
-    })}>Kiểm tra cấu hình</button>
-    {validation && (validation.valid ? <p role="status">Cấu hình hợp lệ.</p> :
-      <ul role="alert" className="list-disc space-y-1 pl-5 text-sm text-[var(--error)]">
-        {validation.issues.map((issue) => <li key={issue.code + issue.path}><code>{issue.path}</code> · {issue.message}</li>)}
-      </ul>)}
     <form onSubmit={checkReport} className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Regression held-out</h3>
         {policy.status === "draft" && <Link className={btnGhost} href={{ pathname: "/evaluations", query: {
           kind: "regression", policy_id: policy.id, policy_version: policy.version,
-        } }}>Run Regression</Link>}
+        } }}>Chạy hồi quy</Link>}
       </div>
-      <label className="grid gap-1 text-sm">Mã lượt chạy hồi quy<input className={input} value={runId} required disabled={busy}
-        onChange={(event) => { setRunId(event.target.value); setReport(undefined); confirm(false); }} /></label>
-      <button className={btnGhost} type="submit" disabled={busy || !runId.trim()}>Kiểm tra báo cáo</button>
+      <label className="grid gap-1 text-sm">Mã lượt chạy hồi quy<input className={input} value={runId} disabled={busy}
+        maxLength={128} onChange={(event) => {
+          setRunId(event.target.value); setReview(undefined); confirm(false); setError("");
+        }} /></label>
+      <button className={btnGhost} type="submit" disabled={busy}>{runId.trim() ? "Kiểm tra báo cáo" : "Kiểm tra lại"}</button>
     </form>
+    <ReadinessStatus result={readiness} reportError={review?.reportError} busy={busy} />
     {report && <div className="min-w-0 space-y-2">
       <p role="status" className="text-sm">
         <strong>{report.regression?.status.toUpperCase() ?? "Hoàn tất"}</strong>
         {report.execution_mode === "fixture" && " · Dữ liệu mẫu (fixture)"}
-        {expired && report.execution_mode !== "fixture" && " · Bằng chứng đã hết hiệu lực."}
-        {!eligible && " · Chưa có bằng chứng đủ điều kiện kích hoạt."}
       </p>
       <p className="break-words text-sm text-[var(--muted)]">
         Dataset {report.report.dataset_version} · Baseline {report.report.baseline.baseline_model_id}
@@ -154,10 +202,10 @@ function ReviewPolicy({ policy, gateAvailable, initialRunId, refresh, close }: {
     </div>}
     <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={confirmed} onChange={(event) => confirm(event.target.checked)}
-        disabled={busy || !eligible || !validation?.valid || policy.status === "active"} />
+        disabled={busy || !eligible} />
       Xác nhận áp dụng phiên bản {policy.version}
     </label>
-    <button className={btnPrimary} disabled={busy || !eligible || !validation?.valid || !confirmed || policy.status === "active"}
+    <button className={btnPrimary} disabled={busy || !eligible || !confirmed}
       type="button" onClick={() => void activate()}>Kích hoạt phiên bản</button>
     <ErrorNote message={error} />
   </Card>;
@@ -244,7 +292,7 @@ export function PoliciesPanel({ policies, models, apps, history, refresh, linked
         inspect(version);
       }} />}
     {review && <ReviewPolicy key={JSON.stringify([review.policy.id, review.policy.version, review.runId])}
-      policy={review.policy} initialRunId={review.runId} gateAvailable={policies.production_gate_available} refresh={async () => {
+      policy={review.policy} initialRunId={review.runId} refresh={async () => {
       setVersions(undefined);
       await refresh();
     }} close={() => setReview(undefined)} />}

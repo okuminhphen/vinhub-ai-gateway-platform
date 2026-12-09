@@ -1,0 +1,1753 @@
+{
+  "scope": "isolated F05 evaluation, Clean v1 development text, live Jev and historical scored answers",
+  "dataset": "clean_v1/dev",
+  "cases": [
+    {
+      "case_id": "attached_cu-004",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-005",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-008",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-010",
+      "strong_only": true,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gpt54_mini",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-014",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-017",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "cs-209_extract",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "cs-217_extract",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "cs-222_extract",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "cs-230_extract",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-040",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-042",
+      "strong_only": true,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gpt54_mini",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-044",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-045",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-047",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-048",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "cs-202_decision",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "cs-221_decision",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "cs-231_decision",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "cs-239_decision",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-022",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-024",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-025",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-028",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-030",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-031",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_cu-037",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "cs-206_handoff",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "cs-215_urgency",
+      "strong_only": true,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gpt54_mini",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "cs-220_guidance",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-004",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-005",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-007",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-010",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-017",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-020",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "it-106_extract",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-130_extract",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-133_extract",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-140_extract",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-040",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-042",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-044",
+      "strong_only": true,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gpt54_mini",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-047",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-048",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-050",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-104_decision",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-109_decision",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-122_decision",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-139_decision",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-022",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "jev_router": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-024",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-027",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-031",
+      "strong_only": false,
+      "jev_route_reason": "label",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-034",
+      "strong_only": true,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gpt54_mini",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-035",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "attached_it-038",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-110_handoff",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-115_urgency",
+      "strong_only": true,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gemini_flash_lite",
+          "correct": false
+        },
+        "oracle": {
+          "model": "gpt54_mini",
+          "correct": true
+        }
+      }
+    },
+    {
+      "case_id": "it-118_handoff",
+      "strong_only": false,
+      "jev_route_reason": "low_confidence",
+      "strategies": {
+        "fixed_cheap": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        },
+        "fixed_strong": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "jev_router": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "random_50_50": {
+          "model": "gpt54_mini",
+          "correct": true
+        },
+        "oracle": {
+          "model": "gemini_flash_lite",
+          "correct": true
+        }
+      }
+    }
+  ],
+  "dataset_sha256": "1cc8e3180469fe576a52616c6d947793c958b0f5cf93f5775c45aad179be9610",
+  "historical_matrix": "eval/results/f05-clean-2domain-dev",
+  "matrix_files": {
+    "answers_gemini_flash_lite.jsonl": "cd357ebde1b3866a4c7251ddcf45549bb763262596623de75825b1ba9a7a9426",
+    "answers_gpt54_mini.jsonl": "e1a2406669c6e0723bab464093c9f373b662593a5384e23a550ed49fb9278597",
+    "judge_reviews.jsonl": "abc36281eedcd7a78ed77e692541ede307ad95accf789def50bc259157a9b6e0"
+  },
+  "classifier": "jev-1.14.0",
+  "classifier_rubric": "eval/datasets/jev_classifier_v1/questions_v3.json",
+  "classifier_rubric_sha256": "9099d37efa87b8acff6ea2a1d00dd603ea75f118207283d54f602b34bda1992a",
+  "classifier_price_input_usd_per_million": "0.042",
+  "classifier_price_output_usd_per_million": "0",
+  "pricing_source": "https://typesafe.ai/pricing",
+  "confidence_threshold": 0.6,
+  "classifier_http_timeout_seconds": 4,
+  "classifier_retries": 0,
+  "model_policy": "easy/medium -> cheap; hard/low confidence/classifier error -> strong",
+  "generators": {
+    "gemini_flash_lite": "gemini-3.5-flash-lite",
+    "gpt54_mini": "gpt-5.4-mini"
+  },
+  "random_seed": 42,
+  "random_cheap_count": 30,
+  "oracle": "Lowest observed cost among correct models; if neither is correct, lowest observed cost.",
+  "prompt_scope": [
+    "pilot_cskh",
+    "pilot_it_helpdesk"
+  ],
+  "redacted_prompt_count": 0,
+  "strategies": {
+    "fixed_cheap": {
+      "correct": 43,
+      "total": 60,
+      "selected_cheap": 60,
+      "selected_strong": 0,
+      "strong_only_missed": 6,
+      "estimated_total_cost_usd": "0.0101828",
+      "historic_generator_cost_usd": "0.0101828",
+      "estimated_classifier_cost_usd": "0",
+      "missing_classifier_cost": 0,
+      "replayed_latency_ms": {
+        "p50": 773.5,
+        "p95": 5266,
+        "observed": 60
+      }
+    },
+    "fixed_strong": {
+      "correct": 46,
+      "total": 60,
+      "selected_cheap": 0,
+      "selected_strong": 60,
+      "strong_only_missed": 0,
+      "estimated_total_cost_usd": "0.09830850",
+      "historic_generator_cost_usd": "0.09830850",
+      "estimated_classifier_cost_usd": "0",
+      "missing_classifier_cost": 0,
+      "replayed_latency_ms": {
+        "p50": 1023.5,
+        "p95": 8750,
+        "observed": 60
+      }
+    },
+    "jev_router": {
+      "correct": 45,
+      "total": 60,
+      "selected_cheap": 12,
+      "selected_strong": 48,
+      "strong_only_missed": 1,
+      "estimated_total_cost_usd": "0.097740216",
+      "historic_generator_cost_usd": "0.09487695",
+      "estimated_classifier_cost_usd": "0.002863266",
+      "missing_classifier_cost": 0,
+      "replayed_latency_ms": {
+        "p50": 1148.0,
+        "p95": 8957,
+        "observed": 60
+      }
+    },
+    "random_50_50": {
+      "correct": 45,
+      "total": 60,
+      "selected_cheap": 30,
+      "selected_strong": 30,
+      "strong_only_missed": 3,
+      "estimated_total_cost_usd": "0.04234945",
+      "historic_generator_cost_usd": "0.04234945",
+      "estimated_classifier_cost_usd": "0",
+      "missing_classifier_cost": 0,
+      "replayed_latency_ms": {
+        "p50": 882.5,
+        "p95": 8141,
+        "observed": 60
+      }
+    },
+    "oracle": {
+      "correct": 49,
+      "total": 60,
+      "selected_cheap": 54,
+      "selected_strong": 6,
+      "strong_only_missed": 0,
+      "estimated_total_cost_usd": "0.02761790",
+      "historic_generator_cost_usd": "0.02761790",
+      "estimated_classifier_cost_usd": "0",
+      "missing_classifier_cost": 0,
+      "replayed_latency_ms": {
+        "p50": 781.0,
+        "p95": 7172,
+        "observed": 60
+      }
+    }
+  },
+  "strong_only_count": 6,
+  "strong_only_case_ids": [
+    "attached_cu-010",
+    "attached_cu-042",
+    "attached_it-034",
+    "attached_it-044",
+    "cs-215_urgency",
+    "it-115_urgency"
+  ],
+  "jev_route_reasons": {
+    "label": 25,
+    "low_confidence": 35
+  },
+  "jev_raw_difficulty_matches_reference": 41,
+  "random_expected_correct": 44.5,
+  "random_expected_cost_usd": "0.05424565"
+}

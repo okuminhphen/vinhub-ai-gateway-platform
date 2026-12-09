@@ -65,6 +65,7 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 - Mặc định `F03_RUNTIME_DRIFT_MODE=warn`: ghi log, hiện trạng thái trên màn Policies và trả trong API. `off` tắt phần báo cáo. Cả hai chế độ **không chặn traffic**. Kích hoạt và khôi phục luôn cần bằng chứng khớp cấu hình đang chạy, nên khi runtime đã đổi thì phải chạy lại hồi quy trước khi áp dụng, kể cả khi khôi phục phiên bản cũ.
 - **Quyết định (đã duyệt ngày 29/11/2026):** khi phát hiện lệch chỉ cảnh báo, không chặn traffic.
 - Đưa quy tắc an toàn vào fingerprint làm mọi bằng chứng hồi quy ghi trước thay đổi này hết khớp. Policy đang active tiếp tục phục vụ và hiện `drift` cho tới khi có lượt hồi quy mới và Admin kích hoạt.
+- Màn Policies hiển thị điều kiện đang chặn kích hoạt và bước xử lý dựa trên kết quả kiểm tra của backend. [Đặc tả kiểm tra điều kiện kích hoạt](../009-policy-activation-readiness/spec.md)
 
 ## Success Criteria
 

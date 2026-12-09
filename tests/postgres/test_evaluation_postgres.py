@@ -330,6 +330,14 @@ def test_live_regression_via_postgres_repo_unlocks_f03_activation(f03_client, po
 
     if hasattr(fastapi_app.state, "gateway"):
         monkeypatch.setattr(fastapi_app.state.gateway, "routing_fingerprint", resolver.routing_fingerprint)
+    before = read_active_snapshot(postgres_url, app_id)
+    readiness = client.get(
+        f"{POLICIES}/{draft['id']}/versions/{draft['version']}/activation-readiness",
+        headers=admin, params={"evaluation_run_id": run.run_id},
+    )
+    assert readiness.status_code == 200, readiness.text
+    assert readiness.json()["ready"] is True
+    assert read_active_snapshot(postgres_url, app_id) == before
     activated = client.post(
         f"{POLICIES}/{draft['id']}/activate",
         headers=admin,

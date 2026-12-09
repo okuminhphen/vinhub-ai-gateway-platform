@@ -19,6 +19,7 @@ from src.db import is_postgres
 from src.models.f02 import User
 from src.models.policy import (
     ActivateRequest,
+    ActivationReadiness,
     ActivationRecord,
     Actor,
     AuditLog,
@@ -68,8 +69,10 @@ def _memory_policy_store() -> PolicyStore:
 GateFactory = Callable[[PostgresPolicyStore], GateEvidenceProvider]
 
 
-def _database_policy_gate(store: PostgresPolicyStore, routing_fingerprint: str | None) -> GateEvidenceProvider:
-    records = PostgresRegressionStore(store.conn, lock_reads=True)
+def _database_policy_gate(
+    store: PostgresPolicyStore, routing_fingerprint: str | None, *, lock_reads: bool,
+) -> GateEvidenceProvider:
+    records = PostgresRegressionStore(store.conn, lock_reads=lock_reads)
     if not records.configured():
         return UnconfiguredGateProvider()
     resolver = GateResolver(records, routing_fingerprint=routing_fingerprint)
@@ -89,7 +92,7 @@ def get_policy_gate(request: Request, fingerprint: FingerprintDep) -> GateFactor
     sources: EvaluationSources | None = getattr(request.app.state, "evaluation_sources", None)
     if sources is not None and sources.production_gate is not None:
         return sources.production_gate
-    return lambda store: _database_policy_gate(store, fingerprint)
+    return lambda store: _database_policy_gate(store, fingerprint, lock_reads=request.method != "GET")
 
 
 def get_catalog_verifier() -> CatalogVerifier:
@@ -302,6 +305,15 @@ def validate_policy(
 @router.post("/admin/routing-policies/{policy_id}/activate")
 def activate_policy(policy_id: str, body: ActivateRequest, actor: AdminDep, svc: ServicesDep) -> ActivationRecord:
     return svc.activation.activate(actor, policy_id, body)
+
+
+@router.get("/admin/routing-policies/{policy_id}/versions/{version}/activation-readiness")
+def get_activation_readiness(
+    policy_id: str, version: str, actor: AdminDep, svc: ServicesDep, response: Response,
+    evaluation_run_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
+) -> ActivationReadiness:
+    response.headers["Cache-Control"] = "no-store"
+    return svc.activation.readiness(actor, policy_id, version, evaluation_run_id)
 
 
 @router.post("/admin/routing-policies/{policy_id}/rollback")

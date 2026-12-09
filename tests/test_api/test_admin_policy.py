@@ -185,6 +185,75 @@ async def test_validate_returns_actionable_issue(client, services, auth_headers)
     assert {"code": "MODEL_NOT_FOUND", "path": "rules[0].primary_model"}.items() <= result["issues"][0].items()
 
 
+async def test_activation_readiness_requires_admin_and_matches_version(client, services, auth_headers):
+    admin, engineer, _ = auth_headers
+    root = "/api/v1/admin/routing-policies"
+    policy = (await client.post(root, json=_policy_body(await _seed(client, admin)), headers=admin)).json()
+    path = f"{root}/{policy['id']}/versions/{policy['version']}/activation-readiness"
+    assert (await client.get(path)).status_code == 401
+    assert (await client.get(path, headers=engineer)).status_code == 403
+    missing = f"{root}/{policy['id']}/versions/missing/activation-readiness"
+    assert (await client.get(missing, headers=admin)).status_code == 404
+
+
+async def test_activation_readiness_explains_validation_and_missing_evidence(client, services, auth_headers):
+    admin, _, _ = auth_headers
+    root = "/api/v1/admin/routing-policies"
+    ids = await _seed(client, admin)
+    body = _policy_body(ids)
+    body["rules"][0]["primary_model"] = "ghost"
+    policy = (await client.post(root, json=body, headers=admin)).json()
+    path = f"{root}/{policy['id']}/versions/{policy['version']}/activation-readiness"
+    response = await client.get(path, headers=admin)
+    assert response.status_code == 200
+    assert response.json()["reason"] == "VALIDATION_ERROR"
+    assert response.json()["issues"][0]["path"] == "rules[0].primary_model"
+
+    policy = (await client.patch(f"{root}/{policy['id']}", json={"rules": _policy_body(ids)["rules"]},
+                                 headers=admin)).json()
+    path = f"{root}/{policy['id']}/versions/{policy['version']}/activation-readiness"
+    response = await client.get(path, headers=admin)
+    assert response.json()["reason"] == "REGRESSION_REQUIRED"
+    response = await client.get(path, params={"evaluation_run_id": "unknown"}, headers=admin)
+    assert response.json()["reason"] == "EVIDENCE_MISSING"
+
+
+async def test_activation_readiness_is_read_only_and_rechecks_expiry(client, services, auth_headers):
+    admin, _, _ = auth_headers
+    root = "/api/v1/admin/routing-policies"
+    policy = (await client.post(root, json=_policy_body(await _seed(client, admin)), headers=admin)).json()
+    path = f"{root}/{policy['id']}/versions/{policy['version']}/activation-readiness"
+    now = datetime.now(UTC)
+    services.store.clock = lambda: now
+    version = services.store.versions[policy["version"]]
+    services.gate.add(GateReport(
+        evaluation_run_id="eval_1", kind="regression", run_status="completed", status="pass",
+        policy_version=version.version, config_hash=version.snapshot.config_hash,
+        dataset_version="heldout_v1", held_out=True, criteria_version="c1",
+        valid_until=now + timedelta(hours=1),
+    ))
+    audit = list(services.store.audit)
+    params = {"evaluation_run_id": "eval_1"}
+    response = await client.get(path, params=params, headers=admin)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["ready"] is True and response.json()["valid_until"]
+    assert services.store.active_for(None) is None
+    assert services.store.activations == [] and services.store.audit == audit
+    assert (await client.post(f"{root}/{policy['id']}/activate", headers=admin, json={
+        **params, "version": version.version, "confirm": False,
+    })).json()["error"]["details"]["reason"] == "CONFIRMATION_REQUIRED"
+
+    now += timedelta(hours=1)
+    activation = await client.post(f"{root}/{policy['id']}/activate", headers=admin, json={
+        **params, "version": version.version, "confirm": True,
+    })
+    assert activation.status_code == 409
+    assert activation.json()["error"]["details"]["reason"] == "EVIDENCE_EXPIRED"
+    assert (await client.get(path, params=params, headers=admin)).json()["reason"] == "EVIDENCE_EXPIRED"
+    assert services.store.active_for(None) is None and services.store.audit == audit
+
+
 async def test_patch_creates_new_version_and_rejects_bad_schema(client, services, auth_headers):
     admin, _, _ = auth_headers
     ids = await _seed(client, admin)

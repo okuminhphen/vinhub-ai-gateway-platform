@@ -1,0 +1,1208 @@
+{
+  "model": "jev-1.14.0",
+  "dataset": "jev_classifier_v1",
+  "split": "test",
+  "cases": 24,
+  "test_prompts_sha256": "c4ee8d88e2a887196db507bce8933e0c5b7b9f4ed35c5885fc2eafec23303425",
+  "rubrics": {
+    "v1": {
+      "file": "questions.json",
+      "sha256": "7ac196102886e57c6ba83f8e171a757eaf1fc41bad48f3e6eb494f58e0172c81"
+    },
+    "v2": {
+      "file": "questions_v2.json",
+      "sha256": "50187ffe177dc41af9357bd4ba1f7d774ccbdbed233d8e2ee05b6086a6a2c598"
+    },
+    "v3": {
+      "file": "questions_v3.json",
+      "sha256": "9099d37efa87b8acff6ea2a1d00dd603ea75f118207283d54f602b34bda1992a"
+    }
+  },
+  "difficulty_confidence_threshold": 0.6,
+  "dev_selected_version": "v3",
+  "ordering": "Round-robin by test prompt with rotating rubric order.",
+  "test_labels_sha256": "30312b456dfaeab9e8b50fca356b9a18971dc064e5d944f8dcaf893f97ea0634",
+  "versions": {
+    "v1": {
+      "total": 24,
+      "difficulty_correct": 18,
+      "task_type_correct": 23,
+      "both_correct": 17,
+      "hard_total": 8,
+      "hard_correct": 5,
+      "accepted_hard_missed": 0,
+      "difficulty_accepted": 17,
+      "difficulty_accepted_incorrect": 2,
+      "difficulty_abstained": 7,
+      "difficulty_confusion": {
+        "easy": {
+          "easy": 8
+        },
+        "medium": {
+          "medium": 5,
+          "easy": 3
+        },
+        "hard": {
+          "hard": 5,
+          "medium": 3
+        }
+      },
+      "metrics_by_domain": {
+        "cskh": {
+          "total": 12,
+          "difficulty_correct": 8,
+          "task_type_correct": 11
+        },
+        "it-helpdesk": {
+          "total": 12,
+          "difficulty_correct": 10,
+          "task_type_correct": 12
+        }
+      },
+      "mean_confidence": {
+        "difficulty": {
+          "correct": 0.813,
+          "incorrect": 0.455
+        },
+        "task_type": {
+          "correct": 0.908,
+          "incorrect": 0.67
+        }
+      },
+      "request_errors": {},
+      "tokens": {
+        "input_tokens": 22131,
+        "output_tokens": 3350
+      },
+      "classifier_latency_ms": {
+        "p50": 197.0,
+        "p95": 233
+      },
+      "case_results": [
+        {
+          "case_id": "jev-test-001",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 1.0,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "translation",
+          "predicted_task_type": "translation",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-002",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.82,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "extraction",
+          "predicted_task_type": "extraction",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-003",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.77,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "extraction",
+          "predicted_task_type": "extraction",
+          "task_type_confidence": 0.4,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-004",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "coding",
+          "predicted_task_type": "coding",
+          "task_type_confidence": 0.96,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-005",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 1.0,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "rewriting",
+          "predicted_task_type": "rewriting",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-006",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.86,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.97,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-007",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "creative_writing",
+          "predicted_task_type": "creative_writing",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-008",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.96,
+          "difficulty_accepted": true,
+          "difficulty_correct": false,
+          "expected_task_type": "translation",
+          "predicted_task_type": "translation",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-009",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.34,
+          "difficulty_accepted": false,
+          "difficulty_correct": false,
+          "expected_task_type": "summarization",
+          "predicted_task_type": "summarization",
+          "task_type_confidence": 0.97,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-010",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.67,
+          "difficulty_accepted": true,
+          "difficulty_correct": false,
+          "expected_task_type": "creative_writing",
+          "predicted_task_type": "creative_writing",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-011",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.7,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "coding",
+          "predicted_task_type": "coding",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-012",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.77,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "question_answering",
+          "predicted_task_type": "question_answering",
+          "task_type_confidence": 0.96,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-013",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.37,
+          "difficulty_accepted": false,
+          "difficulty_correct": false,
+          "expected_task_type": "rewriting",
+          "predicted_task_type": "rewriting",
+          "task_type_confidence": 0.94,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-014",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.94,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.99,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-015",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "conversion",
+          "predicted_task_type": "conversion",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-016",
+          "domain": "cskh",
+          "case_kind": "boundary",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.26,
+          "difficulty_accepted": false,
+          "difficulty_correct": false,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.69,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-017",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "conversion",
+          "predicted_task_type": "conversion",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-018",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.97,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "coding",
+          "predicted_task_type": "coding",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-019",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.25,
+          "difficulty_accepted": false,
+          "difficulty_correct": true,
+          "expected_task_type": "summarization",
+          "predicted_task_type": "summarization",
+          "task_type_confidence": 0.74,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-020",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.76,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "general",
+          "predicted_task_type": "general",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-021",
+          "domain": "it-helpdesk",
+          "case_kind": "boundary",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.44,
+          "difficulty_accepted": false,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.52,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-022",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.13,
+          "difficulty_accepted": false,
+          "difficulty_correct": false,
+          "expected_task_type": "rewriting",
+          "predicted_task_type": "rewriting",
+          "task_type_confidence": 0.83,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-023",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.49,
+          "difficulty_accepted": false,
+          "difficulty_correct": true,
+          "expected_task_type": "question_answering",
+          "predicted_task_type": "question_answering",
+          "task_type_confidence": 0.91,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-024",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.94,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "question_answering",
+          "predicted_task_type": "extraction",
+          "task_type_confidence": 0.67,
+          "task_type_correct": false
+        }
+      ]
+    },
+    "v2": {
+      "total": 24,
+      "difficulty_correct": 22,
+      "task_type_correct": 22,
+      "both_correct": 20,
+      "hard_total": 8,
+      "hard_correct": 7,
+      "accepted_hard_missed": 1,
+      "difficulty_accepted": 22,
+      "difficulty_accepted_incorrect": 1,
+      "difficulty_abstained": 2,
+      "difficulty_confusion": {
+        "easy": {
+          "easy": 8
+        },
+        "medium": {
+          "medium": 7,
+          "easy": 1
+        },
+        "hard": {
+          "hard": 7,
+          "medium": 1
+        }
+      },
+      "metrics_by_domain": {
+        "cskh": {
+          "total": 12,
+          "difficulty_correct": 11,
+          "task_type_correct": 11
+        },
+        "it-helpdesk": {
+          "total": 12,
+          "difficulty_correct": 11,
+          "task_type_correct": 11
+        }
+      },
+      "mean_confidence": {
+        "difficulty": {
+          "correct": 0.838,
+          "incorrect": 0.525
+        },
+        "task_type": {
+          "correct": 0.906,
+          "incorrect": 0.6
+        }
+      },
+      "request_errors": {},
+      "tokens": {
+        "input_tokens": 25059,
+        "output_tokens": 3351
+      },
+      "classifier_latency_ms": {
+        "p50": 199.0,
+        "p95": 241
+      },
+      "case_results": [
+        {
+          "case_id": "jev-test-001",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 1.0,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "translation",
+          "predicted_task_type": "translation",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-002",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "extraction",
+          "predicted_task_type": "extraction",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-003",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.7,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "extraction",
+          "predicted_task_type": "extraction",
+          "task_type_confidence": 0.34,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-004",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.94,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "coding",
+          "predicted_task_type": "coding",
+          "task_type_confidence": 0.96,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-005",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.96,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "rewriting",
+          "predicted_task_type": "rewriting",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-006",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.92,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.92,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-007",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.97,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "creative_writing",
+          "predicted_task_type": "creative_writing",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-008",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.88,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "translation",
+          "predicted_task_type": "translation",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-009",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.62,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "summarization",
+          "predicted_task_type": "summarization",
+          "task_type_confidence": 0.82,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-010",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.7,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "creative_writing",
+          "predicted_task_type": "creative_writing",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-011",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.62,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "coding",
+          "predicted_task_type": "coding",
+          "task_type_confidence": 0.97,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-012",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.82,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "question_answering",
+          "predicted_task_type": "question_answering",
+          "task_type_confidence": 0.97,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-013",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.97,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "rewriting",
+          "predicted_task_type": "rewriting",
+          "task_type_confidence": 0.84,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-014",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.89,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.98,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-015",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 1.0,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "conversion",
+          "predicted_task_type": "conversion",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-016",
+          "domain": "cskh",
+          "case_kind": "boundary",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.77,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.61,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-017",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "conversion",
+          "predicted_task_type": "conversion",
+          "task_type_confidence": 0.99,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-018",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.83,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "coding",
+          "predicted_task_type": "coding",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-019",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.22,
+          "difficulty_accepted": false,
+          "difficulty_correct": false,
+          "expected_task_type": "summarization",
+          "predicted_task_type": "summarization",
+          "task_type_confidence": 0.74,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-020",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.76,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "general",
+          "predicted_task_type": "general",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-021",
+          "domain": "it-helpdesk",
+          "case_kind": "boundary",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.8,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "question_answering",
+          "task_type_confidence": 0.44,
+          "task_type_correct": false
+        },
+        {
+          "case_id": "jev-test-022",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.83,
+          "difficulty_accepted": true,
+          "difficulty_correct": false,
+          "expected_task_type": "rewriting",
+          "predicted_task_type": "rewriting",
+          "task_type_confidence": 0.9,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-023",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.34,
+          "difficulty_accepted": false,
+          "difficulty_correct": true,
+          "expected_task_type": "question_answering",
+          "predicted_task_type": "question_answering",
+          "task_type_confidence": 0.89,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-024",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "question_answering",
+          "predicted_task_type": "extraction",
+          "task_type_confidence": 0.76,
+          "task_type_correct": false
+        }
+      ]
+    },
+    "v3": {
+      "total": 24,
+      "difficulty_correct": 22,
+      "task_type_correct": 22,
+      "both_correct": 20,
+      "hard_total": 8,
+      "hard_correct": 8,
+      "accepted_hard_missed": 0,
+      "difficulty_accepted": 20,
+      "difficulty_accepted_incorrect": 0,
+      "difficulty_abstained": 4,
+      "difficulty_confusion": {
+        "easy": {
+          "easy": 8
+        },
+        "medium": {
+          "medium": 6,
+          "easy": 2
+        },
+        "hard": {
+          "hard": 8
+        }
+      },
+      "metrics_by_domain": {
+        "cskh": {
+          "total": 12,
+          "difficulty_correct": 12,
+          "task_type_correct": 11
+        },
+        "it-helpdesk": {
+          "total": 12,
+          "difficulty_correct": 10,
+          "task_type_correct": 11
+        }
+      },
+      "mean_confidence": {
+        "difficulty": {
+          "correct": 0.867,
+          "incorrect": 0.34
+        },
+        "task_type": {
+          "correct": 0.902,
+          "incorrect": 0.625
+        }
+      },
+      "request_errors": {},
+      "tokens": {
+        "input_tokens": 27123,
+        "output_tokens": 3351
+      },
+      "classifier_latency_ms": {
+        "p50": 206.5,
+        "p95": 235
+      },
+      "case_results": [
+        {
+          "case_id": "jev-test-001",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "translation",
+          "predicted_task_type": "translation",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-002",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "extraction",
+          "predicted_task_type": "extraction",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-003",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.61,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "extraction",
+          "predicted_task_type": "extraction",
+          "task_type_confidence": 0.33,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-004",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.94,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "coding",
+          "predicted_task_type": "coding",
+          "task_type_confidence": 0.92,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-005",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "rewriting",
+          "predicted_task_type": "rewriting",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-006",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.92,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-007",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.91,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "creative_writing",
+          "predicted_task_type": "creative_writing",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-008",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.86,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "translation",
+          "predicted_task_type": "translation",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-009",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "summarization",
+          "predicted_task_type": "summarization",
+          "task_type_confidence": 0.84,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-010",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.49,
+          "difficulty_accepted": false,
+          "difficulty_correct": true,
+          "expected_task_type": "creative_writing",
+          "predicted_task_type": "creative_writing",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-011",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.68,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "coding",
+          "predicted_task_type": "coding",
+          "task_type_confidence": 0.97,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-012",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.72,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "question_answering",
+          "predicted_task_type": "question_answering",
+          "task_type_confidence": 0.98,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-013",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "medium",
+          "difficulty_confidence": 0.97,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "rewriting",
+          "predicted_task_type": "rewriting",
+          "task_type_confidence": 0.8,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-014",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.94,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.98,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-015",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 1.0,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "conversion",
+          "predicted_task_type": "conversion",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-016",
+          "domain": "cskh",
+          "case_kind": "boundary",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.97,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "reasoning",
+          "task_type_confidence": 0.57,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-017",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.98,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "conversion",
+          "predicted_task_type": "conversion",
+          "task_type_confidence": 0.99,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-018",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.92,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "coding",
+          "predicted_task_type": "coding",
+          "task_type_confidence": 1.0,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-019",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.48,
+          "difficulty_accepted": false,
+          "difficulty_correct": false,
+          "expected_task_type": "summarization",
+          "predicted_task_type": "summarization",
+          "task_type_confidence": 0.76,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-020",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.55,
+          "difficulty_accepted": false,
+          "difficulty_correct": true,
+          "expected_task_type": "general",
+          "predicted_task_type": "general",
+          "task_type_confidence": 0.99,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-021",
+          "domain": "it-helpdesk",
+          "case_kind": "boundary",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.94,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "reasoning",
+          "predicted_task_type": "question_answering",
+          "task_type_confidence": 0.49,
+          "task_type_correct": false
+        },
+        {
+          "case_id": "jev-test-022",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "hard",
+          "predicted_difficulty": "hard",
+          "difficulty_confidence": 0.73,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "rewriting",
+          "predicted_task_type": "rewriting",
+          "task_type_confidence": 0.89,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-023",
+          "domain": "it-helpdesk",
+          "case_kind": "standard",
+          "expected_difficulty": "medium",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.2,
+          "difficulty_accepted": false,
+          "difficulty_correct": false,
+          "expected_task_type": "question_answering",
+          "predicted_task_type": "question_answering",
+          "task_type_confidence": 0.91,
+          "task_type_correct": true
+        },
+        {
+          "case_id": "jev-test-024",
+          "domain": "cskh",
+          "case_kind": "standard",
+          "expected_difficulty": "easy",
+          "predicted_difficulty": "easy",
+          "difficulty_confidence": 0.96,
+          "difficulty_accepted": true,
+          "difficulty_correct": true,
+          "expected_task_type": "question_answering",
+          "predicted_task_type": "extraction",
+          "task_type_confidence": 0.76,
+          "task_type_correct": false
+        }
+      ]
+    }
+  }
+}

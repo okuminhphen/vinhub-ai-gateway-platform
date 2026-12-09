@@ -1,0 +1,17 @@
+{
+  "dataset": "jev_classifier_v1",
+  "model": "jev-1.14.0",
+  "selection_split": "dev",
+  "questions": "eval/datasets/jev_classifier_v1/questions_v3.json",
+  "questions_sha256": "9099d37efa87b8acff6ea2a1d00dd603ea75f118207283d54f602b34bda1992a",
+  "difficulty_confidence_threshold": 0.6,
+  "low_confidence_behavior_for_evaluation": "Report as abstained. Raw-label accuracy still includes all cases.",
+  "held_out_run": null,
+  "selection_basis": {
+    "reference_hard_correct": 12,
+    "reference_hard_total": 12,
+    "both_labels_correct": 34,
+    "difficulty_accepted": 27,
+    "difficulty_accepted_incorrect": 0
+  }
+}

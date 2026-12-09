@@ -1,0 +1,679 @@
+{
+  "experiment": "eval_jev_three_tier_v1",
+  "classifier": "jev-1.14.0",
+  "confidence_threshold": 0.6,
+  "routes": {
+    "easy": [
+      "cheap",
+      "medium",
+      "strong"
+    ],
+    "medium": [
+      "medium",
+      "strong"
+    ],
+    "hard": [
+      "strong"
+    ]
+  },
+  "models": {
+    "cheap": {
+      "id": "gemini-3.5-flash-lite",
+      "reasoning_effort": "minimal",
+      "input_output_usd_per_million": [
+        "0.30",
+        "2.50"
+      ]
+    },
+    "medium": {
+      "id": "gpt-5.4-mini",
+      "reasoning_effort": "none",
+      "input_output_usd_per_million": [
+        "0.75",
+        "4.50"
+      ]
+    },
+    "strong": {
+      "id": "gpt-5.4",
+      "reasoning_effort": "low",
+      "input_output_usd_per_million": [
+        "2.50",
+        "15.00"
+      ]
+    }
+  },
+  "expected_cases_per_strategy": 6,
+  "budget_usd": "0.25",
+  "budget_exhausted": false,
+  "ledger_totals": {
+    "settled_usd": "0.013990710",
+    "pending_usd": "0",
+    "pending_calls": "0",
+    "committed_usd": "0.013990710",
+    "calls": "30"
+  },
+  "strategies": {
+    "router": {
+      "ran": 6,
+      "success": 6,
+      "correct": 6
+    },
+    "cheap": {
+      "ran": 6,
+      "success": 6,
+      "correct": 5
+    },
+    "medium": {
+      "ran": 6,
+      "success": 6,
+      "correct": 6
+    },
+    "strong": {
+      "ran": 6,
+      "success": 6,
+      "correct": 6
+    }
+  },
+  "cases": [
+    {
+      "case_id": "easy-pickup",
+      "request_id": "ff2e2bfcf672437b9b2ffd4a0817f991",
+      "strategy": "router",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 9500,
+      "answer_pass": true,
+      "difficulty": "easy",
+      "task_type": "extraction",
+      "confidence": 0.98,
+      "classifier_status": "success",
+      "selected_tier": "cheap",
+      "actual_tier": "cheap",
+      "actual_model": "gemini-3.5-flash-lite",
+      "attempts": [
+        {
+          "tier": "cheap",
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "easy-pickup",
+      "request_id": "4276ae6961ef48c7b5eec7c8cbe9dcaa",
+      "strategy": "cheap",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 532,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "cheap",
+      "actual_tier": "cheap",
+      "actual_model": "gemini-3.5-flash-lite",
+      "attempts": [
+        {
+          "tier": "cheap",
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "easy-pickup",
+      "request_id": "61728798428e4a2090fb1c81da373ea4",
+      "strategy": "medium",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 2265,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "medium",
+      "actual_tier": "medium",
+      "actual_model": "gpt-5.4-mini",
+      "attempts": [
+        {
+          "tier": "medium",
+          "model": "gpt-5.4-mini",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "easy-pickup",
+      "request_id": "67a22883729349ffbf607677df9ae31a",
+      "strategy": "strong",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 2235,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "strong",
+      "actual_tier": "strong",
+      "actual_model": "gpt-5.4",
+      "attempts": [
+        {
+          "tier": "strong",
+          "model": "gpt-5.4",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "easy-ticket",
+      "request_id": "768ef1e664ed4d35b371d899973f0919",
+      "strategy": "router",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1156,
+      "answer_pass": true,
+      "difficulty": "easy",
+      "task_type": "extraction",
+      "confidence": 0.96,
+      "classifier_status": "success",
+      "selected_tier": "cheap",
+      "actual_tier": "cheap",
+      "actual_model": "gemini-3.5-flash-lite",
+      "attempts": [
+        {
+          "tier": "cheap",
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "easy-ticket",
+      "request_id": "e86b323b5cf54aa0bf5b50f00ddf24a1",
+      "strategy": "cheap",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1375,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "cheap",
+      "actual_tier": "cheap",
+      "actual_model": "gemini-3.5-flash-lite",
+      "attempts": [
+        {
+          "tier": "cheap",
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "easy-ticket",
+      "request_id": "9cb5ed04df1d4c00b1a67269fd047b44",
+      "strategy": "medium",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 875,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "medium",
+      "actual_tier": "medium",
+      "actual_model": "gpt-5.4-mini",
+      "attempts": [
+        {
+          "tier": "medium",
+          "model": "gpt-5.4-mini",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "easy-ticket",
+      "request_id": "286c6d24c876407386aea94bd20d9e4c",
+      "strategy": "strong",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1312,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "strong",
+      "actual_tier": "strong",
+      "actual_model": "gpt-5.4",
+      "attempts": [
+        {
+          "tier": "strong",
+          "model": "gpt-5.4",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "medium-queue",
+      "request_id": "ac322ad988ef47d48cd3deae1ec48a52",
+      "strategy": "router",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1078,
+      "answer_pass": true,
+      "difficulty": "medium",
+      "task_type": "extraction",
+      "confidence": 0.86,
+      "classifier_status": "success",
+      "selected_tier": "medium",
+      "actual_tier": "medium",
+      "actual_model": "gpt-5.4-mini",
+      "attempts": [
+        {
+          "tier": "medium",
+          "model": "gpt-5.4-mini",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "medium-queue",
+      "request_id": "3241d97bc217485084a7caf60077dfaa",
+      "strategy": "cheap",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1485,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "cheap",
+      "actual_tier": "cheap",
+      "actual_model": "gemini-3.5-flash-lite",
+      "attempts": [
+        {
+          "tier": "cheap",
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "medium-queue",
+      "request_id": "8489fe73cf4b4f6c9ae0f715aae4219c",
+      "strategy": "medium",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 937,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "medium",
+      "actual_tier": "medium",
+      "actual_model": "gpt-5.4-mini",
+      "attempts": [
+        {
+          "tier": "medium",
+          "model": "gpt-5.4-mini",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "medium-queue",
+      "request_id": "9fd3d35729e84c80bff4958c30508f71",
+      "strategy": "strong",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1688,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "strong",
+      "actual_tier": "strong",
+      "actual_model": "gpt-5.4",
+      "attempts": [
+        {
+          "tier": "strong",
+          "model": "gpt-5.4",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "medium-credit",
+      "request_id": "8eea126bbecf44b4bbb78eb03060d8da",
+      "strategy": "router",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1047,
+      "answer_pass": true,
+      "difficulty": "medium",
+      "task_type": "question_answering",
+      "confidence": 0.82,
+      "classifier_status": "success",
+      "selected_tier": "medium",
+      "actual_tier": "medium",
+      "actual_model": "gpt-5.4-mini",
+      "attempts": [
+        {
+          "tier": "medium",
+          "model": "gpt-5.4-mini",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "medium-credit",
+      "request_id": "aa9c2c2b7776450da8dba1b0014ed0c3",
+      "strategy": "cheap",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 906,
+      "answer_pass": false,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "cheap",
+      "actual_tier": "cheap",
+      "actual_model": "gemini-3.5-flash-lite",
+      "attempts": [
+        {
+          "tier": "cheap",
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "medium-credit",
+      "request_id": "1c5adbdc5da24c0181d76778fdd3ee71",
+      "strategy": "medium",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1094,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "medium",
+      "actual_tier": "medium",
+      "actual_model": "gpt-5.4-mini",
+      "attempts": [
+        {
+          "tier": "medium",
+          "model": "gpt-5.4-mini",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "medium-credit",
+      "request_id": "7658aed8895c450bb5553a72a5fb9a56",
+      "strategy": "strong",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1453,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "strong",
+      "actual_tier": "strong",
+      "actual_model": "gpt-5.4",
+      "attempts": [
+        {
+          "tier": "strong",
+          "model": "gpt-5.4",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "hard-outage",
+      "request_id": "0e22f2aa617241128544d55a7c8b364b",
+      "strategy": "router",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 2906,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": "reasoning",
+      "confidence": 0.86,
+      "classifier_status": "success",
+      "selected_tier": "strong",
+      "actual_tier": "strong",
+      "actual_model": "gpt-5.4",
+      "attempts": [
+        {
+          "tier": "strong",
+          "model": "gpt-5.4",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "hard-outage",
+      "request_id": "77aedf48ae764f54a13bb028d2311aa2",
+      "strategy": "cheap",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 813,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "cheap",
+      "actual_tier": "cheap",
+      "actual_model": "gemini-3.5-flash-lite",
+      "attempts": [
+        {
+          "tier": "cheap",
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "hard-outage",
+      "request_id": "398bf6e2eedd4f59a837056be6f3203a",
+      "strategy": "medium",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 2062,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "medium",
+      "actual_tier": "medium",
+      "actual_model": "gpt-5.4-mini",
+      "attempts": [
+        {
+          "tier": "medium",
+          "model": "gpt-5.4-mini",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "hard-outage",
+      "request_id": "9422e15804bb4a73bfeff2a2a900d6ef",
+      "strategy": "strong",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 2313,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "strong",
+      "actual_tier": "strong",
+      "actual_model": "gpt-5.4",
+      "attempts": [
+        {
+          "tier": "strong",
+          "model": "gpt-5.4",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "hard-refund",
+      "request_id": "893566d558ec411fb95b34d4456cdee8",
+      "strategy": "router",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 2687,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": "reasoning",
+      "confidence": 0.52,
+      "classifier_status": "low_confidence",
+      "selected_tier": "strong",
+      "actual_tier": "strong",
+      "actual_model": "gpt-5.4",
+      "attempts": [
+        {
+          "tier": "strong",
+          "model": "gpt-5.4",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "hard-refund",
+      "request_id": "d5b785cf87104ecebcc17e0c433647a2",
+      "strategy": "cheap",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1313,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "cheap",
+      "actual_tier": "cheap",
+      "actual_model": "gemini-3.5-flash-lite",
+      "attempts": [
+        {
+          "tier": "cheap",
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "hard-refund",
+      "request_id": "403ffb8956ff440dbeb8b7578254c52a",
+      "strategy": "medium",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 1109,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "medium",
+      "actual_tier": "medium",
+      "actual_model": "gpt-5.4-mini",
+      "attempts": [
+        {
+          "tier": "medium",
+          "model": "gpt-5.4-mini",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    },
+    {
+      "case_id": "hard-refund",
+      "request_id": "77252f95c1b64bdba1fd22cb8ecbd7b7",
+      "strategy": "strong",
+      "status": "success",
+      "error_code": null,
+      "latency_ms": 2891,
+      "answer_pass": true,
+      "difficulty": "hard",
+      "task_type": null,
+      "confidence": null,
+      "classifier_status": "skipped",
+      "selected_tier": "strong",
+      "actual_tier": "strong",
+      "actual_model": "gpt-5.4",
+      "attempts": [
+        {
+          "tier": "strong",
+          "model": "gpt-5.4",
+          "outcome": "success",
+          "failure": null,
+          "output_error": null
+        }
+      ]
+    }
+  ]
+}

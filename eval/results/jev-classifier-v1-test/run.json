@@ -1,0 +1,24 @@
+{
+  "model": "jev-1.14.0",
+  "dataset": "jev_classifier_v1",
+  "split": "test",
+  "cases": 24,
+  "test_prompts_sha256": "c4ee8d88e2a887196db507bce8933e0c5b7b9f4ed35c5885fc2eafec23303425",
+  "rubrics": {
+    "v1": {
+      "file": "questions.json",
+      "sha256": "7ac196102886e57c6ba83f8e171a757eaf1fc41bad48f3e6eb494f58e0172c81"
+    },
+    "v2": {
+      "file": "questions_v2.json",
+      "sha256": "50187ffe177dc41af9357bd4ba1f7d774ccbdbed233d8e2ee05b6086a6a2c598"
+    },
+    "v3": {
+      "file": "questions_v3.json",
+      "sha256": "9099d37efa87b8acff6ea2a1d00dd603ea75f118207283d54f602b34bda1992a"
+    }
+  },
+  "difficulty_confidence_threshold": 0.6,
+  "dev_selected_version": "v3",
+  "ordering": "Round-robin by test prompt with rotating rubric order."
+}

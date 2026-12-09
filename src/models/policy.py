@@ -396,6 +396,14 @@ class ActivateRequest(BaseModel):
     confirm: bool = Field(default=False, strict=True)
 
 
+class ActivationReadiness(BaseModel):
+    ready: bool
+    reason: str | None = None
+    message: str
+    issues: list[ValidationIssue] = Field(default_factory=list)
+    valid_until: AwareDatetime | None = None
+
+
 class ActivationRecord(BaseModel):
     id: str
     action: Literal["activate", "rollback"]

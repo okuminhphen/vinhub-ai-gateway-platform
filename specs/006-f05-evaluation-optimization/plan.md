@@ -146,3 +146,52 @@ G1 cho phép xem biên chi phí × P95 × quality trên báo cáo benchmark lưu
 ## Complexity Tracking
 
 Chưa có ngoại lệ constitution. Adapter PostgreSQL, worker và artifact store theo stack G1 đã thống nhất. Tách module theo dataset, execution, scoring, reports và consumer để từng task có thể kiểm chứng riêng.
+
+## Pilot benchmark công khai với ngân sách giới hạn
+
+**Mục tiêu F05-02 đến F05-07.** Đo mức chênh chất lượng, chi phí và độ trễ khi thay một model cố định bằng policy Router trên ba loại tác vụ. Dùng bản ghi F05 development để sàng lọc ứng viên. Gate production tiếp tục theo F05-09 và bộ held-out theo ứng dụng.
+
+| Bộ đề | Ca pilot | Cách lấy mẫu | Cách chấm |
+| --- | ---: | --- | --- |
+| MMLU-Pro | 60 | Dùng tập 420 câu nếu có danh sách ID và nguồn kiểm tra được. Lấy 4 câu mỗi lĩnh vực khi có đủ 14 lĩnh vực, rồi lấy thêm 4 câu ở nhóm sát ứng dụng đã chọn. Nếu dùng split test gốc, ghi rõ nguồn thay cho tập 420. | Trích phương án cuối và đối chiếu nhãn đúng. |
+| HumanEval+ | 30/164 | Lấy 30 ID với seed cố định. Giữ nguyên mô tả hàm và bộ test mở rộng theo revision EvalPlus đã ghim. | Một lời giải mỗi câu. Tính pass@1 bằng test EvalPlus trong môi trường cô lập, không mạng, không credential, có giới hạn thời gian và tài nguyên. |
+| MATH-500 | 30/500 | Lấy mẫu phân tầng theo chủ đề và giữ độ phủ nhiều mức khó. Chốt seed và ID trước khi chạy. | Trích đáp án cuối, chuẩn hóa và kiểm tra tương đương toán học. |
+
+Nguồn dữ liệu và cách chấm tham chiếu. [MMLU-Pro](https://github.com/TIGER-AI-Lab/MMLU-Pro) · [EvalPlus](https://github.com/evalplus/evalplus) · [MATH-500](https://github.com/openai/prm800k#math-splits)
+
+### Thứ tự thực thi
+
+1. **Khóa cấu hình và tập mẫu.** Lưu manifest gồm dataset revision, split, seed, case ID, nhóm, hash dữ liệu và phiên bản cách chấm. Chỉ định app thử, policy ID/version, hai model ID/revision cho Always Cheap và Always Strong, tham số sinh theo từng bộ và trần USD cộng dồn. Ghim các thiết lập dùng chung để ba chiến lược nhận cùng câu và cấu hình tương đương. Dùng F01 egress theo quyền app và vô hiệu hóa cache phản hồi cho lượt đo.
+2. **Kiểm tra scorer offline.** Dùng đáp án mẫu đúng, sai và thiếu kết quả. MMLU-Pro cần xử lý đáp án mơ hồ. HumanEval+ cần kiểm tra bài pass, fail và timeout trong môi trường cô lập. MATH-500 cần đối chiếu cặp biểu thức tương đương và cặp sai. `RuleScorer` hiện so khớp text hoặc predicate. Tái sử dụng luồng đo F05 và bổ sung bộ chấm chuyên biệt ở lớp benchmark development để chạy HumanEval+ và MATH-500.
+3. **Chạy smoke live trên 5 ca mỗi bộ.** Chạy cả Always Cheap, Always Strong và Router, tối đa **45 request benchmark**. Dùng sổ ngân sách theo mẫu `eval/run_clean_benchmark.py` để tính classifier, lượt sinh và fallback, đồng thời chặn dispatch nếu chi phí dự trù vượt trần. Kiểm tra đầu ra chấm được, dấu vết model đã gọi và chi phí thực tế trước khi tiếp tục.
+4. **Chạy các ca còn lại.** Tổng tối đa **360 request benchmark**, đã tính 45 request smoke. Tiếp tục từ kết quả hợp lệ đã ghi theo cặp case và chiến lược. Ghi riêng câu trả lời sai, lỗi provider và lượt thiếu dữ liệu. Router chạy end-to-end với đúng policy ứng viên; báo cáo ghi model được chọn và model trả lời cuối.
+5. **Xuất kết quả theo từng bộ.** Báo số đúng trên số ca dự kiến, độ phủ chấm, tỷ lệ lỗi, tổng phí USD và độ trễ p95 theo chiến lược. Tách phí classifier và generator khi có số đo. So từng cặp kết quả trên cùng ID để thấy Router được hay mất những câu nào so với Strong. Nếu cần Random hoặc Oracle trong pilot, tính offline từ kết quả Fixed đã thu và ghi rõ phạm vi hai model. Oracle dùng model rẻ nhất trong số model trả lời đúng ở mỗi câu. Chỉ mở rộng số mẫu ở bộ còn khó kết luận.
+
+**Điểm bắt đầu.** Chuẩn bị manifest và scorer offline trước. Lượt live cần app thử, policy/version, cặp model đối chứng và trần USD cụ thể.
+
+### Mở rộng benchmark công khai cho P-135
+
+Team chọn đánh giá cả **MMLU-Pro, HumanEval+ và MATH-500**. Dùng cùng danh sách câu cho Fixed-cheap, Fixed-strong và Router. Giữ Rules-only làm đối chứng định tuyến không dùng classifier AI. Khi luật chỉ chọn giữa hai model cố định, có thể replay từ hai bảng câu trả lời đã chấm. Ghi riêng kết quả replay và số đo live.
+
+| Bộ đề | Tập mở rộng dự kiến | Request cho ba chiến lược live |
+| --- | ---: | ---: |
+| MMLU-Pro | 420 câu | 1.260 |
+| HumanEval+ | Đủ 164 bài | 492 |
+| MATH-500 | Đủ 500 bài | 1.500 |
+| Tổng | 1.084 | 3.252 |
+
+420 câu là một tập con MMLU-Pro. Dùng tập của cohort3 khi có danh sách ID đã ghim. Nếu dùng 420 câu do P-135 lấy mẫu từ split test chính thức, khóa ID, seed và revision trước khi chạy, rồi ghi rõ nguồn của tập đó. Kết quả từng bộ có mẫu số và thước đo riêng. Báo tỷ lệ giữ điểm, tiết kiệm so với Fixed-strong, tỷ lệ gọi model mạnh và fallback. Có thể đối chiếu với ngưỡng G3 đã ghi trước lượt đo. Báo riêng mỗi bộ, kể cả khi Router trượt ngưỡng.
+
+Chạy smoke live trước để đo token, độ phủ chấm và chi phí theo bộ. Dùng số đo này để quyết định quy mô lượt mở rộng và ngân sách riêng. 3.252 là số request benchmark nếu chạy đủ ba chiến lược trên cả ba tập mở rộng. Classifier và fallback có thể phát sinh thêm lượt gọi provider.
+
+### Cấu hình đã chốt cho benchmark công khai
+
+- **Always Cheap** dùng `gemini-3.5-flash-lite` cho mọi câu. **Always Strong** dùng `gpt-5.4-mini-2026-03-17` cho mọi câu.
+- **Router** dùng `gpt-6-luna` để phân loại, rồi dùng policy benchmark hai tuyến để chọn giữa hai model trả lời trên. Ghim model ID, prompt classifier, ngưỡng confidence, snapshot policy và fallback trước khi chạy. Kiểm tra JSON phân loại, usage và tham số `reasoning_effort=none` ở smoke. Dùng cấu hình thử cô lập ở dev.
+- Trần đã chốt cho smoke là **0,50 USD** cho tối đa **45 request benchmark**, gồm classifier, generator và fallback. Chạy 1 ca mỗi bộ qua ba chiến lược trước (9 request), kiểm tra số đo rồi chạy 36 request còn lại. Dừng trước lượt dispatch có chi phí dự trù vượt ngân sách còn lại.
+- Đơn giá Standard tham chiếu theo USD trên một triệu token input/output gồm Gemini 3.5 Flash-Lite ở 0,30/2,50, GPT-5.4 mini ở 0,75/4,50 và GPT-6 Luna ở 0,10/0,50. Ghim lại giá khi chạy. Nếu số token và tỷ lệ chọn model giữ như dự toán trước, tổng tham chiếu cho lượt chạy đủ ba chiến lược khoảng **9,90 USD** trước retry và fallback. Dự toán lượt full tiếp tục dựa trên số đo smoke. [Giá Gemini](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) · [Giá GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) · [Giá GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
+- Smoke offline đã khóa **120 ID** và kiểm tra 5 ca mỗi bộ. [Kết quả và manifest](../../eval/results/f05-public-benchmark-smoke/REPORT.md)
+
+## Benchmark G3 theo phản hồi mentor
+
+Thứ tự ưu tiên trước Demo Day là replay đường chi phí–chất lượng, mở rộng RouterBench và kiểm tra Router v2 trên held-out mới. Ngưỡng giữ chất lượng và tiết kiệm được ghi trước lượt đo. P-135 mở rộng B4 thành benchmark bổ sung trên cả ba bộ công khai. [Kế hoạch G3](benchmark-g3-plan.md) · [Báo cáo G3](../../eval/results/f05-g3-benchmark/REPORT.md)

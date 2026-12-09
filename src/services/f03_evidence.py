@@ -7,6 +7,23 @@ from src.models.policy import GateReport, PolicyVersion
 from src.services.evaluation_gate import GateRejectedError, GateResolver, RegressionApproval
 from src.services.policy_store import conflict
 
+_REJECTION_MESSAGES = {
+    "EVIDENCE_MISSING": "Không tìm thấy bằng chứng của lượt hồi quy này.",
+    "RUN_NOT_COMPLETED": "Lượt hồi quy chưa hoàn tất.",
+    "NOT_REGRESSION": "Báo cáo này không phải kết quả hồi quy.",
+    "SNAPSHOT_MISMATCH": "Bằng chứng không khớp phiên bản policy hoặc cấu hình Gateway hiện tại.",
+    "UNAPPROVED_CRITERIA": "Bằng chứng không khớp bộ tiêu chí hồi quy đã được duyệt.",
+    "SCOPE_MISMATCH": "Bằng chứng không khớp phạm vi ứng dụng.",
+    "DATASET_MISMATCH": "Bằng chứng không khớp bộ dữ liệu held-out đã được duyệt.",
+    "BASELINE_MISMATCH": "Bằng chứng không khớp cấu hình model đối chứng.",
+    "SCORER_MISMATCH": "Bằng chứng không khớp cấu hình chấm điểm.",
+    "EVIDENCE_REVOKED": "Bằng chứng hồi quy đã bị thu hồi.",
+    "EVIDENCE_EXPIRED": "Bằng chứng hồi quy đã hết hiệu lực.",
+    "GATE_FAILED": "Hồi quy không đạt (FAIL).",
+    "INSUFFICIENT_DATA": "Hồi quy thiếu dữ liệu để kết luận.",
+    "NON_PRODUCTION_SOURCE": "Bằng chứng hồi quy chưa được duyệt cho production.",
+}
+
 
 class F05GateProvider:
     def __init__(
@@ -32,9 +49,10 @@ class F05GateProvider:
         try:
             evidence = self.resolver.resolve_gate(evaluation_run_id, binding, now, approval=approval)
         except GateRejectedError as error:
-            raise conflict(error.reason_code, "Bằng chứng hồi quy F05 không đủ điều kiện.") from None
+            message = _REJECTION_MESSAGES.get(error.reason_code, "Bằng chứng hồi quy F05 không đủ điều kiện.")
+            raise conflict(error.reason_code, message) from None
         if not evidence.eligible_for_production or evidence.execution_mode != "live":
-            raise conflict("NON_PRODUCTION_SOURCE", "Bằng chứng hồi quy chưa được duyệt cho production.")
+            raise conflict("NON_PRODUCTION_SOURCE", _REJECTION_MESSAGES["NON_PRODUCTION_SOURCE"])
 
         return GateReport(
             evaluation_run_id=evidence.evaluation_run_id,

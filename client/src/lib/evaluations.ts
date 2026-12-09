@@ -240,6 +240,31 @@ export type EvaluationOptions = {
   criteria: RegressionCriteria[];
   runs: EvaluationRunSummary[];
 };
+export type G3Strategy = "fixed_cheap" | "fixed_strong" | "rules_only" | "router_current" | "router_v2";
+export type G3MetricsRow = {
+  strategy: G3Strategy;
+  completed_cases: number;
+  correct: number | null;
+  total_cost_cases: number;
+  total_cost_usd: string | null;
+  latency_cases: number;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  fallback_rate: number | null;
+  quality_retention: number | null;
+  savings: number | null;
+};
+export type G3MetricsReport = {
+  status: "pending" | "partial" | "completed";
+  expected_cases: number;
+  rows: G3MetricsRow[];
+  verdict: "pass" | "fail" | "insufficient_data";
+  quality_pass: boolean | null;
+  cost_pass: boolean | null;
+  quality_threshold: number;
+  savings_threshold: number;
+};
+export const getG3Metrics = (token: string, signal?: AbortSignal) => request<G3MetricsReport>(token, `${admin}/benchmarks/g3`, { signal });
 export const getEvaluationOptions = (token: string, signal?: AbortSignal) => request<EvaluationOptions>(token, `${admin}/options`, { signal });
 export const getEvaluationDatasets = (token: string, query?: { limit?: number; cursor?: string }, signal?: AbortSignal) => request<Page<DatasetMetadata>>(token, `${admin}/datasets`, { query, signal });
 export const createEvaluationDataset = (token: string, body: DatasetInput, signal?: AbortSignal) => request<DatasetMetadata>(token, `${admin}/datasets`, { method: "POST", body, signal });

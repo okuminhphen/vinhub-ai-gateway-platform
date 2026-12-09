@@ -14,6 +14,8 @@ Admin chọn một phiên bản dataset, một Fixed Model làm baseline và m�
 
 Admin mở lại báo cáo, xem quality, cost, latency, success rate và phân bố routing, rồi lọc tới nhóm tác vụ/model và ca lỗi để kiểm tra số liệu hỗ trợ. Engineer chỉ xem được báo cáo đã chia sẻ cho app được phép và không thể chạy benchmark. Kiểm thử độc lập bằng báo cáo mẫu cho hai app, gồm một nguồn benchmark thiếu latency.
 
+Trong Evaluation Metrics, Platform Admin xem báo cáo B3 trên cùng tập held-out với năm hàng Always Cheap, Always Strong, Rules-only, Router hiện tại và Router v2. Mỗi hàng hiển thị số đúng, phí đã đo, phần chất lượng giữ được và chi phí tiết kiệm so với Strong, p50/p95 và tỷ lệ fallback. Khi dữ liệu thiếu, màn hình ghi nhận phần đã đo hoặc hiển thị giá trị chưa có. Kết luận cho Router v2 gồm từng ngưỡng 95% chất lượng và 40% tiết kiệm. [Kế hoạch B3](benchmark-g3-plan.md#b3--router-v2-và-held-out-mới)
+
 ### Story 3 — Kiểm tra ứng viên trước khi áp dụng (P1)
 
 Admin chạy regression trên phiên bản held-out dành riêng và bộ tiêu chí đã chốt. F05 xuất kết quả gắn đúng ứng viên và gửi cho F03 dùng khi Admin xác nhận. Dùng fixture cho `PASS`, `FAIL`, chạy thiếu tiêu chí và hai ứng viên chỉ khác một phiên bản cấu hình. F03 phải từ chối dùng báo cáo của ứng viên cũ để kích hoạt ứng viên đã sửa.

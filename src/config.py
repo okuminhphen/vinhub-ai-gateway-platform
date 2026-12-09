@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
@@ -54,6 +55,11 @@ class Settings(BaseSettings):
     gateway_rate_limit_per_minute: int = Field(default=60, ge=0)
     # F03: báo khi cấu hình runtime khác bằng chứng hồi quy của policy active. Không chặn request.
     f03_runtime_drift_mode: Literal["warn", "off"] = "warn"
+
+    # F05 aggregate B3 report written by the benchmark runner.
+    evaluation_g3_report_path: Path = (
+        Path(__file__).resolve().parents[1] / "eval/results/f05-g3-benchmark/b3-evaluation.json"
+    )
 
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"

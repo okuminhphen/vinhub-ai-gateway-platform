@@ -1,0 +1,696 @@
+{
+  "model": "jev-1.14.0",
+  "dataset": "jev_classifier_v1",
+  "split": "dev",
+  "inputs_sha256": {
+    "dev_prompts.jsonl": "330a95370a8a4188e55e5a5a5762f7e700fb841173cf7fb443e2bdafd554cab6",
+    "dev_labels.jsonl": "3c70971ff30d89a9c708b43ae045387d6d92c9758b0d64d1a1e97f211752f404",
+    "questions_v2.json": "50187ffe177dc41af9357bd4ba1f7d774ccbdbed233d8e2ee05b6086a6a2c598"
+  },
+  "cases_expected": 36,
+  "cases_observed": 36,
+  "errors": {},
+  "both_labels_correct": 34,
+  "metrics": {
+    "task_type": {
+      "correct": 35,
+      "observed": 36,
+      "confusion": {
+        "coding": {
+          "coding": 4
+        },
+        "reasoning": {
+          "reasoning": 6
+        },
+        "summarization": {
+          "summarization": 3
+        },
+        "conversion": {
+          "conversion": 4
+        },
+        "translation": {
+          "translation": 3
+        },
+        "rewriting": {
+          "rewriting": 4,
+          "creative_writing": 1
+        },
+        "extraction": {
+          "extraction": 3
+        },
+        "question_answering": {
+          "question_answering": 4
+        },
+        "general": {
+          "general": 1
+        },
+        "creative_writing": {
+          "creative_writing": 3
+        }
+      },
+      "mean_confidence_correct": 0.908,
+      "mean_confidence_incorrect": 0.73,
+      "thresholds": {
+        "0.6": {
+          "accepted": 34,
+          "correct": 33,
+          "incorrect": 1
+        },
+        "0.7": {
+          "accepted": 31,
+          "correct": 30,
+          "incorrect": 1
+        },
+        "0.8": {
+          "accepted": 28,
+          "correct": 28,
+          "incorrect": 0
+        },
+        "0.9": {
+          "accepted": 26,
+          "correct": 26,
+          "incorrect": 0
+        }
+      }
+    },
+    "difficulty": {
+      "correct": 34,
+      "observed": 36,
+      "confusion": {
+        "easy": {
+          "easy": 12
+        },
+        "hard": {
+          "hard": 10,
+          "medium": 2
+        },
+        "medium": {
+          "medium": 12
+        }
+      },
+      "mean_confidence_correct": 0.823,
+      "mean_confidence_incorrect": 0.745,
+      "thresholds": {
+        "0.6": {
+          "accepted": 30,
+          "correct": 28,
+          "incorrect": 2,
+          "hard_mislabeled_as_easier": 2
+        },
+        "0.7": {
+          "accepted": 27,
+          "correct": 25,
+          "incorrect": 2,
+          "hard_mislabeled_as_easier": 2
+        },
+        "0.8": {
+          "accepted": 22,
+          "correct": 22,
+          "incorrect": 0,
+          "hard_mislabeled_as_easier": 0
+        },
+        "0.9": {
+          "accepted": 17,
+          "correct": 17,
+          "incorrect": 0,
+          "hard_mislabeled_as_easier": 0
+        }
+      }
+    }
+  },
+  "by_domain": {
+    "cskh": {
+      "observed": 18,
+      "difficulty_correct": 16,
+      "task_type_correct": 17
+    },
+    "it-helpdesk": {
+      "observed": 18,
+      "difficulty_correct": 18,
+      "task_type_correct": 18
+    }
+  },
+  "hard_cases_observed": 12,
+  "hard_errors": [
+    {
+      "case_id": "jev-dev-011",
+      "predicted_difficulty": "medium",
+      "confidence": 0.7
+    },
+    {
+      "case_id": "jev-dev-017",
+      "predicted_difficulty": "medium",
+      "confidence": 0.79
+    }
+  ],
+  "latency_ms": {
+    "p50": 200.0,
+    "p95": 285
+  },
+  "usage": {
+    "input_tokens": 37650,
+    "output_tokens": 5027
+  },
+  "case_results": [
+    {
+      "case_id": "jev-dev-001",
+      "expected": {
+        "task_type": "coding",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "coding",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-002",
+      "expected": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-003",
+      "expected": {
+        "task_type": "summarization",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "summarization",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-004",
+      "expected": {
+        "task_type": "conversion",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "conversion",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-005",
+      "expected": {
+        "task_type": "translation",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "translation",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-006",
+      "expected": {
+        "task_type": "rewriting",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "rewriting",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-007",
+      "expected": {
+        "task_type": "extraction",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "extraction",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-008",
+      "expected": {
+        "task_type": "rewriting",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "rewriting",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-009",
+      "expected": {
+        "task_type": "question_answering",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "question_answering",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-010",
+      "expected": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-011",
+      "expected": {
+        "task_type": "rewriting",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "creative_writing",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": false,
+        "difficulty": false
+      }
+    },
+    {
+      "case_id": "jev-dev-012",
+      "expected": {
+        "task_type": "conversion",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "conversion",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-013",
+      "expected": {
+        "task_type": "question_answering",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "question_answering",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-014",
+      "expected": {
+        "task_type": "coding",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "coding",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-015",
+      "expected": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-016",
+      "expected": {
+        "task_type": "general",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "general",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-017",
+      "expected": {
+        "task_type": "creative_writing",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "creative_writing",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": false
+      }
+    },
+    {
+      "case_id": "jev-dev-018",
+      "expected": {
+        "task_type": "extraction",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "extraction",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-019",
+      "expected": {
+        "task_type": "summarization",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "summarization",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-020",
+      "expected": {
+        "task_type": "creative_writing",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "creative_writing",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-021",
+      "expected": {
+        "task_type": "translation",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "translation",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-022",
+      "expected": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-023",
+      "expected": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-024",
+      "expected": {
+        "task_type": "question_answering",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "question_answering",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-025",
+      "expected": {
+        "task_type": "conversion",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "conversion",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-026",
+      "expected": {
+        "task_type": "question_answering",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "question_answering",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-027",
+      "expected": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "reasoning",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-028",
+      "expected": {
+        "task_type": "creative_writing",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "creative_writing",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-029",
+      "expected": {
+        "task_type": "extraction",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "extraction",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-030",
+      "expected": {
+        "task_type": "coding",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "coding",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-031",
+      "expected": {
+        "task_type": "coding",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "coding",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-032",
+      "expected": {
+        "task_type": "rewriting",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "rewriting",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-033",
+      "expected": {
+        "task_type": "rewriting",
+        "difficulty": "hard"
+      },
+      "predicted": {
+        "task_type": "rewriting",
+        "difficulty": "hard"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-034",
+      "expected": {
+        "task_type": "translation",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "translation",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-035",
+      "expected": {
+        "task_type": "conversion",
+        "difficulty": "easy"
+      },
+      "predicted": {
+        "task_type": "conversion",
+        "difficulty": "easy"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    },
+    {
+      "case_id": "jev-dev-036",
+      "expected": {
+        "task_type": "summarization",
+        "difficulty": "medium"
+      },
+      "predicted": {
+        "task_type": "summarization",
+        "difficulty": "medium"
+      },
+      "correct": {
+        "task_type": true,
+        "difficulty": true
+      }
+    }
+  ]
+}

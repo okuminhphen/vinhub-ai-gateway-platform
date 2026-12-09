@@ -1,10 +1,13 @@
 """Management API contract with server-side fixture identities."""
 
+import json
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.api.evaluations import EvaluationIdentity, EvaluationSources, app_router, get_caller, router
+from src.config import Settings
 from src.services.evaluation_datasets import DatasetService
 from src.services.evaluation_repository import InMemoryEvaluationRepository
 from src.services.observability_access import CallerContext
@@ -31,6 +34,85 @@ def test_dataset_auth_before_storage(evaluation_api):
     authenticate(app, "ai_engineer")
     assert client.get(path).status_code == 403
     assert client.post(path, json={}).status_code == 403
+
+
+def test_g3_comparison_requires_platform_admin(evaluation_api):
+    app, client = evaluation_api
+    path = "/api/v1/admin/evaluations/benchmarks/g3"
+    assert client.get(path).status_code == 401
+    authenticate(app, "ai_engineer")
+    assert client.get(path).status_code == 403
+
+
+def test_g3_comparison_distinguishes_pending_from_a_measured_zero(evaluation_api, tmp_path, monkeypatch):
+    app, client = evaluation_api
+    authenticate(app)
+    path = "/api/v1/admin/evaluations/benchmarks/g3"
+    settings = Settings(_env_file=None, evaluation_g3_report_path=tmp_path / "report.json")
+    monkeypatch.setattr("src.api.evaluations.get_settings", lambda: settings)
+    response = client.get(path)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    data = response.json()
+    assert data["status"] == "pending" and data["expected_cases"] == 60
+    assert len(data["rows"]) == 5
+    assert all(row["correct"] is None and row["total_cost_usd"] is None for row in data["rows"])
+
+    original = dict(completed_cases=0, correct=0, total_cost_cases=0, total_cost_usd=None,
+                    p50_ms=None, p95_ms=None, latency_cases=0, fallback_rate=None)
+    strategies = {row["strategy"]: original.copy() for row in data["rows"]}
+    strategies["router_v2"].update(completed_cases=1, total_cost_cases=1, total_cost_usd="0",
+                                   p50_ms=0, p95_ms=0, latency_cases=1, fallback_rate=0)
+    settings.evaluation_g3_report_path.write_text(json.dumps({
+        "cases": 60, "strategies": strategies, "prompt": "private-case-canary",
+        "acceptance": {"passed": False, "quality_pass": None, "cost_pass": None},
+    }), encoding="utf-8")
+    response = client.get(path)
+    assert response.status_code == 200 and "private-case-canary" not in response.text
+    report = response.json()
+    row = next(item for item in report["rows"] if item["strategy"] == "router_v2")
+    assert report["status"] == "partial" and report["verdict"] == "insufficient_data"
+    assert row["correct"] == 0 and row["total_cost_usd"] == "0" and row["p95_ms"] == row["fallback_rate"] == 0
+    assert row["quality_retention"] is None and row["savings"] is None
+
+
+@pytest.mark.parametrize(("router_correct", "router_cost", "quality", "cost", "verdict"), [
+    (53, "0.60", True, True, "pass"),
+    (52, "0.60", False, True, "fail"),
+    (55, "0.61", True, False, "fail"),
+])
+def test_g3_comparison_reports_each_target(
+    evaluation_api, tmp_path, monkeypatch, router_correct, router_cost, quality, cost, verdict,
+):
+    app, client = evaluation_api
+    authenticate(app)
+    file = tmp_path / "report.json"
+    monkeypatch.setattr("src.api.evaluations.get_settings",
+                        lambda: Settings(_env_file=None, evaluation_g3_report_path=file))
+    row = dict(completed_cases=60, correct=55, total_cost_cases=60, total_cost_usd="1",
+               p50_ms=100, p95_ms=200, latency_cases=60, fallback_rate=0)
+    strategies = dict.fromkeys(("fixed_cheap", "fixed_strong", "rules_only", "router_current"), row)
+    strategies["router_v2"] = row | {"correct": router_correct, "total_cost_usd": router_cost}
+    file.write_text(json.dumps({"cases": 60, "strategies": strategies, "acceptance": {
+        "quality_pass": quality, "cost_pass": cost, "passed": quality and cost,
+    }}), encoding="utf-8")
+    response = client.get("/api/v1/admin/evaluations/benchmarks/g3")
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["status"] == "completed" and data["verdict"] == verdict
+    assert data["quality_pass"] is quality and data["cost_pass"] is cost
+    assert data["rows"][-1]["quality_retention"] == pytest.approx(router_correct / 55)
+    assert data["rows"][-1]["savings"] == pytest.approx(1 - float(router_cost))
+
+
+def test_g3_comparison_hides_malformed_source_details(evaluation_api, tmp_path, monkeypatch):
+    app, client = evaluation_api
+    authenticate(app)
+    file = tmp_path / "report.json"
+    file.write_text("internal-only: not JSON", encoding="utf-8")
+    monkeypatch.setattr("src.api.evaluations.get_settings",
+                        lambda: Settings(_env_file=None, evaluation_g3_report_path=file))
+    response = client.get("/api/v1/admin/evaluations/benchmarks/g3")
+    assert response.status_code == 503 and "internal-only" not in response.text
 
 
 @pytest.mark.parametrize(("origin", "status"), [("http://127.0.0.1:3015", 200), ("https://example.test", 400)])

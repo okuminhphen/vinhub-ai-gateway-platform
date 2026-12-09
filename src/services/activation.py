@@ -15,6 +15,7 @@ from typing import Protocol
 
 from src.models.policy import (
     ActivateRequest,
+    ActivationReadiness,
     ActivationRecord,
     Actor,
     GateReport,
@@ -67,34 +68,64 @@ class ActivationService:
         self.policies = policies
         self.gate = gate if gate is not None else UnconfiguredGateProvider()
 
+    def readiness(
+        self, actor: Actor, policy_id: str, version: str, run_id: str | None,
+    ) -> ActivationReadiness:
+        require_admin(actor)
+        with self.store.lock:
+            target = self._target(policy_id, version)
+            try:
+                self._check_candidate(target)
+                if run_id is None:
+                    raise conflict("REGRESSION_REQUIRED", "Chạy hồi quy hoặc nhập mã lượt chạy của phiên bản này.")
+                if isinstance(self.gate, UnconfiguredGateProvider):
+                    raise conflict("GATE_UNAVAILABLE", "Chưa cấu hình nguồn bằng chứng hồi quy production.")
+                valid_until = self._check_evidence(target, run_id)
+            except PolicyError as error:
+                if error.status not in {400, 409}:
+                    raise
+                details = error.details or {}
+                return ActivationReadiness(
+                    ready=False, reason=details.get("reason", error.code),
+                    message=error.message, issues=details.get("issues", []),
+                )
+            return ActivationReadiness(
+                ready=True, message="Đủ điều kiện kích hoạt. Xác nhận để áp dụng phiên bản.",
+                valid_until=valid_until,
+            )
+
+    def _target(self, policy_id: str, version: str) -> PolicyVersion:
+        meta = self.store.policies.get(policy_id)
+        if meta is None or version not in meta.versions:
+            raise not_found("phiên bản policy")
+        return self.store.versions[version]
+
+    def _check_candidate(self, target: PolicyVersion) -> str | None:
+        previous = self.store.active_for(target.snapshot.application_id)
+        if previous == target.version:
+            raise conflict("ALREADY_ACTIVE", "Phiên bản này đang là policy active.")
+        result = self.policies.check_snapshot(target.snapshot)
+        if not result.valid:
+            raise PolicyError(
+                400,
+                "VALIDATION_ERROR",
+                "Policy không hợp lệ với catalog hiện tại.",
+                {"issues": [i.model_dump() for i in result.issues]},
+            )
+        if not self.policies.matches_catalog(target.snapshot):
+            raise conflict("CATALOG_CHANGED", "Catalog đã thay đổi. Hãy lưu draft mới và chạy lại regression.")
+        return previous
+
     def activate(
         self, actor: Actor, policy_id: str, req: ActivateRequest, *, rollback: bool = False,
     ) -> ActivationRecord:
         require_admin(actor)
         with self.store.lock:
-            meta = self.store.policies.get(policy_id)
-            if meta is None or req.version not in meta.versions:
-                raise not_found("phiên bản policy")
-            target = self.store.versions[req.version]
-
+            target = self._target(policy_id, req.version)
             if not req.confirm:
                 raise conflict("CONFIRMATION_REQUIRED", "Cần Admin xác nhận để kích hoạt.")
             scope = target.snapshot.application_id
-            previous = self.store.active_for(scope)
-            if previous == target.version:
-                raise conflict("ALREADY_ACTIVE", "Phiên bản này đang là policy active.")
-
-            result = self.policies.check_snapshot(target.snapshot)
-            if not result.valid:
-                raise PolicyError(
-                    400,
-                    "VALIDATION_ERROR",
-                    "Policy không hợp lệ với catalog hiện tại.",
-                    {"issues": [i.model_dump() for i in result.issues]},
-                )
-
-            if not self.policies.matches_catalog(target.snapshot):
-                raise conflict("CATALOG_CHANGED", "Catalog đã thay đổi. Hãy lưu draft mới và chạy lại regression.")
+            previous = self._check_candidate(target)
 
             prev_seq = self.store.versions[previous].seq if previous else None
             action = "rollback" if prev_seq is not None and target.seq < prev_seq else "activate"
@@ -124,7 +155,7 @@ class ActivationService:
             )
             return record.model_copy(deep=True)
 
-    def _check_evidence(self, target: PolicyVersion, run_id: str) -> None:
+    def _check_evidence(self, target: PolicyVersion, run_id: str) -> datetime:
         def fail(reason: str, message: str) -> PolicyError:
             return conflict(reason, message, evaluation_run_id=run_id)
 
@@ -148,6 +179,7 @@ class ActivationService:
             raise fail("EVIDENCE_FAILED", "Hồi quy không đạt (FAIL).")
         if report.status != "pass":
             raise fail("EVIDENCE_INSUFFICIENT", "Hồi quy thiếu dữ liệu (insufficient_data).")
+        return report.valid_until
 
     # ── điểm đọc cho F01 / F05 ──
     def get_active_snapshot(self, application_id: str | None = None) -> PolicySnapshot | None:

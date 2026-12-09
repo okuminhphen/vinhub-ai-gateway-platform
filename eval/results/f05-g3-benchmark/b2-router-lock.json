@@ -1,0 +1,63 @@
+{
+  "algorithm_sha256": "86a13e56a667e9530983774055e0bd7e2763980de2f24e2768a794c1691096f6",
+  "sklearn_version": "1.9.1",
+  "decision": {
+    "threshold": 1.0,
+    "met_dev_targets": false,
+    "selected": {
+      "threshold": 1.0,
+      "cases": 300,
+      "correct": 210,
+      "wrong": 90,
+      "provider_error": 0,
+      "unscored": 0,
+      "egress_denied": 0,
+      "not_run": 0,
+      "scored_cases": 300,
+      "completed_cases": 300,
+      "accuracy_on_scored": 0.7,
+      "pass_on_completed": 0.7,
+      "complete": true,
+      "classifier_fallback_cases": 0,
+      "to_model": {
+        "gpt-4-1106-preview": 300
+      },
+      "generator_cost_usd": "0.69226",
+      "generator_cost_cases": 300,
+      "classifier_cost_usd": null,
+      "classifier_cost_cases": 0,
+      "total_cost_usd": "0.69226",
+      "total_cost_cases": 300,
+      "p50_ms": null,
+      "p95_ms": null,
+      "latency_cases": 0
+    },
+    "strong": {
+      "cases": 300,
+      "correct": 210,
+      "wrong": 90,
+      "provider_error": 0,
+      "unscored": 0,
+      "egress_denied": 0,
+      "not_run": 0,
+      "scored_cases": 300,
+      "completed_cases": 300,
+      "accuracy_on_scored": 0.7,
+      "pass_on_completed": 0.7,
+      "complete": true,
+      "classifier_fallback_cases": 0,
+      "to_model": {
+        "gpt-4-1106-preview": 300
+      },
+      "generator_cost_usd": "0.69226",
+      "generator_cost_cases": 300,
+      "classifier_cost_usd": null,
+      "classifier_cost_cases": 0,
+      "total_cost_usd": "0.69226",
+      "total_cost_cases": 300,
+      "p50_ms": null,
+      "p95_ms": null,
+      "latency_cases": 0
+    }
+  }
+}

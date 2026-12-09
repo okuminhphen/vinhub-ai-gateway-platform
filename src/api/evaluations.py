@@ -29,6 +29,7 @@ from src.models.evaluation import (
 from src.models.f02 import User
 from src.models.observability import Identifier
 from src.services.evaluation_datasets import DatasetService
+from src.services.evaluation_g3 import G3MetricsReport, read_g3_metrics
 from src.services.evaluation_quality import QualityService
 from src.services.evaluation_reports import ReportCursorError, ReportService
 from src.services.evaluation_repository import (
@@ -192,6 +193,15 @@ def dataset_metadata(dataset: DatasetVersion) -> dict:
 
 def _position(dataset: DatasetVersion) -> tuple[str, str, str]:
     return dataset.created_at.isoformat(), dataset.dataset_id, dataset.version
+
+
+@router.get("/benchmarks/g3")
+def get_g3_metrics(_admin: Admin, response: Response) -> G3MetricsReport:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return read_g3_metrics(get_settings().evaluation_g3_report_path)
+    except (ValueError, OSError) as error:
+        raise EvaluationUnavailableError from error
 
 
 @router.get("/options")
