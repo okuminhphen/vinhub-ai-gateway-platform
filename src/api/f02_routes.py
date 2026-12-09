@@ -220,7 +220,9 @@ def integration_guide(
 ):
     """F02-05: endpoint Gateway, cách xác thực và request mẫu. Chỉ dùng key mẫu, không bao giờ key thật."""
     require_app(app_id, "read", user, store)
-    base = str(request.base_url).rstrip("/")
+    # GATEWAY_PUBLIC_BASE_URL (đã chuẩn hóa trong Settings) thắng Host/scheme của request: sau reverse proxy
+    # backend chỉ thấy http và địa chỉ nội bộ. Để trống thì giữ cách suy ra từ request cho local.
+    base = get_settings().gateway_public_base_url or str(request.base_url).rstrip("/")
     endpoint = f"{base}/v1/chat/completions"
     sample_key = "gw_YOUR_GATEWAY_KEY"
     body = '{"model":"auto","messages":[{"role":"user","content":"Xin chao"}]}'
@@ -295,7 +297,8 @@ async def playground(
         return response
     except RoutingError as exc:
         return error_response(
-            exc.status, exc.code, exc.message, request_id=exc.request_id, cache_metadata=exc.cache_metadata,
+            exc.status, exc.code, exc.message, exc.details, request_id=exc.request_id,
+            cache_metadata=exc.cache_metadata,
         )
     metadata = result.get("gateway_metadata") or {}
     headers = {}

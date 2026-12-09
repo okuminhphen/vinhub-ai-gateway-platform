@@ -17,19 +17,22 @@ from src.models.guardrail import (
     PiiEntityType,
 )
 from src.models.routing import PolicySnapshot as RoutingPolicySnapshot
-from src.services.prompt_routing import contains_pii, redact_pii
+from src.services.prompt_routing import count_pii_redactions
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
 
 _PII_ENTITY_PATTERNS: dict[PiiEntityType, tuple[re.Pattern[str], str]] = {
-    "email": (re.compile(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b"), "[REDACTED_EMAIL]"),
-    "phone": (re.compile(r"(?<!\d)(?:\+?\d[\d\s().-]{7,14}\d)(?!\d)"), "[REDACTED_PHONE]"),
-    "credit_card": (re.compile(r"\b(?:\d[ -]*?){13,19}\b"), "[REDACTED_CARD]"),
-    "national_id": (re.compile(r"\b(?:\d{3}-\d{2}-\d{4}|\d{9}|\d{12})\b"), "[REDACTED_ID]"),
     "api_key_secret": (
         re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})\b"),
         "[REDACTED_SECRET]",
     ),
+    "email": (re.compile(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b"), "[REDACTED_EMAIL]"),
     "ip_address": (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "[REDACTED_IP]"),
+    "credit_card": (re.compile(r"\b(?:\d[ -]*?){13,19}\b"), "[REDACTED_CARD]"),
+    "national_id": (re.compile(r"\b(?:\d{3}-\d{2}-\d{4}|(?<!\+)\d{9}|(?<!\+)\d{12})\b"), "[REDACTED_ID]"),
+    "phone": (
+        re.compile(r"(?<![\d+])(?:\+\d[\d ().-]{7,14}\d|\d{10}|\d{1,4}[ ().-][\d ().-]{5,12}\d)(?!\d)"),
+        "[REDACTED_PHONE]",
+    ),
 }
 
 _TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -60,6 +63,7 @@ class GuardrailInputResult:
     safety_flags: tuple[str, ...]
     hits: tuple[GuardrailRuleHit, ...]
     sanitized_messages: list[ChatMessage]
+    pii_masked_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -70,22 +74,25 @@ class GuardrailOutputResult:
     hits: tuple[GuardrailRuleHit, ...]
 
 
-def _detect_and_mask_pii(text: str, entities: tuple[PiiEntityType, ...]) -> tuple[str, list[str]]:
+def _detect_and_mask_pii(text: str, entities: tuple[PiiEntityType, ...]) -> tuple[str, list[str], int]:
     """Detect and mask configured PII entities; falls back to core `redact_pii` for full coverage."""
     matched: list[str] = []
     sanitized = text
-    for entity in entities:
-        pattern, token = _PII_ENTITY_PATTERNS[entity]
-        if pattern.search(sanitized):
+    count = 0
+    for entity, (pattern, token) in _PII_ENTITY_PATTERNS.items():
+        if entity in entities:
+            sanitized, substitutions = pattern.subn(token, sanitized)
+            count += substitutions
+            if not substitutions:
+                continue
             matched.append(entity)
-            sanitized = pattern.sub(token, sanitized)
     # Also honor core PII rules if standard entities are enabled.
     if any(e in entities for e in ("email", "phone", "credit_card", "national_id", "api_key_secret")):
-        if contains_pii(sanitized):
-            sanitized = redact_pii(sanitized)
-            if "core_pii" not in matched and not matched:
-                matched.append("core_pii")
-    return sanitized, matched
+        sanitized, substitutions = count_pii_redactions(sanitized)
+        count += substitutions
+        if substitutions and not matched:
+            matched.append("core_pii")
+    return sanitized, matched, count
 
 
 def _detect_injection_with_sensitivity(texts: list[str], sensitivity: str) -> tuple[str, ...]:
@@ -146,17 +153,20 @@ def evaluate_input(
 
     # 3. PII protection on input
     sanitized_messages = list(messages)
+    pii_masked_count = 0
     if guardrail.pii.enabled and guardrail.pii.input_action != "off" and guardrail.pii.entities:
         new_messages: list[ChatMessage] = []
         matched_entities: set[str] = set()
         for msg in messages:
             if msg.role == "user":
-                masked, found = _detect_and_mask_pii(msg.content, guardrail.pii.entities)
+                masked, found, count = _detect_and_mask_pii(msg.content, guardrail.pii.entities)
                 if found:
                     matched_entities.update(found)
                 new_messages.append(
                     msg.model_copy(update={"content": masked}) if guardrail.pii.input_action == "mask" else msg
                 )
+                if guardrail.pii.input_action == "mask":
+                    pii_masked_count += count
             else:
                 new_messages.append(msg)
         if matched_entities:
@@ -237,6 +247,7 @@ def evaluate_input(
         safety_flags=deduped_flags,
         hits=tuple(hits),
         sanitized_messages=sanitized_messages,
+        pii_masked_count=pii_masked_count,
     )
 
 
@@ -251,7 +262,7 @@ def evaluate_output(
 
     # 1. Output PII protection
     if guardrail.pii.enabled and guardrail.pii.output_action != "off" and guardrail.pii.entities:
-        masked, found = _detect_and_mask_pii(result_content, guardrail.pii.entities)
+        masked, found, _ = _detect_and_mask_pii(result_content, guardrail.pii.entities)
         if found:
             if guardrail.pii.output_action == "block":
                 blocked = True
@@ -332,12 +343,15 @@ def evaluate_app_input(
     if blocked is not None:
         return replace(blocked, safety_flags=flags, hits=hits)
     entities = _mask_entities(guardrails)
-    sanitized = [
-        message.model_copy(update={"content": _detect_and_mask_pii(message.content, entities)[0]})
-        if entities and message.role == "user" else message
-        for message in messages
-    ]
-    return GuardrailInputResult("flag" if hits else "allow", None, None, flags, hits, sanitized)
+    sanitized = []
+    masked_count = 0
+    for message in messages:
+        if entities and message.role == "user":
+            content, _, count = _detect_and_mask_pii(message.content, entities)
+            masked_count += count
+            message = message.model_copy(update={"content": content})
+        sanitized.append(message)
+    return GuardrailInputResult("flag" if hits else "allow", None, None, flags, hits, sanitized, masked_count)
 
 
 def evaluate_app_output(guardrails: tuple[GuardrailPolicySnapshot, ...], content: str) -> GuardrailOutputResult:
@@ -351,7 +365,7 @@ def evaluate_app_output(guardrails: tuple[GuardrailPolicySnapshot, ...], content
         content = blocked.content
         if any(evaluate_output(guardrail, content).blocked for guardrail in guardrails):
             content = "The generated response was filtered by enterprise safety guardrails."
-    masked, _ = _detect_and_mask_pii(content, _mask_entities(guardrails, output=True))
+    masked, _, _ = _detect_and_mask_pii(content, _mask_entities(guardrails, output=True))
     return GuardrailOutputResult(blocked is not None, masked, flags, hits)
 
 

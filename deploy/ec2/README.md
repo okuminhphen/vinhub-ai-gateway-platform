@@ -6,7 +6,7 @@ Bộ Compose này dùng cho stack `smartroute` đang chạy nginx trên EC2. `co
 
 1. Chọn commit `develop` đã duyệt. Sao lưu DB, kiểm tra archive bằng `pg_restore --list` và lưu lại tag image, Compose, cấu hình nginx và env hiện hành trước khi đổi bản chạy.
 2. Build backend và hai image frontend từ cùng commit. Gắn tag theo commit. Khi build frontend, truyền `NEXT_PUBLIC_API_BASE_URL` phù hợp với origin nội bộ hoặc public đã cấu hình.
-3. Giữ file env hiện hành và giá trị production trên máy chủ. Dùng [env.example](env.example) để đối chiếu tên biến. Nếu tạo env mới từ danh sách này, bỏ các dòng tùy chọn chưa cấu hình để backend dùng giá trị mặc định. Đặt ba biến image theo tag mới. Giữ nguyên thông tin kết nối PostgreSQL và các volume hiện có. Giữ `EC2_PROXY_BIND_HOST` ở loopback. Trỏ `EC2_ACME_WEBROOT` và `EC2_CERT_DIR` tới các thư mục đang dùng cho việc cấp và gia hạn chứng chỉ. Đặt `P135_DOMAIN` theo hostname của chứng chỉ. Nếu file env nằm ngoài thư mục Compose, dùng đường dẫn tuyệt đối trong `EC2_RUNTIME_ENV_FILE`.
+3. Giữ file env hiện hành và giá trị production trên máy chủ. Dùng [env.example](env.example) để đối chiếu tên biến. Nếu tạo env mới từ danh sách này, bỏ các dòng tùy chọn chưa cấu hình để backend dùng giá trị mặc định. Đặt ba biến image theo tag mới. Giữ nguyên thông tin kết nối PostgreSQL và các volume hiện có. Giữ `EC2_PROXY_BIND_HOST` ở loopback. Trỏ `EC2_ACME_WEBROOT` và `EC2_CERT_DIR` tới các thư mục đang dùng cho việc cấp và gia hạn chứng chỉ. Đặt `P135_DOMAIN` theo hostname của chứng chỉ. `compose.https.yml` dùng biến này để đặt `GATEWAY_PUBLIC_BASE_URL=https://<P135_DOMAIN>` cho backend, nhờ đó tab Code của Playground hiện URL HTTPS thay vì IP và `http`. Nếu chỉ chạy `compose.yml` mà không có lớp HTTPS, đặt `GATEWAY_PUBLIC_BASE_URL` trong file env. Nếu file env nằm ngoài thư mục Compose, dùng đường dẫn tuyệt đối trong `EC2_RUNTIME_ENV_FILE`.
 4. Chép các file Compose và thư mục `nginx/` từ bản phát hành đã duyệt. Giữ Compose project `smartroute` và kiểm tra cấu hình bằng `config --quiet` trước khi đổi container. Nginx thay `P135_DOMAIN` vào mẫu lúc khởi động và giữ các biến nginx như `$request_uri`.
 
 Sau khi có lệnh deploy, chạy từ thư mục chứa ba file Compose. `EC2_ENV_FILE` là đường dẫn đến env production, còn `EC2_RUNTIME_ENV_FILE` chỉ định cùng file cho backend và jobs.
@@ -22,6 +22,10 @@ dc=(sudo --preserve-env=EC2_RUNTIME_ENV_FILE docker compose --env-file "$EC2_ENV
 ```
 
 Kiểm tra `/health`, migration mới nhất và log lượt đầu của `jobs`. Chỉ sửa policy hoặc bật A/B theo quy trình duyệt riêng.
+
+## Giới hạn Gateway
+
+Gateway mặc định dùng `32768` byte ước lượng cho đầu vào và `0,10 USD/request` cho chi phí. Để trống hai ô trong mẫu nghĩa là bỏ các dòng `F01_MAX_INPUT_TOKENS` và `F01_MAX_COST_USD` khỏi file env chạy thật để dùng mặc định. Khi đặt giá trị khác, fingerprint runtime thay đổi và bằng chứng F05 cũ có thể hiện trạng thái lệch.
 
 ## Worker cảnh báo và Policy Advisor
 

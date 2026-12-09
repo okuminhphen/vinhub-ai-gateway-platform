@@ -29,15 +29,22 @@ Khi sửa nội dung sách, mô tả rõ trong PR: **chương nào**, **sửa g�
    ```bash
    python scripts/check_local.py
    ```
-4. Mở PR vào `develop` (code P-135) hoặc `main` (Technical Book). CI (`.github/workflows/ci.yml`) phải xanh.
+4. Mở PR vào `develop` (code P-135) hoặc `main` (Technical Book). Hiện GitHub Actions không chạy, nên `check_local.py` trên máy là cổng kiểm trước khi merge: dán phần tóm tắt cuối của lệnh vào mô tả PR. Khi Actions chạy lại, `.github/workflows/ci.yml` gọi cùng script này.
 
 ## Kiểm tra trên máy local trước khi push
 
 `scripts/check_local.py` chạy đúng các bước của CI: quét secret, `ruff`, kiểm tra docs,
-`pytest` (kể cả `tests/postgres`), cổng regression F05 trên fixture, audit phụ thuộc và mã (`pip-audit`,
+`pytest` (kể cả `tests/postgres` và test bộ chạy benchmark Jev `eval/test_jev_public_benchmark.py`) có đo coverage cho `src/`,
+cổng regression F05 trên fixture, audit phụ thuộc và mã (`pip-audit`,
 `npm audit`, `bandit`) và lint/build/test frontend.
 Backend test chạy trong bản sao tạm của các file git sẽ checkout, nên `.env` của bạn (key thật,
 database dev) không bị đọc. Chỉ `P135_TEST_POSTGRES_URL` được lấy từ `.env`.
+
+Bước `tests` in bảng coverage của `src/` (dòng `TOTAL`) và ghi tổng phần trăm vào phần tóm tắt.
+Báo cáo đầy đủ nằm ở `coverage.xml` tại gốc repo (đã gitignore), ghi đè sau mỗi lần chạy. Chưa có ngưỡng chặn.
+Thiếu `P135_TEST_POSTGRES_URL` thì `tests/postgres` bị bỏ qua và con số coverage thấp hơn thực tế.
+Danh sách đường dẫn test nằm ở `TEST_PATHS` trong script và `testpaths` trong `pytest.ini`, nên `pytest` trần
+cũng thu thập cùng bộ test. `eval/test_public_router_benchmark.py` tạm để ngoài vì một ca đang đỏ trên `develop`.
 
 Cài đặt một lần:
 

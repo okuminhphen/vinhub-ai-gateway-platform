@@ -12,6 +12,7 @@ from src.models.policy import (
     GateReport,
     ModelCreate,
     ModelUpdate,
+    PolicyConstraints,
     PolicyDraft,
     PolicySnapshot,
     PolicyUpdate,
@@ -24,6 +25,7 @@ from src.models.policy import (
 from src.services.activation import ActivationService, FixtureGateProvider
 from src.services.catalog import CatalogService, catalog_revision
 from src.services.policy import PolicyService
+from src.services.policy_bootstrap import bootstrap_candidate
 from src.services.policy_store import PolicyError, PolicyStore
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier, pre_jev_catalog_revision
 
@@ -99,6 +101,45 @@ def reason(excinfo) -> str:
 
 
 # ── Story 1: catalog ──
+
+
+@pytest.mark.parametrize("value", [None, 128, 131072])
+def test_policy_input_limit_accepts_null_and_positive_integers(value):
+    assert PolicyConstraints(max_input_tokens=value).max_input_tokens == value
+
+
+@pytest.mark.parametrize("value", [0, -1, 127, "4096", 128.0, True])
+def test_policy_input_limit_rejects_invalid_values(value):
+    with pytest.raises(ValueError, match="max_input_tokens"):
+        PolicyConstraints(max_input_tokens=value)
+
+
+def test_cloning_and_versioning_preserve_the_input_limit(env):
+    original = env.policies.create_policy(
+        ADMIN, env.draft().model_copy(update={"constraints": PolicyConstraints(max_input_tokens=4096)}),
+    )
+    app_draft = bootstrap_candidate("app_limits", original)
+    assert app_draft.application_id == "app_limits"
+    assert app_draft.constraints.max_input_tokens == 4096
+    copy = env.policies.create_policy(ADMIN, app_draft)
+    revised = env.policies.update_policy(ADMIN, copy.policy_id, PolicyUpdate(name="Renamed"))
+    assert revised.snapshot.constraints.max_input_tokens == 4096
+
+
+def test_input_limit_keeps_legacy_snapshot_hash_and_hashes_explicit_limit(env):
+    draft = PolicyDraft(
+        name="Input limit hash fixture", rules=[RoutingRule(difficulty="easy", primary_model="fixture_model")],
+    )
+    legacy_hash = "c368ab869c90aef7fa4e403e213a9e10c5256c4c61b4d4b4833bed5a56cb6258"
+    snapshot = env.policies.preview_draft(draft)
+    assert snapshot.config_hash == legacy_hash
+    saved = snapshot.model_dump(mode="json")
+    assert "max_input_tokens" not in saved["constraints"]
+    restored = PolicySnapshot.model_validate(saved)
+    assert restored.config_hash == legacy_hash
+    assert restored.constraints.max_input_tokens is None
+    explicit = draft.model_copy(update={"constraints": PolicyConstraints(max_input_tokens=4096)})
+    assert env.policies.preview_draft(explicit).config_hash != legacy_hash
 
 
 def test_disabled_or_misconfigured_models_are_not_candidates(env):

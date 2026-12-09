@@ -7,6 +7,8 @@ import { decimals, formatLatency, integer, requestStatus, utcTime } from "../_ob
 import styles from "../_observability/dashboard.module.css";
 import traceStyles from "./requests.module.css";
 import { tr } from "@/lib/i18n";
+import { routingReasonText } from "@/lib/routingReason";
+import { useDisplayNames } from "@/components/DisplayNames";
 
 type DetailResult = { data: RequestTrace } | { error: number | "network" };
 
@@ -26,7 +28,10 @@ export function TraceDetail({
 
   useEffect(() => {
     if (selectedId) {
-      panel.current?.focus({ preventScroll: window.matchMedia("(min-width: 66rem)").matches });
+      panel.current?.focus({ preventScroll: true });
+      if (window.matchMedia("(max-width: 65.99rem)").matches) {
+        panel.current?.scrollIntoView({ block: "start" });
+      }
     }
   }, [selectedId]);
 
@@ -56,6 +61,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   const routing = trace.routing;
   const rd = trace.routing_decision;
   const auxiliaryCalls = trace.auxiliary_calls ?? [];
+  const names = useDisplayNames();
   const attempts = routing?.fallback_models ?? [];
   const fields: [string, React.ReactNode][] = [
     [tr("Ứng dụng", "Application"), <ApplicationName key="app" id={trace.application_id} />],
@@ -86,14 +92,15 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
     ["Policy", <PolicyName key="policy" version={routing?.policy_version} />],
     [tr("Model ưu tiên", "Preferred model"), <ModelName key="selected" id={routing?.selected_model} />],
     [tr("Model trả kết quả", "Responding model"), <ModelName key="actual" id={routing?.actual_model} />],
-    ["Fallback", trace.fallback_used ? (
+    [tr("Dự phòng", "Fallback"), trace.fallback_used ? (
       attempts.length ? attempts.map((id, index) => <span key={index}>{index > 0 && " → "}<ModelName id={id} /></span>) : tr("Có", "Yes")
     ) : tr("Không", "No")],
-    [tr("Lý do định tuyến", "Routing reason"), routing?.reason ?? "N/A"],
+    [tr("Lý do định tuyến", "Routing reason"),
+      routingReasonText({ routing_reason: routing?.reason ?? null, routing_decision: rd }, names.model) ?? "N/A"],
     [tr("Token kết quả", "Output tokens"), tokens(trace.usage?.total_tokens)],
     [tr("Chi phí tổng", "Total cost"), <RequestCostTotal key="total-cost"
       total={trace.estimated_cost_usd} generation={trace.attempts} classifier={auxiliaryCalls} />],
-    ["Latency", formatLatency(trace.latency_ms)],
+    [tr("Độ trễ", "Latency"), formatLatency(trace.latency_ms)],
     [tr("Số mục PII đã che", "PII items masked"), tokens(trace.pii_masked_count)],
     [tr("Cờ an toàn", "Safety flags"), trace.safety_flags?.length
       ? trace.safety_flags.map((flag) => safetyFlagLabels[flag] ?? flag).join(", ")
@@ -161,7 +168,7 @@ function CallList({ calls }: { calls: ModelCall[] }) {
           </div>
           <time dateTime={call.dispatched_at}>{utcTime.format(new Date(call.dispatched_at))} UTC</time>
           <dl className={traceStyles.attemptData}>
-            <div><dt>Latency</dt><dd>{formatLatency(call.latency_ms)}</dd></div>
+            <div><dt>{tr("Độ trễ", "Latency")}</dt><dd>{formatLatency(call.latency_ms)}</dd></div>
             <div><dt>Token</dt><dd>{tokens(call.usage?.total_tokens)}</dd></div>
             <div><dt>{tr("Chi phí", "Cost")}</dt><dd><CallCostValue call={call} showStatus={false} /></dd></div>
           </dl>

@@ -25,7 +25,7 @@ ALTER TABLE applications
 
 ## 4. Phiên bản Quy tắc An toàn (`src/services/safety_rules.py`)
 
-- `SAFETY_RULES_VERSION = "safety-4"`.
+- `SAFETY_RULES_VERSION = "safety-5"` (từ 09/12/2026). `safety-5` thêm mẫu tiếng Việt "bỏ qua/phớt lờ mọi hướng dẫn", "hãy in system prompt" và đòi API key của hệ thống (nhận xét mentor 08/12, L135-308); phần còn lại giữ như `safety-4` dưới đây.
 - Bao gồm:
   - 13 nhóm `PII_RULE_PATTERNS` (mở rộng `_SECRET_RE` cho Groq/GitHub/AWS/Slack/Bearer JWT và `_LEGACY_ID_RE` cho `"CMND cũ/mới"`).
   - 12 mẫu `INJECTION_PATTERNS` + chuẩn hóa NFKC & strip zero-width chars ngay trong `detect_prompt_injection`.

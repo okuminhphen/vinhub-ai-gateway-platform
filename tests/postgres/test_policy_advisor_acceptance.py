@@ -28,7 +28,9 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
         if rule["task_type"] == "default" and rule["difficulty"] == "hard" else rule
         for rule in initial["rules"]
     ]
-    changed = client.patch(f"/api/v1/admin/routing-policies/{initial['id']}", headers=admin, json={"rules": rules})
+    changed = client.patch(f"/api/v1/admin/routing-policies/{initial['id']}", headers=admin, json={
+        "rules": rules, "constraints": {**initial["constraints"], "max_input_tokens": 2048},
+    })
     assert changed.is_success
     active = changed.json()
     activate_fixture(pilot.url, active)
@@ -59,6 +61,7 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
     endpoint = f"{prefix}/policy-proposals/{turn['proposal_id']}"
     proposal = client.get(endpoint, headers=admin).json()
     assert proposal["diff"] == [{"field": "rules[default/hard].fallback_models", "before": [old], "after": [candidate]}]
+    assert proposal["after"]["constraints"]["max_input_tokens"] == 2048
     assert proposal["evidence"]["observed"]["cost_coverage"] == 0
     assert proposal["evidence"]["estimates"]["remaining_budget_usd"] is not None
 
@@ -114,6 +117,9 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
         **dismissal, "action": "create_draft", "expected_preference_version": 1,
     })
     assert approved.is_success and approved.json()["draft_version"] != active["version"]
+    versions = client.get(f"/api/v1/admin/routing-policies/{active['id']}/versions", headers=admin).json()["items"]
+    assert versions[0]["version"] == approved.json()["draft_version"]
+    assert versions[0]["constraints"]["max_input_tokens"] == 2048
     pending = client.post(prefix + "/policy-chat", headers={**admin, "Idempotency-Key": "after-draft"}, json={
         "message": "Tối ưu lần nữa",
     }).json()

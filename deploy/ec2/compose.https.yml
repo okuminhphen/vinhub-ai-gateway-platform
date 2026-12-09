@@ -1,4 +1,9 @@
 services:
+  # F02-05: mẫu tích hợp trên dashboard dùng tên miền HTTPS thay vì Host/scheme mà backend thấy sau proxy.
+  backend:
+    environment:
+      GATEWAY_PUBLIC_BASE_URL: https://${P135_DOMAIN:?set P135_DOMAIN}
+
   public-proxy:
     depends_on:
       backend:

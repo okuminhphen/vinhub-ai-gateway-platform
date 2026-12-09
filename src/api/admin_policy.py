@@ -10,6 +10,7 @@ from os import getenv
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 
@@ -39,6 +40,7 @@ from src.models.policy import (
     SharedPolicyDeployRequest,
     ValidationResult,
 )
+from src.models.policy_optimization import Preference
 from src.services.activation import ActivationService, GateEvidenceProvider, UnconfiguredGateProvider, policy_status
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.services.applications import ApplicationStore
@@ -49,8 +51,9 @@ from src.services.f03_evidence import F05GateProvider
 from src.services.guardrail import GuardrailPolicyService
 from src.services.observability import TraceQuery
 from src.services.policy import PolicyService
-from src.services.policy_recommendations import PolicyRecommendations, recommend_fallback
+from src.services.policy_recommendations import PolicyRecommendations, recommend_fallback, recommend_smart_routing
 from src.services.policy_store import PolicyError, PolicyStore, not_found, require_admin
+from src.services.postgres_policy_optimization import OptimizationStore
 from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
 from src.services.postgres_regression import PostgresRegressionStore
 from src.services.response_cache import STORE_ERRORS
@@ -272,23 +275,15 @@ def list_model_capabilities(actor: AdminDep, svc: ServicesDep) -> dict:
 
 @router.post("/admin/models/{model_id}/refresh-metadata")
 async def refresh_model_metadata(
-    model_id: str, actor: AdminDep, svc: ServicesDep, catalog: CatalogWriterDep, fetch_remote: bool = False,
+    model_id: str, actor: AdminDep, catalog: CatalogWriterDep, fetch_remote: bool = False,
 ) -> dict:
     """Explicitly refresh normalized capability metadata for a model (never called per user request)."""
-    require_admin(actor)
-    current = svc.store.models.get(model_id)
-    if current is None:
-        raise not_found("model")
     external_override = None
     if fetch_remote:
-        resolver = ModelMetadataResolver()
-        external_override = await resolver.fetch_openrouter_model(current.model_name)
-    updated = catalog.refresh_model_metadata(actor, model_id, external_override=external_override)
-    provider = svc.store.providers.get(updated.provider_id)
-    profile = (
-        ModelMetadataResolver().resolve_profile(updated, provider)
-        if provider is not None
-        else None
+        model_name = await run_in_threadpool(catalog.get_model_name, actor, model_id)
+        external_override = await ModelMetadataResolver().fetch_openrouter_model(model_name)
+    updated, profile = await run_in_threadpool(
+        catalog.refresh_model_metadata, actor, model_id, external_override=external_override,
     )
     return {
         "model": updated.model_dump(mode="json"),
@@ -327,14 +322,14 @@ def app_policy_recommendations(
         application_id=application_id, window_start=end - timedelta(days=days), window_end=end, status="no_app_policy",
     )
     record = svc.activation.get_active_version(application_id)
-    if record is None or record.snapshot.application_id != application_id:
+    if record is None or (record.snapshot.smart_routing is None and record.snapshot.application_id != application_id):
         return result
 
     gateway = getattr(request.app.state, "gateway", None)
     sources = getattr(request.app.state, "observability_sources", None)
     if not isinstance(gateway, ActivePolicyGateway) or sources is None:
         raise PolicyError(503, "SERVICE_UNAVAILABLE", "Policy recommendation data is unavailable")
-    plan = gateway.plan_snapshot(record, application_id, end).policy
+    plan = gateway.advice_plan(record, application_id, end)
     sample_limit = 1000
     traces = sources.store.snapshot(frozenset({application_id}), TraceQuery(
         start=result.window_start, end=end, recorded_before=end, limit=sample_limit + 1,
@@ -343,15 +338,22 @@ def app_policy_recommendations(
         model.model_id for model in plan.models
         if svc.catalog.model_issue(model.model_id, end, require_verification=True) is None
     }
-    proposal = recommend_fallback(record, plan, traces[:sample_limit], verified)
+    proposal = smart_proposal = None
+    if record.snapshot.smart_routing is not None:
+        preference = (OptimizationStore(svc.store.conn, application_id).preference()
+                      if isinstance(svc.store, PostgresPolicyStore) else Preference())
+        smart_proposal = recommend_smart_routing(record, plan, traces[:sample_limit], verified, preference)
+    else:
+        proposal = recommend_fallback(record, plan, traces[:sample_limit], verified)
     return result.model_copy(update={
-        "status": "proposed" if proposal else "no_supported_signal",
+        "status": "proposed" if (proposal or smart_proposal) else "no_supported_signal",
         "policy_id": record.policy_id,
         "policy_version": record.version,
         "config_hash": record.snapshot.config_hash,
         "scanned_traces": min(len(traces), sample_limit),
         "truncated": len(traces) > sample_limit,
         "proposal": proposal,
+        "smart_routing_proposal": smart_proposal,
     })
 
 
@@ -410,6 +412,7 @@ def list_policies(
         "runtime_checks": [check.model_dump(mode="json") for check in checks],
         "runtime_limits": {
             "max_cost_usd": str(config.max_cost_usd),
+            "max_input_tokens": config.max_input_tokens,
             "request_timeout_ms": config.request_timeout_ms,
             "attempt_timeout_ms": config.attempt_timeout_ms,
         },

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Card, DataTable, EmptyState, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { useEffect, useState } from "react";
+import { Card, DataTable, EmptyState, ErrorNote, PaginationBar, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { SharedPolicyDeploymentPanel } from "@/components/SharedPolicyDeploymentPanel";
+import { AUDIT_REASON_MIN_CHARS, auditReasonHint, isAuditReasonValid } from "@/lib/auditReason";
 import type { Application } from "@/lib/f02Api";
 import {
   fallbackErrors,
@@ -18,7 +19,7 @@ import {
   type SmartRoutingObjective,
 } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
-import { PoliciesHeader, PolicyLibraryCard } from "../policies/policies-layout";
+import { PolicyLibraryCard } from "../policies/policies-layout";
 import { RoutingPolicyEditor } from "./routing-policy-editor";
 
 function statusMeta(status: PolicyVersion["status"]) {
@@ -299,7 +300,7 @@ function ActivateRoutingPanel({
   const [error, setError] = useState("");
 
   const action: Activation["action"] = policy.status === "superseded" ? "rollback" : "activate";
-  const reasonValid = reason.trim().length >= 10;
+  const reasonValid = isAuditReasonValid(reason);
   const actionLabel =
     action === "rollback"
       ? tr("Khôi phục phiên bản", "Restore version")
@@ -384,10 +385,10 @@ function ActivateRoutingPanel({
         <textarea
           className={input}
           rows={2}
-          minLength={10}
+          minLength={AUDIT_REASON_MIN_CHARS}
           maxLength={500}
           value={reason}
-          placeholder={tr("Nhập tối thiểu 10 ký tự để lưu audit…", "Enter at least 10 characters for audit log…")}
+          placeholder={auditReasonHint()}
           onChange={(event) => {
             setReason(event.target.value);
             setConfirmed(false);
@@ -445,33 +446,67 @@ export function RoutingPoliciesPanel({
   apps,
   history,
   refresh,
-  headerAction,
+  target,
 }: {
   policies: PolicyList;
   models: CatalogModel[];
   apps: Application[];
   history: Activation[];
   refresh: () => Promise<void>;
-  headerAction?: ReactNode;
+  target?: { policyId: string; policyVersion: string };
 }) {
   const [edit, setEdit] = useState<PolicyVersion | null | undefined>();
   const [review, setReview] = useState<PolicyVersion>();
   const [detail, setDetail] = useState<PolicyVersion>();
-  const [versions, setVersions] = useState<{ name: string; appId: string | null; items: PolicyVersion[] }>();
+  const [versions, setVersions] = useState<{ policyId: string; name: string; appId: string | null; items: PolicyVersion[] }>();
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   const appNames = new Map(apps.map((app) => [app.id, app.name]));
   const modelMap = new Map(models.map((m) => [m.id, m]));
   const appPolicies = policies.items.filter((p) => p.scope === "shared" || p.application_id !== null);
+  const query = search.trim().toLowerCase();
+  const filteredPolicies = query
+    ? appPolicies.filter(
+        (p) =>
+          p.name.toLowerCase().includes(query) ||
+          p.version.toLowerCase().includes(query) ||
+          (p.application_id ? (appNames.get(p.application_id) ?? p.application_id).toLowerCase().includes(query) : false),
+      )
+    : appPolicies;
+  const totalPages = Math.max(1, Math.ceil(filteredPolicies.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const visiblePolicies = filteredPolicies.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const visiblePolicyIds = new Set(visiblePolicies.map((p) => p.id));
   const appActiveVersions: ActivePolicyEntry[] = policies.active_versions.filter((v) => v.application_id !== null);
+  const targetId = target?.policyId;
+  const targetVersion = target?.policyVersion;
+
+  useEffect(() => {
+    if (!targetId || !targetVersion) return;
+    let mounted = true;
+    f03Api.versions(targetId).then(({ items }) => {
+      if (!mounted) return;
+      const selected = items.find((item) => item.version === targetVersion);
+      if (selected) setDetail(selected);
+      else setError(tr("Không tìm thấy phiên bản policy.", "Policy version not found."));
+    }).catch((failure) => { if (mounted) setError(messageOf(failure)); });
+    return () => { mounted = false; };
+  }, [targetId, targetVersion]);
 
   async function showVersions(policy: PolicyVersion) {
+    if (versions?.policyId === policy.id) {
+      setVersions(undefined);
+      return;
+    }
     setLoadingVersions(true);
     setError("");
     try {
       const res = await f03Api.versions(policy.id);
-      setVersions({ name: policy.name, appId: policy.application_id, items: res.items });
+      setVersions({ policyId: policy.id, name: policy.name, appId: policy.application_id, items: res.items });
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -479,10 +514,179 @@ export function RoutingPoliciesPanel({
     }
   }
 
+  function renderPolicyPanels(policyId: string) {
+    const showDetail = detail && detail.id === policyId;
+    const showEdit = edit && edit.id === policyId;
+    const showReview = review && review.id === policyId;
+    const showVersionsPanel = versions && versions.policyId === policyId;
+    if (!showDetail && !showEdit && !showReview && !showVersionsPanel) return null;
+
+    return (
+      <div className="ml-3 mt-2 space-y-3 border-l-2 border-l-[var(--brand)] pl-4">
+        {showDetail && (
+          <PolicyDetailCard
+            policy={detail}
+            appName={
+              detail.scope === "shared"
+                ? tr("Dùng chung (Shared)", "Shared policy")
+                : detail.application_id
+                  ? appNames.get(detail.application_id) ?? detail.application_id
+                  : "—"
+            }
+            models={models}
+            modelMap={modelMap}
+            onClose={() => setDetail(undefined)}
+            onNewVersion={() => {
+              setDetail(undefined);
+              setReview(undefined);
+              setEdit(detail);
+            }}
+            onActivate={
+              detail.scope === "shared" || detail.status !== "active"
+                ? () => {
+                    setDetail(undefined);
+                    setEdit(undefined);
+                    setReview(detail);
+                  }
+                : undefined
+            }
+          />
+        )}
+
+        {showEdit && (
+          <RoutingPolicyEditor
+            existing={edit}
+            existingPolicies={appPolicies}
+            models={models}
+            runtimeLimits={policies.runtime_limits}
+            onCancel={() => setEdit(undefined)}
+            onSaved={async (saved) => {
+              setEdit(undefined);
+              await refresh();
+              setReview(saved);
+            }}
+          />
+        )}
+
+        {showReview &&
+          (review.scope === "shared" ? (
+            <SharedPolicyDeploymentPanel
+              key={review.version}
+              policy={review}
+              apps={apps}
+              assignments={appActiveVersions}
+              deploy={async (ids, reason) => {
+                await f03Api.deploy(review, ids, reason);
+                setVersions(undefined);
+                await refresh();
+              }}
+              onClose={() => setReview(undefined)}
+            />
+          ) : (
+            <ActivateRoutingPanel
+              policy={review}
+              appName={review.application_id ? appNames.get(review.application_id) ?? review.application_id : "—"}
+              models={models}
+              modelMap={modelMap}
+              refresh={refresh}
+              close={() => setReview(undefined)}
+            />
+          ))}
+
+        {showVersionsPanel && (
+          <Card className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold">
+                {tr("Phiên bản của", "Versions of")} {versions.name}
+              </h3>
+              <button className={btnGhost} type="button" onClick={() => setVersions(undefined)}>
+                {tr("Đóng", "Close")}
+              </button>
+            </div>
+            <DataTable
+              rows={versions.items}
+              rowKey={(row) => row.version}
+              pageSize={5}
+              empty={tr("Chưa có phiên bản.", "No versions.")}
+              columns={[
+                { header: tr("Phiên bản", "Version"), cell: (row) => <code>{row.version}</code> },
+                { header: tr("Chiến lược", "Strategy"), cell: (row) => <StrategyBadge sr={row.smart_routing} /> },
+                {
+                  header: tr("Models", "Models"),
+                  cell: (row) => <ModelPoolBadges sr={row.smart_routing} models={models} modelMap={modelMap} maxVisible={3} />,
+                },
+                { header: tr("Trạng thái", "Status"), cell: (row) => <RoutingStatusBadge policy={row} /> },
+                {
+                  header: tr("App đang dùng", "Apps on version"),
+                  cell: (row) => appActiveVersions.filter((item) => item.version === row.version).length,
+                },
+                { header: "Hash", cell: (row) => <code className="text-xs">{row.config_hash.slice(0, 12)}</code> },
+                {
+                  header: tr("Thao tác", "Action"),
+                  cell: (row) => (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        className={btnGhost}
+                        type="button"
+                        onClick={() => {
+                          setEdit(undefined);
+                          setReview(undefined);
+                          setDetail(row);
+                        }}
+                      >
+                        {tr("Chi tiết", "Details")}
+                      </button>
+                      {row.scope !== "shared" && row.status === "active" ? (
+                        <span className="self-center text-xs text-[var(--muted)]">{tr("Đang chạy", "Running")}</span>
+                      ) : (
+                        <button
+                          className={btnGhost}
+                          type="button"
+                          onClick={() => {
+                            setEdit(undefined);
+                            setDetail(undefined);
+                            setReview(row);
+                          }}
+                        >
+                          {row.scope === "shared"
+                            ? tr("Áp dụng", "Apply")
+                            : row.status === "superseded"
+                              ? tr("Khôi phục", "Restore")
+                              : tr("Kích hoạt", "Activate")}
+                        </button>
+                      )}
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          </Card>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      <PoliciesHeader tab="routing" actions={<>
-        {headerAction}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-[var(--muted)]">{tr(
+          "Mỗi app áp dụng một Routing Policy Dynamic Jev. Một policy có thể dùng cho nhiều app.",
+          "Each app uses one Dynamic Jev Routing Policy. A policy can be shared by multiple apps.",
+        )}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          {appPolicies.length > 0 && (
+            <input
+              type="search"
+              className="w-56 rounded-md border border-[var(--field-border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)]"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder={tr("Tìm Routing Policy…", "Search Routing Policies…")}
+              aria-label={tr("Tìm Routing Policy", "Search Routing Policies")}
+            />
+          )}
           <button
             className={btnPrimary}
             type="button"
@@ -490,18 +694,32 @@ export function RoutingPoliciesPanel({
             onClick={() => {
               setReview(undefined);
               setDetail(undefined);
-              setEdit(null);
+              setEdit(edit === null ? undefined : null);
             }}
           >
             + {tr("Tạo policy", "Create policy")}
           </button>
-      </>} />
-      <p className="text-sm text-[var(--muted)]">{tr(
-        "Mỗi app áp dụng một Routing Policy Dynamic Jev. Một policy có thể dùng cho nhiều app.",
-        "Each app uses one Dynamic Jev Routing Policy. A policy can be shared by multiple apps.",
-      )}</p>
+        </div>
+      </div>
 
-      {detail && (
+      {/* Create brand-new policy stays cleanly at top */}
+      {edit === null && (
+        <RoutingPolicyEditor
+          existing={null}
+          existingPolicies={appPolicies}
+          models={models}
+          runtimeLimits={policies.runtime_limits}
+          onCancel={() => setEdit(undefined)}
+          onSaved={async (saved) => {
+            setEdit(undefined);
+            await refresh();
+            setReview(saved);
+          }}
+        />
+      )}
+
+      {/* Fallback top detail card if deep-linked policy is not on current page */}
+      {detail && !visiblePolicyIds.has(detail.id) && (
         <PolicyDetailCard
           policy={detail}
           appName={
@@ -531,174 +749,82 @@ export function RoutingPoliciesPanel({
         />
       )}
 
-      {edit !== undefined && (
-        <RoutingPolicyEditor
-          existing={edit}
-          existingPolicies={appPolicies}
-          models={models}
-          onCancel={() => setEdit(undefined)}
-          onSaved={async (saved) => {
-            setEdit(undefined);
-            await refresh();
-            setReview(saved);
-          }}
-        />
-      )}
-
-      {review?.scope === "shared" ? (
-        <SharedPolicyDeploymentPanel
-          key={review.version}
-          policy={review}
-          apps={apps}
-          assignments={appActiveVersions}
-          deploy={async (ids, reason) => {
-            await f03Api.deploy(review, ids, reason);
-            setVersions(undefined);
-            await refresh();
-          }}
-          onClose={() => setReview(undefined)}
-        />
-      ) : review && (
-        <ActivateRoutingPanel
-          policy={review}
-          appName={review.application_id ? appNames.get(review.application_id) ?? review.application_id : "—"}
-          models={models}
-          modelMap={modelMap}
-          refresh={refresh}
-          close={() => setReview(undefined)}
-        />
-      )}
-
       <ErrorNote message={error} />
-      {appPolicies.length === 0 && <EmptyState>{tr("Chưa có Routing Policy.", "No Routing Policies yet.")}</EmptyState>}
-      {appPolicies.map((row) => (
-        <PolicyLibraryCard key={row.id} name={row.name} version={row.version} status={<RoutingStatusBadge policy={row} />}
-          summary={
-            <div className="space-y-2">
-              <StrategyBadge sr={row.smart_routing} />
-              <ModelPoolBadges sr={row.smart_routing} models={models} modelMap={modelMap} maxVisible={6} />
-            </div>
-          }
-          apps={appActiveVersions.flatMap(({ application_id, policy_id, version }) =>
-            application_id && policy_id === row.id
-              ? [{ id: application_id, name: appNames.get(application_id) ?? application_id, version }] : [])}
-          actions={<>
-                  <button
-                    className={btnGhost}
-                    type="button"
-                    onClick={() => {
-                      setEdit(undefined);
-                      setReview(undefined);
-                      setDetail(row);
-                    }}
-                  >
-                    {tr("Chi tiết", "Details")}
-                  </button>
-                  <button
-                    className={btnGhost}
-                    type="button"
-                    onClick={() => {
-                      setReview(undefined);
-                      setDetail(undefined);
-                      setEdit(row);
-                    }}
-                  >
-                    {tr("Phiên bản mới", "New version")}
-                  </button>
-                  <button
-                    className={btnGhost}
-                    type="button"
-                    disabled={loadingVersions}
-                    onClick={() => void showVersions(row)}
-                  >
-                    {tr("Lịch sử bản", "Versions")}
-                  </button>
-                  {(row.scope === "shared" || row.status !== "active") && (
-                    <button
-                      className={btnPrimary}
-                      type="button"
-                      onClick={() => {
-                        setEdit(undefined);
-                        setDetail(undefined);
-                        setReview(row);
-                      }}
-                    >
-                      {row.scope === "shared" ? tr("Áp dụng", "Apply")
-                        : row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
-                    </button>
-                  )}
-          </>}
-        />
-      ))}
-
-      {versions && (
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-semibold">
-              {tr("Phiên bản của", "Versions of")} {versions.name}
-            </h3>
-            <button className={btnGhost} type="button" onClick={() => setVersions(undefined)}>
-              {tr("Đóng", "Close")}
-            </button>
-          </div>
-          <DataTable
-            rows={versions.items}
-            rowKey={(row) => row.version}
-            empty={tr("Chưa có phiên bản.", "No versions.")}
-            columns={[
-              { header: tr("Phiên bản", "Version"), cell: (row) => <code>{row.version}</code> },
-              { header: tr("Chiến lược", "Strategy"), cell: (row) => <StrategyBadge sr={row.smart_routing} /> },
-              {
-                header: tr("Models", "Models"),
-                cell: (row) => <ModelPoolBadges sr={row.smart_routing} models={models} modelMap={modelMap} maxVisible={3} />,
-              },
-              { header: tr("Trạng thái", "Status"), cell: (row) => <RoutingStatusBadge policy={row} /> },
-              {
-                header: tr("App đang dùng", "Apps on version"),
-                cell: (row) => appActiveVersions.filter((item) => item.version === row.version).length,
-              },
-              { header: "Hash", cell: (row) => <code className="text-xs">{row.config_hash.slice(0, 12)}</code> },
-              {
-                header: tr("Thao tác", "Action"),
-                cell: (row) => (
-                  <div className="flex flex-wrap gap-2">
+      {filteredPolicies.length === 0 && <EmptyState>{tr("Chưa có Routing Policy.", "No Routing Policies yet.")}</EmptyState>}
+      {visiblePolicies.map((row) => (
+        <div key={row.id}>
+          <PolicyLibraryCard name={row.name} version={row.version} status={<RoutingStatusBadge policy={row} />}
+            summary={
+              <div className="space-y-2">
+                <StrategyBadge sr={row.smart_routing} />
+                <ModelPoolBadges sr={row.smart_routing} models={models} modelMap={modelMap} maxVisible={6} />
+              </div>
+            }
+            apps={appActiveVersions.flatMap(({ application_id, policy_id, version }) =>
+              application_id && policy_id === row.id
+                ? [{ id: application_id, name: appNames.get(application_id) ?? application_id, version }] : [])}
+            actions={<>
                     <button
                       className={btnGhost}
                       type="button"
+                      aria-expanded={detail?.id === row.id}
                       onClick={() => {
                         setEdit(undefined);
                         setReview(undefined);
-                        setDetail(row);
+                        setDetail(detail?.id === row.id ? undefined : row);
                       }}
                     >
-                      {tr("Chi tiết", "Details")}
+                      {detail?.id === row.id ? tr("Chi tiết ▴", "Details ▴") : tr("Chi tiết ▾", "Details ▾")}
                     </button>
-                    {row.scope !== "shared" && row.status === "active" ? (
-                      <span className="self-center text-xs text-[var(--muted)]">{tr("Đang chạy", "Running")}</span>
-                    ) : (
+                    <button
+                      className={btnGhost}
+                      type="button"
+                      aria-expanded={edit?.id === row.id}
+                      onClick={() => {
+                        setReview(undefined);
+                        setDetail(undefined);
+                        setEdit(edit?.id === row.id ? undefined : row);
+                      }}
+                    >
+                      {edit?.id === row.id ? tr("Phiên bản mới ▴", "New version ▴") : tr("Phiên bản mới ▾", "New version ▾")}
+                    </button>
+                    <button
+                      className={btnGhost}
+                      type="button"
+                      disabled={loadingVersions}
+                      aria-expanded={versions?.policyId === row.id}
+                      onClick={() => void showVersions(row)}
+                    >
+                      {versions?.policyId === row.id ? tr("Lịch sử bản ▴", "Versions ▴") : tr("Lịch sử bản ▾", "Versions ▾")}
+                    </button>
+                    {(row.scope === "shared" || row.status !== "active") && (
                       <button
-                        className={btnGhost}
+                        className={btnPrimary}
                         type="button"
                         onClick={() => {
                           setEdit(undefined);
                           setDetail(undefined);
-                          setReview(row);
+                          setReview(review?.id === row.id ? undefined : row);
                         }}
                       >
-                        {row.scope === "shared"
-                          ? tr("Áp dụng", "Apply")
-                          : row.status === "superseded"
-                            ? tr("Khôi phục", "Restore")
-                            : tr("Kích hoạt", "Activate")}
+                        {row.scope === "shared" ? tr("Áp dụng", "Apply")
+                          : row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
                       </button>
                     )}
-                  </div>
-                ),
-              },
-            ]}
+            </>}
           />
-        </Card>
-      )}
+          {renderPolicyPanels(row.id)}
+        </div>
+      ))}
+
+      <PaginationBar
+        page={safePage}
+        pageSize={pageSize}
+        total={filteredPolicies.length}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+        pageSizeOptions={[5, 10, 20]}
+      />
 
       <Card className="space-y-3">
         <h2 className="font-semibold">{tr("Lịch sử kích hoạt & khôi phục", "Activation & Rollback History")}</h2>

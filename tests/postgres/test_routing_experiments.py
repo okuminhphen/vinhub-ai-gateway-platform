@@ -24,13 +24,53 @@ from src.services.rate_limit import SlidingWindowRateLimiter
 from tests.fixtures.f05.f03_gate import server_binding
 from tests.fixtures.f05.runtime import build_runtime, regression_request
 from tests.postgres.test_active_policy_gateway import EASY, activate_fixture, draft_for, pilot, send, trace_for  # noqa: F401
-from tests.postgres.test_f03_catalog import gate_report
+from tests.postgres.test_f03_catalog import change_policy, gate_report, save_policy
+
+
+def test_opt_in_starts_jev_live_without_evidence_and_serves_b(pilot, monkeypatch):  # noqa: F811
+    nano, mini = pilot.models["gpt-5-nano"], pilot.models["gpt-5-mini"]
+    old = save_policy(pilot.client, pilot.admin, {
+        "name": "Jev trial", "application_id": pilot.app_id,
+        "smart_routing": {"strategy": "balanced", "allowed_model_ids": [nano]},
+    })
+    activate_fixture(pilot.url, old)
+    patched = pilot.client.patch(f'/api/v1/admin/routing-policies/{old["id"]}', headers=pilot.admin, json={
+        "smart_routing": {"strategy": "cost_optimized", "allowed_model_ids": [mini]},
+    })
+    assert patched.status_code == 200
+    candidate = patched.json()
+    path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
+    created = pilot.client.post(path, headers=pilot.admin, json={
+        "policy_id": candidate["id"], "version": candidate["version"], "mode": "live",
+        # The trial needs to cover the default 0.10 USD reservation for its first B request.
+        "share_bps": 9999, "cost_cap_usd": "0.20", "ends_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+    })
+    assert created.status_code == 201
+    trial = created.json()
+    start = f'{path}/{trial["id"]}/start'
+    headers = {**pilot.admin, "Idempotency-Key": "direct_jev_start"}
+    body = {"confirm": True, "manifest_version": 1, "reason": "Admin reviewed Jev trial configuration"}
+    assert pilot.client.post(start, headers=headers, json={**body, "reason": "too short"}).status_code == 422
+    assert pilot.client.post(start, headers=headers, json=body).json()["error"]["code"] == "EXPERIMENT_OPT_IN_REQUIRED"
+    monkeypatch.setattr(pilot.settings, "f05_routing_experiment_live_apps", pilot.app_id)
+    monkeypatch.setattr(app.state.gateway, "_live_experiment_apps", frozenset({pilot.app_id}))
+    running = pilot.client.post(start, headers=headers, json=body)
+    assert running.status_code == 200 and running.json()["status"] == "running"
+    assert running.json()["evidence_expiry"] == trial["manifest"]["ends_at"]
+    request_id = next(f"req_{value}" for value in range(100) if assign(trial["id"], f"req_{value}", 9999)[0] == "B")
+    monkeypatch.setattr("src.api.gateway.new_request_id", lambda: request_id)
+    result = send(pilot, EASY)
+    trace = trace_for(pilot, result)
+    assert trace["experiment"]["served_arm"] == "B"
+    assert trace["routing"]["policy_version"] == candidate["version"]
+    assert trace["routing"]["actual_model"] == mini
+    assert trace["routing_decision"]["strategy"].endswith(":cost_optimized")
 
 
 def test_fixture_trial_gate_cache_and_concurrent_cost_cap(pilot, monkeypatch):  # noqa: F811
     old = draft_for(pilot)
     activate_fixture(pilot.url, old)
-    candidate = draft_for(pilot)
+    candidate = change_policy(pilot.client, pilot.admin, old, name="Experiment candidate")
     client, admin = pilot.client, pilot.admin
     path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
     data = {
@@ -83,7 +123,7 @@ def test_fixture_trial_gate_cache_and_concurrent_cost_cap(pilot, monkeypatch):  
 def test_live_trial_requires_opt_in(pilot):  # noqa: F811
     old = draft_for(pilot)
     activate_fixture(pilot.url, old)
-    candidate = draft_for(pilot)
+    candidate = change_policy(pilot.client, pilot.admin, old, name="Experiment candidate")
     path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
     payload = {
         "policy_id": candidate["id"], "version": candidate["version"], "held_out_run_id": "missing",
@@ -117,7 +157,7 @@ def test_live_trial_requires_opt_in(pilot):  # noqa: F811
 def request_trial(pilot, monkeypatch):  # noqa: F811
     active = draft_for(pilot)
     activate_fixture(pilot.url, active)
-    draft = draft_for(pilot)
+    draft = change_policy(pilot.client, pilot.admin, active, name="Live candidate")
     candidate = read_candidate_snapshot(pilot.url, draft["id"], draft["version"])
     fingerprint = app.state.gateway.routing_fingerprint
     runtime = build_runtime(
@@ -272,7 +312,7 @@ def test_live_request_trial_blocks_b_on_cost_cap_or_revoked_gate(pilot, request_
 def test_measure_gateway_with_and_without_experiment(pilot, monkeypatch):  # noqa: F811
     old = draft_for(pilot)
     activate_fixture(pilot.url, old)
-    candidate = draft_for(pilot)
+    candidate = change_policy(pilot.client, pilot.admin, old, name="Experiment candidate")
     client, admin = pilot.client, pilot.admin
     gateway = app.state.gateway
     path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
@@ -318,7 +358,7 @@ def test_measure_gateway_with_and_without_experiment(pilot, monkeypatch):  # noq
 def test_arm_a_finishes_while_experiment_ledger_is_locked(pilot, monkeypatch):  # noqa: F811
     old = draft_for(pilot)
     activate_fixture(pilot.url, old)
-    candidate = draft_for(pilot)
+    candidate = change_policy(pilot.client, pilot.admin, old, name="Experiment candidate")
     path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
     body = {
         "policy_id": candidate["id"], "version": candidate["version"], "held_out_run_id": "fixture_a",

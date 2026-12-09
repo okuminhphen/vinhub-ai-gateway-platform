@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { queryKeys } from "@/components/QueryProvider";
 import { f02Api, type Role } from "@/lib/f02Api";
 import { f03Api, type PolicyVersion } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
@@ -22,53 +23,59 @@ const DisplayNamesContext = createContext<DisplayNames>({
 export const useDisplayNames = () => useContext(DisplayNamesContext);
 
 export function DisplayNamesProvider({ role, children }: { role: Role; children: ReactNode }) {
-  const pathname = usePathname();
-  const [apps, setApps] = useState(() => new Map<string, string>());
-  const [models, setModels] = useState(() => new Map<string, string>());
-  const [catalogModels, setCatalogModels] = useState(() => new Map<string, string>());
-  const [policies, setPolicies] = useState<PolicyVersion[]>([]);
+  const isAdmin = role === "platform_admin";
 
-  useEffect(() => {
-    let active = true;
-    f02Api.listApps()
-      .then((items) => { if (active) setApps(new Map(items.map(({ id, name }) => [id, name]))); })
-      .catch(() => {});
+  const appsQuery = useQuery({
+    queryKey: queryKeys.apps(),
+    queryFn: () => f02Api.listApps(),
+    staleTime: 60_000,
+  });
 
-    f02Api.publicModels()
-      .then(({ items }) => {
-        if (active) setModels(new Map(items.map(({ id, model_name, provider }) => [id, `${model_name} · ${provider}`])));
-      }).catch(() => { if (active) setModels(new Map()); });
-    return () => { active = false; };
-  }, [pathname]);
+  const publicModelsQuery = useQuery({
+    queryKey: queryKeys.publicModels(),
+    queryFn: () => f02Api.publicModels(),
+    staleTime: 60_000,
+  });
 
-  useEffect(() => {
-    let active = true;
-    if (role === "platform_admin") {
-      Promise.all([f03Api.models(), f03Api.providers()]).then(([catalog, providers]) => {
-        if (!active) return;
-        const providerById = new Map(providers.items.map(({ id, name }) => [id, name]));
-        const labels = catalog.items.map(({ id, model_name, provider_id }) => [
-          id, `${model_name} · ${providerById.get(provider_id) ?? provider_id}`,
-        ] as const);
-        setCatalogModels(new Map(labels));
-      }).catch(() => {});
+  const catalogQuery = useQuery({
+    queryKey: [...queryKeys.catalogModels(), "with-providers"] as const,
+    enabled: isAdmin,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const [catalog, providers] = await Promise.all([f03Api.models(), f03Api.providers()]);
+      const providerById = new Map(providers.items.map(({ id, name }) => [id, name]));
+      return catalog.items.map(({ id, model_name, provider_id }) => [
+        id,
+        `${model_name} · ${providerById.get(provider_id) ?? provider_id}`,
+      ] as const);
+    },
+  });
 
-      f03Api.policies().then(async ({ items }) => {
-        if (!active) return;
-        setPolicies(items);
-        const histories = await Promise.allSettled(items.map(({ id }) => f03Api.versions(id)));
-        if (active) setPolicies([
-          ...items,
-          ...histories.flatMap((history) => history.status === "fulfilled" ? history.value.items : []),
-        ]);
-      }).catch(() => {});
-    }
-    return () => { active = false; };
-  }, [role]);
+  const policiesQuery = useQuery({
+    queryKey: [...queryKeys.policies(), "with-versions"] as const,
+    enabled: isAdmin,
+    staleTime: 60_000,
+    queryFn: async (): Promise<PolicyVersion[]> => {
+      const { items } = await f03Api.policies();
+      const histories = await Promise.allSettled(items.map(({ id }) => f03Api.versions(id)));
+      return [
+        ...items,
+        ...histories.flatMap((history) => (history.status === "fulfilled" ? history.value.items : [])),
+      ];
+    },
+  });
 
   const value = useMemo<DisplayNames>(() => {
+    const apps = new Map((appsQuery.data ?? []).map(({ id, name }) => [id, name]));
+    const models = new Map(
+      (publicModelsQuery.data?.items ?? []).map(({ id, model_name, provider }) => [
+        id,
+        `${model_name} · ${provider}`,
+      ]),
+    );
+    const catalogModels = new Map(catalogQuery.data ?? []);
     const modelById = new Map([...models, ...catalogModels]);
-    const policyByVersion = new Map(policies.map(({ version, name }) => [version, name]));
+    const policyByVersion = new Map((policiesQuery.data ?? []).map(({ version, name }) => [version, name]));
     return {
       appIds: [...apps.keys()],
       modelIds: [...modelById].sort((a, b) => a[1].localeCompare(b[1])).map(([id]) => id),
@@ -79,7 +86,8 @@ export function DisplayNamesProvider({ role, children }: { role: Role; children:
         return name ? `${name} · ${version}` : version;
       },
     };
-  }, [apps, models, catalogModels, policies]);
+  }, [appsQuery.data, publicModelsQuery.data, catalogQuery.data, policiesQuery.data]);
+
   return <DisplayNamesContext.Provider value={value}>{children}</DisplayNamesContext.Provider>;
 }
 

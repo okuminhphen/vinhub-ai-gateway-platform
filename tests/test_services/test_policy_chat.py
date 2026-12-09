@@ -2,7 +2,24 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from src.models.policy_optimization import ChatInput, PreferenceInput
-from src.services.policy_chat import load_policy_advisor_prompt, run_policy_chat
+from src.services.policy_chat import _grounded_answer, load_policy_advisor_prompt, read_routing_metrics, run_policy_chat
+
+
+def test_context_answers_from_jev_weights_and_measured_model_usage():
+    reply = _grounded_answer({"read_policy_context": {
+        "smart_routing": {
+            "strategy": "cost_optimized", "weights": {"suitability": 0.30, "cost": 0.55, "latency": 0.15},
+            "allowed_models": ["GPT-5 nano", "GPT-OSS"], "explicit_fallback_models": ["GPT-OSS"],
+            "max_estimated_cost_usd": "0.0002",
+        },
+        "model_evidence": {"model": "GPT-OSS", "requests": 4, "selected_requests": 3, "successful_requests": 2},
+    }})
+    assert "cost_optimized" in reply and "0.30 / 0.55 / 0.15" in reply
+    assert "GPT-5 nano, GPT-OSS" in reply and "Dự phòng ưu tiên: GPT-OSS" in reply
+    assert "4 trace" in reply and "3 lần" in reply and "2 lần" in reply
+    assert "hard" not in reply
+    assert "difficulty" not in read_routing_metrics.model_json_schema()["properties"]
+    assert read_routing_metrics(difficulty="hard").difficulty == "hard"
 
 
 def test_chat_filters_sensitive_data_and_rejects_unknown_tools():

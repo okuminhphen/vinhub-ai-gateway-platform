@@ -30,7 +30,7 @@ Engineer hoặc Admin chọn app có quyền, nhập prompt và gửi bằng Aut
 | --- | --- |
 | `F02-01` | Tạo, xem và cập nhật tên/thông tin, trạng thái của application theo quyền. |
 | `F02-02`, `F02-03`, `F02-04` | Mỗi Gateway key thuộc đúng một application. Hiển thị bí mật đầy đủ duy nhất khi tạo, lưu hash và thông tin quản lý, cho phép thu hồi để chặn xác thực mới. Không log hoặc trả lại key đầy đủ sau khi tạo. |
-| `F02-05` | Cung cấp Gateway endpoint, hướng dẫn xác thực và ví dụ request với key mẫu. |
+| `F02-05` | Cung cấp Gateway endpoint, hướng dẫn xác thực và ví dụ request với key mẫu. `gateway_endpoint` lấy từ `GATEWAY_PUBLIC_BASE_URL` khi biến được đặt (production chỉ nhận `https`), nếu không thì suy ra từ URL của request. |
 | `F02-06` | Playground hỗ trợ `model=auto` mặc định hoặc một model trong policy đang kích hoạt. Lựa chọn thủ công bỏ qua classifier và ghi `difficulty_source=explicit`. Model ngoài quyền app trả `403 FORBIDDEN` với 0 lượt gọi. Cả hai chế độ đi qua Gateway với quyền app, egress, che PII, ngân sách, rate limit và cache. Hiển thị response, classification, model, lý do, độ trễ và chi phí khi có. Khi fallback, hiển thị model ban đầu, model dự phòng và trạng thái. |
 | `F02-07` | Backend kiểm tra quyền app cho từng thao tác; Engineer chỉ truy cập app được cấp, Admin quản lý toàn hệ thống. F02 cung cấp ngữ cảnh đã xác thực cho các tính năng tiêu thụ, không truyền bí mật key. |
 | `F02-08` | Phiên đăng nhập thu hồi được phía server: đăng xuất, khoá tài khoản hoặc đổi mật khẩu làm mọi access token cũ trả `401`. Đăng nhập giới hạn tần suất theo IP và email, khoá tạm sau nhiều lần sai liên tiếp, và không cho biết email có tồn tại hay không. Chi tiết trong [Contracts mục 3.1](../../docs/Contracts.md#31-f02--auth-application--api-key). |

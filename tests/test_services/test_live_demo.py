@@ -40,18 +40,21 @@ def test_demo_rejects_invalid_budget(field, value):
         config(**{field: value})
 
 
-async def test_provider_caps_output_and_preserves_usage_without_retries():
+@pytest.mark.parametrize(("requested", "expected"), [(None, 256), (16, 16), (300, 256)])
+async def test_provider_caps_output_and_preserves_usage_without_retries(requested, expected):
     response = SimpleNamespace(
         choices=[SimpleNamespace(message=SimpleNamespace(content="120 minutes"), finish_reason="stop")],
         usage=SimpleNamespace(prompt_tokens=10, completion_tokens=3, total_tokens=13),
     )
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(return_value=response))))
     provider = OpenAIDemoProvider(config(), client)
-    result = await provider.invoke("model_demo", json.dumps({"messages": [{"role": "user", "content": "Convert 2 hours"}],
-                                                           "temperature": None}))
+    payload = {"messages": [{"role": "user", "content": "Convert 2 hours"}], "temperature": None}
+    if requested is not None:
+        payload["max_output_tokens"] = requested
+    result = await provider.invoke("model_demo", json.dumps(payload))
     assert result.content == "120 minutes"
     assert result.usage == TokenUsage(prompt_tokens=10, completion_tokens=3, total_tokens=13)
-    assert client.chat.completions.create.await_args.kwargs["max_completion_tokens"] == 256
+    assert client.chat.completions.create.await_args.kwargs["max_completion_tokens"] == expected
     assert "temperature" not in client.chat.completions.create.await_args.kwargs
     assert client.chat.completions.create.await_count == 1
 

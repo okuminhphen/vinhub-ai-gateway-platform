@@ -179,6 +179,6 @@ flowchart TD
 
 `ActivePolicyGateway` đọc snapshot, kiểm quyền egress và tạo binding LiteLLM cho catalog phù hợp với giới hạn chi phí và token. `SmartRouter` lọc profile theo allowlist, capability, egress, context và ngân sách. Với nhiều ứng viên, `JevClient` gửi shortlist đến API TypeSafe mặc định hoặc OpenRouter và nhận lựa chọn cùng xác suất. Backend kết hợp điểm phù hợp với chi phí và độ trễ theo trọng số của policy. Khi thiếu cấu hình Jev hoặc kết quả không hợp lệ, backend dùng cách xếp hạng xác định trước. `PromptRouter` gọi model sinh câu trả lời, áp dụng hạn mức và fallback của snapshot.
 
-Jev nhận nội dung đã xử lý bởi Guardrail Policy khi app có guardrail active. Với app chưa kích hoạt guardrail, đường định tuyến thông minh hiện chuyển tiếp nội dung vào Jev trước bước che PII ở `PromptRouter`.
+Jev luôn nhận nội dung đã che PII và bí mật ở mọi role, kể cả khi app chưa gắn Guardrail Policy: `SmartRouter` che bằng `redact_pii` ngay trước khi dựng payload, trước bước cắt 6.000 ký tự. Nếu bản che vẫn còn nhận diện được PII thì bỏ qua Jev và dùng xếp hạng xác định trước (fail-closed). `PromptRouter` vẫn che có đánh số và khôi phục riêng cho lượt gọi model sinh.
 
 Nguồn code: [ActivePolicyGateway](../src/services/active_gateway.py) · [Gateway](../src/services/gateway.py) · [SmartRouter](../src/services/smart_routing/router.py) · [JevClient](../src/services/smart_routing/jev_client.py) · [Xếp hạng](../src/services/smart_routing/policy_engine.py).

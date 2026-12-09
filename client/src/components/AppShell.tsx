@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { f02Api, getToken, setToken } from "@/lib/f02Api";
@@ -35,6 +36,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/overview", label: "Overview", icon: "overview" as const, adminOnly: false },
       { href: "/requests", label: "Request Traces", icon: "requests" as const, adminOnly: false },
+      { href: "/trace-simulation", label: "Trace Simulation", icon: "simulation" as const, adminOnly: false },
     ],
   },
 ];
@@ -45,6 +47,7 @@ const ROLE_LABEL = { ai_engineer: "AI Engineer", platform_admin: "Platform Admin
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -163,6 +166,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onClick={async () => {
                     setSigningOut(true);
                     await f02Api.logout();
+                    queryClient.clear();
                     setUser(null);
                     router.replace("/login");
                   }}
@@ -193,13 +197,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 p-4 md:px-8 md:py-6">
+            {tourStep !== null && <GuidedTour step={tourStep} onStep={setTourStep} onClose={closeTour} />}
             {g1DemoEnabled && <p className="mb-4 text-sm text-[var(--muted)]">{tr("Dữ liệu demo tổng hợp", "Synthetic demo data")}</p>}
             <DisplayNamesProvider key={user.id + "/" + user.role + "/" + language} role={user.role}>
               {children}
             </DisplayNamesProvider>
           </main>
         </div>
-        {tourStep !== null && <GuidedTour step={tourStep} onStep={setTourStep} onClose={closeTour} />}
       </div>
     </SessionContext.Provider>
   );

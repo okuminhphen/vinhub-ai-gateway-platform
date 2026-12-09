@@ -15,7 +15,7 @@ class RoutingError(Exception):
 
     def __init__(
         self, status: int, code: str, message: str, *, request_id: str | None = None,
-        cache_metadata: dict[str, str | None] | None = None,
+        cache_metadata: dict[str, str | None] | None = None, details: dict | None = None,
     ):
         super().__init__(message)
         self.status = status
@@ -23,6 +23,7 @@ class RoutingError(Exception):
         self.message = message
         self.request_id = request_id
         self.cache_metadata = cache_metadata
+        self.details = details
 
 
 class RoutingPort(Protocol):

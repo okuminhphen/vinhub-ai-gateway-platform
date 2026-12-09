@@ -26,28 +26,30 @@ docker compose -f infrastructure.yml up -d --wait    # PostgreSQL + Redis local 
 make eval-strict                                   # hồi quy F05 offline bằng fixture
 ```
 
-Chạy `scripts/check_local.py` trước khi push. Các bước và tùy chọn xem [CONTRIBUTING.md](CONTRIBUTING.md).
+Chạy `scripts/check_local.py` trước khi push: GitHub Actions hiện không chạy nên đây là cổng kiểm trước khi merge. Bước `tests` chạy `tests/` cùng `eval/test_jev_public_benchmark.py` và in coverage của `src/` (báo cáo ở `coverage.xml`). Các bước và tùy chọn xem [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Current Invariants (để không drift)
 
 - **Hành vi hiện tại** — Xác minh trong code và test. Dùng spec chung và spec tính năng để xác định hành vi cần triển khai. [Spec chung](docs/team-spec.md)
 - **Gateway (F01)** — Gateway và Playground dùng chung `src/services/gateway.py`. Lúc khởi động, `src/main.py` chọn `LocalDemoGateway` khi `LIVE_DEMO_ENABLED=true` (chỉ ở development), nếu không thì `ActivePolicyGateway`. Cả hai đều cần PostgreSQL; thiếu gateway thì `/v1` trả `503 NO_ROUTE`.
-- **Egress và PII** — App có quyền gửi ra provider ngoài nếu nằm trong `F01_EXTERNAL_EGRESS_APP_IDS` hoặc đang active và có `allow_external_egress=true`. Platform Admin bật hoặc tắt cờ trên Applications, có audit. Che PII trước mọi lượt gọi provider, kể cả classifier, fallback và eval live. Key provider chỉ nằm ở server (`provider_credentials.py`), không trả về client.
-- **Policy production (F03/F05)** — Kích hoạt hoặc khôi phục policy cần bằng chứng hồi quy F05 đạt, đúng snapshot ứng viên và đúng fingerprint runtime, cùng xác nhận của Admin. Fingerprint gồm cấu hình F01 từ env, prompt classifier và `SAFETY_RULES_VERSION`; đổi một trong số đó làm bằng chứng cũ hết khớp. Lệch chỉ cảnh báo trên màn Policies, không chặn traffic.
+- **Trần input (F01/F03)** — Active Policy Gateway và Playground lấy mức nhỏ hơn giữa trần server và trần routing policy theo app. Dùng ước lượng byte UTF-8 gồm phần đóng gói và mức tăng do che PII. Vượt trần trả `400 INPUT_TOO_LARGE`.
+- **Egress và PII** — App có quyền gửi ra provider ngoài nếu nằm trong `F01_EXTERNAL_EGRESS_APP_IDS` hoặc đang active và có `allow_external_egress=true`. Platform Admin bật hoặc tắt cờ trên Applications, có audit. Che PII trước mọi lượt gọi provider, kể cả Jev, classifier, fallback và eval live. Key provider chỉ nằm ở server (`provider_credentials.py`), không trả về client.
+- **Policy production (F03/F05)** — Platform Admin kích hoạt hoặc khôi phục trực tiếp với phiên bản hợp lệ, xác nhận và lý do audit. Policy dùng chung có thể công bố riêng hoặc áp dụng cho các app được chọn. Bằng chứng F05 được kiểm tra khi yêu cầu cung cấp `evaluation_run_id`. Fingerprint gồm cấu hình F01, prompt classifier khi có classifier và dấu vân tay luật an toàn. Lệch bằng chứng chỉ hiện cảnh báo khi bật kiểm tra runtime drift. [Spec 011](specs/011-split-routing-guardrail-policies/spec.md)
 - **Global Policy (F03/F05)** — App chưa có policy riêng đang active dùng Global Policy. Hồi quy global cần `--eval-app-id` trỏ tới một app active có quyền egress.
+- **Dynamic Jev (F01)** — Với `model=auto`, khi policy khai báo `smart_routing` và Jev khả dụng, Gateway dùng Jev để chọn model và sắp thứ tự dự phòng. Lượt classifier Easy/Medium/Hard dành cho đường định tuyến cố định.
 - **Fallback (F01-07)** — Chỉ thử model dự phòng với loại lỗi trong `fallback_on` của policy (mặc định bật cả năm loại lỗi gồm timeout, 429, 5xx, lỗi kết nối và lỗi xác thực provider). Eval F05 phải dùng đúng `fallback_on` của ứng viên.
 - **Rate limit** — Đếm chung trong Redis khi có `REDIS_URL`, Redis lỗi thì tạm đếm trong bộ nhớ.
-- **Cache phản hồi (F01/F04)** — App bật cache theo policy F03 và key gắn lần kích hoạt, fingerprint runtime và nội dung đã che PII. Cache hit có request ID mới, nguồn trace, usage rỗng và chi phí 0. Langfuse ghi root span cho hit.
+- **Cache phản hồi (F01/F04)** — App bật cache theo policy F03 và key gắn lần kích hoạt, fingerprint runtime, hash của các Guardrail Policy đã áp dụng và nội dung sau xử lý guardrail. Cache hit có request ID mới, nguồn trace, usage rỗng và chi phí 0. Langfuse ghi root span cho hit.
 - **Chi phí classifier (F04/F05)** — F01 ghi usage đã nhận vào trace kể cả khi schema sai. F04 và F05 dùng lượt phụ để tính phí classifier theo cấu hình runtime. Lượt phụ đứng ngoài chuỗi fallback. Thiếu usage thì chi phí request chưa đo.
 - **Pareto (F05)** — Evaluation so sánh chi phí × p95 × quality từ báo cáo benchmark tương thích theo quyền đọc. Trace F04 chỉ có metadata, nên chưa phát lại được nội dung request.
-- **Policy Advisor (F05)** — Advisor chỉ đề xuất. Platform Admin duyệt để tạo draft, còn kích hoạt đi qua cổng F03. Worker dùng bản metrics theo app và không gọi LLM.
+- **Policy Advisor (F05)** — Advisor chỉ đề xuất. Platform Admin duyệt để tạo draft, rồi xác nhận riêng khi muốn kích hoạt qua F03. Worker dùng bản metrics theo app và không gọi LLM.
 - **Chat Advisor** — Chat gửi câu hỏi ra model khi app có quyền egress và sau khi qua `redact_pii`. Tool chỉ trả metadata theo quyền app.
-- **A/B routing (F01/F05)** — Live chỉ chạy cho app trong `F05_ROUTING_EXPERIMENT_LIVE_APPS` với bằng chứng và phê duyệt hợp lệ. Request A/B bỏ qua cache. Đối soát chi phí bắt đầu sau khi trace F04 đã commit.
+- **A/B routing (F01/F05)** — Live chỉ chạy cho app trong `F05_ROUTING_EXPERIMENT_LIVE_APPS` với xác nhận của Admin và ứng viên hợp lệ. Khi có `held_out_run_id`, hệ thống kiểm tra bằng chứng đã ghim. Request A/B bỏ qua cache. Đối soát chi phí bắt đầu sau khi trace F04 đã commit.
 - **Cảnh báo ngoài (F04)** — Outbox chỉ giữ và gửi metadata cảnh báo chi phí qua các kênh đã được Admin bật theo app.
 - **Schema** — Đổi schema PostgreSQL thì thêm file migration mới trong `migrations/`, không sửa file đã có.
 - **Prompts** — Nằm ở `prompts/*.md` (file ngoài, `{{placeholder}}`), gồm cả prompt classifier. KHÔNG nhúng
   prompt dài trong Python string.
-- **Safety guardrail** — Gateway nhận diện prompt injection trong `src/services/prompt_safety.py` và che PII trước khi gửi dữ liệu ra ngoài.
+- **Guardrail Policy (F01/F03)** — Mỗi app có thể gắn nhiều Guardrail Policy. Gateway ghim các phiên bản đang áp dụng và dùng `guardrail_engine.py` để kiểm tra đầu vào, lọc egress/model và kiểm tra đầu ra. Một guardrail chặn thì yêu cầu bị chặn ở bước đó. Các quy tắc che PII được gộp. Khi app chưa gắn guardrail, luồng mặc định vẫn nhận diện prompt injection và che PII trước khi gọi provider.
 - **Logging hooks** — `.claude/.cursor/.codex/.gemini/.github` tự ghi prompt vào
   `.ai-log/`. KHÔNG disable, KHÔNG bypass `--no-verify`.
 
@@ -62,15 +64,17 @@ src/
   api/
     gateway.py            # F01: /v1/models, /v1/chat/completions
     f02_routes.py         # F02: auth, applications, keys, integration, playground
-    admin_policy.py       # F03: providers, models, routing-policies, activate
+    admin_policy.py, admin_guardrail.py   # F03: catalog, routing và guardrail policy
     observability.py      # F04: metrics, requests (trace), alert-thresholds, alerts
     evaluations.py        # F05: datasets, runs, rubrics, criteria, reports
     policy_optimization.py, routing_experiments.py               # F05: Advisor và A/B
+    trace_simulation.py   # mô phỏng request từ metadata trace
     deps.py, errors.py    # user hiện tại, quyền theo app, error contract
   services/
     gateway.py, active_gateway.py, live_gateway.py, prompt_routing.py,
     prompt_classifier.py, prompt_safety.py, safety_rules.py, rate_limit.py,
-    litellm_provider.py, response_cache.py                                         # F01
+    litellm_provider.py, response_cache.py, smart_routing/                         # F01
+    guardrail.py, guardrail_engine.py                                              # F01/F03
     applications.py, auth.py, playground.py                                        # F02
     catalog*.py, policy*.py, activation.py, provider_credentials.py, f03_evidence.py, runtime_drift.py  # F03
     observability*.py, langfuse_telemetry.py                                      # F04: traces, cache hit, chi phí classifier
@@ -83,9 +87,11 @@ src/
 migrations/               # SQL migration đánh số, chạy theo thứ tự
   009_f01_response_cache.sql    # trạng thái và nguồn cache của trace
   010_f04_auxiliary_calls.sql   # lưu lượt phụ và chi phí classifier
+  025_guardrail_policy_assignments.sql   # nhiều guardrail policy trên mỗi app
 client/src/
-  app/(dashboard)/        # overview, requests, playground, applications, models, policies, evaluations
-  lib/                    # api.ts, f02Api.ts, f03Api.ts, observability.ts, evaluations.ts
+  app/(dashboard)/        # overview, requests, playground, applications, models, routing-policy, guardrail-policy, trace-simulation
+  app/evaluations/        # component báo cáo F05 dùng tại đường dẫn báo cáo theo app
+  lib/                    # api.ts, f02Api.ts, f03Api.ts, guardrailApi.ts, observability.ts, evaluations.ts
 prompts/                  # prompt classifier và policy_advisor.md
 eval/                     # runner eval, benchmark routing, handoff/ và results/
 tests/                    # test_api, test_services, test_f02, postgres/, fixtures/

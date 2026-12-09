@@ -11,6 +11,7 @@ from typing import Literal, Protocol
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from psycopg import Error as DatabaseError
 from pydantic import Field, ValidationError
+from pydantic.json_schema import SkipJsonSchema
 
 from src.models.observability import Identifier
 from src.models.policy_optimization import ChatOutcome, ChatStatus, Mode, PreferenceOverrides, ScopedInput
@@ -20,7 +21,7 @@ from src.services.prompt_routing import redact_pii
 
 
 class read_policy_context(ScopedInput):  # noqa: N801
-    """Read active routing rules, fallback conditions and hard trace evidence for a named model."""
+    """Read the active strategy, weights, authorized models, fallback order and measured usage of a named model."""
 
     model_ref: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._ /-]*$")
 
@@ -29,7 +30,7 @@ class read_routing_metrics(ScopedInput):  # noqa: N801
     """Read app-scoped routing counts, latency and cost coverage."""
 
     days: int = Field(default=7, ge=1, le=30)
-    difficulty: str | None = Field(default=None, pattern="^(easy|medium|hard)$")
+    difficulty: SkipJsonSchema[str | None] = Field(default=None, pattern="^(easy|medium|hard)$")
     model_id: Identifier | None = None
 
 
@@ -200,7 +201,14 @@ def _grounded_answer(outputs: dict) -> str:
     proposal = outputs.get("prepare_policy_proposal", {})
     if proposal.get("proposal_id"):
         if proposal["mode"] == "bootstrap":
-            return "Mình đã chuẩn bị policy riêng từ mẫu global đã duyệt. Thẻ bên dưới ghi giả định và bước hồi quy."
+            return "Mình đã chuẩn bị policy riêng kế thừa policy toàn hệ thống. Bạn có thể kiểm tra và xác nhận tạo bản nháp."
+        if signal := proposal.get("evidence", {}).get("smart_routing_signal"):
+            return {
+                "fallback": "Trace Jev ghi nhận lượt lỗi chưa phục hồi. Đề xuất ưu tiên model dự phòng đã chạy thành công ở nhà cung cấp khác.",
+                "latency": "Có model đủ điều kiện với p95 quan sát thấp hơn. Đề xuất chuyển sang chiến lược ưu tiên độ trễ.",
+                "cost": "Có model đủ điều kiện với chi phí trung bình thấp hơn. Đề xuất chuyển sang chiến lược ưu tiên chi phí.",
+                "reliability": "Tỷ lệ lỗi đã chạm ngưỡng. Đề xuất chuyển về chiến lược Cân bằng.",
+            }[signal["signal"]]
         return (
             "Các trace ghi nhận model chính timeout. Khi phát lại ngân sách F01, lượt gọi model chính giữ khoản "
             "dự trù khiến fallback hiện tại vượt số dư. Model đề xuất có lượt thành công trong lịch sử, thuộc "
@@ -218,7 +226,7 @@ def _grounded_answer(outputs: dict) -> str:
             "no_approved_template": "Chưa có mẫu policy đã duyệt để tạo đề xuất cho ứng dụng này.",
             "app_gateway_unavailable": "Ứng dụng chưa có cấu hình Gateway phù hợp để lập đề xuất.",
         }
-        return reasons.get(proposal.get("reason"), "Lịch sử hiện tại chưa đủ bằng chứng để đề xuất đổi fallback.")
+        return reasons.get(proposal.get("reason"), "Lịch sử hiện tại chưa đủ bằng chứng để thay đổi cấu hình định tuyến.")
     metrics = outputs.get("read_routing_metrics")
     context = outputs.get("read_policy_context")
     if context and ("model_evidence" in context or metrics is None):
@@ -245,6 +253,35 @@ def _grounded_answer(outputs: dict) -> str:
 
 
 def _context_answer(context: dict) -> str:
+    if objective := context.get("smart_routing"):
+        weights = objective["weights"]
+        labels = {
+            "balanced": "Cân bằng", "cost_optimized": "Ưu tiên chi phí",
+            "latency_optimized": "Ưu tiên độ trễ", "quality_optimized": "Ưu tiên chất lượng", "custom": "Tùy chỉnh",
+        }
+        strategy = objective["strategy"]
+        models = ", ".join(objective["allowed_models"]) or "chưa có model khả dụng"
+        fallback = " → ".join(objective["explicit_fallback_models"]) or "Jev tự xếp hạng"
+        statements = [
+            f"Dynamic Jev đang dùng chiến lược {labels.get(strategy, strategy)} ({strategy}). "
+            f"Trọng số phù hợp / chi phí / độ trễ là {weights['suitability']:.2f} / "
+            f"{weights['cost']:.2f} / {weights['latency']:.2f}.",
+            f"Model cho phép: {models}. Dự phòng ưu tiên: {fallback}.",
+        ]
+        if objective["max_estimated_cost_usd"] is not None:
+            statements.append(f"Trần ước tính mỗi request là {objective['max_estimated_cost_usd']} USD.")
+        if evidence := context.get("model_evidence"):
+            if evidence["model"] is None:
+                statements.append("Tên model được hỏi chưa khớp catalog.")
+            else:
+                statements.append(
+                    f"Trong mẫu 7 ngày, {evidence['model']} có {evidence['requests']} trace ghi nhận lượt thử, "
+                    f"được chọn trước {evidence['selected_requests']} lần và phục vụ thành công "
+                    f"{evidence['successful_requests']} lần."
+                )
+            if evidence.get("truncated"):
+                statements.append("Mẫu đã chạm giới hạn.")
+        return " ".join(statements)
     rules = [rule for rule in context.get("active_rules", []) if rule["difficulty"] == "hard"]
     rules.sort(key=lambda rule: rule["task_type"] != "default")
     statements = []

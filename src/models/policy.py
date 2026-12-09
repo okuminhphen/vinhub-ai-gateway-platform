@@ -17,6 +17,7 @@ from typing import Annotated, Literal, NotRequired
 from urllib.parse import urlsplit
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -252,6 +253,8 @@ class PolicyConstraints(BaseModel):
     quality_floor: float | None = Field(default=None, ge=0, le=1)
     max_cost_per_request_usd: Decimal | None = Field(default=None, ge=0)
     max_latency_ms: int | None = Field(default=None, gt=0)
+    # Preserve canonical snapshots and proposal hashes that predate this optional limit.
+    max_input_tokens: int | None = Field(default=None, ge=128, strict=True, exclude_if=lambda value: value is None)
 
 
 class ResponseCachePolicy(BaseModel):
@@ -424,11 +427,35 @@ class GateReport(BaseModel):
     valid_until: AwareDatetime | None = None
 
 
+AUDIT_REASON_MIN_CHARS = 20
+AUDIT_REASON_MIN_WORDS = 3
+_REPEATED_LETTER_WORD = re.compile(r"^([^\W\d_])\1{2,}$")
+
+
+def validate_audit_reason(value: str) -> str:
+    """Lý do audit của thao tác đổi policy production phải đọc được (F03; mentor L135-310: 'xác nhận jjjjj')."""
+    words = value.split()
+    if len(value) < AUDIT_REASON_MIN_CHARS or len(words) < AUDIT_REASON_MIN_WORDS:
+        raise ValueError(
+            f"Lý do cần ít nhất {AUDIT_REASON_MIN_CHARS} ký tự và {AUDIT_REASON_MIN_WORDS} từ để lịch sử audit đọc được"
+        )
+    if any(_REPEATED_LETTER_WORD.match(word) for word in words):
+        raise ValueError("Lý do không được chứa từ gõ lặp một chữ cái (ví dụ 'jjjjj')")
+    return value
+
+
+AuditReason = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=500),
+    AfterValidator(validate_audit_reason),
+]
+
+
 class ActivateRequest(BaseModel):
     version: str
     evaluation_run_id: str | None = None
     confirm: bool = Field(default=False, strict=True)
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+    reason: AuditReason
 
 
 class SharedPolicyDeployRequest(BaseModel):
@@ -439,7 +466,7 @@ class SharedPolicyDeployRequest(BaseModel):
         max_length=100,
     )
     confirm: bool = Field(default=False, strict=True)
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+    reason: AuditReason
 
     @field_validator("application_ids")
     @classmethod

@@ -3,6 +3,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 import httpx
 import pytest
@@ -12,6 +13,7 @@ from src.api.admin_policy import get_catalog_verifier
 from src.main import app
 from src.services.catalog_verification import CatalogVerifier
 from src.services.postgres_applications import PostgresApplicationStore
+from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
 from tests.postgres.test_f02_persistence import login
 
 PROVIDERS = "/api/v1/admin/providers"
@@ -57,6 +59,64 @@ def model_request(provider_id, name):
 
 def register_user(store, email, role):
     store.add_user(email, "synthetic-test-pass", role)
+
+
+@pytest.mark.parametrize("fetch_remote", [False, True])
+def test_refresh_model_metadata_persists_and_returns_profile(postgres_settings, postgres_catalog, monkeypatch,
+                                                            fetch_remote):
+    parts = urlsplit(postgres_settings.database_url)
+    options = parse_qs(parts.query)
+    options["options"][0] += " -c lock_timeout=1s"
+    query = urlencode(options, doseq=True, quote_via=quote)
+    monkeypatch.setattr(postgres_settings, "database_url", parts._replace(query=query).geturl())
+
+    async def fetch_metadata(_resolver, model_name):
+        assert fetch_remote and model_name == "model_economy"
+        return {"description": "Remote model description", "vision": True}
+
+    refreshing = Event()
+    resume = Event()
+    enrich = ModelMetadataResolver.enrich_catalog_fields
+
+    def pause_refresh(resolver, model_name, **kwargs):
+        refreshing.set()
+        assert resume.wait(timeout=10)
+        return enrich(resolver, model_name, **kwargs)
+
+    monkeypatch.setattr(ModelMetadataResolver, "fetch_openrouter_model", fetch_metadata)
+    monkeypatch.setattr(ModelMetadataResolver, "enrich_catalog_fields", pause_refresh)
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=2) as workers:
+        admin = login(client, "admin@example.test")
+        path = f"{MODELS}/model_economy/refresh-metadata"
+        refresh = workers.submit(client.post, path, headers=admin, params={"fetch_remote": fetch_remote})
+        try:
+            assert refreshing.wait(timeout=5)
+            session = workers.submit(login, client, "admin@example.test").result(timeout=4)
+            dashboard = workers.submit(client.get, "/api/v1/applications", headers=session).result(timeout=4)
+            assert dashboard.status_code == 200
+        finally:
+            resume.set()
+        refreshed = refresh.result(timeout=5)
+        assert refreshed.status_code == 200, refreshed.text
+        model = refreshed.json()["model"]
+        assert model["metadata_updated_at"]
+        assert refreshed.json()["profile"]["model_id"] == model["id"] == "model_economy"
+        if fetch_remote:
+            assert model["metadata_source"] == "openrouter"
+            assert model["description"] == "Remote model description"
+            assert model["capabilities"]["vision"] is True
+        listed = client.get(MODELS, headers=admin).json()["items"]
+        assert model in listed
+
+
+def test_refresh_model_metadata_requires_admin_and_existing_model(postgres_settings):
+    with TestClient(app) as client:
+        store = PostgresApplicationStore(postgres_settings.database_url)
+        register_user(store, ADMIN, "platform_admin")
+        register_user(store, ENGINEER, "ai_engineer")
+        path = f"{MODELS}/missing-model/refresh-metadata"
+        assert client.post(path, headers=login(client, ENGINEER)).status_code == 403
+        assert client.post(path, headers=login(client, ADMIN)).status_code == 404
 
 
 def test_verify_catalog_then_validate_and_require_production_gate(postgres_settings, monkeypatch, caplog):

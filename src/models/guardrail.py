@@ -14,6 +14,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from src.models.policy import AuditReason
+
 PiiAction = Literal["off", "mask", "block"]
 GuardrailAction = Literal["flag", "block"]
 Sensitivity = Literal["low", "medium", "high"]
@@ -223,7 +225,7 @@ class GuardrailPolicyMeta(BaseModel):
 class GuardrailActivateRequest(BaseModel):
     version: str
     confirm: bool = Field(default=False, strict=True)
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+    reason: AuditReason
 
 
 class GuardrailDetachRequest(GuardrailActivateRequest):

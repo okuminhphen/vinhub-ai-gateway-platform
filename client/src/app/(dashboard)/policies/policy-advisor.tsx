@@ -2,21 +2,49 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ModelName } from "@/components/DisplayNames";
+import { ApplicationName, ModelName } from "@/components/DisplayNames";
 import { Card, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
-import { chatOutcomeBadge } from "@/lib/advisor-chat";
+import { chatOutcomeBadge, policyVersionHref, routingWeights } from "@/lib/advisor-chat";
 import type { Application } from "@/lib/f02Api";
 import { newIdempotencyKey } from "@/lib/evaluations";
-import { messageOf, type PolicyVersion } from "@/lib/f03Api";
+import { messageOf, type PolicyInput, type PolicyVersion, type RoutingStrategy } from "@/lib/f03Api";
 import { requestTraceHref } from "@/lib/observability";
-import { advisorApi, type ChatEntry, type Decision, type Preferences, type Proposal } from "@/lib/policy-optimization";
+import { advisorApi, type ChatEntry, type Decision, type Preferences, type Proposal, type ProposalValue } from "@/lib/policy-optimization";
 import { RoutingExperiments } from "./routing-experiments";
 
 const starter = ["Tối ưu policy hiện tại cho tôi", "Đề xuất policy đầu tiên cho ứng dụng này"];
 const proposalStatus = { pending_review: "Chờ duyệt", draft_created: "Đã tạo draft", dismissed: "Đã bỏ qua", stale: "Đã cũ" };
+const strategyLabels: Record<RoutingStrategy, string> = {
+  balanced: "Cân bằng", cost_optimized: "Ưu tiên chi phí", latency_optimized: "Ưu tiên độ trễ",
+  quality_optimized: "Ưu tiên chất lượng", custom: "Tùy chỉnh",
+};
+const signalLabels = {
+  fallback: "Lỗi chưa phục hồi", latency: "Độ trễ", cost: "Chi phí", reliability: "Tỷ lệ lỗi",
+};
+const changeLabels: Record<string, string> = {
+  application_id: "Phạm vi áp dụng",
+  "smart_routing.strategy": "Chiến lược",
+  "smart_routing.suitability_weight": "Trọng số phù hợp",
+  "smart_routing.cost_weight": "Trọng số chi phí",
+  "smart_routing.latency_weight": "Trọng số độ trễ",
+  "smart_routing.allowed_model_ids": "Model được phép",
+  "smart_routing.allowed_provider_ids": "Nhà cung cấp được phép",
+  "smart_routing.explicit_fallback_models": "Model dự phòng ưu tiên",
+  "smart_routing.max_estimated_cost_usd": "Trần ước tính (USD/request)",
+  "smart_routing.min_selection_probability": "Xác suất chọn tối thiểu",
+  "constraints.max_cost_per_request_usd": "Trần chi phí (USD/request)",
+  "constraints.max_latency_ms": "Trần độ trễ (ms)",
+  "constraints.quality_floor": "Điểm chất lượng tối thiểu",
+};
+const preferenceLabels: Record<string, string> = {
+  policy_cost_limit_not_enforced: "Chưa áp dụng trần chi phí yêu cầu.",
+  latency_unverified_or_exceeds_preference: "Chưa xác minh p95 hoặc p95 vượt mục tiêu.",
+  quality_unverified: "Chưa đủ bằng chứng về chất lượng.",
+  experiment_regressed_objective: "Thử nghiệm A/B ghi nhận mục tiêu giảm so với bản đang dùng.",
+};
 
 function labelForChange(field: string) {
-  if (field === "application_id") return "Phạm vi áp dụng";
+  if (changeLabels[field]) return changeLabels[field];
   const route = /^rules\[([^/]+)\/([^\]]+)\]\.fallback_models$/.exec(field);
   if (!route) return field;
   return route[1] === "default" ? `Model dự phòng · ${route[2]}` : `Model dự phòng · ${route[1]}/${route[2]}`;
@@ -170,12 +198,45 @@ function ModelList({ ids }: { ids: string[] | string | null }) {
     <span key={id}>{index > 0 && ", "}<ModelName id={id} /></span>) : "—" : (ids ?? "—");
 }
 
+function ChangeValue({ field, value }: { field: string; value: ProposalValue }) {
+  if (field === "application_id" && typeof value === "string") return <ApplicationName id={value} />;
+  if (field === "smart_routing.strategy" && typeof value === "string") return strategyLabels[value as RoutingStrategy] ?? value;
+  if (field === "smart_routing.allowed_provider_ids" && Array.isArray(value)) return value.join(", ") || "Tất cả";
+  return typeof value === "number" ? value : <ModelList ids={value} />;
+}
+
+function RoutingSnapshot({ snapshot }: { snapshot: PolicyInput | null }) {
+  if (!snapshot) return "Chưa có policy";
+  const objective = snapshot.smart_routing;
+  if (!objective) return snapshot.rules.map((rule) =>
+    <p key={`${rule.task_type}:${rule.difficulty}`}>{rule.task_type}/{rule.difficulty} · <ModelName id={rule.primary_model} /> → <ModelList ids={rule.fallback_models} /></p>);
+  return <dl className="mt-1 space-y-1 break-words">
+    <div><dt className="inline font-medium">Chiến lược · </dt><dd className="inline">{strategyLabels[objective.strategy]}</dd></div>
+    <div><dt className="inline font-medium">Phù hợp / chi phí / độ trễ · </dt><dd className="inline">
+      {routingWeights(objective).map((value) => value.toFixed(2)).join(" / ")}
+    </dd></div>
+    <div><dt className="inline font-medium">Model được phép · </dt><dd className="inline">
+      {objective.allowed_model_ids.length ? <ModelList ids={objective.allowed_model_ids} /> : "Theo catalog và quyền ứng dụng"}
+    </dd></div>
+    <div><dt className="inline font-medium">Dự phòng ưu tiên · </dt><dd className="inline">
+      {objective.explicit_fallback_models.length ? <ModelList ids={objective.explicit_fallback_models} /> : "Jev tự xếp hạng"}
+    </dd></div>
+    <div><dt className="inline font-medium">Trần ước tính · </dt><dd className="inline">
+      {objective.max_estimated_cost_usd == null ? "—" : `${objective.max_estimated_cost_usd} USD`}
+    </dd></div>
+    <div><dt className="inline font-medium">Trần chi phí · </dt><dd className="inline">
+      {snapshot.constraints.max_cost_per_request_usd == null ? "—" : `${snapshot.constraints.max_cost_per_request_usd} USD/request`}
+    </dd></div>
+  </dl>;
+}
+
 function ProposalCard({ app, proposal, onDecision }: { app: string; proposal: Proposal; onDecision: () => Promise<void> }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const key = useRef<{ body: string; value: string } | null>(null);
-  const { observed, signal, estimates } = proposal.evidence;
+  const { observed, signal, estimates, smart_routing_signal: smartSignal } = proposal.evidence;
+  const traceIds = smartSignal?.trace_ids ?? (signal ? [...new Set([...signal.timeout_trace_ids, ...signal.candidate_trace_ids])] : []);
   const decision = proposal.decision;
 
   async function decide(action: Decision["action"]) {
@@ -203,28 +264,36 @@ function ProposalCard({ app, proposal, onDecision }: { app: string; proposal: Pr
       <thead><tr><th className="p-2">Thay đổi</th><th className="p-2">Trước</th><th className="p-2">Sau</th></tr></thead>
       <tbody>{proposal.diff.map((change) => <tr key={change.field} className="border-t border-[var(--line)]">
         <th className="break-all p-2 font-medium">{labelForChange(change.field)}</th>
-        <td className="p-2"><ModelList ids={change.before} /></td>
-        <td className="p-2"><ModelList ids={change.after} /></td>
+        <td className="p-2"><ChangeValue field={change.field} value={change.before} /></td>
+        <td className="p-2"><ChangeValue field={change.field} value={change.after} /></td>
       </tr>)}</tbody>
     </table></div>
     <details>
-      <summary className="cursor-pointer font-medium">Snapshot policy và bằng chứng</summary>
+      <summary className="cursor-pointer font-medium">Cấu hình policy và bằng chứng</summary>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         {([["Trước", proposal.before], ["Sau", proposal.after]] as const).map(([label, snapshot]) =>
-          <div key={label} className="rounded-md bg-[var(--soft)] p-2">
+          <div key={label} className="min-w-0 rounded-md bg-[var(--soft)] p-2">
             <h4 className="font-medium">{label}</h4>
-            {snapshot?.rules.map((rule) =>
-              <p key={`${rule.task_type}:${rule.difficulty}`}>{rule.task_type}/{rule.difficulty} · <ModelName id={rule.primary_model} /> → <ModelList ids={rule.fallback_models} /></p>) ?? "—"}
+            <RoutingSnapshot snapshot={snapshot} />
           </div>)}
       </div>
       <p className="mt-2">Đã quan sát {observed.requests} request, {observed.cost_coverage} có chi phí, p95 {observed.p95_ms ?? "—"} ms{observed.truncated && " · Mẫu đã giới hạn"}.</p>
       {signal && <p>{signal.unrecovered_timeouts} timeout chưa phục hồi · {signal.candidate_successes} lượt thành công của ứng viên.</p>}
+      {smartSignal && <div className="mt-2 space-y-1">
+        <p>{signalLabels[smartSignal.signal]} · {smartSignal.sample_count} request đủ điều kiện</p>
+        {smartSignal.candidate_model_id && <p>Model ứng viên · <ModelName id={smartSignal.candidate_model_id} /></p>}
+        {smartSignal.candidate_p95_ms !== null && <p>p95 mẫu {smartSignal.observed_p95_ms} ms · ứng viên {smartSignal.candidate_p95_ms} ms</p>}
+        {smartSignal.candidate_mean_cost_usd !== null && <p>Chi phí trung bình {smartSignal.observed_mean_cost_usd} USD · ứng viên {smartSignal.candidate_mean_cost_usd} USD</p>}
+        {smartSignal.signal === "reliability" && smartSignal.error_rate !== null && <p>Tỷ lệ lỗi {(Number(smartSignal.error_rate) * 100).toFixed(1)}%</p>}
+        {smartSignal.remaining_budget_usd !== null && <p>Ngân sách còn lại {smartSignal.remaining_budget_usd} USD</p>}
+      </div>}
       {estimates && <p>Dự trù F01: dư ${estimates.remaining_budget_usd}, fallback cũ ${estimates.current_fallback_reservation_usd}, ứng viên ${estimates.proposed_fallback_reservation_usd} USD.</p>}
-      {signal && <ul className="break-all">{[...signal.timeout_trace_ids, ...signal.candidate_trace_ids].map((id) =>
+      {traceIds.length > 0 && <ul className="break-all">{traceIds.map((id) =>
         <li key={id}><Link className="underline" href={requestTraceHref(id, { application_id: app })}>{id}</Link></li>)}</ul>}
       {proposal.evidence.assumptions?.map((value) => <p key={value}>{value}</p>)}
     </details>
-    {!proposal.eligible && <ErrorNote message={[...proposal.validation.issues.map((item) => item.message), ...proposal.evidence.unmet_preferences].join(" · ")} />}
+    {!proposal.eligible && <ErrorNote message={[...proposal.validation.issues.map((item) => item.message),
+      ...proposal.evidence.unmet_preferences.map((item) => preferenceLabels[item] ?? item)].join(" · ")} />}
     {["pending_review", "stale"].includes(proposal.status) && <div className="space-y-2">
       <label className="block">Lý do quyết định
         <textarea className={input} value={reason} minLength={10} maxLength={500} onChange={(event) => setReason(event.target.value)} />
@@ -237,7 +306,7 @@ function ProposalCard({ app, proposal, onDecision }: { app: string; proposal: Pr
       </div>
     </div>}
     {decision?.draft_policy_id && decision.draft_version &&
-      <Link className={btnGhost} href="/routing-policy">Mở Routing Policy</Link>}
+      <Link className={btnGhost} href={policyVersionHref(decision.draft_policy_id, decision.draft_version)}>Mở bản nháp</Link>}
     <ErrorNote message={error} />
   </div>;
 }

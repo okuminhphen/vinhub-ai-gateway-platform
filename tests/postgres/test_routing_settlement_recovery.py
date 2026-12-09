@@ -14,13 +14,13 @@ from src.services.activation import FixtureGateProvider
 from src.services.postgres_observability import PostgresTraceStore
 from src.services.postgres_routing_experiments import recover_reservations, reserve
 from tests.postgres.test_active_policy_gateway import EASY, activate_fixture, draft_for, pilot, send, trace_for  # noqa: F401
-from tests.postgres.test_f03_catalog import gate_report
+from tests.postgres.test_f03_catalog import change_policy, gate_report
 
 
 def start_fixture(pilot, monkeypatch, cap="1", metric="error_rate"):  # noqa: F811
     active = draft_for(pilot)
     activate_fixture(pilot.url, active)
-    candidate = draft_for(pilot)
+    candidate = change_policy(pilot.client, pilot.admin, active, name="Settlement candidate")
     path = f"/api/v1/admin/applications/{pilot.app_id}/routing-experiments"
     trial = pilot.client.post(path, headers=pilot.admin, json={
         "policy_id": candidate["id"], "version": candidate["version"], "held_out_run_id": "fixture_settle",

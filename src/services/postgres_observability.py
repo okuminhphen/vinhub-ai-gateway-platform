@@ -861,9 +861,7 @@ class PostgresQualityStore:
                   AND (q.payload->>'valid_until')::timestamptz > %s
                   {api_scope}
             )
-            SELECT o.*,
-                   m.provider_id, m.model_name, m.enabled, m.context_limit, m.capabilities, m.created_at AS model_created_at,
-                   to_jsonb(p) AS provider
+            SELECT o.*, to_jsonb(m) AS model, to_jsonb(p) AS provider
             FROM observations o
             JOIN models m ON m.id = o.model_id
             JOIN providers p ON p.id = m.provider_id
@@ -886,16 +884,7 @@ class PostgresQualityStore:
             ):
                 continue
             provider = Provider.model_validate(row["provider"])
-            model = Model.model_validate({
-                "id": row["model_id"],
-                "provider_id": row["provider_id"],
-                "model_name": row["model_name"],
-                "enabled": row["enabled"],
-                "context_limit": row["context_limit"],
-                "capabilities": row["capabilities"],
-                "created_at": row["model_created_at"],
-                "prices": [],
-            })
+            model = Model.model_validate({**row["model"], "prices": []})
             current_hash = catalog_revision(provider, model, prices=())
             current_rev = f"rev_{current_hash[:16]}"
             if row["model_revision"] != current_rev or row["model_configuration_hash"] != current_hash:

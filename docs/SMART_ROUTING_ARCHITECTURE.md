@@ -43,12 +43,12 @@ Response + Explainable Routing Trace + Metrics
 | `model_registry.py` | Discovers enabled models and capability profiles directly from `PolicyStore` / PostgreSQL. Zero hardcoded model lists. |
 | `request_extractor.py` | Deterministically estimates input/expected-output tokens, tools, modalities, and structured-output needs. |
 | `candidate_filter.py` | Enforces hard constraints (enabled, provider active, allowlists, modalities, tools, structured output, context window, max output tokens, egress, budget, circuit breaker). |
-| `decision_builder.py` | Dynamically generates Jev `choice` criteria from eligible profiles, isolates untrusted prompt data from trusted policy instructions, and shortlists deterministically when candidate count exceeds `JEV_MAX_CHOICES`. |
+| `decision_builder.py` | Dynamically generates Jev `choice` criteria from eligible profiles, isolates untrusted prompt data from trusted policy instructions, and shortlists deterministically when candidate count exceeds `JEV_MAX_CHOICES`. Message content is always PII-redacted (`redact_pii`, all roles, before truncation) before it enters the Jev payload. |
 | `jev_client.py` | Async `httpx.AsyncClient` with connection reuse, timeout, bounded retries, TypeSafe/OpenRouter schema normalization, latency & cost tracking, and zero secret leakage. |
 | `decision_validator.py` | Rejects unknown/excluded selections and enforces optional `min_selection_probability`. |
 | `policy_engine.py` | Policy-constrained ranking combining Jev suitability with normalized cost and observed latency efficiency (missing observations get neutral 0.5). |
 | `fallback_manager.py` | Builds bounded, policy-compliant fallback chains (explicit fallbacks → ranked eligible candidates). |
-| `router.py` | End-to-end `SmartRouter` orchestration. |
+| `router.py` | End-to-end `SmartRouter` orchestration. If the redacted prompt still contains detectable PII, the Jev call is skipped and deterministic ranking is used (fail-closed). |
 
 ## Key Guarantees
 

@@ -11,6 +11,7 @@
     "test:routes": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/home-redirect.test.mjs tests/policy-editor.test.mjs tests/advisor-chat.test.mjs"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.6",
     "geist": "^1.9.2",
     "next": "16.4.6",
     "react": "19.3.0",

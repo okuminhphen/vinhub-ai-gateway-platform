@@ -217,18 +217,36 @@ export function ProvidersPanel({ providers, refresh }: { providers: Provider[]; 
   return <div className="space-y-4">
     <Card>
       <div id="catalog-providers" className={heading}><h2 className="font-semibold">Providers</h2>
-        <button className={btnPrimary} type="button" onClick={() => select(null)}>{tr("Thêm provider", "Add provider")}</button></div>
+        <button className={btnPrimary} type="button" onClick={() => select(selected === null ? undefined : null)}>{tr("Thêm provider", "Add provider")}</button></div>
       {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
-      <DataTable rows={providers} rowKey={(row) => row.id} empty={tr("Chưa có provider.", "No providers yet.")} columns={[
-        { header: "Provider", cell: (row) => <><strong>{row.name}</strong><div className="break-all text-xs text-[var(--muted)]">{row.base_url}</div></> },
-        { header: "API key", className: "whitespace-nowrap", cell: (row) =>
-          row.credential_last4 ? <code>•••• {row.credential_last4}</code> : tr("Cấu hình server", "Server configuration") },
-        { header: tr("Trạng thái", "Status"), cell: (row) => <StatusBadge tone={row.status === "active" ? "green" : "gray"}>{row.status === "active" ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled")}</StatusBadge> },
-        { header: tr("Xác minh", "Verification"), cell: (row) => <VerificationBadge verifiedAt={row.verified_at} /> },
-        { header: tr("Thao tác", "Actions"), cell: (row) => <button className={btnGhost} type="button" aria-label={tr("Sửa provider ", "Edit provider ") + row.name} onClick={() => select(row)}>{tr("Sửa", "Edit")}</button> },
-      ]} />
+      {selected === null && <div className="mb-4"><ProviderForm key="new" provider={null} refresh={refresh} cancel={() => select(undefined)} onVerified={setNotice} /></div>}
+      <DataTable
+        rows={providers}
+        rowKey={(row) => row.id}
+        pageSize={8}
+        expandedKey={selected ? selected.id : null}
+        renderExpandedRow={(row) => <ProviderForm key={row.id} provider={row} refresh={refresh} cancel={() => select(undefined)} onVerified={setNotice} />}
+        empty={tr("Chưa có provider.", "No providers yet.")}
+        columns={[
+          { header: "Provider", cell: (row) => <><strong>{row.name}</strong><div className="break-all text-xs text-[var(--muted)]">{row.base_url}</div></> },
+          { header: "API key", className: "whitespace-nowrap", cell: (row) =>
+            row.credential_last4 ? <code>•••• {row.credential_last4}</code> : tr("Cấu hình server", "Server configuration") },
+          { header: tr("Trạng thái", "Status"), cell: (row) => <StatusBadge tone={row.status === "active" ? "green" : "gray"}>{row.status === "active" ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled")}</StatusBadge> },
+          { header: tr("Xác minh", "Verification"), cell: (row) => <VerificationBadge verifiedAt={row.verified_at} /> },
+          { header: tr("Thao tác", "Actions"), cell: (row) => (
+            <button
+              className={btnGhost}
+              type="button"
+              aria-expanded={selected?.id === row.id}
+              aria-label={tr("Sửa provider ", "Edit provider ") + row.name}
+              onClick={() => select(selected?.id === row.id ? undefined : row)}
+            >
+              {selected?.id === row.id ? tr("Đóng ▴", "Close ▴") : tr("Sửa ▾", "Edit ▾")}
+            </button>
+          ) },
+        ]}
+      />
     </Card>
-    {selected !== undefined && <ProviderForm key={selected?.id ?? "new"} provider={selected} refresh={refresh} cancel={() => select(undefined)} onVerified={setNotice} />}
   </div>;
 }
 
@@ -404,6 +422,7 @@ export function ModelsPanel({ models, providers, refresh }: {
   models: CatalogModel[]; providers: Provider[]; refresh: () => Promise<void>;
 }) {
   const [selected, select] = useState<CatalogModel | null | undefined>();
+  const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const providersById = new Map(providers.map((provider) => [provider.id, provider]));
   const [checkedAt, setCheckedAt] = useState(0);
@@ -413,55 +432,95 @@ export function ModelsPanel({ models, providers, refresh }: {
     return () => { window.clearTimeout(timer); window.clearInterval(refreshTime); };
   }, []);
   const canAddModel = providers.some((provider) => provider.verified_at && provider.status === "active");
+  const query = search.trim().toLowerCase();
+  const filteredModels = query
+    ? models.filter((row) => {
+        const providerName = providersById.get(row.provider_id)?.name ?? "";
+        return (
+          (row.display_name ?? "").toLowerCase().includes(query) ||
+          row.model_name.toLowerCase().includes(query) ||
+          providerName.toLowerCase().includes(query)
+        );
+      })
+    : models;
 
   return <div className="space-y-4">
     <Card>
-      <div className={heading}><h2 className="font-semibold">Models</h2>
-        <button className={btnPrimary} type="button" disabled={!canAddModel} onClick={() => select(null)}>{tr("Thêm model", "Add model")}</button></div>
+      <div className={heading}>
+        <h2 className="font-semibold">Models ({filteredModels.length})</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            className="w-56 rounded-md border border-[var(--field-border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)]"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={tr("Tìm model hoặc provider…", "Search model or provider…")}
+            aria-label={tr("Tìm model", "Search models")}
+          />
+          <button className={btnPrimary} type="button" disabled={!canAddModel} onClick={() => select(selected === null ? undefined : null)}>{tr("Thêm model", "Add model")}</button>
+        </div>
+      </div>
       {!canAddModel && <p className="text-sm text-[var(--muted)]">
         {tr("Mở", "Open")}{" "}<a href="#catalog-providers" className="underline">Providers</a>{tr(", chọn Sửa rồi xác minh kết nối và bật provider để thêm model.", ", choose Edit, then verify the connection and enable a provider to add models.")}{" "}
       </p>}
       {notice && <p role="status" className="mb-3 text-sm">{notice}</p>}
-      <DataTable rows={models} rowKey={(row) => row.id} empty={tr("Chưa có model.", "No models yet.")} columns={[
-        { header: "Model", cell: (row) => <div><strong className="break-all">{row.display_name || row.model_name}</strong>{row.display_name && row.display_name !== row.model_name && <div className="text-xs text-[var(--muted)]">{row.model_name}</div>}</div> },
-        { header: "Provider", cell: (row) => providersById.get(row.provider_id)?.name ?? row.provider_id },
-        { header: tr("Hồ sơ năng lực", "Capabilities"), cell: (row) => <div className="flex flex-wrap gap-1">
-          {row.context_limit && <StatusBadge tone="gray">{Math.round(row.context_limit / 1000)}k ctx</StatusBadge>}
-          {row.capabilities.function_calling === true && <StatusBadge tone="green">Tools</StatusBadge>}
-          {row.capabilities.vision === true && <StatusBadge tone="green">Vision</StatusBadge>}
-          {row.capabilities.structured_output === true && <StatusBadge tone="green">JSON</StatusBadge>}
-          {row.capabilities.reasoning === true && <StatusBadge tone="amber">Reasoning</StatusBadge>}
-          {row.metadata_source && <span className="text-xs text-[var(--muted)]">{row.metadata_source}</span>}
-        </div> },
-        { header: tr("Token đầu ra", "Output tokens"), className: "whitespace-nowrap", cell: (row) => typeof row.capabilities.max_output_tokens === "number" ? row.capabilities.max_output_tokens : "—" },
-        { header: tr("Trạng thái", "Status"), cell: (row) => <StatusBadge tone={row.enabled ? "green" : "gray"}>{row.enabled ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled")}</StatusBadge> },
-        { header: tr("Xác minh", "Verification"), cell: (row) => <VerificationBadge verifiedAt={row.verified_at} /> },
-        { header: tr("Policy mới", "New policy"), cell: (row) => {
-          if (!checkedAt) return tr("Đang kiểm tra…", "Checking…");
-          const reason = policyReadiness(row, providersById.get(row.provider_id), checkedAt);
-          return <><StatusBadge tone={reason ? "amber" : "green"}>{reason ? tr("Chưa sẵn sàng", "Not ready") : tr("Sẵn sàng", "Ready")}</StatusBadge>
-            {reason && <div className="mt-1 text-xs text-[var(--muted)]">{reason}</div>}</>;
-        } },
-        { header: tr("Giá input / output", "Input / output price"), className: "whitespace-nowrap", cell: (row) => row.prices.length ? <details>
-          <summary className="cursor-pointer">{tr("Lịch sử giá (", "Price history (")}{row.prices.length})</summary>
-          <ul className="space-y-1 py-2 text-xs">{row.prices.slice().reverse().map((p) => <li key={p.effective_from}>
-            {p.price_in ?? "—"} / {p.price_out ?? "—"} USD · {dateFormat.format(new Date(p.effective_from))} UTC
-          </li>)}</ul>
-        </details> : tr("Chưa có giá", "No price yet") },
-        { header: tr("Thao tác", "Actions"), cell: (row) => <div className="flex flex-wrap gap-2">
-          <button className={btnGhost} type="button" aria-label={tr("Sửa model ", "Edit model ") + row.model_name} onClick={() => select(row)}>{tr("Sửa", "Edit")}</button>
-          <button className={btnGhost} type="button" onClick={async () => {
-            try {
-              await f03Api.refreshModelMetadata(row.id, false);
-              await refresh();
-              setNotice(tr(`Đã cập nhật metadata cho ${row.model_name}.`, `Refreshed capability metadata for ${row.model_name}.`));
-            } catch (err) {
-              setNotice(messageOf(err));
-            }
-          }}>{tr("Làm mới metadata", "Refresh metadata")}</button>
-        </div> },
-      ]} />
+      {selected === null && <div className="mb-4"><ModelForm key="new" model={null} models={models} providers={providers} refresh={refresh} cancel={() => select(undefined)} onVerified={setNotice} /></div>}
+      <DataTable
+        rows={filteredModels}
+        rowKey={(row) => row.id}
+        pageSize={8}
+        pageSizeOptions={[5, 8, 15, 30]}
+        expandedKey={selected ? selected.id : null}
+        renderExpandedRow={(row) => <ModelForm key={row.id} model={row} models={models} providers={providers} refresh={refresh} cancel={() => select(undefined)} onVerified={setNotice} />}
+        empty={tr("Chưa có model.", "No models yet.")}
+        columns={[
+          { header: "Model", cell: (row) => <div><strong className="break-all">{row.display_name || row.model_name}</strong>{row.display_name && row.display_name !== row.model_name && <div className="text-xs text-[var(--muted)]">{row.model_name}</div>}</div> },
+          { header: "Provider", cell: (row) => providersById.get(row.provider_id)?.name ?? row.provider_id },
+          { header: tr("Hồ sơ năng lực", "Capabilities"), cell: (row) => <div className="flex flex-wrap gap-1">
+            {row.context_limit && <StatusBadge tone="gray">{Math.round(row.context_limit / 1000)}k ctx</StatusBadge>}
+            {row.capabilities.function_calling === true && <StatusBadge tone="green">Tools</StatusBadge>}
+            {row.capabilities.vision === true && <StatusBadge tone="green">Vision</StatusBadge>}
+            {row.capabilities.structured_output === true && <StatusBadge tone="green">JSON</StatusBadge>}
+            {row.capabilities.reasoning === true && <StatusBadge tone="amber">Reasoning</StatusBadge>}
+            {row.metadata_source && <span className="text-xs text-[var(--muted)]">{row.metadata_source}</span>}
+          </div> },
+          { header: tr("Token đầu ra", "Output tokens"), className: "whitespace-nowrap", cell: (row) => typeof row.capabilities.max_output_tokens === "number" ? row.capabilities.max_output_tokens : "—" },
+          { header: tr("Trạng thái", "Status"), cell: (row) => <StatusBadge tone={row.enabled ? "green" : "gray"}>{row.enabled ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled")}</StatusBadge> },
+          { header: tr("Xác minh", "Verification"), cell: (row) => <VerificationBadge verifiedAt={row.verified_at} /> },
+          { header: tr("Policy mới", "New policy"), cell: (row) => {
+            if (!checkedAt) return tr("Đang kiểm tra…", "Checking…");
+            const reason = policyReadiness(row, providersById.get(row.provider_id), checkedAt);
+            return <><StatusBadge tone={reason ? "amber" : "green"}>{reason ? tr("Chưa sẵn sàng", "Not ready") : tr("Sẵn sàng", "Ready")}</StatusBadge>
+              {reason && <div className="mt-1 text-xs text-[var(--muted)]">{reason}</div>}</>;
+          } },
+          { header: tr("Giá input / output", "Input / output price"), className: "whitespace-nowrap", cell: (row) => row.prices.length ? <details>
+            <summary className="cursor-pointer">{tr("Lịch sử giá (", "Price history (")}{row.prices.length})</summary>
+            <ul className="space-y-1 py-2 text-xs">{row.prices.slice().reverse().map((p) => <li key={p.effective_from}>
+              {p.price_in ?? "—"} / {p.price_out ?? "—"} USD · {dateFormat.format(new Date(p.effective_from))} UTC
+            </li>)}</ul>
+          </details> : tr("Chưa có giá", "No price yet") },
+          { header: tr("Thao tác", "Actions"), cell: (row) => <div className="flex flex-wrap gap-2">
+            <button
+              className={btnGhost}
+              type="button"
+              aria-expanded={selected?.id === row.id}
+              aria-label={tr("Sửa model ", "Edit model ") + row.model_name}
+              onClick={() => select(selected?.id === row.id ? undefined : row)}
+            >
+              {selected?.id === row.id ? tr("Đóng ▴", "Close ▴") : tr("Sửa ▾", "Edit ▾")}
+            </button>
+            <button className={btnGhost} type="button" onClick={async () => {
+              try {
+                await f03Api.refreshModelMetadata(row.id, false);
+                await refresh();
+                setNotice(tr(`Đã cập nhật metadata cho ${row.model_name}.`, `Refreshed capability metadata for ${row.model_name}.`));
+              } catch (err) {
+                setNotice(messageOf(err));
+              }
+            }}>{tr("Làm mới metadata", "Refresh metadata")}</button>
+          </div> },
+        ]}
+      />
     </Card>
-    {selected !== undefined && <ModelForm key={selected?.id ?? "new"} model={selected} models={models} providers={providers} refresh={refresh} cancel={() => select(undefined)} onVerified={setNotice} />}
   </div>;
 }
