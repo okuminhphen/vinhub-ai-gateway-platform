@@ -29,5 +29,5 @@ function run(args, options = {}) {
 const flags = ["--target", "ES2022", "--module", "commonjs", "--moduleResolution", "node", "--lib", "ES2022,DOM", "--strict", "--jsx", "react-jsx", "--skipLibCheck", "--types", "node"];
 run(["node_modules/typescript/bin/tsc", ...flags, "--noEmit", path.join(output, "fixtures.ts")]);
 run(["node_modules/typescript/bin/tsc", ...flags, "--rootDir", "src", "--outDir", path.join(output, "compiled"),
-  "src/lib/evaluations.ts", "src/lib/observability.ts", "src/components/RequestCost.tsx"]);
-run(["--test", "tests/evaluations.test.mjs", "tests/observability.test.mjs", "tests/request-cost.test.mjs"], { env: { ...process.env, F05_CONTRACT_DIR: output } });
+  "src/lib/evaluations.ts", "src/lib/observability.ts", "src/lib/noRoute.ts", "src/lib/routingReason.ts", "src/components/RequestCost.tsx", "src/components/NoRouteNotice.tsx", "src/components/FallbackNotice.tsx"]);
+run(["--test", "tests/evaluations.test.mjs", "tests/observability.test.mjs", "tests/request-cost.test.mjs", "tests/no-route.test.mjs", "tests/routing-reason.test.mjs"], { env: { ...process.env, F05_CONTRACT_DIR: output } });

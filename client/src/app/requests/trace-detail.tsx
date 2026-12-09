@@ -7,6 +7,8 @@ import { decimals, formatLatency, integer, requestStatus, utcTime } from "../_ob
 import styles from "../_observability/dashboard.module.css";
 import traceStyles from "./requests.module.css";
 import { tr } from "@/lib/i18n";
+import { routingReasonText } from "@/lib/routingReason";
+import { useDisplayNames } from "@/components/DisplayNames";
 
 type DetailResult = { data: RequestTrace } | { error: number | "network" };
 
@@ -59,6 +61,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   const routing = trace.routing;
   const rd = trace.routing_decision;
   const auxiliaryCalls = trace.auxiliary_calls ?? [];
+  const names = useDisplayNames();
   const attempts = routing?.fallback_models ?? [];
   const fields: [string, React.ReactNode][] = [
     [tr("Ứng dụng", "Application"), <ApplicationName key="app" id={trace.application_id} />],
@@ -92,7 +95,8 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
     ["Fallback", trace.fallback_used ? (
       attempts.length ? attempts.map((id, index) => <span key={index}>{index > 0 && " → "}<ModelName id={id} /></span>) : tr("Có", "Yes")
     ) : tr("Không", "No")],
-    [tr("Lý do định tuyến", "Routing reason"), routing?.reason ?? "N/A"],
+    [tr("Lý do định tuyến", "Routing reason"),
+      routingReasonText({ routing_reason: routing?.reason ?? null, routing_decision: rd }, names.model) ?? "N/A"],
     [tr("Token kết quả", "Output tokens"), tokens(trace.usage?.total_tokens)],
     [tr("Chi phí tổng", "Total cost"), <RequestCostTotal key="total-cost"
       total={trace.estimated_cost_usd} generation={trace.attempts} classifier={auxiliaryCalls} />],

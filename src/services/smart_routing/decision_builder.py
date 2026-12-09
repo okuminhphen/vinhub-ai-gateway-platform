@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from src.models.f02 import ChatMessage
+from src.services.prompt_routing import contains_pii, redact_pii
 from src.services.smart_routing.candidate_filter import estimate_request_cost_usd
 from src.services.smart_routing.contracts import (
     ModelCapabilityProfile,
@@ -103,6 +104,17 @@ def shortlist_candidates(
     return tuple(selected)
 
 
+def redact_messages_for_jev(messages: list[ChatMessage]) -> tuple[list[ChatMessage], bool]:
+    """Che PII ở mọi role trước khi gửi Jev (lượt gửi ra ngoài, F01).
+
+    Trả về (messages đã che, đã xác minh). Chưa xác minh nghĩa là bản che vẫn còn
+    nhận diện được PII: người gọi không được gửi Jev. Dùng marker không đánh số.
+    """
+    redacted = [ChatMessage(role=m.role, content=redact_pii(m.content)) for m in messages]
+    verified = not any(contains_pii(m.content) for m in redacted)
+    return redacted, verified
+
+
 def build_jev_payload(
     *,
     jev_model: str,
@@ -118,7 +130,9 @@ def build_jev_payload(
     # Truncate untrusted message content to respect Jev payload/context bounds
     serialized_messages: list[dict[str, str]] = []
     remaining_chars = MAX_PROMPT_CHARS_FOR_JEV
-    for msg in messages[-8:]:
+    # Che trước khi cắt 6.000 ký tự để số bị cắt giữa chừng không lọt qua mẫu nhận diện.
+    safe_messages, _verified = redact_messages_for_jev(messages)
+    for msg in safe_messages[-8:]:
         if remaining_chars <= 0:
             break
         snippet = msg.content[:remaining_chars]

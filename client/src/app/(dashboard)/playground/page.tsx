@@ -7,12 +7,16 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { RoutingDecisionPanel } from "@/components/RoutingDecisionPanel";
 import { useDisplayNames } from "@/components/DisplayNames";
 import { Icon } from "@/components/icons";
+import { FallbackLine } from "@/components/FallbackNotice";
+import { NoRouteNotice } from "@/components/NoRouteNotice";
 import { ErrorNote, SegmentTabs, btnGhost } from "@/components/ui";
 import { formatCost } from "@/app/_observability/format";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Completion, Integration } from "@/lib/f02Api";
 import { requestTraceHref } from "@/lib/observability";
 import { tr } from "@/lib/i18n";
+import { readNoRoute } from "@/lib/noRoute";
+import type { NoRouteDetails } from "@/lib/noRoute";
 
 const MAX_PROMPT = 5000;
 const PROMPT_EXAMPLES = [
@@ -33,7 +37,10 @@ const PROMPT_EXAMPLES = [
 const msg = (e: unknown) => (e instanceof Error ? e.message : tr("Có lỗi xảy ra.", "Something went wrong."));
 
 /** Mỗi lượt gửi là một request độc lập (không ghép lịch sử hội thoại), giữ đúng hành vi Gateway. */
-type Turn = { id: number; appId: string; prompt: string; completion?: Completion; error?: string };
+type Turn = {
+  id: number; appId: string; prompt: string; completion?: Completion; error?: string;
+  noRoute?: { requestId?: string; details: NoRouteDetails | null };
+};
 
 const selectClass = "min-h-9 max-w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-sm text-[var(--ink)]";
 
@@ -117,7 +124,7 @@ function Playground() {
       const completion = await f02Api.playground(app.id, [{ role: "user", content: text }], model);
       setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, completion } : turn)));
     } catch (err) {
-      setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, error: msg(err) } : turn)));
+      setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, error: msg(err), noRoute: readNoRoute(err) ?? undefined } : turn)));
     } finally {
       inFlight.current = false;
       setLoading(false);
@@ -182,7 +189,7 @@ function Playground() {
                 return (
                   <li key={turn.id} className="space-y-2">
                     <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">{turn.prompt}</p>
-                    {turn.error ? <ErrorNote message={turn.error} /> : !turn.completion ? (
+                    {turn.noRoute ? <NoRouteNotice details={turn.noRoute.details} requestId={turn.noRoute.requestId} renderModel={names.model} /> : turn.error ? <ErrorNote message={turn.error} /> : !turn.completion ? (
                       <p className="text-sm text-[var(--muted)]" role="status">{tr("Đang chờ phản hồi…", "Waiting for a response…")}</p>
                     ) : (
                       <button type="button" onClick={() => { setFocused(turn.id); setTab("routing"); }} aria-pressed={selected}
@@ -198,6 +205,12 @@ function Playground() {
                           </span>
                         )}
                       </button>
+                    )}
+                    {turnMeta?.fallback_used && (
+                      <FallbackLine
+                        calls={turnMeta.call_costs?.generation} preferredModel={turnMeta.selected_model}
+                        actualModel={turnMeta.actual_model} renderModel={names.model}
+                      />
                     )}
                   </li>
                 );

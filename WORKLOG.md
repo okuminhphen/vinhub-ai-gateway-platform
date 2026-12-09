@@ -289,6 +289,25 @@ Nhật ký dựng lại từ lịch sử Git của `develop` và các biên bả
 | bububu051-ui | TanStack Query, phân trang và drawer mở rộng trên dashboard | ✅ Done | commit `5c75f6e` | — |
 | bububu051-ui | Nhận diện tham số không hỗ trợ và message tool của OpenAI SDK, hiện giới hạn Gateway ở tab Integration | ✅ Done | PR #131 | — |
 | bububu051-ui | Prompt giao việc xử lý phản hồi mentor 07/12 | ✅ Done | commit `2535ca7` | — |
+| bububu051-ui | Trần input và chi phí theo routing policy trong Gateway và editor policy | ✅ Done | PR #132 | — |
+| bububu051-ui | Dọn cấu hình triển khai cũ (Caddy, Render) và mã client không còn dùng | ✅ Done | PR #139 | — |
+| bububu051-ui | Sửa bốn test PostgreSQL đang lỗi trên `develop` | ✅ Done | PR #140 | — |
+| hoangtukhoi | Mẫu tích hợp dùng `GATEWAY_PUBLIC_BASE_URL` thay vì Host của request (F02-05) | 🔄 WIP | PR #133 | — |
+| hoangtukhoi | Đưa test benchmark Jev vào bước `tests` của `check_local.py`, đo coverage `src/` | 🔄 WIP | PR #134 | — |
+| hoangtukhoi | README theo định tuyến Jev, bổ sung nhật ký và worklog | 🔄 WIP | PR #135 | — |
+
+---
+
+## 2026-12-09
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| bububu051-ui | Sửa deadlock khi làm mới metadata model F03 | ✅ Done | PR #141 | — |
+| vugialinh905-wq | Che PII trước khi gửi sang Jev, fail-closed khi bản che còn PII | ✅ Done | PR #136 | — |
+| vugialinh905-wq | `NO_ROUTE` nêu lý do loại từng model và cách xử lý | ✅ Done | PR #137 | — |
+| vugialinh905-wq | "Lý do chọn" đọc được, cảnh báo khi dùng model dự phòng | ✅ Done | PR #138 | — |
+
+**Tổng kết ngày:** Ba lỗi mentor nêu ngày 07/12 (PII sang Jev, `NO_ROUTE` khó hiểu, hạ cấp âm thầm) đã có bản sửa trên `develop`.
 
 ---
 
