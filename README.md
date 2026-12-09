@@ -146,8 +146,10 @@ Trên macOS hoặc Linux, chạy `make run` hoặc `python scripts/run_dev.py` t
 
 | Dịch vụ | URL |
 | --- | --- |
-| Dashboard | Chưa ghi nhận |
-| Gateway | Chưa ghi nhận |
+| Dashboard | https://happyroute.duckdns.org/ |
+| Gateway (OpenAI-compatible) | https://happyroute.duckdns.org/v1 |
+
+Kiểm ngày 09/12/2026: `GET /health` trả `{"status":"ok","env":"production"}`, `GET /v1/models` không kèm Gateway key trả `401`.
 
 Production trên AWS EC2 dùng các service Compose để phục vụ HTTPS và chạy job nền. Xem [hướng dẫn triển khai EC2](deploy/ec2/README.md) và [lịch job và cấu hình thông báo](docs/deploy/https.md#job-nền-trên-ec2).
 

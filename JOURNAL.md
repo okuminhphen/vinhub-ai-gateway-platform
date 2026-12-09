@@ -167,7 +167,7 @@
 
 ### Kế hoạch tuần sau
 - [ ] Merge các PR xử lý phản hồi mentor 07/12
-- [ ] Điền Live URL của Dashboard và Gateway vào README
+- [x] Điền Live URL của Dashboard và Gateway vào README (https://happyroute.duckdns.org/, kiểm `/health` ngày 09/12)
 
 ---
 
