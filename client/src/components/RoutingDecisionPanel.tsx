@@ -3,6 +3,7 @@ import type { GatewayMetadata } from "@/lib/f02Api";
 import { ModelName, PolicyName } from "@/components/DisplayNames";
 import { CallCostValue, RequestCostTotal } from "@/components/RequestCost";
 import { tr } from "@/lib/i18n";
+import { describeExclusion } from "@/lib/noRoute";
 
 const show = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "—" : String(v));
 
@@ -117,7 +118,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
           <ul className="space-y-1 text-[var(--muted)]">
             {meta.routing_decision.excluded_models.map((item) => (
               <li key={item.model_id}>
-                <code>{item.model_id}</code>: {item.reason}
+                <ModelName id={item.model_id} />: {describeExclusion(item.reason).label}
               </li>
             ))}
           </ul>

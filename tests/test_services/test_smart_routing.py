@@ -292,6 +292,9 @@ async def test_single_candidate_bypass_and_no_eligible_error():
             has_audio=True,
         )
     assert len(exc.value.excluded_models) == 3
+    assert {(e.model_id, e.reason) for e in exc.value.excluded_models} == {
+        ("m_a", "audio_not_supported"), ("m_b", "audio_not_supported"), ("m_c", "audio_not_supported"),
+    }
 
 
 @pytest.mark.asyncio
