@@ -92,7 +92,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
     ["Policy", <PolicyName key="policy" version={routing?.policy_version} />],
     [tr("Model ưu tiên", "Preferred model"), <ModelName key="selected" id={routing?.selected_model} />],
     [tr("Model trả kết quả", "Responding model"), <ModelName key="actual" id={routing?.actual_model} />],
-    ["Fallback", trace.fallback_used ? (
+    [tr("Dự phòng", "Fallback"), trace.fallback_used ? (
       attempts.length ? attempts.map((id, index) => <span key={index}>{index > 0 && " → "}<ModelName id={id} /></span>) : tr("Có", "Yes")
     ) : tr("Không", "No")],
     [tr("Lý do định tuyến", "Routing reason"),
@@ -100,7 +100,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
     [tr("Token kết quả", "Output tokens"), tokens(trace.usage?.total_tokens)],
     [tr("Chi phí tổng", "Total cost"), <RequestCostTotal key="total-cost"
       total={trace.estimated_cost_usd} generation={trace.attempts} classifier={auxiliaryCalls} />],
-    ["Latency", formatLatency(trace.latency_ms)],
+    [tr("Độ trễ", "Latency"), formatLatency(trace.latency_ms)],
     [tr("Số mục PII đã che", "PII items masked"), tokens(trace.pii_masked_count)],
     [tr("Cờ an toàn", "Safety flags"), trace.safety_flags?.length
       ? trace.safety_flags.map((flag) => safetyFlagLabels[flag] ?? flag).join(", ")
@@ -168,7 +168,7 @@ function CallList({ calls }: { calls: ModelCall[] }) {
           </div>
           <time dateTime={call.dispatched_at}>{utcTime.format(new Date(call.dispatched_at))} UTC</time>
           <dl className={traceStyles.attemptData}>
-            <div><dt>Latency</dt><dd>{formatLatency(call.latency_ms)}</dd></div>
+            <div><dt>{tr("Độ trễ", "Latency")}</dt><dd>{formatLatency(call.latency_ms)}</dd></div>
             <div><dt>Token</dt><dd>{tokens(call.usage?.total_tokens)}</dd></div>
             <div><dt>{tr("Chi phí", "Cost")}</dt><dd><CallCostValue call={call} showStatus={false} /></dd></div>
           </dl>

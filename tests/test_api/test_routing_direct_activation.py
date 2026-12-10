@@ -188,3 +188,30 @@ async def test_shared_policy_publish_assign_rollout_and_restore(client, admin_an
         assert detached.json()["action"] == "detach"
         assert (await active(app_a))["version"] == v2
         assert (await active(app_b))["version"] == v1["version"]
+
+
+@pytest.mark.parametrize("reason", [
+    "xác nhận jjjjj",                   # đúng chuỗi mentor thấy trên live (L135-310): trước đây lọt vì ≥ 10 ký tự
+    "xác nhận kích hoạt jjjjj aaaa",    # đủ dài nhưng có từ gõ lặp
+    "Kích hoạt v32",                    # quá ngắn
+])
+async def test_activation_rejects_unreadable_audit_reason_and_keeps_policy_inactive(client, admin_and_models, reason):
+    admin, apps, (fast, balanced, strong) = admin_and_models
+    created = await client.post("/api/v1/admin/routing-policies", headers=admin, json={
+        "name": "Audit reason policy",
+        "application_id": apps[0]["id"],
+        "rules": [{"difficulty": d, "primary_model": fast, "fallback_models": [balanced]} for d in ("easy", "medium", "hard")],
+    })
+    assert created.status_code == 201
+    policy = created.json()
+    url = f"/api/v1/admin/routing-policies/{policy['id']}/activate"
+
+    rejected = await client.post(url, headers=admin, json={"version": policy["version"], "confirm": True, "reason": reason})
+    assert rejected.status_code == 422
+    assert "reason" in rejected.text
+
+    accepted = await client.post(url, headers=admin, json={
+        "version": policy["version"], "confirm": True, "reason": "Kích hoạt policy demo sau khi kiểm tra trace",
+    })
+    assert accepted.status_code == 200
+    assert accepted.json()["reason"] == "Kích hoạt policy demo sau khi kiểm tra trace"

@@ -301,7 +301,7 @@ export function ConfirmDialog({
       <p className="mb-4 text-sm text-[var(--muted)]">{message}</p>
       <div className="flex justify-end gap-2">
         <button className={btnGhost} onClick={onCancel} disabled={busy}>
-          Cancel
+          {tr("Hủy", "Cancel")}
         </button>
         <button className={btnDanger} onClick={onConfirm} disabled={busy}>
           {busy ? "..." : confirmLabel}

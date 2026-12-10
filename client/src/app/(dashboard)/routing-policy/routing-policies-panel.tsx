@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Card, DataTable, EmptyState, ErrorNote, PaginationBar, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { SharedPolicyDeploymentPanel } from "@/components/SharedPolicyDeploymentPanel";
+import { AUDIT_REASON_MIN_CHARS, auditReasonHint, isAuditReasonValid } from "@/lib/auditReason";
 import type { Application } from "@/lib/f02Api";
 import {
   fallbackErrors,
@@ -299,7 +300,7 @@ function ActivateRoutingPanel({
   const [error, setError] = useState("");
 
   const action: Activation["action"] = policy.status === "superseded" ? "rollback" : "activate";
-  const reasonValid = reason.trim().length >= 10;
+  const reasonValid = isAuditReasonValid(reason);
   const actionLabel =
     action === "rollback"
       ? tr("Khôi phục phiên bản", "Restore version")
@@ -384,10 +385,10 @@ function ActivateRoutingPanel({
         <textarea
           className={input}
           rows={2}
-          minLength={10}
+          minLength={AUDIT_REASON_MIN_CHARS}
           maxLength={500}
           value={reason}
-          placeholder={tr("Nhập tối thiểu 10 ký tự để lưu audit…", "Enter at least 10 characters for audit log…")}
+          placeholder={auditReasonHint()}
           onChange={(event) => {
             setReason(event.target.value);
             setConfirmed(false);

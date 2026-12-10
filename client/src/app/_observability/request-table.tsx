@@ -25,7 +25,7 @@ export function RequestTable({
             <th scope="col">Model</th>
             <th scope="col">{tr("Trạng thái", "Status")}</th>
             {!compact && <th scope="col" className={styles.numeric}>{tr("Chi phí", "Cost")}</th>}
-            <th scope="col" className={styles.numeric}>Latency</th>
+            <th scope="col" className={styles.numeric}>{tr("Độ trễ", "Latency")}</th>
           </tr>
         </thead>
         <tbody>
@@ -42,7 +42,7 @@ export function RequestTable({
               <td><ModelName id={row.routing?.actual_model ?? row.routing?.selected_model} /></td>
               <td>
                 <span className={styles.status} data-status={row.status}>{requestStatus[row.status]}</span>
-                {row.fallback_used && <span className={styles.fallback}>Fallback</span>}
+                {row.fallback_used && <span className={styles.fallback}>{tr("Dự phòng", "Fallback")}</span>}
               </td>
               {!compact && <td className={styles.numeric}>{formatCost(row.estimated_cost_usd)}</td>}
               <td className={styles.numeric}>{formatLatency(row.latency_ms)}</td>
