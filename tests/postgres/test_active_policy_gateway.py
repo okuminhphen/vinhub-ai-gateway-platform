@@ -1,6 +1,7 @@
 """F01 T023 through the normal FastAPI startup, F03 policy and F04 PostgreSQL traces."""
 
 import asyncio
+import json
 import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -14,7 +15,7 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, MockTransport, Response
 from psycopg.types.json import Jsonb
 from redis.asyncio import Redis
 
@@ -40,6 +41,7 @@ from src.services.postgres_policy_store import (
 )
 from src.services.prompt_classifier import LLMClassification
 from src.services.response_cache import MemoryCacheStore, RedisCacheStore, ResponseCache
+from src.services.smart_routing import IrtRouterClient
 from tests.fixtures.f03_catalog import pre_jev_catalog_revision
 from tests.postgres.test_f02_persistence import login
 from tests.postgres.test_f03_catalog import change_policy, gate_report, save_policy
@@ -95,6 +97,45 @@ class SyntheticLLM:
         )
 
 
+class FixtureRouter:
+    """Dịch vụ router IRT giả cho model fixture: /health, /models, /route. Không gọi mạng.
+
+    Mặc định chọn model rẻ nhất trong `candidates`; đặt `pick` để ép chọn model khác. Ghi lại payload /route
+    để kiểm tra nội dung gửi router đã che PII.
+    """
+
+    ORDER = ("gpt-5-nano", "gemini-3.5-flash-lite", "gpt-5-mini")
+
+    def __init__(self):
+        self.pick: str | None = None
+        self.route_calls: list[dict] = []
+
+    def handler(self, request):
+        if request.url.path == "/health":
+            return Response(200, json={"status": "ok", "order_cheap_to_expensive": list(self.ORDER),
+                                       "disabled_models": []})
+        if request.url.path == "/models":
+            return Response(200, json={"models": [{"name": m, "api_model": m, "enabled": True} for m in self.ORDER]})
+        body = json.loads(request.content)
+        self.route_calls.append(body)
+        allowed = [m for m in self.ORDER if m in body["candidates"]]
+        pick = self.pick if self.pick in allowed else allowed[0]
+        return Response(200, json={
+            "model": pick, "mode": body.get("mode", "can_bang"), "tau": body.get("tau"),
+            "P": {m: (0.9 if m == pick else 0.6) for m in allowed},
+            "fallback_chain": [pick, *(m for m in allowed if m != pick)], "reason": "fixture router",
+        })
+
+
+def use_fixture_router(monkeypatch, provider_ids):
+    """Cho IrtRouter của Gateway dùng router giả và nhận provider fixture (thay vì 5 provider irt_*)."""
+    fake = FixtureRouter()
+    router = app.state.gateway.smart_router
+    monkeypatch.setattr(router, "client", IrtRouterClient("http://router.test", transport=MockTransport(fake.handler)))
+    monkeypatch.setattr(router, "provider_ids", frozenset(provider_ids))
+    return fake
+
+
 def activate_fixture(url, draft):
     evidence = gate_report(draft, "active_" + draft["version"])
     with policy_transaction(url, write=True) as store:
@@ -125,7 +166,7 @@ def pilot(postgres_settings, monkeypatch, mock_catalog_verification):
     monkeypatch.setattr("litellm.acompletion", synthetic.complete)
     with TestClient(app) as client:
         admin, dashboard = login(client, ADMIN), login(client, ENGINEER)
-        models = {}
+        models, providers = {}, []
         for provider, endpoint, ref, names in (
             ("OpenAI", "https://api.openai.com/v1", "OPENAI_API_KEY", ("gpt-5-nano", "gpt-5-mini")),
             ("Gemini", "https://generativelanguage.googleapis.com/v1beta", "GEMINI_API_KEY",
@@ -135,6 +176,7 @@ def pilot(postgres_settings, monkeypatch, mock_catalog_verification):
                 "name": provider, "base_url": endpoint, "secret_ref": ref,
             })
             assert created.is_success, created.text
+            providers.append(created.json()["id"])
             for name in names:
                 output_cap = 1536 if name == "gpt-5-mini" else 256
                 model = client.post("/api/v1/admin/models", headers=admin, json={
@@ -146,9 +188,10 @@ def pilot(postgres_settings, monkeypatch, mock_catalog_verification):
                 })
                 assert model.is_success, model.text
                 models[name] = model.json()["id"]
+        router = use_fixture_router(monkeypatch, providers)
         yield SimpleNamespace(
             client=client, url=url, admin=admin, dashboard=dashboard, app_id=application.id, llm=synthetic,
-            gateway={"Authorization": f"Bearer {key}"}, models=models, settings=settings,
+            gateway={"Authorization": f"Bearer {key}"}, models=models, settings=settings, router=router,
         )
 
 
@@ -184,17 +227,17 @@ def draft_for(pilot, *, max_cost="0.01", global_scope=False, response_cache=None
     })
 
 
-def test_jev_http_cache_model_scope_token_caps_and_guardrail_count(pilot, monkeypatch):
+def test_irt_http_cache_model_scope_token_caps_and_guardrail_count(pilot, monkeypatch):
     nano = pilot.models["gpt-5-nano"]
     mini = pilot.models["gpt-5-mini"]
     gemini = pilot.models["gemini-3.5-flash-lite"]
     draft = save_policy(pilot.client, pilot.admin, {
-        "name": "Dynamic Jev only", "application_id": pilot.app_id,
+        "name": "IRT router only", "application_id": pilot.app_id,
         "smart_routing": {"allowed_model_ids": [nano, mini]},
         "constraints": {"max_cost_per_request_usd": "0.01"},
         "response_cache": {"enabled": True, "ttl_seconds": 60, "data_classification": "synthetic"},
     })
-    activation = {"version": draft["version"], "confirm": True, "reason": "Confirm Dynamic Jev test policy"}
+    activation = {"version": draft["version"], "confirm": True, "reason": "Confirm IRT router test policy"}
     assert pilot.client.post(f'/api/v1/admin/routing-policies/{draft["id"]}/activate',
                              headers=pilot.admin, json=activation).status_code == 200
     guardrails = "/api/v1/admin/guardrail-policies"
@@ -233,46 +276,30 @@ def test_jev_http_cache_model_scope_token_caps_and_guardrail_count(pilot, monkey
     assert trace_for(pilot, masked)["pii_masked_count"] == 3
     assert masked.headers["x-gateway-cache"] == "bypass"
     assert pilot.llm.classifier_inputs == []
+    # Router chỉ nhận model app được dùng sau guardrail (mini bị chặn) và quyết định ghi vào trace.
+    assert pilot.router.route_calls[0]["candidates"] == ["gpt-5-nano"]
+    assert trace_for(pilot, first)["routing_decision"]["decision"]["source"] == "irt_router"
 
 
-def test_jev_payload_is_masked_when_app_has_no_guardrail(pilot, monkeypatch):
-    """F01 (mentor 07/12, P0): app không gắn guardrail vẫn không gửi SĐT/CCCD gốc sang Jev."""
-    import json
-
-    from src.services.smart_routing import JevDecisionResult
-
+def test_router_payload_is_masked_when_app_has_no_guardrail(pilot):
+    """F01 (mentor 07/12, P0): app không gắn guardrail vẫn không gửi SĐT/CCCD gốc sang router IRT."""
     nano = pilot.models["gpt-5-nano"]
     gemini = pilot.models["gemini-3.5-flash-lite"]
     draft = save_policy(pilot.client, pilot.admin, {
-        "name": "Dynamic Jev no guardrail", "application_id": pilot.app_id,
+        "name": "IRT router no guardrail", "application_id": pilot.app_id,
         "smart_routing": {"allowed_model_ids": [nano, gemini]},
         "constraints": {"max_cost_per_request_usd": "0.01"},
     })
-    activation = {"version": draft["version"], "confirm": True, "reason": "Confirm Dynamic Jev test policy"}
+    activation = {"version": draft["version"], "confirm": True, "reason": "Confirm IRT router test policy"}
     assert pilot.client.post(f'/api/v1/admin/routing-policies/{draft["id"]}/activate',
                              headers=pilot.admin, json=activation).status_code == 200
 
-    class RecordingJev:
-        model = "jev-1.14.0"
-
-        def __init__(self):
-            self.calls = []
-
-        async def decide(self, payload):
-            self.calls.append(payload)
-            return JevDecisionResult(
-                selected_model=nano, selection_probability=0.9,
-                candidate_probabilities={nano: 0.9, gemini: 0.1},
-            )
-
-    jev = RecordingJev()
-    monkeypatch.setattr(app.state.gateway.smart_router, "jev_client", jev)
     raw = ("0912345678", "001099012345")
     response = send(pilot, "Reply briefly. nv Trần Thị Test, sdt 0912345678, cccd 001099012345")
 
-    assert response.status_code == 200
-    assert len(jev.calls) == 1
-    blob = json.dumps(jev.calls[0], ensure_ascii=False)
+    assert response.status_code == 200, response.text
+    assert len(pilot.router.route_calls) == 1
+    blob = json.dumps(pilot.router.route_calls[0], ensure_ascii=False)
     assert not any(value in blob for value in raw)
     assert "[PHONE]" in blob or "[ID_NUMBER]" in blob
     assert not any(value in json.dumps(call, ensure_ascii=False, default=str) for call in pilot.llm.calls for value in raw)
@@ -352,7 +379,7 @@ def test_gateway_resolves_shared_versions_and_keeps_app_egress(pilot):
     legacy = draft_for(pilot)
     activate_fixture(pilot.url, legacy)
     routing = save_policy(pilot.client, pilot.admin, {
-        "name": "Shared Jev routing", "scope": "shared",
+        "name": "Shared IRT routing", "scope": "shared",
         "smart_routing": {"allowed_model_ids": [pilot.models["gpt-5-nano"]]},
     })
     response = pilot.client.post(guardrail_path, headers=pilot.admin, json={"name": "Shared guardrail"})
@@ -381,14 +408,14 @@ def test_gateway_resolves_shared_versions_and_keeps_app_egress(pilot):
     routed = playground(pilot.app_id)
     assert routed.status_code == 200, routed.text
     assert routed.json()["gateway_metadata"]["policy_version"] == routing["version"]
-    assert routed.json()["gateway_metadata"]["routing_decision"]["decision"]["source"] == "single_candidate"
+    assert routed.json()["gateway_metadata"]["routing_decision"]["decision"]["source"] == "irt_router"
     denied = playground(other.id)
     assert denied.status_code == 503
     assert denied.json()["error"]["code"] == "NO_ROUTE"
 
     with open_postgres(pilot.url) as conn:
         conn.execute("UPDATE applications SET allow_external_egress = true WHERE id = %s", (other.id,))
-    revision = change_policy(pilot.client, pilot.admin, routing, name="Shared Jev v2")
+    revision = change_policy(pilot.client, pilot.admin, routing, name="Shared IRT v2")
     response = pilot.client.patch(f"{guardrail_path}/{guardrail['id']}", headers=pilot.admin, json={
         "pii": {"input_action": "block"},
     })

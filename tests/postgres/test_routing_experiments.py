@@ -27,10 +27,10 @@ from tests.postgres.test_active_policy_gateway import EASY, activate_fixture, dr
 from tests.postgres.test_f03_catalog import change_policy, gate_report, save_policy
 
 
-def test_opt_in_starts_jev_live_without_evidence_and_serves_b(pilot, monkeypatch):  # noqa: F811
+def test_opt_in_starts_irt_live_without_evidence_and_serves_b(pilot, monkeypatch):  # noqa: F811
     nano, mini = pilot.models["gpt-5-nano"], pilot.models["gpt-5-mini"]
     old = save_policy(pilot.client, pilot.admin, {
-        "name": "Jev trial", "application_id": pilot.app_id,
+        "name": "IRT trial", "application_id": pilot.app_id,
         "smart_routing": {"strategy": "balanced", "allowed_model_ids": [nano]},
     })
     activate_fixture(pilot.url, old)
@@ -48,8 +48,8 @@ def test_opt_in_starts_jev_live_without_evidence_and_serves_b(pilot, monkeypatch
     assert created.status_code == 201
     trial = created.json()
     start = f'{path}/{trial["id"]}/start'
-    headers = {**pilot.admin, "Idempotency-Key": "direct_jev_start"}
-    body = {"confirm": True, "manifest_version": 1, "reason": "Admin reviewed Jev trial configuration"}
+    headers = {**pilot.admin, "Idempotency-Key": "direct_irt_start"}
+    body = {"confirm": True, "manifest_version": 1, "reason": "Admin reviewed IRT trial configuration"}
     assert pilot.client.post(start, headers=headers, json={**body, "reason": "too short"}).status_code == 422
     assert pilot.client.post(start, headers=headers, json=body).json()["error"]["code"] == "EXPERIMENT_OPT_IN_REQUIRED"
     monkeypatch.setattr(pilot.settings, "f05_routing_experiment_live_apps", pilot.app_id)
@@ -64,7 +64,9 @@ def test_opt_in_starts_jev_live_without_evidence_and_serves_b(pilot, monkeypatch
     assert trace["experiment"]["served_arm"] == "B"
     assert trace["routing"]["policy_version"] == candidate["version"]
     assert trace["routing"]["actual_model"] == mini
-    assert trace["routing_decision"]["strategy"].endswith(":cost_optimized")
+    # Router IRT nhận chế độ suy từ chiến lược của nhánh B: cost_optimized → tiet_kiem.
+    assert trace["routing_decision"]["strategy"].endswith(":tiet_kiem")
+    assert pilot.router.route_calls[-1]["mode"] == "tiet_kiem"
 
 
 def test_fixture_trial_gate_cache_and_concurrent_cost_cap(pilot, monkeypatch):  # noqa: F811
