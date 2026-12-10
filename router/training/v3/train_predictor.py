@@ -38,7 +38,7 @@ import lightgbm as lgb  # noqa: E402
 
 D = ROOT / "data" / "v3"
 ART = ROOT / "artifacts" / "predictor" / "v3"
-V2 = ROOT / "artifacts" / "predictor" / "v2"
+V2 = ROOT / "artifacts" / "predictor" / "v3"  # cột đặc trưng và cấu hình embedding (giữ như gói hiện tại)
 GROUPS = ["Biến đổi", "Hành động", "Kiến thức", "Suy luận", "Sáng tạo", "Đọc"]
 Z90 = 2.5631  # q90 − q10 của phân phối chuẩn, tính theo đơn vị độ lệch chuẩn
 DROP = 0.2

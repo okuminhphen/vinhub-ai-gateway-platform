@@ -1,6 +1,6 @@
 """V3 bước 2: fold và fit IRT 2PL theo fold (nhãn OOF chống rò).
 
-Fold: giữ nguyên fold của v1/v2 (data/v2_train/folds_base.json, 5 fold 0..4; -1 = luôn nằm trong phần train).
+Fold: giữ nguyên fold của v1/v2 (data/v3/folds_base.json, 5 fold 0..4; -1 = luôn nằm trong phần train).
 Câu mới chuyển từ test sang train (suyluan_0610) được gán vào fold có ít câu nhất.
 
 Fit fold k: cùng cách fit với scripts/fit_irt.py nhưng bỏ mọi câu thuộc fold k.
@@ -27,7 +27,7 @@ OUT = ROOT / "data" / "v3"
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ds = F.load_cells()
-    base = json.loads((ROOT / "data" / "v2_train" / "folds_base.json").read_text(encoding="utf-8"))
+    base = json.loads((ROOT / "data" / "v3" / "folds_base.json").read_text(encoding="utf-8"))
     folds = {}
     for it in ds["train_ids"]:
         if it in base:

@@ -27,7 +27,7 @@ irt-router add-model plan --name gpt-6.3-nova --api-model gpt-6.3-nova --vendor 
 | `full` (mặc định) | 55 | 330 | ≈ 0,33 |
 | `precise` | 100 | 600 | ≈ 0,27 |
 
-Câu mốc chọn từ 3.560 câu train, mỗi nhóm trải đều theo độ khó `b` (dãy van der Corput trên phân vị), seed cố định nên hai lần `plan` cùng mode cho cùng tập câu. Kết quả ghi vào `data/work/<name>/`:
+Câu mốc chọn từ 3.561 câu train, mỗi nhóm trải đều theo độ khó `b` (dãy van der Corput trên phân vị), seed cố định nên hai lần `plan` cùng mode cho cùng tập câu. Kết quả ghi vào `data/work/<name>/`:
 
 - `plan.json`: tên, giá, số câu theo nhóm và theo loại chấm, **ước tính chi phí** (token trung bình của 4 model mốc × giá bạn khai, kèm khoảng thấp–cao), số lượt giám khảo, số lần chạy sandbox;
 - `anchor_ids.txt`, `anchor_requests.jsonl`: các request sẽ gửi.
@@ -64,7 +64,7 @@ MAP với `a, b` cố định từ `irt_params.json`; prior `θ_chung ~ N(0,1)`,
 
 ```powershell
 irt-router add-model gate --name gpt-6.3-nova                       # offline
-irt-router add-model run-test --name gpt-6.3-nova --i-have-approval # tùy chọn: chạy 305 câu test (~ cùng tiền với bước 2)
+irt-router add-model run-test --name gpt-6.3-nova --i-have-approval # tùy chọn: chạy 304 câu test (~ cùng tiền với bước 2)
 irt-router add-model grade --name gpt-6.3-nova --responses-file responses_test.jsonl --out-file graded_test.jsonl --judge --i-have-approval
 irt-router add-model gate --name gpt-6.3-nova --gate-mode test
 ```
@@ -73,7 +73,7 @@ irt-router add-model gate --name gpt-6.3-nova --gate-mode test
 |---|---|
 | SD θ mỗi nhóm | ≤ 0,35 |
 | Số câu mỗi nhóm | ≥ 15 |
-| Mô phỏng 5 chế độ trên 305 câu test (chèn model mới vào thứ tự giá, P từ θ mới và tham số câu test) | in tỉ lệ model mới được chọn ở mỗi chế độ |
+| Mô phỏng 5 chế độ trên 304 câu test (chèn model mới vào thứ tự giá, P từ θ mới và tham số câu test) | in tỉ lệ model mới được chọn ở mỗi chế độ |
 | `--gate-mode test` (có đúng/sai thật của model mới trên test) | % đúng của router không giảm > 0,5 điểm **và** tiền không tăng ở cả 5 chế độ so với sổ hiện tại |
 
 `verdict` nói rõ đạt/không và vì sao. Gate offline chỉ "sơ bộ ổn": chưa biết model mới trả lời đúng hay sai trên test.
@@ -91,14 +91,14 @@ Dịch vụ đang chạy: `POST /admin/reload` (Bearer token) để nạp sổ m
 
 ## Đo độ trễ thật cho model đã có
 
-Độ trễ của 12 model trong sổ hiện là **ước tính** (`latency.source: estimated`). Để có số đo trên hạ tầng và khóa của bạn, chạy chính 305 câu test:
+Độ trễ của 12 model trong sổ hiện là **ước tính** (`latency.source: estimated`). Để có số đo trên hạ tầng và khóa của bạn, chạy chính 304 câu test:
 
 ```powershell
 irt-router add-model plan     --name chat-gpt-6.2-sol --api-model gpt-6.2-sol --vendor openai --price-in 1.75 --price-out 14
 irt-router add-model run-test --name chat-gpt-6.2-sol --i-have-approval
 ```
 
-`responses_test.jsonl` có `ttfat_s` và `latency_s` từng câu; `register` sẽ ghi `latency.source: measured`. Ước tính cho đủ 12 model × 305 câu khoảng 10 USD, bốn model đắt (Astra, Carbon, Opus, Neon) chiếm ~7 USD; `run-test` không có `--i-have-approval` chỉ in ước tính.
+`responses_test.jsonl` có `ttfat_s` và `latency_s` từng câu; `register` sẽ ghi `latency.source: measured`. Ước tính cho đủ 12 model × 304 câu khoảng 10 USD, bốn model đắt (Astra, Carbon, Opus, Neon) chiếm ~7 USD; `run-test` không có `--i-have-approval` chỉ in ước tính.
 
 ## Vì sao không cần train lại
 

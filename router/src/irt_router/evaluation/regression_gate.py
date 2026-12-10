@@ -1,9 +1,9 @@
 """Regression gate cho model mới: thêm model vào router có làm kém đi trên tập test giữ riêng không?
 
 Hai mức:
-  offline  : chỉ dùng θ ước lượng. Kiểm SD từng nhóm, số câu mỗi nhóm, và mô phỏng router trên 305 câu test
+  offline  : chỉ dùng θ ước lượng. Kiểm SD từng nhóm, số câu mỗi nhóm, và mô phỏng router trên 304 câu test
              với P(model mới) tính từ θ (chưa biết đúng/sai thật của model mới → chỉ báo tỉ lệ router sẽ chọn nó).
-  test     : model mới ĐÃ trả lời và được chấm trên 305 câu test (data/work/<tên>/graded_test.jsonl, tốn tiền).
+  test     : model mới ĐÃ trả lời và được chấm trên 304 câu test (data/work/<tên>/graded_test.jsonl, tốn tiền).
              So router có / không có model mới ở 5 chế độ: đạt khi % đúng không giảm quá `max_acc_drop` điểm
              và tiền không tăng ở mọi chế độ. Đây là gate thật; offline chỉ là kiểm sơ bộ.
 """
@@ -21,7 +21,7 @@ from .. import paths
 from ..core.calibration import apply_calibrator
 from .router_vs_single import load_test_matrix, simulate_router
 
-MODE_TAUS = {"sieu_tiet_kiem": 0.50, "tiet_kiem": 0.80, "can_bang": 0.85, "dam_bao": 0.95, "dam_bao_cao": 0.98}
+MODE_TAUS = {"sieu_tiet_kiem": 0.60, "tiet_kiem": 0.70, "can_bang": 0.80, "dam_bao": 0.90, "dam_bao_cao": 0.98}
 
 
 def _p_new_from_theta(theta: dict[str, float], test_ids: list[str]) -> np.ndarray:
@@ -68,7 +68,7 @@ def gate(name: str, mode: str = "offline", max_acc_drop_pct: float = 0.5, sd_max
     checks["n_ok"] = {g: (v["n"] >= min_items_per_group) for g, v in ft["per_group"].items()}
     offline_pass = all(checks["sd_ok"].values()) and all(checks["n_ok"].values())
 
-    d = load_test_matrix(saved=True)  # khớp với test_item_params.npz (P và tham số câu đã lưu của v1, 305 câu)
+    d = load_test_matrix()  # P của bộ đoán đang dùng; khớp với test_item_params.npz (cùng bộ đoán, 304 câu test)
     order_new = _insert(d["order"], new_cost, name, costs)
     pos_new = order_new.index(name)
     P_new_col = _p_new_from_theta(ft["theta"], d["ids"])
@@ -81,7 +81,7 @@ def gate(name: str, mode: str = "offline", max_acc_drop_pct: float = 0.5, sd_max
     y_new = c_new = None
     if mode == "test":
         if not graded_test.exists():
-            raise FileNotFoundError(f"gate test cần {graded_test} (model mới trả lời + chấm trên 305 câu test)")
+            raise FileNotFoundError(f"gate test cần {graded_test} (model mới trả lời + chấm trên 304 câu test)")
         g = {json.loads(l)["item_id"]: json.loads(l) for l in graded_test.open(encoding="utf-8") if l.strip()}
         resp = {}
         rp = wd / "responses_test.jsonl"

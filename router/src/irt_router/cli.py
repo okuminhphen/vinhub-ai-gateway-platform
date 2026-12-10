@@ -3,7 +3,7 @@
   irt-router serve                              chạy dịch vụ HTTP
   irt-router route "câu hỏi" [--tau 0.9]        định tuyến một câu (nạp model, ~10 s)
   irt-router models                             in sổ model (thứ tự rẻ → đắt, θ chung, chi phí)
-  irt-router report test [--predictor D --registry R --text rewritten|original | --saved]
+  irt-router report test [--predictor D --registry R]
                                                 bảng router so với model đơn trên câu test (P tính lại bằng bộ đoán đang dùng)
   irt-router report pareto                      hình Pareto (docs/figures)
   irt-router add-model plan|run|grade|fit|gate|register|enable|disable ...
@@ -69,10 +69,8 @@ def cmd_report(a) -> None:
     if a.what == "test":
         from .evaluation.router_vs_single import write_test_report
 
-        p = write_test_report(saved=getattr(a, "saved", False),
-                              predictor_dir=Path(a.predictor) if getattr(a, "predictor", None) else None,
-                              registry_path=Path(a.registry) if getattr(a, "registry", None) else None,
-                              text=getattr(a, "text", "rewritten"))
+        p = write_test_report(predictor_dir=Path(a.predictor) if getattr(a, "predictor", None) else None,
+                              registry_path=Path(a.registry) if getattr(a, "registry", None) else None)
         print(p.read_text(encoding="utf-8"))
         print(f"→ {p}")
     elif a.what == "pareto":
@@ -96,7 +94,7 @@ def cmd_add_model(a) -> None:
         _print(AM.run(a.name, approved=a.i_have_approval, limit=a.limit, concurrency=a.concurrency,
                       split_file=a.split_file, out_file=a.out_file))
     elif a.step == "run-test":
-        # chạy model mới trên 305 câu TEST (cho regression gate), ghi responses_test.jsonl
+        # chạy model mới trên 304 câu TEST (cho regression gate), ghi responses_test.jsonl
         wd = AM.work_dir(a.name)
         reqs = AM.load_requests(split="test")
         with (wd / "test_requests.jsonl").open("w", encoding="utf-8") as f:
@@ -143,10 +141,8 @@ def main(argv=None) -> None:
 
     rp = sub.add_parser("report")
     rp.add_argument("what", choices=["test", "pareto"])
-    rp.add_argument("--saved", action="store_true", help="dùng P đã lưu test_P_12.npz (v1, cách cũ) thay vì chạy bộ đoán")
     rp.add_argument("--predictor", help="thư mục gói bộ đoán (mặc định IRT_ROUTER_PREDICTOR)")
     rp.add_argument("--registry", help="sổ model (θ phải khớp với gói bộ đoán)")
-    rp.add_argument("--text", choices=["rewritten", "original"], default="rewritten", help="chạy trên bản viết lại hay bản gốc")
     rp.set_defaults(fn=cmd_report)
 
     am = sub.add_parser("add-model", help="thêm model mới: plan → run → grade → fit → gate → register → enable")

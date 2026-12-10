@@ -1,9 +1,9 @@
-"""V3 bước 4: đánh giá v1 / v2 / v3 và hai quy tắc chọn model (ngưỡng cũ, P − λ×giá).
+"""V3 bước 4: đánh giá bộ đoán v3 và hai quy tắc chọn model (ngưỡng, P − λ×giá).
 
 Nguồn:
   data/v3/emb_*.npy, feat_*.npz      (scripts/v3/prepare_features.py)
   data/v3/oof.npz                    OOF của v3 (scripts/v3/train_predictor.py)
-  artifacts/predictor/{v1_retrain,v2,v3}
+  artifacts/predictor/v3
   artifacts/cost_latency/price_audit_v3.json   giá đã soát (reports/v3/soat_gia.md)
   data/benchmark/cell_cost_latency.npz         đạt/trượt và chi phí thật từng ô
 
@@ -166,8 +166,6 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     full3 = lj(PRED / "v3" / "irt_params.json")
     V = {
-        "v1": Version("v1", PRED / "v1_retrain", lj(PRED / "v1_retrain" / "config.json")["theta"]),
-        "v2": Version("v2", PRED / "v2", lj(PRED / "v2" / "config.json")["theta"]),
         "v3": Version("v3", PRED / "v3", full3["theta"]),
     }
     s_scale = float(V["v3"].cfg["sigma_b"]["scale"])
@@ -288,7 +286,7 @@ def main() -> None:
         return te, E[[ep[i] for i in te]], fe
 
     R["test"] = {}
-    for tag, emb, feat in (("rw", "rw", "rw"), ("rw_nometa", "rw", "rw_nometa"), ("orig", "orig_test", "orig_test")):
+    for tag, emb, feat in (("rw", "rw", "rw"), ("rw_nometa", "rw", "rw_nometa")):
         te, E, fe = load_set(emb, feat)
         Yt, Ct, rt, it = cells(te)
         assert rt.all() and len(te) == 304
@@ -327,7 +325,7 @@ def main() -> None:
 
     # ---------- 480 câu tự nhiên: độ đúng phân nhóm
     if (D / "emb_nat.npy").exists():
-        recs = [json.loads(x) for x in (ROOT / "data" / "bo_phu" / "requests_natural_v2.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+        recs = [json.loads(x) for x in (ROOT / "data" / "bo_phu" / "requests_natural.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
         lab = {r["id"]: GROUPS.index(r["provenance"]["irt_operation"]) for r in recs}
         E = np.load(D / "emb_nat.npy")
         fz = np.load(D / "feat_nat.npz", allow_pickle=True)

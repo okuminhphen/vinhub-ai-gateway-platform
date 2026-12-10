@@ -36,11 +36,11 @@ Gateway gửi `candidates` (tên API các model đang bật và có key), router
 | `artifacts/predictor/v3/` | Bộ đoán v3: PCA-64 + LightGBM (`lgbm_bundle.pkl`), bảng isotonic (`calibrator.json`), chuẩn hóa đặc trưng, tham số IRT |
 | `artifacts/registry/models.json` | θ của 12 model theo 6 nhóm, giá, số token ra trung bình theo nhóm |
 | `artifacts/cost_latency/` | Giá (đã soát lại cho v3, `price_audit_v3.json`) và độ trễ |
-| `data/anchors/` | Bộ câu neo cho `irt-router add-model` |
-| `data/benchmark/` | Câu hỏi train/test (gốc và bản viết lại) và ma trận chi phí test, cho `irt-router report test` |
 | `tests/` | pytest |
 | `training/v3/` | Script đã dùng để train v3 (tham khảo) |
 | `docs/` | Tài liệu; kết quả v3 ở `docs/v3/ket_qua_v3.md`, soát giá ở `docs/v3/soat_gia.md` |
+
+Thư mục này chỉ chứa phần chạy dịch vụ. Dữ liệu (một bộ duy nhất: 3.865 câu viết lại đã sửa, 3.561 train + 304 test, và 480 câu tự nhiên để đo phân nhóm), train lại, đánh giá và `add-model` nằm ở repo irt-router.
 
 ## 4. Model embedding
 

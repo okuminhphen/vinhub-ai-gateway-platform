@@ -3,7 +3,7 @@
 Router với τ: chọn model rẻ nhất có P ≥ τ; không model nào đạt thì chọn P lớn nhất.
 Oracle: model rẻ nhất làm đúng thật (câu không model nào đúng: tính sai, tiền của model rẻ nhất).
 Dữ liệu test: data/benchmark/cell_cost_latency.npz (đúng/sai, tiền, token của 3.865 câu × 12 model)
-P: mặc định tính lại bằng bộ đoán đang dùng; --saved dùng data/benchmark/test_P_12.npz (P của v1 trên 305 câu, lưu khi thi).
+P: tính bằng bộ đoán đang dùng trên câu test của data/benchmark/requests.jsonl (bộ viết lại).
 """
 from __future__ import annotations
 
@@ -29,12 +29,12 @@ def short(m: str) -> str:
 
 
 def compute_test_P(test_ids: list[str], order: list[str], predictor_dir: Path | None = None,
-                   registry_path: Path | None = None, text: str = "rewritten") -> np.ndarray:
+                   registry_path: Path | None = None) -> np.ndarray:
     """Chạy bộ đoán ĐANG DÙNG (gói predictor_dir + sổ registry_path) trên câu test, trả P [n, len(order)]."""
     from ..predictor.runtime import PredictorRuntime
 
     rt = PredictorRuntime(predictor_dir=predictor_dir, registry_path=registry_path)
-    src = paths.BENCHMARK / ("requests_rewritten.jsonl" if text == "rewritten" else "requests.jsonl")
+    src = paths.REQUESTS
     recs = {}
     for line in src.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -47,25 +47,18 @@ def compute_test_P(test_ids: list[str], order: list[str], predictor_dir: Path | 
     return P
 
 
-def load_test_matrix(order: list[str] | None = None, saved: bool = False, predictor_dir: Path | None = None,
-                     registry_path: Path | None = None, text: str = "rewritten") -> dict[str, Any]:
+def load_test_matrix(order: list[str] | None = None, predictor_dir: Path | None = None,
+                     registry_path: Path | None = None) -> dict[str, Any]:
     """P, Y (đúng/sai), C (USD), L (trễ ước tính) của các câu test theo thứ tự `order` (mặc định rẻ → đắt).
 
-    Mặc định P được TÍNH LẠI bằng bộ đoán đang dùng (gói + sổ model) trên các câu split=test hiện tại.
-    saved=True: dùng P đã lưu trong data/benchmark/test_P_12.npz (bộ đoán v1, 305 câu, cách cũ).
+    P được tính bằng bộ đoán đang dùng (gói + sổ model) trên các câu split=test hiện tại.
     """
     ct = json.loads(paths.COST_LATENCY_TABLE.read_text(encoding="utf-8"))
     order = order or list(ct["order_cheap_to_expensive_12"])
     z = np.load(paths.BENCHMARK / "cell_cost_latency.npz", allow_pickle=True)
     all_ids = [str(x) for x in z["item_ids"]]
-    if saved:
-        sv = np.load(paths.BENCHMARK / "test_P_12.npz")
-        test_ids = [str(x) for x in sv["item_ids"]]
-        p_models = [str(x) for x in sv["models"]]
-        P = sv["P"][:, [p_models.index(m) for m in order]].astype(np.float64)
-    else:
-        test_ids = [it for it, sp in zip(all_ids, z["splits"]) if str(sp) == "test"]
-        P = compute_test_P(test_ids, order, predictor_dir, registry_path, text)
+    test_ids = [it for it, sp in zip(all_ids, z["splits"]) if str(sp) == "test"]
+    P = compute_test_P(test_ids, order, predictor_dir, registry_path)
     pos = {it: i for i, it in enumerate(all_ids)}
     rows = np.array([pos[i] for i in test_ids])
     cm = [str(x) for x in z["models"]]
@@ -116,14 +109,14 @@ def router_vs_single_table(P: np.ndarray, Y: np.ndarray, C: np.ndarray, order: l
     return "\n".join([f"## {title}", "", note, "", hdr, sep] + rows) + "\n"
 
 
-def write_test_report(out_md: Path | None = None, saved: bool = False, predictor_dir: Path | None = None,
-                      registry_path: Path | None = None, text: str = "rewritten") -> Path:
-    d = load_test_matrix(saved=saved, predictor_dir=predictor_dir, registry_path=registry_path, text=text)
+def write_test_report(out_md: Path | None = None, predictor_dir: Path | None = None,
+                      registry_path: Path | None = None) -> Path:
+    d = load_test_matrix(predictor_dir=predictor_dir, registry_path=registry_path)
     n = len(d["ids"])
     yv = d["Y"].astype(np.float64).ravel()
     q = np.clip(d["P"].ravel(), 1e-6, 1 - 1e-6)
     ll = float(-np.mean(yv * np.log(q) + (1 - yv) * np.log(1 - q)))
-    src = "P đã lưu (test_P_12.npz, bộ đoán v1)" if saved else f"P tính lại bằng bộ đoán {predictor_dir or paths.PREDICTOR_DIR} trên bản {text}"
+    src = f"P tính bằng bộ đoán {predictor_dir or paths.PREDICTOR_DIR}"
     note = (f"Test {n} câu, cả 12 model đều trả lời thật ({n * 12} ô). {src}; bộ đoán chưa thấy câu test. "
             f"Log-loss của bộ đoán trên các ô test: {ll:.4f}. Tiền = chi phí thật của các ô đã chọn. "
             f"Trễ = ước tính từ số công bố (Artificial Analysis), không phải đo trực tiếp.")

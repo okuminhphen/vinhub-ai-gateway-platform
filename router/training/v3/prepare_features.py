@@ -6,10 +6,9 @@ nên đặc trưng lúc train trùng với lúc chạy thật.
 Biến thể:
   rw          bản viết lại, cả 3.865 câu (3.561 train + 304 test), metadata như bản ghi
   rw_nometa   bản viết lại, metadata rỗng (chỉ đặc trưng khác; embedding không phụ thuộc metadata)
-  orig_test   câu gốc của 304 câu test, có metadata (để so với số liệu cũ)
-  nat         (tham số nat) 480 câu tự nhiên đo khả năng phân nhóm, data/bo_phu/requests_natural_v2.jsonl
+  nat         (tham số nat) 480 câu tự nhiên đo khả năng phân nhóm, data/bo_phu/requests_natural.jsonl
 
-Đầu ra: data/v3/emb_<rw|orig_test>.npy + .ids.json, data/v3/feat_<biến thể>.npz (ids, cols, X: mọi cột đặc trưng)
+Đầu ra: data/v3/emb_rw.npy + .ids.json, data/v3/feat_<biến thể>.npz (ids, cols, X: mọi cột đặc trưng)
 Chạy: python scripts/v3/prepare_features.py
 """
 from __future__ import annotations
@@ -43,11 +42,10 @@ def load(p: Path) -> list[dict]:
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     OUT.mkdir(parents=True, exist_ok=True)
-    cfg = json.loads((ROOT / "artifacts" / "predictor" / "v2" / "config.json").read_text(encoding="utf-8"))["embedding"]
+    cfg = json.loads((ROOT / "artifacts" / "predictor" / "v3" / "config.json").read_text(encoding="utf-8"))["embedding"]
     enc = SentenceEncoder(cfg["hf_model"], max_length=int(cfg["max_length"]), prefix=cfg["prefix"],
                           pooling=cfg["pooling"], revision=cfg.get("revision"))
-    rw = load(paths.BENCHMARK / "requests_rewritten.jsonl")
-    orig_test = [r for r in load(paths.BENCHMARK / "requests.jsonl") if r["split"] == "test"]
+    rw = load(paths.REQUESTS)
 
     def run(recs: list[dict], name: str, emb: bool, drop_meta: bool = False) -> None:
         t0 = time.time()
@@ -76,11 +74,10 @@ def main() -> None:
         print(f"{name}: {len(recs)} câu, {time.time() - t0:.0f}s", flush=True)
 
     if "nat" in sys.argv[1:]:
-        run(load(paths.DATA / "bo_phu" / "requests_natural_v2.jsonl"), "nat", emb=True)
+        run(load(paths.DATA / "bo_phu" / "requests_natural.jsonl"), "nat", emb=True)
         return
     run(rw, "rw", emb=True)
     run(rw, "rw_nometa", emb=False, drop_meta=True)
-    run(orig_test, "orig_test", emb=True)
 
 
 if __name__ == "__main__":

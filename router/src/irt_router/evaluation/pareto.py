@@ -1,4 +1,4 @@
-"""Đường Pareto chi phí × chất lượng (× độ trễ) trên 305 câu test: 12 model đơn và router ở các mức τ.
+"""Đường Pareto chi phí × chất lượng (× độ trễ) trên 304 câu test: 12 model đơn và router ở các mức τ.
 
 Một điểm là Pareto nếu không điểm nào khác vừa rẻ hơn (hoặc bằng) vừa đúng nhiều hơn (hoặc bằng) mà khác nó.
 Vẽ 2 hình: (1) tiền × % đúng, (2) trễ ước tính × % đúng. Cần matplotlib (extras `dev`).
@@ -136,12 +136,12 @@ def plot_pareto(out_dir: Path | None = None) -> list[Path]:
             ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g} %"))
             ax.xaxis.set_minor_formatter(NullFormatter())
             ax.set_xlim(1.2, 140)
-            ax.set_xlabel("Tiền cho 305 câu, % so với chỉ dùng Carbon (thang log)", fontsize=10, color=C_TEXT)
-            ax.set_title("Chi phí và độ chính xác trên 305 câu test: router so với từng model đơn", fontsize=12,
+            ax.set_xlabel("Tiền cho 304 câu, % so với chỉ dùng Carbon (thang log)", fontsize=10, color=C_TEXT)
+            ax.set_title("Chi phí và độ chính xác trên 304 câu test: router so với từng model đơn", fontsize=12,
                          color=C_TEXT, loc="left", pad=12)
         else:
             ax.set_xlabel("Độ trễ ước tính trung bình mỗi câu (giây)", fontsize=10, color=C_TEXT)
-            ax.set_title("Độ trễ và độ chính xác trên 305 câu test (độ trễ là ước tính, không phải đo)", fontsize=12,
+            ax.set_title("Độ trễ và độ chính xác trên 304 câu test (độ trễ là ước tính, không phải đo)", fontsize=12,
                          color=C_TEXT, loc="left", pad=12)
         ax.set_ylabel("% câu đúng", fontsize=10, color=C_TEXT)
         ax.set_ylim(74, 100.8)

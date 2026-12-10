@@ -1,4 +1,4 @@
-"""Kiểm đầu cuối: gửi 304 câu test (bản viết lại) qua chính dịch vụ router (POST /route), 5 chế độ,
+"""Kiểm đầu cuối: gửi 304 câu test qua chính dịch vụ router (POST /route), 5 chế độ,
 lấy model được chọn rồi tra đạt/trượt và chi phí thật trong data/benchmark/cell_cost_latency.npz.
 
   python scripts/v3/e2e_test_service.py [--no-meta]
@@ -31,7 +31,7 @@ def main() -> None:
     z = np.load(ROOT / "data" / "benchmark" / "cell_cost_latency.npz", allow_pickle=True)
     zpos = {str(x): k for k, x in enumerate(z["item_ids"])}
     zm = [str(x) for x in z["models"]]
-    recs = [json.loads(x) for x in (ROOT / "data" / "benchmark" / "requests_rewritten.jsonl").open(encoding="utf-8")]
+    recs = [json.loads(x) for x in (ROOT / "data" / "benchmark" / "requests.jsonl").open(encoding="utf-8")]
     test = [r for r in recs if r["split"] == "test"]
     assert len(test) == 304, len(test)
     carbon = float(z["cost_usd_mat"][[zpos[r["id"]] for r in test], zm.index("chat-gemini-4-carbon")].sum())

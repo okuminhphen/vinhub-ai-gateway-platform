@@ -69,7 +69,7 @@ def load_anchor_pool() -> dict[str, dict[str, Any]]:
 
 def load_requests(ids: set[str] | None = None, split: str | None = None) -> dict[str, dict[str, Any]]:
     out = {}
-    with (paths.BENCHMARK / "requests.jsonl").open(encoding="utf-8") as f:
+    with paths.REQUESTS.open(encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
             if ids is not None and r["id"] not in ids:

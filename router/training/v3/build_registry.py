@@ -39,8 +39,6 @@ VENDOR_OF = {
 
 
 NOTE_BY_VERSION = {
-    "v1_retrain": "θ từ IRT 2PL đầy đủ 12 model (irt_params.json, 3.560 câu train); theta_sd = SE bootstrap",
-    "v2": "θ của gói v2 (irt_grm_params.json, 3.560 câu train; đạt = bậc 2); chưa có SE bootstrap",
     "v3": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100",
 }
 
@@ -88,7 +86,7 @@ def main() -> None:
             "enabled": True,
             "source": "trained",
             "added_at": "2026-12-08",
-            "notes": NOTE_BY_VERSION.get(cfg["version"], NOTE_BY_VERSION["v1_retrain"]),
+            "notes": NOTE_BY_VERSION.get(cfg["version"], ""),
         })
     reg = {
         "schema_version": SCHEMA_VERSION,

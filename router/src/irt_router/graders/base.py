@@ -1,6 +1,6 @@
 """Nền chung cho các bộ chấm: kiểu dữ liệu, lớp lỗi, chuẩn hóa chuỗi, làm phẳng bản ghi.
 
-Bản ghi benchmark (data/benchmark/requests.jsonl) lồng nhau:
+Bản ghi benchmark (data/benchmark/requests.jsonl, bộ viết lại) lồng nhau:
     {"id", "split", "request": {"model", "messages", "tools"?}, "meta", "eval": {...}, "provenance": {...}}
 Các bộ chấm được port từ project cũ làm việc với bản ghi PHẲNG (rec["grading"], rec["answer"], ...),
 nên `flatten_record` chuyển bản ghi mới sang dạng phẳng + grading_metadata.
