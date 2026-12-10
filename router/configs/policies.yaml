@@ -16,19 +16,19 @@ lambda_cost_ref_usd: 0.00872574        # giá trung bình 1 request của Carbon
 modes:
   sieu_tiet_kiem:
     tau: 0.05
-    lambda: 35.90
+    lambda: 33.66
     description: "Giá ngang model rẻ nhất (Haiku), đúng hơn Haiku. Hợp chat thường, thử nghiệm."
   tiet_kiem:
     tau: 0.65
-    lambda: 1.289
+    lambda: 1.724
     description: "Ưu tiên tiền, chấp nhận sai thêm vài phần trăm."
   can_bang:
-    tau: 0.79
-    lambda: 0.539
+    tau: 0.815
+    lambda: 0.4029
     description: "Mặc định."
   dam_bao:
-    tau: 0.88
-    lambda: 0.180
+    tau: 0.922
+    lambda: 0.1260
     description: "Chất lượng gần model mạnh nhất với ít tiền hơn nhiều."
     hitl_if_max_p_below: 0.80
     hitl_pick_highest_p: true

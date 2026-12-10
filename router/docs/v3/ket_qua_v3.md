@@ -12,10 +12,10 @@ Bảng đầy đủ (model đơn, 5 chế độ, so ở cùng mức tiền): [`b
 
 | Chế độ | λ | % đúng / % tiền |
 |---|---|---|
-| sieu_tiet_kiem | 35,90 | 91,1 / 1,6 |
-| tiet_kiem | 1,289 | 94,4 / 3,5 |
-| can_bang | 0,539 | 96,1 / 8,3 |
-| dam_bao | 0,180 | 97,4 / 18,8 |
+| sieu_tiet_kiem | 33,66 | 92,4 / 1,6 |
+| tiet_kiem | 1,724 | 95,1 / 3,2 |
+| can_bang | 0,4029 | 96,4 / 8,7 |
+| dam_bao | 0,1260 | 96,7 / 17,8 |
 | dam_bao_cao | 14,53 (sàn P 0,975) | 98,4 / 46,7 |
 
 So: Haiku 90,1 / 1,7; Hydrogen 97,7 / 28,9; Carbon 98,4 / 100; Neon, Opus 98,7 / 82–86.

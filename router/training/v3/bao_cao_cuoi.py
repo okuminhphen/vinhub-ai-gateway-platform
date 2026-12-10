@@ -115,9 +115,9 @@ def main() -> None:
 
     def pr(nm):
         pi, po, conv = price[nm]
-        return f"<td>{f2(pi)}</td><td>{f2(po)}</td><td>{'quy đổi từ ký tự' if conv else 'token thật (API)'}</td>"
+        return f"<td>{f2(pi)}</td><td>{f2(po)}</td>"
 
-    E3 = "<td></td><td></td><td></td>"
+    E3 = "<td></td><td></td>"
 
     def cell(a, b):
         return f'{a}<span class="t"> / {b}</span>'
@@ -152,9 +152,9 @@ th:first-child,td:first-child{{text-align:left}} th{{background:#f3f3f3}}
 tr.r td{{background:#e8f1ff;font-weight:700}} tr.o td{{background:#fff4e0;font-style:italic}} td.up{{color:#0a7d32;font-weight:700}} .t{{color:#b25e00}}
 </style></head><body>
 <h1>Kết quả router v3 trên 304 câu test</h1>
-<p>Dòng router ghi <b>λ</b> <span class="t">/ τ</span>: số đen là quy tắc λ (đang dùng, chọn model có P − λ × giá cao nhất), số cam là quy tắc ngưỡng τ (model rẻ nhất có P ≥ τ), cùng chế độ.</p>\n<p>Tiền: mỗi câu lấy tiền thật của câu trả lời của model được chọn (token vào × giá vào + token ra × giá ra), cộng 304 câu. % tiền = tổng đó / tổng của gemini-4-carbon. Không tính tiền chạy router.</p>\n<p><b>Lưu ý:</b> model ghi "quy đổi từ ký tự" được chạy qua giao diện chat, không có số token thật: tiền quy đổi từ số ký tự câu hỏi và câu trả lời hiện ra, <b>không tính token suy luận ẩn</b>, nên có thể thấp hơn tiền API thật. Model "token thật (API)" tính cả token suy luận.</p>\n<p>Request chuẩn OpenAI, không metadata. Mọi số đo qua chính dịch vụ router. 100% tiền = dùng gemini-4-carbon cho mọi câu ({f3(carbon)} USD).</p>
+<p>Dòng router ghi <b>λ</b> <span class="t">/ τ</span>: số đen là quy tắc λ (đang dùng, chọn model có P − λ × giá cao nhất), số cam là quy tắc ngưỡng τ (model rẻ nhất có P ≥ τ), cùng chế độ.</p>\n<p>Tiền: mỗi câu lấy câu trả lời của model được chọn, tính <b>token vào × giá vào + token ra × giá ra</b> theo giá hãng, cộng 304 câu. % tiền = tổng đó / tổng của gemini-4-carbon. Không tính tiền chạy router.</p>\n<p>Request chuẩn OpenAI, không metadata. Mọi số đo qua chính dịch vụ router. 100% tiền = dùng gemini-4-carbon cho mọi câu ({f3(carbon)} USD).</p>
 <div class="wrap"><div><h2>Bảng 1: model đơn và 5 mức của router</h2>
-<table><tr><th>Model / chế độ</th><th>% đúng</th><th>Câu đúng (/304)</th><th>Câu sai</th><th>% tiền</th><th>USD / 304 câu</th><th>Giá vào ($/1M token)</th><th>Giá ra ($/1M token)</th><th>Tiền tính từ</th></tr>{t1}</table></div>
+<table><tr><th>Model / chế độ</th><th>% đúng</th><th>Câu đúng (/304)</th><th>Câu sai</th><th>% tiền</th><th>USD / 304 câu</th><th>Giá vào ($/1M token)</th><th>Giá ra ($/1M token)</th></tr>{t1}</table></div>
 <div><h2>Bảng 2: cùng mức tiền với từng model, router đúng bao nhiêu</h2>
 <table><tr><th>Mức tiền của</th><th>% tiền</th><th>USD / 304 câu</th><th>Model đúng (%)</th><th>Router đúng (%)</th><th>Chênh (điểm)</th><th>Chênh (câu)</th></tr>{t2}</table>
 <p>Oracle là mức trần lý thuyết (biết trước đáp án), không phải router thật. Router không tốn hơn model đó. Bảng 2 quét λ trên chính bộ test nên hơi lạc quan; bảng 1 dùng 5 mức đã chốt.</p></div></div>

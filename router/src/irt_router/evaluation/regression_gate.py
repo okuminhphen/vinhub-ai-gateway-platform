@@ -21,7 +21,7 @@ from .. import paths
 from ..core.calibration import apply_calibrator
 from .router_vs_single import load_test_matrix, simulate_router
 
-MODE_TAUS = {"sieu_tiet_kiem": 0.05, "tiet_kiem": 0.65, "can_bang": 0.79, "dam_bao": 0.88, "dam_bao_cao": 0.975}
+MODE_TAUS = {"sieu_tiet_kiem": 0.05, "tiet_kiem": 0.65, "can_bang": 0.815, "dam_bao": 0.922, "dam_bao_cao": 0.975}
 
 
 def _p_new_from_theta(theta: dict[str, float], test_ids: list[str]) -> np.ndarray:

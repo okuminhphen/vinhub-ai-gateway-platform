@@ -11,10 +11,10 @@ Dịch vụ HTTP chọn model cho request `model="auto"` của gateway P-135. Ba
 
 | Chế độ | τ (threshold) | λ | % đúng / % tiền (304 câu test) |
 |---|---|---|---|
-| sieu_tiet_kiem | 0,05 | 35,90 | 91,1 / 1,6 |
-| tiet_kiem | 0,65 | 1,289 | 94,4 / 3,5 |
-| can_bang (mặc định) | 0,79 | 0,539 | 96,1 / 8,3 |
-| dam_bao | 0,88 | 0,180 | 97,4 / 18,8 |
+| sieu_tiet_kiem | 0,05 | 33,66 | 92,4 / 1,6 |
+| tiet_kiem | 0,65 | 1,724 | 95,1 / 3,2 |
+| can_bang (mặc định) | 0,815 | 0,4029 | 96,4 / 8,7 |
+| dam_bao | 0,922 | 0,1260 | 96,7 / 17,8 |
 | dam_bao_cao | 0,975 | 14,53 (sàn 0,975) | 98,4 / 46,7 |
 
 Request chuẩn OpenAI, không metadata, đo qua dịch vụ. Haiku một mình: 90,1 / 1,7. Carbon: 98,4 / 100. % tiền so với dùng Carbon cho mọi câu. Bảng đầy đủ: `docs/v3/bang_ket_qua.html`.

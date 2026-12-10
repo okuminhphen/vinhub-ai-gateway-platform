@@ -4,8 +4,8 @@
       "api_model": "claude-haiku-5-5",
       "price_in_per_1m": 0.1,
       "price_out_per_1m": 0.5,
-      "cost_per_request_usd_registry": 0.00011426686649183257,
-      "cost_mean_train_real": 0.00011424314364627503,
+      "cost_per_request_usd_registry": 0.00011424314365238245,
+      "cost_mean_train_real": 0.00011424314365238245,
       "cost_mean_X": 0.0001274997640388196,
       "cost_mean_train_group_standardized": 0.00011424314364627502,
       "n_real_train": 3561,
@@ -19,48 +19,48 @@
       },
       "out_tok_by_group": {
         "Biến đổi": {
-          "median": 90.16337585449219,
-          "mean": 93.64803314208984,
+          "median": 90.16337203979492,
+          "mean": 93.6480324075156,
           "n": 506
         },
         "Hành động": {
           "median": 33.32957458496094,
-          "mean": 67.21004486083984,
+          "mean": 67.21004314156515,
           "n": 560
         },
         "Kiến thức": {
           "median": 0.2624277174472809,
-          "mean": 8.521045684814453,
+          "mean": 8.5210462890845,
           "n": 453
         },
         "Suy luận": {
           "median": 0.2624277174472809,
-          "mean": 16.69083595275879,
+          "mean": 16.690837441986943,
           "n": 537
         },
         "Sáng tạo": {
           "median": 254.29246520996094,
-          "mean": 424.2974548339844,
+          "mean": 424.29746102737164,
           "n": 667
         },
         "Đọc": {
-          "median": 23.071735382080078,
-          "mean": 58.970149993896484,
+          "median": 23.071736335754395,
+          "mean": 58.970144145706385,
           "n": 838
         }
       },
       "out_tok_median_all": 36.05171585083008,
-      "out_tok_mean_all": 120.82839965820312,
+      "out_tok_mean_all": 120.82839919464772,
       "in_tok_mean_train_real": 538.2894287109375,
       "req_est_in_tok_mean_same_cells": 518.9616725831111,
-      "cost_per_request_usd_v3_proposed": 0.00011424314364627503
+      "cost_per_request_usd_v3_proposed": 0.00011424314365238245
     },
     "chat-claude-opus-5-5": {
       "api_model": "claude-opus-5-5",
       "price_in_per_1m": 4.0,
       "price_out_per_1m": 20.0,
-      "cost_per_request_usd_registry": 0.008158716180973585,
-      "cost_mean_train_real": 0.008155225638066515,
+      "cost_per_request_usd_registry": 0.008155225636625338,
+      "cost_mean_train_real": 0.008155225636625338,
       "cost_mean_X": 0.008158199476383942,
       "cost_mean_train_group_standardized": 0.007869456664825565,
       "n_real_train": 1996,
@@ -75,47 +75,47 @@
       "out_tok_by_group": {
         "Biến đổi": {
           "median": 101.28617858886719,
-          "mean": 110.88845825195312,
+          "mean": 110.88846442128016,
           "n": 242
         },
         "Hành động": {
           "median": 30.966472625732422,
-          "mean": 72.72779846191406,
+          "mean": 72.72779695115965,
           "n": 387
         },
         "Kiến thức": {
           "median": 1.0497108697891235,
-          "mean": 5.906538009643555,
+          "mean": 5.906536546987217,
           "n": 229
         },
         "Suy luận": {
           "median": 1.0497108697891235,
-          "mean": 22.146100997924805,
+          "mean": 22.146104847409912,
           "n": 269
         },
         "Sáng tạo": {
           "median": 562.1201782226562,
-          "mean": 1196.8260498046875,
+          "mean": 1196.8260124744513,
           "n": 390
         },
         "Đọc": {
           "median": 50.33635711669922,
-          "mean": 113.75984954833984,
+          "mean": 113.75984642320236,
           "n": 479
         }
       },
       "out_tok_median_all": 45.39999771118164,
-      "out_tok_mean_all": 292.3565368652344,
+      "out_tok_mean_all": 292.3565511948957,
       "in_tok_mean_train_real": 577.023681640625,
       "req_est_in_tok_mean_same_cells": 536.3339127849242,
-      "cost_per_request_usd_v3_proposed": 0.008155225638066515
+      "cost_per_request_usd_v3_proposed": 0.008155225636625338
     },
     "chat-claude-sonnet-5-5": {
       "api_model": "claude-sonnet-5-5",
       "price_in_per_1m": 2.0,
       "price_out_per_1m": 10.0,
-      "cost_per_request_usd_registry": 0.003353835663828798,
-      "cost_mean_train_real": 0.0033524545724944966,
+      "cost_per_request_usd_registry": 0.003352454572327954,
+      "cost_mean_train_real": 0.003352454572327954,
       "cost_mean_X": 0.003350483913646227,
       "cost_mean_train_group_standardized": 0.0032399605934733135,
       "n_real_train": 1997,
@@ -130,47 +130,47 @@
       "out_tok_by_group": {
         "Biến đổi": {
           "median": 98.410400390625,
-          "mean": 105.93443298339844,
+          "mean": 105.93443305630329,
           "n": 242
         },
         "Hành động": {
           "median": 29.929725646972656,
-          "mean": 69.8670883178711,
+          "mean": 69.86708467551904,
           "n": 387
         },
         "Kiến thức": {
           "median": 1.0497108697891235,
-          "mean": 5.4851179122924805,
+          "mean": 5.485118551415647,
           "n": 229
         },
         "Suy luận": {
           "median": 1.0497108697891235,
-          "mean": 21.95008659362793,
+          "mean": 21.95008781342595,
           "n": 270
         },
         "Sáng tạo": {
-          "median": 454.38763427734375,
-          "mean": 848.1029052734375,
+          "median": 454.3876495361328,
+          "mean": 848.1029166710682,
           "n": 390
         },
         "Đọc": {
           "median": 47.27536392211914,
-          "mean": 101.94590759277344,
+          "mean": 101.9459001655245,
           "n": 479
         }
       },
       "out_tok_median_all": 43.56300354003906,
-      "out_tok_mean_all": 220.05482482910156,
+      "out_tok_mean_all": 220.0548493279686,
       "in_tok_mean_train_real": 575.9530639648438,
       "req_est_in_tok_mean_same_cells": 536.7607447801379,
-      "cost_per_request_usd_v3_proposed": 0.0033524545724944966
+      "cost_per_request_usd_v3_proposed": 0.003352454572327954
     },
     "chat-gemini-4-carbon": {
       "api_model": "gemini-4-carbon",
       "price_in_per_1m": 4.0,
       "price_out_per_1m": 20.0,
-      "cost_per_request_usd_registry": 0.008729516597476599,
-      "cost_mean_train_real": 0.00872574197351114,
+      "cost_per_request_usd_registry": 0.00872574198159995,
+      "cost_mean_train_real": 0.00872574198159995,
       "cost_mean_X": 0.008731172387447708,
       "cost_mean_train_group_standardized": 0.008423356048795058,
       "n_real_train": 1997,
@@ -184,48 +184,48 @@
       },
       "out_tok_by_group": {
         "Biến đổi": {
-          "median": 99.82243347167969,
-          "mean": 117.08519744873047,
+          "median": 99.82243728637695,
+          "mean": 117.08519287148783,
           "n": 242
         },
         "Hành động": {
           "median": 26.50520133972168,
-          "mean": 70.5644302368164,
+          "mean": 70.56442413311596,
           "n": 387
         },
         "Kiến thức": {
           "median": 1.0497108697891235,
-          "mean": 6.626219749450684,
+          "mean": 6.6262187512680955,
           "n": 229
         },
         "Suy luận": {
           "median": 0.787283182144165,
-          "mean": 21.89910888671875,
+          "mean": 21.899107956555156,
           "n": 270
         },
         "Sáng tạo": {
           "median": 633.7959594726562,
-          "mean": 1313.12841796875,
+          "mean": 1313.1283348303575,
           "n": 390
         },
         "Đọc": {
           "median": 61.40808868408203,
-          "mean": 132.5872344970703,
+          "mean": 132.58722866632993,
           "n": 479
         }
       },
       "out_tok_median_all": 45.57481002807617,
-      "out_tok_mean_all": 319.8310241699219,
+      "out_tok_mean_all": 319.83101911454065,
       "in_tok_mean_train_real": 582.2803955078125,
       "req_est_in_tok_mean_same_cells": 536.7607447801379,
-      "cost_per_request_usd_v3_proposed": 0.00872574197351114
+      "cost_per_request_usd_v3_proposed": 0.00872574198159995
     },
     "chat-gemini-4-hydrogen": {
       "api_model": "gemini-4-hydrogen",
       "price_in_per_1m": 1.5,
       "price_out_per_1m": 7.5,
-      "cost_per_request_usd_registry": 0.0023682205259836107,
-      "cost_mean_train_real": 0.0023672583961267947,
+      "cost_per_request_usd_registry": 0.00236725839673014,
+      "cost_mean_train_real": 0.00236725839673014,
       "cost_mean_X": 0.0023696235732136722,
       "cost_mean_train_group_standardized": 0.002288464493232135,
       "n_real_train": 1997,
@@ -240,47 +240,47 @@
       "out_tok_by_group": {
         "Biến đổi": {
           "median": 98.29193878173828,
-          "mean": 107.3290786743164,
+          "mean": 107.32907956493787,
           "n": 242
         },
         "Hành động": {
           "median": 26.767627716064453,
-          "mean": 68.71562957763672,
+          "mean": 68.71562536326489,
           "n": 387
         },
         "Kiến thức": {
           "median": 1.0497108697891235,
-          "mean": 4.39456033706665,
+          "mean": 4.39456070953061,
           "n": 229
         },
         "Suy luận": {
           "median": 0.787283182144165,
-          "mean": 18.643884658813477,
+          "mean": 18.64388452304734,
           "n": 270
         },
         "Sáng tạo": {
-          "median": 425.47564697265625,
-          "mean": 770.6846313476562,
+          "median": 425.4756317138672,
+          "mean": 770.6846031433497,
           "n": 390
         },
         "Đọc": {
           "median": 40.813262939453125,
-          "mean": 86.96675872802734,
+          "mean": 86.96675426035435,
           "n": 479
         }
       },
       "out_tok_median_all": 38.57687759399414,
-      "out_tok_mean_all": 200.71649169921875,
+      "out_tok_mean_all": 200.71650376095135,
       "in_tok_mean_train_real": 574.5897827148438,
       "req_est_in_tok_mean_same_cells": 536.7607447801379,
-      "cost_per_request_usd_v3_proposed": 0.0023672583961267947
+      "cost_per_request_usd_v3_proposed": 0.00236725839673014
     },
     "chat-gemini-4-neon": {
       "api_model": "gemini-4-neon",
       "price_in_per_1m": 4.0,
       "price_out_per_1m": 20.0,
-      "cost_per_request_usd_registry": 0.0075921085879718745,
-      "cost_mean_train_real": 0.007588903522348683,
+      "cost_per_request_usd_registry": 0.007588903515171813,
+      "cost_mean_train_real": 0.007588903515171813,
       "cost_mean_X": 0.007594978051903982,
       "cost_mean_train_group_standardized": 0.007326291707263416,
       "n_real_train": 1997,
@@ -295,47 +295,47 @@
       "out_tok_by_group": {
         "Biến đổi": {
           "median": 98.29193878173828,
-          "mean": 108.2317886352539,
+          "mean": 108.23179269428095,
           "n": 242
         },
         "Hành động": {
           "median": 26.242773056030273,
-          "mean": 70.16044616699219,
+          "mean": 70.16044694739719,
           "n": 387
         },
         "Kiến thức": {
           "median": 1.0497108697891235,
-          "mean": 4.319650650024414,
+          "mean": 4.319650667203045,
           "n": 229
         },
         "Suy luận": {
           "median": 0.787283182144165,
-          "mean": 23.551300048828125,
+          "mean": 23.5512995618361,
           "n": 270
         },
         "Sáng tạo": {
-          "median": 505.74432373046875,
-          "mean": 1079.091796875,
+          "median": 505.7443389892578,
+          "mean": 1079.0917401582767,
           "n": 390
         },
         "Đọc": {
           "median": 43.53414535522461,
-          "mean": 93.71876525878906,
+          "mean": 93.71876802841408,
           "n": 479
         }
       },
       "out_tok_median_all": 40.67629623413086,
-      "out_tok_mean_all": 263.6100769042969,
+      "out_tok_mean_all": 263.6100682185689,
       "in_tok_mean_train_real": 579.1755981445312,
       "req_est_in_tok_mean_same_cells": 536.7607447801379,
-      "cost_per_request_usd_v3_proposed": 0.007588903522348683
+      "cost_per_request_usd_v3_proposed": 0.007588903515171813
     },
     "chat-gpt-6.2-astra": {
       "api_model": "gpt-6.2-astra",
       "price_in_per_1m": 8.0,
       "price_out_per_1m": 40.0,
-      "cost_per_request_usd_registry": 0.010641056053953473,
-      "cost_mean_train_real": 0.01063692091575766,
+      "cost_per_request_usd_registry": 0.010636920923262166,
+      "cost_mean_train_real": 0.010636920923262166,
       "cost_mean_X": 0.010655570291352355,
       "cost_mean_train_group_standardized": 0.01035162061393594,
       "n_real_train": 1997,
@@ -350,47 +350,47 @@
       "out_tok_by_group": {
         "Biến đổi": {
           "median": 87.7485122680664,
-          "mean": 90.032958984375,
+          "mean": 90.03296284734711,
           "n": 242
         },
         "Hành động": {
           "median": 27.03005599975586,
-          "mean": 36.449893951416016,
+          "mean": 36.44989801823939,
           "n": 387
         },
         "Kiến thức": {
           "median": 1.0497108697891235,
-          "mean": 3.142681837081909,
+          "mean": 3.142681476981359,
           "n": 229
         },
         "Suy luận": {
           "median": 1.57456636428833,
-          "mean": 17.51517677307129,
+          "mean": 17.515176284092444,
           "n": 270
         },
         "Sáng tạo": {
-          "median": 230.76498413085938,
-          "mean": 647.2177734375,
+          "median": 230.7649917602539,
+          "mean": 647.2178013748083,
           "n": 390
         },
         "Đọc": {
           "median": 24.487957000732422,
-          "mean": 47.82512283325195,
+          "mean": 47.82512295501217,
           "n": 479
         }
       },
       "out_tok_median_all": 31.970388412475586,
-      "out_tok_mean_all": 158.57086181640625,
+      "out_tok_mean_all": 158.5708741255265,
       "in_tok_mean_train_real": 536.7607421875,
       "req_est_in_tok_mean_same_cells": 536.7607447801379,
-      "cost_per_request_usd_v3_proposed": 0.01063692091575766
+      "cost_per_request_usd_v3_proposed": 0.010636920923262166
     },
     "chat-gpt-6.2-sol": {
       "api_model": "gpt-6.2-sol",
       "price_in_per_1m": 2.0,
       "price_out_per_1m": 10.0,
-      "cost_per_request_usd_registry": 0.0031349755968955286,
-      "cost_mean_train_real": 0.003133704099986331,
+      "cost_per_request_usd_registry": 0.0031337041051590453,
+      "cost_mean_train_real": 0.0031337041051590453,
       "cost_mean_X": 0.0031366755929503136,
       "cost_mean_train_group_standardized": 0.0030240091329424806,
       "n_real_train": 1997,
@@ -405,47 +405,47 @@
       "out_tok_by_group": {
         "Biến đổi": {
           "median": 88.96299743652344,
-          "mean": 92.35030364990234,
+          "mean": 92.35030485381765,
           "n": 242
         },
         "Hành động": {
           "median": 27.03005599975586,
-          "mean": 68.85455322265625,
+          "mean": 68.85454914859407,
           "n": 387
         },
         "Kiến thức": {
           "median": 1.0497108697891235,
-          "mean": 3.0242421627044678,
+          "mean": 3.024241826419747,
           "n": 229
         },
         "Suy luận": {
           "median": 1.57456636428833,
-          "mean": 22.427289962768555,
+          "mean": 22.42728711631563,
           "n": 270
         },
         "Sáng tạo": {
-          "median": 278.95501708984375,
-          "mean": 799.75927734375,
+          "median": 278.9550323486328,
+          "mean": 799.7592592601593,
           "n": 390
         },
         "Đọc": {
           "median": 29.129478454589844,
-          "mean": 57.917320251464844,
+          "mean": 57.917320109172756,
           "n": 479
         }
       },
       "out_tok_median_all": 33.59074783325195,
-      "out_tok_mean_all": 197.99293518066406,
+      "out_tok_mean_all": 197.99294473637505,
       "in_tok_mean_train_real": 576.8873291015625,
       "req_est_in_tok_mean_same_cells": 536.7607447801379,
-      "cost_per_request_usd_v3_proposed": 0.003133704099986331
+      "cost_per_request_usd_v3_proposed": 0.0031337041051590453
     },
     "deepseek-v4-flash": {
       "api_model": "deepseek-v4-flash",
       "price_in_per_1m": 0.3,
       "price_out_per_1m": 1.2,
-      "cost_per_request_usd_registry": 0.0019262144063027574,
-      "cost_mean_train_real": 0.001925766835443038,
+      "cost_per_request_usd_registry": 0.0005761023628691982,
+      "cost_mean_train_real": 0.0005761023628691982,
       "cost_mean_X": 0.002361048440643863,
       "cost_mean_train_group_standardized": 0.001926722490859542,
       "n_real_train": 3555,
@@ -459,48 +459,48 @@
       },
       "out_tok_by_group": {
         "Biến đổi": {
-          "median": 614.5,
-          "mean": 827.2351684570312,
+          "median": 128.5,
+          "mean": 149.22529644268775,
           "n": 506
         },
         "Hành động": {
-          "median": 169.5,
-          "mean": 292.3571472167969,
+          "median": 78.0,
+          "mean": 131.0625,
           "n": 560
         },
         "Kiến thức": {
-          "median": 348.5,
-          "mean": 1740.9244384765625,
+          "median": 2.0,
+          "mean": 17.704444444444444,
           "n": 450
         },
         "Suy luận": {
-          "median": 321.0,
-          "mean": 1559.35888671875,
+          "median": 3.0,
+          "mean": 49.84859813084112,
           "n": 535
         },
         "Sáng tạo": {
-          "median": 2297.5,
-          "mean": 3743.38134765625,
+          "median": 639.5,
+          "mean": 1303.162162162162,
           "n": 666
         },
         "Đọc": {
-          "median": 230.5,
-          "mean": 588.202880859375,
+          "median": 39.5,
+          "mean": 162.4749403341289,
           "n": 838
         }
       },
-      "out_tok_median_all": 404.0,
-      "out_tok_mean_all": 1458.7847900390625,
+      "out_tok_median_all": 69.0,
+      "out_tok_mean_all": 334.06441631504924,
       "in_tok_mean_train_real": 584.0835571289062,
       "req_est_in_tok_mean_same_cells": 519.6572936236439,
-      "cost_per_request_usd_v3_proposed": 0.001925766835443038
+      "cost_per_request_usd_v3_proposed": 0.0005761023628691982
     },
     "gemini-3.1-flash-lite": {
       "api_model": "gemini-3.1-flash-lite",
       "price_in_per_1m": 0.25,
       "price_out_per_1m": 1.5,
-      "cost_per_request_usd_registry": 0.0005096426664793481,
-      "cost_mean_train_real": 0.0005095154494382022,
+      "cost_per_request_usd_registry": 0.0005083769662921348,
+      "cost_mean_train_real": 0.0005083769662921348,
       "cost_mean_X": 0.0005586081488933601,
       "cost_mean_train_group_standardized": 0.000509497186378284,
       "n_real_train": 3560,
@@ -514,48 +514,48 @@
       },
       "out_tok_by_group": {
         "Biến đổi": {
-          "median": 172.0,
-          "mean": 188.1643524169922,
+          "median": 171.0,
+          "mean": 186.17029702970297,
           "n": 505
         },
         "Hành động": {
           "median": 41.0,
-          "mean": 87.61250305175781,
+          "mean": 86.86607142857143,
           "n": 560
         },
         "Kiến thức": {
           "median": 1.0,
-          "mean": 23.77924919128418,
+          "mean": 22.36644591611479,
           "n": 453
         },
         "Suy luận": {
           "median": 4.0,
-          "mean": 125.00186157226562,
+          "mean": 125.00186219739292,
           "n": 537
         },
         "Sáng tạo": {
           "median": 639.0,
-          "mean": 816.5726928710938,
+          "mean": 816.5727136431784,
           "n": 667
         },
         "Đọc": {
           "median": 42.0,
-          "mean": 133.1348419189453,
+          "mean": 132.37470167064438,
           "n": 838
         }
       },
-      "out_tok_median_all": 77.0,
-      "out_tok_mean_all": 246.68679809570312,
+      "out_tok_median_all": 76.0,
+      "out_tok_mean_all": 245.92780898876404,
       "in_tok_mean_train_real": 557.9410400390625,
       "req_est_in_tok_mean_same_cells": 519.0503973802823,
-      "cost_per_request_usd_v3_proposed": 0.0005095154494382022
+      "cost_per_request_usd_v3_proposed": 0.0005083769662921348
     },
     "gpt-5.6-luna": {
       "api_model": "gpt-5.6-luna",
       "price_in_per_1m": 0.2,
       "price_out_per_1m": 1.2,
-      "cost_per_request_usd_registry": 0.0006154526765565519,
-      "cost_mean_train_real": 0.0006153232599105098,
+      "cost_per_request_usd_registry": 0.00045561778388588455,
+      "cost_mean_train_real": 0.00045561778388588455,
       "cost_mean_X": 0.000713667239414922,
       "cost_mean_train_group_standardized": 0.0006153232599105095,
       "n_real_train": 3561,
@@ -574,47 +574,47 @@
       },
       "out_tok_by_group": {
         "Biến đổi": {
-          "median": 181.0,
-          "mean": 179.12742614746094,
+          "median": 110.0,
+          "mean": 112.775648422392,
           "n": 506
         },
         "Hành động": {
-          "median": 50.0,
-          "mean": 95.18070220947266,
+          "median": 36.0,
+          "mean": 71.52533910955701,
           "n": 560
         },
         "Kiến thức": {
-          "median": 58.0,
-          "mean": 309.8984680175781,
+          "median": 7.0,
+          "mean": 13.951434878587197,
           "n": 453
         },
         "Suy luận": {
-          "median": 107.0,
-          "mean": 333.2867736816406,
+          "median": 7.0,
+          "mean": 35.37616387337058,
           "n": 537
         },
         "Sáng tạo": {
-          "median": 539.0,
-          "mean": 1506.0924072265625,
+          "median": 396.0,
+          "mean": 1318.0669673865345,
           "n": 667
         },
         "Đọc": {
-          "median": 22.043930053710938,
-          "mean": 74.03048706054688,
+          "median": 18.0,
+          "mean": 64.90160453049266,
           "n": 838
         }
       },
-      "out_tok_median_all": 95.26126861572266,
-      "out_tok_mean_all": 429.62646484375,
+      "out_tok_median_all": 34.0,
+      "out_tok_mean_all": 296.53857900770953,
       "in_tok_mean_train_real": 498.8574523925781,
       "req_est_in_tok_mean_same_cells": 518.9616725831111,
-      "cost_per_request_usd_v3_proposed": 0.0006153232599105098
+      "cost_per_request_usd_v3_proposed": 0.00045561778388588455
     },
     "qwen-flash": {
       "api_model": "qwen-flash",
       "price_in_per_1m": 0.05,
       "price_out_per_1m": 0.4,
-      "cost_per_request_usd_registry": 0.00018348092160719304,
+      "cost_per_request_usd_registry": 0.00018343300561797754,
       "cost_mean_train_real": 0.00018343300561797754,
       "cost_mean_X": 0.0002119938883299799,
       "cost_mean_train_group_standardized": 0.00018350700283265573,
@@ -630,37 +630,37 @@
       "out_tok_by_group": {
         "Biến đổi": {
           "median": 141.5,
-          "mean": 161.5375518798828,
+          "mean": 161.53754940711462,
           "n": 506
         },
         "Hành động": {
           "median": 46.0,
-          "mean": 83.85356903076172,
+          "mean": 83.85357142857143,
           "n": 560
         },
         "Kiến thức": {
           "median": 4.0,
-          "mean": 21.750551223754883,
+          "mean": 21.750551876379692,
           "n": 453
         },
         "Suy luận": {
           "median": 148.0,
-          "mean": 503.2383728027344,
+          "mean": 503.23836126629425,
           "n": 537
         },
         "Sáng tạo": {
           "median": 639.0,
-          "mean": 1088.7928466796875,
+          "mean": 1088.7927927927929,
           "n": 666
         },
         "Đọc": {
           "median": 73.5,
-          "mean": 297.2386779785156,
+          "mean": 297.2386634844869,
           "n": 838
         }
       },
       "out_tok_median_all": 90.5,
-      "out_tok_mean_all": 388.4859619140625,
+      "out_tok_mean_all": 388.48595505617976,
       "in_tok_mean_train_real": 560.7724609375,
       "req_est_in_tok_mean_same_cells": 519.0618749214023,
       "cost_per_request_usd_v3_proposed": 0.00018343300561797754
@@ -669,8 +669,8 @@
   "order_cheap_registry": [
     "chat-claude-haiku-5-5",
     "qwen-flash",
-    "gemini-3.1-flash-lite",
     "gpt-5.6-luna",
+    "gemini-3.1-flash-lite",
     "deepseek-v4-flash",
     "chat-gemini-4-hydrogen",
     "chat-gpt-6.2-sol",
@@ -683,8 +683,8 @@
   "order_cheap_real": [
     "chat-claude-haiku-5-5",
     "qwen-flash",
-    "gemini-3.1-flash-lite",
     "gpt-5.6-luna",
+    "gemini-3.1-flash-lite",
     "deepseek-v4-flash",
     "chat-gemini-4-hydrogen",
     "chat-gpt-6.2-sol",

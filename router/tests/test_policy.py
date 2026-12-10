@@ -25,7 +25,7 @@ def test_default_mode_and_tau(engine):
     P = _P(engine.order_cheap, 3)
     pg = {"Biến đổi": 0.9, "Hành động": 0.02, "Kiến thức": 0.02, "Suy luận": 0.02, "Sáng tạo": 0.02, "Đọc": 0.02}
     d = engine.decide({"question": "xin chào", "metadata": {"selection_rule": "threshold"}}, P, pg)
-    assert d["mode"] == "can_bang" and d["tau"] == 0.79
+    assert d["mode"] == "can_bang" and d["tau"] == 0.815
     assert d["model"] == engine.order_cheap[3]
     assert d["fallback_chain"][0] == engine.order_cheap[4]
 
