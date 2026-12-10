@@ -647,15 +647,20 @@ def test_active_switch_during_timeout_keeps_original_fallback_and_trace(pilot, m
     ("empty", "EMPTY_COMPLETION", "EMPTY_COMPLETION"),
     ("timeout", "NO_ROUTE", "ATTEMPT_TIMEOUT"),
 ])
-def test_terminal_output_errors_or_budget_exhaustion_do_not_call_fallback(pilot, failure, terminal, attempt_error):
-    # Both models fit separately, but after a billed reservation for the first the second cannot fit.
+def test_empty_answers_try_every_model_and_budget_exhaustion_stops_fallback(pilot, failure, terminal, attempt_error):
+    # Timeout: both models fit separately, but after a billed reservation for the first the second cannot fit.
+    # Phản hồi rỗng (từ 10/12): mọi model đều trả rỗng nên Gateway thử hết rồi trả đúng mã phản hồi rỗng.
     draft = draft_for(pilot, max_cost="0.0016" if failure == "timeout" else "0.01")
     activate_fixture(pilot.url, draft)
     pilot.llm.failure = failure
     result = send(pilot, EASY)
     assert result.json()["error"]["code"] == terminal
-    assert len(pilot.llm.calls) == 1
-    assert [attempt["error_code"] for attempt in trace_for(pilot, result)["attempts"]] == [attempt_error]
+    codes = [attempt["error_code"] for attempt in trace_for(pilot, result)["attempts"]]
+    if failure == "timeout":
+        assert len(pilot.llm.calls) == 1 and codes == [attempt_error]
+    else:
+        assert len(pilot.llm.calls) == len(codes) >= 2
+        assert set(codes) == {attempt_error}
 
 
 def test_active_policy_checks_egress_and_rejects_stale_catalog_binding(pilot):

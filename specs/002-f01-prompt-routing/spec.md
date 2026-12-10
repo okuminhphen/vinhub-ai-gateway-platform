@@ -146,7 +146,7 @@ Bản mặc định ban đầu được duyệt ngày 29/11/2026. Bản cập nh
 | `unknown` | Lỗi xử lý phản hồi hoặc lỗi chưa phân loại | `PROVIDER_ERROR` | Không cấu hình được |
 
 - Phân loại dựa trên nguyên nhân gốc: lỗi đường truyền, rồi mã HTTP mà provider thực trả. Mã 500 hoặc 422 do thư viện tự gán cho lỗi xử lý nội bộ không được coi là lỗi của provider.
-- Một số provider không báo riêng lỗi nội dung; khi đó lượt được ghi `PROVIDER_BAD_REQUEST` và cũng không fallback. `OUTPUT_TOKEN_LIMIT` và `EMPTY_COMPLETION` tiếp tục kết thúc request.
+- Một số provider không báo riêng lỗi nội dung; khi đó lượt được ghi `PROVIDER_BAD_REQUEST` và cũng không fallback. Phản hồi rỗng (`OUTPUT_TOKEN_LIMIT`: hết token khi chưa có nội dung; `EMPTY_COMPLETION`: không trả nội dung) là lỗi của model nên luôn thử model hợp lệ tiếp theo nếu request còn hạn, không phụ thuộc `fallback_on` (từ 10/12/2026; trước đó kết thúc request). Hết model mà lượt cuối là phản hồi rỗng thì trả `502` với đúng mã đó. Model chỉ định trực tiếp không chuyển model.
 - Lượt thất bại có trạng thái `timeout` khi loại là `timeout`, các loại còn lại có trạng thái `error`. `fallback_used` là `true` khi sau lượt thất bại có thêm một lượt khác.
 - Snapshot có `fallback_on` đã lưu giữ nguyên danh sách. Xác thực key và quyền ứng dụng diễn ra trước lượt gọi provider.
 - Loại lỗi không nằm trong `fallback_on`: `timeout` trả `504 GATEWAY_TIMEOUT`, loại khác trả `502 PROVIDER_ERROR`. Hết model hợp lệ với `model=auto` trả `503 NO_ROUTE`; hết deadline trả `504 GATEWAY_TIMEOUT`. Sau ít nhất một lượt gọi lỗi, nếu các model còn lại bị bỏ vì không đủ thời gian (`insufficient_time`, `deadline_exhausted`) thì cũng trả `504 GATEWAY_TIMEOUT`. Model chỉ định trực tiếp không chuyển model.

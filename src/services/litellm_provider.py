@@ -194,6 +194,12 @@ class LiteLLMProvider:
             options["reasoning_effort"] = effort
         elif openai_reasoning or gemini_reasoning:
             options["reasoning_effort"] = default_reasoning_effort(binding.model_name)
+        if binding.vendor == "anthropic":
+            # Endpoint tương thích OpenAI của Anthropic bật suy nghĩ mặc định với Claude 5.x, đếm token suy nghĩ
+            # vào max_tokens nhưng bỏ phần đó khỏi phản hồi: câu dài trả nội dung rỗng (finish_reason=length).
+            # reasoning_effort none/low không tắt được (đo 10/12); chỉ "thinking: disabled" tắt được.
+            options.pop("reasoning_effort", None)
+            options["extra_body"] = {"thinking": {"type": "disabled"}}
         temperature = body.get("temperature")
         if temperature is not None and not openai_reasoning:
             if binding.vendor != "gemini" or "temperature" in (

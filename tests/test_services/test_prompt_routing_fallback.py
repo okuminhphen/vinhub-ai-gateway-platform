@@ -183,3 +183,37 @@ async def test_simulated_timeout_skips_dispatch_and_does_not_reserve_cost(routin
     assert (simulated.error_code, simulated.cost_units) == ("SIMULATED_TIMEOUT", 0)
     assert simulated.usage.total_tokens == 0
     assert trace.cost_units_spent == actual.cost_units
+
+
+@pytest.mark.parametrize("code", ["output_token_limit", "empty_completion"])
+async def test_empty_answer_falls_back_to_the_next_model(routing_env, code):
+    """Hồi quy 10/12: Haiku hết token khi chưa có nội dung thì request lỗi ngay dù còn model khác."""
+    routing_env.script("A1", "output_error", failure=code)
+    result, trace = await _route(routing_env)
+    assert result.answer == "answer-from-B1"
+    assert routing_env.log.order == ["A1", "B1"]
+    assert [a.output_error for a in trace.attempts] == [code, None]
+    assert [a.error_code for a in trace.attempts] == [code.upper(), None]
+
+
+async def test_every_model_answering_empty_reports_the_empty_answer_code(routing_env):
+    for model_id in ("A1", "B1", "A2"):
+        routing_env.script(model_id, "output_error", failure="output_token_limit")
+    result, trace = await _route(routing_env)
+    assert result.error_code == "output_token_limit"
+    assert routing_env.log.order == ["A1", "B1", "A2"]
+    assert len(trace.attempts) == 3
+
+
+async def test_empty_answer_then_non_retryable_error_ends_with_that_error(routing_env):
+    routing_env.script("A1", "output_error", failure="empty_completion")
+    _fail(routing_env, "B1", "bad_request")
+    result, _ = await _route(routing_env)
+    assert result.error_code == "provider_error"
+    assert routing_env.log.order == ["A1", "B1"]
+
+
+async def test_explicit_model_with_empty_answer_reports_the_empty_answer_code(routing_env):
+    routing_env.script("A1", "output_error", failure="output_token_limit")
+    result, _ = await _route(routing_env, model_id="A1")
+    assert result.error_code == "output_token_limit" and routing_env.log.order == ["A1"]

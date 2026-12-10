@@ -203,6 +203,7 @@ class ProviderScenario:
     - timeout_error: adapter tự báo ProviderTimeoutError sau `latency_ms`.
     - error: lỗi chưa phân loại sau `latency_ms`, kèm chuỗi lỗi chứa bí mật mẫu.
     - call_error: adapter báo ProviderCallError loại `failure` sau `latency_ms`.
+    - output_error: adapter báo ProviderOutputError mã `failure` (phản hồi rỗng) sau `latency_ms`.
     """
 
     kind: str = "ok"
@@ -272,6 +273,11 @@ class ProviderSpy:
 
             await self._clock.sleep_ms(scenario.latency_ms)
             raise ProviderCallError(scenario.failure)
+        if scenario.kind == "output_error":
+            from src.services.prompt_routing import ProviderOutputError
+
+            await self._clock.sleep_ms(scenario.latency_ms)
+            raise ProviderOutputError(scenario.failure)
         if scenario.kind == "error":
             await self._clock.sleep_ms(scenario.latency_ms)
             raise RuntimeError(scenario.error_message)

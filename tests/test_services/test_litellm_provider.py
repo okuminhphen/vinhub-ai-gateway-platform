@@ -380,3 +380,32 @@ async def test_luna_runtime_sends_completion_cap_and_none_effort_on_wire(monkeyp
     payload = json.dumps({"messages": [{"role": "user", "content": "Question"}], "temperature": .1})
     result = await LiteLLMProvider({"luna": binding}).invoke("luna", payload)
     assert result.content == "OK" and result.usage.total_tokens == 11
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("vendor", "model", "override"), [
+    ("anthropic", "claude-haiku-5-5", None),
+    ("anthropic", "claude-opus-5-5", "none"),
+    ("deepseek", "deepseek-v4-flash", None),
+    ("openai", "gpt-6.2-sol", None),
+])
+async def test_claude_thinking_is_disabled_only_for_anthropic(monkeypatch, vendor, model, override):
+    """Hồi quy 10/12: Haiku 5.5 suy nghĩ ẩn tới hết max_tokens rồi trả nội dung rỗng (OUTPUT_TOKEN_LIMIT)."""
+    calls = []
+
+    async def complete(**options):
+        calls.append(options)
+        return SimpleNamespace(choices=[
+            SimpleNamespace(message=SimpleNamespace(content="Visible answer"), finish_reason="stop"),
+        ], usage=None)
+
+    monkeypatch.setattr("litellm.acompletion", complete)
+    binding = ModelBinding(vendor, model, "synthetic-secret", 256, 8, 2048, reasoning_effort=override)
+    await LiteLLMProvider({"model_id": binding}).invoke(
+        "model_id", json.dumps({"messages": [{"role": "user", "content": "Question"}]}))
+    if vendor == "anthropic":
+        assert calls[0]["extra_body"] == {"thinking": {"type": "disabled"}}
+        assert "reasoning_effort" not in calls[0]
+        assert calls[0]["model"] == f"openai/{model}"
+    else:
+        assert "extra_body" not in calls[0]
