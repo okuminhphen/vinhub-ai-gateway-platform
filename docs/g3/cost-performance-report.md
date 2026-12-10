@@ -1,5 +1,7 @@
 # Cost & Performance Report — Báo cáo Chi phí & Hiệu năng (G3)
 
+> **Phần nói về Jev là lịch sử (06–07/12/2026).** Từ 10/12/2026 Gateway dùng router IRT v3 tự host; Jev không còn chạy. Số liệu router đang chạy ở [evaluation-metrics.md](evaluation-metrics.md#router-irt-v3-đang-chạy). [ADR 001](../adr/001-irt-router-thay-jev.md)
+
 - **Ngày tổng hợp**: 2026-12-07
 - **Nhánh / Commit nguồn**: `origin/develop` (đầy đủ 3 bộ benchmark công khai live: 684 ca · 948 lượt Jev)
 - **Phạm vi**: Phân tích toàn diện chi phí (USD, % tiết kiệm, chi phí tầng định tuyến Jev, chi phí chạy benchmark) và hiệu năng độ trễ (`p50`/`p95` của Gateway, Dynamic Jev Router và lớp Guardrail cục bộ) của P-135.

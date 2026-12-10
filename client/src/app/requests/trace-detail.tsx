@@ -143,7 +143,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       )}
       {auxiliaryCalls.length > 0 && (
         <>
-          <h3>{rd ? tr("Lượt định tuyến Jev", "Jev routing calls") : tr("Lượt phân loại", "Classification calls")}</h3>
+          <h3>{rd ? tr("Lượt định tuyến", "Routing calls") : tr("Lượt phân loại", "Classification calls")}</h3>
           <CallList calls={auxiliaryCalls} />
         </>
       )}

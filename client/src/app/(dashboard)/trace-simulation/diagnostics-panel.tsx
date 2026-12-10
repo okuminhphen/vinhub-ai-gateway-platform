@@ -16,7 +16,7 @@ import type {
 
 const STAGE_META: Record<FailureStage, { vi: string; en: string; step: string }> = {
   guardrail_safety: { step: "01", vi: "Guardrail & An toàn", en: "Guardrail & Safety" },
-  router_jev: { step: "02", vi: "Smart Router (Jev)", en: "Smart Router (Jev)" },
+  router_jev: { step: "02", vi: "Router chọn model", en: "Model router" },
   candidate_filter: { step: "03", vi: "Bộ lọc Ứng viên", en: "Candidate Filter" },
   provider_execution: { step: "04", vi: "Thực thi Provider", en: "Provider Execution" },
   fallback_budget: { step: "05", vi: "Fallback & Ngân sách", en: "Fallback & Budget" },

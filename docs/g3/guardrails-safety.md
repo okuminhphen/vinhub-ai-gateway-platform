@@ -34,7 +34,7 @@ Hệ thống tách độc lập **Guardrail Policy** (`/guardrail-policy`) khỏ
 | Deploy Shared Guardrail & kiểm tra Active | `POST .../deploy` & `GET /api/v1/guardrail-policy/active` | Gắn thành công lên app, trả đủ `active_versions` | **PASS** |
 | Playground live: Prompt Injection (`model="auto"`) | `POST /api/v1/applications/{id}/playground` | Chặn trước provider: **`HTTP 400 SAFETY_BLOCKED`**, ghi trace lỗi vào DB | **PASS** |
 | Playground live: Từ khóa cấm (`CONFIDENTIAL_PROJECT_OMEGA`) | `POST /api/v1/applications/{id}/playground` | Chặn trước provider: **`HTTP 400 GUARDRAIL_BLOCKED`**, ghi trace lỗi vào DB | **PASS** |
-| Playground live: Prompt chứa email PII (`model="auto"`) | `POST /api/v1/applications/{id}/playground` | Che PII đầu vào → Dynamic Jev định tuyến thực → **`HTTP 200 OK`** | **PASS** |
+| Playground live: Prompt chứa email PII (`model="auto"`) | `POST /api/v1/applications/{id}/playground` | Che PII đầu vào → định tuyến thực (đo khi còn dùng Jev, 07/12) → **`HTTP 200 OK`** | **PASS** |
 | Egress mặc định (`allow_external_egress = FALSE`) | `POST /api/v1/applications/{id}/playground` | Fail-closed: **`HTTP 503 NO_ROUTE`**, không gọi ra provider ngoài | **PASS** |
 
 ---

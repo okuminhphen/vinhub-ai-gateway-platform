@@ -247,7 +247,7 @@ export function RoutingPolicyEditor({
             </div>
           )}
 
-          {/* Dynamic Jev Strategy & Weights */}
+          {/* Chiến lược router IRT */}
           <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
             <legend className="px-1 text-sm font-semibold">
               {tr("Chiến lược định tuyến (router IRT)", "Routing strategy (IRT router)")}
@@ -369,7 +369,7 @@ export function RoutingPolicyEditor({
             )}
           </fieldset>
 
-          {/* Unified Model Pool (Jev scores & ranks primary + fallback automatically) */}
+          {/* Danh sách model: router IRT chọn model chính và xếp chuỗi dự phòng */}
           <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
             <legend className="px-1 text-sm font-semibold">
               {tr("Models tham gia định tuyến (router tự chọn model chính & dự phòng)", "Models in Policy (the router picks primary & fallbacks)")}

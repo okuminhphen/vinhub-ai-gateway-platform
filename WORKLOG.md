@@ -306,8 +306,23 @@ Nhật ký dựng lại từ lịch sử Git của `develop` và các biên bả
 | vugialinh905-wq | Che PII trước khi gửi sang Jev, fail-closed khi bản che còn PII | ✅ Done | PR #136 | — |
 | vugialinh905-wq | `NO_ROUTE` nêu lý do loại từng model và cách xử lý | ✅ Done | PR #137 | — |
 | vugialinh905-wq | "Lý do chọn" đọc được, cảnh báo khi dùng model dự phòng | ✅ Done | PR #138 | — |
+| okuminhphen | Sửa theo review mentor 08/12: `safety-5`, lý do kích hoạt đọc được, trách nhiệm khi định tuyến sai, bằng chứng G3, lệnh chạy thử sau khi tạo key | ✅ Done | PR #142 vào `main` | — |
+| okuminhphen | Đồng bộ `main` về `develop` | ✅ Done | PR #143 | — |
 
 **Tổng kết ngày:** Ba lỗi mentor nêu ngày 07/12 (PII sang Jev, `NO_ROUTE` khó hiểu, hạ cấp âm thầm) đã có bản sửa trên `develop`.
+
+---
+
+## 2026-12-10
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| Huy Kien | Router IRT v3 thay Jev: hiệu chỉnh isotonic, một bộ dữ liệu 3.865 request, 5 chế độ theo quy tắc `P − λ × giá`, tính lại tiền theo token vào/ra | ✅ Done | commit `ee9b1db`, `8208c4e`, `86efe7d`, `080c463` | — |
+| bububu051-ui | Gateway chạy router IRT v3, dự phòng khi hãng hết số dư, nhãn IRT trên dashboard, catalog chỉ còn model của router (migration 027, 028) | ✅ Done | commit `6cd4bac`, `624d0b9`, `1835d96` | — |
+| bububu051-ui | Claude không còn trả rỗng; phản hồi rỗng thì thử model kế tiếp | ✅ Done | commit `0b50bb6` | — |
+| okuminhphen | README, sơ đồ kiến trúc, báo cáo G3 và nhãn dashboard theo router IRT; ADR 001 | ✅ Done | nhánh `docs/irt-router-sync` | — |
+
+**Tổng kết ngày:** Router IRT v3 tự host thay Jev trên `main`. Bản live chưa deploy lại; máy t3.small 2 GB hiện chưa đủ RAM cho router.
 
 ---
 
