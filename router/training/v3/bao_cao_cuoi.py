@@ -58,6 +58,7 @@ def main() -> None:
 
     singles.sort(key=lambda t: t[2])
     modes = []
+    modes_tau = []
     P = np.zeros((n, len(zm)))
     E = np.zeros((n, len(zm)))
     for mode in MODES:
@@ -72,8 +73,15 @@ def main() -> None:
                     P[i, zm.index(m)] = p
                 for m, c in d["est_cost_usd"].items():
                     E[i, zm.index(m)] = c
+        okt, costt = 0, 0.0  # cùng chế độ, quy tắc ngưỡng: model rẻ nhất có P ≥ τ
+        for i, r in enumerate(test):
+            d = client.post("/route", json={**r["request"], "mode": mode, "selection_rule": "threshold"}).json()
+            j = zm.index(d["model"])
+            okt += int(Y[i, j])
+            costt += C[i, j]
         modes.append((mode, ok, cost))
-        print(mode, ok, f"{cost / carbon * 100:.1f}%", flush=True)
+        modes_tau.append((mode, okt, costt))
+        print(mode, ok, f"{cost / carbon * 100:.1f}%", "| τ:", okt, f"{costt / carbon * 100:.1f}%", flush=True)
 
     # quét λ trên P / giá do dịch vụ trả về
     lams = np.concatenate([[0.0], np.logspace(-4, 3, 600)])
@@ -93,15 +101,16 @@ def main() -> None:
         best = max((p for p in pts if p[1] <= cost + 1e-12), key=lambda p: (p[0], -p[1]), default=None)
         same_cost.append((name, ok, cost, best))
 
-    t1 = "".join(f"<tr><td>{nm}</td><td>{f1(ok / n * 100)}</td><td>{ok}</td><td>{n - ok}</td><td>{f1(c / carbon * 100)}</td><td>{f3(c)}</td></tr>"
+    t1 = "".join(f"<tr><td>{nm}</td><td>{f1(ok / n * 100)}</td><td>{ok}</td><td>{n - ok}</td><td>{f1(c / carbon * 100)}</td><td>{f3(c)}</td><td class='b'></td><td></td><td></td><td></td></tr>"
                  for nm, ok, c in singles)
-    t1 += "".join(f'<tr class="r"><td>Router · {md}</td><td>{f1(ok / n * 100)}</td><td>{ok}</td><td>{n - ok}</td><td>{f1(c / carbon * 100)}</td><td>{f3(c)}</td></tr>'
-                  for md, ok, c in modes)
+    t1 += "".join(f'<tr class="r"><td>Router · {md}</td><td>{f1(ok / n * 100)}</td><td>{ok}</td><td>{n - ok}</td><td>{f1(c / carbon * 100)}</td><td>{f3(c)}</td>'
+                  f'<td class="b">{f1(okt / n * 100)}</td><td>{okt}</td><td>{f1(ct / carbon * 100)}</td><td>{f3(ct)}</td></tr>'
+                  for (md, ok, c), (_, okt, ct) in zip(modes, modes_tau))
     # oracle: biết trước đáp án, chọn model rẻ nhất làm đúng cho từng câu (mọi câu test đều có ít nhất một model đúng)
     oc = np.where(Y > 0, C, np.inf).min(1)
     assert np.isfinite(oc).all()
     t1 += (f'<tr class="o"><td>Oracle (chọn đúng model rẻ nhất cho từng câu)</td><td>{f1(100.0)}</td><td>{n}</td><td>0</td>'
-           f'<td>{f1(oc.sum() / carbon * 100)}</td><td>{f3(oc.sum())}</td></tr>')
+           f'<td>{f1(oc.sum() / carbon * 100)}</td><td>{f3(oc.sum())}</td><td class="b"></td><td></td><td></td><td></td></tr>')
     t2 = ""
     for nm, ok, c, best in same_cost:
         if best is None:
@@ -119,19 +128,20 @@ h1{{font-size:18px;margin:0 0 4px}} h2{{font-size:15px;margin:0 0 6px}} p{{margi
 table{{border-collapse:collapse;font-size:13px}}
 th,td{{border:1px solid #ddd;padding:4px 9px;text-align:right;white-space:nowrap}}
 th:first-child,td:first-child{{text-align:left}} th{{background:#f3f3f3}}
-tr.r td{{background:#e8f1ff;font-weight:700}} tr.o td{{background:#fff4e0;font-style:italic}} td.up{{color:#0a7d32;font-weight:700}}
+tr.r td{{background:#e8f1ff;font-weight:700}} tr.o td{{background:#fff4e0;font-style:italic}} td.up{{color:#0a7d32;font-weight:700}} .b{{border-left:3px solid #888}} th{{text-align:center}}
 </style></head><body>
 <h1>Kết quả router v3 trên 304 câu test</h1>
 <p>Request chuẩn OpenAI, không metadata. Mọi số đo qua chính dịch vụ router. 100% tiền = dùng gemini-4-carbon cho mọi câu ({f3(carbon)} USD).</p>
 <div class="wrap"><div><h2>Bảng 1: model đơn và 5 mức của router</h2>
-<table><tr><th>Model / chế độ</th><th>% đúng</th><th>Câu đúng (/304)</th><th>Câu sai</th><th>% tiền</th><th>USD / 304 câu</th></tr>{t1}</table></div>
+<table><tr><th rowspan="2">Model / chế độ</th><th colspan="5">Router: quy tắc λ (mặc định) / model đơn</th><th colspan="4" class="b">Router: quy tắc ngưỡng τ (model rẻ nhất có P ≥ τ)</th></tr>
+<tr><th>% đúng</th><th>Câu đúng (/304)</th><th>Câu sai</th><th>% tiền</th><th>USD / 304 câu</th><th class="b">% đúng</th><th>Câu đúng</th><th>% tiền</th><th>USD</th></tr>{t1}</table></div>
 <div><h2>Bảng 2: cùng mức tiền với từng model, router đúng bao nhiêu</h2>
 <table><tr><th>Mức tiền của</th><th>% tiền</th><th>USD / 304 câu</th><th>Model đúng (%)</th><th>Router đúng (%)</th><th>Chênh (điểm)</th><th>Chênh (câu)</th></tr>{t2}</table>
-<p>Oracle là mức trần lý thuyết (biết trước đáp án), không phải router thật. Router không tốn hơn model đó. Bảng 2 quét λ trên chính bộ test nên hơi lạc quan; bảng 1 dùng 5 mức đã chốt.</p></div></div>
+<p>Cùng một chế độ: cột trái chọn bằng điểm P − λ × giá (đang dùng), cột phải chọn model rẻ nhất có P ≥ τ. Oracle là mức trần lý thuyết (biết trước đáp án), không phải router thật. Router không tốn hơn model đó. Bảng 2 quét λ trên chính bộ test nên hơi lạc quan; bảng 1 dùng 5 mức đã chốt.</p></div></div>
 </body></html>"""
     (ROOT / "reports" / "v3" / "bang_ket_qua.html").write_text(html, encoding="utf-8")
     (ROOT / "reports" / "v3" / "bang_ket_qua.json").write_text(json.dumps(
-        {"singles": singles, "modes": modes, "same_cost": same_cost, "carbon_usd": carbon}, ensure_ascii=False, indent=1, default=float),
+        {"singles": singles, "modes": modes, "modes_tau": modes_tau, "same_cost": same_cost, "carbon_usd": carbon}, ensure_ascii=False, indent=1, default=float),
         encoding="utf-8")
     print("đã ghi reports/v3/bang_ket_qua.html")
 
