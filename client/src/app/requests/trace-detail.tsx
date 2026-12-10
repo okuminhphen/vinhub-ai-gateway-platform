@@ -7,7 +7,7 @@ import { decimals, formatLatency, integer, requestStatus, utcTime } from "../_ob
 import styles from "../_observability/dashboard.module.css";
 import traceStyles from "./requests.module.css";
 import { tr } from "@/lib/i18n";
-import { routingReasonText } from "@/lib/routingReason";
+import { isIrtDecision, routingReasonText } from "@/lib/routingReason";
 import { useDisplayNames } from "@/components/DisplayNames";
 
 type DetailResult = { data: RequestTrace } | { error: number | "network" };
@@ -70,16 +70,16 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   ];
   if (rd) {
     fields.push(
-      [tr("Chiến lược Jev", "Jev strategy"), rd.strategy],
+      [isIrtDecision(rd) ? tr("Chiến lược router", "Router strategy") : tr("Chiến lược Jev", "Jev strategy"), rd.strategy],
       [tr("Nguồn quyết định", "Decision source"), rd.decision.source],
       [tr("Ứng viên hợp lệ", "Eligible models"), `${rd.decision.candidate_count}`],
       [
-        tr("Xác suất chọn (Jev)", "Jev selection prob."),
+        isIrtDecision(rd) ? tr("Xác suất trả lời đúng (IRT)", "P(correct) (IRT)") : tr("Xác suất chọn (Jev)", "Jev selection prob."),
         rd.decision.selection_probability == null
           ? "N/A"
           : `${Math.round(rd.decision.selection_probability * 100)}%`,
       ],
-      [tr("Độ trễ Jev", "Jev latency"), formatLatency(rd.routing_latency_ms)],
+      [isIrtDecision(rd) ? tr("Độ trễ router", "Router latency") : tr("Độ trễ Jev", "Jev latency"), formatLatency(rd.routing_latency_ms)],
     );
   } else if (classification) {
     fields.push(
@@ -123,7 +123,9 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       </dl>
       {jevProbs.length > 0 && (
         <div>
-          <h3>{tr("Phân phối chọn Jev (xác suất tương đối)", "Jev selection distribution")}</h3>
+          <h3>{isIrtDecision(rd)
+            ? tr("Xác suất trả lời đúng theo router IRT", "IRT router P(correct) per model")
+            : tr("Phân phối chọn Jev (xác suất tương đối)", "Jev selection distribution")}</h3>
           <ul className="space-y-1.5 text-xs">
             {jevProbs.map(([modelId, prob]) => (
               <li key={modelId} className="space-y-0.5">

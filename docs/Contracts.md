@@ -69,7 +69,7 @@
 | 429 | `RATE_LIMIT_EXCEEDED` | Vượt rate limit |
 | 500 | `INTERNAL_ERROR` | Lỗi hệ thống ngoài dự kiến |
 | 502 | `PROVIDER_ERROR` | Không thể hoàn tất do lỗi provider hoặc không thể trả kết quả đã lọc an toàn |
-| 503 | `NO_ROUTE` | Không còn ứng viên hợp lệ và deadline request vẫn còn |
+| 503 | `NO_ROUTE` | Không còn ứng viên hợp lệ và deadline request vẫn còn. Nếu đã gọi ít nhất một model và các model còn lại bị bỏ vì không đủ thời gian, trả `504 GATEWAY_TIMEOUT` |
 | 503 | `SERVICE_UNAVAILABLE` | Kho PostgreSQL không sẵn sàng hoặc chưa commit được trace của lượt gọi |
 | 504 | `GATEWAY_TIMEOUT` | Vượt deadline toàn request |
 
@@ -300,9 +300,9 @@ Content-Type: application/json
 | GET | `/api/v1/routing-policy/active?application_id={id}` | Engineer/Admin | Snapshot đang áp dụng theo quyền app |
 | GET | `/api/v1/models` | Engineer/Admin | Thông tin public của model khả dụng |
 
-**Xác minh catalog.** POST provider nhận `name`, `base_url`, `secret_ref`, `kind` và `status` như trước. Backend nhận `kind=external` và các cặp chính xác `https://api.openai.com/v1` / `OPENAI_API_KEY`, `https://generativelanguage.googleapis.com/v1beta` / `GEMINI_API_KEY` và `https://api.groq.com/openai/v1` / `GROQ_API_KEY`. Backend kiểm tra kết nối qua API danh sách model của hãng. POST model yêu cầu provider đã xác minh và đang bật, model ID chính xác, `context_limit`, `capabilities.max_output_tokens` và giá input/output. Backend gửi một prompt tổng hợp ngắn để xác nhận model có thể trả văn bản.
+**Xác minh catalog.** POST provider nhận `name`, `base_url`, `secret_ref`, `kind` và `status` như trước. Backend nhận `kind=external` và các cặp chính xác `https://api.openai.com/v1` / `OPENAI_API_KEY`, `https://generativelanguage.googleapis.com/v1beta` / `GEMINI_API_KEY`, `https://api.groq.com/openai/v1` / `GROQ_API_KEY`, cùng ba hãng router IRT chọn được qua điểm cuối tương thích OpenAI: `https://api.anthropic.com/v1` / `ANTHROPIC_API_KEY`, `https://api.deepseek.com/v1` / `DEEPSEEK_API_KEY` và `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` / `DASHSCOPE_API_KEY`. Backend kiểm tra kết nối qua API danh sách model của hãng. POST model yêu cầu provider đã xác minh và đang bật, model ID chính xác, `context_limit`, `capabilities.max_output_tokens` và giá input/output. Backend gửi một prompt tổng hợp ngắn để xác nhận model có thể trả văn bản.
 
-API `available-models` chỉ trả `{items: [{id}]}` từ endpoint chính thức, dùng credential của bản ghi provider. Gemini chỉ đưa model có `generateContent` vào danh sách. Với OpenAI và Groq, backend cần gọi thử model để xác nhận khả năng sinh văn bản. Giá và giới hạn token vẫn do Admin nhập. Danh sách và lỗi đọc danh sách không tạo bản ghi catalog.
+API `available-models` chỉ trả `{items: [{id}]}` từ endpoint chính thức, dùng credential của bản ghi provider. Gemini chỉ đưa model có `generateContent` vào danh sách. Với OpenAI, Groq và ba hãng tương thích OpenAI, backend cần gọi thử model để xác nhận khả năng sinh văn bản. Giá và giới hạn token vẫn do Admin nhập. Danh sách và lỗi đọc danh sách không tạo bản ghi catalog.
 
 `POST /api/v1/admin/providers` và `PATCH /api/v1/admin/providers/{id}` nhận thêm `api_key` chỉ ghi. Khi cung cấp, API xác minh chính key đó và lưu bản mã cùng nhà cung cấp trong một giao dịch. Response có `credential_last4` hoặc `null` cho kết nối dùng biến môi trường. F01 và F05 đọc cùng kết nối đã ghim. Thay key trên kết nối đang được policy active sử dụng trả `409 CONFLICT` với `details.reason=PROVIDER_ACTIVE`. Admin có thể đăng ký kết nối ứng viên và đưa model tương ứng vào policy mới để xét qua F05.
 

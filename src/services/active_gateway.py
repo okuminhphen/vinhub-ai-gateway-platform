@@ -93,8 +93,9 @@ class ActiveRoutingSettings(BaseSettings):
     max_input_tokens: int = Field(default=32768, ge=128, le=131072)
     default_output_tokens: int = Field(default=256, ge=1, le=2048)
     max_output_tokens: int = Field(default=2048, ge=1, le=8192)
-    attempt_timeout_ms: int = Field(default=8000, ge=1, le=60000)
-    request_timeout_ms: int = Field(default=20000, ge=1, le=120000)
+    # Router IRT chọn model suy luận (gpt-6.2-sol, gemini-4-*) cho câu khó; chúng thường cần hơn 10 giây.
+    attempt_timeout_ms: int = Field(default=25000, ge=1, le=60000)
+    request_timeout_ms: int = Field(default=60000, ge=1, le=120000)
     max_cost_usd: Decimal = Field(default=Decimal("0.10"), gt=0, le=10, allow_inf_nan=False)
     classifier_model: str = "gpt-4o-mini"
     classifier_provider_id: str = ""

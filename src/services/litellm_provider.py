@@ -152,7 +152,8 @@ def classify_error(error: Exception) -> tuple[ProviderErrorKind, int | None]:
         status = getattr(error, "status_code", None)
     if not isinstance(status, int):
         return "unknown", None
-    if status == 429:
+    # 402: tài khoản provider hết số dư (DeepSeek). Coi như hết hạn mức, giống 429 insufficient_quota của OpenAI.
+    if status in (402, 429):
         return "rate_limited", status
     if 500 <= status < 600:
         return "server_error", status
@@ -179,7 +180,8 @@ class LiteLLMProvider:
             raise ValueError("Prepared input exceeds the token reservation")
 
         openai_reasoning = binding.vendor == "openai" and openai_reasoning_model(binding.model_name)
-        gemini_reasoning = binding.vendor == "gemini" and binding.model_name.startswith("gemini-3")
+        # Gemini 3 và 4 mặc định suy nghĩ lâu; đặt mức suy luận thấp để không vượt thời gian chờ mỗi lượt.
+        gemini_reasoning = binding.vendor == "gemini" and binding.model_name.startswith(("gemini-3", "gemini-4"))
         token_parameter = "max_completion_tokens" if openai_reasoning or binding.vendor == "groq" else "max_tokens"
         options = {token_parameter: binding.max_output_tokens}
         if binding.reasoning_effort is not None:
@@ -214,9 +216,9 @@ class LiteLLMProvider:
                 raise ProviderTimeoutError from None
             if kind == "unknown":
                 raise
-            # 429 và 503 là lượt bị từ chối trước khi sinh nội dung: ghi usage bằng 0.
+            # 402, 429 và 503 là lượt bị từ chối trước khi sinh nội dung: ghi usage bằng 0.
             usage = None
-            if status in (429, 503):
+            if status in (402, 429, 503):
                 usage = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
             # Bỏ ngoại lệ gốc: nội dung của nó có thể chứa key hoặc dữ liệu của provider.
             raise ProviderCallError(kind, status_code=status, usage=usage) from None

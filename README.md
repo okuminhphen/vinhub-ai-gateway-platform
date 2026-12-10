@@ -185,9 +185,9 @@ Dùng checkout từ `origin/develop` chứa migration 009/010 trở lên. Sao ch
 | `F01_CLASSIFIER_MODEL` | `gpt-5.4-nano-2026-03-17` |
 | `F01_CLASSIFIER_PRICE_IN` / `F01_CLASSIFIER_PRICE_OUT` | `0.20` / `1.25` USD mỗi triệu token |
 | `F01_CLASSIFIER_PROMPT_VERSION` / `F01_CONFIDENCE_THRESHOLD` | `v4` / `0.70` |
-| `F01_CLASSIFIER_TIMEOUT_MS` / `F01_ATTEMPT_TIMEOUT_MS` / `F01_REQUEST_TIMEOUT_MS` | `2500` / `4500` / `12000` |
+| `F01_CLASSIFIER_TIMEOUT_MS` / `F01_ATTEMPT_TIMEOUT_MS` / `F01_REQUEST_TIMEOUT_MS` | `2500` / `25000` / `60000` |
 | `F01_MAX_INPUT_TOKENS` | `32768` byte ước lượng bảo thủ theo UTF-8 và phần đóng gói message, khoảng `128–131072` |
-| `F01_DEFAULT_OUTPUT_TOKENS` / `F01_MAX_OUTPUT_TOKENS` | `256` / `1024` |
+| `F01_DEFAULT_OUTPUT_TOKENS` / `F01_MAX_OUTPUT_TOKENS` | `256` / `4096` |
 | `F01_GENERATOR_REASONING_EFFORT` | `none` |
 
 Routing policy có thể siết trần đầu vào và trần chi phí của server. Với 60 request/phút và trần mặc định 0,10 USD/request, một app có thể giữ chỗ tới 6 USD trong một phút. Thay đổi `F01_MAX_INPUT_TOKENS` làm fingerprint runtime thay đổi và có thể hiện cảnh báo lệch bằng chứng ở màn Policies.

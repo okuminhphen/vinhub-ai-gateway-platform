@@ -148,6 +148,9 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
     ("groq", "openai/gpt-oss-120b", None, "low"),
     ("groq", "openai/gpt-oss-20b", None, "low"),
     ("groq", "qwen/qwen3.8-27b", None, "none"),
+    # Gemini 4 (router IRT) mặc định suy nghĩ rất lâu: đo 48 s không đặt so với 2–8 s ở mức thấp.
+    ("gemini", "gemini-4-hydrogen", None, "minimal"),
+    ("gemini", "gemini-3.5-flash-lite", None, "minimal"),
 ])
 async def test_reasoning_effort_is_one_the_model_accepts(monkeypatch, vendor, model, override, expected):
     calls = []
@@ -290,7 +293,7 @@ def _status_reply(status, message="synthetic upstream detail", code="synthetic",
 @pytest.mark.asyncio
 @pytest.mark.parametrize("vendor", sorted(_VENDOR_MODELS))
 @pytest.mark.parametrize(("status", "kind"), [
-    (429, "rate_limited"), (500, "server_error"), (502, "server_error"), (503, "server_error"),
+    (402, "rate_limited"), (429, "rate_limited"), (500, "server_error"), (502, "server_error"), (503, "server_error"),
     (529, "server_error"), (400, "bad_request"), (401, "auth"), (403, "auth"), (404, "bad_request"),
     (422, "bad_request"),
 ])
@@ -300,7 +303,7 @@ async def test_provider_http_status_maps_to_public_error_kind(monkeypatch, vendo
     assert isinstance(error, ProviderCallError)
     assert (error.kind, error.status_code) == (kind, status)
     # Lượt bị từ chối trước khi sinh nội dung có usage bằng 0; lỗi khác để chưa rõ.
-    assert (error.usage.total_tokens == 0) if status in (429, 503) else (error.usage is None)
+    assert (error.usage.total_tokens == 0) if status in (402, 429, 503) else (error.usage is None)
     assert "synthetic" not in str(error) and error.__cause__ is None
 
 

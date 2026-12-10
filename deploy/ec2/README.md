@@ -40,6 +40,10 @@ docker push <registry>/irt-router:<commit>
 
 Không có registry: `docker save <registry>/irt-router:<commit> | gzip > router.tar.gz`, chép sang server, `docker load < router.tar.gz`.
 
+**Migration 027 khi nâng từ bản Jev.** Lúc khởi động, backend tự chạy `027_irt_router_v3.sql`: tạo 5 provider `irt_*`, tắt mọi model cũ và xóa danh sách model, provider được phép, dự phòng chỉ định và ngưỡng xác suất trong snapshot của mọi routing policy. Không khôi phục được bằng cách quay lại image cũ. Sao lưu DB (`pg_dump -Fc`) và kiểm tra archive trước khi đổi image. Sau khi lên, kiểm tra các model `irt_*` đang bật, rồi mở Routing Policy và lưu lại phiên bản nếu cần giới hạn model.
+
+**Thời gian chờ.** Model suy luận (gpt-6.2-sol, gemini-4-*) thường cần 10–25 giây cho câu khó. Mặc định mới là `F01_ATTEMPT_TIMEOUT_MS=25000`, `F01_REQUEST_TIMEOUT_MS=60000`; mỗi lượt thực tế dùng tối đa 2/5 trần request. Giữ `F01_MAX_COST_USD` đủ cao (mặc định 0,10) để trần chi phí không cắt bớt token đầu ra của model đắt.
+
 Backend gọi `ROUTER_URL=http://router:8090` trong mạng nội bộ của stack. Không mở cổng router ra ngoài, vì `/route` không có xác thực. Router lần đầu cần khoảng 15–30 giây để nạp model. Nếu router chưa sẵn sàng hoặc lỗi, gateway dùng `ROUTER_DEFAULT_MODEL` rồi các model còn lại theo giá/độ trễ, nên traffic không bị chặn. Kiểm tra bằng `"${dc[@]}" exec router python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8090/health').read()[:200])"`.
 
 ## Worker cảnh báo và Policy Advisor

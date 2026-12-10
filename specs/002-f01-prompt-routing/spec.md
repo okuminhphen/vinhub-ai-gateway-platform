@@ -149,7 +149,7 @@ Bản mặc định ban đầu được duyệt ngày 29/11/2026. Bản cập nh
 - Một số provider không báo riêng lỗi nội dung; khi đó lượt được ghi `PROVIDER_BAD_REQUEST` và cũng không fallback. `OUTPUT_TOKEN_LIMIT` và `EMPTY_COMPLETION` tiếp tục kết thúc request.
 - Lượt thất bại có trạng thái `timeout` khi loại là `timeout`, các loại còn lại có trạng thái `error`. `fallback_used` là `true` khi sau lượt thất bại có thêm một lượt khác.
 - Snapshot có `fallback_on` đã lưu giữ nguyên danh sách. Xác thực key và quyền ứng dụng diễn ra trước lượt gọi provider.
-- Loại lỗi không nằm trong `fallback_on`: `timeout` trả `504 GATEWAY_TIMEOUT`, loại khác trả `502 PROVIDER_ERROR`. Hết model hợp lệ với `model=auto` trả `503 NO_ROUTE`; hết deadline trả `504 GATEWAY_TIMEOUT`. Model chỉ định trực tiếp không chuyển model.
+- Loại lỗi không nằm trong `fallback_on`: `timeout` trả `504 GATEWAY_TIMEOUT`, loại khác trả `502 PROVIDER_ERROR`. Hết model hợp lệ với `model=auto` trả `503 NO_ROUTE`; hết deadline trả `504 GATEWAY_TIMEOUT`. Sau ít nhất một lượt gọi lỗi, nếu các model còn lại bị bỏ vì không đủ thời gian (`insufficient_time`, `deadline_exhausted`) thì cũng trả `504 GATEWAY_TIMEOUT`. Model chỉ định trực tiếp không chuyển model.
 - HTTP 429 và 503 ghi usage bằng 0. Các lỗi khác để chi phí chưa rõ khi provider không báo usage. Ngân sách dispatch đã hạch toán cho lượt lỗi vẫn được tính.
 
 #### Khôi phục PII theo request

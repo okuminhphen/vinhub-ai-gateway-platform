@@ -11,6 +11,11 @@ export type ReasonInput = {
 };
 export type AttemptLike = { model_id?: string; status: string; error_code?: string | null };
 
+/** Quyết định của router IRT (chiến lược `irt_router_v3:<chế độ>`); trace cũ thời Jev thì false. */
+export function isIrtDecision(rd: { strategy: string } | null | undefined): boolean {
+  return !!rd && rd.strategy.startsWith("irt_router");
+}
+
 const STRATEGIES: Record<string, [string, string]> = {
   balanced: ["cân bằng", "balanced"],
   cost_optimized: ["tối ưu chi phí", "cost-optimized"],

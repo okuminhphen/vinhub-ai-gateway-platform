@@ -122,7 +122,7 @@ class TestUS2FallbackOnTimeout:
         assert routing_env.log.payloads("B1") == []
         assert trace.cost_units_spent == 60
 
-    @pytest.mark.parametrize(("deadline", "expected"), [(150, "success"), (140, "success"), (139, "no_route")])
+    @pytest.mark.parametrize(("deadline", "expected"), [(150, "success"), (140, "success"), (139, "request_deadline")])
     async def test_t06_time_budget_and_39_40_boundary(self, routing_env, deadline, expected):
         routing_env.use_policy("P1", max_latency_ms=deadline, model_overrides={"A2": {"max_latency_ms": 40}})
         routing_env.script("A1", "timeout")
@@ -133,7 +133,8 @@ class TestUS2FallbackOnTimeout:
             assert routing_env.log.order == ["A1", "A2"]
             assert trace.attempts[-1].ended_ms == 130 < deadline
         else:
-            assert result.error_code == "no_route"
+            # A2 bị bỏ vì chỉ còn 39 ms sau khi A1 hết giờ: hết thời gian (504), không phải hết model (503).
+            assert result.error_code == "request_deadline"
             assert routing_env.log.order == ["A1"]
 
     async def test_reply_exactly_at_request_deadline_is_request_deadline(self, routing_env):

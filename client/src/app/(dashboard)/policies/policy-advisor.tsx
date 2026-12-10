@@ -219,7 +219,7 @@ function RoutingSnapshot({ snapshot }: { snapshot: PolicyInput | null }) {
       {objective.allowed_model_ids.length ? <ModelList ids={objective.allowed_model_ids} /> : "Theo catalog và quyền ứng dụng"}
     </dd></div>
     <div><dt className="inline font-medium">Dự phòng ưu tiên · </dt><dd className="inline">
-      {objective.explicit_fallback_models.length ? <ModelList ids={objective.explicit_fallback_models} /> : "Jev tự xếp hạng"}
+      {objective.explicit_fallback_models.length ? <ModelList ids={objective.explicit_fallback_models} /> : "Router tự xếp"}
     </dd></div>
     <div><dt className="inline font-medium">Trần ước tính · </dt><dd className="inline">
       {objective.max_estimated_cost_usd == null ? "—" : `${objective.max_estimated_cost_usd} USD`}

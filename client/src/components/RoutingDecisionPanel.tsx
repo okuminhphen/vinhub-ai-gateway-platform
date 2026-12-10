@@ -5,7 +5,7 @@ import { CallCostValue, RequestCostTotal } from "@/components/RequestCost";
 import { FallbackChain } from "@/components/FallbackNotice";
 import { tr } from "@/lib/i18n";
 import { describeExclusion } from "@/lib/noRoute";
-import { routingReasonText } from "@/lib/routingReason";
+import { isIrtDecision, routingReasonText } from "@/lib/routingReason";
 import { useDisplayNames } from "@/components/DisplayNames";
 
 const show = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "—" : String(v));
@@ -66,7 +66,9 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
             <Row label={tr("Nguồn quyết định", "Decision source")} value={meta.routing_decision.decision.source} />
             <Row label={tr("Ứng viên hợp lệ", "Eligible candidates")} value={`${meta.routing_decision.decision.candidate_count}`} />
             <Row
-              label={tr("Xác suất chọn (Jev)", "Jev selection prob.")}
+              label={isIrtDecision(meta.routing_decision)
+                ? tr("Xác suất trả lời đúng (IRT)", "P(correct) (IRT)")
+                : tr("Xác suất chọn (Jev)", "Jev selection prob.")}
               value={
                 meta.routing_decision.decision.selection_probability == null
                   ? "—"
@@ -102,7 +104,10 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
       {meta.routing_decision && Object.keys(meta.routing_decision.decision.candidate_probabilities).length > 0 && (
         <div className="mt-3 space-y-1.5 border-t border-[var(--line)] pt-3">
           <p className="text-xs font-semibold uppercase text-[var(--muted)]">
-            {tr("Phân phối chọn Jev (không phải điểm chất lượng)", "Jev selection distribution (relative preference)")}
+            {isIrtDecision(meta.routing_decision)
+              ? tr("Xác suất trả lời đúng theo router IRT (router chọn theo P − λ × giá, không chỉ P)",
+                "IRT router P(correct) per model (choice uses P − λ × price, not P alone)")
+              : tr("Phân phối chọn Jev (không phải điểm chất lượng)", "Jev selection distribution (relative preference)")}
           </p>
           {Object.entries(meta.routing_decision.decision.candidate_probabilities)
             .sort(([, a], [, b]) => b - a)

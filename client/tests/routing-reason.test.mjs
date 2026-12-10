@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const compiled = path.join(process.env.F05_CONTRACT_DIR, "compiled");
 const lib = await import(pathToFileURL(path.join(compiled, "lib", "routingReason.js")).href);
 const { FallbackChain, FallbackLine } = await import(pathToFileURL(path.join(compiled, "components", "FallbackNotice.js")).href);
-const { routingReasonText, attemptChain, attemptErrorLabel, ATTEMPT_ERROR_CODES } = lib;
+const { routingReasonText, attemptChain, attemptErrorLabel, ATTEMPT_ERROR_CODES, isIrtDecision } = lib;
 
 const decision = (source, extra = {}) => ({
   strategy: "dynamic_jev_routing:balanced", selected_model: "gemini-3.5-flash-lite",
@@ -78,4 +78,11 @@ test("Dòng cảnh báo dưới câu trả lời nêu model ưu tiên, lý do v�
   assert.match(html, /không dùng được \(bị giới hạn tần suất\)/);
   assert.match(html, /Câu trả lời này đến từ/);
   assert.match(html, /gemini-3\.5-flash-lite/);
+});
+
+test("chỉ quyết định của router IRT mới dùng nhãn IRT, trace Jev cũ giữ nhãn Jev", () => {
+  assert.equal(isIrtDecision({ strategy: "irt_router_v3:can_bang" }), true);
+  assert.equal(isIrtDecision({ strategy: "dynamic_jev_routing:balanced" }), false);
+  assert.equal(isIrtDecision(null), false);
+  assert.equal(isIrtDecision(undefined), false);
 });

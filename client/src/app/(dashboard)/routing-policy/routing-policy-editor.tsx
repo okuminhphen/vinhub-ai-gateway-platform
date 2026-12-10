@@ -56,7 +56,8 @@ export function RoutingPolicyEditor({
     initSr?.min_selection_probability != null ? String(initSr.min_selection_probability) : "",
   );
   const [fallbackOn, setFallbackOn] = useState<FallbackError[]>(
-    () => existing?.fallback_on ?? fallbackErrors.filter((item) => item.id !== "auth").map((item) => item.id),
+    // Cùng mặc định với backend (FALLBACK_ERRORS): cả lỗi xác thực, vì mỗi hãng một key, một key hỏng không nên chặn cả request.
+    () => existing?.fallback_on ?? fallbackErrors.map((item) => item.id),
   );
   const [cacheEnabled, setCacheEnabled] = useState(existing?.response_cache?.enabled ?? false);
   const [cacheTtl, setCacheTtl] = useState(String(existing?.response_cache?.ttl_seconds ?? 300));
@@ -128,7 +129,7 @@ export function RoutingPolicyEditor({
           : "",
       );
     }
-    setFallbackOn(source.fallback_on.length ? [...source.fallback_on] : ["timeout", "rate_limited", "server_error", "connection"]);
+    setFallbackOn(source.fallback_on.length ? [...source.fallback_on] : fallbackErrors.map((item) => item.id));
     setCacheEnabled(Boolean(source.response_cache?.enabled));
     setCacheTtl(String(source.response_cache?.ttl_seconds ?? 300));
     setCacheData(source.response_cache?.data_classification ?? null);
@@ -149,7 +150,7 @@ export function RoutingPolicyEditor({
 
     const parsedMinProb = minProb.trim() ? Number(minProb.trim()) : null;
     if (parsedMinProb !== null && (Number.isNaN(parsedMinProb) || parsedMinProb < 0 || parsedMinProb > 1)) {
-      setError(tr("Ngưỡng xác suất chọn Jev phải nằm trong [0, 1].", "Min selection probability must be between 0 and 1."));
+      setError(tr("Ngưỡng P tối thiểu phải nằm trong [0, 1].", "Min P threshold must be between 0 and 1."));
       return;
     }
 
@@ -201,13 +202,13 @@ export function RoutingPolicyEditor({
       <div className="mb-4">
         <h2 className="font-semibold">
           {existing
-            ? tr("Tạo phiên bản Routing Policy mới (Dynamic Jev)", "Create new Dynamic Routing Policy version")
+            ? tr("Tạo phiên bản Routing Policy mới", "Create new Routing Policy version")
             : tr("Tạo Routing Policy dùng chung", "Create shared Routing Policy")}
         </h2>
         <p className="text-xs text-[var(--muted)]">
           {tr(
-            "Jev đánh giá từng model theo hồ sơ năng lực và mục tiêu tối ưu — không còn chia tier Easy/Medium/Hard cố định.",
-            "Jev evaluates individual candidate models dynamically by capability profile and policy objective — no static Easy/Medium/Hard tiers.",
+            "Router IRT ước lượng xác suất từng model trả lời đúng prompt rồi cân với giá theo chiến lược của policy.",
+            "The IRT router estimates each model's chance of answering the prompt correctly, then weighs it against price by the policy's strategy.",
           )}
         </p>
       </div>
@@ -249,7 +250,7 @@ export function RoutingPolicyEditor({
           {/* Dynamic Jev Strategy & Weights */}
           <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
             <legend className="px-1 text-sm font-semibold">
-              {tr("Chiến lược định tuyến thông minh (Jev)", "Smart Routing Strategy (Jev Decision Model)")}
+              {tr("Chiến lược định tuyến (router IRT)", "Routing strategy (IRT router)")}
             </legend>
             <div className={groupFields}>
               <label className={labelCls}>
@@ -259,16 +260,16 @@ export function RoutingPolicyEditor({
                   value={strategy}
                   onChange={(event) => selectStrategy(event.target.value as RoutingStrategy)}
                 >
-                  <option value="balanced">{tr("Cân bằng (Balanced · 70/20/10)", "Balanced (70% suitability / 20% cost / 10% latency)")}</option>
-                  <option value="cost_optimized">{tr("Ưu tiên chi phí (Cost-oriented)", "Cost-oriented")}</option>
-                  <option value="quality_optimized">{tr("Ưu tiên độ phù hợp/năng lực (Quality-oriented)", "Quality / Capability-oriented")}</option>
-                  <option value="latency_optimized">{tr("Ưu tiên độ trễ thấp (Latency-oriented)", "Latency-oriented")}</option>
-                  <option value="custom">{tr("Trọng số tùy chỉnh (Custom weights)", "Custom weights")}</option>
+                  <option value="balanced">{tr("Cân bằng (Balanced · can_bang)", "Balanced (can_bang)")}</option>
+                  <option value="cost_optimized">{tr("Ưu tiên chi phí (Cost-oriented · tiet_kiem)", "Cost-oriented (tiet_kiem)")}</option>
+                  <option value="quality_optimized">{tr("Ưu tiên chất lượng (Quality-oriented · dam_bao)", "Quality-oriented (dam_bao)")}</option>
+                  <option value="latency_optimized">{tr("Ưu tiên độ trễ thấp (router IRT dùng can_bang)", "Latency-oriented (IRT router uses can_bang)")}</option>
+                  <option value="custom">{tr("Trọng số tùy chỉnh (router IRT dùng can_bang)", "Custom weights (IRT router uses can_bang)")}</option>
                 </select>
               </label>
 
               <label className={labelCls}>
-                {tr("Ngưỡng xác suất chọn Jev tối thiểu (0–1, tùy chọn)", "Min Jev selection probability (0–1, optional)")}
+                {tr("Ngưỡng P trả lời đúng tối thiểu τ (0–1, tùy chọn)", "Min P(correct) threshold τ (0–1, optional)")}
                 <input
                   className={input}
                   type="number"
@@ -316,8 +317,8 @@ export function RoutingPolicyEditor({
               />
               <p id={`${limitsId}-jev-cost-hint`} className="text-xs text-[var(--muted)]">
                 {tr(
-                  "Jev dùng mức này để lọc model khi chọn. Để trống thì chỉ áp dụng trần chi phí ở mục Giới hạn request.",
-                  "Jev uses this amount to filter candidate models. Leave it blank to apply only the cost limit under Request limits.",
+                  "Router dùng mức này để lọc model khi chọn. Để trống thì chỉ áp dụng trần chi phí ở mục Giới hạn request.",
+                  "The router uses this amount to filter candidate models. Leave it blank to apply only the cost limit under Request limits.",
                 )}
               </p>
             </div>
@@ -361,8 +362,8 @@ export function RoutingPolicyEditor({
             {savedConstraints?.quality_floor != null && (
               <p className="rounded-md bg-[var(--soft)] p-2 text-sm text-[var(--ink)]">
                 {tr(
-                  `Ngưỡng chất lượng ${savedConstraints.quality_floor} sẽ bị gỡ khi lưu vì Jev chưa có nguồn chấm chất lượng.`,
-                  `Quality floor ${savedConstraints.quality_floor} will be removed on save because Jev has no quality data source.`,
+                  `Ngưỡng chất lượng ${savedConstraints.quality_floor} sẽ bị gỡ khi lưu vì router chưa có nguồn chấm chất lượng.`,
+                  `Quality floor ${savedConstraints.quality_floor} will be removed on save because the router has no quality data source.`,
                 )}
               </p>
             )}
@@ -371,12 +372,12 @@ export function RoutingPolicyEditor({
           {/* Unified Model Pool (Jev scores & ranks primary + fallback automatically) */}
           <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
             <legend className="px-1 text-sm font-semibold">
-              {tr("Models tham gia định tuyến (Jev tự xếp hạng chính & dự phòng)", "Models in Policy (Jev auto-ranks primary & fallbacks)")}
+              {tr("Models tham gia định tuyến (router tự chọn model chính & dự phòng)", "Models in Policy (the router picks primary & fallbacks)")}
             </legend>
             <p className="text-xs text-[var(--muted)]">
               {tr(
-                "Tích các model được dùng cho policy này (để trống = dùng tất cả model đang bật). Jev sẽ tự chấm điểm chọn model #1 làm model chính và lấy các model xếp sau (#2, #3…) làm dự phòng khi gặp lỗi.",
-                "Tick the models allowed in this policy (leave empty to dynamically use all enabled models). Jev scores and ranks them automatically: #1 runs as primary, and #2, #3… act as the fallback chain on error.",
+                "Tích các model được dùng cho policy này (để trống = dùng tất cả model đang bật). Router IRT tự chọn model chính và xếp các model còn lại làm dự phòng khi gặp lỗi.",
+                "Tick the models allowed in this policy (leave empty to dynamically use all enabled models). The IRT router picks the primary model and orders the rest as the fallback chain on error.",
               )}
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-2">

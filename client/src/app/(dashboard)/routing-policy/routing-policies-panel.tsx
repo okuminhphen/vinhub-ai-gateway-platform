@@ -35,6 +35,15 @@ function RoutingStatusBadge({ policy }: { policy: PolicyVersion }) {
   return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
 
+// Chế độ router IRT suy từ chiến lược (src/services/smart_routing/irt_router.py: MODE_BY_STRATEGY).
+const IRT_MODE: Record<RoutingStrategy, string> = {
+  balanced: "can_bang",
+  cost_optimized: "tiet_kiem",
+  quality_optimized: "dam_bao",
+  latency_optimized: "can_bang",
+  custom: "can_bang",
+};
+
 const STRATEGY_LABELS: Record<RoutingStrategy, () => string> = {
   balanced: () => tr("Balanced (Cân bằng)", "Balanced"),
   cost_optimized: () => tr("Cost-Optimized (Tiết kiệm)", "Cost-Optimized"),
@@ -45,15 +54,15 @@ const STRATEGY_LABELS: Record<RoutingStrategy, () => string> = {
 
 function StrategyBadge({ sr }: { sr?: SmartRoutingObjective | null }) {
   if (!sr) {
-    return <StatusBadge tone="amber">{tr("Chưa cấu hình Jev", "No Jev config")}</StatusBadge>;
+    return <StatusBadge tone="amber">{tr("Chưa cấu hình định tuyến tự động", "No smart routing config")}</StatusBadge>;
   }
   const label = STRATEGY_LABELS[sr.strategy]?.() ?? sr.strategy;
-  const weights = `${sr.suitability_weight}/${sr.cost_weight}/${sr.latency_weight}`;
+  const mode = IRT_MODE[sr.strategy] ?? "can_bang";
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <StatusBadge tone="green">{label}</StatusBadge>
-      <span className="text-xs text-[var(--muted)]" title={tr("Trọng số Suitability / Cost / Latency", "Suitability / Cost / Latency weights")}>
-        ({weights})
+      <span className="text-xs text-[var(--muted)]" title={tr("Chế độ của router IRT", "IRT router mode")}>
+        ({mode})
       </span>
     </div>
   );
@@ -184,7 +193,7 @@ function PolicyDetailCard({
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3">
-          <p className="text-xs text-[var(--muted)]">{tr("Chiến lược Jev", "Jev Strategy")}</p>
+          <p className="text-xs text-[var(--muted)]">{tr("Chiến lược định tuyến", "Routing strategy")}</p>
           <div className="mt-1">
             <StrategyBadge sr={sr} />
           </div>
@@ -204,7 +213,7 @@ function PolicyDetailCard({
           </p>
         </div>
         <div className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3">
-          <p className="text-xs text-[var(--muted)]">{tr("Ngưỡng xác suất Jev tối thiểu", "Min Jev probability")}</p>
+          <p className="text-xs text-[var(--muted)]">{tr("Ngưỡng P tối thiểu (τ)", "Min P threshold (τ)")}</p>
           <p className="mt-1 text-sm font-semibold">
             {sr?.min_selection_probability != null
               ? `${Math.round(sr.min_selection_probability * 100)}%`
@@ -254,7 +263,7 @@ function PolicyDetailCard({
       <div className="grid gap-3 border-t border-[var(--line)] pt-3 text-xs sm:grid-cols-3">
         <div>
           <span className="font-semibold text-[var(--muted)]">{tr("Thứ tự dự phòng:", "Fallback order:")}</span>{" "}
-          <span>{tr("Tự động theo thứ hạng điểm Jev (#2 → #3…)", "Auto-ranked by Jev score (#2 → #3…)")}</span>
+          <span>{tr("Tự động theo chuỗi dự phòng của router IRT", "Automatic, from the IRT router's fallback chain")}</span>
         </div>
         <div>
           <span className="font-semibold text-[var(--muted)]">{tr("Kích hoạt fallback khi:", "Fallback triggers:")}</span>{" "}
@@ -334,7 +343,7 @@ function ActivateRoutingPanel({
 
       <div className="grid gap-3 rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3 text-sm sm:grid-cols-2">
         <div className="space-y-1">
-          <p className="text-xs text-[var(--muted)]">{tr("Chiến lược định tuyến Jev", "Jev Routing Strategy")}</p>
+          <p className="text-xs text-[var(--muted)]">{tr("Chiến lược định tuyến", "Routing strategy")}</p>
           <StrategyBadge sr={policy.smart_routing} />
         </div>
         <div className="space-y-1">
@@ -670,8 +679,8 @@ export function RoutingPoliciesPanel({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-[var(--muted)]">{tr(
-          "Mỗi app áp dụng một Routing Policy Dynamic Jev. Một policy có thể dùng cho nhiều app.",
-          "Each app uses one Dynamic Jev Routing Policy. A policy can be shared by multiple apps.",
+          "Mỗi app áp dụng một Routing Policy; router IRT chọn model theo chiến lược của policy. Một policy có thể dùng cho nhiều app.",
+          "Each app uses one Routing Policy; the IRT router picks models by the policy's strategy. A policy can be shared by multiple apps.",
         )}</p>
         <div className="flex flex-wrap items-center gap-2">
           {appPolicies.length > 0 && (
