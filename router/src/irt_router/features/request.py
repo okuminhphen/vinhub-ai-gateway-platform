@@ -1,7 +1,7 @@
-"""Phân tích request (kiểu OpenAI messages hoặc question/tools/choices) và tính 52 đặc trưng.
+"""Phân tích request (kiểu OpenAI messages hoặc question/tools/choices) và tính đặc trưng số.
 
-52 đặc trưng = 31 gốc (text.py) + C1 (cấu trúc tools, 7) + C2 (dấu hiệu nội dung, 8) + C3 (ràng buộc đề, 6)
-+ C4 (one-hot domain 8 + use_case 13 = 21). Bộ đoán đã chốt dùng 31 gốc + C4 = 52 cột.
+Đặc trưng = 31 gốc (text.py) + C1 (cấu trúc tools, 7) + C2 (dấu hiệu nội dung, 8) + C3 (ràng buộc đề, 6).
+Chỉ dựa vào nội dung request chuẩn OpenAI; không dùng metadata. Bộ đoán chọn cột trong feature_scaler.json.
 """
 from __future__ import annotations
 
@@ -9,10 +9,6 @@ import re
 from typing import Any
 
 from .text import extract_features_single
-
-KNOWN_DOMAINS = ["chung", "ky_thuat", "tai_chinh_ngan_hang", "noi_bo_chung", "phap_ly", "y_te", "o_to", "bat_dong_san"]
-KNOWN_USE_CASES = ["khong_ro", "knowledge_qa", "rag_qa", "agent_tool", "drafting", "extraction", "calculation",
-                   "translation", "coding", "summarization", "chat", "text_to_sql", "ticket_triage"]
 
 V1_31_COLS = [
     "req_n_chars", "log_n_chars", "log_n_tokens", "log_q_n_tokens", "frac_over_512", "over_512", "n_words",
@@ -34,8 +30,7 @@ C2_COLS = ["c2_n_numbers", "c2_number_token_ratio", "c2_has_inline_code", "c2_ha
            "c2_has_table", "c2_n_table_rows", "c2_n_questions"]
 C3_COLS = ["c3_n_constraints", "c3_has_length_constraint", "c3_has_negative_constraint", "c3_has_case_constraint",
            "c3_has_format_constraint", "c3_has_json_req"]
-C4_COLS = [f"c4_dom_{d}" for d in KNOWN_DOMAINS] + [f"c4_uc_{u}" for u in KNOWN_USE_CASES]
-FEAT_GROUP_MAP = {"C1": C1_COLS, "C2": C2_COLS, "C3": C3_COLS, "C4": C4_COLS}
+FEAT_GROUP_MAP = {"C1": C1_COLS, "C2": C2_COLS, "C3": C3_COLS}
 
 _RE_Q_TAIL = re.compile(r"(?im)^(?:câu hỏi|hỏi|question|yêu cầu|nhiệm vụ|task|query)\s*[:：]")
 _RE_DOC_HEAD = re.compile(
@@ -163,8 +158,6 @@ def parse_request_parts(raw_req: dict[str, Any]) -> dict[str, Any]:
             choices_str = "Choices: " + " | ".join(extra_c)
     rest_text = "\n\n".join(b for b in (system_text, prior_text, doc_in_user, tools_str, choices_str) if b)
 
-    domain = meta.get("domain")
-    use_case = meta.get("use_case")
     return {
         "model": inner.get("model", "auto"),
         "full_question": full_question,
@@ -178,8 +171,6 @@ def parse_request_parts(raw_req: dict[str, Any]) -> dict[str, Any]:
         "tool_choice": inner.get("tool_choice"),
         "response_format": inner.get("response_format"),
         "stream": bool(inner.get("stream", meta.get("stream", False))),
-        "domain": str(domain).strip() if domain else "chung",
-        "use_case": str(use_case).strip() if use_case else "khong_ro",
         "meta": meta,
     }
 
@@ -248,7 +239,7 @@ def _count_nested_and_enum(props: Any) -> tuple[int, int]:
 
 
 def extract_all_features_from_parsed(parsed: dict[str, Any], n_tokens_full: int, n_tokens_q: int) -> dict[str, float]:
-    """31 gốc + C1 + C2 + C3 + C4 cho một request đã parse."""
+    """31 gốc + C1 + C2 + C3 cho một request đã parse."""
     q, tools = parsed["full_question"], parsed["tools"]
     base = extract_features_single(q, tools, parsed["choices"], None, n_tokens_full, n_tokens_q)
     out: dict[str, float] = {k: float(base[k]) for k in V1_31_COLS}
@@ -303,12 +294,6 @@ def extract_all_features_from_parsed(parsed: dict[str, Any], n_tokens_full: int,
         "c3_has_json_req": 1.0 if (rf_json or _RE_C3_JSON.search(q)) else 0.0,
     })
 
-    dom = parsed["domain"] if parsed["domain"] in KNOWN_DOMAINS else "chung"
-    uc = parsed["use_case"] if parsed["use_case"] in KNOWN_USE_CASES else "khong_ro"
-    for d in KNOWN_DOMAINS:
-        out[f"c4_dom_{d}"] = 1.0 if dom == d else 0.0
-    for u in KNOWN_USE_CASES:
-        out[f"c4_uc_{u}"] = 1.0 if uc == u else 0.0
     return out
 
 

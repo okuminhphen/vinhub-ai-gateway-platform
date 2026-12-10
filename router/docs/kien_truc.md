@@ -4,11 +4,10 @@
 
 ```
 request JSON ──► features.request.parse_request_parts
-                 │   tách system / user / tools / response_format / metadata
+                 │   tách system / user / tools / response_format (request chuẩn OpenAI)
                  ├─► features.text.format_request_text      → một chuỗi văn bản (chế độ B1)
                  │     embedding.encoder.SentenceEncoder    → vector 384 chiều (e5-small, mean pool, L2)
-                 ├─► features.request.extract_all_features  → 31 đặc trưng số (độ dài, mã, LaTeX, tiếng Việt, ...)
-                 │                                          + 21 one-hot domain / use_case (C4) = 52 cột
+                 ├─► features.request.extract_all_features  → 24 đặc trưng số (độ dài, tools, mã, LaTeX, tiếng Việt, ...)
                  └─► predictor.runtime.item_params
                        scaler → [emb ‖ feat] → PCA-64 → 3 LightGBM
                        → p_group (6 nhóm), b (độ khó), log a (clip ±2,5)
@@ -16,9 +15,9 @@ request JSON ──► features.request.parse_request_parts
                        P_raw[m] = Σ_g p_group[g] · σ(a·(θ[m,g] − b))     (θ từ sổ model)
                        P[m]     = isotonic(P_raw[m])                      (core.calibration)
                  policy.engine.PolicyEngine.decide
-                       chế độ τ ← header / metadata / domain / use_case / mặc định
+                       chế độ ← mode / header / app_id / mặc định
                        lọc cứng: hãng cho phép, model bị tắt, trần tiền, trần trễ
-                       core.selection.select_cheapest_above_tau → model, fallback_chain, hitl_required
+                       λ: max P − λ × giá (hoặc ngưỡng τ) → model, fallback_chain, hitl_required
 service.app ──► JSON trả về + một dòng log (băm nội dung, không lưu câu hỏi trừ khi bật)
 ```
 
@@ -36,7 +35,7 @@ Thời gian: nạp ~11 s (encoder + LightGBM), mỗi request p50 ≈ 125 ms, p95
 | `core.calibration` | Isotonic PAV đã fit, nội suy tuyến tính | `calibrator.json` |
 | `core.selection` | Rẻ nhất đạt τ; không ai đạt → P cao nhất; chuỗi dự phòng theo P giảm | Quy tắc mặc định là λ (`policy.engine`): max P − λ × giá |
 | `registry` | Schema v2, kiểm tra 6 nhóm + chung, giá, độ trễ `{ttfat_s, tok_s, source: estimated\|measured}`, trùng `api_model`; ghi atomic; `registry_version` = 12 ký tự đầu của SHA-256 nội dung chuẩn hóa | `artifacts/registry/models.json` |
-| `policy` | `configs/policies.yaml`: 5 chế độ, ánh xạ domain/use_case → chế độ, ngưỡng HITL; `SlidingLatencyTracker` nhận số đo thật từ `POST /latency` | Che PII (`policy.pii`) trước khi ghi log |
+| `policy` | `configs/policies.yaml`: 5 chế độ (τ, λ), ánh xạ app_id → chế độ, ngưỡng HITL; `SlidingLatencyTracker` nhận số đo thật từ `POST /latency` | Che PII (`policy.pii`) trước khi ghi log |
 | `graders` | 8 loại chấm, xem `bo_cham.md` | Không tốn tiền trừ `llm_judge` |
 | `providers` | `ChatClient(vendor).chat(...)`: điểm cuối tương thích OpenAI, stream SSE để đo TTFT, trả `ChatResult` (text, tool_calls, usage, ttfat_s, latency_s) | Khóa đọc từ `.env`; `GATEWAY_BASE_URL` ưu tiên nếu đặt |
 | `pipelines.add_model` | Quy trình thêm model, xem `them_model_moi.md` | Mọi bước tốn tiền đều dry-run mặc định |

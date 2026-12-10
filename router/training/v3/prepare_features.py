@@ -5,7 +5,6 @@ nên đặc trưng lúc train trùng với lúc chạy thật.
 
 Biến thể:
   rw          bản viết lại, cả 3.865 câu (3.561 train + 304 test), metadata như bản ghi
-  rw_nometa   bản viết lại, metadata rỗng (chỉ đặc trưng khác; embedding không phụ thuộc metadata)
   nat         (tham số nat) 480 câu tự nhiên đo khả năng phân nhóm, data/bo_phu/requests_natural.jsonl
 
 Đầu ra: data/v3/emb_rw.npy + .ids.json, data/v3/feat_<biến thể>.npz (ids, cols, X: mọi cột đặc trưng)
@@ -47,14 +46,12 @@ def main() -> None:
                           pooling=cfg["pooling"], revision=cfg.get("revision"))
     rw = load(paths.REQUESTS)
 
-    def run(recs: list[dict], name: str, emb: bool, drop_meta: bool = False) -> None:
+    def run(recs: list[dict], name: str, emb: bool) -> None:
         t0 = time.time()
         rows, seqs = [], []
         for r in recs:
-            rr = dict(r)
-            if drop_meta:
-                rr["meta"] = {}
-                rr["request"] = {k: v for k, v in r["request"].items() if k != "metadata"}
+            # chỉ request chuẩn OpenAI, không metadata
+            rr = {"request": {k: v for k, v in r["request"].items() if k != "metadata"}}
             parsed = parse_request_parts(rr)
             txt = format_request_text(parsed["full_question"], parsed["tools"], parsed["choices"], prefix=cfg["prefix"])
             n_full = enc.count_tokens(txt)
@@ -77,7 +74,6 @@ def main() -> None:
         run(load(paths.DATA / "bo_phu" / "requests_natural.jsonl"), "nat", emb=True)
         return
     run(rw, "rw", emb=True)
-    run(rw, "rw_nometa", emb=False, drop_meta=True)
 
 
 if __name__ == "__main__":

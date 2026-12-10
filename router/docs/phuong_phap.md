@@ -68,33 +68,33 @@ Với request chưa từng thấy, không có đáp án của model nào, nên `
 request ─► văn bản B1 (system + user + tools + schema nối lại, cắt 512 token đầu)
         ─► multilingual-e5-small → vector 384 chiều (mean pooling, chuẩn hóa L2)
         ─► PCA-64
-        ─► nối với 45 đặc trưng số đã chuẩn hóa
+        ─► nối với 24 đặc trưng số đã chuẩn hóa
         ─► 3 LightGBM: p_group (6 lớp) · b · log a (clip ±2,5)
 ```
 
-45 đặc trưng số: đặc trưng cấu trúc (độ dài ký tự/token/từ, phần vượt 512 token, số tool và tham số tool, tỉ lệ dấu tiếng Việt, code fence, LaTeX, tỉ lệ chữ số/chữ hoa/dấu câu, URL, ngoặc JSON, dấu hỏi, gạch đầu dòng) và one-hot `meta.domain` / `meta.use_case`. Khi train, 20 % câu bị xóa metadata để bộ đoán vẫn chạy được khi request không gửi metadata.
+24 đặc trưng số, chỉ lấy từ nội dung request chuẩn OpenAI: độ dài ký tự/token/từ, phần vượt 512 token, số tool và tham số tool, tỉ lệ dấu tiếng Việt, code fence, LaTeX, tỉ lệ chữ số/chữ hoa/dấu câu, URL, ngoặc JSON, dấu hỏi, gạch đầu dòng. Không dùng metadata (`domain`, `use_case`): request thật không có các trường này.
 
 Nhãn để train: `(a, b, g)` từ fit IRT **chỉ trên câu train**. Đánh giá OOF: 5 fold theo `group_id` (hai bản Việt/Anh của cùng nội dung luôn cùng fold), IRT fit riêng từng fold, đo trên 1.988 câu train có đủ 12 ô thật. Test 304 câu chỉ dùng để đo, không dùng để chọn cấu hình.
 
-**Cấu hình v3**: e5-small, B1 512 token, 45 đặc trưng, LightGBM trên PCA-64, hiệu chỉnh isotonic. OOF: log-loss 0,276, ECE 0,002. Đúng nhóm: OOF 97,2 %, test 94,1 %, 480 câu tự nhiên 68,3 %.
+**Cấu hình v3**: e5-small, B1 512 token, 24 đặc trưng, LightGBM trên PCA-64, hiệu chỉnh isotonic. OOF: log-loss 0,280, ECE 0,003. Đúng nhóm: test 87,8 %, 480 câu tự nhiên 62,9 %.
 
 ## 5. Quy tắc chọn và 5 chế độ
 
 1. Tính `P[m]` cho mọi model đang bật.
 2. Loại model vi phạm ràng buộc cứng của request (hãng không cho phép, không có trong `candidates`, vượt trần tiền hoặc trễ).
-3. Quy tắc mặc định **λ**: chọn model có `P[m] − λ × giá_ước_tính[m] / giá_tham_chiếu` lớn nhất. Giá ước tính theo từng câu = token vào × giá vào + token ra trung bình theo (model, nhóm) × giá ra. `dam_bao`, `dam_bao_cao` chỉ xét model có `P ≥` sàn (0,90; 0,98).
+3. Quy tắc mặc định **λ**: chọn model có `P[m] − λ × giá_ước_tính[m] / giá_tham_chiếu` lớn nhất. Giá ước tính theo từng câu = token vào × giá vào + token ra trung bình theo (model, nhóm) × giá ra. `dam_bao_cao` chỉ xét model có `P ≥ 0,975`.
 4. Quy tắc **ngưỡng** (gửi `tau` hoặc `selection_rule: threshold`): model rẻ nhất có `P ≥ τ`; không có thì `P` cao nhất.
 5. `fallback_chain`: các model còn lại, cho gateway thử tiếp khi gọi lỗi.
 
-λ mỗi chế độ chọn trên OOF sao cho tốn bằng quy tắc ngưỡng τ của cùng chế độ. Kết quả trên 304 câu test (100 % tiền = dùng Carbon cho mọi câu; Hydrogen một mình: 97,7 % đúng, 28,9 % tiền):
+5 mức chọn trên OOF (`scripts/v3/chia_muc.py`): `sieu_tiet_kiem` tốn bằng model rẻ nhất (Haiku), `dam_bao_cao` đúng nhiều nhất trên OOF, 3 mức giữa chia đều tiền theo thang log; τ tốn bằng λ cùng chế độ. Kết quả qua dịch vụ trên 304 câu test, request không metadata (100 % tiền = dùng Carbon cho mọi câu; Haiku một mình 90,1 % / 1,7 %; Carbon 98,4 % / 100 %; Neon, Opus 98,7 % / 82–86 %):
 
 | Chế độ | τ | λ | % đúng (test) | % tiền so với Carbon |
 |---|---|---|---|---|
-| sieu_tiet_kiem | 0,60 | 1,436 | 94,4 | 3,1 |
-| tiet_kiem | 0,70 | 1,212 | 95,1 | 3,8 |
-| can_bang | 0,80 | 0,275 | 96,7 | 13,0 |
-| dam_bao | 0,90 | 0,355 (sàn 0,90) | 97,0 | 16,7 |
-| dam_bao_cao | 0,98 | 0,100 (sàn 0,98) | 98,4 | 43,7 |
+| sieu_tiet_kiem | 0,05 | 35,90 | 91,1 | 1,6 |
+| tiet_kiem | 0,65 | 1,289 | 94,4 | 3,5 |
+| can_bang | 0,79 | 0,539 | 96,1 | 8,3 |
+| dam_bao | 0,88 | 0,180 | 97,4 | 18,8 |
+| dam_bao_cao | 0,975 | 14,53 (sàn 0,975) | 98,4 | 46,7 |
 
 Client vẫn đặt được `τ` bất kỳ.
 

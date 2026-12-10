@@ -23,7 +23,7 @@ Dữ liệu được xây cho bài toán gateway doanh nghiệp (đề AIP-01: y
   "id": "doc_0656", "split": "train",
   "request": {"model": "auto", "messages": [{"role": "system", "content": "..."}, {"role": "user", "content": "Tài liệu: ... Câu hỏi: ..."}],
               "tools": null, "response_format": null},
-  "meta": {"app_id": "cskh_oto", "domain": "o_to", "use_case": "rag_qa", "language": "vi", "n_tools": 0, "has_schema": false, "prompt_tokens": 1720},
+  "meta": {"language": "vi", "n_tools": 0, "has_schema": false, "prompt_tokens": 1720, "...": "..."},  // chú thích dữ liệu, router không dùng
   "eval": {"grading": "llm_judge", "answer": "...", "choices": null, "tests": null, "expected_tool_calls": null, "output_schema": null},
   "provenance": {"source": "...", "source_id": "...", "group_id": "...", "lang_origin": "vi", "irt_operation": "Đọc", "irt_subtype": "rag", "batch": "old_v1"}
 }

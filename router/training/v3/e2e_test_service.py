@@ -1,14 +1,13 @@
 """Kiểm đầu cuối: gửi 304 câu test qua chính dịch vụ router (POST /route), 5 chế độ,
 lấy model được chọn rồi tra đạt/trượt và chi phí thật trong data/benchmark/cell_cost_latency.npz.
 
-  python scripts/v3/e2e_test_service.py [--no-meta]
+  python scripts/v3/e2e_test_service.py
 
---no-meta: không gửi use_case/domain (giống Gateway P-135 hiện tại, chỉ gửi hội thoại).
-Đầu ra: reports/v3/e2e_test_service[_nometa].json
+Gửi đúng request chuẩn OpenAI của câu (không metadata), như gateway P-135.
+Đầu ra: reports/v3/e2e_test_service.json
 """
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -25,9 +24,6 @@ MODES = ["sieu_tiet_kiem", "tiet_kiem", "can_bang", "dam_bao", "dam_bao_cao"]
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--no-meta", action="store_true")
-    args = ap.parse_args()
     z = np.load(ROOT / "data" / "benchmark" / "cell_cost_latency.npz", allow_pickle=True)
     zpos = {str(x): k for k, x in enumerate(z["item_ids"])}
     zm = [str(x) for x in z["models"]]
@@ -44,8 +40,6 @@ def main() -> None:
         ok, cost, picks = 0, 0.0, {}
         for r in test:
             body = {**r["request"], "mode": mode}
-            if not args.no_meta:
-                body["metadata"] = {k: r["meta"].get(k) for k in ("use_case", "domain") if r["meta"].get(k)}
             resp = client.post("/route", json=body)
             assert resp.status_code == 200, resp.text
             m = resp.json()["model"]
@@ -56,8 +50,7 @@ def main() -> None:
         out["modes"][mode] = {"acc": ok / 304, "cost_pct_carbon": cost / carbon * 100, "cost_usd": cost, "picks": picks}
         print(f"{mode:15s} {ok / 304 * 100:5.1f}% đúng  {cost / carbon * 100:5.1f}% tiền  ({cost:.3f} USD)", flush=True)
     print(json.dumps(out["health"], ensure_ascii=False))
-    name = "e2e_test_service_nometa.json" if args.no_meta else "e2e_test_service.json"
-    (ROOT / "reports" / "v3" / name).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    (ROOT / "reports" / "v3" / "e2e_test_service.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

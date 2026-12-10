@@ -82,10 +82,6 @@ class RouterService:
         for k in ("tau", "mode", "selection_rule", "candidates"):
             if k in req:
                 meta.setdefault(k, req.pop(k))
-        hl = {k.lower(): v for k, v in headers.items()}
-        for hk, mk in (("x-router-domain", "domain"), ("x-router-use-case", "use_case")):
-            if hl.get(hk) and not meta.get(mk):
-                meta[mk] = str(hl[hk]).strip()
         if meta:
             req["metadata"] = meta
         is_direct = req.get("model") not in (None, "", "auto")
@@ -164,13 +160,12 @@ def create_app(cfg: dict[str, Any] | None = None) -> FastAPI:
 
     @app.post("/route", response_model=RouteResponse)
     def route(body: RouteRequest, x_router_mode: str | None = Header(default=None),
-              x_router_tau: str | None = Header(default=None), x_router_domain: str | None = Header(default=None),
-              x_router_use_case: str | None = Header(default=None), x_router_app_id: str | None = Header(default=None),
+              x_router_tau: str | None = Header(default=None),
+              x_router_app_id: str | None = Header(default=None),
               x_router_max_latency_ms: str | None = Header(default=None), x_router_max_cost_usd: str | None = Header(default=None),
               x_router_allowed_providers: str | None = Header(default=None),
               x_router_selection_rule: str | None = Header(default=None)):
         hdrs = {k: v for k, v in {"x-router-mode": x_router_mode, "x-router-tau": x_router_tau,
-                                  "x-router-domain": x_router_domain, "x-router-use-case": x_router_use_case,
                                   "x-router-app-id": x_router_app_id, "x-router-max-latency-ms": x_router_max_latency_ms,
                                   "x-router-max-cost-usd": x_router_max_cost_usd,
                                   "x-router-allowed-providers": x_router_allowed_providers,

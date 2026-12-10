@@ -11,7 +11,7 @@ from irt_router import paths
 from irt_router.core.calibration import apply_calibrator
 from irt_router.core.irt import PRIOR, Fit, fit_irt, fit_new_model, prob_correct
 from irt_router.core.selection import fallback_chain, select_cheapest_above_tau
-from irt_router.features.request import C4_COLS, V1_31_COLS, extract_all_features_from_parsed, parse_request_parts
+from irt_router.features.request import V1_31_COLS, extract_all_features_from_parsed, parse_request_parts
 from irt_router.registry.models import RegistryError, build_state, read_registry, upsert_model, validate_registry
 
 ORDER = ["re", "vua", "dat"]
@@ -66,14 +66,14 @@ def test_registry_rejects_bad_entries():
         validate_registry(dup, reg["groups"])
 
 
-def test_features_columns_and_c4():
+def test_features_columns_no_metadata():
     req = {"messages": [{"role": "user", "content": "Tính 2 + 2 bằng bao nhiêu? Trả lời ngắn."}],
-           "metadata": {"domain": "y_te", "use_case": "calculation"}}
+           "metadata": {"domain": "y_te", "use_case": "calculation"}}  # bị bỏ qua
     parsed = parse_request_parts(req)
     f = extract_all_features_from_parsed(parsed, n_tokens_full=20, n_tokens_q=15)
-    for c in V1_31_COLS + C4_COLS:
+    for c in V1_31_COLS:
         assert c in f
-    assert f["c4_dom_y_te"] == 1.0 and f["c4_uc_calculation"] == 1.0
+    assert not any(c.startswith("c4_") for c in f)
     assert f["lang_vi_detect"] == 1.0
     assert f["n_question_marks"] == 1
 
