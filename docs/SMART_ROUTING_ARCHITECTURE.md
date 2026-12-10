@@ -1,5 +1,7 @@
 # Dynamic Capability-Aware Zero-Shot Smart Routing Architecture (AIP-01)
 
+> **Lịch sử, không còn chạy.** Tài liệu này tả kiến trúc định tuyến bằng Jev (TypeSafe), dùng từ 06/12 đến 09/12/2026. Từ 10/12/2026 request `model=auto` do router IRT v3 tự host chọn model. Kiến trúc hiện tại: [Định tuyến bằng router IRT](architecture_diagram.md#định-tuyến-bằng-router-irt) · [Kiến trúc router](../router/docs/kien_truc.md) · [ADR 001](adr/001-irt-router-thay-jev.md). Phần lọc ứng viên và lược đồ `SmartRoutingObjective` bên dưới vẫn dùng chung cho router IRT.
+
 ## Overview
 
 AIP-01 replaces static difficulty-tier routing (`Easy/Medium/Hard` → `Cheap/Medium/Strong`) with **Dynamic Capability-Aware Zero-Shot Smart Routing** powered by the **Jev Decision Model** (TypeSafe `/v1/systemone` or OpenRouter `/api/alpha/decisions`).
