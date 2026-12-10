@@ -1,11 +1,12 @@
-# Chính sách định tuyến v3 (mặc định, chốt 10/12/2026): bộ đoán artifacts/predictor/v3, quy tắc lambda.
+# Chính sách định tuyến v3 (mặc định, chốt 10/12/2026): bộ đoán artifacts/predictor/v3 (hiệu chỉnh isotonic), quy tắc lambda.
 # Bản v2 cũ (τ cũ, quy tắc ngưỡng): configs/policies_v2.yaml + artifacts/registry/models_v2.json + artifacts/predictor/v2.
 #
 # Hai quy tắc chọn, cả hai được giữ (đổi bằng selection_rule ở đây, theo chế độ, hoặc
 # metadata.selection_rule / header x-router-selection-rule của từng request):
 #   threshold  rẻ nhất có P ≥ τ; không có thì P cao nhất (như v1/v2)
 #   lambda     max P − λ × giá_ước_tính / lambda_cost_ref_usd; dam_bao / dam_bao_cao chỉ xét model P ≥ lambda_floor
-# λ chọn trên OOF của v3 (1.988 câu train đủ 12 ô) sao cho chi phí thật bằng quy tắc ngưỡng mới cùng chế độ.
+# λ chọn trên OOF của v3 với P isotonic (1.988 câu train đủ 12 ô) sao cho chi phí thật bằng quy tắc ngưỡng mới cùng chế độ
+# (scripts/v3/lambda_isotonic.py, reports/v3/lambda_isotonic.json).
 # Số liệu: reports/v3/ket_qua_v3.md
 
 default_mode: can_bang
@@ -15,26 +16,26 @@ lambda_cost_ref_usd: 0.00872574        # giá trung bình 1 request của Carbon
 modes:
   sieu_tiet_kiem:
     tau: 0.60
-    lambda: 3.078
+    lambda: 1.436
     description: "Rẻ nhất có thể. Hợp chat thường, thử nghiệm."
   tiet_kiem:
     tau: 0.70
-    lambda: 0.794
+    lambda: 1.212
     description: "Ưu tiên tiền, chấp nhận sai thêm vài phần trăm."
   can_bang:
     tau: 0.80
-    lambda: 0.386
+    lambda: 0.275
     description: "Mặc định."
   dam_bao:
     tau: 0.90
-    lambda: 0.326
+    lambda: 0.355
     lambda_floor: 0.90
     description: "Chất lượng gần model mạnh nhất với ít tiền hơn nhiều."
     hitl_if_max_p_below: 0.80
     hitl_pick_highest_p: true
   dam_bao_cao:
     tau: 0.98
-    lambda: 0.134
+    lambda: 0.100
     lambda_floor: 0.98
     description: "Y tế, pháp lý, tài chính: không chấp nhận rủi ro."
     hitl_if_max_p_below: 0.90

@@ -4,18 +4,18 @@ Dịch vụ HTTP chọn model cho request `model="auto"` của gateway P-135. Ba
 
 ## 1. Cách chọn model
 
-- Bộ đoán dự đoán nhóm câu hỏi (6 nhóm), độ khó `b`, độ phân biệt `a` và độ bất định `σ_b` của câu hỏi. Năng lực `θ` của từng model theo nhóm lấy từ `artifacts/registry/models.json`.
-- P(model làm đúng) = Σ_nhóm p(nhóm) · σ(a(θ − b) / √(1 + π a² σ_b² / 8)).
+- Bộ đoán dự đoán nhóm câu hỏi (6 nhóm), độ khó `b` và độ phân biệt `a` của câu hỏi. Năng lực `θ` của từng model theo nhóm lấy từ `artifacts/registry/models.json`.
+- P(model làm đúng) = isotonic(Σ_nhóm p(nhóm) · σ(a(θ − b))). Bảng isotonic (`calibrator.json`) học từ dữ liệu train để kéo P về đúng tỉ lệ đúng thật (chốt 10/12/2026, thay cách dùng độ bất định σ_b).
 - Quy tắc mặc định **lambda**: chọn model có `P − λ × giá ước tính / giá tham chiếu` lớn nhất. Chế độ `dam_bao`, `dam_bao_cao` có thêm sàn P (0,90 và 0,98).
 - Quy tắc cũ **threshold** (model rẻ nhất có P ≥ τ) vẫn dùng được: gửi `selection_rule: "threshold"` hoặc `tau`.
 
 | Chế độ | τ (threshold) | λ |
 |---|---|---|
-| sieu_tiet_kiem | 0,60 | 3,078 |
-| tiet_kiem | 0,70 | 0,794 |
-| can_bang (mặc định) | 0,80 | 0,386 |
-| dam_bao | 0,90 | 0,326 (sàn 0,90) |
-| dam_bao_cao | 0,98 | 0,134 (sàn 0,98) |
+| sieu_tiet_kiem | 0,60 | 1,436 |
+| tiet_kiem | 0,70 | 1,212 |
+| can_bang (mặc định) | 0,80 | 0,275 |
+| dam_bao | 0,90 | 0,355 (sàn 0,90) |
+| dam_bao_cao | 0,98 | 0,100 (sàn 0,98) |
 
 Gateway gửi `candidates` (tên API các model đang bật và có key), router chỉ chọn trong danh sách đó.
 
@@ -33,7 +33,7 @@ Gateway gửi `candidates` (tên API các model đang bật và có key), router
 |---|---|
 | `src/irt_router/` | Mã dịch vụ |
 | `configs/` | Chế độ, τ, λ (`policies.yaml`), dịch vụ, hãng, bộ chấm |
-| `artifacts/predictor/v3/` | Bộ đoán v3: PCA-64 + LightGBM (`lgbm_bundle.pkl`, có đầu phân vị cho σ_b), chuẩn hóa đặc trưng, tham số IRT |
+| `artifacts/predictor/v3/` | Bộ đoán v3: PCA-64 + LightGBM (`lgbm_bundle.pkl`), bảng isotonic (`calibrator.json`), chuẩn hóa đặc trưng, tham số IRT |
 | `artifacts/registry/models.json` | θ của 12 model theo 6 nhóm, giá, số token ra trung bình theo nhóm |
 | `artifacts/cost_latency/` | Giá (đã soát lại cho v3, `price_audit_v3.json`) và độ trễ |
 | `data/anchors/` | Bộ câu neo cho `irt-router add-model` |

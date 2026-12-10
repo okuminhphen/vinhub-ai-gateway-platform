@@ -1,7 +1,7 @@
 {
  "version": "v3",
  "created_at": "2026-12-09T23:19:32.258179+07:00",
- "description": "Bộ viết lại 3.561 câu train; IRT 2PL đạt/trượt; C1 (45 đặc trưng, xóa 20% c4); σ_b quantile",
+ "description": "Bộ viết lại 3.561 câu train; IRT 2PL đạt/trượt; C1 (45 đặc trưng, xóa 20% c4); hiệu chỉnh P bằng isotonic (calibrator.json); đầu σ_b còn trong gói nhưng không dùng",
  "embedding": {
   "emb_cfg": "A2_e5_small",
   "model_key": "e5_small",
@@ -28,7 +28,7 @@
   },
   "c4_metadata_dropout_train": 0.2
  },
- "uncertainty": "sigma_b",
+ "uncertainty": "isotonic",
  "sigma_b": {
   "method": "quantile_q10_q90",
   "z_span": 2.5631,
@@ -216,5 +216,5 @@
    "Đọc": 1.6021104732923253
   }
  },
- "exp_name": "v3_sigma_b"
+ "exp_name": "v3_isotonic"
 }

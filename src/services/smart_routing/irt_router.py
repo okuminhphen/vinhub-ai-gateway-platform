@@ -7,7 +7,7 @@ Luồng (cùng chữ ký route() mà Gateway gọi):
      GET /models: tên API). Khớp theo tên API = models.model_name. Hãng chưa có key thì Gateway không nạp
      model của hãng đó nên router không chọn tới.
   3. POST {ROUTER_URL}/route với cả hội thoại (đã che PII) và `candidates` = tên API các model hợp lệ.
-     Router v3 tự chọn (P có độ bất định σ_b, quy tắc P − λ × giá theo từng câu, chế độ suy từ policy) và
+     Router v3 tự chọn (P hiệu chỉnh isotonic, quy tắc P − λ × giá theo từng câu, chế độ suy từ policy) và
      trả `model` + `fallback_chain`, chỉ trong các model đã gửi.
   4. Gateway chạy model được chọn; lỗi thì chạy lần lượt theo `fallback_chain` của router.
   5. Router không trả lời: ROUTER_DEFAULT_MODEL trước, rồi các model còn lại theo giá/độ trễ.
