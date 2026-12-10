@@ -188,23 +188,76 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
         assert {name: after[name] for name in before} == before
         assert users.get_app(application.id) == application
         assert users.resolve_key(raw_key).key_id == key.id
-        # Migration 027 (router IRT) tắt mọi model ngoài 5 provider `irt_*`: model demo cũ còn nguyên
-        # cùng giá nhưng bị tắt, nên demo cũ phải được bật lại trước khi dùng.
+        # Migration 028 xóa hẳn catalog ngoài 5 provider `irt_*` của router IRT (027): model demo cũ
+        # cùng giá không còn, demo cũ phải seed lại catalog.
         assert develop_demo is not None
         with pytest.raises(ValueError, match="Seed the matching local F03 catalog"):
             load_demo_catalog(postgres_url, config)
 
         admin = login(client, ADMIN)
-        models = fixture_rows(client.get(MODELS, headers=admin))
-        assert [model["model_name"] for model in models] == ["develop-demo-model"]
-        assert models[0]["enabled"] is False
-        assert models[0]["prices"][0]["price_in"] == "0.05"
+        assert fixture_rows(client.get(MODELS, headers=admin)) == []
+        assert fixture_rows(client.get(PROVIDERS, headers=admin)) == []
         assert client.get(POLICIES, headers=admin).json()["items"] == []
         assert read_candidate_snapshot(postgres_url, demo_binding(config)[1], demo_version) is None
         assert read_active_snapshot(postgres_url, application.id) is None
         _, managed_models = seed_catalog(client, admin)
         draft = save_policy(client, admin, policy_body(managed_models, application_id=application.id))
         assert read_candidate_snapshot(postgres_url, draft["id"], draft["version"]).seq == 2
+
+
+
+def test_migration_028_drops_pre_irt_catalog_and_its_history(postgres_url, tmp_path, monkeypatch):
+    """028 xóa provider/model/giá/key ngoài `irt_*` và request có lượt gọi tới model cũ; giữ phần router."""
+    for migration in db.MIGRATIONS.glob("*.sql"):
+        if migration.name < "028_drop_pre_irt_catalog.sql":
+            copyfile(migration, tmp_path / migration.name)
+    with monkeypatch.context() as legacy:
+        legacy.setattr(db, "MIGRATIONS", tmp_path)
+        db.migrate(postgres_url)
+
+    users = PostgresApplicationStore(postgres_url)
+    user = users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
+    app_id = users.create_app(user, "Pre-IRT app", None).id
+    now = datetime.now(UTC)
+    with open_postgres(postgres_url) as conn:
+        conn.execute("""
+            INSERT INTO providers (id, name, base_url, secret_ref, kind, status)
+            VALUES ('legacy_openai', 'OpenAI', 'https://api.openai.com/v1', 'OPENAI_API_KEY', 'external', 'active')
+        """)
+        conn.execute("""
+            INSERT INTO models (id, provider_id, model_name, enabled)
+            VALUES ('legacy-nano', 'legacy_openai', 'gpt-5-nano', false)
+        """)
+        legacy_price = conn.execute("""
+            INSERT INTO model_prices (model_id, price_in, price_out, effective_from)
+            VALUES ('legacy-nano', 0.05, 0.40, %s) RETURNING id
+        """, (now,)).fetchone()["id"]
+        irt_price = conn.execute("""
+            INSERT INTO model_prices (model_id, price_in, price_out, effective_from)
+            VALUES ('irt_alibaba-qwen-flash', 0.05, 0.40, %s) RETURNING id
+        """, (now,)).fetchone()["id"]
+        for request_id, model_id, price_id in (("req_legacy", "legacy-nano", legacy_price),
+                                                ("req_irt", "irt_alibaba-qwen-flash", irt_price)):
+            conn.execute("INSERT INTO requests (id, application_id, created_at, status) VALUES (%s, %s, %s, 'error')",
+                         (request_id, app_id, now))
+            conn.execute("""
+                INSERT INTO request_attempts (request_id, attempt_number, model_id, model_price_id, dispatched_at, status)
+                VALUES (%s, 1, %s, %s, %s, 'error')
+            """, (request_id, model_id, price_id, now))
+
+    db.migrate(postgres_url)
+
+    with open_postgres(postgres_url) as conn:
+        providers = {row["id"] for row in conn.execute("SELECT id FROM providers")}
+        models = {row["id"] for row in conn.execute("SELECT id FROM models")}
+        requests = {row["id"] for row in conn.execute("SELECT id FROM requests")}
+        attempts = {row["model_id"] for row in conn.execute("SELECT model_id FROM request_attempts")}
+        prices = {row["model_id"] for row in conn.execute("SELECT DISTINCT model_id FROM model_prices")}
+    assert providers == {"irt_openai", "irt_google", "irt_anthropic", "irt_deepseek", "irt_alibaba"}
+    assert "legacy-nano" not in models and "irt_alibaba-qwen-flash" in models and len(models) == 12
+    assert requests == {"req_irt"}
+    assert attempts == {"irt_alibaba-qwen-flash"}
+    assert "legacy-nano" not in prices
 
 
 @pytest.fixture

@@ -5,6 +5,7 @@ import { Card, DataTable, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } 
 import { ApiClientError } from "@/lib/f02Api";
 import { f03Api, messageOf, type CatalogModel, type PriceInput, type Provider } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
+import { routerModelLabel, routerModelStatus, sortCatalogModels, type RouterCatalog } from "@/lib/routingReason";
 
 const heading = "mb-4 flex flex-wrap items-center justify-between gap-3";
 const fields = "grid gap-4 sm:grid-cols-2";
@@ -426,6 +427,14 @@ export function ModelsPanel({ models, providers, refresh }: {
   const [notice, setNotice] = useState("");
   const providersById = new Map(providers.map((provider) => [provider.id, provider]));
   const [checkedAt, setCheckedAt] = useState(0);
+  const [routerCatalog, setRouterCatalog] = useState<RouterCatalog>();
+  useEffect(() => {
+    let live = true;
+    f03Api.routerModels()
+      .then((catalog) => { if (live) setRouterCatalog(catalog); })
+      .catch(() => { if (live) setRouterCatalog({ available: false, provider_ids: [], api_models: [] }); });
+    return () => { live = false; };
+  }, [models]);
   useEffect(() => {
     const timer = window.setTimeout(() => setCheckedAt(Date.now()), 0);
     const refreshTime = window.setInterval(() => setCheckedAt(Date.now()), 30_000);
@@ -433,7 +442,7 @@ export function ModelsPanel({ models, providers, refresh }: {
   }, []);
   const canAddModel = providers.some((provider) => provider.verified_at && provider.status === "active");
   const query = search.trim().toLowerCase();
-  const filteredModels = query
+  const filteredModels = sortCatalogModels(query
     ? models.filter((row) => {
         const providerName = providersById.get(row.provider_id)?.name ?? "";
         return (
@@ -442,7 +451,7 @@ export function ModelsPanel({ models, providers, refresh }: {
           providerName.toLowerCase().includes(query)
         );
       })
-    : models;
+    : models, routerCatalog);
 
   return <div className="space-y-4">
     <Card>
@@ -486,6 +495,13 @@ export function ModelsPanel({ models, providers, refresh }: {
           </div> },
           { header: tr("Token đầu ra", "Output tokens"), className: "whitespace-nowrap", cell: (row) => typeof row.capabilities.max_output_tokens === "number" ? row.capabilities.max_output_tokens : "—" },
           { header: tr("Trạng thái", "Status"), cell: (row) => <StatusBadge tone={row.enabled ? "green" : "gray"}>{row.enabled ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled")}</StatusBadge> },
+          { header: "Router IRT", cell: (row) => {
+            const status = routerModelStatus(row, routerCatalog);
+            return <span title={status === "unknown_to_router"
+              ? tr("Cần đo năng lực model trong router (router/docs/them_model_moi.md) trước khi router chọn được.",
+                "Measure the model in the router first (router/docs/them_model_moi.md).")
+              : undefined}><StatusBadge tone={status === "selectable" ? "green" : status === "checking" ? "gray" : "amber"}>{routerModelLabel(status)}</StatusBadge></span>;
+          } },
           { header: tr("Xác minh", "Verification"), cell: (row) => <VerificationBadge verifiedAt={row.verified_at} /> },
           { header: tr("Policy mới", "New policy"), cell: (row) => {
             if (!checkedAt) return tr("Đang kiểm tra…", "Checking…");

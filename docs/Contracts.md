@@ -284,6 +284,7 @@ Content-Type: application/json
 | PATCH | `/api/v1/admin/providers/{id}` | Admin | Cập nhật trạng thái/cấu hình hoặc xác minh lại |
 | GET | `/api/v1/admin/providers/{id}/available-models` | Admin | Model ID do hãng liệt kê cho provider đang bật và đã xác minh |
 | GET/POST | `/api/v1/admin/models` | Admin | Danh sách / gọi thử model rồi tạo |
+| GET | `/api/v1/admin/router/models` | Admin | Router IRT: `{available, provider_ids, api_models}`. `api_models` là tên API router chấm điểm được, rẻ → đắt, bỏ model router tắt; router không trả lời thì `available=false`. Trang Models dùng để gắn nhãn "Router chọn được" |
 | PATCH | `/api/v1/admin/models/{id}` | Admin | Cập nhật model hoặc gọi thử lại |
 | GET/POST | `/api/v1/admin/routing-policies` | Admin | Danh sách / tạo policy draft |
 | PATCH | `/api/v1/admin/routing-policies/{id}` | Admin | Sửa draft, sinh `version` mới |

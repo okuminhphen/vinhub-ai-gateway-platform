@@ -113,3 +113,33 @@ export function attemptChain(calls: readonly AttemptLike[] | undefined): ChainSt
         : c.status === "timeout" ? tr("hết thời gian chờ", "timed out") : tr("thất bại", "failed"),
   }));
 }
+
+/** GET /admin/router/models: model router IRT chấm điểm được (tên API) và provider router được chọn. */
+export type RouterCatalog = { available: boolean; provider_ids: string[]; api_models: string[] };
+export type RouterModelStatus = "selectable" | "unknown_to_router" | "not_router_provider" | "router_unavailable" | "checking";
+type CatalogRow = { provider_id: string; model_name: string; enabled: boolean; display_name?: string | null };
+
+/** Router có thể chọn model này không. `catalog` undefined: đang hỏi router. */
+export function routerModelStatus(model: CatalogRow, catalog: RouterCatalog | undefined): RouterModelStatus {
+  if (!catalog) return "checking";
+  if (catalog.provider_ids.length && !catalog.provider_ids.includes(model.provider_id)) return "not_router_provider";
+  if (!catalog.available) return "router_unavailable";
+  return catalog.api_models.includes(model.model_name) ? "selectable" : "unknown_to_router";
+}
+
+export function routerModelLabel(status: RouterModelStatus): string {
+  switch (status) {
+    case "selectable": return tr("Router chọn được", "Router can pick");
+    case "unknown_to_router": return tr("Router chưa biết model này", "Unknown to the router");
+    case "not_router_provider": return tr("Provider ngoài router", "Not a router provider");
+    case "router_unavailable": return tr("Không hỏi được router", "Router unreachable");
+    default: return tr("Đang kiểm tra…", "Checking…");
+  }
+}
+
+/** Model đang bật lên trước, trong đó model router chọn được lên trước nữa, rồi theo tên. */
+export function sortCatalogModels<T extends CatalogRow>(models: T[], catalog: RouterCatalog | undefined): T[] {
+  const rank = (m: T) => (m.enabled ? 0 : 2) + (routerModelStatus(m, catalog) === "selectable" ? 0 : 1);
+  const name = (m: T) => (m.display_name || m.model_name).toLowerCase();
+  return [...models].sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)));
+}

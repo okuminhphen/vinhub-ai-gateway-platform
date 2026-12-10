@@ -58,6 +58,7 @@ from src.services.postgres_policy_store import PostgresPolicyStore, policy_trans
 from src.services.postgres_regression import PostgresRegressionStore
 from src.services.response_cache import STORE_ERRORS
 from src.services.runtime_drift import check_active_policies, check_scope, log_runtime_checks
+from src.services.smart_routing.irt_router import IrtRouter, IrtRouterError
 from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
 from src.services.smart_routing.model_registry import DynamicModelRegistry
 
@@ -245,6 +246,25 @@ def list_available_models(
     provider_id: str, actor: AdminDep, catalog: CatalogWriterDep,
 ) -> dict[str, list[dict[str, str]]]:
     return {"items": [{"id": name} for name in catalog.available_model_ids(actor, provider_id)]}
+
+
+# ── router IRT ──
+@router.get("/admin/router/models")
+async def list_router_models(request: Request, actor: AdminDep) -> dict:
+    """F01/F03: model router IRT chấm điểm được (tên API) và các provider router được phép chọn.
+
+    Trang Models dùng để báo model nào router chọn được. Router không trả lời thì `available=false`.
+    """
+    del actor  # chỉ Platform Admin
+    smart = getattr(getattr(request.app.state, "gateway", None), "smart_router", None)
+    if not isinstance(smart, IrtRouter):
+        return {"available": False, "provider_ids": [], "api_models": []}
+    provider_ids = sorted(smart.provider_ids)
+    try:
+        order, api_map = await smart.client.catalog()
+    except IrtRouterError:
+        return {"available": False, "provider_ids": provider_ids, "api_models": []}
+    return {"available": True, "provider_ids": provider_ids, "api_models": [api_map[name] for name in order]}
 
 
 # ── models ──

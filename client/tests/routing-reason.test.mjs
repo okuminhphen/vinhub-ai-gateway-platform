@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const compiled = path.join(process.env.F05_CONTRACT_DIR, "compiled");
 const lib = await import(pathToFileURL(path.join(compiled, "lib", "routingReason.js")).href);
 const { FallbackChain, FallbackLine } = await import(pathToFileURL(path.join(compiled, "components", "FallbackNotice.js")).href);
-const { routingReasonText, attemptChain, attemptErrorLabel, ATTEMPT_ERROR_CODES, isIrtDecision } = lib;
+const { routingReasonText, attemptChain, attemptErrorLabel, ATTEMPT_ERROR_CODES, isIrtDecision, routerModelStatus, sortCatalogModels } = lib;
 
 const decision = (source, extra = {}) => ({
   strategy: "dynamic_jev_routing:balanced", selected_model: "gemini-3.5-flash-lite",
@@ -85,4 +85,24 @@ test("chỉ quyết định của router IRT mới dùng nhãn IRT, trace Jev c�
   assert.equal(isIrtDecision({ strategy: "dynamic_jev_routing:balanced" }), false);
   assert.equal(isIrtDecision(null), false);
   assert.equal(isIrtDecision(undefined), false);
+});
+
+test("nhãn router cho biết model nào router IRT chọn được", () => {
+  const catalog = { available: true, provider_ids: ["irt_openai"], api_models: ["gpt-5.6-luna"] };
+  assert.equal(routerModelStatus({ provider_id: "irt_openai", model_name: "gpt-5.6-luna", enabled: true }, catalog), "selectable");
+  assert.equal(routerModelStatus({ provider_id: "irt_openai", model_name: "gpt-7-new", enabled: true }, catalog), "unknown_to_router");
+  assert.equal(routerModelStatus({ provider_id: "groq", model_name: "gpt-5.6-luna", enabled: true }, catalog), "not_router_provider");
+  assert.equal(routerModelStatus({ provider_id: "irt_openai", model_name: "gpt-5.6-luna", enabled: true }, { ...catalog, available: false }), "router_unavailable");
+  assert.equal(routerModelStatus({ provider_id: "irt_openai", model_name: "gpt-5.6-luna", enabled: true }, undefined), "checking");
+});
+
+test("danh sách model xếp model router chọn được lên đầu, model tắt xuống cuối", () => {
+  const catalog = { available: true, provider_ids: ["irt_openai"], api_models: ["b-router"] };
+  const rows = [
+    { provider_id: "irt_openai", model_name: "a-off", enabled: false },
+    { provider_id: "irt_openai", model_name: "c-unknown", enabled: true },
+    { provider_id: "irt_openai", model_name: "b-router", enabled: true },
+  ];
+  assert.deepEqual(sortCatalogModels(rows, catalog).map((m) => m.model_name), ["b-router", "c-unknown", "a-off"]);
+  assert.equal(rows[0].model_name, "a-off", "không sửa mảng gốc");
 });
