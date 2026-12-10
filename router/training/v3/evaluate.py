@@ -9,7 +9,7 @@ Nguồn:
 
 Đo:
   - OOF v3 (câu train có đủ 12 ô thật, ngoài fold -1): chọn λ cho từng chế độ, so quy tắc.
-  - Test 304 (đủ 12 ô thật): v1, v2, v3 trên bản viết lại (có / không metadata) và bản gốc.
+  - Test 304 (đủ 12 ô thật), request chuẩn OpenAI, không metadata.
   - Khả năng phân nhóm trên 480 câu tự nhiên.
   - Độ lệch b của v3 trên OOF (theo nhóm, theo độ khó) và bản sửa b (hồi quy đơn điệu, cross-fit trên OOF).
 Đầu ra: reports/v3/ket_qua_danh_gia.json, reports/v3/ket_qua_danh_gia.md
@@ -286,7 +286,7 @@ def main() -> None:
         return te, E[[ep[i] for i in te]], fe
 
     R["test"] = {}
-    for tag, emb, feat in (("rw", "rw", "rw"), ("rw_nometa", "rw", "rw_nometa")):
+    for tag, emb, feat in (("rw", "rw", "rw"),):
         te, E, fe = load_set(emb, feat)
         Yt, Ct, rt, it = cells(te)
         assert rt.all() and len(te) == 304

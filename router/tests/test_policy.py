@@ -25,7 +25,7 @@ def test_default_mode_and_tau(engine):
     P = _P(engine.order_cheap, 3)
     pg = {"Biến đổi": 0.9, "Hành động": 0.02, "Kiến thức": 0.02, "Suy luận": 0.02, "Sáng tạo": 0.02, "Đọc": 0.02}
     d = engine.decide({"question": "xin chào", "metadata": {"selection_rule": "threshold"}}, P, pg)
-    assert d["mode"] == "can_bang" and d["tau"] == 0.80
+    assert d["mode"] == "can_bang" and d["tau"] == 0.79
     assert d["model"] == engine.order_cheap[3]
     assert d["fallback_chain"][0] == engine.order_cheap[4]
 
@@ -53,15 +53,15 @@ def test_tau_override_and_mode(engine):
     d = engine.decide({"question": "a", "metadata": {"tau": 0.2}}, P, pg)
     assert d["model"] == engine.order_cheap[0]
     d2 = engine.decide({"question": "a", "metadata": {"mode": "dam_bao_cao"}}, P, pg)
-    assert d2["mode"] == "dam_bao_cao" and d2["tau"] == 0.98
+    assert d2["mode"] == "dam_bao_cao" and d2["tau"] == 0.975
     with pytest.raises(ValueError):
         engine.decide({"question": "a", "metadata": {"mode": "khong_co"}}, P, pg)
 
 
-def test_domain_mapping_and_hitl(engine):
+def test_hitl_dam_bao_cao(engine):
     pg = {g: 1 / 6 for g in ("Biến đổi", "Hành động", "Kiến thức", "Suy luận", "Sáng tạo", "Đọc")}
     P = {m: 0.5 for m in engine.order_cheap}
-    d = engine.decide({"question": "a", "metadata": {"domain": "y_te"}}, P, pg)
+    d = engine.decide({"question": "a", "metadata": {"mode": "dam_bao_cao"}}, P, pg)
     assert d["mode"] == "dam_bao_cao" and d["hitl_required"] is True and d["fallback"] is True
 
 

@@ -3,7 +3,7 @@
 | File | Nội dung |
 |---|---|
 | `configs/service.yaml` | host, port, backend, thư mục log, `log_text`, cửa sổ độ trễ trượt. Biến `IRT_ROUTER_*` ghi đè. |
-| `configs/policies.yaml` | 5 chế độ τ với mô tả, ngưỡng HITL; ánh xạ `domain` / `use_case` → chế độ; `chars_per_token` để ước tính token; mặc định `can_bang`. |
+| `configs/policies.yaml` | 5 chế độ τ với mô tả, ngưỡng HITL; ánh xạ `app_id` → chế độ; `chars_per_token` để ước tính token; mặc định `can_bang`. |
 | `configs/judges.yaml` | Điểm đạt (7/10), giám khảo theo hãng của model được chấm, `recheck_code_fails_with_llm`. |
 | `configs/providers.yaml` | `base_url` tương thích OpenAI và tên biến môi trường chứa khóa của 5 hãng; gateway chung; `timeout_s`, `max_tokens`, `temperature` mặc định khi chạy model mới. |
 | `.env` | Khóa API (chỉ cần khi thêm model), `IRT_ROUTER_ADMIN_TOKEN`. Không commit. |
@@ -14,9 +14,10 @@ Thứ tự ưu tiên khi quyết định chế độ cho một request:
 
 1. header `x-router-mode: <tên chế độ>` hoặc `metadata.mode`;
 2. header `x-router-tau: 0.9` hoặc `metadata.tau` (τ tùy ý, không cần tên chế độ);
-3. `metadata.domain` (y_te, phap_ly → dam_bao_cao; tai_chinh → dam_bao);
-4. `metadata.use_case` (chat → tiet_kiem; coding, text_to_sql, agent_tool → dam_bao);
-5. mặc định `can_bang`.
+3. `metadata.app_id` nếu có trong `mappings.app_id`;
+4. mặc định `can_bang`.
+
+Router không dùng `domain` / `use_case`: request chuẩn OpenAI không có các trường này.
 
 Ràng buộc cứng (model không đạt bị loại trước khi chọn): `x-router-allowed-providers: openai,google`, `x-router-max-cost-usd`, `x-router-max-latency-ms`. Độ trễ so với ước tính của sổ, hoặc với trung vị cửa sổ trượt (50 số đo gần nhất mỗi model) ngay khi có số đo thật qua `POST /latency`.
 

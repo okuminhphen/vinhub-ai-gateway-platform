@@ -37,7 +37,7 @@ Cách 2, đẩy lên registry (Docker Hub, GHCR, ECR) rồi họ `docker pull`.
 
 Cách 3, chạy một bản trên máy chủ của bạn và cho họ URL (phần AWS dưới). Đặt reverse proxy (Caddy/Nginx) có HTTPS và một khóa đơn giản ở proxy nếu để lộ ra Internet; bản thân dịch vụ không có xác thực cho `/route` (chỉ admin có Bearer token).
 
-Client tích hợp: gửi `POST /route` với body OpenAI-format (`messages`, tùy chọn `tools`, `response_format`, `metadata.domain|use_case|mode`), hoặc header `x-router-mode`, `x-router-max-latency-ms`, `x-router-max-cost-usd`, `x-router-allowed-providers`. Dùng `model`/`api_model` trả về để gọi LLM; nếu lỗi thì đi tiếp `fallback_chain`. Sau khi gọi, báo `POST /latency {model, latency_s, ttfat_s}` để router dùng số đo thật thay ước tính.
+Client tích hợp: gửi `POST /route` với body OpenAI-format (`messages`, tùy chọn `tools`, `response_format`, `mode`, `candidates`), hoặc header `x-router-mode`, `x-router-max-latency-ms`, `x-router-max-cost-usd`, `x-router-allowed-providers`. Dùng `model`/`api_model` trả về để gọi LLM; nếu lỗi thì đi tiếp `fallback_chain`. Sau khi gọi, báo `POST /latency {model, latency_s, ttfat_s}` để router dùng số đo thật thay ước tính.
 
 ## AWS
 

@@ -4,7 +4,7 @@ Thứ tự áp dụng cho một request:
   (1) request.model != "auto"  → đi thẳng model đó, không định tuyến
   (2) Lọc cứng: model enabled, nhà cung cấp được phép, hỗ trợ tools / structured output, cửa sổ ngữ cảnh, PII,
       danh sách candidates của client (nếu có)
-  (3) Chọn chế độ: metadata.mode (hoặc preset) > app_id > domain > use_case > mặc định
+  (3) Chọn chế độ: metadata.mode (hoặc preset) > app_id > mặc định
   (4) Ghi đè từ metadata / header: tau, max_latency_ms, max_cost_usd
   (5) Chọn (selection_rule, đặt trong policies.yaml, theo chế độ, hoặc metadata/header x-router-selection-rule):
         threshold: rẻ nhất có P ≥ τ và trễ ước tính ≤ L; không đạt thì P cao nhất thỏa L; không thỏa L thì nhanh nhất
@@ -86,8 +86,6 @@ def extract_client_metadata(req: dict[str, Any], headers: dict[str, str] | None 
     mode = pick("mode", "x-router-mode") or pick("preset", "x-router-preset")
     return {
         "app_id": (str(pick("app_id", "x-router-app-id")).strip() or None) if pick("app_id", "x-router-app-id") else None,
-        "domain": (str(pick("domain", "x-router-domain")).strip() or None) if pick("domain", "x-router-domain") else None,
-        "use_case": (str(pick("use_case", "x-router-use-case")).strip() or None) if pick("use_case", "x-router-use-case") else None,
         "mode": str(mode).strip() if mode else None,
         "tau": fnum(pick("tau", "x-router-tau")) if pick("tau", "x-router-tau") is not None else fnum(pick("quality_floor", "x-router-quality-floor")),
         "max_latency_ms": fnum(pick("max_latency_ms", "x-router-max-latency-ms")),
@@ -182,7 +180,7 @@ class PolicyEngine:
                 raise ValueError(f"Chế độ không tồn tại: {cm['mode']!r}. Hỗ trợ: {sorted(modes)}")
             return cm["mode"], f"metadata.mode={cm['mode']}"
         maps = self.policies.get("mappings", {})
-        for key in ("app_id", "domain", "use_case"):
+        for key in ("app_id",):
             v = cm.get(key)
             if v and v in maps.get(key, {}):
                 return maps[key][v], f"{key}={v} -> {maps[key][v]}"

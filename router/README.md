@@ -9,13 +9,15 @@ Dịch vụ HTTP chọn model cho request `model="auto"` của gateway P-135. Ba
 - Quy tắc mặc định **lambda**: chọn model có `P − λ × giá ước tính / giá tham chiếu` lớn nhất. Chế độ `dam_bao`, `dam_bao_cao` có thêm sàn P (0,90 và 0,98).
 - Quy tắc cũ **threshold** (model rẻ nhất có P ≥ τ) vẫn dùng được: gửi `selection_rule: "threshold"` hoặc `tau`.
 
-| Chế độ | τ (threshold) | λ |
-|---|---|---|
-| sieu_tiet_kiem | 0,60 | 1,436 |
-| tiet_kiem | 0,70 | 1,212 |
-| can_bang (mặc định) | 0,80 | 0,275 |
-| dam_bao | 0,90 | 0,355 (sàn 0,90) |
-| dam_bao_cao | 0,98 | 0,100 (sàn 0,98) |
+| Chế độ | τ (threshold) | λ | % đúng / % tiền (304 câu test) |
+|---|---|---|---|
+| sieu_tiet_kiem | 0,05 | 35,90 | 91,1 / 1,6 |
+| tiet_kiem | 0,65 | 1,289 | 94,4 / 3,5 |
+| can_bang (mặc định) | 0,79 | 0,539 | 96,1 / 8,3 |
+| dam_bao | 0,88 | 0,180 | 97,4 / 18,8 |
+| dam_bao_cao | 0,975 | 14,53 (sàn 0,975) | 98,4 / 46,7 |
+
+Request chuẩn OpenAI, không metadata, đo qua dịch vụ. Haiku một mình: 90,1 / 1,7. Carbon: 98,4 / 100. % tiền so với dùng Carbon cho mọi câu. Bảng đầy đủ: `docs/v3/bang_ket_qua.html`.
 
 Gateway gửi `candidates` (tên API các model đang bật và có key), router chỉ chọn trong danh sách đó.
 

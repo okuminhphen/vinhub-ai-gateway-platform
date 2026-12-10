@@ -1,7 +1,7 @@
 """V3 bước 3: train bộ đoán (nhóm, b, log a, σ_b) trên bộ viết lại, OOF 5 fold + gói cuối.
 
 Giữ cấu hình C1 của v2: e5-small B1 → PCA-64, nối 45 đặc trưng (bỏ đặc trưng hình thức và c3_*),
-xóa ngẫu nhiên 20% metadata (c4_*) ở hàng train, LightGBM 3 đầu với early stopping trong fold con.
+không dùng metadata (bỏ mọi cột c4_* domain/use_case, chốt 10/12/2026), LightGBM 3 đầu với early stopping trong fold con.
 Khác v2:
   - Một bộ dữ liệu: bản viết lại 3.561 câu train (không còn 7.120 dòng gốc + viết lại).
   - Nhãn a, b, θ từ IRT 2PL đạt/trượt (artifacts/predictor/v3/irt_params.json; fold: data/v3/irt_folds).
@@ -9,7 +9,7 @@ Khác v2:
   - P = Σ_g p(g) · σ(a(θ − b) / √(1 + π a² σ_b² / 8)); bảng isotonic vẫn được fit để so sánh (tùy chọn).
 
 Đầu ra:
-  data/v3/oof.npz                       OOF trên câu có fold ≥ 0: p_group, b, log_a, q10, q90 (có / không metadata)
+  data/v3/oof.npz                       OOF trên câu có fold ≥ 0: p_group, b, log_a, q10, q90
   artifacts/predictor/v3/               config.json, feature_scaler.json, lgbm_bundle.pkl, calibrator.json, irt_params.json
 Chạy: python scripts/v3/train_predictor.py
 """
@@ -32,7 +32,7 @@ from sklearn.decomposition import PCA  # noqa: E402
 from sklearn.isotonic import IsotonicRegression  # noqa: E402
 from sklearn.model_selection import StratifiedGroupKFold  # noqa: E402
 
-from irt_router.features.request import C4_COLS, transform_feature_matrix  # noqa: E402
+from irt_router.features.request import transform_feature_matrix  # noqa: E402
 
 import lightgbm as lgb  # noqa: E402
 
@@ -41,22 +41,12 @@ ART = ROOT / "artifacts" / "predictor" / "v3"
 V2 = ROOT / "artifacts" / "predictor" / "v3"  # cột đặc trưng và cấu hình embedding (giữ như gói hiện tại)
 GROUPS = ["Biến đổi", "Hành động", "Kiến thức", "Suy luận", "Sáng tạo", "Đọc"]
 Z90 = 2.5631  # q90 − q10 của phân phối chuẩn, tính theo đơn vị độ lệch chuẩn
-DROP = 0.2
 LGB = dict(learning_rate=0.05, num_leaves=31, min_child_samples=20, subsample=0.8, subsample_freq=1,
            colsample_bytree=0.8, n_jobs=4, verbose=-1)
 
 
 def load_json(p: Path):
     return json.loads(p.read_text(encoding="utf-8"))
-
-
-def blank_c4(f: np.ndarray, cols: list[str], prob: float, seed: int) -> np.ndarray:
-    out = f.copy()
-    idx = [j for j, c in enumerate(cols) if c in C4_COLS]
-    mask = np.ones(len(out), bool) if prob >= 1 else (np.random.default_rng(seed).random(len(out)) < prob)
-    for j in idx:
-        out[mask, j] = 1.0 if cols[j] in ("c4_dom_chung", "c4_uc_khong_ro") else 0.0
-    return out
 
 
 def p_sigma(pg, a, b, theta, sig=None):
@@ -115,22 +105,20 @@ def main() -> None:
     yg = np.array([GROUPS.index(full["items"][i]["group"]) for i in ids])
     gid = np.array([str(req[i]["provenance"].get("group_id") or i) for i in ids])
 
-    cols = list(load_json(V2 / "feature_scaler.json")["base_feature_cols"])
+    cols = [c for c in load_json(V2 / "feature_scaler.json")["base_feature_cols"] if not c.startswith("c4_")]
     fz = np.load(D / "feat_rw.npz")
-    fzn = np.load(D / "feat_rw_nometa.npz")
     fcols = [str(c) for c in fz["cols"]]
     pos = {str(x): k for k, x in enumerate(fz["ids"])}
     rows = np.array([pos[i] for i in ids])
     sel = [fcols.index(c) for c in cols]
     F = transform_feature_matrix(fz["X"][rows][:, sel], cols)
-    Fn = transform_feature_matrix(fzn["X"][rows][:, sel], cols)
     eids = load_json(D / "emb_rw.ids.json")
     epos = {x: k for k, x in enumerate(eids)}
     E = np.load(D / "emb_rw.npy")[np.array([epos[i] for i in ids])]
 
     n = len(ids)
     res = {k: np.full((n, 6) if k.startswith("pg") else n, np.nan) for k in
-           ["pg", "b", "la", "q10", "q90", "pg_nm", "b_nm", "la_nm", "q10_nm", "q90_nm"]}
+           ["pg", "b", "la", "q10", "q90"]}
     theta_oof = np.full((n, len(models), 6), np.nan)
     hps = []
     for k in range(5):
@@ -143,11 +131,11 @@ def main() -> None:
         sgkf = StratifiedGroupKFold(n_splits=10, shuffle=True, random_state=42 + k)
         itr, iva = next(sgkf.split(np.zeros(len(tr)), yg[tr], gid[tr]))
         pca = PCA(n_components=64, random_state=42).fit(E[tr])
-        Xtr = np.hstack([pca.transform(E[tr]), blank_c4(F[tr], cols, DROP, 42 + k)]).astype(np.float32)
+        Xtr = np.hstack([pca.transform(E[tr]), F[tr]]).astype(np.float32)
         hp = fit_heads(Xtr[itr], yg[tr][itr], b_tr[itr], la_tr[itr], Xtr[iva], yg[tr][iva], b_tr[iva], la_tr[iva])
         hps.append(hp)
         h = fit_heads(Xtr, yg[tr], b_tr, la_tr, n_est=hp, seed=42)
-        for suf, FF in (("", F), ("_nm", Fn)):
+        for suf, FF in (("", F),):
             pr = predict_heads(h, np.hstack([pca.transform(E[va]), FF[va]]).astype(np.float32))
             res["pg" + suf][va] = pr["pg"]
             for key in ("b", "la", "q10", "q90"):
@@ -191,7 +179,7 @@ def main() -> None:
     b_all = np.array([full["items"][i]["b"] for i in ids])
     la_all = np.log(np.array([full["items"][i]["a"] for i in ids]))
     pca = PCA(n_components=64, random_state=42).fit(E)
-    X = np.hstack([pca.transform(E), blank_c4(F, cols, DROP, 42)]).astype(np.float32)
+    X = np.hstack([pca.transform(E), F]).astype(np.float32)
     h = fit_heads(X, yg, b_all, la_all, n_est=n_est, seed=42)
     with (ART / "lgbm_bundle.pkl").open("wb") as fp:
         pickle.dump({"pca": pca, "clf_g": h["clf_g"], "reg_b": h["reg_b"], "reg_a": h["reg_a"],
@@ -202,7 +190,7 @@ def main() -> None:
         np.clip(P_raw[rsub], 1e-6, 1 - 1e-6), Ysub[rsub])
     (ART / "calibrator.json").write_text(json.dumps({"method": "isotonic", "x_thresholds": [float(x) for x in iso.X_thresholds_],
                                                       "y_thresholds": [float(y) for y in iso.y_thresholds_],
-                                                      "note": "Chỉ dùng khi config.uncertainty = 'isotonic' (để so sánh)"},
+                                                      "note": "P = isotonic(P thô), fit trên OOF"},
                                                      ensure_ascii=False, indent=1), encoding="utf-8")
     f64 = F.astype(np.float64)
     sd = f64.std(0)
@@ -214,13 +202,13 @@ def main() -> None:
     cfg2 = load_json(V2 / "config.json")
     cfg = {
         "version": "v3", "created_at": dt.datetime.now().astimezone().isoformat(),
-        "description": "Bộ viết lại 3.561 câu train; IRT 2PL đạt/trượt; C1 (45 đặc trưng, xóa 20% c4); σ_b quantile",
+        "description": f"Bộ viết lại 3.561 câu train; IRT 2PL đạt/trượt; {len(cols)} đặc trưng, không metadata; hiệu chỉnh P bằng isotonic (calibrator.json)",
         "embedding": cfg2["embedding"],
         "architecture": {"head_type": "lightgbm_pca64", "pca_dim": 64, "n_features": len(cols),
-                         "n_est": n_est, "c4_metadata_dropout_train": DROP},
-        "uncertainty": "sigma_b", "sigma_b": {"method": "quantile_q10_q90", "z_span": Z90, "scale": s_best,
+                         "n_est": n_est},
+        "uncertainty": "isotonic", "exp_name": "v3_isotonic", "sigma_b": {"method": "quantile_q10_q90", "z_span": Z90, "scale": s_best,
                                               "oof_logloss_by_scale": scores},
-        "calibration_method": "none (σ_b); isotonic tùy chọn trong calibrator.json",
+        "calibration_method": "isotonic",
         "irt_source": "artifacts/predictor/v3/irt_params.json",
         "n_train_items": n, "groups": GROUPS, "models": models,
         "order_cheap_to_expensive": cfg2["order_cheap_to_expensive"],
