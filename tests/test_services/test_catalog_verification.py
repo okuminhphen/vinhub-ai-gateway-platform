@@ -158,3 +158,50 @@ def test_groq_model_listing_and_probe_use_official_endpoint_and_bearer_key(
     assert verifier.available_model_ids(groq) == [model.model_name]
     verifier.verify_model(groq, model)
     assert calls == ["/openai/v1/models", "/openai/v1/models", "/openai/v1/chat/completions"]
+
+
+@pytest.mark.parametrize("model_name", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-5.6-luna"])
+def test_openai_probe_uses_max_completion_tokens_for_every_model(provider, monkeypatch, model_name):
+    """Hồi quy 10/12: gpt-6.2-* trả 400 với max_tokens nên lượt gọi thử luôn báo MODEL_PROBE_FAILED."""
+    settings = Settings(_env_file=None, openai_api_key="synthetic-openai-key")
+    monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
+    openai = provider.model_copy(update={"base_url": "https://api.openai.com/v1", "secret_ref": "OPENAI_API_KEY"})
+    model = Model(
+        id="model_openai", provider_id=openai.id, model_name=model_name, enabled=True,
+        context_limit=128000, capabilities={"max_output_tokens": 8192},
+        prices=[ModelPrice(price_in="1.75", price_out="14", effective_from=NOW)], created_at=NOW,
+    )
+    bodies = []
+
+    def upstream(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": model_name}]})
+        body = json.loads(request.content)
+        bodies.append(body)
+        if "max_tokens" in body:
+            return httpx.Response(400, json={"error": {"message": "Unsupported parameter: 'max_tokens'"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    CatalogVerifier(httpx.MockTransport(upstream)).verify_model(openai, model)
+    assert bodies[0]["max_completion_tokens"] == 1536
+    assert "max_tokens" not in bodies[0]
+
+
+@pytest.mark.parametrize(("model_name", "level"), [
+    ("gemini-4-hydrogen", "LOW"), ("gemini-4-carbon", "LOW"), ("gemini-3.1-flash-lite", "MINIMAL"), ("gemini-3-pro", "LOW"),
+])
+def test_gemini_probe_caps_thinking_for_gemini_3_and_4(provider, model_name, level):
+    """Hồi quy 10/12: Gemini 4 không giới hạn suy luận nên lượt gọi thử quá 8 s (PROVIDER_TIMEOUT)."""
+    bodies = []
+
+    def upstream(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "OK"}]}}]})
+
+    model = Model(
+        id="model_gemini", provider_id=provider.id, model_name=model_name, enabled=True,
+        context_limit=1048576, capabilities={"max_output_tokens": 8192},
+        prices=[ModelPrice(price_in="0.3", price_out="2.5", effective_from=NOW)], created_at=NOW,
+    )
+    CatalogVerifier(httpx.MockTransport(upstream)).verify_model(provider, model)
+    assert bodies[0]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": level}

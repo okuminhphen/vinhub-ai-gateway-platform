@@ -147,7 +147,9 @@ class CatalogVerifier:
         limit = min(output, model.context_limit - input_bound, _PROBE_OUTPUT_LIMIT)
         if vendor != "gemini":
             reasoning = vendor == "openai" and openai_reasoning_model(model.model_name)
-            token_parameter = "max_completion_tokens" if reasoning or vendor == "groq" else "max_tokens"
+            # API chính thức của OpenAI nhận max_completion_tokens với mọi model chat; model mới (gpt-6.2-*)
+            # từ chối max_tokens (HTTP 400), nên không suy theo tên model.
+            token_parameter = "max_completion_tokens" if vendor in {"openai", "groq"} else "max_tokens"
             body: dict[str, Any] = {
                 "model": model.model_name, "messages": _PROBE_MESSAGES,
                 token_parameter: limit,
@@ -163,8 +165,10 @@ class CatalogVerifier:
             texts = [_object(choice.get("message")).get("content") for choice in _objects(payload.get("choices"))]
         else:
             config: dict[str, Any] = {"maxOutputTokens": limit}
-            if model.model_name.startswith("gemini-3"):
-                level = "LOW" if "pro" in model.model_name else "MINIMAL"
+            if model.model_name.startswith(("gemini-3", "gemini-4")):
+                # Gemini 4 không giới hạn suy luận thì nghĩ hàng chục giây, quá _TIMEOUT 8 s; đo 10/12 Hydrogen
+                # LOW 2,4 s, MINIMAL 7,9 s.
+                level = "LOW" if "pro" in model.model_name or model.model_name.startswith("gemini-4") else "MINIMAL"
                 config["thinkingConfig"] = {"thinkingLevel": level}
             path = f"/models/{model.model_name}:generateContent"
             body = {
