@@ -290,7 +290,7 @@ export function TraceSimulationWorkspace() {
         ),
       },
       {
-        header: "Jev Suitability",
+        header: tr("Xác suất của router", "Router probability"),
         cell: (pt) => (
           <div>
             <div>{fmtPct(pt.metrics.expected_suitability)}</div>
@@ -586,7 +586,7 @@ export function TraceSimulationWorkspace() {
                             <dd className="text-right font-medium text-[var(--ink)]">
                               {pt.metrics.p50_latency_ms ?? "N/A"} / {pt.metrics.average_latency_ms ?? "N/A"} ms
                             </dd>
-                            <dt>Jev Decisions:</dt>
+                            <dt>{tr("Trace có xác suất router:", "Traces with router probabilities:")}</dt>
                             <dd className="text-right font-medium text-[var(--ink)]">
                               {pt.metrics.coverage.jev_decisions.available}/{pt.metrics.coverage.jev_decisions.total}
                             </dd>

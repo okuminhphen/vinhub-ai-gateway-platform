@@ -1,4 +1,62 @@
-# Evaluation Metrics — Báo cáo Đánh giá Dynamic Jev Smart Routing (G3)
+# Evaluation Metrics — Báo cáo đánh giá định tuyến (G3)
+
+- **Cập nhật**: 2026-12-10. Router đang chạy là **router IRT v3** (mục đầu). Các mục 1–7 là kết quả của router Jev đo ngày 06–07/12/2026, giữ làm lịch sử vì Jev không còn chạy từ 10/12/2026. [ADR 001](../adr/001-irt-router-thay-jev.md)
+- **Đọc nhanh vì sao đổi router**: [routing-journey.md](routing-journey.md)
+
+---
+
+## Router IRT v3 (đang chạy)
+
+Nguồn: [router/docs/v3/ket_qua_v3.md](../../router/docs/v3/ket_qua_v3.md) · [bảng đầy đủ](../../router/docs/v3/bang_ket_qua.html) · [dữ liệu](../../router/docs/du_lieu.md) · [phương pháp](../../router/docs/phuong_phap.md)
+
+**Thiết kế phép đo**
+- **Dữ liệu**: 3.865 request dạng ứng dụng doanh nghiệp gửi qua Gateway (OpenAI Chat Completions, có system prompt, tài liệu RAG, `tools`, `response_format`), chia 3.561 train và 304 test. 2.676 câu tiếng Việt, 1.189 câu tiếng Anh; câu song ngữ cùng nội dung luôn nằm chung một phía. Sáu nhóm hành vi: Đọc, Sáng tạo, Hành động, Suy luận, Biến đổi, Kiến thức. Câu lấy từ bộ công khai rồi bọc thành request doanh nghiệp theo các ngành của đề AIP-01 (y tế, ô tô, bất động sản), cộng một phần kịch bản ứng dụng tự soạn như CSKH ô tô.
+- **Chấm**: mỗi câu được cả 12 model trả lời thật và chấm theo loại câu (LLM chấm 1.266 câu, trắc nghiệm 728, gọi tool 615, so khớp 589, JSON schema 318, IFEval 221, chạy code 81, chạy SQL 47), tổng 35.423 ô model × câu.
+- **Cách đo**: 304 câu test gửi qua chính dịch vụ router, request chuẩn OpenAI không kèm metadata. % tiền so với dùng Gemini 4 Carbon cho mọi câu.
+
+**Năm chế độ của router** (Routing Policy chọn chế độ qua chiến lược)
+
+| Chế độ | Đúng / 304 | % chi phí so với Carbon |
+| --- | ---: | ---: |
+| `sieu_tiet_kiem` | 92,4% | 1,6% |
+| `tiet_kiem` | 95,1% | 3,2% |
+| **`can_bang` (mặc định)** | **96,4%** | **8,7%** |
+| `dam_bao` | 96,7% | 17,8% |
+| `dam_bao_cao` | 98,4% | 46,7% |
+
+**So với dùng một model cho mọi câu, ở cùng mức chi phí**
+
+| Model đơn | Model đúng | % chi phí | Router đúng ở cùng mức chi phí | Chênh |
+| --- | ---: | ---: | ---: | ---: |
+| claude-haiku-5-5 (rẻ nhất) | 90,1% | 1,7% | 92,4% | **+2,3 điểm (+7 câu)** |
+| qwen-flash | 75,7% | 2,4% | 92,4% | +16,8 điểm |
+| gpt-5.6-luna | 92,8% | 5,1% | 96,1% | +3,3 điểm |
+| gemini-3.1-flash-lite | 84,9% | 7,7% | 96,4% | +11,5 điểm |
+| deepseek-v4-flash | 94,4% | 8,4% | 96,4% | **+2,0 điểm (+6 câu)** |
+| gemini-4-hydrogen | 97,7% | 28,9% | 97,4% | −0,3 điểm |
+| gpt-6.2-sol | 97,4% | 34,7% | 98,0% | +0,7 điểm |
+| claude-sonnet-5-5 | 95,7% | 39,9% | 98,4% | +2,6 điểm |
+| gemini-4-neon | 98,7% | 82,4% | 98,4% | −0,3 điểm |
+| claude-opus-5-5 | 98,7% | 86,3% | 98,4% | −0,3 điểm |
+| gemini-4-carbon (tham chiếu) | 98,4% | 100% | 98,4% | 0 |
+| gpt-6.2-astra | 98,0% | 116,5% | 98,4% | +0,3 điểm |
+
+**Đọc kết quả**
+- **Router hơn model rẻ ở cùng mức tiền.** Ở mức chi phí của Haiku, router đúng thêm 7/304 câu; ở mức của DeepSeek V4 Flash, thêm 6 câu. Đây là câu trả lời cho câu hỏi "router có đáng tiền hơn luôn dùng model rẻ không" (mentor L135-4), khác với kết quả của Jev trên MMLU-Pro (hơn Flash-Lite 2/300 câu với gần gấp đôi chi phí, mục 3).
+- **Lợi thế nằm ở vùng chi phí thấp.** Từ khoảng 29% chi phí trở lên, router ngang các model mạnh (chênh trong khoảng ±1 câu), không hơn.
+- **Theo cách tính G-Core** (giảm chất lượng tối đa 5 điểm, chi phí tối đa 70% so với model mạnh nhất), nếu lấy Carbon làm mốc thì `can_bang` giảm 2,0 điểm với 8,7% chi phí, đạt.
+
+**Chất lượng bộ đoán**: log-loss 0,280 và ECE 0,003 trên dự đoán ngoài mẫu; đoán đúng nhóm câu 87,8% trên tập test nhưng 62,9% trên 480 câu hỏi tự nhiên (nhóm Biến đổi 10%, Kiến thức 46%); độ khó đoán được tương quan 0,43 với độ khó thật, câu khó hay bị đoán dễ hơn.
+
+**Giới hạn của phép đo**
+- Tập test cùng nguồn với tập train và chỉ giữ câu có ít nhất một model làm đúng, nên tỷ lệ đúng cao hơn lưu lượng thật.
+- Chưa có khoảng tin cậy. Với 304 câu, một câu là 0,33 điểm; các chênh dưới 1 điểm nằm trong sai số.
+- Số đo qua dịch vụ router, chưa đo đầu cuối qua Gateway trên lưu lượng thật, và chưa đo độ trễ của bước chọn model trong báo cáo này.
+- Router phân nhóm câu hỏi tự nhiên kém hơn câu trong bộ dữ liệu (62,9% so với 87,8%), nên hiệu quả trên lưu lượng thật có thể thấp hơn.
+
+---
+
+## Lịch sử: router Jev (06–07/12/2026, không còn chạy)
 
 - **Ngày tổng hợp**: 2026-12-07
 - **Nhánh / Commit nguồn**: `origin/develop`
