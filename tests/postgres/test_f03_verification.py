@@ -15,6 +15,7 @@ from src.services.catalog_verification import CatalogVerifier
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
 from tests.postgres.test_f02_persistence import login
+from tests.postgres.test_f03_catalog import fixture_rows
 
 PROVIDERS = "/api/v1/admin/providers"
 OPENAI = {
@@ -33,7 +34,7 @@ def test_missing_server_credential_cannot_save_provider(postgres_settings, monke
         rejected = client.post(PROVIDERS, headers=admin, json=OPENAI)
         assert rejected.status_code == 422, rejected.text
         assert rejected.json()["error"]["code"] == "CREDENTIAL_MISSING"
-        assert client.get(PROVIDERS, headers=admin).json()["items"] == []
+        assert fixture_rows(client.get(PROVIDERS, headers=admin)) == []
 
 MODELS = "/api/v1/admin/models"
 AUDIT = "/api/v1/admin/f03/audit"
@@ -105,7 +106,7 @@ def test_refresh_model_metadata_persists_and_returns_profile(postgres_settings, 
             assert model["metadata_source"] == "openrouter"
             assert model["description"] == "Remote model description"
             assert model["capabilities"]["vision"] is True
-        listed = client.get(MODELS, headers=admin).json()["items"]
+        listed = fixture_rows(client.get(MODELS, headers=admin))
         assert model in listed
 
 
@@ -179,7 +180,7 @@ def test_verify_catalog_then_validate_and_require_production_gate(postgres_setti
             assert error["code"] == code
             assert error["details"] == {"field": "secret_ref", "retryable": retryable}
             assert OPENAI_KEY not in rejected.text
-            assert client.get(PROVIDERS, headers=admin).json()["items"] == []
+            assert fixture_rows(client.get(PROVIDERS, headers=admin)) == []
             assert client.get(AUDIT, headers=admin).json()["items"] == []
 
         added = client.post(PROVIDERS, headers=admin, json=OPENAI)
@@ -191,7 +192,7 @@ def test_verify_catalog_then_validate_and_require_production_gate(postgres_setti
         assert rejected_model.json()["error"]["code"] == "PROVIDER_PERMISSION_DENIED"
         assert rejected_model.json()["error"]["details"]["field"] == "model_name"
         assert OPENAI_KEY not in rejected_model.text
-        assert client.get(MODELS, headers=admin).json()["items"] == []
+        assert fixture_rows(client.get(MODELS, headers=admin)) == []
         before_unsupported = list(calls)
         unsupported = model_request(primary["id"], "gpt-5-nano")
         unsupported["capabilities"]["chat"] = False
@@ -199,7 +200,7 @@ def test_verify_catalog_then_validate_and_require_production_gate(postgres_setti
         assert rejected_chat.status_code == 422, rejected_chat.text
         assert rejected_chat.json()["error"]["details"]["field"] == "capabilities.chat"
         assert calls == before_unsupported
-        assert client.get(MODELS, headers=admin).json()["items"] == []
+        assert fixture_rows(client.get(MODELS, headers=admin)) == []
         incomplete = model_request(primary["id"], "gpt-5-nano") | {"price": None}
         before_incomplete = list(calls)
         rejected_config = client.post(MODELS, headers=admin, json=incomplete)
@@ -235,7 +236,7 @@ def test_verify_catalog_then_validate_and_require_production_gate(postgres_setti
 
         refreshed = client.patch(f"{PROVIDERS}/{primary['id']}", headers=admin, json={"verify": True})
         assert refreshed.status_code == 200, refreshed.text
-        models = client.get(MODELS, headers=admin).json()["items"]
+        models = fixture_rows(client.get(MODELS, headers=admin))
         assert next(model for model in models if model["id"] == model_ids[0])["verified_at"] is None
         validation = client.post(path + "/validate", headers=admin).json()
         assert validation["valid"] is False
@@ -312,17 +313,17 @@ def test_probe_releases_write_lock_and_rechecks_catalog(postgres_settings, monke
         error = result.json()["error"]
         if operation == "create-provider":
             assert result.status_code == 409 and error["details"]["reason"] == "DUPLICATE_PROVIDER"
-            assert len(client.get(PROVIDERS, headers=admin).json()["items"]) == 2
+            assert len(fixture_rows(client.get(PROVIDERS, headers=admin))) == 2
         elif operation == "failed-model":
             assert result.status_code == 422 and error["code"] == "PROVIDER_PERMISSION_DENIED"
         else:
             assert result.status_code == 409, result.text
             assert error["details"]["reason"] == "CATALOG_CHANGED_DURING_VERIFICATION"
-        models = client.get(MODELS, headers=admin).json()["items"]
+        models = fixture_rows(client.get(MODELS, headers=admin))
         assert len(models) == 1
         expected_verified_at = None if operation == "verify-model" else model["verified_at"]
         assert models[0]["verified_at"] == expected_verified_at
-        providers = client.get(PROVIDERS, headers=admin).json()["items"]
+        providers = fixture_rows(client.get(PROVIDERS, headers=admin))
         assert next(row for row in providers if row["id"] == provider["id"])["verified_at"] == provider["verified_at"]
 
 

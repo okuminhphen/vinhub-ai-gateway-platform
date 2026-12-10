@@ -50,6 +50,11 @@ F03_MIGRATION = "003_f03_active_and_audit.sql"
 VERIFICATION_MIGRATION = "004_f03_catalog_verification.sql"
 
 
+# Migration 027 tạo sẵn provider và model `irt_*` cho router IRT; các ca dưới đây chỉ so phần catalog do test tạo.
+def fixture_rows(response):
+    return [row for row in response.json()["items"] if not str(row.get("provider_id", row["id"])).startswith("irt_")]
+
+
 def seed_catalog(client, admin):
     provider = client.post(PROVIDERS, headers=admin, json={
         "name": "Fixture provider", "base_url": "https://provider.example.test/v1", "secret_ref": "F03_TEST_KEY",
@@ -120,8 +125,8 @@ def test_catalog_draft_and_price_history_survive_process_restart(postgres_url):
 
     with running_backend(postgres_url, auth_secret) as client:
         assert migration_state(postgres_url) == applied
-        assert client.get(PROVIDERS, headers=admin).json()["items"] == [provider]
-        assert client.get(MODELS, headers=admin).json()["items"] == models
+        assert fixture_rows(client.get(PROVIDERS, headers=admin)) == [provider]
+        assert fixture_rows(client.get(MODELS, headers=admin)) == models
         policy_path = f"{POLICIES}/{policy['id']}"
         versions = client.get(policy_path + "/versions", headers=admin).json()["items"]
         assert versions == [newer, policy]
@@ -183,11 +188,16 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
         assert {name: after[name] for name in before} == before
         assert users.get_app(application.id) == application
         assert users.resolve_key(raw_key).key_id == key.id
-        assert load_demo_catalog(postgres_url, config)[0] == develop_demo
+        # Migration 027 (router IRT) tắt mọi model ngoài 5 provider `irt_*`: model demo cũ còn nguyên
+        # cùng giá nhưng bị tắt, nên demo cũ phải được bật lại trước khi dùng.
+        assert develop_demo is not None
+        with pytest.raises(ValueError, match="Seed the matching local F03 catalog"):
+            load_demo_catalog(postgres_url, config)
 
         admin = login(client, ADMIN)
-        models = client.get(MODELS, headers=admin).json()["items"]
+        models = fixture_rows(client.get(MODELS, headers=admin))
         assert [model["model_name"] for model in models] == ["develop-demo-model"]
+        assert models[0]["enabled"] is False
         assert models[0]["prices"][0]["price_in"] == "0.05"
         assert client.get(POLICIES, headers=admin).json()["items"] == []
         assert read_candidate_snapshot(postgres_url, demo_binding(config)[1], demo_version) is None
