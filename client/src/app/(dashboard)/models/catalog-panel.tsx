@@ -5,18 +5,15 @@ import { Card, DataTable, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } 
 import { ApiClientError } from "@/lib/f02Api";
 import { f03Api, messageOf, type CatalogModel, type PriceInput, type Provider } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
+import { PROVIDER_VENDORS, vendorOfEndpoint, type ProviderVendor } from "@/lib/providerVendors";
 import { routerModelLabel, routerModelStatus, sortCatalogModels, type RouterCatalog } from "@/lib/routingReason";
 
 const heading = "mb-4 flex flex-wrap items-center justify-between gap-3";
 const fields = "grid gap-4 sm:grid-cols-2";
 const label = "grid gap-1 text-sm font-medium";
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "UTC" });
-const vendors = {
-  openai: { label: "OpenAI", base_url: "https://api.openai.com/v1", secret_ref: "OPENAI_API_KEY" },
-  gemini: { label: "Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta", secret_ref: "GEMINI_API_KEY" },
-  groq: { label: "Groq", base_url: "https://api.groq.com/openai/v1", secret_ref: "GROQ_API_KEY" },
-};
-type Vendor = keyof typeof vendors;
+const vendors = PROVIDER_VENDORS;
+type Vendor = ProviderVendor;
 type FormProps = { cancel: () => void; refresh: () => Promise<void>; onVerified: (message: string) => void };
 type Verification = {
   title: string;
@@ -134,9 +131,7 @@ function EditActions({ cancel, busy, isNew, verifyLabel, canVerify }: {
 
 function ProviderForm({ provider, ...formProps }: FormProps & { provider: Provider | null }) {
   const state = useCatalogSave(formProps);
-  const existingVendor = (Object.keys(vendors) as Vendor[]).find((key) =>
-    vendors[key].base_url === provider?.base_url,
-  );
+  const existingVendor = vendorOfEndpoint(provider?.base_url);
   const [vendor, setVendor] = useState<Vendor | "">(existingVendor ?? "");
   const connection = vendor ? vendors[vendor] : undefined;
   const canVerify = !!connection && provider?.kind !== "internal";
@@ -187,8 +182,10 @@ function ProviderForm({ provider, ...formProps }: FormProps & { provider: Provid
           </select>
         </label>
         <label className={label}>{tr("Tên hiển thị", "Display name")}<input className={input} name="name" defaultValue={provider?.name} maxLength={100} required /></label>
-        {connection && <div className="grid gap-1 sm:col-span-2">
-          <p className="break-all text-sm">{tr("Endpoint chính thức", "Official endpoint")}{" "}<code>{connection.base_url}</code></p>
+        {(connection || !provider) && <div className="grid gap-1 sm:col-span-2">
+          {connection
+            ? <p className="break-all text-sm">{tr("Endpoint chính thức", "Official endpoint")}{" "}<code>{connection.base_url}</code></p>
+            : <p className="text-sm text-[var(--muted)]">{tr("Chọn nhà cung cấp để xem endpoint chính thức.", "Choose a provider to see its official endpoint.")}</p>}
           <label className={label}>{provider ? "Thay API key" : "API key"}
             <input className={input} type="password" name="api_key" autoComplete="new-password"
               minLength={12} maxLength={512} required={keyRequired}

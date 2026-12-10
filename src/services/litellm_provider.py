@@ -49,6 +49,15 @@ _COMPATIBLE_ENDPOINTS: dict[str, Vendor] = {
 _COMPATIBLE_KEYS: dict[Vendor, str] = {
     "anthropic": "ANTHROPIC_API_KEY", "deepseek": "DEEPSEEK_API_KEY", "alibaba": "DASHSCOPE_API_KEY",
 }
+_VENDOR_KEYS: dict[Vendor, str] = {
+    "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", **_COMPATIBLE_KEYS,
+}
+
+
+def official_connections() -> dict[Vendor, dict[str, str]]:
+    """Endpoint chính thức và biến key của từng hãng; form provider trên dashboard phải khớp bảng này."""
+    return {vendor: {"base_url": endpoint, "secret_ref": _VENDOR_KEYS[vendor]}
+            for vendor, endpoint in _VENDOR_ENDPOINTS.items()}
 
 
 def official_vendor(endpoint: str, secret_ref: str, model_name: str) -> Vendor | None:
