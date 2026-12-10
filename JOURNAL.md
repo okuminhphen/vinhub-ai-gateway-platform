@@ -166,7 +166,7 @@
 | Mentor 07/12: PRD, README, tài liệu G3 và bản live mô tả sản phẩm theo bốn cách khác nhau | Viết lại README theo code `develop`, bổ sung nhật ký và worklog (PR #135). Tab Code của Playground dùng URL HTTPS công khai (PR #133) | Đang làm |
 | Mentor 07/12: lỗi `NO_ROUTE` bằng tiếng Anh, không nói lý do; câu khó bị hạ cấp sang model dự phòng mà Playground chỉ hiện nhãn nhỏ | PR #137 trả lý do loại từng model kèm cách xử lý bằng tiếng Việt; PR #138 ghép câu "Lý do chọn" và hiện chuỗi lượt gọi khi dùng model dự phòng | Đã merge vào `develop` ngày 09/12 |
 | Mentor 07/12: test bộ chạy benchmark Jev nằm ngoài bộ kiểm tra, repo chưa đo coverage | PR #134 đưa test vào bước `tests` của `check_local.py` và đo coverage `src/` | Đã merge; coverage `src/` 92% ngày 09/12 |
-| Đổi Jev sang router IRT ngày 10/12 làm README, sơ đồ và báo cáo G3 lệch code lần nữa | Viết lại theo router IRT, đánh dấu tài liệu Jev là lịch sử, ghi ADR 001 | Đã làm; PRD và bản live chưa cập nhật |
+| Đổi Jev sang router IRT ngày 10/12 làm README, sơ đồ và báo cáo G3 lệch code lần nữa | Viết lại theo router IRT, đánh dấu tài liệu Jev là lịch sử, ghi ADR 001 | Đã làm; PRD chưa cập nhật. Bản live chạy `0b50bb6` từ 10/12, router đặt trên máy riêng |
 
 ### Bài học
 - Đổi lõi định tuyến phải cập nhật README, PRD, tài liệu G3 và bản live cùng lúc, nếu không người chấm thấy bốn mô tả khác nhau.

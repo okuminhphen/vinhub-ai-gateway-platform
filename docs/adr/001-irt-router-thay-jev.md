@@ -46,7 +46,7 @@ Trên 304 câu test (dữ liệu 3.865 request dạng doanh nghiệp, 69% tiến
 - Không mất phí gọi API quyết định.
 
 **Phải chấp nhận**
-- Router cần khoảng 2 GB RAM trống (`mem_limit: 2g` trong `deploy/ec2/compose.yml`); máy demo t3.small 2 GB không đủ khi chạy chung backend và PostgreSQL.
+- Router cần khoảng 2 GB RAM trống (`mem_limit: 2g` trong `deploy/ec2/compose.yml`); máy demo t3.small 2 GB không đủ khi chạy chung backend và PostgreSQL, nên bản demo chạy router trên một máy riêng nối qua SSH tunnel.
 - Thêm model mới phải đo năng lực model đó trên bộ dữ liệu rồi đăng ký vào router (`router/docs/them_model_moi.md`); catalog không còn tự do như thời Jev.
 - Migration 028 xóa catalog và request thời Jev, không quay lại được bằng image cũ. Phải sao lưu DB trước khi deploy.
 - Tập test cùng nguồn với tập train và chỉ giữ câu có ít nhất một model làm đúng; router phân nhóm câu hỏi tự nhiên kém hơn (62,9% so với 87,8%). Cần đo thêm trên lưu lượng thật.

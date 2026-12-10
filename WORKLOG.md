@@ -322,7 +322,7 @@ Nhật ký dựng lại từ lịch sử Git của `develop` và các biên bả
 | bububu051-ui | Claude không còn trả rỗng; phản hồi rỗng thì thử model kế tiếp | ✅ Done | commit `0b50bb6` | — |
 | okuminhphen | README, sơ đồ kiến trúc, báo cáo G3 và nhãn dashboard theo router IRT; ADR 001 | ✅ Done | nhánh `docs/irt-router-sync` | — |
 
-**Tổng kết ngày:** Router IRT v3 tự host thay Jev trên `main`. Bản live chưa deploy lại; máy t3.small 2 GB hiện chưa đủ RAM cho router.
+**Tổng kết ngày:** Router IRT v3 tự host thay Jev trên `main`. Bản live lên `0b50bb6` cùng ngày; router IRT chạy trên một máy riêng nối qua SSH tunnel vì máy t3.small 2 GB không đủ RAM. Server còn thiếu key của ba hãng và policy mới.
 
 ---
 
