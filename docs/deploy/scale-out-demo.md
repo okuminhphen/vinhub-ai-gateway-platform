@@ -45,17 +45,71 @@ Ma trận chính có 60 ô. Dự kiến khoảng 45–60 phút tùy máy với `
 
 ## Demo request thật có phí
 
-Chạy sau khi có báo cáo. `--base-url` trỏ đến Gateway đang chạy bằng `.env` gốc có key provider. `--env-file` phải cung cấp `DATABASE_URL` hoặc `P135_DEMO_DATABASE_URL` trỏ tới PostgreSQL của chính Gateway đó để đọc app, giá và trace. Nếu session đã đặt một trong hai biến DB, giữ giá trị trỏ tới cùng DB. Dùng Gateway key của app đang active, có `allow_external_egress=true` và có Routing Policy IRT. Runner chỉ gửi request khi người chạy đặt `--confirm-spend`.
+Chạy sau khi báo cáo benchmark đã có `report.json`. Dùng `$py` và `$infraEnv` đã đặt ở phần chuẩn bị.
+
+### 1. Bật Router IRT
+
+```powershell
+docker compose --env-file $infraEnv -f infrastructure.yml up -d --no-deps --no-recreate router
+```
+
+```powershell
+(Invoke-RestMethod 'http://127.0.0.1:8090/health').status
+```
+
+Chờ kết quả `ok`. Cổng 8000 có thể vẫn phục vụ container dev trong suốt demo.
+
+### 2. Chọn DB IRT
+
+Chọn rõ một DB IRT đã có sẵn, ví dụ `p135_irt`. Xác nhận DB bạn chọn dành cho demo, vì request thật sẽ ghi trace vào DB đó. Launcher dựng URL PostgreSQL từ `POSTGRES_*` trong `.env` gốc. Lúc khởi động, launcher kiểm tra migration 027/028, danh sách migration và checksum so với worktree. Launcher từ chối DB dev dùng chung `p135`, DB còn migration chưa áp dụng và DB có migration mới hơn backend.
+
+```powershell
+$db = 'p135_irt'
+```
+
+### 3. Liệt kê app đủ điều kiện
+
+```powershell
+& $py -m eval.run_irt_demo_gateway --env-file $infraEnv --database $db --list-apps
+```
+
+Lệnh chỉ đọc và in ID, tên app, cùng ID, tên và version của policy đang áp dụng. App phải active, có `allow_external_egress=true`, có ít nhất một Gateway key còn hiệu lực và policy cho phép model IRT. Nếu danh sách trống, dùng Dashboard trên backend nối đúng DB đó để tạo app, bật egress, kích hoạt Routing Policy và tạo Gateway key. Key chỉ hiện đầy đủ lúc tạo. Có thể dùng `& $py -m src.manage_user --help` để xem cách quản lý tài khoản đăng nhập Dashboard.
+
+### 4. Chạy Gateway trên cổng 8010
+
+Chạy ở một cửa sổ PowerShell riêng tại worktree và đặt lại `$py`, `$infraEnv`, `$db` trong cửa sổ đó. Launcher chạy backend của worktree này, dùng key provider từ `.env` gốc và đặt `ROUTER_URL=http://127.0.0.1:8090`.
+
+```powershell
+& $py -m eval.run_irt_demo_gateway --env-file $infraEnv --database $db --serve
+```
+
+### 5. Kiểm tra rồi chạy demo
+
+`--database` phải là cùng DB đã chọn cho Gateway 8010. Nếu dùng `DATABASE_URL` hoặc `P135_DEMO_DATABASE_URL` thay cho `--database`, DSN đó phải trỏ tới PostgreSQL của chính Gateway. Preflight kiểm tra `/ready`, migration, catalog router và policy. Khi có key, nó còn kiểm tra `/v1/models` bằng chính key đó. Policy lưu cùng kiểu `smart_routing` cho Jev và IRT, nên runner xác nhận quyết định thực tế từ trace F04 sau từng request. Nó ghi `not_irt` rồi dừng nếu router dùng fallback, trace thiếu hoặc strategy sai. Chi phí đã xác minh của request vừa gửi vẫn được cộng vào báo cáo.
+
+Có thể chạy preflight riêng mà không cần báo cáo benchmark. Có thể đặt Gateway key trong session để kiểm tra cả app và policy. Nếu chưa có key, lệnh chỉ kết luận điều kiện của Gateway, DB và router.
+
+```powershell
+& $py -m eval.run_e2e_live_demo --preflight-only --env-file $infraEnv --database $db --base-url http://127.0.0.1:8010
+```
+
+Khi muốn chạy có phí:
 
 ```powershell
 try {
     $env:P135_GATEWAY_KEY = [Net.NetworkCredential]::new('', (Read-Host 'Gateway key' -AsSecureString)).Password
-    & $py -m eval.run_e2e_live_demo --env-file $infraEnv --base-url http://127.0.0.1:8000 `
+    & $py -m eval.run_e2e_live_demo --env-file $infraEnv --database $db --base-url http://127.0.0.1:8010 `
       --count 12 --max-usd 0.30 --confirm-spend --output-dir $out
 } finally {
     Remove-Item Env:P135_GATEWAY_KEY -ErrorAction SilentlyContinue
 }
 ```
+
+### 6. Tắt backend demo
+
+Nhấn `Ctrl+C` ở cửa sổ đang chạy Gateway 8010.
+
+### Ước lượng chi phí
 
 Ngân sách mặc định là 0,30 USD và trần trả lời mặc định là 512 token mỗi lượt gọi model. Theo 12 mức giá trong [migration 027](../../migrations/027_irt_router_v3.sql), dự toán bảo thủ cho một request là khoảng **0,075–0,078 USD** với 12 câu mặc định, hoặc tối đa **0,083 USD** nếu dùng đủ 20 câu. Dự toán tính đủ 512 token đầu ra cho từng model trong chuỗi và chặn trên đầu vào bằng hai lần số byte UTF-8 cộng 256. Khi chạy, script dùng giá trong catalog của Gateway.
 
