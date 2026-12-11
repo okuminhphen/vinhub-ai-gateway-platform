@@ -476,8 +476,6 @@ def near_generator_ceiling(cell: dict[str, Any], ceilings: dict[str, float]) -> 
 
 
 ROADMAP = (
-    ("Cache ngắn hạn có vô hiệu hoá cho policy và catalog, để request thường không cần đọc PostgreSQL",
-     "Bốn lượt mượn kết nối mỗi request chiếm phần lớn overhead và đỉnh kết nối PostgreSQL luôn chạm trần pool."),
     ("Load balancer có kiểm tra chủ động gọi `GET /ready`",
      "Chạy từ hai máy trở lên, hoặc cần loại tự động bản mất kết nối PostgreSQL."),
     ("Tự tăng giảm số bản theo CPU hoặc số request đang chờ",
@@ -538,8 +536,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         "- Cấu hình ghi \"code hiện tại\" chạy như nhánh develop: đọc catalog model ngay trên event loop, mỗi lượt đọc "
         "PostgreSQL mượn một kết nối riêng và bước chọn model nạp cả policy lẫn lịch sử kích hoạt. "
         "Cấu hình ghi \"code đã sửa\" đọc catalog ở luồng riêng, gộp các lượt đọc liền nhau vào một kết nối và chỉ nạp catalog.",
-        f"- Trạng thái chốt trước khi đo: **sập** khi lỗi trên {fmt_int(DOWN_ERROR_RATE * 100)}% hoặc một bản "
-        f"backend thoát, **lag** khi overhead p95 trên {fmt_int(LAG_OVERHEAD_P95_MS)} ms, còn lại là **ổn**.",
+        f"- Phân loại **sập** khi lỗi trên {fmt_int(DOWN_ERROR_RATE * 100)}%, một backend thoát hoặc không có request "
+        f"thành công. Phân loại **lag** khi overhead p95 trên {fmt_int(LAG_OVERHEAD_P95_MS)} ms. Các ô còn lại **ổn**.",
         "",
         "| Hạng mục | Giá trị |",
         "| --- | --- |",
@@ -570,7 +568,7 @@ def render_markdown(report: dict[str, Any]) -> str:
     if busy:
         out.append(
             f"- **Máy không rảnh lúc đo.** Chương trình khác dùng hơn {fmt_int(NOISE_CPU_FRACTION * 100)}% CPU cả máy "
-            "ngay trước các lượt đo của: " + "; ".join(busy) + ". Con số tuyệt đối thấp hơn lúc máy rảnh."
+            "ngay trước các lượt đo của " + ", ".join(busy) + ". CPU nền có thể ảnh hưởng đến thông lượng và độ trễ."
         )
     out += [f"- {line}" for line in findings(report)] or ["- Chưa có lượt đo nào hoàn tất."]
     out.append("")
@@ -628,8 +626,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     out += [
         "## Giới hạn của phép đo",
         "",
-        "- Mọi thứ chạy trên một máy: các bản backend, PostgreSQL, Redis và máy bắn tải chia nhau CPU. "
-        "Con số tuyệt đối thấp hơn một cụm máy thật, nên phần đáng tin là so sánh giữa các cấu hình.",
+        "- Các bản backend, IRT, PostgreSQL, Redis và máy bắn tải chia nhau CPU trên một máy. "
+        "Đối chiếu các cấu hình ở những lượt có mức CPU nền tương đương.",
         "- Backend chạy trực tiếp trên hệ điều hành của máy đo, không qua nginx và không trong container. "
         "Tải được chia vòng tròn ở phía máy bắn.",
         "- Provider giả trả lời đúng một độ trễ cố định và không bao giờ lỗi. Provider thật dao động, "
@@ -1188,8 +1186,19 @@ def machine_info(sampler: PgSampler, redis_url: str) -> dict[str, Any]:
 
 def write_report(report: dict[str, Any], output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (output_dir / "REPORT.md").write_text(render_markdown(report), encoding="utf-8")
+    files = {
+        "report.json": json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+        "REPORT.md": render_markdown(report),
+    }
+    for name, content in files.items():
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output_dir, delete=False) as handle:
+            temp_file = Path(handle.name)
+            try:
+                handle.write(content)
+                handle.close()
+                temp_file.replace(output_dir / name)
+            finally:
+                temp_file.unlink(missing_ok=True)
 
 
 def run(args: argparse.Namespace) -> int:
@@ -1202,33 +1211,7 @@ def run(args: argparse.Namespace) -> int:
     configs = parse_configs(args.configs)
     levels = parse_numbers(args.concurrency, "--concurrency", minimum=1)
     upstreams = parse_numbers(args.upstream_ms, "--upstream-ms", minimum=0)
-    if any(config.pool for config in configs):
-        try:
-            import psycopg_pool  # noqa: F401
-        except ImportError:
-            raise BenchmarkError(
-                'Thiếu gói pool. Cài bằng: python -m pip install "psycopg[binary,pool]>=3.2,<4"'
-            ) from None
-    admin_url = resolve_database_url(args)
-    if not all(loopback_url(url) for url in (admin_url, args.redis_url, args.router_url)):
-        raise BenchmarkError("PostgreSQL, Redis và Router IRT phải dùng địa chỉ loopback.")
-    router_health = {}
-    if args.router == "real":
-        try:
-            with httpx.Client(trust_env=False, timeout=5) as client:
-                health = client.get(args.router_url.rstrip("/") + "/health")
-                health.raise_for_status()
-                router_health = {key: health.json().get(key) for key in (
-                    "status", "version", "predictor", "registry_version", "num_threads",
-                )}
-                if router_health["status"] != "ok":
-                    raise BenchmarkError("Router IRT local chưa sẵn sàng.")
-        except (httpx.HTTPError, ValueError):
-            raise BenchmarkError("Không kết nối được Router IRT local qua /health.") from None
-    schema = f"scale_bench_{secrets.token_hex(6)}"
-    bench_url = scoped_url(admin_url, schema)
     output_dir = Path(args.output_dir)
-    log_dir = Path(tempfile.mkdtemp(prefix="p135-scale-bench-"))
     plan = planned_cells(configs, levels, upstreams, full=args.full_matrix)
     previous: dict[str, Any] | None = None
     source = output_dir / "report.json"
@@ -1255,6 +1238,32 @@ def run(args: argparse.Namespace) -> int:
         if not plan:
             raise BenchmarkError("Báo cáo cũ đã đủ mọi lượt đo. Dùng --render-only nếu chỉ cần sinh lại REPORT.md.")
         print(f"Đo tiếp: giữ {len(previous['cells'])} lượt đã có.")
+    if any(config.pool for config in configs):
+        try:
+            import psycopg_pool  # noqa: F401
+        except ImportError:
+            raise BenchmarkError(
+                'Thiếu gói pool. Cài bằng: python -m pip install "psycopg[binary,pool]>=3.2,<4"'
+            ) from None
+    admin_url = resolve_database_url(args)
+    if not all(loopback_url(url) for url in (admin_url, args.redis_url, args.router_url)):
+        raise BenchmarkError("PostgreSQL, Redis và Router IRT phải dùng địa chỉ loopback.")
+    router_health = {}
+    if args.router == "real":
+        try:
+            with httpx.Client(trust_env=False, timeout=5) as client:
+                health = client.get(args.router_url.rstrip("/") + "/health")
+                health.raise_for_status()
+                router_health = {key: health.json().get(key) for key in (
+                    "status", "version", "predictor", "registry_version", "num_threads",
+                )}
+                if router_health["status"] != "ok":
+                    raise BenchmarkError("Router IRT local chưa sẵn sàng.")
+        except (httpx.HTTPError, ValueError):
+            raise BenchmarkError("Không kết nối được Router IRT local qua /health.") from None
+    schema = f"scale_bench_{secrets.token_hex(6)}"
+    bench_url = scoped_url(admin_url, schema)
+    log_dir = Path(tempfile.mkdtemp(prefix="p135-scale-bench-"))
     total = len(plan)
     estimate = sum(duration_for(args.seconds, upstream) + 6 for _, upstream, _ in plan) + 40 * len(configs)
     print(f"Sẽ đo {total} lượt, ước tính {estimate / 60:.0f} phút. Schema tạm: {schema}. Log backend: {log_dir}")

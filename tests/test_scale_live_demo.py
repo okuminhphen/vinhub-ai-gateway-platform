@@ -62,3 +62,46 @@ def test_unknown_trace_cost_halts_without_retry(tmp_path, monkeypatch):
     assert len(calls) == 1
     assert report["live_demo"]["rows"][0]["request_id"] == "req_failed"
     assert report["live_demo"]["status"] == "unknown_cost"
+
+
+def test_demo_preflight_rejects_non_irt_policy(monkeypatch):
+    from types import SimpleNamespace
+
+    store = SimpleNamespace(
+        resolve_key=lambda _: SimpleNamespace(application_id="app"),
+        get_app=lambda _: SimpleNamespace(id="app", status="active", allow_external_egress=True),
+    )
+    monkeypatch.setattr(demo, "PostgresApplicationStore", lambda _: store)
+    monkeypatch.setattr(demo, "read_active_snapshot", lambda *_: None)
+    with pytest.raises(demo.DemoError, match="Routing Policy IRT"):
+        demo.verify_demo_application("postgresql://localhost/p135", "fixture-key")
+    policy = SimpleNamespace(snapshot=SimpleNamespace(smart_routing=object()))
+    monkeypatch.setattr(demo, "read_active_snapshot", lambda *_: policy)
+    assert demo.verify_demo_application("postgresql://localhost/p135", "fixture-key") == "app"
+
+
+def test_actual_cost_above_cap_is_recorded_and_stops(tmp_path, monkeypatch):
+    import json
+
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        return httpx.Response(200, headers={"x-request-id": "req_expensive"})
+
+    monkeypatch.setattr(demo, "read_prices", lambda *_: [(Decimal("1"), Decimal("1"))])
+    monkeypatch.setattr(demo, "read_trace", lambda *_: {
+        "routing_decision": {"strategy": "irt_router_v3:can_bang:tau=0.5", "routing_latency_ms": 12},
+        "selected_model_id": "chosen", "actual_model_id": "chosen", "model_ms": 130,
+        "cost_usd": Decimal("0.31"), "unknown_cost": False, "prompt_tokens": 30, "completion_tokens": 44,
+    })
+    report = {}
+    monkeypatch.setattr(
+        demo, "write_report", lambda doc, output: (output / "report.json").write_text(json.dumps(doc)),
+    )
+    with httpx.Client(base_url="http://127.0.0.1:8000", transport=httpx.MockTransport(respond)) as client:
+        assert demo.run_demo(client, None, "app", report, tmp_path, count=10, max_tokens=128, cap=Decimal("0.30")) == 1
+    assert len(calls) == 1
+    saved = json.loads((tmp_path / "report.json").read_text())["live_demo"]
+    assert (saved["total_usd"], saved["status"]) == ("0.31", "budget_exceeded")
+    assert saved["rows"][0]["mode"] == "can_bang"

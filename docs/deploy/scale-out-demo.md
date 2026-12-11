@@ -37,14 +37,14 @@ Ma trận chính có 60 ô. Dự kiến khoảng 45–60 phút tùy máy với `
 
 ## Demo request thật có phí
 
-Chạy sau khi có báo cáo. Gateway phải dùng cùng PostgreSQL với `DATABASE_URL` hoặc `P135_DEMO_DATABASE_URL`. Tạo Gateway key cho app đang active và có `allow_external_egress=true`. Lưu key trong `P135_GATEWAY_KEY` ở biến môi trường hoặc file `.env` cục bộ. Script không in key và chỉ gửi khi người chạy đặt `--confirm-spend`.
+Chạy sau khi có báo cáo. Gateway phải dùng cùng PostgreSQL với `DATABASE_URL` hoặc `P135_DEMO_DATABASE_URL`. Tạo Gateway key cho app đang active, có `allow_external_egress=true` và đang dùng một Routing Policy IRT. Lưu key trong `P135_GATEWAY_KEY` ở biến môi trường hoặc file `.env` cục bộ. Script không in key và chỉ gửi khi người chạy đặt `--confirm-spend`.
 
 ```powershell
 python -m eval.run_e2e_live_demo --base-url http://127.0.0.1:8000 `
   --count 12 --max-usd 0.30 --confirm-spend --output-dir $out
 ```
 
-Lượt demo tối đa 0,30 USD theo ngân sách cấu hình, có thể dừng trước khi đủ câu khi dự toán cho mọi fallback vượt tiền còn lại. Dự toán sử dụng giá catalog và trần token mỗi lần gọi. Chi phí ghi nhận theo usage và giá trong trace F04, gồm các lượt fallback đã tính được. Nếu thiếu dữ liệu tính phí hoặc request bị mất kết nối, runner lưu tình trạng chưa xác định và dừng. Không chạy lại trên cùng báo cáo có demo. Thời gian thường vài phút và phụ thuộc provider. Cùng `REPORT.md` sẽ có câu mẫu, model được IRT chọn, model thực trả lời, token, chi phí và request ID để tra dashboard.
+Ngân sách cấu hình mặc định là 0,30 USD. Script dừng trước khi gửi câu tiếp theo nếu dự toán cho mọi fallback vượt tiền còn lại, hoặc dừng ngay nếu chi phí vừa ghi nhận đã vượt trần. Dự toán sử dụng giá catalog và trần token mỗi lần gọi. Chi phí ghi nhận theo usage và giá trong trace F04, gồm các lượt fallback đã tính được. Nếu thiếu dữ liệu tính phí hoặc request bị mất kết nối, runner lưu tình trạng chưa xác định và dừng. Không chạy lại trên cùng báo cáo có demo. Thời gian thường vài phút và phụ thuộc provider. Cùng `REPORT.md` sẽ có câu mẫu, model được IRT chọn, model thực trả lời, token, chi phí và request ID để tra dashboard.
 
 ## Demo cân bằng tải qua Nginx
 

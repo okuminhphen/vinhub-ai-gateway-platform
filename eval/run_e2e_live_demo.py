@@ -17,7 +17,9 @@ from psycopg.rows import dict_row
 
 from eval.run_scale_benchmark import DEFAULT_OUTPUT_DIR, loopback_url, write_report
 from eval.scale_bench_prompts import PROMPTS
+from src.db import is_postgres
 from src.services.postgres_applications import PostgresApplicationStore
+from src.services.postgres_policy_store import read_active_snapshot
 
 ONE_MILLION = Decimal(1_000_000)
 
@@ -71,7 +73,9 @@ def read_trace(conn, app_id: str, request_id: str) -> dict | None:
         SELECT r.routing_decision, r.selected_model_id, r.actual_model_id, r.cost_usd,
                r.prompt_tokens, r.completion_tokens,
                (SELECT sum(a.latency_ms) FROM request_attempts a WHERE a.request_id = r.id) AS model_ms,
-               EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND a.cost_usd IS NULL) AS unknown_cost
+               (EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND a.cost_usd IS NULL)
+                OR EXISTS (SELECT 1 FROM request_auxiliary_calls a
+                           WHERE a.request_id = r.id AND a.cost_usd IS NULL)) AS unknown_cost
         FROM requests r WHERE r.id = %s AND r.application_id = %s
     """, (request_id, app_id)).fetchone()
 
@@ -95,8 +99,8 @@ def record_response(response: httpx.Response, trace: dict | None) -> dict:
     if not trace:
         return row
     routing = trace["routing_decision"] or {}
-    details = routing.get("strategy", "").split(":")
-    mode = details[1] if len(details) > 1 else None
+    strategy, _, selection = routing.get("strategy", "").partition(":")
+    mode = (selection.partition(":")[0] or None) if strategy.startswith("irt_router") else None
     cost = None if trace["unknown_cost"] else trace["cost_usd"]
     if cost is None and not trace["unknown_cost"] and response.is_success:
         cost = meta.get("estimated_cost_usd")
@@ -140,14 +144,29 @@ def run_demo(client: httpx.Client, conn, app_id: str, report: dict, output: Path
         spent += money(row["cost_usd"])
         demo["total_usd"] = str(spent)
         write_report(report, output)
-        if spent >= cap:
-            demo["status"] = "budget_limit"
+        if spent > cap:
+            demo["status"] = "budget_exceeded"
             break
     else:
         demo["status"] = "complete"
     write_report(report, output)
     print(f"Demo {demo['status']}. Tổng đã ghi nhận: ${spent}. Báo cáo: {output / 'REPORT.md'}")
     return 0 if demo["status"] == "complete" else 1
+
+
+def verify_demo_application(dsn: str, key: str) -> str:
+    """Use local catalog state to reject the wrong app or policy before paying for a request."""
+    if not is_postgres(dsn):
+        raise DemoError("Demo cần PostgreSQL của Gateway để kiểm tra app, policy và chi phí.")
+    store = PostgresApplicationStore(dsn)
+    caller = store.resolve_key(key)
+    app = store.get_app(caller.application_id) if caller else None
+    if not app or app.status != "active" or not app.allow_external_egress:
+        raise DemoError("Key phải thuộc app active có allow_external_egress=true trong DB của Gateway.")
+    policy = read_active_snapshot(dsn, app.id)
+    if policy is None or policy.snapshot.smart_routing is None:
+        raise DemoError("App cần một Routing Policy IRT đang áp dụng trước khi chạy demo.")
+    return app.id
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -193,11 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         report = json.loads(source.read_text(encoding="utf-8"))
         if report.get("live_demo"):
             raise DemoError("Báo cáo đã có demo. Dùng thư mục báo cáo mới nếu cần chạy lại có phí.")
-        store = PostgresApplicationStore(dsn)
-        caller = store.resolve_key(key)
-        app = store.get_app(caller.application_id) if caller else None
-        if not app or app.status != "active" or not app.allow_external_egress:
-            raise DemoError("Key phải thuộc app active có allow_external_egress=true trong DB của Gateway.")
+        app_id = verify_demo_application(dsn, key)
         with (
             psycopg.connect(dsn, row_factory=dict_row, autocommit=True, connect_timeout=5) as conn,
             httpx.Client(
@@ -205,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
                 headers={"Authorization": f"Bearer {key}", "X-Gateway-Cache": "bypass"},
             ) as client,
         ):
-            return run_demo(client, conn, app.id, report, args.output_dir, count=args.count,
+            return run_demo(client, conn, app_id, report, args.output_dir, count=args.count,
                             max_tokens=args.max_completion_tokens, cap=cap)
     except DemoError as error:
         print(f"Lỗi: {error}", file=sys.stderr)
