@@ -126,9 +126,8 @@ def _load(conn: Connection[DictRow]) -> PostgresPolicyStore:
     for row in conn.execute("SELECT * FROM model_prices ORDER BY effective_from, id"):
         store.models[row["model_id"]].prices.append(ModelPrice.model_validate(row))
     metas = {row["id"]: PolicyMeta.model_validate(row) for row in conn.execute("SELECT * FROM routing_policies")}
-    seq = 0
+    seq = conn.execute("SELECT COALESCE(max(seq), 0) AS seq FROM trace_routing_versions").fetchone()["seq"]
     for row in conn.execute("SELECT * FROM routing_policy_versions ORDER BY seq"):
-        seq = row["seq"]
         config = row["snapshot_config"]
         if "local_demo" in config:
             continue  # The legacy demo seed is read by its own Gateway mode.
@@ -146,9 +145,8 @@ def _load(conn: Connection[DictRow]) -> PostgresPolicyStore:
         row["id"]: GuardrailPolicyMeta.model_validate(row)
         for row in conn.execute("SELECT * FROM guardrail_policies ORDER BY created_at, id")
     }
-    g_seq = 0
+    g_seq = conn.execute("SELECT COALESCE(max(seq), 0) AS seq FROM trace_guardrail_versions").fetchone()["seq"]
     for row in conn.execute("SELECT * FROM guardrail_policy_versions ORDER BY seq"):
-        g_seq = row["seq"]
         meta = g_metas[row["policy_id"]]
         meta.versions.append(row["version"])
         store.guardrail_policies[meta.id] = meta

@@ -131,6 +131,7 @@ class ExperimentAttribution(TraceMetadata):
 class RequestTrace(TraceMetadata):
     id: Identifier
     application_id: Identifier
+    reporting_application_id: Identifier | None = Field(default=None, exclude=True)
     created_at: AwareDatetime
     status: RequestStatus
     classification: Classification | None = None

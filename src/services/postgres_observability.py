@@ -159,7 +159,7 @@ class PostgresTraceStore:
                 inserted = conn.execute(_INSERT_REQUEST, payload | classification | routing | usage).fetchone()
                 if inserted is None:
                     copies = self._read(conn, None, TraceQuery(limit=1), request_id=trace.id)
-                    if not copies or copies[0] != trace:
+                    if not copies or copies[0].model_dump() != trace.model_dump():
                         raise TraceConflictError("Conflicting trace for an existing request ID")
                     return copies[0]
                 with conn.cursor() as cursor:
@@ -195,6 +195,25 @@ class PostgresTraceStore:
         with open_postgres(self._url) as conn:
             rows = self._read(conn, scope, TraceQuery(limit=1), request_id=request_id)
         return rows[0] if rows else None
+
+    def application_exists(self, application_id: str) -> bool:
+        with open_postgres(self._url) as conn:
+            return conn.execute(
+                "SELECT 1 FROM trace_applications WHERE id = %s", (application_id,),
+            ).fetchone() is not None
+
+    def retired_applications(self, user_id: str | None) -> dict[str, str]:
+        with open_postgres(self._url) as conn:
+            rows = conn.execute("""
+                SELECT a.id, a.name FROM trace_applications a
+                WHERE a.retired_at IS NOT NULL
+                  AND (%s::text IS NULL OR EXISTS (
+                      SELECT 1 FROM trace_application_readers r
+                      WHERE r.application_id = a.id AND r.user_id = %s
+                  ))
+                ORDER BY a.name, a.id
+                """, (user_id, user_id))
+            return {row["id"]: row["name"] for row in rows}
 
     def providers_for_models(self, model_ids: set[str]) -> dict[str, tuple[str, str]]:
         with open_postgres(self._url) as conn:
@@ -238,6 +257,9 @@ class PostgresTraceStore:
             if value is not None:
                 predicates.append(sql.SQL(predicate))
                 params.append(value)
+        if query.reporting_application_id is not None:
+            predicates.append(sql.SQL("(r.application_id = %s OR r.reporting_application_id = %s)"))
+            params.extend((query.reporting_application_id, query.reporting_application_id))
         attempt_filters = (
             (query.model_id, "a.model_id = %s"),
             (query.attempt_status, "a.status = %s"),

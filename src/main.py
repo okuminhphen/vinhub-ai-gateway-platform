@@ -110,10 +110,11 @@ async def lifespan(app: FastAPI):
             app.state.observability_sources = ObservabilitySources(
                 pg_traces,
                 pg_pricing,
-                lambda app_id: applications.get_app(app_id) is not None,
+                pg_traces.application_exists,
                 quality=pg_quality.list_active,
                 alerts=pg_alerts,
                 provider_lookup=pg_traces.providers_for_models,
+                retired_applications=pg_traces.retired_applications,
             )
             installed_observability = True
     async with AsyncExitStack() as resources:
@@ -187,10 +188,11 @@ async def lifespan(app: FastAPI):
                 app.state.observability_sources = ObservabilitySources(
                     pg_traces,
                     pg_pricing,
-                    lambda app_id: applications.get_app(app_id) is not None,
+                    pg_traces.application_exists,
                     quality=pg_quality.list_active,
                     alerts=pg_alerts,
                     provider_lookup=pg_traces.providers_for_models,
+                    retired_applications=pg_traces.retired_applications,
                 )
                 installed_observability = True
             elif postgres and getattr(app.state, "gateway", None) is None:

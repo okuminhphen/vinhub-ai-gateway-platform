@@ -31,6 +31,7 @@ Admin đặt ngưỡng chi phí và độ trễ theo phạm vi và cửa sổ đ
 
 - Trace có `safety_flags`, danh sách cờ an toàn của request, mặc định rỗng. Giá trị cho phép là allowlist ở backend, bắt đầu với `prompt_injection`. Giá trị ngoài allowlist bị từ chối trước khi ghi; giá trị lặp được gộp. Trace ghi trước migration 014 có danh sách rỗng.
 - F01 điền giá trị khi phát hiện. F04 lưu trong `requests.safety_flags` và chỉ nhận mã cờ, không nhận nội dung prompt hay đoạn khớp.
+- Khi vận hành xóa app và routing policy riêng của app, Request Traces vẫn cho phép lọc theo app nhận hoặc app gốc, mở Request ID cũ và đọc model, phiên bản policy, thời gian và từng lượt gọi trong thời hạn lưu trace. Engineer giữ quyền đọc lịch sử của app đã được cấp trước khi xóa, Admin xem lịch sử toàn hệ thống.
 - `GET /api/v1/requests?safety_flag=prompt_injection` lọc lịch sử, áp dụng cùng phạm vi app, bộ lọc và cursor như các bộ lọc khác. Giá trị ngoài allowlist trả 422.
 - Chi tiết trace hiển thị “Cờ an toàn” cạnh “Số mục PII đã che”. Danh sách rỗng hiển thị “Không ghi nhận”, không khẳng định request đã được kiểm tra an toàn.
 
