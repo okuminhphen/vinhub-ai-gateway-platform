@@ -57,6 +57,7 @@ CLIENT_TIMEOUT_SECONDS = 30.0
 # Ngưỡng chốt trước khi đo. Overhead = độ trễ đo được trừ thời gian provider giả.
 LAG_OVERHEAD_P95_MS = 2000.0
 DOWN_ERROR_RATE = 0.05
+IRT_DEFAULT_FALLBACK_WARN_RATE = 0.05
 # Số phiên PostgreSQL mới mỗi giây do tiến trình khác mở, đo lúc các bản backend đang nghỉ.
 NOISE_SESSIONS_PER_SECOND = 1.0
 # Phần CPU cả máy do chương trình khác dùng, đo lúc backend và máy bắn tải đang nghỉ.
@@ -426,6 +427,15 @@ def findings(report: dict[str, Any]) -> list[str]:
         lines.append(f"Có {len(down)} lượt đo rơi vào trạng thái sập. Nặng nhất: {listed}.")
     else:
         lines.append("Không lượt đo nào vượt ngưỡng lỗi 5%.")
+    for cell in cells:
+        requests = cell["requests"]
+        defaults = cell.get("router_default_fallbacks", 0)
+        if requests and defaults / requests > IRT_DEFAULT_FALLBACK_WARN_RATE:
+            lines.append(
+                f"**Định tuyến IRT đã bị bỏ qua** ở {cell['config_label']}, provider {fmt_int(cell['upstream_ms'])} ms, "
+                f"{fmt_int(cell['concurrency'])} đồng thời. {fmt_int(defaults)}/{fmt_int(requests)} request "
+                f"({fmt_pct(defaults / requests)}) dùng model mặc định vì IRT không trả được quyết định."
+            )
     ceilings = report.get("generator_ceiling_rps") or {}
     capped = [cell for cell in cells if near_generator_ceiling(cell, ceilings)]
     if ceilings:
@@ -476,6 +486,12 @@ def near_generator_ceiling(cell: dict[str, Any], ceilings: dict[str, float]) -> 
 
 
 ROADMAP = (
+    ("Xác định giới hạn tổng thời gian chờ trong `IrtRouterClient` (F01)",
+     "Khi một lượt gọi IRT kéo dài quá ngân sách thời gian của request. Cần quyết định riêng với Kiên."),
+    ("Đánh giá hàng đợi và hủy suy luận khi Gateway hết chờ",
+     "IRT suy luận bằng một luồng và hiện giữ công việc trong hàng đợi sau khi Gateway hết chờ."),
+    ("Đánh giá lượt mượn kết nối của `GET /ready`",
+     "Khi pool bão hòa khiến probe readiness phải đợi cùng lượt mượn của traffic."),
     ("Load balancer có kiểm tra chủ động gọi `GET /ready`",
      "Chạy từ hai máy trở lên, hoặc cần loại tự động bản mất kết nối PostgreSQL."),
     ("Tự tăng giảm số bản theo CPU hoặc số request đang chờ",
@@ -524,6 +540,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         "che PII, gọi provider và ghi trace.",
         f"- Router: `{report.get('router', 'real')}`, predictor `{report.get('router_health', {}).get('predictor', '—')}`, mode `{report.get('router_mode') or 'theo policy'}`. "
         "Provider giả ngủ đúng số mili giây ghi ở từng bảng rồi trả câu trả lời mẫu.",
+        f"- Bộ đo chỉ đưa {len(BENCH_MODELS)} model ứng viên cho IRT. Nhóm model production dùng làm mốc so sánh gồm 11 model.",
+        "- `ROUTER_TIMEOUT_MS` được truyền vào `httpx.AsyncClient(timeout=...)` làm giới hạn cho từng bước gồm "
+        "chờ kết nối trống, kết nối, gửi và đọc. Tổng thời gian một lượt gọi router có thể vượt giá trị cấu hình.",
         f"- Máy bắn tải chạy ở các tiến trình riêng (tối đa {fmt_int(report.get('load_processes', 1))}, mỗi tiến trình giữ "
         f"khoảng {CONNECTIONS_PER_LOAD_PROCESS} request), giữ đúng số request đồng thời trong suốt lượt đo và chia vòng tròn "
         "cho các bản. Chờ kết nối hoặc chờ phản hồi quá 30 giây tính là lỗi `client_timeout`.",

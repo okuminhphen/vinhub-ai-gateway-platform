@@ -378,6 +378,21 @@ def test_report_flags_a_machine_that_was_busy_with_other_programs():
     assert current.label not in warning
 
 
+def test_report_flags_every_cell_with_more_than_five_percent_default_irt_fallbacks():
+    config = BenchConfig(6, 10)
+    levels = (10, 100, 200, 500)
+    cells = [
+        cell(config, 2000, concurrency, requests=100, ok=100, router_default_fallbacks=defaults)
+        for concurrency, defaults in zip(levels, (4, 5, 6, 100), strict=True)
+    ]
+    markdown = bench.render_markdown(report([config], cells, levels=levels, upstreams=(2000,)))
+    warnings = [line for line in markdown.splitlines() if "IRT đã bị bỏ qua" in line]
+    assert len(warnings) == 2
+    assert all(config.label in line and "2.000 ms" in line for line in warnings)
+    assert "200 đồng thời" in warnings[0] and "6/100" in warnings[0] and "6,0%" in warnings[0]
+    assert "500 đồng thời" in warnings[1] and "100/100" in warnings[1] and "100,0%" in warnings[1]
+
+
 def test_render_only_rebuilds_the_report_from_saved_numbers(tmp_path, capsys):
     only = BenchConfig(1, 0)
     data = report([only], [cell(only, 0, 10)], levels=(10,), upstreams=(0,))
