@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApplicationName, ModelName } from "@/components/DisplayNames";
+import { SettingSwitch } from "@/components/SettingSwitch";
 import { Card, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { chatOutcomeBadge, policyVersionHref, routingWeights } from "@/lib/advisor-chat";
 import type { Application } from "@/lib/f02Api";
@@ -344,8 +345,10 @@ function PreferenceEditor({ app, onSave }: { app: string; onSave: () => Promise<
         onChange={(event) => setValue({ ...value, p95_ms: event.target.valueAsNumber || null })} /></label>
       <label>Điểm chất lượng tối thiểu<input className={input} type="number" min="0" max="1" step="any" value={value.quality_floor ?? ""}
         onChange={(event) => setValue({ ...value, quality_floor: event.target.value || null })} /></label>
-      <label className="sm:col-span-2"><input type="checkbox" checked={value.scheduled}
-        onChange={(event) => setValue({ ...value, scheduled: event.target.checked })} /> Phân tích mỗi ngày UTC</label>
+      <div className="col-span-full border-t border-[var(--line)] pt-2">
+        <SettingSwitch label="Phân tích mỗi ngày UTC" checked={value.scheduled}
+          onChange={(scheduled) => setValue({ ...value, scheduled })} />
+      </div>
       <button type="submit" className={btnGhost} disabled={busy}>Xác nhận lưu ưu tiên</button>
     </form>}
     <ErrorNote message={error} />

@@ -185,6 +185,7 @@ export function DataTable<T>({
   renderExpandedRow,
   pageSize = 10,
   pageSizeOptions,
+  compact = false,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -196,6 +197,7 @@ export function DataTable<T>({
   renderExpandedRow?: (row: T) => ReactNode;
   pageSize?: number;
   pageSizeOptions?: number[];
+  compact?: boolean;
 }) {
   const [page, setPage] = useState(1);
   const [currentPageSize, setCurrentPageSize] = useState(pageSize);
@@ -210,18 +212,19 @@ export function DataTable<T>({
 
   return (
     <div>
-      <div className="overflow-x-auto">
-        <table className="min-w-full whitespace-nowrap text-left text-sm">
-          <thead>
-            <tr className="border-b border-[var(--line)] bg-[var(--canvas)] text-[11px] uppercase tracking-wide text-[var(--muted)]">
+      <div className={compact ? undefined : "overflow-x-auto"}>
+        <table role={compact ? "table" : undefined}
+          className={compact ? "w-full table-fixed text-left text-sm" : "min-w-full whitespace-nowrap text-left text-sm"}>
+          <thead role={compact ? "rowgroup" : undefined}>
+            <tr role={compact ? "row" : undefined} className="border-b border-[var(--line)] bg-[var(--canvas)] text-[11px] uppercase tracking-wide text-[var(--muted)]">
               {columns.map((c) => (
-                <th key={c.header} className={`px-4 py-2.5 font-semibold ${c.className ?? ""}`}>
+                <th key={c.header} scope="col" role={compact ? "columnheader" : undefined} className={`${compact ? "px-3" : "px-4"} py-2.5 font-semibold ${c.className ?? ""}`}>
                   {c.header}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role={compact ? "rowgroup" : undefined}>
             {visibleRows.map((row) => {
               const key = rowKey(row);
               const isExpanded = Boolean(renderExpandedRow && expandedKey === key);
@@ -229,22 +232,24 @@ export function DataTable<T>({
               return (
                 <Fragment key={key}>
                   <tr
+                    role={compact ? "row" : undefined}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={`border-b border-[var(--line)] last:border-0 ${onRowClick ? "cursor-pointer hover:bg-[var(--soft)]" : ""} ${
                       isExpanded || selectedKey === key ? "bg-[var(--brand-soft)]" : ""
                     }`}
                   >
                     {columns.map((c) => (
-                      <td key={c.header} className={`px-4 py-3 ${c.className ?? ""}`}>
+                      <td key={c.header} role={compact ? "cell" : undefined} className={`${compact ? "min-w-0 break-words px-3 py-2.5 align-top" : "px-4 py-3"} ${c.className ?? ""}`}>
                         {c.cell(row)}
                       </td>
                     ))}
                   </tr>
                   {expandedContent && (
-                    <tr className="border-b border-[var(--line)] bg-[var(--canvas)]">
+                    <tr role={compact ? "row" : undefined} className="border-b border-[var(--line)] bg-[var(--canvas)]">
                       <td
+                        role={compact ? "cell" : undefined}
                         colSpan={columns.length}
-                        className="whitespace-normal border-l-2 border-l-[var(--brand)] px-4 py-4"
+                        className={`whitespace-normal border-l-2 border-l-[var(--brand)] ${compact ? "px-2 py-2 sm:px-3 sm:py-3" : "px-4 py-4"}`}
                       >
                         {expandedContent}
                       </td>
