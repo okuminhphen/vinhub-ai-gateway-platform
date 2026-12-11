@@ -1,8 +1,10 @@
-# P-135 AI Agent Gateway
+# VinHub · AI Gateway
 
-P-135 triển khai AIP-01 cho các ứng dụng nội bộ cần gọi nhiều nhà cung cấp LLM qua một API chung. AI Engineer tích hợp ứng dụng và kiểm tra kết quả trong Playground. Platform Admin cấu hình chính sách định tuyến, theo dõi hoạt động và xác nhận kích hoạt policy hợp lệ.
+VinHub (dự án P-135) triển khai AIP-01 cho các ứng dụng nội bộ cần gọi nhiều nhà cung cấp LLM qua một API chung. AI Engineer tích hợp ứng dụng và kiểm tra kết quả trong Playground. Platform Admin cấu hình chính sách định tuyến, theo dõi hoạt động và xác nhận kích hoạt policy hợp lệ.
 
 [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) · [Hợp đồng API](docs/Contracts.md) · [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md)
+
+Biểu tượng VinHub được chuyển thể từ [Waypoints của Lucide](https://lucide.dev/icons/waypoints) theo [giấy phép ISC](https://lucide.dev/license).
 
 ## Bài toán
 

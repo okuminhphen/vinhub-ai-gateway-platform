@@ -1,4 +1,4 @@
-# Triển khai SmartRoute trên EC2
+# Triển khai VinHub trên EC2
 
 Bộ Compose này dùng cho stack `smartroute` đang chạy nginx trên EC2. `compose.yml` khai báo backend, frontend nội bộ, PostgreSQL, Redis, proxy nội bộ, worker `jobs` và service `router` (router IRT v3). `compose.public.yml` thêm frontend public và cổng HTTP cho ACME. `compose.https.yml` thêm cổng HTTPS và mount chứng chỉ Let’s Encrypt. Dùng cả ba file theo đúng thứ tự.
 

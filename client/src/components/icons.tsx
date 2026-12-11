@@ -1,5 +1,6 @@
-// Bộ icon nét đều 24×24 cho menu, và logo SmartRoute dùng chung cho trang giới thiệu, đăng nhập, dashboard.
+import Image from "next/image";
 import type { ReactNode } from "react";
+import { APP_NAME } from "../lib/brand";
 
 const paths: Record<string, ReactNode> = {
   apps: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><path d="M17.5 14v7M14 17.5h7" /></>,
@@ -25,18 +26,15 @@ export function Icon({ name, className = "h-[18px] w-[18px]" }: { name: IconName
   );
 }
 
-/** Logo: một nút vào tách thành ba tuyến, tượng trưng cho định tuyến tới nhiều model. */
-export function Logo({ className = "", mark = "#6d4ee0" }: { className?: string; mark?: string }) {
+export function BrandMark({ className, size = 28 }: { className?: string; size?: number }) {
+  return <Image src="/icon.svg" alt="" width={size} height={size} className={className} unoptimized />;
+}
+
+export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-bold ${className}`}>
-      <svg viewBox="0 0 32 32" aria-hidden="true" className="h-7 w-7 shrink-0">
-        <rect width="32" height="32" rx="9" fill={mark} />
-        <g fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round">
-          <path d="M8 16h5c3 0 3-7 6-7h4M13 16h10M13 16c3 0 3 7 6 7h4" />
-        </g>
-        <circle cx="8" cy="16" r="2.4" fill="#22d3ee" />
-      </svg>
-      <span>Smart<span style={{ color: "inherit", opacity: 0.72 }}>Route</span></span>
+      <BrandMark className="shrink-0" />
+      <span>{APP_NAME}</span>
     </span>
   );
 }

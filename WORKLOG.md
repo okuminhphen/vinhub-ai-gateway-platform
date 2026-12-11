@@ -277,7 +277,7 @@ Nhật ký dựng lại từ lịch sử Git của `develop` và các biên bả
 |--------|------|--------|--------|------|
 | bububu051-ui | Benchmark live MATH-500 dev và HumanEval+ | ✅ Done | commit `f4a965d` | — |
 | bububu051-ui | Sửa hồi quy routing policy và Gateway, bật cache cho định tuyến Jev | ✅ Done | commit `baf8d8b`, `de3510e` | — |
-| bububu051-ui | Cập nhật phản hồi khảo sát SmartRoute | ✅ Done | commit `bc25ad5` | — |
+| bububu051-ui | Cập nhật phản hồi khảo sát VinHub | ✅ Done | commit `bc25ad5` | — |
 
 ---
 

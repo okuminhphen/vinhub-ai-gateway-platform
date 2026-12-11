@@ -276,14 +276,14 @@ async def lifespan(app: FastAPI):
             print("Shutting down...")
 
 
+settings = get_settings()
 app = FastAPI(
-    title="AI20K Agent",
-    description="AI Agent built with LangGraph",
+    title=f"{settings.app_name} API",
+    description="AI Gateway định tuyến đa mô hình và quản lý ứng dụng, policy, trace.",
     version="1.0.0",
     lifespan=lifespan,
 )
 
-settings = get_settings()
 app.add_middleware(SecurityHeadersMiddleware)
 # Dashboard gửi access token qua header Authorization, không dùng cookie, nên không bật credentials.
 app.add_middleware(

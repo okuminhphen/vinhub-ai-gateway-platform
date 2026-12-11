@@ -105,7 +105,7 @@ Admin chạy benchmark qua API hoặc công cụ offline. Engineer có thể m�
 
 ```text
 ┌──────────────────────────────────────────────────────────────────┐
-│                        SmartRoute AI Gateway                     │
+│                          VinHub AI Gateway                       │
 │                                                                  │
 │                      ┌────────────────────┐                      │
 │                      │ Sign in            │                      │
@@ -120,7 +120,7 @@ Admin chạy benchmark qua API hoặc công cụ offline. Engineer có thể m�
 
 ```text
 ┌──────────────────┬────────────────────────────────────────────────────────────────────┐
-│ ◈ SmartRoute     │ Overview / Dashboard                        [App ▾] [7 days ▾]  ◉ │
+│ ◈ VinHub         │ Overview / Dashboard                        [App ▾] [7 days ▾]  ◉ │
 │                  ├────────────────────────────────────────────────────────────────────┤
 │ ▣ Overview       │ Overview                                                            │
 │ ▦ Applications   │ Monitor AI Gateway usage, routing & provider health                │
