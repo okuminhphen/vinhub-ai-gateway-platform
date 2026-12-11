@@ -17,12 +17,12 @@ import {
   type PolicyList,
   type PolicyValidation,
   type PolicyVersion,
-  type RoutingStrategy,
   type SmartRoutingObjective,
 } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
 import { PolicyLibraryCard } from "../policies/policies-layout";
 import { RoutingPolicyEditor } from "./routing-policy-editor";
+import { routingStrategyLabel } from "./routing-strategy-label";
 
 function statusMeta(status: PolicyVersion["status"]) {
   if (status === "active") return [tr("Đang áp dụng", "Active"), "green"] as const;
@@ -37,37 +37,11 @@ function RoutingStatusBadge({ policy }: { policy: PolicyVersion }) {
   return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
 
-// Chế độ router IRT suy từ chiến lược (src/services/smart_routing/irt_router.py: MODE_BY_STRATEGY).
-const IRT_MODE: Record<RoutingStrategy, string> = {
-  balanced: "can_bang",
-  cost_optimized: "tiet_kiem",
-  quality_optimized: "dam_bao",
-  latency_optimized: "can_bang",
-  custom: "can_bang",
-};
-
-const STRATEGY_LABELS: Record<RoutingStrategy, () => string> = {
-  balanced: () => tr("Balanced (Cân bằng)", "Balanced"),
-  cost_optimized: () => tr("Cost-Optimized (Tiết kiệm)", "Cost-Optimized"),
-  quality_optimized: () => tr("Quality-Optimized (Chất lượng)", "Quality-Optimized"),
-  latency_optimized: () => tr("Latency-Optimized (Tốc độ)", "Latency-Optimized"),
-  custom: () => tr("Custom (Tùy chỉnh)", "Custom"),
-};
-
 function StrategyBadge({ sr }: { sr?: SmartRoutingObjective | null }) {
   if (!sr) {
     return <StatusBadge tone="amber">{tr("Chưa cấu hình định tuyến tự động", "No smart routing config")}</StatusBadge>;
   }
-  const label = STRATEGY_LABELS[sr.strategy]?.() ?? sr.strategy;
-  const mode = IRT_MODE[sr.strategy] ?? "can_bang";
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <StatusBadge tone="green">{label}</StatusBadge>
-      <span className="text-xs text-[var(--muted)]" title={tr("Chế độ của router IRT", "IRT router mode")}>
-        ({mode})
-      </span>
-    </div>
-  );
+  return <StatusBadge tone="green">{routingStrategyLabel(sr.strategy)}</StatusBadge>;
 }
 
 function modelLabel(modelId: string, modelMap: Map<string, CatalogModel>): string {

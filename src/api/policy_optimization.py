@@ -38,7 +38,7 @@ from src.services.policy_chat import SCHEMAS, ChatResult, advisor_model_options,
 from src.services.policy_optimization import PolicyAdvisor
 from src.services.policy_store import PolicyError, not_found
 from src.services.postgres_policy_optimization import OptimizationStore
-from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
+from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction, read_active_guardrail_snapshots
 from src.services.prompt_routing import redact_pii
 
 logger = getLogger(__name__)
@@ -178,14 +178,35 @@ def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None
 
     def context(model_ref: str | None = None) -> dict:
         with advisor_transaction(url, app_id, request) as advisor:
-            data = advisor.context(model_ref, message=message)
-            if previous:
-                proposal = _current(advisor, advisor.store.proposal(previous))
-                data["previous_proposal"] = {
-                    "proposal_id": previous, "status": proposal.status,
-                    "diff": proposal.diff, "evidence": proposal.evidence,
-                }
-            return data
+            return advisor.context(model_ref, message=message)
+
+    def explain() -> dict:
+        with advisor_transaction(url, app_id, request) as advisor:
+            if not previous:
+                data = advisor.context()
+                return {"smart_routing": data.get("smart_routing", {})}
+            proposal = _current(advisor, advisor.store.proposal(previous))
+            return {"previous_proposal": {
+                "mode": proposal.mode, "status": proposal.status, "evidence": proposal.evidence,
+            }}
+
+    def guardrails() -> dict:
+        policies = []
+        for version in read_active_guardrail_snapshots(url, app_id):
+            snapshot = version.snapshot
+            protections = [
+                label for enabled, label in (
+                    (snapshot.pii.enabled, "Che PII"),
+                    (snapshot.prompt_injection.enabled, "Kiểm tra prompt injection"),
+                    (not snapshot.egress.allow_external_providers, "Chặn gửi ra provider ngoài"),
+                    (snapshot.content_filter.enabled, "Lọc nội dung"),
+                    (snapshot.output_guard.enabled, "Kiểm tra đầu ra"),
+                ) if enabled
+            ]
+            policies.append({
+                "name": redact_pii(snapshot.name), "version": version.version, "protections": protections,
+            })
+        return {"policies": policies}
 
     def metrics(**filters) -> dict:
         with advisor_transaction(url, app_id, request) as advisor:
@@ -214,7 +235,8 @@ def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None
         return {"mode": mode, "reason": evidence["reason"]}
 
     return {"read_policy_context": context, "read_routing_metrics": metrics,
-            "read_trace_metadata": trace, "prepare_policy_proposal": prepare}
+            "read_trace_metadata": trace, "prepare_policy_proposal": prepare,
+            "read_guardrail_context": guardrails, "explain_policy_recommendation": explain}
 
 
 def _chat_model(request: Request, app_id: str):
@@ -271,7 +293,7 @@ def post_chat(
             )
 
         proposal_id = result.proposal_id
-        if proposal_id is None and result.outcome == "answered":
+        if proposal_id is None and result.outcome == "answered" and "explain_policy_recommendation" in result.tools:
             proposal_id = previous
         if proposal_id:
             with advisor_transaction(url, application_id, request) as advisor:

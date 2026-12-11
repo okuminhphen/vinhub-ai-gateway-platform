@@ -14,7 +14,7 @@ def test_context_answers_from_jev_weights_and_measured_model_usage():
         },
         "model_evidence": {"model": "GPT-OSS", "requests": 4, "selected_requests": 3, "successful_requests": 2},
     }})
-    assert "cost_optimized" in reply and "0.30 / 0.55 / 0.15" in reply
+    assert "Ưu tiên chi phí" in reply and "cost_optimized" not in reply and "0.30" not in reply
     assert "GPT-5 nano, GPT-OSS" in reply and "Dự phòng ưu tiên: GPT-OSS" in reply
     assert "4 trace" in reply and "3 lần" in reply and "2 lần" in reply
     assert "hard" not in reply
@@ -124,3 +124,45 @@ def test_chat_reports_grounded_outcome_and_requires_first_tool(data, expected_ou
     assert result.reason == expected_reason
     assert result.tools == ["prepare_policy_proposal"]
     assert choices == ["required", "auto"]
+
+
+def test_advisor_declines_off_topic_without_running_other_tools():
+    class Fake:
+        def invoke(self, _messages, *, tool_choice):
+            return AIMessage(content="Here is a story.", tool_calls=[
+                {"name": "read_policy_context", "args": {}, "id": "read"},
+                {"name": "decline_off_topic", "args": {}, "id": "decline"},
+            ])
+
+    result = run_policy_chat(Fake(), [], "Kể chuyện về mèo.", {
+        "read_policy_context": lambda: pytest.fail("Off-topic request must not read policy data"),
+    })
+    assert result.outcome == "answered"
+    assert "Routing Policy và Guardrail Policy" in result.answer
+    assert "story" not in result.answer
+
+
+def test_advisor_lists_only_safe_guardrail_details():
+    answer = _grounded_answer({"read_guardrail_context": {"policies": [
+        {"name": "Support", "version": "guardrail_v2", "protections": ["Che PII", "Lọc nội dung"]},
+    ]}})
+    assert answer == "Guardrail đang áp dụng: Support (guardrail_v2) · Che PII, Lọc nội dung."
+    assert "chưa có" in _grounded_answer({"read_guardrail_context": {"policies": []}})
+
+
+def test_advisor_explains_previous_smart_routing_recommendation():
+    answer = _grounded_answer({"explain_policy_recommendation": {"previous_proposal": {
+        "status": "proposed", "mode": "optimize", "evidence": {"smart_routing_signal": {
+            "signal": "latency", "sample_count": 23, "observed_p95_ms": 2400, "candidate_p95_ms": 1000,
+        }},
+    }}})
+    assert "23" in answer and "2400" in answer and "1000" in answer
+    stale = _grounded_answer({"explain_policy_recommendation": {"previous_proposal": {"status": "stale"}}})
+    assert "không còn cập nhật" in stale
+
+
+def test_advisor_explains_single_model_policy_without_inventing_recommendation():
+    answer = _grounded_answer({"explain_policy_recommendation": {
+        "smart_routing": {"allowed_models": ["gpt-5.6-luna"]},
+    }})
+    assert "chỉ cho phép gpt-5.6-luna" in answer

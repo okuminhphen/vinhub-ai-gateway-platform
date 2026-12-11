@@ -72,7 +72,7 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
                 return AIMessage(content="")
             assert any("Tối ưu policy hiện tại" in item.content for item in messages)
             return AIMessage(content="", tool_calls=[
-                {"name": "read_policy_context", "args": {"model_ref": "GPT-5 nano"}, "id": "read"},
+                {"name": "explain_policy_recommendation", "args": {}, "id": "read"},
             ])
 
     monkeypatch.setitem(app.state._state, "policy_advisor_model", Followup())
@@ -80,8 +80,8 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
                            json={"session_id": turn["session_id"], "message": "Vì sao đổi model dự phòng?"}).json()
     assert followup["proposal_id"] == turn["proposal_id"]
     assert "Fallback hiện tại" in followup["answer"]
-    assert "Tuyến hard dùng gpt-5-mini làm model chính, dự phòng: gpt-5-nano" in followup["answer"]
-    assert "Chưa thấy trace hard đủ điều kiện trong mẫu 7 ngày có lượt thử gpt-5-nano" in followup["answer"]
+    assert followup["tools"] == ["explain_policy_recommendation"]
+    assert f'{proposal["evidence"]["estimates"]["proposed_fallback_reservation_usd"]} USD' in followup["answer"]
     assert client.patch(prefix + "/policy-preferences", headers=admin, json={
         "confirmed": True, "expected_version": 0, "objective": "latency", "scheduled": True,
     }).is_success

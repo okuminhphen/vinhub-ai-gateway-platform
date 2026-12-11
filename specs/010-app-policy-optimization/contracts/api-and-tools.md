@@ -30,6 +30,10 @@ Tool không nhận user ID hoặc app ID. App và actor được bind ở đầu
 | `read_routing_metrics` | `days` 1–30, scope phiên bản app, difficulty và model tùy chọn | Counts, coverage, cap mẫu, chi phí có nguồn, p95, lỗi theo mã, trace references. |
 | `read_trace_metadata` | `request_id` thuộc kết quả tool hiện tại | Trạng thái, routing, attempt và cost metadata đã lọc. |
 | `prepare_policy_proposal` | `mode` là optimize/bootstrap, preference tạm giới hạn cho lượt hỏi | Output bộ phân tích, candidate và validation. Candidate không được dùng làm version F03 tại bước này. |
+| `read_guardrail_context` | Rỗng | Tên đã lọc, phiên bản và nhóm biện pháp bảo vệ của guardrail đang gán cho app. |
+| `explain_policy_recommendation` | Rỗng | Bằng chứng của proposal gần nhất trong phiên và tình trạng hiện tại. Nếu chưa có proposal, dùng phạm vi model của routing policy active. |
+| `decline_off_topic` | Rỗng | Phản hồi cố định cho câu hỏi ngoài Routing Policy và Guardrail Policy. Tool này không đọc dữ liệu ứng dụng. |
+
 
 Tool đọc policy trả rule active, tên model và điều kiện fallback. Với model được nêu, phần bằng chứng đếm trace hard đã thử model trong mẫu bảy ngày. Tool metrics ghi bộ lọc, tỷ lệ lỗi và độ phủ chi phí, độ trễ.
 
