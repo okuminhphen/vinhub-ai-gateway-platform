@@ -365,3 +365,26 @@ async def test_explicit_model_bypasses_router():
     await gw.route(CALLER, [ChatMessage(role="user", content="hi")], temperature=0.2, model="opus")
     assert executed == ["opus"]
     assert fake.route_calls == []
+
+
+@pytest.mark.asyncio
+async def test_irt_catalog_is_read_off_the_event_loop(monkeypatch):
+    from threading import get_ident
+
+    registry = DynamicModelRegistry(_store())
+    list_profiles = registry.list_profiles
+    event_loop_thread = get_ident()
+    threads = []
+
+    def record_thread(*args, **kwargs):
+        threads.append(get_ident())
+        return list_profiles(*args, **kwargs)
+
+    monkeypatch.setattr(registry, "list_profiles", record_thread)
+    client = FakeRouter().client()
+    try:
+        decision = await _route(IrtRouter(registry, client))
+    finally:
+        await client.aclose()
+    assert decision.decision.source == "irt_router"
+    assert len(threads) == 1 and threads[0] != event_loop_thread

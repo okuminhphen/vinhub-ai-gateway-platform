@@ -30,6 +30,7 @@ Ma trận chính có 60 ô. Dự kiến khoảng 45–60 phút tùy máy với `
 - `1x0@develop` đo đường đọc và event loop trên develop `0e66f04` với một backend và không pool. Các ô `@develop` có pool bật pool để đo riêng hiệu ứng của pool. Các ô còn lại dùng đường đọc đã tối ưu. Bản benchmark chạy các tiến trình Uvicorn riêng và máy bắn tải chia đều giữa chúng.
 - Tổng trần pool của mọi backend cộng phần dùng ngoài phép đo phải thấp hơn `max_connections`. Hết thời hạn mượn kết nối thì nhận HTTP 503.
 - Dấu † cho biết thông lượng gần trần của máy bắn tải. Độ trễ máy bắn tải và độ trễ Gateway trong F04 được ghi riêng. Overhead trừ thời gian provider giả, bao gồm IRT. Cổng trạng thái là **sập** khi lỗi trên 5%, không có request thành công hoặc có backend thoát. **Lag** khi overhead p95 trên 2.000 ms. Các ô còn lại là **ổn**.
+- Trước mỗi ô real, runner chờ bộ đếm hoàn tất của IRT ổn định. Timeout ở Gateway có thể để lại suy luận đang chờ trong Router.
 - Phần IRT ghi p50/p95 từ trace F04 của quyết định thành công, số timeout, số request dùng model mặc định và mẫu CPU/RAM Docker. Nếu router thật chậm hơn đối chứng cùng cấu hình, kiểm tra thêm hàng đợi của tiến trình suy luận, CPU nền và trần máy bắn tải trước khi quy kết.
 
 ## Demo request thật có phí

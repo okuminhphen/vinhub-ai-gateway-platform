@@ -826,6 +826,30 @@ def loopback_url(url: str) -> bool:
     return bool(parsed.hostname and is_local_host(parsed.hostname))
 
 
+def wait_for_router_idle(router_url: str, *, timeout: float = 120.0) -> float:
+    """Wait for the IRT completion counter to settle after client timeouts."""
+    began = time.monotonic()
+    steady_since = None
+    previous = None
+    with httpx.Client(trust_env=False, timeout=2) as client:
+        while time.monotonic() - began < timeout:
+            count = None
+            try:
+                response = client.get(router_url.rstrip("/") + "/health")
+                response.raise_for_status()
+                count = response.json().get("n_requests")
+            except (httpx.HTTPError, ValueError):
+                pass
+            now = time.monotonic()
+            if not isinstance(count, int) or count != previous or steady_since is None:
+                steady_since = now
+            elif now - steady_since >= 2:
+                return now - began
+            previous = count
+            time.sleep(0.5)
+    raise BenchmarkError("Bộ đếm IRT chưa ổn định sau 120 giây. Đợi hàng đợi giải phóng rồi dùng --resume.")
+
+
 def sample_router(container: str, delay: float) -> dict[str, str] | None:
     time.sleep(delay)
     try:
@@ -1070,9 +1094,10 @@ class LoadGenerator:
 def measure_cell(
     servers: list[Server], api_key: str, sampler: PgSampler, generator: LoadGenerator, *, config: BenchConfig,
     upstream_ms: int, concurrency: int, seconds: float, schema: str, router_container: str | None = None,
-    default_model: str = DEFAULT_ROUTER_MODEL,
+    default_model: str = DEFAULT_ROUTER_MODEL, router_url: str | None = None,
 ) -> dict[str, Any]:
     wait_until_idle(servers, sampler)
+    idle_wait = wait_for_router_idle(router_url) if router_url else None
     set_upstream(servers, upstream_ms)
     cpu_before = cpu_times()
     noise = sampler.background_sessions_per_second()  # backend đo và máy bắn tải đang nghỉ trong lúc này
@@ -1112,6 +1137,7 @@ def measure_cell(
     cell["trace_request_ids"] = len(request_ids)
     cell.update(sampler.router_metrics(schema, request_ids, default_model=default_model))
     cell["router_container_stats"] = router_usage
+    cell["router_idle_wait_seconds"] = idle_wait
     cell["verdict"] = verdict(cell)
     return cell
 
@@ -1230,7 +1256,7 @@ def run(args: argparse.Namespace) -> int:
             raise BenchmarkError("Báo cáo cũ đã đủ mọi lượt đo. Dùng --render-only nếu chỉ cần sinh lại REPORT.md.")
         print(f"Đo tiếp: giữ {len(previous['cells'])} lượt đã có.")
     total = len(plan)
-    estimate = sum(duration_for(args.seconds, upstream) + 4 for _, upstream, _ in plan) + 40 * len(configs)
+    estimate = sum(duration_for(args.seconds, upstream) + 6 for _, upstream, _ in plan) + 40 * len(configs)
     print(f"Sẽ đo {total} lượt, ước tính {estimate / 60:.0f} phút. Schema tạm: {schema}. Log backend: {log_dir}")
 
     try:
@@ -1313,6 +1339,8 @@ def run(args: argparse.Namespace) -> int:
             with psycopg.connect(bench_url, autocommit=True) as conn:
                 conn.execute("TRUNCATE requests CASCADE")
             set_upstream(servers, 0)
+            if args.router == "real":
+                wait_for_router_idle(args.router_url)
             probe = httpx.post(
                 f"{servers[0].base_url}/v1/chat/completions", json=request_body(0),
                 headers={"Authorization": f"Bearer {api_key}"}, timeout=60, trust_env=False,
@@ -1342,6 +1370,7 @@ def run(args: argparse.Namespace) -> int:
                     servers, api_key, sampler, generator, config=config, upstream_ms=upstream, router_container=args.router_container if args.router == "real" else None,
                     concurrency=concurrency, seconds=duration_for(args.seconds, upstream), schema=schema,
                     default_model=args.router_default_model,
+                    router_url=args.router_url if args.router == "real" else None,
                 )
                 report["cells"].append(cell)
                 report["blocked_egress"] += cell["blocked_egress"]

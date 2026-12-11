@@ -509,3 +509,25 @@ def test_postgres_loopback_check_rejects_hostaddr_and_service_overrides(monkeypa
     assert not bench.loopback_url("postgresql://localhost/p135_test?hostaddr=192.0.2.1")
     assert not bench.loopback_url("postgresql://localhost/p135_test?service=test")
     assert not bench.loopback_url("http://example.test:8090")
+
+
+def test_wait_for_router_counts_until_completions_settle(monkeypatch):
+    durations = []
+    counts = iter([12, 13, 14, 14, 14, 14, 14])
+    timer = [0.0]
+
+    def reply(request):
+        assert request.url.path == "/health"
+        return httpx.Response(200, json={"n_requests": next(counts)})
+
+    client = httpx.Client(transport=httpx.MockTransport(reply))
+
+    def sleep(seconds):
+        durations.append(seconds)
+        timer[0] += seconds
+
+    monkeypatch.setattr(bench.httpx, "Client", lambda **_: client)
+    monkeypatch.setattr(bench.time, "monotonic", lambda: timer[0])
+    monkeypatch.setattr(bench.time, "sleep", sleep)
+    assert bench.wait_for_router_idle("http://127.0.0.1:8090") == 3
+    assert durations == [0.5] * 6
