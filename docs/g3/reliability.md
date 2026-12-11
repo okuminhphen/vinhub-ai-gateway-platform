@@ -1,5 +1,7 @@
 # Reliability — Báo cáo Độ tin cậy & Khả năng Chịu lỗi (G3)
 
+> **Phần nói về Jev là lịch sử (06–07/12/2026).** Từ 10/12/2026 Gateway dùng router IRT v3 tự host; Jev không còn chạy. Số liệu router đang chạy ở [evaluation-metrics.md](evaluation-metrics.md#router-irt-v3-đang-chạy). [ADR 001](../adr/001-irt-router-thay-jev.md)
+
 - **Ngày tổng hợp**: 2026-12-07
 - **Nhánh / Commit nguồn**: `origin/develop`
 - **Tài liệu & dữ liệu gốc**: [validation.md (mục 3)](../../specs/009-router-safety-global-policy/validation.md#3-benchmark-độ-tin-cậy-reliability--fallback-circuit-breaker-deadline-chi-phí) · [reliability_report.json](../../eval/results/router-security-safety4/reliability_report.json) · [MMLU-Pro public-test REPORT.md](../../eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md) · [MATH-500 dev REPORT.md](../../eval/results/jev-public-benchmark/math-500_dev_live_v2/REPORT.md) · [HumanEval+ public-test REPORT.md](../../eval/results/jev-public-benchmark/humaneval-plus_public-test_live/REPORT.md)

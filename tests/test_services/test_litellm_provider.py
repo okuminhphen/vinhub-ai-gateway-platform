@@ -17,6 +17,7 @@ from src.services.litellm_provider import (
     OPENAI_ENDPOINT,
     LiteLLMProvider,
     ModelBinding,
+    official_connections,
     official_vendor,
 )
 from src.services.prompt_classifier import classifier_reasoning_effort
@@ -409,3 +410,17 @@ async def test_claude_thinking_is_disabled_only_for_anthropic(monkeypatch, vendo
         assert calls[0]["model"] == f"openai/{model}"
     else:
         assert "extra_body" not in calls[0]
+
+
+def test_official_connections_list_every_vendor_with_its_own_key():
+    connections = official_connections()
+    assert set(connections) == {"openai", "gemini", "groq", "anthropic", "deepseek", "alibaba"}
+    for vendor, connection in connections.items():
+        assert official_vendor(connection["base_url"], connection["secret_ref"], "some-model") == vendor
+
+
+def test_official_connection_key_of_another_vendor_is_refused():
+    connections = official_connections()
+    anthropic, deepseek = connections["anthropic"], connections["deepseek"]
+    assert official_vendor(anthropic["base_url"], deepseek["secret_ref"], "claude-haiku-5-5") is None
+    assert official_vendor(deepseek["base_url"], anthropic["secret_ref"], "deepseek-v4-flash") is None

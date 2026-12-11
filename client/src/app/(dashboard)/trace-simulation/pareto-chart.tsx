@@ -105,7 +105,7 @@ export function ParetoChart({
   const yLabel =
     qualityAxis === "f05_quality_score"
       ? tr("Chất lượng F05 (%)", "F05 Quality (%)")
-      : tr("Độ phù hợp Jev (%)", "Jev Suitability (%)");
+      : tr("Xác suất của router (%)", "Router probability (%)");
 
   return (
     <Card className="space-y-3">

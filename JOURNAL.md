@@ -154,20 +154,24 @@
 - 08/12: mô phỏng trace định lượng và biên Pareto (commit `30b2012`), TanStack Query trên dashboard (commit `5c75f6e`), nhận diện tham số không hỗ trợ và hiện giới hạn Gateway ở tab Integration (PR #131), prompt giao việc xử lý phản hồi mentor (commit `2535ca7`).
 - 08/12 tối: Gateway áp trần input và chi phí theo routing policy (PR #132), dọn cấu hình triển khai cũ (Caddy, Render) và mã client không còn dùng (PR #139), sửa bốn test PostgreSQL đang lỗi trên `develop` (PR #140).
 - 09/12: sửa deadlock khi làm mới metadata model F03 (PR #141); che PII trước khi gửi sang Jev, fail-closed khi bản che còn PII (PR #136); `NO_ROUTE` nêu lý do loại từng model và cách xử lý (PR #137); "Lý do chọn" đọc được và cảnh báo khi câu trả lời đến từ model dự phòng (PR #138).
+- 09/12 tối: sửa theo review mentor 08/12 và merge vào `main` (PR #142): nhận diện câu cài lệnh tiếng Việt `safety-5`, lý do kích hoạt policy phải đọc được, mục trách nhiệm khi định tuyến sai trong README, bằng chứng người dùng thử và coverage trong `docs/g3/evaluation-evidence.md`, lệnh chạy thử ngay sau khi tạo key.
+- 10/12: thay Jev bằng router IRT v3 tự host (commit `ee9b1db` đến `0b50bb6`): catalog còn 12 model của router (migration 027, 028), dự phòng khi hãng hết số dư, Claude không còn trả rỗng. Viết lại README, sơ đồ kiến trúc và báo cáo G3 theo router IRT, ghi quyết định ở [ADR 001](docs/adr/001-irt-router-thay-jev.md).
 
 ### Khó khăn & Giải pháp
 | Khó khăn | Giải pháp | Kết quả |
 |----------|-----------|---------|
 | Mentor 07/12: điểm sơ bộ Demo Day 43/70, lượt trước 45/70 | Xử lý từng điểm mentor nêu bên dưới | Đang làm |
-| Mentor 07/12, lỗi P0: prompt có SĐT/CCCD đi sang Jev khi app chưa gắn Guardrail Policy | PR #136 (Lin Lin): che PII trước khi gửi Jev, fail-closed khi không xác minh được | Đã merge vào `develop` ngày 09/12 |
-| Mentor 07/12: trên MMLU-Pro 300 ca, router đúng 243, "luôn dùng Flash-Lite" đúng 241, router tốn khoảng 1,9 lần phí Flash-Lite; chưa có bằng chứng router hơn model rẻ. [Báo cáo](eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md) | Nhánh `feature/irt-router-v1` (Huy Kien, 07/12) thử thay Jev bằng IRT router v1. Hướng xử lý chính thức: chưa ghi nhận | Chưa merge vào `develop` |
+| Mentor 07/12, lỗi P0: prompt có SĐT/CCCD đi sang Jev khi app chưa gắn Guardrail Policy | PR #136 (Lin Lin): che PII trước khi gửi Jev, fail-closed khi không xác minh được. Từ 10/12 router IRT chạy trong hạ tầng của nhóm nên câu hỏi không còn đi ra bên thứ ba ở bước chọn model | Đã merge vào `develop` ngày 09/12; xong hẳn ngày 10/12 |
+| Mentor 07/12: trên MMLU-Pro 300 ca, router đúng 243, "luôn dùng Flash-Lite" đúng 241, router tốn khoảng 1,9 lần phí Flash-Lite; chưa có bằng chứng router hơn model rẻ. [Báo cáo](eval/results/jev-public-benchmark/mmlu-pro_public-test_live/REPORT.md) | Nhánh `feature/irt-router-v1` (Huy Kien, 07/12) thử thay Jev bằng IRT router v1. Ngày 10/12 nhóm chốt router IRT v3 tự host thay Jev ([ADR 001](docs/adr/001-irt-router-thay-jev.md)) | Đã merge vào `main` ngày 10/12. Trên 304 câu test, ở mức chi phí của Haiku 5.5 router đúng 92,4% so với 90,1% |
 | Mentor 07/12: PRD, README, tài liệu G3 và bản live mô tả sản phẩm theo bốn cách khác nhau | Viết lại README theo code `develop`, bổ sung nhật ký và worklog (PR #135). Tab Code của Playground dùng URL HTTPS công khai (PR #133) | Đang làm |
 | Mentor 07/12: lỗi `NO_ROUTE` bằng tiếng Anh, không nói lý do; câu khó bị hạ cấp sang model dự phòng mà Playground chỉ hiện nhãn nhỏ | PR #137 trả lý do loại từng model kèm cách xử lý bằng tiếng Việt; PR #138 ghép câu "Lý do chọn" và hiện chuỗi lượt gọi khi dùng model dự phòng | Đã merge vào `develop` ngày 09/12 |
-| Mentor 07/12: test bộ chạy benchmark Jev nằm ngoài bộ kiểm tra, repo chưa đo coverage | PR #134 đưa test vào bước `tests` của `check_local.py` và đo coverage `src/` | Đang làm |
+| Mentor 07/12: test bộ chạy benchmark Jev nằm ngoài bộ kiểm tra, repo chưa đo coverage | PR #134 đưa test vào bước `tests` của `check_local.py` và đo coverage `src/` | Đã merge; coverage `src/` 92% ngày 09/12 |
+| Đổi Jev sang router IRT ngày 10/12 làm README, sơ đồ và báo cáo G3 lệch code lần nữa | Viết lại theo router IRT, đánh dấu tài liệu Jev là lịch sử, ghi ADR 001 | Đã làm; PRD chưa cập nhật. Bản live chạy `0b50bb6` từ 10/12, router đặt trên máy riêng |
 
 ### Bài học
 - Đổi lõi định tuyến phải cập nhật README, PRD, tài liệu G3 và bản live cùng lúc, nếu không người chấm thấy bốn mô tả khác nhau.
 - Gate PASS trên benchmark chưa đủ: cần so router với model rẻ nhất về cả chất lượng lẫn chi phí.
+- So router với từng model đơn ở cùng mức chi phí cho câu trả lời rõ hơn một ngưỡng G-Core duy nhất: router IRT hơn hẳn ở vùng rẻ, ngang model mạnh ở vùng đắt.
 
 ### Kế hoạch tuần sau
 - [ ] Merge các PR xử lý phản hồi mentor 07/12

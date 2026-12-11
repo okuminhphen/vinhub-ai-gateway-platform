@@ -356,9 +356,9 @@ Admin xóa cache theo app qua DELETE. API trả `204` nếu xóa thành công, k
 
 `injection_action` tùy chọn khi tạo (mặc định `"flag"`, chấp nhận `"flag"` hoặc `"block"`) và khi PATCH (bỏ trống kế thừa giá trị đã lưu). Trường này nằm trong snapshot và `config_hash`, nên thay đổi giữa `flag` và `block` sinh phiên bản mới và cần xác nhận Admin trước khi kích hoạt.
 
-**Đề xuất Dynamic Jev theo app (FR-011).** `GET /api/v1/admin/applications/{application_id}/policy-recommendations?days=7` dành cho Platform Admin. `days` từ 1 đến 30. Kết quả chỉ đọc, gồm cửa sổ, số trace đã quét, policy hiệu lực và `smart_routing_proposal` khi có tín hiệu.
+**Đề xuất `smart_routing` theo app (FR-011).** `GET /api/v1/admin/applications/{application_id}/policy-recommendations?days=7` dành cho Platform Admin. `days` từ 1 đến 30. Kết quả chỉ đọc, gồm cửa sổ, số trace đã quét, policy hiệu lực và `smart_routing_proposal` khi có tín hiệu.
 
-`status` là `no_app_policy` khi thiếu policy áp dụng được, `no_supported_signal` khi không có thay đổi có căn cứ, hoặc `proposed`. Đề xuất Jev gồm `signal` (`fallback`, `latency`, `cost` hoặc `reliability`), `smart_routing`, `max_cost_per_request_usd`, `sample_count`, `trace_ids` và số đo liên quan. Khi policy có trần input riêng, đề xuất trả thêm `max_input_tokens` với giá trị đang lưu. `proposal` tiếp tục phục vụ snapshot cũ dùng tuyến cố định. App thiếu hoặc tắt trả `404`, nguồn F04 hoặc Gateway không khả dụng trả `503`. [Đặc tả tối ưu theo app](../specs/010-app-policy-optimization/spec.md)
+`status` là `no_app_policy` khi thiếu policy áp dụng được, `no_supported_signal` khi không có thay đổi có căn cứ, hoặc `proposed`. Đề xuất gồm `signal` (`fallback`, `latency`, `cost` hoặc `reliability`), `smart_routing`, `max_cost_per_request_usd`, `sample_count`, `trace_ids` và số đo liên quan. Khi policy có trần input riêng, đề xuất trả thêm `max_input_tokens` với giá trị đang lưu. `proposal` tiếp tục phục vụ snapshot cũ dùng tuyến cố định. App thiếu hoặc tắt trả `404`, nguồn F04 hoặc Gateway không khả dụng trả `503`. [Đặc tả tối ưu theo app](../specs/010-app-policy-optimization/spec.md)
 
 **Policy response:**
 ```json
@@ -409,7 +409,7 @@ Các response của Advisor và A/B có `Cache-Control: no-store`. Các thao tá
 
 Tạo hoặc bắt đầu A/B live với `assignment_unit=gateway_key` yêu cầu tối thiểu `ceil(10000 * max(5, min_samples_per_arm) / min(share_bps, 10000 - share_bps))` Gateway key phân biệt. Nếu thiếu, API trả `422 EXPERIMENT_UNDERPOWERED` với `required_keys` và `provided_keys`. Chia theo request dùng ID do server tạo. Danh sách `eligible_key_ids` rỗng cho phép mọi Gateway key còn hiệu lực của app tham gia. A/B live yêu cầu app đã opt-in và dùng Gateway key, còn Playground chạy policy active.
 
-`held_out_run_id` tùy chọn. Admin bắt đầu bằng xác nhận trực tiếp và lý do 10–500 ký tự. Khi bỏ qua trường này, thời hạn bằng chứng bằng `ends_at`. Khi có ID, hệ thống kiểm gate tương thích với manifest cũ. Mỗi request đủ điều kiện chỉ thực thi snapshot A hoặc B, gồm cả cấu hình Dynamic Jev của nhánh được phục vụ.
+`held_out_run_id` tùy chọn. Admin bắt đầu bằng xác nhận trực tiếp và lý do 10–500 ký tự. Khi bỏ qua trường này, thời hạn bằng chứng bằng `ends_at`. Khi có ID, hệ thống kiểm gate tương thích với manifest cũ. Mỗi request đủ điều kiện chỉ thực thi snapshot A hoặc B, gồm cả cấu hình `smart_routing` của nhánh được phục vụ.
 
 Báo cáo A/B trả `results.assignment_unit` và dùng đơn vị này để kiểm số mẫu quan sát và SRM. `results.warnings` có `request_unit_shared_clients` với live theo request để ghi nhận một client có thể gặp cả A và B. Cảnh báo này không làm mất delta. Báo cáo cũng trả `results.reservations.pending`, `results.reservations.unknown_usage` và `results.cost_coverage_complete`. Nếu cost là chỉ số chính và độ phủ chưa đủ, delta để trống. Sau 150 giây, job F04 thử đối chiếu trace đã lưu. Nếu chưa có trace, job giữ phần dự trù và ghi `unknown_usage`.
 
@@ -572,7 +572,7 @@ Metadata-only counterfactual simulation trên dữ liệu trace thực tế (`ro
 | POST | `/api/v1/admin/applications/{application_id}/simulations/create-draft` | Admin | Chuyển phương án `smart_routing` đã mô phỏng thành Draft Policy (F03) bất biến; không tự kích hoạt production |
 
 - **RBAC**: Engineer chỉ truy cập được dữ liệu trong `readable_app_ids`; truy cập app ngoài phạm vi nhận `404 NOT_FOUND`. Engineer gọi `create-draft` nhận `403 FORBIDDEN`.
-- **Tách bạch chỉ số**: `quality_score` (từ F05 `QualityScore`) tách biệt hoàn toàn với `expected_suitability` (từ xác suất Jev). Trường `pareto_quality_axis` ghi rõ trục chất lượng được dùng (`f05_quality_score` hoặc `expected_suitability`).
+- **Tách bạch chỉ số**: `quality_score` (từ F05 `QualityScore`) tách biệt hoàn toàn với `expected_suitability` (từ xác suất ghi trong trace: xác suất trả lời đúng của router IRT, hoặc xác suất chọn của Jev với trace trước 10/12/2026). Trường `pareto_quality_axis` ghi rõ trục chất lượng được dùng (`f05_quality_score` hoặc `expected_suitability`).
 
 ## 4. AI Service Contracts (Backend ↔ AI Core)
 

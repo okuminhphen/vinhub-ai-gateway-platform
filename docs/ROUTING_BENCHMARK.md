@@ -1,5 +1,7 @@
 # Dynamic Jev Smart Routing — Public Benchmark Guide (AIP-01)
 
+> **Kết quả lịch sử của router Jev.** Runner và số liệu dưới đây đo Jev trên MMLU-Pro, MATH-500 và HumanEval+ (06–07/12/2026). Router đang chạy từ 10/12/2026 là router IRT v3; kết quả của nó ở [docs/g3/evaluation-metrics.md](g3/evaluation-metrics.md#router-irt-v3-đang-chạy) và [router/docs/v3/ket_qua_v3.md](../router/docs/v3/ket_qua_v3.md).
+
 Standalone benchmark runner ([eval/run_jev_public_benchmark.py](../eval/run_jev_public_benchmark.py)) để đánh giá **`fixed-cheap`**, **`fixed-strong`**, **`router-jev`** (theo một hoặc nhiều strategy của `SmartRoutingObjective`) và mốc tham chiếu **`oracle`** trên 3 bộ công khai:
 
 | Dataset | Tổng số câu | Dev / Public-Test | Trần output token | Cách chấm |

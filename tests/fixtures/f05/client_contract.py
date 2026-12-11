@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.api.evaluations import EvaluationIdentity, EvaluationSources, app_router, get_caller, router
+from src.services.litellm_provider import official_connections
 from src.services.observability_access import CallerContext
 from tests.fixtures.f05.runtime import benchmark_request, build_runtime, regression_request
 
@@ -76,6 +77,7 @@ def export_contract():
         identity = None
         record("unauthorized", client.get(root + "/datasets"), 401)
     records["run_input"] = payload
+    records["provider_vendors"] = official_connections()
     return records
 
 
