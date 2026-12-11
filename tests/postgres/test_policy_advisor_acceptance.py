@@ -15,6 +15,89 @@ from tests.fixtures.policy_optimization import PolicyToolModel
 from tests.postgres.test_active_policy_gateway import activate_fixture, draft_for, pilot, send  # noqa: F401
 
 
+@pytest.mark.parametrize("sample_count, masked, safety_blocked, expected", [
+    (29, 4, 2, "insufficient_samples"),
+    (30, 0, 0, "no_supported_signal"),
+    (30, 4, 2, None),
+])
+def test_guardrail_advisor_uses_scoped_metrics_and_saves_only_drafts(  # noqa: F811
+    pilot, monkeypatch, sample_count, masked, safety_blocked, expected,
+):
+    client, admin, app_id = pilot.client, pilot.admin, pilot.app_id
+    trace_store = PostgresTraceStore(pilot.url)
+    for index in range(sample_count):
+        trace_store.save(RequestTrace(
+            id=f"req_guardrail_{index}", application_id=app_id, created_at=datetime.now(UTC),
+            status="error" if index < safety_blocked else "success",
+            error_code="SAFETY_BLOCKED" if index < safety_blocked else None,
+            pii_masked_count=2 if safety_blocked <= index < masked + safety_blocked else 0,
+        ))
+    for index, age, status in ((0, 8, "success"), (1, 0, "cancelled")):
+        trace_store.save(RequestTrace(
+            id=f"req_excluded_{index}", application_id=app_id,
+            created_at=datetime.now(UTC) - timedelta(days=age), status=status,
+            pii_masked_count=10,
+        ))
+
+    class GuardrailModel:
+        def __init__(self, action):
+            self.action = action
+
+        def invoke(self, messages, *, tool_choice):
+            if messages[-1].type == "tool":
+                return AIMessage(content="")
+            return AIMessage(content="", tool_calls=[{"name": self.action, "args": {}, "id": "guardrail"}])
+
+    chat = f"/api/v1/admin/applications/{app_id}/policy-chat"
+    guardrails = "/api/v1/admin/guardrail-policies"
+    active = f"/api/v1/guardrail-policy/active?application_id={app_id}"
+    other = client.post("/api/v1/applications", headers=pilot.dashboard, json={"name": "Another test app"})
+    assert other.is_success, other.text
+    trace_store.save(RequestTrace(
+        id="req_other_guardrail", application_id=other.json()["id"], created_at=datetime.now(UTC),
+        status="error", error_code="SAFETY_BLOCKED", pii_masked_count=12,
+    ))
+    with open_postgres(pilot.url) as conn:
+        conn.execute("UPDATE requests SET reporting_application_id = %s WHERE id = 'req_other_guardrail'", (app_id,))
+
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", GuardrailModel("read_guardrail_metrics"))
+    observed = client.post(chat, headers={**admin, "Idempotency-Key": "metrics"},
+                           json={"message": "Có bao nhiêu request bị chặn và được che PII?"})
+    assert observed.status_code == 200
+    assert f"{sample_count} request" in observed.json()["answer"]
+    assert f"{safety_blocked} lượt chặn đầu vào" in observed.json()["answer"]
+    assert f"{masked} request có lượt che PII" in observed.json()["answer"]
+    assert client.get(guardrails, headers=admin).json()["items"] == []
+
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", GuardrailModel("prepare_guardrail_proposal"))
+    denied = client.post(chat, headers={**pilot.dashboard, "Idempotency-Key": "draft-denied"},
+                         json={"message": "Đề xuất Guardrail Policy"})
+    assert denied.status_code == 403
+    response = client.post(chat, headers={**admin, "Idempotency-Key": "draft"},
+                           json={"message": "Đề xuất Guardrail Policy cho app này"})
+    assert response.status_code == 200
+    assert response.json()["reason"] == expected
+    assert client.get(active, headers=admin).json()["active_versions"] == []
+    drafts = client.get(guardrails, headers=admin).json()["items"]
+    if expected:
+        assert drafts == []
+        return
+    draft, = drafts
+    assert draft["version"] in response.json()["answer"]
+    assert draft["application_id"] == app_id and draft["status"] == "draft"
+    assert draft["pii"]["enabled"] and draft["prompt_injection"]["action"] == "flag"
+    again = client.post(chat, headers={**admin, "Idempotency-Key": "draft-again"},
+                        json={"message": "Tạo bản nháp Guardrail Policy"})
+    assert draft["version"] in again.json()["answer"]
+    assert client.get(guardrails, headers=admin).json()["items"] == [draft]
+    simulation = client.post(f"{guardrails}/{draft['id']}/test", headers=admin, json={
+        "version": draft["version"], "prompt": "Contact test@example.org",
+    })
+    assert simulation.status_code == 200, simulation.text
+    assert "test@example.org" not in simulation.text
+    assert client.get(active, headers=admin).json()["active_versions"] == []
+
+
 def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pilot, monkeypatch):  # noqa: F811
     client, admin, app_id = pilot.client, pilot.admin, pilot.app_id
     models = pilot.models

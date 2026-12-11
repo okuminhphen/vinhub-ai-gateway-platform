@@ -13,7 +13,7 @@ import { useThemePreference } from "@/components/ThemeToggle";
 import { Icon, Logo } from "@/components/icons";
 import { tr, useLanguage } from "@/lib/i18n";
 import { g1DemoEnabled } from "@/lib/g1-demo";
-import { GuidedTour, TOUR_STEPS } from "@/components/GuidedTour";
+import { GuidedTour } from "@/components/GuidedTour";
 import { readFlag, writeFlag } from "@/lib/onboarding";
 
 const SessionContext = createContext<User | null>(null);
@@ -89,7 +89,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.adminOnly || user.role === "platform_admin") }));
   const nav = groups.flatMap((g) => g.items);
   const tourStep = tourChoice === undefined ? (readFlag(user.id, "tourSeen") ? null : 0) : tourChoice;
-  const tourHref = tourStep === null ? null : TOUR_STEPS[tourStep].href;
   const closeTour = () => {
     writeFlag(user.id, "tourSeen");
     setTourStep(null);
@@ -116,9 +115,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <Link
                       key={n.href}
                       href={n.href}
+                      data-tour-target={n.href}
                       onClick={() => setMenuOpen(false)}
                       aria-current={active ? "page" : undefined}
-                      className={`flex h-9 items-center gap-2.5 rounded-md px-3 text-sm ${active ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-[var(--ink)] hover:bg-[var(--soft)]"} ${n.href === tourHref ? "ring-2 ring-[var(--brand)]" : ""}`}
+                      className={`flex h-9 items-center gap-2.5 rounded-md px-3 text-sm ${active ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-[var(--ink)] hover:bg-[var(--soft)]"}`}
                     >
                       <Icon name={n.icon} />
                       {n.label}
@@ -190,14 +190,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex min-w-0 flex-col">
           <header className="flex h-12 items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--surface)] px-4 md:px-6">
             <div className="flex items-center gap-3">
-              <button className={`${btnGhost} md:hidden`} aria-expanded={menuOpen} aria-controls="dashboard-menu" onClick={() => setMenuOpen((v) => !v)}>
+              <button data-tour-menu className={`${btnGhost} md:hidden`} aria-expanded={menuOpen} aria-controls="dashboard-menu" onClick={() => setMenuOpen((v) => !v)}>
                 Menu
               </button>
               <span className="text-sm text-[var(--muted)]">Dashboard <span aria-hidden="true">/</span> <span className="font-medium text-[var(--ink)]">{currentLabel ?? ""}</span></span>
             </div>
           </header>
           <main className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 p-4 md:px-8 md:py-6">
-            {tourStep !== null && <GuidedTour step={tourStep} onStep={setTourStep} onClose={closeTour} />}
+            {tourStep !== null && <GuidedTour step={tourStep} menuOpen={menuOpen} onStep={setTourStep} onClose={closeTour} />}
             {g1DemoEnabled && <p className="mb-4 text-sm text-[var(--muted)]">{tr("Dữ liệu demo tổng hợp", "Synthetic demo data")}</p>}
             <DisplayNamesProvider key={user.id + "/" + user.role + "/" + language} role={user.role}>
               {children}

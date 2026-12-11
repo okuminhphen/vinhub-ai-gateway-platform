@@ -16,7 +16,7 @@ from src.api.errors import ApiError, error_response
 from src.config import get_settings
 from src.db import is_postgres, open_postgres
 from src.models.observability import Identifier
-from src.models.policy import PolicySnapshot
+from src.models.policy import Actor, PolicySnapshot
 from src.models.policy_optimization import (
     ChatInput,
     ChatTurn,
@@ -32,6 +32,7 @@ from src.models.policy_optimization import (
 from src.services.activation import ActivationService
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.services.catalog import CatalogService
+from src.services.guardrail_advisor import MINIMUM_SAMPLES, prepare_guardrail_draft, read_guardrail_metrics
 from src.services.llm import get_llm
 from src.services.policy import PolicyService
 from src.services.policy_chat import SCHEMAS, ChatResult, advisor_model_options, run_policy_chat
@@ -173,7 +174,7 @@ def delete_chat(
     return Response(status_code=204)
 
 
-def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None, message: str) -> dict:
+def _tool_handlers(request: Request, url: str, app_id: str, actor: Actor, previous: str | None, message: str) -> dict:
     allowed_traces = {}
 
     def context(model_ref: str | None = None) -> dict:
@@ -208,6 +209,19 @@ def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None
             })
         return {"policies": policies}
 
+    def guardrail_metrics() -> dict:
+        with open_postgres(url) as conn:
+            return read_guardrail_metrics(conn, app_id)
+
+    def prepare_guardrail() -> dict:
+        evidence = guardrail_metrics()
+        if evidence["sample_count"] < MINIMUM_SAMPLES:
+            return {**evidence, "reason": "insufficient_samples"}
+        if not (evidence["pii_masked_requests"] or evidence["injection_blocks"]):
+            return {**evidence, "reason": "no_supported_signal"}
+        with policy_transaction(url, write=True) as db:
+            return prepare_guardrail_draft(db, actor, app_id, evidence)
+
     def metrics(**filters) -> dict:
         with advisor_transaction(url, app_id, request) as advisor:
             data, rows = advisor.metrics(**filters)
@@ -236,7 +250,8 @@ def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None
 
     return {"read_policy_context": context, "read_routing_metrics": metrics,
             "read_trace_metadata": trace, "prepare_policy_proposal": prepare,
-            "read_guardrail_context": guardrails, "explain_policy_recommendation": explain}
+            "read_guardrail_context": guardrails, "read_guardrail_metrics": guardrail_metrics,
+            "prepare_guardrail_proposal": prepare_guardrail, "explain_policy_recommendation": explain}
 
 
 def _chat_model(request: Request, app_id: str):
@@ -277,7 +292,7 @@ def post_chat(
     try:
         model = _chat_model(request, application_id)
         previous = next((entry["proposal_id"] for entry in reversed(session["messages"]) if entry.get("proposal_id")), None)
-        handlers = _tool_handlers(request, url, application_id, previous, sanitized)
+        handlers = _tool_handlers(request, url, application_id, actor, previous, sanitized)
         result = run_policy_chat(model, session["messages"], sanitized, handlers) if model else (
             ChatResult("Mô hình hỗ trợ đang không khả dụng cho ứng dụng này.", "model_unavailable", [], "model_unavailable")
         )

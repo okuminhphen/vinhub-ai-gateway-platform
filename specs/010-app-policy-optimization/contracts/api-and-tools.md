@@ -31,6 +31,8 @@ Tool không nhận user ID hoặc app ID. App và actor được bind ở đầu
 | `read_trace_metadata` | `request_id` thuộc kết quả tool hiện tại | Trạng thái, routing, attempt và cost metadata đã lọc. |
 | `prepare_policy_proposal` | `mode` là optimize/bootstrap, preference tạm giới hạn cho lượt hỏi | Output bộ phân tích, candidate và validation. Candidate không được dùng làm version F03 tại bước này. |
 | `read_guardrail_context` | Rỗng | Tên đã lọc, phiên bản và nhóm biện pháp bảo vệ của guardrail đang gán cho app. |
+| `read_guardrail_metrics` | Rỗng | Số request, số request bị chặn đầu vào và số request ghi nhận có lượt che PII trong 7 ngày. Tính theo app gốc của trace. Bỏ lượt hủy và cache hit. |
+| `prepare_guardrail_proposal` | Rỗng | Chỉ chạy khi Admin yêu cầu đề xuất hoặc tạo draft Guardrail. Kiểm tra đủ 30 request và tín hiệu phù hợp trước khi lưu bản nháp riêng cho app. Trả mã phiên bản hoặc lý do chưa tạo. |
 | `explain_policy_recommendation` | Rỗng | Bằng chứng của proposal gần nhất trong phiên và tình trạng hiện tại. Nếu chưa có proposal, dùng phạm vi model của routing policy active. |
 | `decline_off_topic` | Rỗng | Phản hồi cố định cho câu hỏi ngoài Routing Policy và Guardrail Policy. Tool này không đọc dữ liệu ứng dụng. |
 
