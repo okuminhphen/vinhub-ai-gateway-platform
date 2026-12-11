@@ -67,20 +67,52 @@ Chọn rõ một DB IRT đã có sẵn, ví dụ `p135_irt`. Xác nhận DB bạ
 $db = 'p135_irt'
 ```
 
-### 3. Liệt kê app đủ điều kiện
+### 3. Chạy Gateway 8010 và Dashboard 5173
 
-```powershell
-& $py -m eval.run_irt_demo_gateway --env-file $infraEnv --database $db --list-apps
-```
+Mở hai cửa sổ PowerShell tại worktree. Trong mỗi cửa sổ, đặt lại `$py`, `$infraEnv` và `$db` như ở các bước trên.
 
-Lệnh chỉ đọc và in ID, tên app, cùng ID, tên và version của policy đang áp dụng. App phải active, có `allow_external_egress=true`, có ít nhất một Gateway key còn hiệu lực và policy cho phép model IRT. Nếu danh sách trống, dùng Dashboard trên backend nối đúng DB đó để tạo app, bật egress, kích hoạt Routing Policy và tạo Gateway key. Key chỉ hiện đầy đủ lúc tạo. Có thể dùng `& $py -m src.manage_user --help` để xem cách quản lý tài khoản đăng nhập Dashboard.
-
-### 4. Chạy Gateway trên cổng 8010
-
-Chạy ở một cửa sổ PowerShell riêng tại worktree và đặt lại `$py`, `$infraEnv`, `$db` trong cửa sổ đó. Launcher chạy backend của worktree này, dùng key provider từ `.env` gốc và đặt `ROUTER_URL=http://127.0.0.1:8090`.
+**Cửa sổ 1 — Gateway.** Launcher dùng key provider từ `.env` gốc và đặt `ROUTER_URL=http://127.0.0.1:8090`. Origin Dashboard được thêm vào CORS của chính tiến trình demo.
 
 ```powershell
 & $py -m eval.run_irt_demo_gateway --env-file $infraEnv --database $db --serve
+```
+
+**Cửa sổ 2 — Dashboard.** Nếu worktree chưa có dependency frontend, chạy `npm --prefix client ci` trước.
+
+```powershell
+& $py -m eval.run_irt_demo_dashboard
+```
+
+Mở [Dashboard demo](http://localhost:5173/login). Dashboard gọi API tại `http://127.0.0.1:8010`. CSP cho phép kết nối tới API này. Sau khi đăng nhập, Dashboard dùng Bearer token lưu trong session của tab. Nếu đổi cổng, truyền cùng một `--dashboard-origin http://localhost:CỔNG` cho cả hai launcher và mở đúng URL đó. Khi một cổng bận, launcher báo lỗi và dừng.
+
+### 4. Tạo app, áp dụng Routing Policy IRT và tạo Gateway key
+
+1. Đăng nhập bằng tài khoản **Platform Admin** đã có trong DB được chọn.
+2. Mở **Applications** → **+ Tạo ứng dụng**. Chọn app vừa tạo, bấm **Bật gửi ra ngoài** và xác nhận. Trạng thái app cần là **Đang chạy** và **Gửi ra provider ngoài: Bật**.
+3. Mở **Routing Policy**. Dùng một policy IRT đã có hoặc bấm **+ Tạo policy**, đặt tên, chọn model IRT đang bật mà Gateway có key provider, rồi **Lưu bản nháp**. Bấm **Áp dụng**, chọn đúng app, nhập lý do, đánh dấu **Xác nhận phiên bản**, rồi bấm **Áp dụng cho app đã chọn**. Mở số app được gán trên policy để kiểm tra phiên bản hiện áp dụng cho app.
+4. Quay lại **Applications**, chọn app và bấm **+ Tạo key** → **Tạo key**. Sao chép key ngay tại hộp thoại vì key đầy đủ chỉ hiện một lần.
+
+Các thao tác trên ghi app, policy, key và audit vào DB được chọn. Lượt demo thật cũng ghi trace vào DB đó.
+
+Nếu quên mật khẩu admin, chạy khối sau từ một cửa sổ PowerShell ở worktree, với cùng `$infraEnv` và `$db`. Lệnh kiểm tra DB khớp migration rồi mới gọi `src.manage_user`. Nhập mật khẩu qua lời nhắc của CLI.
+
+```powershell
+$previousDbUrl = $env:DATABASE_URL
+try {
+    $demoDsn = & $py -c 'import sys; from dotenv import dotenv_values; from eval.irt_demo_preflight import local_database_url, read_irt_catalog; dsn = local_database_url(dotenv_values(sys.argv[1]), sys.argv[2]); read_irt_catalog(dsn, for_startup=True); print(dsn)' $infraEnv $db
+    if ($LASTEXITCODE -ne 0 -or -not $demoDsn) { throw 'DB chưa khớp với Gateway demo.' }
+    $env:DATABASE_URL = $demoDsn
+    & $py -m src.manage_user change-password --email (Read-Host 'Email admin trong DB demo')
+} finally {
+    $env:DATABASE_URL = $previousDbUrl
+    Remove-Variable demoDsn,previousDbUrl -ErrorAction SilentlyContinue
+}
+```
+
+Trong cửa sổ thứ ba tại worktree, chạy lại lệnh dưới đây để xác nhận ID app và phiên bản policy. Lệnh chỉ đọc và không in key.
+
+```powershell
+& $py -m eval.run_irt_demo_gateway --env-file $infraEnv --database $db --list-apps
 ```
 
 ### 5. Kiểm tra rồi chạy demo
@@ -105,9 +137,9 @@ try {
 }
 ```
 
-### 6. Tắt backend demo
+### 6. Tắt Dashboard và Gateway demo
 
-Nhấn `Ctrl+C` ở cửa sổ đang chạy Gateway 8010.
+Nhấn `Ctrl+C` ở cửa sổ Dashboard 5173, sau đó nhấn `Ctrl+C` ở cửa sổ Gateway 8010.
 
 ### Ước lượng chi phí
 
