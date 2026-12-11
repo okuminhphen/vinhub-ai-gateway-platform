@@ -125,7 +125,7 @@ async def test_shared_policy_publish_assign_rollout_and_restore(client, admin_an
 
     async def deploy(version, app_ids):
         return await client.post(f"{path}/{v1['id']}/deploy", headers=admin, json={
-            "version": version, "application_ids": app_ids, "confirm": True, "reason": "eeeeee",
+            "version": version, "application_ids": app_ids, "confirm": True, "reason": "Confirm shared policy assignment",
         })
 
     async def active(app_id):
@@ -190,9 +190,13 @@ async def test_shared_policy_publish_assign_rollout_and_restore(client, admin_an
         assert (await active(app_b))["version"] == v1["version"]
 
 
-@pytest.mark.parametrize("reason", ["OK", "eeeeee", "  Kích hoạt v32  "])
-async def test_activation_accepts_a_freeform_audit_reason(client, admin_and_models, reason):
-    admin, apps, (fast, balanced, _) = admin_and_models
+@pytest.mark.parametrize("reason", [
+    "xác nhận jjjjj",                   # đúng chuỗi mentor thấy trên live (L135-310): trước đây lọt vì ≥ 10 ký tự
+    "xác nhận kích hoạt jjjjj aaaa",    # đủ dài nhưng có từ gõ lặp
+    "Kích hoạt v32",                    # quá ngắn
+])
+async def test_activation_rejects_unreadable_audit_reason_and_keeps_policy_inactive(client, admin_and_models, reason):
+    admin, apps, (fast, balanced, strong) = admin_and_models
     created = await client.post("/api/v1/admin/routing-policies", headers=admin, json={
         "name": "Audit reason policy",
         "application_id": apps[0]["id"],
@@ -201,13 +205,13 @@ async def test_activation_accepts_a_freeform_audit_reason(client, admin_and_mode
     assert created.status_code == 201
     policy = created.json()
     url = f"/api/v1/admin/routing-policies/{policy['id']}/activate"
-    payload = {"version": policy["version"], "confirm": True}
 
-    for invalid in ("", "  ", "a" * 501):
-        rejected = await client.post(url, headers=admin, json=payload | {"reason": invalid})
-        assert rejected.status_code == 422
-        assert "reason" in rejected.text
+    rejected = await client.post(url, headers=admin, json={"version": policy["version"], "confirm": True, "reason": reason})
+    assert rejected.status_code == 422
+    assert "reason" in rejected.text
 
-    accepted = await client.post(url, headers=admin, json=payload | {"reason": reason})
+    accepted = await client.post(url, headers=admin, json={
+        "version": policy["version"], "confirm": True, "reason": "Kích hoạt policy demo sau khi kiểm tra trace",
+    })
     assert accepted.status_code == 200
-    assert accepted.json()["reason"] == reason.strip()
+    assert accepted.json()["reason"] == "Kích hoạt policy demo sau khi kiểm tra trace"
