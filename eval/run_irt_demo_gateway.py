@@ -8,12 +8,14 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 import psycopg
 from dotenv import dotenv_values
 from psycopg.rows import dict_row
 
+from eval.irt_demo_local import DEFAULT_DASHBOARD_ORIGIN, dashboard_origin, require_free_port
 from eval.irt_demo_preflight import (
     DEMO_GATEWAY_URL,
     LOCAL_ROUTER_URL,
@@ -24,6 +26,7 @@ from eval.irt_demo_preflight import (
     readonly_url,
     router_model_names,
 )
+from src.api.security import parse_cors_origins
 from src.services.postgres_policy_store import read_active_snapshot
 
 
@@ -55,8 +58,14 @@ def main(argv: list[str] | None = None) -> int:
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--list-apps", action="store_true")
     action.add_argument("--serve", action="store_true")
+    parser.add_argument("--dashboard-origin", default=DEFAULT_DASHBOARD_ORIGIN,
+                        help=f"Origin Dashboard cho --serve (mặc định {DEFAULT_DASHBOARD_ORIGIN})")
     args = parser.parse_args(argv)
     try:
+        endpoint = urlsplit(DEMO_GATEWAY_URL)
+        if args.serve:
+            origin = dashboard_origin(args.dashboard_origin)
+            require_free_port(endpoint.port)
         if not args.env_file.is_file():
             raise DemoError("Không tìm thấy file .env gốc.")
         values = {name: value for name, value in dotenv_values(args.env_file).items() if value is not None}
@@ -77,16 +86,22 @@ def main(argv: list[str] | None = None) -> int:
         if not any(model_name in names for _, model_name in catalog.values()):
             raise DemoError("DB đã chọn và Router IRT không có model API đang bật trùng nhau.")
 
+        cors_origins = dict.fromkeys([
+            *parse_cors_origins(values.get("CORS_ORIGINS", "")),
+            *parse_cors_origins(os.getenv("CORS_ORIGINS", "")),
+            origin,
+        ])
         # Child-only settings select this worktree, keep the old Gateway separate, and skip user upserts.
         env = {
             **os.environ, **values, "DATABASE_URL": dsn, "ROUTER_URL": LOCAL_ROUTER_URL,
+            "CORS_ORIGINS": ",".join(cors_origins),
             "LIVE_DEMO_ENABLED": "false", "AUTH_ADMIN_PASSWORD": "", "AUTH_ENGINEER_PASSWORD": "",
             "LITELLM_LOCAL_MODEL_COST_MAP": "True",
         }
         env.pop("P135_GATEWAY_KEY", None)
         print(f"Khởi động Gateway IRT tại {DEMO_GATEWAY_URL}. Dùng Ctrl+C để dừng.", flush=True)
         return subprocess.call(
-            [sys.executable, "-m", "uvicorn", "src.main:app", "--host", "127.0.0.1", "--port", "8010"],
+            [sys.executable, "-m", "uvicorn", "src.main:app", "--host", endpoint.hostname, "--port", str(endpoint.port)],
             cwd=Path(__file__).resolve().parents[1], env=env,
         )
     except DemoError as error:
