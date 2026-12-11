@@ -202,7 +202,7 @@ export function RoutingPolicyEditor({
       <div className="mb-4">
         <h2 className="font-semibold">
           {existing
-            ? tr("Tạo phiên bản Routing Policy mới", "Create new Routing Policy version")
+            ? tr("Tạo bản nháp Routing Policy", "Create Routing Policy draft")
             : tr("Tạo Routing Policy dùng chung", "Create shared Routing Policy")}
         </h2>
         <p className="text-xs text-[var(--muted)]">
