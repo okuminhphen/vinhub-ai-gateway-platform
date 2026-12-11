@@ -16,6 +16,7 @@ import {
   type SmartRoutingObjective,
 } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
+import { routingStrategyLabel } from "./routing-strategy-label";
 import { initialRoutingConstraintFields, routingConstraintErrors, routingConstraintsForSave } from "@/lib/policyEditor";
 
 import { RoutingModelPicker } from "./routing-model-picker";
@@ -248,10 +249,9 @@ export function RoutingPolicyEditor({
             </div>
           )}
 
-          {/* Chiến lược router IRT */}
           <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
             <legend className="px-1 text-sm font-semibold">
-              {tr("Chiến lược định tuyến (router IRT)", "Routing strategy (IRT router)")}
+              {tr("Chiến lược định tuyến", "Routing strategy")}
             </legend>
             <div className={groupFields}>
               <label className={labelCls}>
@@ -261,11 +261,11 @@ export function RoutingPolicyEditor({
                   value={strategy}
                   onChange={(event) => selectStrategy(event.target.value as RoutingStrategy)}
                 >
-                  <option value="balanced">{tr("Cân bằng (Balanced · can_bang)", "Balanced (can_bang)")}</option>
-                  <option value="cost_optimized">{tr("Ưu tiên chi phí (Cost-oriented · tiet_kiem)", "Cost-oriented (tiet_kiem)")}</option>
-                  <option value="quality_optimized">{tr("Ưu tiên chất lượng (Quality-oriented · dam_bao)", "Quality-oriented (dam_bao)")}</option>
-                  <option value="latency_optimized">{tr("Ưu tiên độ trễ thấp (router IRT dùng can_bang)", "Latency-oriented (IRT router uses can_bang)")}</option>
-                  <option value="custom">{tr("Trọng số tùy chỉnh (router IRT dùng can_bang)", "Custom weights (IRT router uses can_bang)")}</option>
+                  <option value="balanced">{routingStrategyLabel("balanced")}</option>
+                  <option value="cost_optimized">{routingStrategyLabel("cost_optimized")}</option>
+                  <option value="quality_optimized">{routingStrategyLabel("quality_optimized")}</option>
+                  <option value="latency_optimized">{routingStrategyLabel("latency_optimized")}</option>
+                  <option value="custom">{routingStrategyLabel("custom")}</option>
                 </select>
               </label>
 
