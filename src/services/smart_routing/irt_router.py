@@ -57,6 +57,15 @@ MODE_BY_STRATEGY = {
 }
 
 
+def irt_mode_for(objective: SmartRoutingObjective, override: str | None) -> str:
+    return override or MODE_BY_STRATEGY.get(objective.strategy, "can_bang")
+
+
+def _fallback_order(eligible: tuple[str, ...], preferred: tuple[str, ...]) -> tuple[str, ...]:
+    ordered = tuple(model for model in preferred if model in eligible)
+    return (*ordered, *(model for model in eligible if model not in ordered))
+
+
 class IrtRouterError(Exception):
     """Router không dùng được cho request này (lỗi mạng, mã lỗi, dữ liệu lạ)."""
 
@@ -233,7 +242,7 @@ class IrtRouter:
 
         reasons: list[str] = [f"{len(eligible)} eligible models of the router's list after hard filters"]
         # ROUTER_MODE (nếu đặt) thắng; không thì suy từ chiến lược của policy.
-        mode = self.client.mode or MODE_BY_STRATEGY.get(objective.strategy, "can_bang")
+        mode = irt_mode_for(objective, self.client.mode)
         tau = objective.min_selection_probability
         try:
             order_cheap, api_map = await self.client.catalog()
@@ -263,13 +272,16 @@ class IrtRouter:
 
         chosen = chain[0]
         selected = by_api[api_map[chosen]]
-        fallbacks = tuple(by_api[api_map[n]].model_id for n in chain[1:])
+        fallbacks = _fallback_order(tuple(by_api[api_map[n]].model_id for n in chain[1:]), objective.explicit_fallback_models)
         candidate_probs = {by_api[api_map[n]].model_id: round(probs[n], 6) for n in known if n in probs}
         used_mode = str(out.get("mode") or mode)
         used_tau = out.get("tau")
         reasons.append(f"IRT router v3 scored {len(known)} models, mode={used_mode}")
         reasons.append(str(out.get("reason") or "")[:300] or "Router decision")
-        reasons.append("On error: next model in the router's fallback chain")
+        if objective.explicit_fallback_models and fallbacks and fallbacks[0] in objective.explicit_fallback_models:
+            reasons.append("On error: prefer the policy’s eligible fallback models")
+        else:
+            reasons.append("On error: next model in the router's fallback chain")
         p_chosen = probs.get(chosen)
         return FinalRoutingDecision(
             request_id=request_id,
@@ -324,7 +336,7 @@ class IrtRouter:
             strategy=f"{STRATEGY}:router_unavailable",
             selected_model=selected.model_id,
             selected_provider=selected.provider_id,
-            fallback_models=tuple(p.model_id for p in ranked[1:]),
+            fallback_models=_fallback_order(tuple(p.model_id for p in ranked[1:]), objective.explicit_fallback_models),
             decision=DecisionDetail(
                 source="deterministic_fallback",
                 candidate_count=len(eligible),

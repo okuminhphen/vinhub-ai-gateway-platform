@@ -232,7 +232,7 @@ def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None
         if proposal:
             return {"proposal_id": proposal.id, "mode": mode, "diff": proposal.diff,
                     "eligible": proposal.eligible, "evidence": proposal.evidence}
-        return {"mode": mode, "reason": evidence["reason"]}
+        return {"mode": mode, **{key: evidence[key] for key in ("reason", "sample_count", "minimum_samples") if key in evidence}}
 
     return {"read_policy_context": context, "read_routing_metrics": metrics,
             "read_trace_metadata": trace, "prepare_policy_proposal": prepare,

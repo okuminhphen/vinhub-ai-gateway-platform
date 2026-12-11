@@ -25,23 +25,28 @@ from src.services.policy import PolicyService
 from src.services.policy_bootstrap import bootstrap_candidate
 from src.services.policy_recommendations import (
     eligible_trace,
+    irt_trace,
     percentile95,
     recommend_fallback,
     recommend_smart_routing,
 )
 from src.services.postgres_policy_optimization import OptimizationStore, conflict
 from src.services.prompt_routing import redact_pii
+from src.services.smart_routing.irt_router import IrtRouter
 
 if TYPE_CHECKING:
     from src.services.active_gateway import ActivePolicyGateway
 
-RULE_VERSION = "fallback-budget-v1"
+RULE_VERSION = "history-irt-v2"
+MIN_POLICY_SAMPLES = 30
+MIN_MODEL_SAMPLES = 10
+MIN_FAILURE_SAMPLES = 3
 SAMPLE_LIMIT = 1000
 
 
 def draft_from(record: PolicyVersion) -> PolicyDraft:
     fields = record.snapshot.model_dump(include=set(PolicyDraft.model_fields), exclude={"scope"})
-    return PolicyDraft.model_validate(fields)
+    return PolicyDraft.model_validate({**fields, "scope": "shared" if record.snapshot.scope == "shared" else None})
 
 
 def reference(record: PolicyVersion | None) -> PolicyReference | None:
@@ -67,13 +72,15 @@ def applied_preferences(stored: Preference, overrides: PreferenceOverrides | Non
 class PolicyAdvisor:
     def __init__(
         self, store: OptimizationStore, policies: PolicyService, activation: ActivationService,
-        traces: TraceStore | None, gateway: ActivePolicyGateway | None,
+        traces: TraceStore | None, gateway: ActivePolicyGateway | None, *, irt_mode: str | None = None,
     ):
         self.store = store
         self.policies = policies
         self.activation = activation
         self.traces = traces
         self.gateway = gateway
+        router = gateway.smart_router if gateway else None
+        self.irt_mode = (router.client.mode or "") if isinstance(router, IrtRouter) else irt_mode
 
     @property
     def app_id(self) -> str:
@@ -244,7 +251,7 @@ class PolicyAdvisor:
     ) -> tuple[Proposal | None, dict]:
         active = self.active()
         base = active if active and active.snapshot.application_id == self.app_id else None
-        if mode == "optimize" and base and self._latest_version_changed(base):
+        if mode == "optimize" and self._has_pending_draft(base):
             return None, {"reason": "pending_draft_exists"}
         preferences = applied_preferences(self.store.preference(), overrides)
         at = end or self.policies.store.now()
@@ -254,18 +261,27 @@ class PolicyAdvisor:
         if self.gateway is None or not self.gateway.app_allows_egress(self.app_id):
             return None, {**evidence, "reason": "app_gateway_unavailable"}
         if mode == "optimize":
-            if base is None:
+            if active is None:
                 return None, {**evidence, "reason": "no_app_policy"}
-            plan = self.gateway.advice_plan(base, self.app_id, at)
+            before = draft_from(active)
+            if before.smart_routing is not None and self.irt_mode is not None:
+                traces = [trace for trace in traces if irt_trace(trace)]
+            if len(traces) < MIN_POLICY_SAMPLES:
+                return None, {**evidence, "reason": "insufficient_samples",
+                              "sample_count": len(traces), "minimum_samples": MIN_POLICY_SAMPLES}
+            plan = self.gateway.advice_plan(active, self.app_id, at)
+            candidate = before.model_copy(update={"application_id": self.app_id, "scope": None})
             verified = {model.model_id for model in plan.models if self.policies.catalog.model_issue(
                 model.model_id, at, require_verification=True,
             ) is None}
-            before = draft_from(base)
             if before.smart_routing is not None:
-                recommendation = recommend_smart_routing(base, plan, traces, verified, preferences)
+                recommendation = recommend_smart_routing(
+                    active, plan, traces, verified, preferences, irt_mode=self.irt_mode,
+                    min_model_samples=MIN_MODEL_SAMPLES, min_failure_samples=MIN_FAILURE_SAMPLES,
+                )
                 if recommendation is None:
                     return None, {**evidence, "reason": "no_supported_signal"}
-                candidate = before.model_copy(update={
+                candidate = candidate.model_copy(update={
                     "smart_routing": recommendation.smart_routing,
                     "constraints": before.constraints.model_copy(update={
                         "max_cost_per_request_usd": recommendation.max_cost_per_request_usd,
@@ -279,10 +295,13 @@ class PolicyAdvisor:
                     diff.extend({"field": f"{section}.{key}", "before": old[key], "after": value}
                                 for key, value in new.items() if old[key] != value)
             else:
-                pick = recommend_fallback(base, plan, traces, verified, preferences.objective)
+                pick = recommend_fallback(
+                    active, plan, traces, verified, preferences.objective,
+                    min_model_samples=MIN_MODEL_SAMPLES, min_failure_samples=MIN_FAILURE_SAMPLES,
+                )
                 if pick is None:
                     return None, {**evidence, "reason": "no_supported_signal"}
-                candidate = before.model_copy(update={"rules": [
+                candidate = candidate.model_copy(update={"rules": [
                     rule.model_copy(update={"fallback_models": pick.fallback_after})
                     if (rule.task_type, rule.difficulty) == (pick.task_type, pick.difficulty) else rule
                     for rule in before.rules
@@ -292,6 +311,8 @@ class PolicyAdvisor:
                 evidence["signal"] = {key: value for key, value in pick_data.items() if not key.endswith("_usd")}
                 diff = [{"field": f"rules[{pick.task_type}/{pick.difficulty}].fallback_models",
                          "before": list(pick.fallback_before), "after": list(pick.fallback_after)}]
+            if base is None:
+                diff.insert(0, {"field": "application_id", "before": None, "after": self.app_id})
         else:
             if base is not None:
                 return None, {**evidence, "reason": "app_policy_exists"}
@@ -342,7 +363,7 @@ class PolicyAdvisor:
     def persist_prepared(self, proposal: Proposal) -> tuple[Proposal | None, dict]:
         """Recheck the inputs under the app and F03 write locks before storing a computed proposal."""
         self.store.lock()
-        if proposal.base and self._latest_version_changed(proposal.base):
+        if proposal.mode == "optimize" and self._has_pending_draft(proposal.base):
             return None, {"reason": "pending_draft_exists"}
         if self.is_stale(proposal):
             return None, {"reason": "proposal_context_changed"}
@@ -356,6 +377,12 @@ class PolicyAdvisor:
         evidence = persisted.evidence if created else {**persisted.evidence, "reason": "similar_pending"}
         return persisted, evidence
 
+    def _has_pending_draft(self, base: PolicyReference | PolicyVersion | None) -> bool:
+        if base:
+            return self._latest_version_changed(base)
+        return any(self.policies.store.versions[meta.versions[-1]].snapshot.application_id == self.app_id
+                   for meta in self.policies.store.policies.values())
+
     def _latest_version_changed(self, base: PolicyReference | PolicyVersion) -> bool:
         policy = self.policies.store.policies.get(base.policy_id)
         return policy is None or policy.versions[-1] != base.version
@@ -364,7 +391,7 @@ class PolicyAdvisor:
         current = self.active()
         if proposal.effective != reference(current) or proposal.preference_version != self.store.preference().version:
             return True
-        if proposal.base and self._latest_version_changed(proposal.base):
+        if proposal.mode == "optimize" and self._has_pending_draft(proposal.base):
             return True
         current_candidate = self.policies.preview_draft(proposal.after)
         return current_candidate.config_hash != proposal.candidate_hash

@@ -143,7 +143,7 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
         outcome: ChatOutcome = "answered"
         if proposal_id:
             outcome = "proposal_ready"
-        elif reason == "no_supported_signal":
+        elif reason in {"no_supported_signal", "insufficient_samples"}:
             outcome = "no_signal"
         elif reason:
             outcome = "blocked"
@@ -241,8 +241,10 @@ def _explain_recommendation(context: dict) -> str:
         summary = _PROPOSAL_SUMMARIES[signal["signal"]]
         samples = f" Mẫu phân tích gồm {signal['sample_count']} request."
         if signal["signal"] == "latency":
-            return (f"{summary}{samples} p95 hiện tại là {signal['observed_p95_ms']} ms, "
-                    f"ứng viên là {signal['candidate_p95_ms']} ms.")
+            if signal.get("irt_candidate_pool_changed"):
+                summary = "Đề xuất bỏ các model chậm đã đo khỏi danh sách model của IRT."
+            return (f"{summary}{samples} p95 quan sát là {signal['observed_p95_ms']} ms. "
+                    f"p95 lịch sử của model nhanh nhất là {signal['candidate_p95_ms']} ms.")
         if signal["signal"] == "cost":
             return (f"{summary}{samples} Trung bình mỗi request là {signal['observed_mean_cost_usd']} USD, "
                     f"ứng viên là {signal['candidate_mean_cost_usd']} USD.")
@@ -276,9 +278,14 @@ def _grounded_answer(outputs: dict) -> str:
         if proposal["mode"] == "bootstrap":
             return "Mình đã chuẩn bị policy riêng kế thừa policy toàn hệ thống. Bạn có thể kiểm tra và xác nhận tạo bản nháp."
         if signal := proposal.get("evidence", {}).get("smart_routing_signal"):
+            if signal.get("irt_candidate_pool_changed"):
+                return "Đề xuất giới hạn danh sách model IRT để thử giảm độ trễ. Cần kiểm tra chất lượng và độ trễ của bản nháp."
             return _PROPOSAL_SUMMARIES[signal["signal"]]
         return "Đề xuất đổi model dự phòng vì ứng viên đã từng thành công và phù hợp với ngân sách còn lại."
     if proposal:
+        if proposal.get("reason") == "insufficient_samples":
+            return (f"Chưa đủ mẫu để đề xuất thay đổi. Có "
+                    f"{proposal['sample_count']}/{proposal['minimum_samples']} request đủ điều kiện trong 7 ngày.")
         reasons = {
             "proposal_context_changed": "Policy, catalog hoặc preference vừa đổi. Hãy gửi lại câu hỏi để tính lại.",
             "pending_draft_exists": (
@@ -307,8 +314,12 @@ def _grounded_answer(outputs: dict) -> str:
         if not count:
             return f"Chưa có request đủ điều kiện trong mẫu ({scope}). Chưa có tỷ lệ lỗi, chi phí hoặc độ trễ để báo cáo."
         errors = sum(metrics["error_counts"].values())
-        return (f"Đã đọc {count} request ({scope}). Tỷ lệ lỗi {errors / count:.1%} ({errors}/{count}). "
-                f"Độ phủ chi phí {metrics['cost_coverage']}/{count}, độ phủ độ trễ {metrics['latency_coverage']}/{count}.")
+        cost, latency = metrics.get("cost_usd"), metrics.get("p95_ms")
+        cost_label = f"{cost} USD" if cost is not None else "chưa có số đo"
+        latency_label = f"{latency} ms" if latency is not None else "chưa có số đo"
+        return (f"{count} request ({scope}), tỷ lệ lỗi {errors / count:.1%} ({errors}/{count}). "
+                f"Chi phí ghi nhận {cost_label} ({metrics['cost_coverage']}/{count}). "
+                f"Độ trễ p95 {latency_label} ({metrics['latency_coverage']}/{count}).")
     trace = outputs.get("read_trace_metadata")
     if trace:
         return f"Trace {trace['id']} có trạng thái {trace['status']}."

@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from langchain_core.messages import AIMessage
 
 from src.db import open_postgres
@@ -11,7 +12,7 @@ from src.models.observability import RequestTrace
 from src.services.postgres_observability import PostgresTraceStore
 from src.services.postgres_policy_optimization import OptimizationStore
 from tests.fixtures.policy_optimization import PolicyToolModel
-from tests.postgres.test_active_policy_gateway import activate_fixture, draft_for, pilot  # noqa: F401
+from tests.postgres.test_active_policy_gateway import activate_fixture, draft_for, pilot, send  # noqa: F401
 
 
 def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pilot, monkeypatch):  # noqa: F811
@@ -36,10 +37,10 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
     activate_fixture(pilot.url, active)
     when = datetime.now(UTC)
     store = PostgresTraceStore(pilot.url)
-    for request_id, selected, difficulty, ok in (
-        ("req_fixture_fail", strong, "hard", False),
-        ("req_fixture_win", candidate, "medium", True),
-    ):
+    cases = [("req_fixture_fail", strong, "hard", False), ("req_fixture_win", candidate, "medium", True)]
+    cases.extend((f"req_fail_{i}", strong, "hard", False) for i in range(2))
+    cases.extend((f"req_win_{i}", candidate, "medium", True) for i in range(26))
+    for request_id, selected, difficulty, ok in cases:
         store.save(RequestTrace.model_validate({
             "id": request_id, "application_id": app_id, "created_at": when, "status": "success" if ok else "error",
             "error_code": None if ok else "NO_ROUTE", "latency_ms": 600 if ok else 8000,
@@ -147,3 +148,66 @@ def test_worker_retry_requires_lease_expiry_and_fences_old_owner(pilot):  # noqa
         assert store.finish_analysis(period, "worker2", "failed", {})
         assert not store.claim_analysis(period, "worker3")
 
+
+
+@pytest.mark.parametrize("per_model", [2, 15])
+def test_shared_irt_policy_metrics_can_produce_app_draft(pilot, monkeypatch, per_model):  # noqa: F811
+    client, admin, app_id = pilot.client, pilot.admin, pilot.app_id
+    slow, fast = (pilot.models[name] for name in ("gpt-5-mini", "gpt-5-nano"))
+    shared = client.post("/api/v1/admin/routing-policies", headers=admin, json={
+        "name": "Shared IRT policy", "scope": "shared",
+        "smart_routing": {"strategy": "balanced", "allowed_model_ids": [slow, fast]},
+        "constraints": {"max_input_tokens": 4096},
+        "response_cache": {"enabled": True, "data_classification": "synthetic"},
+    }).json()
+    publish = client.post(f"/api/v1/admin/routing-policies/{shared['id']}/deploy", headers=admin, json={
+        "version": shared["version"], "confirm": True, "reason": "Shared test policy", "application_ids": [app_id],
+    })
+    assert publish.is_success, publish.text
+    prefix = f"/api/v1/admin/applications/{app_id}"
+    prefs = client.patch(prefix + "/policy-preferences", headers=admin, json={
+        "confirmed": True, "expected_version": 0, "objective": "latency", "p95_ms": 1500,
+    })
+    assert prefs.is_success, prefs.text
+    when = datetime.now(UTC) - timedelta(minutes=1)
+    traces = PostgresTraceStore(pilot.url)
+    for index in range(per_model):
+        for model, latency in ((slow, 2800), (fast, 700)):
+            traces.save(RequestTrace.model_validate({
+                "id": f"req_fixture_{index}_{model}", "application_id": app_id, "created_at": when,
+                "status": "success", "latency_ms": latency, "estimated_cost_usd": "0.001",
+                "routing": {"actual_model": model, "selected_model": model, "policy_version": shared["version"]},
+                "routing_decision": {"strategy": "irt_router_v3:can_bang", "decision": {"source": "irt_router"}},
+                "attempts": [{"model_id": model, "attempt_number": 1, "dispatched_at": when, "status": "success"}],
+            }))
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", PolicyToolModel("optimize"))
+    turn = client.post(prefix + "/policy-chat", headers={**admin, "Idempotency-Key": "shared_opt"},
+                       json={"message": "Tối ưu độ trễ policy hiện tại"}).json()
+    if per_model < 15:
+        assert turn["outcome"] == "no_signal" and turn["reason"] == "insufficient_samples"
+        assert "4/30" in turn["answer"] and turn["proposal_id"] is None
+        return
+    assert turn["proposal_id"], turn
+    proposal_path = f"{prefix}/policy-proposals/{turn['proposal_id']}"
+    proposal = client.get(proposal_path, headers=admin).json()
+    assert proposal["base"] is None and proposal["effective"]["version"] == shared["version"]
+    assert proposal["before"]["scope"] == "shared"
+    assert proposal["after"]["application_id"] == app_id
+    assert proposal["after"]["smart_routing"]["allowed_model_ids"] == [fast]
+    assert proposal["after"]["response_cache"]["enabled"]
+    assert proposal["evidence"]["observed"]["requests"] == 30
+    decision = client.post(proposal_path + "/decision", headers={**admin, "Idempotency-Key": "approve_shared"},
+                           json={"action": "create_draft", "expected_base_version": None, "expected_base_hash": None,
+                                 "expected_preference_version": 1, "reason": "Verify app draft in test"})
+    assert decision.is_success, decision.text
+    assert client.get("/api/v1/routing-policy/active", headers=admin, params={"application_id": app_id}).json()["active"]["version"] == shared["version"]
+
+    # Send through the Gateway and capture what the IRT HTTP client actually calls.
+    pilot.router.pick = "gpt-5-mini"
+    assert send(pilot, "Use the shared configuration for this test.").is_success
+    assert set(pilot.router.route_calls[-1]["candidates"]) == {"gpt-5-mini", "gpt-5-nano"}
+    draft = next(row for row in client.get("/api/v1/admin/routing-policies", headers=admin).json()["items"]
+                 if row["version"] == decision.json()["draft_version"])
+    activate_fixture(pilot.url, draft)
+    assert send(pilot, "Use the new configuration for this test.").is_success
+    assert pilot.router.route_calls[-1]["candidates"] == ["gpt-5-nano"]
