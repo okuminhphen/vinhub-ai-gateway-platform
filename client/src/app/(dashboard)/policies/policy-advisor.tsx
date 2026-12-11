@@ -259,7 +259,9 @@ function ProposalCard({ app, proposal, onDecision }: { app: string; proposal: Pr
     <div className="flex flex-wrap items-center gap-2">
       <StatusBadge tone={proposal.status === "draft_created" ? "green" : "gray"}>{proposalStatus[proposal.status]}</StatusBadge>
       {proposal.validation.valid && <StatusBadge tone="green">Cấu hình hợp lệ</StatusBadge>}
-      <span>{proposal.base?.version ?? (proposal.effective ? `Kế thừa global ${proposal.effective.version}` : "Chưa có policy")}</span>
+      <span>{proposal.base?.version ?? (proposal.effective
+        ? `${proposal.before?.scope === "shared" ? "Policy dùng chung" : "Policy toàn hệ thống"} · ${proposal.effective.version}`
+        : "Chưa có policy")}</span>
     </div>
     <div className="overflow-x-auto"><table className="w-full text-left">
       <thead><tr><th className="p-2">Thay đổi</th><th className="p-2">Trước</th><th className="p-2">Sau</th></tr></thead>

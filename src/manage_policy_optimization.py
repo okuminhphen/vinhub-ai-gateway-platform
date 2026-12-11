@@ -23,6 +23,7 @@ class _ClassifierReservation:
 
 def analyze(
     url: str, gateway: ActivePolicyGateway, *, now: datetime | None = None, application_id: str | None = None,
+    irt_mode: str | None = None,
 ) -> dict:
     period = (now or datetime.now(UTC)).astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     traces = PostgresTraceStore(url)
@@ -46,7 +47,7 @@ def analyze(
             with policy_transaction(url) as db:
                 store = OptimizationStore(db.conn, app_id)
                 policies = PolicyService(db, CatalogService.for_store(db))
-                advisor = PolicyAdvisor(store, policies, ActivationService(db, policies), traces, gateway)
+                advisor = PolicyAdvisor(store, policies, ActivationService(db, policies), traces, gateway, irt_mode=irt_mode)
                 if store.preference().scheduled:
                     proposal, evidence = advisor.prepare("optimize", end=period)
                 else:
@@ -55,7 +56,7 @@ def analyze(
                 store = OptimizationStore(db.conn, app_id)
                 store.lock()
                 policies = PolicyService(db, CatalogService.for_store(db))
-                advisor = PolicyAdvisor(store, policies, ActivationService(db, policies), traces, gateway)
+                advisor = PolicyAdvisor(store, policies, ActivationService(db, policies), traces, gateway, irt_mode=irt_mode)
                 if not store.preference().scheduled:
                     proposal, evidence = None, {"reason": "schedule_disabled"}
                 elif proposal:
@@ -84,7 +85,7 @@ def run_analysis(url: str, *, application_id: str | None = None) -> dict:
     if config.external_egress_app_ids.strip() and config.classifier_model and resolve_classifier_api_key(settings, config):
         classifier = _ClassifierReservation()
     gateway = ActivePolicyGateway(settings, config, PostgresTraceStore(url), classifier=classifier)
-    return analyze(url, gateway, application_id=application_id)
+    return analyze(url, gateway, application_id=application_id, irt_mode=settings.router_mode.strip())
 
 
 def main() -> int:

@@ -100,6 +100,12 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 | FR-014 | Dữ liệu vận hành gửi tới provider chat hoặc kênh thông báo giới hạn ở metadata được phép, đã lọc theo app. Câu hỏi chat được lọc dữ liệu nhạy cảm trước khi gọi provider. Giao diện, log, công cụ và thông báo không để lộ prompt Gateway, output thô, PII hay bí mật. |
 | FR-015 | Mọi quyết định tạo draft, bỏ qua, bắt đầu/dừng thử và kích hoạt phải đối chiếu được bằng actor, app, version và timestamp. |
 
+### Tối ưu theo lịch sử khi dùng Routing Policy chung
+
+- Chat và tác vụ theo lịch lấy phiên bản có hiệu lực của app, gồm policy dùng chung hoặc toàn hệ thống. Đề xuất tối ưu từ nguồn chung tạo bản nháp riêng sau khi Admin xác nhận. Phiên bản nguồn và các app khác giữ trạng thái đang áp dụng.
+- Phân tích tối ưu cần ít nhất 30 request đủ điều kiện trong 7 ngày. Khi so chi phí hoặc độ trễ, mỗi model được so cần ít nhất 10 số đo. Tín hiệu fallback hoặc tỷ lệ lỗi cần ít nhất 3 lỗi phù hợp. IRT chỉ dùng trace được chấm bởi IRT khi tính đề xuất. Chat ghi cỡ mẫu thực tế, chi phí ghi nhận, p95 và độ phủ.
+- Với IRT, đề xuất độ trễ bỏ model chậm đã đo khỏi danh sách cho phép đã khai báo và giữ chế độ định tuyến. Thay đổi chi phí và độ ổn định chỉ có đề xuất khi cấu hình làm đổi chế độ hoặc giới hạn có hiệu lực. Chuỗi dự phòng IRT ưu tiên model được cấu hình nếu model đó đủ điều kiện. Các số đo lịch sử là căn cứ để thử bản nháp. Việc đo trên cấu hình ứng viên xác nhận tác động trước khi phát hành.
+
 ### Key Entities
 
 - **Preference và phiên chat** — cấu hình có version của app và ngữ cảnh lượt hỏi thuộc một Admin và app.

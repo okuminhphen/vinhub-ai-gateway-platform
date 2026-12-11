@@ -365,3 +365,16 @@ async def test_explicit_model_bypasses_router():
     await gw.route(CALLER, [ChatMessage(role="user", content="hi")], temperature=0.2, model="opus")
     assert executed == ["opus"]
     assert fake.route_calls == []
+
+
+@pytest.mark.asyncio
+async def test_policy_fallback_priority_only_reorders_eligible_models():
+    router = IrtRouter(DynamicModelRegistry(_store()), FakeRouter().client())
+    objective = SmartRoutingObjective(strategy="balanced", explicit_fallback_models=("oa-nano", "haiku"))
+    decision = await _route(router, objective=objective)
+    assert decision.selected_model == "hydrogen"
+    assert decision.fallback_models == ("haiku", "opus")
+
+    decision = await _route(router, objective=objective, blocked_model_ids=("haiku",))
+    assert decision.selected_model == "hydrogen"
+    assert decision.fallback_models == ("opus",)
