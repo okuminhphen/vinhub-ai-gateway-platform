@@ -5,7 +5,7 @@ import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import type { Application } from "@/lib/f02Api";
 import { messageOf, type ActivePolicyAssignment } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
-import { AUDIT_REASON_MIN_CHARS, auditReasonHint, isAuditReasonValid } from "@/lib/auditReason";
+import { AUDIT_REASON_MAX_CHARS, auditReasonHint, isAuditReasonValid } from "@/lib/auditReason";
 
 export function SharedPolicyDeploymentPanel({ policy, apps, assignments, deploy, onClose }: {
   policy: { name: string; version: string; published_at: string | null };
@@ -79,7 +79,7 @@ export function SharedPolicyDeploymentPanel({ policy, apps, assignments, deploy,
           </fieldset>
           <label className="grid gap-1 text-sm">
             {tr("Lý do áp dụng", "Reason")}
-            <textarea className={input} rows={2} minLength={AUDIT_REASON_MIN_CHARS} maxLength={500} required value={reason}
+            <textarea className={input} rows={2} maxLength={AUDIT_REASON_MAX_CHARS} required value={reason}
               onChange={(event) => { setReason(event.target.value); setConfirmed(false); }} />
             <span className="text-xs text-[var(--muted)]">{auditReasonHint()}</span>
           </label>
