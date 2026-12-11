@@ -52,9 +52,9 @@ Ngân sách cấu hình mặc định là 0,30 USD. Script dừng trước khi g
 
 Nói một câu trước khi chạy lệnh nào:
 
-> Gateway của nhóm không nhớ gì giữa hai request. Mọi thứ cần nhớ nằm ở PostgreSQL và Redis. Vì vậy muốn chịu thêm tải thì thêm bản backend, và mất một bản thì hệ thống vẫn chạy.
+> Các bản Gateway dùng chung PostgreSQL và Redis để xác thực request và áp dụng policy. Khi một bản dừng, các bản còn lại vẫn phục vụ.
 
-Năm cảnh bên dưới lần lượt chứng minh câu đó. Mỗi cảnh có một con số hoặc một dòng output để khán giả tự đối chiếu.
+Các lệnh bên dưới chỉ gọi `GET /v1/models`. Phần demo có phí dùng lệnh riêng ở trên.
 
 ### Chuẩn bị
 
@@ -95,8 +95,6 @@ $env:P135_GATEWAY_KEY = [Net.NetworkCredential]::new('', (Read-Host 'Gateway key
 | `SCALE_DEMO_RATE_LIMIT` | 60 | Giới hạn request chat mỗi phút cho một app. |
 | `SCALE_DEMO_PORT` | 8088 | Cổng của load balancer trên máy local. |
 
-Cảnh 1, 4 và 5 chỉ gọi `GET /v1/models` nên không tốn phí provider. Cảnh 2 gọi provider đúng một lần. Cảnh 3 không gọi provider khi app đã bật cache, và script dừng lại nếu cache chưa bật.
-
 ### Cảnh 1 — Request được chia cho các bản
 
 ```powershell
@@ -107,31 +105,7 @@ Output liệt kê số lượt mỗi bản đã trả, lấy từ header `X-Upst
 
 Lời nói: "Sáu mươi request cùng một Gateway key, ba bản chia nhau trả lời. Không có sticky session. Bản nào nhận cũng xác thực được key và đọc được policy, vì cả hai nằm ở PostgreSQL."
 
-### Cảnh 2 — Miss ở một bản, hit ở bản khác
-
-```powershell
-python scripts/scale_demo.py cache
-```
-
-Lượt 1 có `cache=miss` và độ trễ của một lượt gọi model. Các lượt sau có `cache=hit`, độ trễ thấp hơn hẳn, cột `nguồn` trỏ về request ID của lượt 1 và cột `bản` đổi sang bản khác.
-
-Lời nói: "Lượt đầu đi tới provider và tốn tiền. Các lượt sau do bản khác trả, lấy từ Redis, chi phí bằng 0. Cache nằm ngoài tiến trình nên thêm bản backend không làm giảm tỷ lệ hit. Nội dung trong Redis đã mã hoá, và request có PII thì không vào cache."
-
-Nếu không có lượt hit, cột `cache` ghi lý do trong ngoặc. `disabled` là policy của app chưa bật cache. `egress_denied` là app chưa có quyền gửi ra ngoài. `store_unavailable` là backend thiếu `F01_RESPONSE_CACHE_KEY`.
-
-### Cảnh 3 — Rate limit đếm chung
-
-Đợi 60 giây sau cảnh 2 để cửa sổ đếm trôi qua, rồi chạy:
-
-```powershell
-python scripts/scale_demo.py ratelimit
-```
-
-Script gửi 2 lượt mồi rồi bắn 100 request cùng lúc. Dòng kết luận phải là 60 lượt qua tính cả lượt mồi, bằng `GATEWAY_RATE_LIMIT_PER_MINUTE`. Các lượt còn lại nhận `429` kèm `Retry-After`.
-
-Lời nói: "Một trăm request rơi vào ba bản khác nhau, nhưng đúng sáu mươi lượt qua. Nếu mỗi bản tự đếm trong bộ nhớ thì con số này sẽ là một trăm tám mươi. Bộ đếm là một đoạn Lua chạy nguyên khối trong Redis và dùng đồng hồ của Redis, nên các bản không cần đồng bộ giờ."
-
-### Cảnh 4 — Tắt một bản, đổi cấu hình, hệ thống vẫn chạy
+### Cảnh 2 — Tắt một bản, đổi cấu hình, hệ thống vẫn chạy
 
 Mở hai cửa sổ terminal. Ở cửa sổ thứ nhất:
 
@@ -157,7 +131,7 @@ Vẫn để `watch` chạy, mở Dashboard đang dùng cùng PostgreSQL, vào tr
 
 Lời nói: "Tôi vừa khoá một ứng dụng ở một nơi. Cả ba bản từ chối ngay ở request kế tiếp, không bản nào phải khởi động lại, vì không bản nào giữ bản sao cấu hình trong bộ nhớ. Thu hồi key, kích hoạt hay khôi phục policy cũng đi theo đúng đường này."
 
-### Cảnh 5 — Thông lượng theo số bản và theo pool
+### Cảnh 3 — Thông lượng theo số bản và theo pool
 
 Chạy ba lần với ba cấu hình, mỗi lần ghi lại bảng script in ra.
 
@@ -185,7 +159,7 @@ $env:SCALE_DEMO_POOL_MAX_SIZE = "0"; dc up -d --scale gateway=3 --wait; dc exec 
 python scripts/scale_demo.py load --label "3 bản, không pool"
 ```
 
-Cảnh này chỉ gọi `GET /v1/models` để khán giả thấy số đổi ngay trên màn hình. Số dùng để kết luận lấy từ [benchmark trước và sau nâng cấp](#đo-tải-đầy-đủ-và-đối-chứng), vì benchmark đó đo cả đường `POST /v1/chat/completions`.
+Số dùng để kết luận lấy từ [benchmark trước và sau nâng cấp](#đo-tải-đầy-đủ-và-đối-chứng), vì benchmark đó đo cả đường `POST /v1/chat/completions`.
 
 Lời nói: "Mỗi request vào Gateway cần vài truy vấn PostgreSQL để xác thực key, đọc policy và ghi trace. Không có pool thì mỗi truy vấn là một lần bắt tay kết nối mới. Có pool thì mỗi bản giữ tối đa mười kết nối và dùng lại. Ba bản là ba mươi kết nối, nằm dưới trần một trăm của PostgreSQL. Con số này là thứ nhóm kiểm soát khi thêm bản."
 

@@ -1,14 +1,11 @@
 """Các cảnh demo scale ngang của Gateway, chạy qua load balancer của deploy/scale-demo.
 
     python scripts/scale_demo.py balance      # request được chia cho các bản backend
-    python scripts/scale_demo.py cache        # miss ở một bản, hit ở bản khác
-    python scripts/scale_demo.py ratelimit    # giới hạn đếm chung giữa các bản
     python scripts/scale_demo.py watch        # theo dõi từng giây khi tắt một bản hoặc đổi cấu hình
     python scripts/scale_demo.py load         # thông lượng và độ trễ theo số request đồng thời
 
 Gateway key đọc từ biến môi trường P135_GATEWAY_KEY và không bao giờ được in ra.
-`balance`, `watch` và `load` chỉ gọi GET /v1/models nên không tốn phí provider.
-`cache` gọi provider đúng một lần. `ratelimit` chỉ gọi provider khi app chưa bật cache.
+Mọi lệnh chỉ gọi GET /v1/models.
 """
 
 from __future__ import annotations
@@ -18,8 +15,6 @@ import asyncio
 import hashlib
 import math
 import os
-import secrets
-import string
 import sys
 import time
 from collections import Counter
@@ -38,7 +33,6 @@ class Reply:
     upstream: str
     seconds: float
     body: dict
-    headers: dict
     error: str = ""
 
 
@@ -74,18 +68,12 @@ def format_counts(counts: Counter) -> str:
     return "  ".join(f"{name} x{count}" for name, count in sorted(counts.items())) or "-"
 
 
-def demo_prompt() -> str:
-    # Mã chỉ gồm chữ cái để bộ lọc PII không coi là số định danh, nếu không request sẽ bỏ qua cache.
-    code = "".join(secrets.choice(string.ascii_lowercase) for _ in range(6))
-    return f"Trả lời đúng một từ: thủ đô của Việt Nam là gì? (mã demo {code})"
-
-
-async def call(client: httpx.AsyncClient, method: str, path: str, json: dict | None = None) -> Reply:
+async def list_models(client: httpx.AsyncClient) -> Reply:
     started = time.perf_counter()
     try:
-        response = await client.request(method, path, json=json)
+        response = await client.get("/v1/models")
     except httpx.HTTPError as error:
-        return Reply(0, "không rõ", time.perf_counter() - started, {}, {}, type(error).__name__)
+        return Reply(0, "không rõ", time.perf_counter() - started, {}, type(error).__name__)
     try:
         body = response.json()
     except ValueError:
@@ -94,20 +82,7 @@ async def call(client: httpx.AsyncClient, method: str, path: str, json: dict | N
     if response.status_code != 200:
         code = str((body.get("error") or {}).get("code") or response.status_code)
     return Reply(response.status_code, upstream_of(response.headers), time.perf_counter() - started,
-                 body if isinstance(body, dict) else {}, dict(response.headers), code)
-
-
-def chat(client: httpx.AsyncClient, prompt: str):
-    return call(client, "POST", "/v1/chat/completions", {
-        "model": "auto", "messages": [{"role": "user", "content": prompt}], "max_tokens": 16,
-    })
-
-
-def cache_state(reply: Reply) -> str:
-    metadata = reply.body.get("gateway_metadata") or {}
-    state = metadata.get("cache") or reply.headers.get("x-gateway-cache") or "?"
-    reason = metadata.get("cache_bypass_reason")
-    return f"{state} ({reason})" if reason else state
+                 body if isinstance(body, dict) else {}, code)
 
 
 async def scene_balance(client: httpx.AsyncClient, args) -> int:
@@ -115,7 +90,7 @@ async def scene_balance(client: httpx.AsyncClient, args) -> int:
 
     async def one():
         async with gate:
-            return await call(client, "GET", "/v1/models")
+            return await list_models(client)
 
     replies = await asyncio.gather(*(one() for _ in range(args.requests)))
     served, failed = tally(replies)
@@ -127,67 +102,13 @@ async def scene_balance(client: httpx.AsyncClient, args) -> int:
     return 0 if served and not failed else 1
 
 
-async def scene_cache(client: httpx.AsyncClient, args) -> int:
-    prompt = demo_prompt()
-    print("Gửi cùng một prompt nhiều lần. Lượt đầu gọi provider, các lượt sau phải lấy từ Redis.")
-    replies = []
-    for index in range(args.repeats + 1):
-        reply = await chat(client, prompt)
-        replies.append(reply)
-        metadata = reply.body.get("gateway_metadata") or {}
-        source = metadata.get("cache_source_request_id") or "-"
-        print(f"  lượt {index + 1}: HTTP {reply.status}  bản {reply.upstream:<20} cache={cache_state(reply):<24} "
-              f"{reply.seconds * 1000:7.0f} ms  nguồn={source}")
-        if reply.status != 200:
-            print(f"  Dừng: Gateway trả lỗi {reply.error}.")
-            return 1
-    hits = [reply for reply in replies[1:] if cache_state(reply) == "hit"]
-    if not hits:
-        print("Không có lượt hit. Kiểm tra: policy của app đã bật cache, app có quyền egress, và backend có "
-              "F01_RESPONSE_CACHE_KEY. Lý do bỏ qua nằm trong ngoặc ở cột cache.")
-        return 1
-    others = {reply.upstream for reply in hits} - {replies[0].upstream}
-    print(f"Kết luận: {len(hits)}/{args.repeats} lượt lặp là hit"
-          + (f", trong đó có lượt do bản khác trả ({', '.join(sorted(others))})." if others
-             else ". Các lượt hit trùng bản với lượt miss; chạy lại để thấy bản khác trả."))
-    return 0
-
-
-async def scene_ratelimit(client: httpx.AsyncClient, args) -> int:
-    prompt = demo_prompt()
-    first = await chat(client, prompt)
-    second = await chat(client, prompt)
-    if first.status != 200 or second.status != 200:
-        print(f"Dừng: hai lượt mồi trả {first.status} và {second.status} ({first.error or second.error}). "
-              "Nếu là RATE_LIMIT_EXCEEDED, đợi 60 giây cho cửa sổ đếm trôi qua.")
-        return 1
-    if cache_state(second) != "hit" and not args.allow_provider_calls:
-        print(f"Dừng: app chưa dùng được cache (cache={cache_state(second)}), nên {args.requests} request sẽ "
-              "gọi provider thật. Bật cache cho app, hoặc thêm --allow-provider-calls nếu chấp nhận chi phí.")
-        return 1
-    replies = await asyncio.gather(*(chat(client, prompt) for _ in range(args.requests)))
-    served, failed = tally(replies)
-    limited = failed.pop("RATE_LIMIT_EXCEEDED", 0)
-    retry_after = sorted({reply.headers.get("retry-after", "?") for reply in replies if reply.status == 429})
-    print(f"Bắn {args.requests} request cùng lúc, sau 2 lượt mồi:")
-    print(f"  qua: {sum(served.values())}  ({format_counts(served)})")
-    print(f"  bị chặn 429: {limited}  Retry-After: {', '.join(retry_after) or '-'} giây")
-    print(f"  lỗi khác: {format_counts(failed)}")
-    passed = sum(served.values()) + 2
-    print(f"Kết luận: {passed} lượt qua tính cả 2 lượt mồi, giới hạn của app là {args.limit} mỗi phút. "
-          "Hai số bằng nhau nghĩa là các bản đếm chung một bộ đếm trong Redis.")
-    if passed != args.limit:
-        print("  Lệch có thể do còn request chat trong 60 giây trước đó, hoặc --limit khác cấu hình backend.")
-    return 0 if limited and not failed else 1
-
-
 async def scene_watch(client: httpx.AsyncClient, args) -> int:
     print(f"Mỗi giây gửi {args.rps} request GET /v1/models trong {args.seconds} giây.")
     print("Trong lúc này: tắt một bản backend, hoặc khoá app trong Dashboard, rồi xem dòng tiếp theo.")
     total_failed: Counter = Counter()
     for _ in range(args.seconds):
         tick = time.perf_counter()
-        replies = await asyncio.gather(*(call(client, "GET", "/v1/models") for _ in range(args.rps)))
+        replies = await asyncio.gather(*(list_models(client) for _ in range(args.rps)))
         served, failed = tally(replies)
         total_failed.update(failed)
         digests = sorted({model_digest(reply.body) for reply in replies if reply.status == 200})
@@ -207,7 +128,7 @@ async def scene_load(client: httpx.AsyncClient, args) -> int:
 
         async def worker(deadline=deadline, replies=replies):
             while time.perf_counter() < deadline:
-                replies.append(await call(client, "GET", "/v1/models"))
+                replies.append(await list_models(client))
 
         started = time.perf_counter()
         await asyncio.gather(*(worker() for _ in range(concurrency)))
@@ -219,8 +140,7 @@ async def scene_load(client: httpx.AsyncClient, args) -> int:
     return 0
 
 
-SCENES = {"balance": scene_balance, "cache": scene_cache, "ratelimit": scene_ratelimit,
-          "watch": scene_watch, "load": scene_load}
+SCENES = {"balance": scene_balance, "watch": scene_watch, "load": scene_load}
 
 
 def parse_levels(value: str) -> list[int]:
@@ -235,11 +155,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--base-url", default=os.getenv("P135_SCALE_DEMO_URL", DEFAULT_URL))
     scenes = parser.add_subparsers(dest="scene", required=True)
     scenes.add_parser("balance").add_argument("--requests", type=int, default=60)
-    scenes.add_parser("cache").add_argument("--repeats", type=int, default=5)
-    limit = scenes.add_parser("ratelimit")
-    limit.add_argument("--requests", type=int, default=100)
-    limit.add_argument("--limit", type=int, default=60, help="GATEWAY_RATE_LIMIT_PER_MINUTE của backend")
-    limit.add_argument("--allow-provider-calls", action="store_true")
     watch = scenes.add_parser("watch")
     watch.add_argument("--seconds", type=int, default=60)
     watch.add_argument("--rps", type=int, default=10)
@@ -259,7 +174,7 @@ async def run(args) -> int:
     async with httpx.AsyncClient(
         base_url=args.base_url, headers={"Authorization": f"Bearer {key}"}, timeout=30, limits=limits,
     ) as client:
-        probe = await call(client, "GET", "/v1/models")
+        probe = await list_models(client)
         if probe.status != 200:
             print(f"Không gọi được {args.base_url}/v1/models: HTTP {probe.status} {probe.error}", file=sys.stderr)
             return 2
