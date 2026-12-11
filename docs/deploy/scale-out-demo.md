@@ -4,13 +4,21 @@ Phép đo dùng Gateway HTTP, PostgreSQL, Redis và Router IRT v3 trên máy loc
 
 ## Chuẩn bị
 
+Mở PowerShell tại worktree chứa benchmark. Thay `<repo-goc>` bằng đường dẫn checkout gốc có `.venv` và `.env` của Gateway.
+
+```powershell
+$repo = '<repo-goc>'
+$py = Join-Path $repo '.venv\Scripts\python.exe'
+$infraEnv = Join-Path $repo '.env'
+```
+
 Dùng một database PostgreSQL riêng cho thử nghiệm. Đặt `P135_TEST_POSTGRES_URL` hoặc truyền `--env-file` trỏ đến file có `POSTGRES_USER`, `POSTGRES_PASSWORD` và `POSTGRES_PORT`. Runner mặc định chọn database `p135_test`, tạo schema riêng rồi dọn schema sau đo. Đặt `P135_TEST_REDIS_URL` nếu dùng cổng Redis riêng. Giữ cả PostgreSQL, Redis và địa chỉ router ở loopback.
 
 ```powershell
-python -m pip install -r requirements.txt
-docker compose --env-file .env -f infrastructure.yml up -d --wait postgres redis router
+& $py -m pip install -r requirements.txt
+docker compose --env-file $infraEnv -f infrastructure.yml up -d --wait postgres redis router
 # Chỉ chạy câu sau nếu chưa có database test.
-docker compose --env-file .env -f infrastructure.yml exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" p135_test'
+docker compose --env-file $infraEnv -f infrastructure.yml exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" p135_test'
 ```
 
 Lần đầu build router lấy encoder và dependency. Sau khi có image, router chạy offline. Mặc định đo `http://127.0.0.1:8090` và đọc mẫu CPU/RAM từ container `p135-infra-router-1`. Nếu dùng port hoặc tên container riêng thì truyền `--router-url` và `--router-container`. Đóng ứng dụng tốn CPU trước khi đo và để máy yên. Ô có CPU nền trên 15% được gắn cảnh báo.
@@ -20,10 +28,10 @@ Lần đầu build router lấy encoder và dependency. Sau khi có image, route
 ```powershell
 $out = 'eval/results/gateway-scale-benchmark-irt'
 $fake = Join-Path $env:TEMP 'p135-scale-irt-fake'
-python -m eval.run_scale_benchmark --router real --seconds 35 --output-dir $out
-python -m eval.run_scale_benchmark --router fake --configs 6x10 --concurrency 500 `
+& $py -m eval.run_scale_benchmark --router real --env-file $infraEnv --seconds 35 --output-dir $out
+& $py -m eval.run_scale_benchmark --router fake --env-file $infraEnv --configs 6x10 --concurrency 500 `
   --upstream-ms 0,20,2000,8000 --seconds 35 --output-dir $fake
-python -m eval.run_scale_benchmark --render-only --output-dir $out `
+& $py -m eval.run_scale_benchmark --render-only --output-dir $out `
   --compare-fake (Join-Path $fake 'report.json')
 ```
 
@@ -37,11 +45,16 @@ Ma trận chính có 60 ô. Dự kiến khoảng 45–60 phút tùy máy với `
 
 ## Demo request thật có phí
 
-Chạy sau khi có báo cáo. Gateway phải dùng cùng PostgreSQL với `DATABASE_URL` hoặc `P135_DEMO_DATABASE_URL`. Tạo Gateway key cho app đang active, có `allow_external_egress=true` và đang dùng một Routing Policy IRT. Lưu key trong `P135_GATEWAY_KEY` ở biến môi trường hoặc file `.env` cục bộ. Script không in key và chỉ gửi khi người chạy đặt `--confirm-spend`.
+Chạy sau khi có báo cáo. `--base-url` trỏ đến Gateway đang chạy bằng `.env` gốc có key provider. `--env-file` phải cung cấp `DATABASE_URL` hoặc `P135_DEMO_DATABASE_URL` trỏ tới PostgreSQL của chính Gateway đó để đọc app, giá và trace. Nếu session đã đặt một trong hai biến DB, giữ giá trị trỏ tới cùng DB. Dùng Gateway key của app đang active, có `allow_external_egress=true` và có Routing Policy IRT. Runner chỉ gửi request khi người chạy đặt `--confirm-spend`.
 
 ```powershell
-python -m eval.run_e2e_live_demo --base-url http://127.0.0.1:8000 `
-  --count 12 --max-usd 0.30 --confirm-spend --output-dir $out
+try {
+    $env:P135_GATEWAY_KEY = [Net.NetworkCredential]::new('', (Read-Host 'Gateway key' -AsSecureString)).Password
+    & $py -m eval.run_e2e_live_demo --env-file $infraEnv --base-url http://127.0.0.1:8000 `
+      --count 12 --max-usd 0.30 --confirm-spend --output-dir $out
+} finally {
+    Remove-Item Env:P135_GATEWAY_KEY -ErrorAction SilentlyContinue
+}
 ```
 
 Ngân sách mặc định là 0,30 USD và trần trả lời mặc định là 512 token mỗi lượt gọi model. Theo 12 mức giá trong [migration 027](../../migrations/027_irt_router_v3.sql), dự toán bảo thủ cho một request là khoảng **0,075–0,078 USD** với 12 câu mặc định, hoặc tối đa **0,083 USD** nếu dùng đủ 20 câu. Dự toán tính đủ 512 token đầu ra cho từng model trong chuỗi và chặn trên đầu vào bằng hai lần số byte UTF-8 cộng 256. Khi chạy, script dùng giá trong catalog của Gateway.
@@ -62,14 +75,14 @@ Các lệnh bên dưới chỉ gọi `GET /v1/models`. Phần demo có phí dùn
 
 ### Chuẩn bị
 
-Chạy từ thư mục gốc của repo. Cần Docker Desktop đang chạy, file `.env` đã dùng cho backend dev, và một Gateway key của app có policy đang active.
+Chạy từ thư mục gốc của worktree và dùng `$py`, `$infraEnv` đã đặt ở phần chuẩn bị. Cần Docker Desktop đang chạy và một Gateway key của app có policy đang active.
 
 ```powershell
-docker compose -f infrastructure.yml up -d --wait
+docker compose --env-file $infraEnv -f infrastructure.yml up -d --wait
 ```
 
 ```powershell
-$env:SCALE_DEMO_ENV_FILE = (Resolve-Path .env).Path
+$env:SCALE_DEMO_ENV_FILE = $infraEnv
 ```
 
 ```powershell
@@ -102,7 +115,7 @@ $env:P135_GATEWAY_KEY = [Net.NetworkCredential]::new('', (Read-Host 'Gateway key
 ### Cảnh 1 — Request được chia cho các bản
 
 ```powershell
-python scripts/scale_demo.py balance
+& $py scripts/scale_demo.py balance
 ```
 
 Output liệt kê số lượt mỗi bản đã trả, lấy từ header `X-Upstream` do nginx gắn. Ba dòng xấp xỉ 20 lượt mỗi bản.
@@ -114,7 +127,7 @@ Lời nói: "Sáu mươi request cùng một Gateway key, ba bản chia nhau tr�
 Mở hai cửa sổ terminal. Ở cửa sổ thứ nhất:
 
 ```powershell
-python scripts/scale_demo.py watch --seconds 90
+& $py scripts/scale_demo.py watch --seconds 90
 ```
 
 Mỗi giây in một dòng: số lượt từng bản trả, số lỗi theo mã và dấu vân tay của danh sách model. Ở cửa sổ thứ hai, tắt một bản:
@@ -140,7 +153,7 @@ Lời nói: "Tôi vừa khoá một ứng dụng ở một nơi. Cả ba bản t
 Chạy ba lần với ba cấu hình, mỗi lần ghi lại bảng script in ra.
 
 ```powershell
-python scripts/scale_demo.py load --label "3 bản, pool 10"
+& $py scripts/scale_demo.py load --label "3 bản, pool 10"
 ```
 
 Giảm xuống một bản rồi cho nginx đọc lại danh sách:
@@ -150,7 +163,7 @@ dc up -d --scale gateway=1 --no-recreate; dc exec proxy nginx -s reload
 ```
 
 ```powershell
-python scripts/scale_demo.py load --label "1 bản, pool 10"
+& $py scripts/scale_demo.py load --label "1 bản, pool 10"
 ```
 
 Tắt pool, chạy lại ba bản:
@@ -160,7 +173,7 @@ $env:SCALE_DEMO_POOL_MAX_SIZE = "0"; dc up -d --scale gateway=3 --wait; dc exec 
 ```
 
 ```powershell
-python scripts/scale_demo.py load --label "3 bản, không pool"
+& $py scripts/scale_demo.py load --label "3 bản, không pool"
 ```
 
 Số dùng để kết luận lấy từ [benchmark trước và sau nâng cấp](#đo-tải-đầy-đủ-và-đối-chứng), vì benchmark đó đo cả đường `POST /v1/chat/completions`.
@@ -170,7 +183,9 @@ Lời nói: "Mỗi request vào Gateway cần vài truy vấn PostgreSQL để x
 Trả về trạng thái ban đầu và dọn dẹp:
 
 ```powershell
-Remove-Item Env:SCALE_DEMO_POOL_MAX_SIZE; dc down
+Remove-Item Env:SCALE_DEMO_POOL_MAX_SIZE
+Remove-Item Env:P135_GATEWAY_KEY -ErrorAction SilentlyContinue
+dc down
 ```
 
 ### Câu hỏi khán giả hay hỏi
