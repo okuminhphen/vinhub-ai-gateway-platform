@@ -51,6 +51,14 @@ class read_guardrail_context(ScopedInput):  # noqa: N801
     """Summarize guardrail policies currently assigned to the selected application."""
 
 
+class read_guardrail_metrics(ScopedInput):  # noqa: N801
+    """Read aggregate blocking and PII masking history for the selected app without making changes."""
+
+
+class prepare_guardrail_proposal(ScopedInput):  # noqa: N801
+    """Create an unpublished guardrail draft from aggregate signals for the selected application."""
+
+
 class explain_policy_recommendation(ScopedInput):  # noqa: N801
     """Explain the last recommendation in this chat, or the current routing configuration if none exists."""
 
@@ -61,7 +69,8 @@ class decline_off_topic(ScopedInput):  # noqa: N801
 
 SCHEMAS = {schema.__name__: schema for schema in (
     read_policy_context, read_routing_metrics, read_trace_metadata, prepare_policy_proposal,
-    read_guardrail_context, explain_policy_recommendation, decline_off_topic,
+    read_guardrail_context, read_guardrail_metrics, prepare_guardrail_proposal,
+    explain_policy_recommendation, decline_off_topic,
 )}
 
 
@@ -139,7 +148,7 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
             )
         if not result:
             return ChatResult("Trợ lý chưa đọc được dữ liệu cho câu hỏi này.", "no_tool", used, "no_tool", calls=calls)
-        reason = result.get("prepare_policy_proposal", {}).get("reason")
+        reason = (result.get("prepare_guardrail_proposal") or result.get("prepare_policy_proposal", {})).get("reason")
         outcome: ChatOutcome = "answered"
         if proposal_id:
             outcome = "proposal_ready"
@@ -269,6 +278,23 @@ def _guardrail_answer(guardrail: dict) -> str:
 
 
 def _grounded_answer(outputs: dict) -> str:
+    guardrail = outputs.get("prepare_guardrail_proposal") or outputs.get("read_guardrail_metrics")
+    if guardrail:
+        observed = (f"{guardrail['sample_count']} request trong {guardrail['days']} ngày, "
+                    f"{guardrail['blocked_requests']} lượt chặn đầu vào và "
+                    f"{guardrail['pii_masked_requests']} request có lượt che PII.")
+        reason = guardrail.get("reason")
+        if reason == "insufficient_samples":
+            return f"{observed} Cần ít nhất {guardrail['minimum_samples']} request để đề xuất Guardrail Policy."
+        if reason == "no_supported_signal":
+            return f"{observed} Chưa có số liệu cho thấy cần bổ sung biện pháp bảo vệ vào Guardrail Policy."
+        if reason == "pending_guardrail_draft":
+            return f"Ứng dụng đã có bản nháp {guardrail['version']}. Mở Guardrail Policy để mô phỏng và xem xét duyệt."
+        if guardrail.get("version"):
+            protections = ", ".join(guardrail["protections"])
+            return (f"{observed} Đã tạo bản nháp {guardrail['version']} để {protections}. "
+                    "Mở Guardrail Policy và chọn Kiểm thử trước khi duyệt và áp dụng.")
+        return observed
     if "explain_policy_recommendation" in outputs:
         return _explain_recommendation(outputs["explain_policy_recommendation"])
     if "read_guardrail_context" in outputs:

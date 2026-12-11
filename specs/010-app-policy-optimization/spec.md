@@ -72,7 +72,8 @@ Admin chọn kênh được phép theo app. Khi vượt ngân sách trong cửa 
 
 - Mô hình chat hoặc một công cụ lỗi. Proposal đã lưu vẫn xem được. Lỗi hoặc phần thiếu số liệu hiển thị rõ để Admin chọn thử lại hoặc tiếp tục xem bằng chứng.
 - Chỉ có cache hit, request chỉ định model thủ công hoặc timeout mô phỏng. Bộ tối ưu fallback thật phải phân biệt và loại các tín hiệu này khỏi mẫu suy luận tương ứng.
-- Lỗi chặn an toàn, thiếu quyền egress, timeout và quota là các nhóm riêng. Mục tiêu giảm lỗi vận hành không cho phép sửa guardrail của app.
+- Lỗi chặn an toàn, thiếu quyền egress, timeout và quota là các nhóm riêng. Đề xuất Routing Policy giữ nguyên guardrail của app.
+- Khi Admin yêu cầu đề xuất Guardrail Policy, trợ lý tính số lượt bị chặn đầu vào và số request có lượt che PII từ trace gốc của app trong 7 ngày, bỏ cache hit và request bị hủy. Cần ít nhất 30 request. Tín hiệu che PII có thể đề xuất bổ sung che ở lớp chưa dùng, và mã chặn injection có thể đề xuất gắn cờ. Chỉ dùng số tổng hợp và không suy ra loại PII hay tỷ lệ chặn nhầm. Trợ lý lưu bản nháp chưa áp dụng và giữ bản nháp sẵn có. Admin mở bản nháp trong Guardrail Policy để mô phỏng, rồi xác nhận áp dụng qua luồng F03.
 - App bị tắt, thiếu quyền, đổi snapshot hoặc đổi runtime. Hệ thống không mở thử nghiệm live và vô hiệu hóa các quyết định dựa trên cấu hình cũ.
 - Budget thử nghiệm và ngưỡng thông báo là hai ràng buộc riêng. Khi không thể bảo đảm giới hạn thử, hệ thống ngừng cấp B trước khi gọi provider.
 - Lỗi audit, chạy đồng thời hoặc gửi lại quyết định. Hệ thống chỉ ghi một hiệu lực nghiệp vụ. Lần gửi thông báo có kết quả bất định được theo dõi riêng với lần xác nhận thất bại.
