@@ -244,7 +244,7 @@ def test_shared_irt_policy_metrics_can_produce_app_draft(pilot, monkeypatch, per
         "response_cache": {"enabled": True, "data_classification": "synthetic"},
     }).json()
     publish = client.post(f"/api/v1/admin/routing-policies/{shared['id']}/deploy", headers=admin, json={
-        "version": shared["version"], "confirm": True, "reason": "Shared test policy", "application_ids": [app_id],
+        "version": shared["version"], "confirm": True, "reason": "Publish shared IRT policy for the advisor test", "application_ids": [app_id],
     })
     assert publish.is_success, publish.text
     prefix = f"/api/v1/admin/applications/{app_id}"

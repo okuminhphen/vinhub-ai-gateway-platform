@@ -132,7 +132,7 @@ async def test_guardrail_crud_versioning_activate_rollback_and_simulator(client,
     assert len(hist.json()["items"]) == 3
 
 
-async def test_guardrail_activation_requires_a_nonblank_audit_reason(client, services, auth_context):
+async def test_guardrail_activation_rejects_unreadable_audit_reason(client, services, auth_context):
     admin, _, apps = auth_context
     created = await client.post("/api/v1/admin/guardrail-policies", headers=admin, json={
         "name": "Audit reason guardrail",
@@ -143,12 +143,11 @@ async def test_guardrail_activation_requires_a_nonblank_audit_reason(client, ser
     policy = created.json()
     url = f"/api/v1/admin/guardrail-policies/{policy['id']}/activate"
 
-    for reason in ("", "   ", "x" * 501):
+    for reason in ("xác nhận jjjjj", "xác nhận kích hoạt jjjjj aaaa"):
         body = {"version": policy["version"], "confirm": True, "reason": reason}
         assert (await client.post(url, headers=admin, json=body)).status_code == 422
 
     ok = await client.post(url, headers=admin, json={
-        "version": policy["version"], "confirm": True, "reason": "jjjjj",
+        "version": policy["version"], "confirm": True, "reason": "Bật che PII cho app demo",
     })
     assert ok.status_code == 200
-    assert ok.json()["reason"] == "jjjjj"

@@ -74,7 +74,7 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 
 ### F03-09, F03-10 — Xác nhận và lịch sử
 
-- Kích hoạt, khôi phục và triển khai policy dùng chung đều bắt buộc có lý do dạng văn bản tự do dài 1–500 ký tự sau khi bỏ khoảng trắng đầu cuối. Lý do và audit được ghi cùng giao dịch cập nhật phiên bản active.
+- Kích hoạt, khôi phục và triển khai policy dùng chung đều bắt buộc có lý do dài 20–500 ký tự và có ít nhất 3 từ sau khi bỏ khoảng trắng đầu cuối, không chứa từ gõ lặp một chữ cái (ví dụ `jjjjj`), để lịch sử audit đọc được (nhận xét mentor 08/12, L135-310). Lý do và audit được ghi cùng giao dịch cập nhật phiên bản active.
 - Duyệt rubric hoặc tiêu chí lấy người duyệt từ phiên Admin phía server. Với `F03_REQUIRE_SECOND_APPROVER=true`, người đã duyệt bộ tiêu chí không thể xác nhận kích hoạt hoặc khôi phục bằng bộ đó. Dữ liệu cũ có người duyệt rỗng, hiển thị “Chưa ghi nhận” và giữ nguyên hiệu lực bằng chứng.
 - Màn Routing Policy hiển thị bản nháp, phiên bản đang áp dụng và phiên bản đã thay thế. API giữ các trạng thái đánh giá để tương thích với lịch sử F05.
 - Server kiểm tra catalog, snapshot và xác nhận Admin khi kích hoạt. Client cũ có thể gửi `evaluation_run_id` để yêu cầu đối chiếu kết quả F05.

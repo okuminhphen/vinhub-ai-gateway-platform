@@ -165,8 +165,8 @@ Trên macOS hoặc Linux, chạy `make run` hoặc `python scripts/run_dev.py` t
 
 | Dịch vụ | URL |
 | --- | --- |
-| Dashboard | https://happyroute.duckdns.org/ |
-| Gateway (OpenAI-compatible) | https://happyroute.duckdns.org/v1 |
+| Dashboard | https://c5-app-t135.vinhub.duckdns.org/ |
+| Gateway (OpenAI-compatible) | https://c5-app-t135.vinhub.duckdns.org/v1 |
 
 Kiểm ngày 09/12/2026: `GET /health` trả `{"status":"ok","env":"production"}`, `GET /v1/models` không kèm Gateway key trả `401`.
 

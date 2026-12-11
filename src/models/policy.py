@@ -17,6 +17,7 @@ from typing import Annotated, Literal, NotRequired
 from urllib.parse import urlsplit
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -426,7 +427,28 @@ class GateReport(BaseModel):
     valid_until: AwareDatetime | None = None
 
 
-AuditReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+AUDIT_REASON_MIN_CHARS = 20
+AUDIT_REASON_MIN_WORDS = 3
+_REPEATED_LETTER_WORD = re.compile(r"^([^\W\d_])\1{2,}$")
+
+
+def validate_audit_reason(value: str) -> str:
+    """Lý do audit của thao tác đổi policy production phải đọc được (F03; mentor L135-310: 'xác nhận jjjjj')."""
+    words = value.split()
+    if len(value) < AUDIT_REASON_MIN_CHARS or len(words) < AUDIT_REASON_MIN_WORDS:
+        raise ValueError(
+            f"Lý do cần ít nhất {AUDIT_REASON_MIN_CHARS} ký tự và {AUDIT_REASON_MIN_WORDS} từ để lịch sử audit đọc được"
+        )
+    if any(_REPEATED_LETTER_WORD.match(word) for word in words):
+        raise ValueError("Lý do không được chứa từ gõ lặp một chữ cái (ví dụ 'jjjjj')")
+    return value
+
+
+AuditReason = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=500),
+    AfterValidator(validate_audit_reason),
+]
 
 
 class ActivateRequest(BaseModel):
