@@ -757,9 +757,9 @@ def test_second_approver_rejects_only_the_recorded_criteria_approver(f03_client,
     monkeypatch.setenv("F03_REQUIRE_SECOND_APPROVER", "true")
     endpoint = f"{POLICIES}/{policy['id']}/activate"
     base = {"version": policy["version"], "evaluation_run_id": report.evaluation_run_id, "confirm": True}
-    for body in (base, {**base, "reason": "  quá ngắn  "}):
+    for body in (base, {**base, "reason": "  "}):
         assert client.post(endpoint, headers=admin, json=body).status_code == 422
-    blocked = submit(client, admin, policy, report.evaluation_run_id)
+    blocked = client.post(endpoint, headers=admin, json={**base, "reason": "OK"})
     assert blocked.status_code == 409
     assert blocked.json()["error"]["details"]["reason"] == "SECOND_APPROVER_REQUIRED"
     assert read_active_snapshot(postgres_url, app_id) is None

@@ -18,6 +18,8 @@ import {
 import { tr } from "@/lib/i18n";
 import { initialRoutingConstraintFields, routingConstraintErrors, routingConstraintsForSave } from "@/lib/policyEditor";
 
+import { RoutingModelPicker } from "./routing-model-picker";
+
 const labelCls = "grid gap-1 text-sm font-medium";
 const groupFields = "grid gap-3 sm:grid-cols-2";
 
@@ -70,7 +72,6 @@ export function RoutingPolicyEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const enabledModels = models.filter((model) => model.enabled);
   const cacheActive = cacheEnabled;
   const savedConstraints = existing?.constraints ?? existingPolicies.find((policy) => policy.id === cloneSourceId)?.constraints;
   const limitErrors = routingConstraintErrors(constraints, runtimeLimits, existing?.constraints);
@@ -369,75 +370,85 @@ export function RoutingPolicyEditor({
             )}
           </fieldset>
 
-          {/* Danh sách model: router IRT chọn model chính và xếp chuỗi dự phòng */}
-          <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
-            <legend className="px-1 text-sm font-semibold">
-              {tr("Models tham gia định tuyến (router tự chọn model chính & dự phòng)", "Models in Policy (the router picks primary & fallbacks)")}
-            </legend>
-            <p className="text-xs text-[var(--muted)]">
-              {tr(
-                "Tích các model được dùng cho policy này (để trống = dùng tất cả model đang bật). Router IRT tự chọn model chính và xếp các model còn lại làm dự phòng khi gặp lỗi.",
-                "Tick the models allowed in this policy (leave empty to dynamically use all enabled models). The IRT router picks the primary model and orders the rest as the fallback chain on error.",
-              )}
-            </p>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {enabledModels.map((m) => (
-                <label key={m.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={allowedModels.includes(m.id)}
-                    onChange={(e) =>
-                      setAllowedModels((curr) =>
-                        e.target.checked ? [...curr, m.id] : curr.filter((x) => x !== m.id),
-                      )
-                    }
-                  />
-                  {m.display_name || m.model_name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <RoutingModelPicker
+            models={models}
+            selectedIds={allowedModels}
+            onAdd={(id) => setAllowedModels((current) => current.includes(id) ? current : [...current, id])}
+            onRemove={(id) => setAllowedModels((current) => current.filter((item) => item !== id))}
+          />
 
-          {/* Fallback Error Triggers */}
-          <fieldset className="space-y-2 rounded-md border border-[var(--line)] p-3">
+          <fieldset className="min-w-0 space-y-3 rounded-xl border border-[var(--line)] p-4">
             <legend className="px-1 text-sm font-semibold">
               {tr("Thử model dự phòng khi gặp lỗi", "Try fallback models on errors")}
             </legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {fallbackErrors.map((item) => (
-                <label key={item.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={fallbackOn.includes(item.id)}
-                    onChange={(event) =>
-                      setFallbackOn((current) =>
-                        event.target.checked
-                          ? [...current, item.id]
-                          : current.filter((id) => id !== item.id),
-                      )
-                    }
-                  />
-                  {item.label}
-                </label>
-              ))}
+            <p role="status" className="text-xs font-medium text-[var(--brand)]">
+              {tr(`${fallbackOn.length}/${fallbackErrors.length} lỗi`, `${fallbackOn.length}/${fallbackErrors.length} error types`)}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {fallbackErrors.map((item) => {
+                const active = fallbackOn.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm hover:border-[var(--brand)] ${
+                      active
+                        ? "border-[var(--brand)]/40 bg-[var(--brand-soft)] text-[var(--ink)]"
+                        : "border-[var(--line)] bg-[var(--canvas)] text-[var(--muted)]"
+                    }`}
+                    onClick={() => setFallbackOn((current) => current.includes(item.id)
+                      ? current.filter((id) => id !== item.id)
+                      : [...current, item.id])}
+                  >
+                    <span aria-hidden="true" className="w-3 font-semibold text-[var(--brand)]">{active ? "✓" : "+"}</span>
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
+            {fallbackOn.length === 0 && (
+              <p className="text-xs text-[var(--warning)]">
+                {tr("Chọn ít nhất một loại lỗi để lưu policy.", "Select at least one error type to save the policy.")}
+              </p>
+            )}
           </fieldset>
 
-          {/* Response Cache */}
-          <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
+          <fieldset className="min-w-0 space-y-3 rounded-xl border border-[var(--line)] p-4">
             <legend className="px-1 text-sm font-semibold">
               {tr("Cache phản hồi Gateway", "Gateway response cache")}
             </legend>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={cacheActive}
-                onChange={(event) => setCacheEnabled(event.target.checked)}
-              />
-              {tr("Bật cache cho ứng dụng", "Enable response cache for this application")}
-            </label>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <p id={`${limitsId}-cache-hint`} className="max-w-[40ch] text-sm text-[var(--muted)]">
+                {tr("Dùng lại phản hồi của request trùng trong thời hạn lưu.", "Reuse responses for matching requests within the cache TTL.")}
+              </p>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cacheActive}
+                aria-label={tr("Cache phản hồi Gateway", "Gateway response cache")}
+                aria-describedby={`${limitsId}-cache-hint`}
+                aria-controls={cacheActive ? `${limitsId}-cache-settings` : undefined}
+                className={`inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md text-sm font-medium ${
+                  cacheActive ? "text-[var(--brand)]" : "text-[var(--muted)]"
+                }`}
+                onClick={() => setCacheEnabled((current) => !current)}
+              >
+                <span aria-hidden="true">{cacheActive ? tr("Bật", "On") : tr("Tắt", "Off")}</span>
+                <span
+                  aria-hidden="true"
+                  className={`relative h-[22px] w-[38px] rounded-full border ${
+                    cacheActive ? "border-[var(--brand)] bg-[var(--brand)]" : "border-[var(--field-border)] bg-[var(--soft)]"
+                  }`}
+                >
+                  <span className={`absolute top-[3px] size-[14px] rounded-full ${
+                    cacheActive ? "left-[19px] bg-[var(--surface)]" : "left-[3px] bg-[var(--muted)]"
+                  }`} />
+                </span>
+              </button>
+            </div>
             {cacheActive && (
-              <div className={groupFields}>
+              <div id={`${limitsId}-cache-settings`} className={`${groupFields} border-t border-[var(--line)] pt-3`}>
                 <label className={labelCls}>
                   {tr("Loại dữ liệu được phép", "Allowed data classification")}
                   <select

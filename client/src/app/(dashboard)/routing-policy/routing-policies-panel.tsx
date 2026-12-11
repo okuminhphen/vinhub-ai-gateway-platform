@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { queryKeys } from "@/components/QueryProvider";
 import { Card, DataTable, EmptyState, ErrorNote, PaginationBar, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { SharedPolicyDeploymentPanel } from "@/components/SharedPolicyDeploymentPanel";
-import { AUDIT_REASON_MIN_CHARS, auditReasonHint, isAuditReasonValid } from "@/lib/auditReason";
+import { AUDIT_REASON_MAX_CHARS, auditReasonHint, isAuditReasonValid } from "@/lib/auditReason";
 import type { Application } from "@/lib/f02Api";
 import {
   fallbackErrors,
@@ -396,8 +396,7 @@ function ActivateRoutingPanel({
         <textarea
           className={input}
           rows={2}
-          minLength={AUDIT_REASON_MIN_CHARS}
-          maxLength={500}
+          maxLength={AUDIT_REASON_MAX_CHARS}
           value={reason}
           placeholder={auditReasonHint()}
           onChange={(event) => {
