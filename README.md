@@ -252,6 +252,7 @@ Gateway chỉ xử lý Chat Completions dạng văn bản. Endpoint chưa hỗ t
 - Router IRT v3 trên 304 câu test (12 model đều trả lời và được chấm): chế độ mặc định `can_bang` đúng 96,4% với 8,7% chi phí so với dùng Gemini 4 Carbon cho mọi câu (98,4%). Ở cùng mức chi phí với Claude Haiku 5.5 (1,7%), router đúng 92,4% so với 90,1%. [Báo cáo đánh giá G3](docs/g3/evaluation-metrics.md#router-irt-v3-đang-chạy) · [Kết quả router v3](router/docs/v3/ket_qua_v3.md)
 - Xem [hướng dẫn eval fixture và live](eval/README.md) cùng [hồ sơ benchmark đã lưu](eval/handoff/README.md#kết-quả-đã-có).
 - [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md) ghi 5 ca chạy qua Playground và Gateway API. Mỗi ca có thao tác, kết quả mong đợi, output thực tế và nguồn đối chiếu.
+- [AI logs](docs/ai-logs/README.md) có ảnh Playground và trace của 5 request qua router IRT: câu dễ đi model rẻ, câu khó đi model mạnh, chuyển sang model dự phòng khi model được chọn lỗi, che PII và gắn cờ prompt injection.
 
 ## Cấu trúc repo
 

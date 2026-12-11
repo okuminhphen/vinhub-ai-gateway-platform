@@ -429,6 +429,7 @@ Trace F04 có thể có `experiment` với ID thử nghiệm, nhánh được g�
 | PATCH | `/api/v1/admin/alert-thresholds/{id}` | Admin | Cập nhật hoặc tắt ngưỡng |
 | GET | `/api/v1/alerts` | Engineer/Admin | Cảnh báo Dashboard lọc theo quyền app |
 
+
 **GET `/api/v1/metrics/summary?from=2026-11-01&to=2026-11-16&application_id=app_001`**
 
 Response:
@@ -464,6 +465,9 @@ Summary giữ `daily_requests` và bổ sung `daily_metrics`. Mỗi phần tử 
 `GET /api/v1/metrics/by-model` trả `quality: null` khi không có nguồn hợp lệ và Overview hiển thị `N/A`. Mỗi điểm có `application_id`, `model_id`, `score`, mã quan sát `source` và `source_type` gồm `live`, `fixture`, `imported_benchmark` hoặc `null`. F04 chỉ đọc điểm trong các app có quyền và thuộc nhóm model của cửa sổ trace được chọn.
 
 Lịch sử hỗ trợ `fallback_used`, `error_code` ở cấp request và `attempt_status`, `attempt_error_code` ở cấp lượt gọi. Khi có `model_id` cùng bộ lọc lượt gọi, cùng một attempt phải thỏa tất cả điều kiện. Áp dụng các bộ lọc trước khi phân trang và trong phạm vi app được quyền đọc.
+
+Khi vận hành chuyển lịch sử, lọc theo app nhận trên Overview và Request Traces sẽ tính cả request được chuyển.
+Request ID và quyền đọc tiếp tục dựa trên bản ghi nguồn.
 
 **GET `/api/v1/requests/{request_id}`**
 
