@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
+import { SettingSwitch } from "@/components/SettingSwitch";
 import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import {
   fallbackErrors,
@@ -418,34 +419,12 @@ export function RoutingPolicyEditor({
             <legend className="px-1 text-sm font-semibold">
               {tr("Cache phản hồi Gateway", "Gateway response cache")}
             </legend>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <p id={`${limitsId}-cache-hint`} className="max-w-[40ch] text-sm text-[var(--muted)]">
-                {tr("Dùng lại phản hồi của request trùng trong thời hạn lưu.", "Reuse responses for matching requests within the cache TTL.")}
-              </p>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={cacheActive}
-                aria-label={tr("Cache phản hồi Gateway", "Gateway response cache")}
-                aria-describedby={`${limitsId}-cache-hint`}
-                aria-controls={cacheActive ? `${limitsId}-cache-settings` : undefined}
-                className={`inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md text-sm font-medium ${
-                  cacheActive ? "text-[var(--brand)]" : "text-[var(--muted)]"
-                }`}
-                onClick={() => setCacheEnabled((current) => !current)}
-              >
-                <span aria-hidden="true">{cacheActive ? tr("Bật", "On") : tr("Tắt", "Off")}</span>
-                <span
-                  aria-hidden="true"
-                  className={`relative h-[22px] w-[38px] rounded-full border ${
-                    cacheActive ? "border-[var(--brand)] bg-[var(--brand)]" : "border-[var(--field-border)] bg-[var(--soft)]"
-                  }`}
-                >
-                  <span className={`absolute top-[3px] size-[14px] rounded-full ${
-                    cacheActive ? "left-[19px] bg-[var(--surface)]" : "left-[3px] bg-[var(--muted)]"
-                  }`} />
-                </span>
-              </button>
+            <p id={`${limitsId}-cache-hint`} className="text-sm text-[var(--muted)]">
+              {tr("Dùng lại phản hồi của request trùng trong thời hạn lưu.", "Reuse responses for matching requests within the cache TTL.")}
+            </p>
+            <div>
+              <SettingSwitch label={tr("Bật cache", "Enable cache")} checked={cacheActive} onChange={setCacheEnabled}
+                describedBy={`${limitsId}-cache-hint`} controls={cacheActive ? `${limitsId}-cache-settings` : undefined} />
             </div>
             {cacheActive && (
               <div id={`${limitsId}-cache-settings`} className={`${groupFields} border-t border-[var(--line)] pt-3`}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { SettingSwitch } from "@/components/SettingSwitch";
 import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import { messageOf, type CatalogModel } from "@/lib/f03Api";
 import {
@@ -281,10 +282,9 @@ export function GuardrailPolicyEditor({
             <legend className="px-1 text-sm font-semibold">
               {tr("1. Bảo vệ dữ liệu nhạy cảm & PII", "1. PII & Sensitive Data Protection")}
             </legend>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={piiEnabled} onChange={(e) => setPiiEnabled(e.target.checked)} />
-              {tr("Bật bộ lọc PII", "Enable PII protection")}
-            </label>
+            <div>
+              <SettingSwitch label={tr("Bật bộ lọc PII", "Enable PII protection")} checked={piiEnabled} onChange={setPiiEnabled} />
+            </div>
             {piiEnabled && (
               <>
                 <div className={grid2}>
@@ -343,10 +343,9 @@ export function GuardrailPolicyEditor({
             <legend className="px-1 text-sm font-semibold">
               {tr("2. Phòng chống Prompt Injection & Jailbreak", "2. Prompt Injection & Jailbreak Defense")}
             </legend>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={injEnabled} onChange={(e) => setInjEnabled(e.target.checked)} />
-              {tr("Bật phát hiện Prompt Injection", "Enable prompt injection detection")}
-            </label>
+            <div>
+              <SettingSwitch label={tr("Bật phát hiện Prompt Injection", "Enable prompt injection detection")} checked={injEnabled} onChange={setInjEnabled} />
+            </div>
             {injEnabled && (
               <>
                 <div className={grid2}>
@@ -392,15 +391,11 @@ export function GuardrailPolicyEditor({
             <legend className="px-1 text-sm font-semibold">
               {tr("3. Ranh giới dữ liệu ra ngoài (Data Egress) & Model", "3. Data Egress & Model Boundary")}
             </legend>
+            <div>
+              <SettingSwitch label={tr("Cho phép gửi dữ liệu ra provider bên ngoài", "Allow external cloud providers")}
+                checked={allowExternal} onChange={setAllowExternal} />
+            </div>
             <div className={grid2}>
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={allowExternal}
-                  onChange={(e) => setAllowExternal(e.target.checked)}
-                />
-                {tr("Cho phép gửi dữ liệu ra provider bên ngoài", "Allow external cloud providers")}
-              </label>
               <label className={labelCls}>
                 {tr("Giới hạn độ dài prompt (ký tự, để trống = không giới hạn)", "Max input length (chars, blank = unlimited)")}
                 <input
@@ -445,10 +440,9 @@ export function GuardrailPolicyEditor({
             <legend className="px-1 text-sm font-semibold">
               {tr("4. Bộ lọc chủ đề, từ khóa & DLP Regex", "4. Content, Topic & Keyword DLP Filter")}
             </legend>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={cfEnabled} onChange={(e) => setCfEnabled(e.target.checked)} />
-              {tr("Bật bộ lọc nội dung & DLP", "Enable content & DLP filtering")}
-            </label>
+            <div>
+              <SettingSwitch label={tr("Bật bộ lọc nội dung & DLP", "Enable content & DLP filtering")} checked={cfEnabled} onChange={setCfEnabled} />
+            </div>
             {cfEnabled && (
               <>
                 <label className={labelCls}>
@@ -501,20 +495,15 @@ export function GuardrailPolicyEditor({
             <legend className="px-1 text-sm font-semibold">
               {tr("5. Kiểm soát an toàn đầu ra (Output Guardrail)", "5. Output Safety & Leakage Guardrail")}
             </legend>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={outEnabled} onChange={(e) => setOutEnabled(e.target.checked)} />
-              {tr("Bật kiểm soát đầu ra của model", "Enable output guardrail")}
-            </label>
+            <div>
+              <SettingSwitch label={tr("Bật kiểm soát đầu ra của model", "Enable output guardrail")} checked={outEnabled} onChange={setOutEnabled} />
+            </div>
             {outEnabled && (
               <>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={blockLeakage}
-                    onChange={(e) => setBlockLeakage(e.target.checked)}
-                  />
-                  {tr("Chặn rò rỉ system prompt / private key trong câu trả lời", "Block system prompt & private key leakage in output")}
-                </label>
+                <div>
+                  <SettingSwitch label={tr("Chặn rò rỉ system prompt / private key trong câu trả lời", "Block system prompt & private key leakage in output")}
+                    checked={blockLeakage} onChange={setBlockLeakage} />
+                </div>
                 <div className={grid2}>
                   <label className={labelCls}>
                     {tr("Từ khóa cấm ở đầu ra (phân tách dấu phẩy)", "Blocked output keywords (comma-separated)")}

@@ -4,7 +4,6 @@ import { ModelName, PolicyName } from "@/components/DisplayNames";
 import { CallCostValue, RequestCostTotal } from "@/components/RequestCost";
 import { FallbackChain } from "@/components/FallbackNotice";
 import { tr } from "@/lib/i18n";
-import { describeExclusion } from "@/lib/noRoute";
 import { isIrtDecision, routingReasonText } from "@/lib/routingReason";
 import { useDisplayNames } from "@/components/DisplayNames";
 
@@ -122,18 +121,6 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
                 </div>
               </div>
             ))}
-        </div>
-      )}
-      {meta.routing_decision && meta.routing_decision.excluded_models.length > 0 && (
-        <div className="mt-3 space-y-1 border-t border-[var(--line)] pt-3 text-xs">
-          <p className="font-semibold uppercase text-[var(--muted)]">{tr("Ứng viên bị loại", "Excluded candidates")}</p>
-          <ul className="space-y-1 text-[var(--muted)]">
-            {meta.routing_decision.excluded_models.map((item) => (
-              <li key={item.model_id}>
-                <ModelName id={item.model_id} />: {describeExclusion(item.reason).label}
-              </li>
-            ))}
-          </ul>
         </div>
       )}
     </Frame>
