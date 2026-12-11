@@ -9,7 +9,7 @@ import pytest
 from eval.scale_bench_server import run_as_develop
 from src import db
 from src.main import app
-from src.services.postgres_policy_store import policy_transaction
+from src.services.postgres_policy_store import policy_transaction, read_catalog
 from src.services.smart_routing.model_registry import DynamicModelRegistry
 from tests.postgres.test_active_policy_gateway import EASY, pilot, send  # noqa: F401
 from tests.postgres.test_f03_catalog import save_policy
@@ -111,3 +111,28 @@ def test_irt_registry_reads_current_catalog_in_one_statement(pilot, monkeypatch)
     with db.open_postgres(pilot.url) as conn:
         conn.execute("UPDATE models SET enabled = false WHERE id = %s", (disabled,))
     assert disabled not in {profile.model_id for profile in registry.list_profiles(at=at)}
+
+
+def test_catalog_orders_models_by_created_at_then_id(postgres_url):
+    db.migrate(postgres_url)
+    inserted = [
+        ("order-test-later", datetime(2025, 1, 2, tzinfo=UTC)),
+        ("order-test-z", datetime(2025, 1, 1, tzinfo=UTC)),
+        ("order-test-a", datetime(2025, 1, 1, tzinfo=UTC)),
+    ]
+    expected = ["order-test-a", "order-test-z", "order-test-later"]
+    with db.open_postgres(postgres_url) as conn:
+        for model_id, created_at in inserted:
+            conn.execute("""
+                INSERT INTO models (id, provider_id, model_name, enabled, created_at)
+                VALUES (%s, 'irt_openai', %s, true, %s)
+            """, (model_id, model_id, created_at))
+        for routable_only in (False, True):
+            catalog = read_catalog(conn, routable_only=routable_only)
+            assert [model.id for _, model in catalog if model.id in expected] == expected
+
+    at = datetime.now(UTC)
+    with policy_transaction(postgres_url) as store:
+        full_profiles = DynamicModelRegistry(store).list_profiles(include_disabled=True, at=at)
+    profiles = DynamicModelRegistry.for_postgres(postgres_url).list_profiles(include_disabled=True, at=at)
+    assert [profile.model_id for profile in profiles] == [profile.model_id for profile in full_profiles]

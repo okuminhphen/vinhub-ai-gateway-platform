@@ -174,6 +174,7 @@ _CATALOG_QUERY = """
 
     JOIN providers ON providers.id = models.provider_id
     WHERE NOT %s OR (models.enabled = true AND providers.status = 'active')
+    ORDER BY models.created_at, models.id
 """
 
 
