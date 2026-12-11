@@ -1,8 +1,38 @@
 """F04 attempt data read by the paid-demo report without calling a provider."""
 
+import httpx
+import pytest
+
+from eval import run_e2e_live_demo as demo
+from eval.irt_demo_preflight import REQUIRED_MIGRATIONS
 from eval.run_e2e_live_demo import read_trace
 from src.db import migrate, open_postgres
 from src.services.postgres_applications import PostgresApplicationStore
+
+
+@pytest.mark.parametrize("migration", REQUIRED_MIGRATIONS)
+def test_paid_preflight_refuses_missing_irt_migrations_before_chat(postgres_url, migration, tmp_path, monkeypatch, capsys):
+    migrate(postgres_url)
+    with open_postgres(postgres_url) as conn:
+        conn.execute("DELETE FROM schema_migrations WHERE name = %s", (migration,))
+    monkeypatch.setenv("P135_DEMO_DATABASE_URL", postgres_url)
+    monkeypatch.setenv("P135_GATEWAY_KEY", "fixture-key")
+    (tmp_path / "report.json").write_text("{}", encoding="utf-8")
+    client = httpx.Client
+
+    def respond(request):
+        assert request.method == "GET"
+        if request.url.path == "/ready":
+            return httpx.Response(200)
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "ok", "order_cheap_to_expensive": ["fixture"]})
+        assert request.url.path == "/models"
+        return httpx.Response(200, json={"models": [{"name": "fixture", "api_model": "qwen-flash"}]})
+
+    monkeypatch.setattr(demo.httpx, "Client", lambda **kwargs: client(transport=httpx.MockTransport(respond), **kwargs))
+    assert demo.main(["--confirm-spend", "--output-dir", str(tmp_path)]) == 2
+    assert migration in capsys.readouterr().err
+    assert (tmp_path / "report.json").read_text(encoding="utf-8") == "{}"
 
 
 def test_demo_trace_counts_model_attempts_and_reads_first_error_in_attempt_order(postgres_url):
