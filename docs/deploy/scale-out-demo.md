@@ -9,6 +9,8 @@ Dùng một database PostgreSQL riêng cho thử nghiệm. Đặt `P135_TEST_POS
 ```powershell
 python -m pip install -r requirements.txt
 docker compose --env-file .env -f infrastructure.yml up -d --wait postgres redis router
+# Chỉ chạy câu sau nếu chưa có database test.
+docker compose --env-file .env -f infrastructure.yml exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" p135_test'
 ```
 
 Lần đầu build router lấy encoder và dependency. Sau khi có image, router chạy offline. Mặc định đo `http://127.0.0.1:8090` và đọc mẫu CPU/RAM từ container `p135-infra-router-1`. Nếu dùng port hoặc tên container riêng thì truyền `--router-url` và `--router-container`. Đóng ứng dụng tốn CPU trước khi đo và để máy yên. Ô có CPU nền trên 15% được gắn cảnh báo.
