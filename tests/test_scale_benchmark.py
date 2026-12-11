@@ -373,7 +373,9 @@ def test_report_flags_a_machine_that_was_busy_with_other_programs():
     assert "Máy không rảnh" not in quiet and "cao nhất | 12,0% |" in quiet
     data["background_cpu_fraction"][upgraded.key] = 0.52
     busy = bench.render_markdown(data)
-    assert "**Máy không rảnh lúc đo.**" in busy and "của: 3 bản, pool 10, code đã sửa." in busy
+    warning = next(line for line in busy.splitlines() if "**Máy không rảnh lúc đo.**" in line)
+    assert upgraded.label in warning
+    assert current.label not in warning
 
 
 def test_render_only_rebuilds_the_report_from_saved_numbers(tmp_path, capsys):
