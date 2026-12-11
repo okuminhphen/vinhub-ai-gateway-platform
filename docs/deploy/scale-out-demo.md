@@ -44,7 +44,11 @@ python -m eval.run_e2e_live_demo --base-url http://127.0.0.1:8000 `
   --count 12 --max-usd 0.30 --confirm-spend --output-dir $out
 ```
 
-Ngân sách cấu hình mặc định là 0,30 USD. Script dừng trước khi gửi câu tiếp theo nếu dự toán cho mọi fallback vượt tiền còn lại, hoặc dừng ngay nếu chi phí vừa ghi nhận đã vượt trần. Dự toán sử dụng giá catalog và trần token mỗi lần gọi. Chi phí ghi nhận theo usage và giá trong trace F04, gồm các lượt fallback đã tính được. Nếu thiếu dữ liệu tính phí hoặc request bị mất kết nối, runner lưu tình trạng chưa xác định và dừng. Không chạy lại trên cùng báo cáo có demo. Thời gian thường vài phút và phụ thuộc provider. Cùng `REPORT.md` sẽ có câu mẫu, model được IRT chọn, model thực trả lời, token, chi phí và request ID để tra dashboard.
+Ngân sách mặc định là 0,30 USD và trần trả lời mặc định là 512 token mỗi lượt gọi model. Theo 12 mức giá trong [migration 027](../../migrations/027_irt_router_v3.sql), dự toán bảo thủ cho một request là khoảng **0,075–0,078 USD** với 12 câu mặc định, hoặc tối đa **0,083 USD** nếu dùng đủ 20 câu. Dự toán tính đủ 512 token đầu ra cho từng model trong chuỗi và chặn trên đầu vào bằng hai lần số byte UTF-8 cộng 256. Khi chạy, script dùng giá trong catalog của Gateway.
+
+Với một lượt gọi dùng khoảng 100 token đầu vào và 100–400 token đầu ra, chi phí dự kiến theo giá trên là **0,000045–0,00315 USD/request** nếu model trả lời là Qwen Flash, GPT-5.6 Luna hoặc Gemini 4 Hydrogen. Model đắt hơn, token suy luận và fallback có thể làm số đó tăng. Chi phí ghi nhận lấy từ usage và giá trong trace F04.
+
+Script dừng trước khi gửi câu tiếp theo nếu dự toán vượt phần ngân sách còn lại, hoặc dừng sau lượt vừa ghi nhận nếu tổng phí đã vượt trần. Nếu thiếu dữ liệu tính phí hoặc mất kết nối, runner lưu trạng thái chưa xác định rồi dừng. Mỗi báo cáo ghi một lượt demo. Trong `REPORT.md`, số lượt gọi model và mã lỗi lượt đầu nếu có giúp nhận ra fallback, cùng model được IRT chọn, model thực trả lời, token, chi phí và request ID để tra dashboard.
 
 ## Demo cân bằng tải qua Nginx
 

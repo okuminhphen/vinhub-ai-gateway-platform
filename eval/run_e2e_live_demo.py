@@ -72,11 +72,19 @@ def read_trace(conn, app_id: str, request_id: str) -> dict | None:
     return conn.execute("""
         SELECT r.routing_decision, r.selected_model_id, r.actual_model_id, r.cost_usd,
                r.prompt_tokens, r.completion_tokens,
-               (SELECT sum(a.latency_ms) FROM request_attempts a WHERE a.request_id = r.id) AS model_ms,
-               (EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND a.cost_usd IS NULL)
+               attempts.model_ms, attempts.model_attempts, attempts.first_attempt_error,
+               (coalesce(attempts.unknown_cost, false)
                 OR EXISTS (SELECT 1 FROM request_auxiliary_calls a
                            WHERE a.request_id = r.id AND a.cost_usd IS NULL)) AS unknown_cost
-        FROM requests r WHERE r.id = %s AND r.application_id = %s
+        FROM requests r
+        CROSS JOIN LATERAL (
+            SELECT sum(a.latency_ms) AS model_ms, count(*) AS model_attempts,
+                   (array_agg(CASE WHEN a.status <> 'success' THEN a.error_code END
+                              ORDER BY a.attempt_number))[1] AS first_attempt_error,
+                   bool_or(a.cost_usd IS NULL) AS unknown_cost
+            FROM request_attempts a WHERE a.request_id = r.id
+        ) attempts
+        WHERE r.id = %s AND r.application_id = %s
     """, (request_id, app_id)).fetchone()
 
 
@@ -104,9 +112,11 @@ def record_response(response: httpx.Response, trace: dict | None) -> dict:
     cost = None if trace["unknown_cost"] else trace["cost_usd"]
     if cost is None and not trace["unknown_cost"] and response.is_success:
         cost = meta.get("estimated_cost_usd")
+    model_attempts = trace["model_attempts"]
     row.update(
         mode=mode, router_ms=routing.get("routing_latency_ms") if mode != "router_unavailable" else None,
-        model_ms=trace["model_ms"], selected_model=trace["selected_model_id"],
+        model_ms=trace["model_ms"], model_attempts=model_attempts, selected_model=trace["selected_model_id"],
+        first_attempt_error=trace["first_attempt_error"] if model_attempts > 1 else None,
         actual_model=trace["actual_model_id"], cost_usd=str(money(cost)) if cost is not None else None,
         prompt_tokens=trace["prompt_tokens"], completion_tokens=trace["completion_tokens"],
     )
@@ -174,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--confirm-spend", action="store_true")
     parser.add_argument("--max-usd", default="0.30")
     parser.add_argument("--count", type=int, choices=range(10, 21), default=12)
-    parser.add_argument("--max-completion-tokens", type=int, choices=range(1, 513), default=128, metavar="1..512")
+    parser.add_argument("--max-completion-tokens", type=int, choices=range(1, 513), default=512, metavar="1..512")
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)

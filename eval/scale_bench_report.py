@@ -94,11 +94,14 @@ def render_live_section(report: dict) -> list[str]:
         return ["", "## Demo request thật", "", "Chưa chạy demo có phí."]
     out = [
         "", "## Demo request thật", "",
-        "| Câu hỏi | Mode | Router chọn | Model trả lời | IRT ms | Model ms | Token vào/ra | USD | 80 ký tự đầu | Request ID | Kết quả |",
-        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- | --- |",
+        "| Câu hỏi | Mode | Router chọn | Model trả lời | IRT ms | Model ms | Lượt gọi model | Lỗi lượt đầu | "
+        "Token vào/ra | USD | 80 ký tự đầu | Request ID | Kết quả |",
+        "| --- | --- | --- | --- | ---: | ---: | ---: | --- | ---: | ---: | --- | --- | --- |",
     ]
     for row in demo["rows"]:
-        fields = [row.get(name) for name in ("prompt", "mode", "selected_model", "actual_model", "router_ms", "model_ms")]
+        fields = [row.get(name) for name in (
+            "prompt", "mode", "selected_model", "actual_model", "router_ms", "model_ms", "model_attempts", "first_attempt_error",
+        )]
         fields.append(f"{_cell(row.get('prompt_tokens'))}/{_cell(row.get('completion_tokens'))}")
         fields.extend(row.get(name) for name in ("cost_usd", "preview", "request_id", "status"))
         out.append("| " + " | ".join(map(_cell, fields)) + " |")
