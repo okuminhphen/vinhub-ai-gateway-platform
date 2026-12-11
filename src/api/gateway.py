@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from src.api.deps import get_store
 from src.api.errors import ApiError, new_request_id
 from src.config import get_settings
+from src.db import shared_connection
 from src.models.f02 import CallerContext, ChatMessage, PlaygroundRequest
 from src.services.applications import ApplicationStore
 from src.services.gateway import Gateway
@@ -137,10 +138,13 @@ def gateway_caller(
     authorization: Annotated[str | None, Header()] = None,
 ) -> CallerContext:
     scheme, _, key = (authorization or "").partition(" ")
-    caller = store.resolve_key(key, include_disabled=True) if scheme.lower() == "bearer" and key else None
-    if caller is None:
+    if scheme.lower() != "bearer" or not key:
         raise ApiError(401)
-    application = store.get_app(caller.application_id)
+    with shared_connection(get_settings().database_url):
+        caller = store.resolve_key(key, include_disabled=True)
+        if caller is None:
+            raise ApiError(401)
+        application = store.get_app(caller.application_id)
     if application is None or application.status != "active":
         raise ApiError(403)
     return caller

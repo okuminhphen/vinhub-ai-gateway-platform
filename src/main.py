@@ -33,7 +33,7 @@ from src.api.security import (
 from src.api.trace_simulation import admin_router as trace_simulation_admin_router
 from src.api.trace_simulation import router as trace_simulation_router
 from src.config import get_settings, log_gateway_public_base_url_status
-from src.db import is_postgres, migrate
+from src.db import close_pool, is_postgres, migrate, open_pool, open_postgres
 from src.services.active_gateway import (
     ActivePolicyGateway,
     ActiveRoutingSettings,
@@ -79,6 +79,23 @@ from src.services.smart_routing import DynamicModelRegistry, IrtRouter, IrtRoute
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings = get_settings()
+    pooled = is_postgres(settings.database_url) and settings.database_pool_max_size > 0
+    if pooled:
+        await run_in_threadpool(
+            open_pool, settings.database_url, min_size=settings.database_pool_min_size,
+            max_size=settings.database_pool_max_size, timeout=settings.database_pool_timeout_seconds,
+        )
+    try:
+        async with _services(app):
+            yield
+    finally:
+        if pooled:
+            await run_in_threadpool(close_pool, settings.database_url)
+
+
+@asynccontextmanager
+async def _services(app: FastAPI):
     settings = get_settings()
     postgres = is_postgres(settings.database_url)
     if not postgres and not settings.database_url.startswith("sqlite:///"):
@@ -319,3 +336,23 @@ async def database_unavailable(_request: Request, _error: OperationalError):
 @app.get("/health")
 async def health():
     return {"status": "ok", "env": settings.app_env}
+
+
+def _database_ready() -> bool:
+    database_url = get_settings().database_url
+    if not is_postgres(database_url):
+        return True
+    try:
+        with open_postgres(database_url) as conn:
+            conn.execute("SELECT 1")
+    except Error:
+        return False
+    return True
+
+
+@app.get("/ready")
+async def ready():
+    """Readiness probe for PostgreSQL-backed Gateway replicas."""
+    if await run_in_threadpool(_database_ready):
+        return {"status": "ready"}
+    return error_response(503, "SERVICE_UNAVAILABLE", "The database is unavailable")

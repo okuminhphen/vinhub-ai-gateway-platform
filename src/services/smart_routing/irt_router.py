@@ -24,6 +24,7 @@ tên API vào provider đúng hãng (irt_openai, irt_google, irt_anthropic, irt_
 from __future__ import annotations
 
 import time
+from asyncio import to_thread
 from collections.abc import Collection
 from datetime import datetime
 from typing import Any
@@ -207,7 +208,7 @@ class IrtRouter:
             expected_output_tokens=expected_output_tokens, stream=stream,
             has_images=has_images, has_audio=has_audio,
         )
-        all_profiles = self.registry.list_profiles(include_disabled=True, at=at)
+        all_profiles = await to_thread(self.registry.list_profiles, include_disabled=True, at=at)
         filtered = filter_candidates(
             all_profiles, req_meta, objective,
             allow_external_egress=allow_external_egress, blocked_model_ids=blocked_model_ids,

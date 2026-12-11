@@ -70,6 +70,9 @@ class Settings(BaseSettings):
 
     # Infrastructure URLs can contain credentials.
     database_url: str = Field(default="sqlite:///./data/app.db", repr=False)
+    database_pool_max_size: int = Field(default=0, ge=0, le=200)
+    database_pool_min_size: int = Field(default=1, ge=0, le=200)
+    database_pool_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     redis_url: str | None = Field(default=None, repr=False)
 
     # F02 auth - access token cho Dashboard (dat AUTH_SECRET that trong .env)

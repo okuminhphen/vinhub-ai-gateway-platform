@@ -1,0 +1,64 @@
+"""Paid demo request bounds and reporting without a live request."""
+
+from decimal import Decimal
+
+import httpx
+import pytest
+
+from eval import run_e2e_live_demo as demo
+
+
+def test_demo_confirmation_required_before_opening_clients(monkeypatch):
+    monkeypatch.setattr(demo.httpx, "Client", lambda **_: pytest.fail("network client opened"))
+    with pytest.raises(SystemExit) as failure:
+        demo.main([])
+    assert failure.value.code == 2
+
+
+def test_budget_reserves_every_model_and_refuses_to_send_when_insufficient(tmp_path, monkeypatch):
+    class NeverSend:
+        def post(self, *args, **kwargs):
+            pytest.fail("request sent above budget")
+
+    monkeypatch.setattr(demo, "read_prices", lambda *args: [(Decimal("100"), Decimal("100"))] * 3)
+    monkeypatch.setattr(demo, "write_report", lambda *args: None)
+    report = {}
+    assert demo.run_demo(
+        NeverSend(), None, "app", report, tmp_path, count=10, max_tokens=128, cap=Decimal("0.01"),
+    ) == 1
+    assert report["live_demo"]["rows"] == []
+    assert report["live_demo"]["status"] == "budget_limit"
+
+
+def test_reports_selected_model_and_actual_fallback_separately():
+    response = httpx.Response(200, headers={"x-request-id": "req_demo"}, json={
+        "choices": [{"message": {"content": "x" * 120}}],
+    })
+    trace = {
+        "routing_decision": {"strategy": "irt_router_v3:can_bang", "routing_latency_ms": 50},
+        "selected_model_id": "chosen", "actual_model_id": "fallback", "model_ms": 130,
+        "cost_usd": Decimal("0.006"), "unknown_cost": False, "prompt_tokens": 30, "completion_tokens": 44,
+    }
+    row = demo.record_response(response, trace)
+    assert (row["request_id"], row["selected_model"], row["actual_model"]) == ("req_demo", "chosen", "fallback")
+    assert (row["mode"], row["router_ms"], row["model_ms"], row["cost_usd"]) == ("can_bang", 50, 130, "0.006")
+    assert row["preview"] == "x" * 80
+    assert demo.record_response(response, trace | {"unknown_cost": True})["cost_usd"] is None
+
+
+def test_unknown_trace_cost_halts_without_retry(tmp_path, monkeypatch):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        return httpx.Response(502, headers={"x-request-id": "req_failed"})
+
+    monkeypatch.setattr(demo, "read_prices", lambda *args: [(Decimal("1"), Decimal("2"))])
+    monkeypatch.setattr(demo, "read_trace", lambda *args: None)
+    monkeypatch.setattr(demo, "write_report", lambda *args: None)
+    report = {}
+    with httpx.Client(base_url="http://127.0.0.1:8000", transport=httpx.MockTransport(respond)) as client:
+        assert demo.run_demo(client, None, "app", report, tmp_path, count=10, max_tokens=128, cap=Decimal("0.30")) == 1
+    assert len(calls) == 1
+    assert report["live_demo"]["rows"][0]["request_id"] == "req_failed"
+    assert report["live_demo"]["status"] == "unknown_cost"

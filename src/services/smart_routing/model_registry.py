@@ -43,10 +43,10 @@ class DynamicModelRegistry:
         resolver: ModelMetadataResolver | None = None,
     ) -> DynamicModelRegistry:
         """Create a registry that discovers models dynamically from PostgreSQL."""
-        from src.services.postgres_policy_store import policy_transaction
+        from src.services.postgres_policy_store import catalog_view
 
         return cls(
-            store_factory=lambda: policy_transaction(database_url, write=False),
+            store_factory=lambda: catalog_view(database_url),
             resolver=resolver,
         )
 

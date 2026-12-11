@@ -163,6 +163,48 @@ def _load(conn: Connection[DictRow]) -> PostgresPolicyStore:
     return store
 
 
+_CATALOG_QUERY = """
+    SELECT models.*, to_jsonb(providers) AS provider,
+        COALESCE(
+            (SELECT jsonb_agg(to_jsonb(mp) ORDER BY mp.effective_from, mp.id)
+             FROM model_prices mp WHERE mp.model_id = models.id),
+            '[]'::jsonb
+        ) AS prices_json
+    FROM models
+
+    JOIN providers ON providers.id = models.provider_id
+    WHERE NOT %s OR (models.enabled = true AND providers.status = 'active')
+"""
+
+
+def read_catalog(conn: Connection[DictRow], *, routable_only: bool = False) -> list[tuple[Provider, Model]]:
+    """Đọc model kèm provider và lịch sử giá bằng một câu lệnh.
+
+    `routable_only` chỉ lấy model đang bật của provider đang active, là tập F01 được phép gọi.
+    """
+    rows = conn.execute(_CATALOG_QUERY, (routable_only,)).fetchall()
+    return [
+        (Provider.model_validate(row["provider"]), Model.model_validate({**row, "prices": row["prices_json"]}))
+        for row in rows
+    ]
+
+
+@contextmanager
+def catalog_view(url: str) -> Iterator[PolicyStore]:
+    """Một bản chụp chỉ gồm provider, model và giá, cho bước chọn model của mỗi request (F01).
+
+    `policy_transaction` nạp thêm mọi policy, phiên bản và lịch sử kích hoạt bằng hơn mười câu lệnh.
+    Bước chọn model không dùng tới các phần đó, nên đọc riêng catalog bằng một câu lệnh rồi trả kết nối ngay.
+    """
+    with open_postgres(url) as conn:
+        catalog = read_catalog(conn)
+    store = PolicyStore()
+    for provider, model in catalog:
+        store.providers[provider.id] = provider
+        store.models[model.id] = model
+    yield store
+
+
 def _guardrail_version_from_row(row: DictRow) -> GuardrailPolicyVersion:
     snapshot = GuardrailPolicySnapshot.model_validate(row["snapshot_config"])
     return GuardrailPolicyVersion.model_validate({

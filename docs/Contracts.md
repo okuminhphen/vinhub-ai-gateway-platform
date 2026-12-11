@@ -276,6 +276,13 @@ Content-Type: application/json
 - Với model chỉ định trực tiếp, backend vẫn kiểm tra quyền app, model allowlist và policy. Chế độ này không tự chuyển sang model khác. `auto` mới đi theo tuyến fallback của policy.
 - `GET /v1/models` trả `{ "object": "list", "data": [{ "id": "auto", "object": "model", "created": 1794816000, "owned_by": "gateway" }] }`. Danh sách là dữ liệu đã lọc cho app của Gateway key. `created` dùng Unix giây.
 
+#### Kiểm tra tiến trình Gateway
+
+| API | Phản hồi | Dùng cho |
+| --- | --- | --- |
+| `GET /health` | HTTP 200 khi tiến trình HTTP còn hoạt động | Liveness |
+| `GET /ready` | HTTP 200 `{"status":"ready"}` nếu lần kiểm tra PostgreSQL thành công hoặc Gateway dùng chế độ in-memory. HTTP 503 với `SERVICE_UNAVAILABLE` nếu kết nối hoặc kiểm tra thất bại. | Readiness cho bộ cân bằng tải |
+
 ### 3.3. F03 — Provider, Model & Routing Policy
 
 | Method | Endpoint | Role | Nội dung |

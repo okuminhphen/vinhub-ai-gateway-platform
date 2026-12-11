@@ -18,7 +18,7 @@ from pydantic import AwareDatetime, Field, SecretStr, field_validator, model_val
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from src.config import Settings
-from src.db import is_postgres, open_postgres
+from src.db import is_postgres, open_postgres, shared_connection
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import ModelPrice as TracePrice
 from src.models.policy import Model, ModelSnapshot, PolicyConstraints, PolicyVersion, Provider
@@ -41,6 +41,7 @@ from src.services.postgres_policy_store import (
     read_active_guardrail_snapshots,
     read_active_snapshot,
     read_candidate_in_transaction,
+    read_catalog,
     read_playground_preview,
 )
 from src.services.postgres_routing_experiments import active_experiment, assign, reserve, stop
@@ -308,6 +309,15 @@ class ActivePolicyGateway(Gateway):
         self, app_id: str, messages: list[ChatMessage], at: datetime, *, local_playground: bool = False,
         max_output_tokens: int | None = None,
     ) -> RequestRouting:
+        with shared_connection(self._database_url):
+            return self._bind_from_postgres(
+                app_id, messages, at, local_playground=local_playground, max_output_tokens=max_output_tokens,
+            )
+
+    def _bind_from_postgres(
+        self, app_id: str, messages: list[ChatMessage], at: datetime, *, local_playground: bool,
+        max_output_tokens: int | None,
+    ) -> RequestRouting:
         config = self._config
         record = None
         if (self._settings.app_env == "development" and local_playground and app_id
@@ -509,30 +519,13 @@ class ActivePolicyGateway(Gateway):
             deadline = at + timedelta(milliseconds=request_ms)
             if snapshot.smart_routing is not None and is_postgres(self._database_url):
                 with open_postgres(self._database_url) as conn:
-                    rows = conn.execute("""
-                        SELECT models.*, to_jsonb(providers) AS provider,
-                            COALESCE(
-                                (SELECT jsonb_agg(to_jsonb(mp) ORDER BY mp.effective_from, mp.id)
-                                 FROM model_prices mp WHERE mp.model_id = models.id),
-                                '[]'::jsonb
-                            ) AS prices_json
-                        FROM models
-                        JOIN providers ON providers.id = models.provider_id
-                        WHERE models.enabled = true AND providers.status = 'active'
-                    """).fetchall()
-                catalog_pairs = [
-                    (
-                        Provider.model_validate(r["provider"]),
-                        Model.model_validate({**r, "prices": r["prices_json"]}),
-                    )
-                    for r in rows
-                ]
+                    catalog_pairs = read_catalog(conn, routable_only=True)
             else:
                 catalog_pairs = self._read_catalog(list(pinned))
             for provider, model in catalog_pairs:
                 selected = pinned.get(model.id)
                 if snapshot.smart_routing is not None:
-                    # Dynamic Jev policies resolve eligible models from the live catalog so metadata refreshes
+                    # IRT policies resolve eligible models from the live catalog so metadata refreshes
                     # (display_name/description) never drop models due to stale pinned catalog_revision.
                     active_price = next(
                         (p for p in reversed(model.prices) if p.effective_from <= at),
