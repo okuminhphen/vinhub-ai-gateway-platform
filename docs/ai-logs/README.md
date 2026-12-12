@@ -97,6 +97,10 @@ Muốn chặn hẳn loại câu này (trả `400` trước khi gọi model), Adm
 
 Request ID `req_d0eeb9176a4e4f798e82e49149ca5720`.
 
+## Log prompt
+
+[`prompts-kien.jsonl`](prompts-kien.jsonl) là bản chép `.ai-log/session.jsonl` của Huy Kien (Claude Code, 08–12/12/2026): mỗi dòng một câu người dùng gửi cho AI, kèm thời gian, nhánh và commit. Hook Claude Code của dự án chỉ ghi sự kiện `UserPromptSubmit`, nên file có câu hỏi, không có câu trả lời của AI.
+
 ## Xem thêm
 
 - [Lý do chuyển từ classifier LLM sang Jev rồi sang router IRT](../g3/routing-journey.md)
