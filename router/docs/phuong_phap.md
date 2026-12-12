@@ -1,6 +1,6 @@
 # Phương pháp
 
-Tài liệu này giải thích mô hình, các tham số, sáu nhóm hành vi, bộ đoán và cách huấn luyện của bản v3. Số liệu: [`reports/v3/ket_qua_v3.md`](../reports/v3/ket_qua_v3.md).
+Tài liệu này giải thích mô hình, các tham số, sáu nhóm hành vi, bộ đoán và cách huấn luyện của bản v3. Số liệu: [`reports/v3/ket_qua_v3.md`](../reports/v3/ket_qua_v3.md). Bản giải thích từng bước, có ví dụ tính tay, cho người mới làm quen IRT: [`irt_de_hieu.md`](irt_de_hieu.md).
 
 ## 1. Bài toán
 
