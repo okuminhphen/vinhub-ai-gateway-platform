@@ -40,7 +40,7 @@ Gateway gửi `candidates` (tên API các model đang bật và có key), router
 | `artifacts/cost_latency/` | Giá (đã soát lại cho v3, `price_audit_v3.json`) và độ trễ |
 | `tests/` | pytest |
 | `training/v3/` | Script đã dùng để train v3 (tham khảo) |
-| `docs/` | Tài liệu; kết quả v3 ở `docs/v3/ket_qua_v3.md`, soát giá ở `docs/v3/soat_gia.md` |
+| `docs/` | Tài liệu; kết quả v3 ở `docs/v3/ket_qua_v3.md`, soát giá ở `docs/v3/soat_gia.md`, giải thích IRT từng bước ở `docs/irt_de_hieu.md` |
 
 Thư mục này chỉ chứa phần chạy dịch vụ. Dữ liệu (một bộ duy nhất: 3.865 câu viết lại đã sửa, 3.561 train + 304 test, và 480 câu tự nhiên để đo phân nhóm), train lại, đánh giá và `add-model` nằm ở repo irt-router.
 
