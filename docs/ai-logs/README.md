@@ -106,3 +106,5 @@ Request ID `req_d0eeb9176a4e4f798e82e49149ca5720`.
 - [Lý do chuyển từ classifier LLM sang Jev rồi sang router IRT](../g3/routing-journey.md)
 - [Kết quả đánh giá router IRT trên 304 câu test](../g3/evaluation-metrics.md#router-irt-v3-đang-chạy)
 - [Guardrails và che PII](../g3/guardrails-safety.md)
+
+[`claude-irt-router/`](claude-irt-router/) là hội thoại Claude Code của Huy Kien trong repo `irt-router` (09–12/12/2026), mỗi file một phiên. Mỗi dòng là một lượt nói: `role` là `user` (câu người dùng) hoặc `assistant` (câu trả lời của Claude). File không có output công cụ, và token/khóa API đã được thay bằng `[ĐÃ CHE]`. Phiên `eaa71a4d` nối tiếp phiên `787223cf` sau khi ngữ cảnh được tóm tắt, nên đầu file trùng một đoạn với cuối phiên trước.
