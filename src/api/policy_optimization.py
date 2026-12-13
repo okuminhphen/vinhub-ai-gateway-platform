@@ -16,7 +16,7 @@ from src.api.errors import ApiError, error_response
 from src.config import get_settings
 from src.db import is_postgres, open_postgres
 from src.models.observability import Identifier
-from src.models.policy import PolicySnapshot
+from src.models.policy import Actor, PolicySnapshot
 from src.models.policy_optimization import (
     ChatInput,
     ChatTurn,
@@ -32,13 +32,14 @@ from src.models.policy_optimization import (
 from src.services.activation import ActivationService
 from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.services.catalog import CatalogService
+from src.services.guardrail_advisor import MINIMUM_SAMPLES, prepare_guardrail_draft, read_guardrail_metrics
 from src.services.llm import get_llm
 from src.services.policy import PolicyService
 from src.services.policy_chat import SCHEMAS, ChatResult, advisor_model_options, run_policy_chat
 from src.services.policy_optimization import PolicyAdvisor
 from src.services.policy_store import PolicyError, not_found
 from src.services.postgres_policy_optimization import OptimizationStore
-from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction
+from src.services.postgres_policy_store import PostgresPolicyStore, policy_transaction, read_active_guardrail_snapshots
 from src.services.prompt_routing import redact_pii
 
 logger = getLogger(__name__)
@@ -173,19 +174,53 @@ def delete_chat(
     return Response(status_code=204)
 
 
-def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None, message: str) -> dict:
+def _tool_handlers(request: Request, url: str, app_id: str, actor: Actor, previous: str | None, message: str) -> dict:
     allowed_traces = {}
 
     def context(model_ref: str | None = None) -> dict:
         with advisor_transaction(url, app_id, request) as advisor:
-            data = advisor.context(model_ref, message=message)
-            if previous:
-                proposal = _current(advisor, advisor.store.proposal(previous))
-                data["previous_proposal"] = {
-                    "proposal_id": previous, "status": proposal.status,
-                    "diff": proposal.diff, "evidence": proposal.evidence,
-                }
-            return data
+            return advisor.context(model_ref, message=message)
+
+    def explain() -> dict:
+        with advisor_transaction(url, app_id, request) as advisor:
+            if not previous:
+                data = advisor.context()
+                return {"smart_routing": data.get("smart_routing", {})}
+            proposal = _current(advisor, advisor.store.proposal(previous))
+            return {"previous_proposal": {
+                "mode": proposal.mode, "status": proposal.status, "evidence": proposal.evidence,
+            }}
+
+    def guardrails() -> dict:
+        policies = []
+        for version in read_active_guardrail_snapshots(url, app_id):
+            snapshot = version.snapshot
+            protections = [
+                label for enabled, label in (
+                    (snapshot.pii.enabled, "Che PII"),
+                    (snapshot.prompt_injection.enabled, "Kiểm tra prompt injection"),
+                    (not snapshot.egress.allow_external_providers, "Chặn gửi ra provider ngoài"),
+                    (snapshot.content_filter.enabled, "Lọc nội dung"),
+                    (snapshot.output_guard.enabled, "Kiểm tra đầu ra"),
+                ) if enabled
+            ]
+            policies.append({
+                "name": redact_pii(snapshot.name), "version": version.version, "protections": protections,
+            })
+        return {"policies": policies}
+
+    def guardrail_metrics() -> dict:
+        with open_postgres(url) as conn:
+            return read_guardrail_metrics(conn, app_id)
+
+    def prepare_guardrail() -> dict:
+        evidence = guardrail_metrics()
+        if evidence["sample_count"] < MINIMUM_SAMPLES:
+            return {**evidence, "reason": "insufficient_samples"}
+        if not (evidence["pii_masked_requests"] or evidence["injection_blocks"]):
+            return {**evidence, "reason": "no_supported_signal"}
+        with policy_transaction(url, write=True) as db:
+            return prepare_guardrail_draft(db, actor, app_id, evidence)
 
     def metrics(**filters) -> dict:
         with advisor_transaction(url, app_id, request) as advisor:
@@ -211,10 +246,12 @@ def _tool_handlers(request: Request, url: str, app_id: str, previous: str | None
         if proposal:
             return {"proposal_id": proposal.id, "mode": mode, "diff": proposal.diff,
                     "eligible": proposal.eligible, "evidence": proposal.evidence}
-        return {"mode": mode, "reason": evidence["reason"]}
+        return {"mode": mode, **{key: evidence[key] for key in ("reason", "sample_count", "minimum_samples") if key in evidence}}
 
     return {"read_policy_context": context, "read_routing_metrics": metrics,
-            "read_trace_metadata": trace, "prepare_policy_proposal": prepare}
+            "read_trace_metadata": trace, "prepare_policy_proposal": prepare,
+            "read_guardrail_context": guardrails, "read_guardrail_metrics": guardrail_metrics,
+            "prepare_guardrail_proposal": prepare_guardrail, "explain_policy_recommendation": explain}
 
 
 def _chat_model(request: Request, app_id: str):
@@ -255,7 +292,7 @@ def post_chat(
     try:
         model = _chat_model(request, application_id)
         previous = next((entry["proposal_id"] for entry in reversed(session["messages"]) if entry.get("proposal_id")), None)
-        handlers = _tool_handlers(request, url, application_id, previous, sanitized)
+        handlers = _tool_handlers(request, url, application_id, actor, previous, sanitized)
         result = run_policy_chat(model, session["messages"], sanitized, handlers) if model else (
             ChatResult("Mô hình hỗ trợ đang không khả dụng cho ứng dụng này.", "model_unavailable", [], "model_unavailable")
         )
@@ -271,7 +308,7 @@ def post_chat(
             )
 
         proposal_id = result.proposal_id
-        if proposal_id is None and result.outcome == "answered":
+        if proposal_id is None and result.outcome == "answered" and "explain_policy_recommendation" in result.tools:
             proposal_id = previous
         if proposal_id:
             with advisor_transaction(url, application_id, request) as advisor:

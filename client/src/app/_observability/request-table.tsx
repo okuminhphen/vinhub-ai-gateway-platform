@@ -39,7 +39,7 @@ export function RequestTable({
             <th scope="col" className="px-3 py-2.5 font-semibold">Model</th>
             <th scope="col" className="px-3 py-2.5 font-semibold">{tr("Trạng thái", "Status")}</th>
             {!compact && <th scope="col" className="px-3 py-2.5 text-right font-semibold">{tr("Chi phí", "Cost")}</th>}
-            <th scope="col" className="px-4 py-2.5 text-right font-semibold">Latency</th>
+            <th scope="col" className="px-4 py-2.5 text-right font-semibold">{tr("Độ trễ", "Latency")}</th>
           </tr>
         </thead>
         <tbody>
@@ -73,7 +73,7 @@ export function RequestTable({
                 <td className="px-3 py-2.5">
                   <div className="inline-flex items-center gap-1.5">
                     <StatusBadge tone={statusTone[row.status] ?? "gray"}>{requestStatus[row.status]}</StatusBadge>
-                    {row.fallback_used && <StatusBadge tone="amber">Fallback</StatusBadge>}
+                    {row.fallback_used && <StatusBadge tone="amber">{tr("Dự phòng", "Fallback")}</StatusBadge>}
                   </div>
                 </td>
                 {!compact && <td className="px-3 py-2.5 text-right">{formatCost(row.estimated_cost_usd)}</td>}

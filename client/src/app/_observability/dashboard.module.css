@@ -19,14 +19,6 @@
   font-weight: 720;
 }
 
-.brandMark {
-  display: block;
-  width: 0.875rem;
-  aspect-ratio: 1;
-  transform: rotate(45deg);
-  border: 0.1875rem solid var(--accent);
-}
-
 .nav {
   display: flex;
   flex-direction: column;

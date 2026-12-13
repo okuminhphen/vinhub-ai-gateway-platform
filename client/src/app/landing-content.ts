@@ -1,11 +1,13 @@
+import { APP_NAME } from "@/lib/brand";
+
 // Nội dung trang giới thiệu: viết cho người đọc không chuyên kỹ thuật, không dùng thuật ngữ nội bộ.
 const vi = {
   nav: ["Giải pháp", "Lợi ích", "Hỏi đáp"], signIn: "Đăng nhập", theme: "Đổi giao diện sáng hoặc tối",
   pill: "Nền tảng AI cho doanh nghiệp",
   title: "Một cổng kết nối", accent: "cho mọi mô hình AI.",
-  lead: "SmartRoute giúp doanh nghiệp dùng nhiều mô hình AI qua một điểm truy cập duy nhất, an toàn hơn, tiết kiệm hơn và dễ quản lý hơn.",
+  lead: `${APP_NAME} giúp doanh nghiệp dùng nhiều mô hình AI qua một điểm truy cập duy nhất, an toàn hơn, tiết kiệm hơn và dễ quản lý hơn.`,
   start: "Bắt đầu ngay", more: "Tìm hiểu thêm",
-  valuesTitle: "Vì sao chọn SmartRoute",
+  valuesTitle: `Vì sao chọn ${APP_NAME}`,
   valuesLead: "Mọi thứ doanh nghiệp cần để đưa AI vào vận hành, gói gọn trong một nền tảng.",
   values: [
     ["hub", "Kết nối tập trung", "Một cổng duy nhất cho nhiều mô hình AI. Đổi nhà cung cấp mà không phải sửa ứng dụng."],
@@ -24,9 +26,9 @@ const vi = {
   faqTitle: "Câu hỏi thường gặp",
   faqLead: "Chưa thấy câu trả lời bạn cần? Đăng nhập để trải nghiệm trực tiếp.",
   faq: [
-    ["SmartRoute phù hợp với doanh nghiệp nào?", "Mọi tổ chức đang hoặc sắp dùng nhiều mô hình AI cho các ứng dụng nội bộ và muốn quản lý tập trung."],
-    ["Ứng dụng hiện có có phải viết lại không?", "Không. Ứng dụng chỉ cần trỏ tới SmartRoute thay vì gọi trực tiếp từng nhà cung cấp."],
-    ["Dữ liệu của doanh nghiệp có an toàn không?", "SmartRoute bảo vệ thông tin nhạy cảm trước khi gửi đi và chỉ cho phép những ứng dụng được cấp quyền."],
+    [`${APP_NAME} phù hợp với doanh nghiệp nào?`, "Mọi tổ chức đang hoặc sắp dùng nhiều mô hình AI cho các ứng dụng nội bộ và muốn quản lý tập trung."],
+    ["Ứng dụng hiện có có phải viết lại không?", `Không. Ứng dụng chỉ cần trỏ tới ${APP_NAME} thay vì gọi trực tiếp từng nhà cung cấp.`],
+    ["Dữ liệu của doanh nghiệp có an toàn không?", `${APP_NAME} bảo vệ thông tin nhạy cảm trước khi gửi đi và chỉ cho phép những ứng dụng được cấp quyền.`],
     ["Làm sao biết AI đang tốn bao nhiêu?", "Bảng điều khiển hiển thị chi phí, tốc độ và mức sử dụng theo từng ứng dụng và từng mô hình."],
   ] as [string, string][],
   endTitle: "Sẵn sàng bắt đầu?", endText: "Đăng nhập để kết nối ứng dụng đầu tiên của bạn.",
@@ -36,9 +38,9 @@ const en: typeof vi = {
   nav: ["Solution", "Benefits", "FAQ"], signIn: "Sign in", theme: "Switch light or dark theme",
   pill: "AI platform for business",
   title: "One gateway", accent: "for every AI model.",
-  lead: "SmartRoute lets your business use many AI models through a single access point: safer, more cost-efficient and easier to manage.",
+  lead: `${APP_NAME} lets your business use many AI models through a single access point: safer, more cost-efficient and easier to manage.`,
   start: "Get started", more: "Learn more",
-  valuesTitle: "Why SmartRoute",
+  valuesTitle: `Why ${APP_NAME}`,
   valuesLead: "Everything a business needs to put AI into operation, in one platform.",
   values: [
     ["hub", "Centralised access", "One gateway for many AI models. Switch providers without changing your applications."],
@@ -57,9 +59,9 @@ const en: typeof vi = {
   faqTitle: "Frequently asked questions",
   faqLead: "Can't find what you need? Sign in and try it yourself.",
   faq: [
-    ["Which organisations is SmartRoute for?", "Any organisation using, or planning to use, several AI models in internal applications and wanting to manage them centrally."],
-    ["Do existing applications need rewriting?", "No. Applications simply point to SmartRoute instead of calling each provider directly."],
-    ["Is our data safe?", "SmartRoute protects sensitive information before it is sent and only allows permitted applications."],
+    [`Which organisations is ${APP_NAME} for?`, "Any organisation using, or planning to use, several AI models in internal applications and wanting to manage them centrally."],
+    ["Do existing applications need rewriting?", `No. Applications simply point to ${APP_NAME} instead of calling each provider directly.`],
+    ["Is our data safe?", `${APP_NAME} protects sensitive information before it is sent and only allows permitted applications.`],
     ["How do we know what AI is costing us?", "The dashboard shows cost, speed and usage per application and per model."],
   ],
   endTitle: "Ready to get started?", endText: "Sign in to connect your first application.",

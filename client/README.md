@@ -1,6 +1,6 @@
-# P-135 — Next.js client
+# VinHub · Next.js client
 
-Giao diện chat tiếng Việt dùng các endpoint FastAPI của P-135.
+Giao diện web VinHub dùng các endpoint FastAPI của dự án P-135.
 
 ## Chạy trên Windows PowerShell
 

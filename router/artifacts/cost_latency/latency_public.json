@@ -1,0 +1,19 @@
+{
+  "_note": "Số công khai từ Artificial Analysis (đọc 2026-12-07), API chính hãng trừ DeepSeek (trung vị các nhà cung cấp). Mức effort medium (người dùng chốt). ttfat_s = thời gian tới token trả lời đầu tiên, ĐÃ gồm thời gian suy luận; tok_s = tốc độ sinh token (gồm token suy luận), trung bình 5 ngày gần nhất. Độ trễ ước tính = ttfat_s + token_trả_lời / tok_s. null = chưa có số.",
+  "models": {
+    "chat-claude-opus-5-5":   {"variant": "medium", "tok_s": 112, "ttfat_s": 15.42, "url": "https://artificialanalysis.ai/models/claude-opus-5-5"},
+    "chat-claude-sonnet-5-5": {"variant": "medium", "tok_s": 137, "ttfat_s": 4.50,  "url": "https://artificialanalysis.ai/models/claude-sonnet-5-5"},
+    "chat-claude-haiku-5-5":  {"variant": "medium", "tok_s": 218, "ttfat_s": 9.41,  "url": "https://artificialanalysis.ai/models/claude-haiku-5-5"},
+    "chat-gpt-6.2-sol":       {"variant": "medium", "tok_s": 62,  "ttfat_s": 3.37,  "url": "https://artificialanalysis.ai/models/gpt-6-2-sol"},
+    "chat-gpt-6.2-astra":     {"variant": "medium", "tok_s": 40,  "ttfat_s": 4.51,  "url": "https://artificialanalysis.ai/models/gpt-6-2-astra"},
+    "gpt-5.6-luna":           {"variant": "medium", "tok_s": 103, "ttfat_s": 2.67,  "url": "https://artificialanalysis.ai/models/gpt-5-6-luna"},
+    "chat-gemini-4-neon":     {"variant": "medium", "tok_s": 103, "ttfat_s": 24.99, "url": "https://artificialanalysis.ai/models/gemini-4-neon"},
+    "chat-gemini-4-carbon":   {"variant": "medium", "tok_s": 59,  "ttfat_s": 33.25, "url": "https://artificialanalysis.ai/models/gemini-4-carbon"},
+    "chat-gemini-4-hydrogen": {"variant": "medium", "tok_s": 172, "ttfat_s": 11.00, "url": "https://artificialanalysis.ai/models/gemini-4-hydrogen"},
+    "gemini-3.1-flash-lite":  {"variant": "mặc định (trang chỉ có 1 dòng, không chia effort)", "tok_s": 335, "ttfat_s": 10.11, "url": "https://artificialanalysis.ai/models/gemini-3-1-flash-lite"},
+    "deepseek-v4-flash":      {"variant": "max (trang chỉ có bản Max, không có medium); trung vị các nhà cung cấp", "tok_s": 116, "ttfat_s": 21.82, "url": "https://artificialanalysis.ai/models/deepseek-v4-flash"},
+    "qwen-flash":             {"variant": "không suy luận (dữ liệu của mình: 0/3.864 ô có token suy luận)", "tok_s": 80, "ttfat_s": 1.26,
+                               "approx": "Artificial Analysis không có trang (404). ttfat_s = TTFT p50 của đúng slug qwen/qwen-flash trên TrustedRouter (không ghi tốc độ). tok_s = mức ~80 của họ Qwen Flash trên OpenRouter (Qwen3.6 Flash 81-82, Qwen3.7 Flash 75-103, Qwen3.8 Flash 52-67; nhà cung cấp Alibaba) vì không rõ qwen-flash trỏ tới bản nào. Số GẦN ĐÚNG.",
+                               "url": ["https://trustedrouter.com/providers/alibaba", "https://openrouter.ai/qwen/qwen3.6-flash", "https://openrouter.ai/qwen/qwen3.7-flash", "https://openrouter.ai/qwen/qwen3.8-flash"]}
+  }
+}

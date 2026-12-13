@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from langchain_core.messages import AIMessage
 
 from src.db import open_postgres
@@ -11,7 +12,90 @@ from src.models.observability import RequestTrace
 from src.services.postgres_observability import PostgresTraceStore
 from src.services.postgres_policy_optimization import OptimizationStore
 from tests.fixtures.policy_optimization import PolicyToolModel
-from tests.postgres.test_active_policy_gateway import activate_fixture, draft_for, pilot  # noqa: F401
+from tests.postgres.test_active_policy_gateway import activate_fixture, draft_for, pilot, send  # noqa: F401
+
+
+@pytest.mark.parametrize("sample_count, masked, safety_blocked, expected", [
+    (29, 4, 2, "insufficient_samples"),
+    (30, 0, 0, "no_supported_signal"),
+    (30, 4, 2, None),
+])
+def test_guardrail_advisor_uses_scoped_metrics_and_saves_only_drafts(  # noqa: F811
+    pilot, monkeypatch, sample_count, masked, safety_blocked, expected,
+):
+    client, admin, app_id = pilot.client, pilot.admin, pilot.app_id
+    trace_store = PostgresTraceStore(pilot.url)
+    for index in range(sample_count):
+        trace_store.save(RequestTrace(
+            id=f"req_guardrail_{index}", application_id=app_id, created_at=datetime.now(UTC),
+            status="error" if index < safety_blocked else "success",
+            error_code="SAFETY_BLOCKED" if index < safety_blocked else None,
+            pii_masked_count=2 if safety_blocked <= index < masked + safety_blocked else 0,
+        ))
+    for index, age, status in ((0, 8, "success"), (1, 0, "cancelled")):
+        trace_store.save(RequestTrace(
+            id=f"req_excluded_{index}", application_id=app_id,
+            created_at=datetime.now(UTC) - timedelta(days=age), status=status,
+            pii_masked_count=10,
+        ))
+
+    class GuardrailModel:
+        def __init__(self, action):
+            self.action = action
+
+        def invoke(self, messages, *, tool_choice):
+            if messages[-1].type == "tool":
+                return AIMessage(content="")
+            return AIMessage(content="", tool_calls=[{"name": self.action, "args": {}, "id": "guardrail"}])
+
+    chat = f"/api/v1/admin/applications/{app_id}/policy-chat"
+    guardrails = "/api/v1/admin/guardrail-policies"
+    active = f"/api/v1/guardrail-policy/active?application_id={app_id}"
+    other = client.post("/api/v1/applications", headers=pilot.dashboard, json={"name": "Another test app"})
+    assert other.is_success, other.text
+    trace_store.save(RequestTrace(
+        id="req_other_guardrail", application_id=other.json()["id"], created_at=datetime.now(UTC),
+        status="error", error_code="SAFETY_BLOCKED", pii_masked_count=12,
+    ))
+    with open_postgres(pilot.url) as conn:
+        conn.execute("UPDATE requests SET reporting_application_id = %s WHERE id = 'req_other_guardrail'", (app_id,))
+
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", GuardrailModel("read_guardrail_metrics"))
+    observed = client.post(chat, headers={**admin, "Idempotency-Key": "metrics"},
+                           json={"message": "Có bao nhiêu request bị chặn và được che PII?"})
+    assert observed.status_code == 200
+    assert f"{sample_count} request" in observed.json()["answer"]
+    assert f"{safety_blocked} lượt chặn đầu vào" in observed.json()["answer"]
+    assert f"{masked} request có lượt che PII" in observed.json()["answer"]
+    assert client.get(guardrails, headers=admin).json()["items"] == []
+
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", GuardrailModel("prepare_guardrail_proposal"))
+    denied = client.post(chat, headers={**pilot.dashboard, "Idempotency-Key": "draft-denied"},
+                         json={"message": "Đề xuất Guardrail Policy"})
+    assert denied.status_code == 403
+    response = client.post(chat, headers={**admin, "Idempotency-Key": "draft"},
+                           json={"message": "Đề xuất Guardrail Policy cho app này"})
+    assert response.status_code == 200
+    assert response.json()["reason"] == expected
+    assert client.get(active, headers=admin).json()["active_versions"] == []
+    drafts = client.get(guardrails, headers=admin).json()["items"]
+    if expected:
+        assert drafts == []
+        return
+    draft, = drafts
+    assert draft["version"] in response.json()["answer"]
+    assert draft["application_id"] == app_id and draft["status"] == "draft"
+    assert draft["pii"]["enabled"] and draft["prompt_injection"]["action"] == "flag"
+    again = client.post(chat, headers={**admin, "Idempotency-Key": "draft-again"},
+                        json={"message": "Tạo bản nháp Guardrail Policy"})
+    assert draft["version"] in again.json()["answer"]
+    assert client.get(guardrails, headers=admin).json()["items"] == [draft]
+    simulation = client.post(f"{guardrails}/{draft['id']}/test", headers=admin, json={
+        "version": draft["version"], "prompt": "Contact test@example.org",
+    })
+    assert simulation.status_code == 200, simulation.text
+    assert "test@example.org" not in simulation.text
+    assert client.get(active, headers=admin).json()["active_versions"] == []
 
 
 def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pilot, monkeypatch):  # noqa: F811
@@ -28,16 +112,18 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
         if rule["task_type"] == "default" and rule["difficulty"] == "hard" else rule
         for rule in initial["rules"]
     ]
-    changed = client.patch(f"/api/v1/admin/routing-policies/{initial['id']}", headers=admin, json={"rules": rules})
+    changed = client.patch(f"/api/v1/admin/routing-policies/{initial['id']}", headers=admin, json={
+        "rules": rules, "constraints": {**initial["constraints"], "max_input_tokens": 2048},
+    })
     assert changed.is_success
     active = changed.json()
     activate_fixture(pilot.url, active)
     when = datetime.now(UTC)
     store = PostgresTraceStore(pilot.url)
-    for request_id, selected, difficulty, ok in (
-        ("req_fixture_fail", strong, "hard", False),
-        ("req_fixture_win", candidate, "medium", True),
-    ):
+    cases = [("req_fixture_fail", strong, "hard", False), ("req_fixture_win", candidate, "medium", True)]
+    cases.extend((f"req_fail_{i}", strong, "hard", False) for i in range(2))
+    cases.extend((f"req_win_{i}", candidate, "medium", True) for i in range(26))
+    for request_id, selected, difficulty, ok in cases:
         store.save(RequestTrace.model_validate({
             "id": request_id, "application_id": app_id, "created_at": when, "status": "success" if ok else "error",
             "error_code": None if ok else "NO_ROUTE", "latency_ms": 600 if ok else 8000,
@@ -59,6 +145,7 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
     endpoint = f"{prefix}/policy-proposals/{turn['proposal_id']}"
     proposal = client.get(endpoint, headers=admin).json()
     assert proposal["diff"] == [{"field": "rules[default/hard].fallback_models", "before": [old], "after": [candidate]}]
+    assert proposal["after"]["constraints"]["max_input_tokens"] == 2048
     assert proposal["evidence"]["observed"]["cost_coverage"] == 0
     assert proposal["evidence"]["estimates"]["remaining_budget_usd"] is not None
 
@@ -69,7 +156,7 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
                 return AIMessage(content="")
             assert any("Tối ưu policy hiện tại" in item.content for item in messages)
             return AIMessage(content="", tool_calls=[
-                {"name": "read_policy_context", "args": {"model_ref": "GPT-5 nano"}, "id": "read"},
+                {"name": "explain_policy_recommendation", "args": {}, "id": "read"},
             ])
 
     monkeypatch.setitem(app.state._state, "policy_advisor_model", Followup())
@@ -77,8 +164,8 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
                            json={"session_id": turn["session_id"], "message": "Vì sao đổi model dự phòng?"}).json()
     assert followup["proposal_id"] == turn["proposal_id"]
     assert "Fallback hiện tại" in followup["answer"]
-    assert "Tuyến hard dùng gpt-5-mini làm model chính, dự phòng: gpt-5-nano" in followup["answer"]
-    assert "Chưa thấy trace hard đủ điều kiện trong mẫu 7 ngày có lượt thử gpt-5-nano" in followup["answer"]
+    assert followup["tools"] == ["explain_policy_recommendation"]
+    assert f'{proposal["evidence"]["estimates"]["proposed_fallback_reservation_usd"]} USD' in followup["answer"]
     assert client.patch(prefix + "/policy-preferences", headers=admin, json={
         "confirmed": True, "expected_version": 0, "objective": "latency", "scheduled": True,
     }).is_success
@@ -114,6 +201,9 @@ def test_chat_optimizes_the_active_rule_and_stale_proposal_cannot_be_approved(pi
         **dismissal, "action": "create_draft", "expected_preference_version": 1,
     })
     assert approved.is_success and approved.json()["draft_version"] != active["version"]
+    versions = client.get(f"/api/v1/admin/routing-policies/{active['id']}/versions", headers=admin).json()["items"]
+    assert versions[0]["version"] == approved.json()["draft_version"]
+    assert versions[0]["constraints"]["max_input_tokens"] == 2048
     pending = client.post(prefix + "/policy-chat", headers={**admin, "Idempotency-Key": "after-draft"}, json={
         "message": "Tối ưu lần nữa",
     }).json()
@@ -141,3 +231,66 @@ def test_worker_retry_requires_lease_expiry_and_fences_old_owner(pilot):  # noqa
         assert store.finish_analysis(period, "worker2", "failed", {})
         assert not store.claim_analysis(period, "worker3")
 
+
+
+@pytest.mark.parametrize("per_model", [2, 15])
+def test_shared_irt_policy_metrics_can_produce_app_draft(pilot, monkeypatch, per_model):  # noqa: F811
+    client, admin, app_id = pilot.client, pilot.admin, pilot.app_id
+    slow, fast = (pilot.models[name] for name in ("gpt-5-mini", "gpt-5-nano"))
+    shared = client.post("/api/v1/admin/routing-policies", headers=admin, json={
+        "name": "Shared IRT policy", "scope": "shared",
+        "smart_routing": {"strategy": "balanced", "allowed_model_ids": [slow, fast]},
+        "constraints": {"max_input_tokens": 4096},
+        "response_cache": {"enabled": True, "data_classification": "synthetic"},
+    }).json()
+    publish = client.post(f"/api/v1/admin/routing-policies/{shared['id']}/deploy", headers=admin, json={
+        "version": shared["version"], "confirm": True, "reason": "Publish shared IRT policy for the advisor test", "application_ids": [app_id],
+    })
+    assert publish.is_success, publish.text
+    prefix = f"/api/v1/admin/applications/{app_id}"
+    prefs = client.patch(prefix + "/policy-preferences", headers=admin, json={
+        "confirmed": True, "expected_version": 0, "objective": "latency", "p95_ms": 1500,
+    })
+    assert prefs.is_success, prefs.text
+    when = datetime.now(UTC) - timedelta(minutes=1)
+    traces = PostgresTraceStore(pilot.url)
+    for index in range(per_model):
+        for model, latency in ((slow, 2800), (fast, 700)):
+            traces.save(RequestTrace.model_validate({
+                "id": f"req_fixture_{index}_{model}", "application_id": app_id, "created_at": when,
+                "status": "success", "latency_ms": latency, "estimated_cost_usd": "0.001",
+                "routing": {"actual_model": model, "selected_model": model, "policy_version": shared["version"]},
+                "routing_decision": {"strategy": "irt_router_v3:can_bang", "decision": {"source": "irt_router"}},
+                "attempts": [{"model_id": model, "attempt_number": 1, "dispatched_at": when, "status": "success"}],
+            }))
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", PolicyToolModel("optimize"))
+    turn = client.post(prefix + "/policy-chat", headers={**admin, "Idempotency-Key": "shared_opt"},
+                       json={"message": "Tối ưu độ trễ policy hiện tại"}).json()
+    if per_model < 15:
+        assert turn["outcome"] == "no_signal" and turn["reason"] == "insufficient_samples"
+        assert "4/30" in turn["answer"] and turn["proposal_id"] is None
+        return
+    assert turn["proposal_id"], turn
+    proposal_path = f"{prefix}/policy-proposals/{turn['proposal_id']}"
+    proposal = client.get(proposal_path, headers=admin).json()
+    assert proposal["base"] is None and proposal["effective"]["version"] == shared["version"]
+    assert proposal["before"]["scope"] == "shared"
+    assert proposal["after"]["application_id"] == app_id
+    assert proposal["after"]["smart_routing"]["allowed_model_ids"] == [fast]
+    assert proposal["after"]["response_cache"]["enabled"]
+    assert proposal["evidence"]["observed"]["requests"] == 30
+    decision = client.post(proposal_path + "/decision", headers={**admin, "Idempotency-Key": "approve_shared"},
+                           json={"action": "create_draft", "expected_base_version": None, "expected_base_hash": None,
+                                 "expected_preference_version": 1, "reason": "Verify app draft in test"})
+    assert decision.is_success, decision.text
+    assert client.get("/api/v1/routing-policy/active", headers=admin, params={"application_id": app_id}).json()["active"]["version"] == shared["version"]
+
+    # Send through the Gateway and capture what the IRT HTTP client actually calls.
+    pilot.router.pick = "gpt-5-mini"
+    assert send(pilot, "Use the shared configuration for this test.").is_success
+    assert set(pilot.router.route_calls[-1]["candidates"]) == {"gpt-5-mini", "gpt-5-nano"}
+    draft = next(row for row in client.get("/api/v1/admin/routing-policies", headers=admin).json()["items"]
+                 if row["version"] == decision.json()["draft_version"])
+    activate_fixture(pilot.url, draft)
+    assert send(pilot, "Use the new configuration for this test.").is_success
+    assert pilot.router.route_calls[-1]["candidates"] == ["gpt-5-nano"]

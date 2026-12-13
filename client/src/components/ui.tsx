@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
+import { tr } from "../lib/i18n";
 import { Icon } from "./icons";
 
 /** Khung trống thống nhất: icon, lời nhắn và một liên kết tới bước tiếp theo nếu có. */
@@ -114,6 +115,82 @@ export function ErrorNote({ message }: { message: string }) {
 
 export type Column<T> = { header: string; cell: (row: T) => ReactNode; className?: string };
 
+export function PaginationBar({
+  page,
+  pageSize,
+  total,
+  onPageChange,
+  onPageSizeChange,
+  pageSizeOptions = [5, 10, 20, 50],
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
+  pageSizeOptions?: number[];
+}) {
+  if (total === 0 || pageSize <= 0) return null;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  if (totalPages === 1 && (!onPageSizeChange || total <= Math.min(...pageSizeOptions))) {
+    return null;
+  }
+  const start = (safePage - 1) * pageSize + 1;
+  const end = Math.min(total, safePage * pageSize);
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3 text-xs text-[var(--muted)]">
+      <span>
+        {tr(`Hiển thị ${start}–${end} / ${total}`, `Showing ${start}–${end} of ${total}`)}
+      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        {onPageSizeChange && (
+          <label className="inline-flex items-center gap-1.5">
+            <span>{tr("Mỗi trang:", "Per page:")}</span>
+            <select
+              aria-label={tr("Số dòng mỗi trang", "Rows per page")}
+              className="rounded-md border border-[var(--field-border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--ink)]"
+              value={pageSize}
+              onChange={(e) => {
+                onPageSizeChange(Number(e.target.value));
+                onPageChange(1);
+              }}
+            >
+              {pageSizeOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            className="rounded-md border border-[var(--field-border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] hover:bg-[var(--soft)] disabled:cursor-not-allowed disabled:opacity-45"
+            disabled={safePage <= 1}
+            onClick={() => onPageChange(safePage - 1)}
+          >
+            {tr("Trước", "Prev")}
+          </button>
+          <span className="px-1 font-medium text-[var(--ink)]">
+            {safePage} / {totalPages}
+          </span>
+          <button
+            type="button"
+            className="rounded-md border border-[var(--field-border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] hover:bg-[var(--soft)] disabled:cursor-not-allowed disabled:opacity-45"
+            disabled={safePage >= totalPages}
+            onClick={() => onPageChange(safePage + 1)}
+          >
+            {tr("Sau", "Next")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DataTable<T>({
   columns,
   rows,
@@ -121,6 +198,11 @@ export function DataTable<T>({
   empty,
   onRowClick,
   selectedKey,
+  expandedKey,
+  renderExpandedRow,
+  pageSize = 10,
+  pageSizeOptions,
+  compact = false,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -128,40 +210,95 @@ export function DataTable<T>({
   empty: ReactNode;
   onRowClick?: (row: T) => void;
   selectedKey?: string;
+  expandedKey?: string | null;
+  renderExpandedRow?: (row: T) => ReactNode;
+  pageSize?: number;
+  pageSizeOptions?: number[];
+  compact?: boolean;
 }) {
+  const [page, setPage] = useState(1);
+  const [currentPageSize, setCurrentPageSize] = useState(pageSize);
+
   if (!rows.length) return <EmptyState>{empty}</EmptyState>;
+
+  const effectiveSize = pageSize <= 0 ? rows.length : currentPageSize;
+  const totalPages = Math.max(1, Math.ceil(rows.length / effectiveSize));
+  const safePage = Math.min(page, totalPages);
+  const visibleRows =
+    pageSize <= 0 ? rows : rows.slice((safePage - 1) * effectiveSize, safePage * effectiveSize);
+
   return (
-    <div className="overflow-x-auto">
-      <table className="min-w-full whitespace-nowrap text-left text-[13px]">
-        <thead>
-          <tr className="border-b border-[var(--line)] bg-[var(--surface-subtle)] text-[11px] uppercase tracking-wider text-[var(--muted)]">
-            {columns.map((c) => (
-              <th key={c.header} className={`px-3 py-2.5 first:pl-4 last:pr-4 font-semibold ${c.className ?? ""}`}>
-                {c.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const key = rowKey(row);
-            const active = selectedKey === key;
-            return (
-              <tr
-                key={key}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={`border-b border-[var(--line)] last:border-0 transition-colors ${onRowClick ? "cursor-pointer hover:bg-[var(--soft)]" : ""} ${active ? "bg-[var(--brand-soft)]" : ""}`}
-              >
-                {columns.map((c) => (
-                  <td key={c.header} className={`px-3 py-3 first:pl-4 last:pr-4 ${c.className ?? ""}`}>
-                    {c.cell(row)}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div>
+      <div className={compact ? undefined : "overflow-x-auto"}>
+        <table
+          role={compact ? "table" : undefined}
+          className={compact ? "w-full table-fixed text-left text-[13px]" : "min-w-full whitespace-nowrap text-left text-[13px]"}
+        >
+          <thead role={compact ? "rowgroup" : undefined}>
+            <tr role={compact ? "row" : undefined} className="border-b border-[var(--line)] bg-[var(--surface-subtle)] text-[11px] uppercase tracking-wider text-[var(--muted)]">
+              {columns.map((c) => (
+                <th
+                  key={c.header}
+                  scope="col"
+                  role={compact ? "columnheader" : undefined}
+                  className={`${compact ? "px-3" : "px-3 first:pl-4 last:pr-4"} py-2.5 font-semibold ${c.className ?? ""}`}
+                >
+                  {c.header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody role={compact ? "rowgroup" : undefined}>
+            {visibleRows.map((row) => {
+              const key = rowKey(row);
+              const isExpanded = Boolean(renderExpandedRow && expandedKey === key);
+              const expandedContent = isExpanded ? renderExpandedRow?.(row) : null;
+              return (
+                <Fragment key={key}>
+                  <tr
+                    role={compact ? "row" : undefined}
+                    onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    className={`border-b border-[var(--line)] last:border-0 transition-colors ${onRowClick ? "cursor-pointer hover:bg-[var(--soft)]" : ""} ${
+                      isExpanded || selectedKey === key ? "bg-[var(--brand-soft)]" : ""
+                    }`}
+                  >
+                    {columns.map((c) => (
+                      <td
+                        key={c.header}
+                        role={compact ? "cell" : undefined}
+                        className={`${compact ? "min-w-0 break-words px-3 py-2.5 align-top" : "px-3 py-3 first:pl-4 last:pr-4"} ${c.className ?? ""}`}
+                      >
+                        {c.cell(row)}
+                      </td>
+                    ))}
+                  </tr>
+                  {expandedContent && (
+                    <tr role={compact ? "row" : undefined} className="border-b border-[var(--line)] bg-[var(--canvas)]">
+                      <td
+                        role={compact ? "cell" : undefined}
+                        colSpan={columns.length}
+                        className={`whitespace-normal border-l-2 border-l-[var(--brand)] ${compact ? "px-2 py-2 sm:px-3 sm:py-3" : "px-4 py-4"}`}
+                      >
+                        {expandedContent}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {pageSize > 0 && (
+        <PaginationBar
+          page={safePage}
+          pageSize={effectiveSize}
+          total={rows.length}
+          onPageChange={setPage}
+          onPageSizeChange={setCurrentPageSize}
+          pageSizeOptions={pageSizeOptions}
+        />
+      )}
     </div>
   );
 }
@@ -359,7 +496,7 @@ export function ConfirmDialog({
       <p className="mb-4 text-sm text-[var(--muted)]">{message}</p>
       <div className="flex justify-end gap-2">
         <button className={btnGhost} onClick={onCancel} disabled={busy}>
-          Cancel
+          {tr("Hủy", "Cancel")}
         </button>
         <button className={btnDanger} onClick={onConfirm} disabled={busy}>
           {busy ? "..." : confirmLabel}

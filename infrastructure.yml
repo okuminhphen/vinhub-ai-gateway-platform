@@ -45,6 +45,24 @@ services:
       timeout: 3s
       retries: 12
 
+  # Router IRT (thư mục router/ của repo này, bộ đoán v3): chọn model cho request model="auto".
+  # Chạy encoder multilingual-e5-small + LightGBM trên CPU (~1 GB RAM, không cần khóa API).
+  # Lần đầu build tải torch CPU và encoder (~2,5 GB ảnh); sau đó chạy không cần mạng.
+  # Backend gọi qua ROUTER_URL=http://127.0.0.1:8090. Router tắt thì gateway dùng ROUTER_DEFAULT_MODEL.
+  router:
+    build:
+      context: ./router
+    image: irt-router:${IRT_ROUTER_TAG:-v3}
+    environment:
+      IRT_ROUTER_LOG_TEXT: "false"
+      IRT_ROUTER_ADMIN_TOKEN: ${IRT_ROUTER_ADMIN_TOKEN:-}
+    ports:
+      - "127.0.0.1:${IRT_ROUTER_PORT:-8090}:8090"
+    mem_limit: 2g
+    networks:
+      - app-network
+    restart: unless-stopped
+
 configs:
   enable-vector:
     content: |

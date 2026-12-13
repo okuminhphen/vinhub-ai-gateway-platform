@@ -17,6 +17,7 @@ from src.services.litellm_provider import (
     OPENAI_ENDPOINT,
     LiteLLMProvider,
     ModelBinding,
+    official_connections,
     official_vendor,
 )
 from src.services.prompt_classifier import classifier_reasoning_effort
@@ -148,6 +149,9 @@ async def test_gemini_sdk_preserves_api_version_and_output_cap(monkeypatch):
     ("groq", "openai/gpt-oss-120b", None, "low"),
     ("groq", "openai/gpt-oss-20b", None, "low"),
     ("groq", "qwen/qwen3.8-27b", None, "none"),
+    # Gemini 4 (router IRT) mặc định suy nghĩ rất lâu: đo 48 s không đặt so với 2–8 s ở mức thấp.
+    ("gemini", "gemini-4-hydrogen", None, "minimal"),
+    ("gemini", "gemini-3.5-flash-lite", None, "minimal"),
 ])
 async def test_reasoning_effort_is_one_the_model_accepts(monkeypatch, vendor, model, override, expected):
     calls = []
@@ -290,7 +294,7 @@ def _status_reply(status, message="synthetic upstream detail", code="synthetic",
 @pytest.mark.asyncio
 @pytest.mark.parametrize("vendor", sorted(_VENDOR_MODELS))
 @pytest.mark.parametrize(("status", "kind"), [
-    (429, "rate_limited"), (500, "server_error"), (502, "server_error"), (503, "server_error"),
+    (402, "rate_limited"), (429, "rate_limited"), (500, "server_error"), (502, "server_error"), (503, "server_error"),
     (529, "server_error"), (400, "bad_request"), (401, "auth"), (403, "auth"), (404, "bad_request"),
     (422, "bad_request"),
 ])
@@ -300,7 +304,7 @@ async def test_provider_http_status_maps_to_public_error_kind(monkeypatch, vendo
     assert isinstance(error, ProviderCallError)
     assert (error.kind, error.status_code) == (kind, status)
     # Lượt bị từ chối trước khi sinh nội dung có usage bằng 0; lỗi khác để chưa rõ.
-    assert (error.usage.total_tokens == 0) if status in (429, 503) else (error.usage is None)
+    assert (error.usage.total_tokens == 0) if status in (402, 429, 503) else (error.usage is None)
     assert "synthetic" not in str(error) and error.__cause__ is None
 
 
@@ -377,3 +381,46 @@ async def test_luna_runtime_sends_completion_cap_and_none_effort_on_wire(monkeyp
     payload = json.dumps({"messages": [{"role": "user", "content": "Question"}], "temperature": .1})
     result = await LiteLLMProvider({"luna": binding}).invoke("luna", payload)
     assert result.content == "OK" and result.usage.total_tokens == 11
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("vendor", "model", "override"), [
+    ("anthropic", "claude-haiku-5-5", None),
+    ("anthropic", "claude-opus-5-5", "none"),
+    ("deepseek", "deepseek-v4-flash", None),
+    ("openai", "gpt-6.2-sol", None),
+])
+async def test_claude_thinking_is_disabled_only_for_anthropic(monkeypatch, vendor, model, override):
+    """Hồi quy 10/12: Haiku 5.5 suy nghĩ ẩn tới hết max_tokens rồi trả nội dung rỗng (OUTPUT_TOKEN_LIMIT)."""
+    calls = []
+
+    async def complete(**options):
+        calls.append(options)
+        return SimpleNamespace(choices=[
+            SimpleNamespace(message=SimpleNamespace(content="Visible answer"), finish_reason="stop"),
+        ], usage=None)
+
+    monkeypatch.setattr("litellm.acompletion", complete)
+    binding = ModelBinding(vendor, model, "synthetic-secret", 256, 8, 2048, reasoning_effort=override)
+    await LiteLLMProvider({"model_id": binding}).invoke(
+        "model_id", json.dumps({"messages": [{"role": "user", "content": "Question"}]}))
+    if vendor == "anthropic":
+        assert calls[0]["extra_body"] == {"thinking": {"type": "disabled"}}
+        assert "reasoning_effort" not in calls[0]
+        assert calls[0]["model"] == f"openai/{model}"
+    else:
+        assert "extra_body" not in calls[0]
+
+
+def test_official_connections_list_every_vendor_with_its_own_key():
+    connections = official_connections()
+    assert set(connections) == {"openai", "gemini", "groq", "anthropic", "deepseek", "alibaba"}
+    for vendor, connection in connections.items():
+        assert official_vendor(connection["base_url"], connection["secret_ref"], "some-model") == vendor
+
+
+def test_official_connection_key_of_another_vendor_is_refused():
+    connections = official_connections()
+    anthropic, deepseek = connections["anthropic"], connections["deepseek"]
+    assert official_vendor(anthropic["base_url"], deepseek["secret_ref"], "claude-haiku-5-5") is None
+    assert official_vendor(deepseek["base_url"], anthropic["secret_ref"], "deepseek-v4-flash") is None

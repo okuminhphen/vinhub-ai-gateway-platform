@@ -2,7 +2,7 @@
 fastapi>=0.141.0
 uvicorn[standard]>=0.34.0
 pydantic>=2.13.0
-pydantic-settings>=2.7.0
+pydantic-settings>=2.16.3
 python-dotenv>=1.0.0
 
 # AI / LangChain (pin floor theo phiên bản đã verify 2026-09 — xem cost-management.md về chọn model)
@@ -18,7 +18,7 @@ litellm==1.110.2
 httpx2>=2.10.0,<3
 
 # Database
-psycopg[binary]>=3.2,<4
+psycopg[binary]>=3.3.9,<4
 cryptography>=50.0.2,<51
 
 # Shared Gateway rate limit when REDIS_URL is set
@@ -29,8 +29,9 @@ redis>=8.0,<9
 
 # Dev tools
 ruff>=0.8.0
-pytest>=8.0.0
+pytest>=9.2.0
 pytest-asyncio>=0.24.0
+pytest-cov>=7.0.0
 httpx>=0.28.0
 
 # Eval

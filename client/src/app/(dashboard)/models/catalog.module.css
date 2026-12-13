@@ -1,0 +1,49 @@
+.table {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+@container (max-width: 680px) {
+  .table table,
+  .table tbody {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0.625rem 0.25rem;
+  }
+
+  .table tbody td {
+    width: auto;
+    padding-block: 0.1875rem;
+  }
+
+  .table tbody td:nth-child(2),
+  .table tbody td:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .table tbody td:nth-child(4) {
+    grid-area: 1 / 2;
+  }
+
+  .table tbody tr:has(> td[colspan]) {
+    display: block;
+    padding: 0;
+  }
+
+  .table td[colspan] {
+    display: block;
+    padding-block: 0.5rem;
+  }
+}

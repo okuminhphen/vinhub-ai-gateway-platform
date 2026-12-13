@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { SettingSwitch } from "@/components/SettingSwitch";
 import { Card, ErrorNote, btnGhost, btnPrimary, input } from "@/components/ui";
 import {
   fallbackErrors,
@@ -12,9 +13,14 @@ import {
   type PolicyVersion,
   type ResponseCachePolicy,
   type RoutingStrategy,
+  type RuntimeLimits,
   type SmartRoutingObjective,
 } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
+import { routingStrategyLabel } from "./routing-strategy-label";
+import { initialRoutingConstraintFields, routingConstraintErrors, routingConstraintsForSave } from "@/lib/policyEditor";
+
+import { RoutingModelPicker } from "./routing-model-picker";
 
 const labelCls = "grid gap-1 text-sm font-medium";
 const groupFields = "grid gap-3 sm:grid-cols-2";
@@ -31,12 +37,14 @@ export function RoutingPolicyEditor({
   existing,
   existingPolicies,
   models,
+  runtimeLimits,
   onSaved,
   onCancel,
 }: {
   existing: PolicyVersion | null;
   existingPolicies: PolicyVersion[];
   models: CatalogModel[];
+  runtimeLimits: RuntimeLimits;
   onSaved: (policy: PolicyVersion) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -52,7 +60,8 @@ export function RoutingPolicyEditor({
     initSr?.min_selection_probability != null ? String(initSr.min_selection_probability) : "",
   );
   const [fallbackOn, setFallbackOn] = useState<FallbackError[]>(
-    () => existing?.fallback_on ?? fallbackErrors.filter((item) => item.id !== "auth").map((item) => item.id),
+    // Cùng mặc định với backend (FALLBACK_ERRORS): cả lỗi xác thực, vì mỗi hãng một key, một key hỏng không nên chặn cả request.
+    () => existing?.fallback_on ?? fallbackErrors.map((item) => item.id),
   );
   const [cacheEnabled, setCacheEnabled] = useState(existing?.response_cache?.enabled ?? false);
   const [cacheTtl, setCacheTtl] = useState(String(existing?.response_cache?.ttl_seconds ?? 300));
@@ -60,11 +69,40 @@ export function RoutingPolicyEditor({
     existing?.response_cache?.data_classification ?? null,
   );
   const [cloneSourceId, setCloneSourceId] = useState("");
+  const [constraints, setConstraints] = useState(() => initialRoutingConstraintFields(existing?.constraints));
+  const limitsId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const enabledModels = models.filter((model) => model.enabled);
   const cacheActive = cacheEnabled;
+  const savedConstraints = existing?.constraints ?? existingPolicies.find((policy) => policy.id === cloneSourceId)?.constraints;
+  const limitErrors = routingConstraintErrors(constraints, runtimeLimits, existing?.constraints);
+  const invalidLimits = Object.values(limitErrors).some(Boolean);
+  const constraintInputs = [
+    {
+      key: "inputLimit", name: "max_input_tokens", min: 128, step: "1", ceiling: runtimeLimits.max_input_tokens,
+      label: tr("Trần input (byte)", "Input limit (bytes)"),
+      hint: tr("Ước lượng bảo thủ theo byte UTF-8, gồm phần đóng gói tin nhắn.",
+               "Conservative UTF-8 byte estimate including message framing."),
+      invalid: tr("Nhập số nguyên từ 128 byte.", "Enter a whole number of at least 128 bytes."),
+      above: tr(`Tối đa ${runtimeLimits.max_input_tokens} byte.`, `Maximum ${runtimeLimits.max_input_tokens} bytes.`),
+    },
+    {
+      key: "budget", name: "max_cost_per_request_usd", min: 0, step: "any", ceiling: runtimeLimits.max_cost_usd,
+      label: tr("Trần chi phí (USD/request)", "Cost limit (USD/request)"),
+      hint: tr("Với prompt dài, trần thấp có thể loại model đắt hoặc khiến request hết tuyến.",
+               "For long prompts, a low limit can exclude expensive models or leave no route."),
+      invalid: tr("Nhập số thập phân lớn hơn 0 USD.", "Enter a decimal greater than 0 USD."),
+      above: tr(`Tối đa ${runtimeLimits.max_cost_usd} USD/request.`, `Maximum ${runtimeLimits.max_cost_usd} USD/request.`),
+    },
+    {
+      key: "latency", name: "max_latency_ms", min: 1, step: "1", ceiling: runtimeLimits.request_timeout_ms,
+      label: tr("Trần độ trễ (ms)", "Latency limit (ms)"),
+      hint: tr("Áp dụng cho toàn bộ request.", "Applies to the entire request."),
+      invalid: tr("Nhập số nguyên lớn hơn 0 ms.", "Enter a whole number greater than 0 ms."),
+      above: tr(`Tối đa ${runtimeLimits.request_timeout_ms} ms.`, `Maximum ${runtimeLimits.request_timeout_ms} ms.`),
+    },
+  ] as const;
 
   function selectStrategy(next: RoutingStrategy) {
     setStrategy(next);
@@ -79,6 +117,7 @@ export function RoutingPolicyEditor({
   function applyClone(policyId: string) {
     setCloneSourceId(policyId);
     const source = existingPolicies.find((p) => p.id === policyId);
+    setConstraints(initialRoutingConstraintFields(source?.constraints));
     if (!source) return;
     if (source.smart_routing) {
       setStrategy(source.smart_routing.strategy);
@@ -93,7 +132,7 @@ export function RoutingPolicyEditor({
           : "",
       );
     }
-    setFallbackOn(source.fallback_on.length ? [...source.fallback_on] : ["timeout", "rate_limited", "server_error", "connection"]);
+    setFallbackOn(source.fallback_on.length ? [...source.fallback_on] : fallbackErrors.map((item) => item.id));
     setCacheEnabled(Boolean(source.response_cache?.enabled));
     setCacheTtl(String(source.response_cache?.ttl_seconds ?? 300));
     setCacheData(source.response_cache?.data_classification ?? null);
@@ -101,6 +140,7 @@ export function RoutingPolicyEditor({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (invalidLimits) return;
     if (!fallbackOn.length) {
       setError(
         tr(
@@ -113,7 +153,7 @@ export function RoutingPolicyEditor({
 
     const parsedMinProb = minProb.trim() ? Number(minProb.trim()) : null;
     if (parsedMinProb !== null && (Number.isNaN(parsedMinProb) || parsedMinProb < 0 || parsedMinProb > 1)) {
-      setError(tr("Ngưỡng xác suất chọn Jev phải nằm trong [0, 1].", "Min selection probability must be between 0 and 1."));
+      setError(tr("Ngưỡng P tối thiểu phải nằm trong [0, 1].", "Min P threshold must be between 0 and 1."));
       return;
     }
 
@@ -143,11 +183,7 @@ export function RoutingPolicyEditor({
         ttl_seconds: cacheActive ? Number(cacheTtl) : (existing?.response_cache?.ttl_seconds ?? 300),
         data_classification: cacheActive ? cacheData : (existing?.response_cache?.data_classification ?? null),
       },
-      constraints: {
-        max_cost_per_request_usd: null,
-        quality_floor: null,
-        max_latency_ms: null,
-      },
+      constraints: routingConstraintsForSave(constraints),
     };
 
     setBusy(true);
@@ -169,13 +205,13 @@ export function RoutingPolicyEditor({
       <div className="mb-4">
         <h2 className="font-semibold">
           {existing
-            ? tr("Tạo phiên bản Routing Policy mới (Dynamic Jev)", "Create new Dynamic Routing Policy version")
+            ? tr("Tạo bản nháp Routing Policy", "Create Routing Policy draft")
             : tr("Tạo Routing Policy dùng chung", "Create shared Routing Policy")}
         </h2>
         <p className="text-xs text-[var(--muted)]">
           {tr(
-            "Jev đánh giá từng model theo hồ sơ năng lực và mục tiêu tối ưu — không còn chia tier Easy/Medium/Hard cố định.",
-            "Jev evaluates individual candidate models dynamically by capability profile and policy objective — no static Easy/Medium/Hard tiers.",
+            "Router IRT ước lượng xác suất từng model trả lời đúng prompt rồi cân với giá theo chiến lược của policy.",
+            "The IRT router estimates each model's chance of answering the prompt correctly, then weighs it against price by the policy's strategy.",
           )}
         </p>
       </div>
@@ -214,10 +250,9 @@ export function RoutingPolicyEditor({
             </div>
           )}
 
-          {/* Dynamic Jev Strategy & Weights */}
           <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
             <legend className="px-1 text-sm font-semibold">
-              {tr("Chiến lược định tuyến thông minh (Jev)", "Smart Routing Strategy (Jev Decision Model)")}
+              {tr("Chiến lược định tuyến", "Routing strategy")}
             </legend>
             <div className={groupFields}>
               <label className={labelCls}>
@@ -227,16 +262,16 @@ export function RoutingPolicyEditor({
                   value={strategy}
                   onChange={(event) => selectStrategy(event.target.value as RoutingStrategy)}
                 >
-                  <option value="balanced">{tr("Cân bằng (Balanced · 70/20/10)", "Balanced (70% suitability / 20% cost / 10% latency)")}</option>
-                  <option value="cost_optimized">{tr("Ưu tiên chi phí (Cost-oriented)", "Cost-oriented")}</option>
-                  <option value="quality_optimized">{tr("Ưu tiên độ phù hợp/năng lực (Quality-oriented)", "Quality / Capability-oriented")}</option>
-                  <option value="latency_optimized">{tr("Ưu tiên độ trễ thấp (Latency-oriented)", "Latency-oriented")}</option>
-                  <option value="custom">{tr("Trọng số tùy chỉnh (Custom weights)", "Custom weights")}</option>
+                  <option value="balanced">{routingStrategyLabel("balanced")}</option>
+                  <option value="cost_optimized">{routingStrategyLabel("cost_optimized")}</option>
+                  <option value="quality_optimized">{routingStrategyLabel("quality_optimized")}</option>
+                  <option value="latency_optimized">{routingStrategyLabel("latency_optimized")}</option>
+                  <option value="custom">{routingStrategyLabel("custom")}</option>
                 </select>
               </label>
 
               <label className={labelCls}>
-                {tr("Ngưỡng xác suất chọn Jev tối thiểu (0–1, tùy chọn)", "Min Jev selection probability (0–1, optional)")}
+                {tr("Ngưỡng P trả lời đúng tối thiểu τ (0–1, tùy chọn)", "Min P(correct) threshold τ (0–1, optional)")}
                 <input
                   className={input}
                   type="number"
@@ -267,89 +302,132 @@ export function RoutingPolicyEditor({
               </div>
             )}
 
-            <label className={labelCls}>
-              {tr("Chi phí ước lượng tối đa mỗi request (USD, để trống = không giới hạn)", "Max estimated request cost (USD, blank = unlimited)")}
+            <div className="space-y-1">
+              <label className={labelCls} htmlFor={`${limitsId}-jev-cost`}>
+                {tr("Chi phí ước lượng tối đa mỗi request (USD)", "Max estimated request cost (USD)")}
+              </label>
               <input
-                className={input}
+                id={`${limitsId}-jev-cost`}
+                className={`w-full ${input}`}
                 type="number"
                 min="0"
                 step="any"
                 value={maxEstCost}
                 placeholder="0.02"
+                aria-describedby={`${limitsId}-jev-cost-hint`}
                 onChange={(event) => setMaxEstCost(event.target.value)}
               />
-            </label>
-          </fieldset>
-
-          {/* Unified Model Pool (Jev scores & ranks primary + fallback automatically) */}
-          <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
-            <legend className="px-1 text-sm font-semibold">
-              {tr("Models tham gia định tuyến (Jev tự xếp hạng chính & dự phòng)", "Models in Policy (Jev auto-ranks primary & fallbacks)")}
-            </legend>
-            <p className="text-xs text-[var(--muted)]">
-              {tr(
-                "Tích các model được dùng cho policy này (để trống = dùng tất cả model đang bật). Jev sẽ tự chấm điểm chọn model #1 làm model chính và lấy các model xếp sau (#2, #3…) làm dự phòng khi gặp lỗi.",
-                "Tick the models allowed in this policy (leave empty to dynamically use all enabled models). Jev scores and ranks them automatically: #1 runs as primary, and #2, #3… act as the fallback chain on error.",
-              )}
-            </p>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {enabledModels.map((m) => (
-                <label key={m.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={allowedModels.includes(m.id)}
-                    onChange={(e) =>
-                      setAllowedModels((curr) =>
-                        e.target.checked ? [...curr, m.id] : curr.filter((x) => x !== m.id),
-                      )
-                    }
-                  />
-                  {m.display_name || m.model_name}
-                </label>
-              ))}
+              <p id={`${limitsId}-jev-cost-hint`} className="text-xs text-[var(--muted)]">
+                {tr(
+                  "Router dùng mức này để lọc model khi chọn. Để trống thì chỉ áp dụng trần chi phí ở mục Giới hạn request.",
+                  "The router uses this amount to filter candidate models. Leave it blank to apply only the cost limit under Request limits.",
+                )}
+              </p>
             </div>
           </fieldset>
 
-          {/* Fallback Error Triggers */}
-          <fieldset className="space-y-2 rounded-md border border-[var(--line)] p-3">
+          <fieldset className="min-w-0 space-y-3 rounded-md border border-[var(--line)] p-3">
+            <legend className="px-1 text-sm font-semibold">{tr("Giới hạn request", "Request limits")}</legend>
+            <p className="text-xs text-[var(--muted)]">
+              {tr("Để trống để dùng mức giới hạn server hiển thị trong ô.", "Leave blank to use the server limit shown in the field.")}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {constraintInputs.map(({ key, name, min, step, ceiling, label, hint, invalid, above }) => {
+                const inputId = `${limitsId}-${key}`;
+                const issue = limitErrors[key];
+                return (
+                  <div className="min-w-0 space-y-1" key={key}>
+                    <label className={labelCls} htmlFor={inputId}>{label}</label>
+                    <input
+                      id={inputId}
+                      className={`w-full ${input}`}
+                      name={name}
+                      type="number"
+                      min={min}
+                      step={step}
+                      value={constraints[key]}
+                      placeholder={String(ceiling)}
+                      aria-invalid={Boolean(issue)}
+                      aria-describedby={`${inputId}-hint${issue ? ` ${inputId}-error` : ""}`}
+                      onChange={(event) => setConstraints({ ...constraints, [key]: event.target.value })}
+                    />
+                    <p id={`${inputId}-hint`} className="text-xs text-[var(--muted)]">{hint}</p>
+                    {issue && (
+                      <p id={`${inputId}-error`} className="text-sm text-[var(--error)]" role="alert">
+                        {issue === "above_server" ? above : invalid}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {savedConstraints?.quality_floor != null && (
+              <p className="rounded-md bg-[var(--soft)] p-2 text-sm text-[var(--ink)]">
+                {tr(
+                  `Ngưỡng chất lượng ${savedConstraints.quality_floor} sẽ bị gỡ khi lưu vì router chưa có nguồn chấm chất lượng.`,
+                  `Quality floor ${savedConstraints.quality_floor} will be removed on save because the router has no quality data source.`,
+                )}
+              </p>
+            )}
+          </fieldset>
+
+          <RoutingModelPicker
+            models={models}
+            selectedIds={allowedModels}
+            onAdd={(id) => setAllowedModels((current) => current.includes(id) ? current : [...current, id])}
+            onRemove={(id) => setAllowedModels((current) => current.filter((item) => item !== id))}
+          />
+
+          <fieldset className="min-w-0 space-y-3 rounded-xl border border-[var(--line)] p-4">
             <legend className="px-1 text-sm font-semibold">
               {tr("Thử model dự phòng khi gặp lỗi", "Try fallback models on errors")}
             </legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {fallbackErrors.map((item) => (
-                <label key={item.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={fallbackOn.includes(item.id)}
-                    onChange={(event) =>
-                      setFallbackOn((current) =>
-                        event.target.checked
-                          ? [...current, item.id]
-                          : current.filter((id) => id !== item.id),
-                      )
-                    }
-                  />
-                  {item.label}
-                </label>
-              ))}
+            <p role="status" className="text-xs font-medium text-[var(--brand)]">
+              {tr(`${fallbackOn.length}/${fallbackErrors.length} lỗi`, `${fallbackOn.length}/${fallbackErrors.length} error types`)}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {fallbackErrors.map((item) => {
+                const active = fallbackOn.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm hover:border-[var(--brand)] ${
+                      active
+                        ? "border-[var(--brand)]/40 bg-[var(--brand-soft)] text-[var(--ink)]"
+                        : "border-[var(--line)] bg-[var(--canvas)] text-[var(--muted)]"
+                    }`}
+                    onClick={() => setFallbackOn((current) => current.includes(item.id)
+                      ? current.filter((id) => id !== item.id)
+                      : [...current, item.id])}
+                  >
+                    <span aria-hidden="true" className="w-3 font-semibold text-[var(--brand)]">{active ? "✓" : "+"}</span>
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
+            {fallbackOn.length === 0 && (
+              <p className="text-xs text-[var(--warning)]">
+                {tr("Chọn ít nhất một loại lỗi để lưu policy.", "Select at least one error type to save the policy.")}
+              </p>
+            )}
           </fieldset>
 
-          {/* Response Cache */}
-          <fieldset className="space-y-3 rounded-md border border-[var(--line)] p-3">
+          <fieldset className="min-w-0 space-y-3 rounded-xl border border-[var(--line)] p-4">
             <legend className="px-1 text-sm font-semibold">
               {tr("Cache phản hồi Gateway", "Gateway response cache")}
             </legend>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={cacheActive}
-                onChange={(event) => setCacheEnabled(event.target.checked)}
-              />
-              {tr("Bật cache cho ứng dụng", "Enable response cache for this application")}
-            </label>
+            <p id={`${limitsId}-cache-hint`} className="text-sm text-[var(--muted)]">
+              {tr("Dùng lại phản hồi của request trùng trong thời hạn lưu.", "Reuse responses for matching requests within the cache TTL.")}
+            </p>
+            <div>
+              <SettingSwitch label={tr("Bật cache", "Enable cache")} checked={cacheActive} onChange={setCacheEnabled}
+                describedBy={`${limitsId}-cache-hint`} controls={cacheActive ? `${limitsId}-cache-settings` : undefined} />
+            </div>
             {cacheActive && (
-              <div className={groupFields}>
+              <div id={`${limitsId}-cache-settings`} className={`${groupFields} border-t border-[var(--line)] pt-3`}>
                 <label className={labelCls}>
                   {tr("Loại dữ liệu được phép", "Allowed data classification")}
                   <select
@@ -392,7 +470,7 @@ export function RoutingPolicyEditor({
           <button className={btnGhost} type="button" onClick={onCancel} disabled={busy}>
             {tr("Hủy", "Cancel")}
           </button>
-          <button className={btnPrimary} type="submit" disabled={busy}>
+          <button className={btnPrimary} type="submit" disabled={busy || invalidLimits}>
             {busy ? tr("Đang lưu…", "Saving…") : tr("Lưu bản nháp", "Save draft")}
           </button>
         </div>

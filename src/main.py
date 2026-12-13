@@ -30,7 +30,9 @@ from src.api.security import (
     parse_cors_origins,
     validate_cors_origins,
 )
-from src.config import get_settings
+from src.api.trace_simulation import admin_router as trace_simulation_admin_router
+from src.api.trace_simulation import router as trace_simulation_router
+from src.config import get_settings, log_gateway_public_base_url_status
 from src.db import is_postgres, migrate
 from src.services.active_gateway import (
     ActivePolicyGateway,
@@ -72,7 +74,7 @@ from src.services.prompt_classifier import OpenAIPromptClassifier
 from src.services.rate_limit import create_rate_limiter
 from src.services.response_cache import RedisCacheStore, make_redis_response_cache
 from src.services.runtime_drift import report_startup_drift
-from src.services.smart_routing import DynamicModelRegistry, JevClient, SmartRouter
+from src.services.smart_routing import DynamicModelRegistry, IrtRouter, IrtRouterClient
 
 
 @asynccontextmanager
@@ -87,6 +89,7 @@ async def lifespan(app: FastAPI):
         if len(settings.auth_secret) < 32 or settings.auth_secret == "change-me-to-a-long-random-string":
             raise RuntimeError("Production requires a private AUTH_SECRET of at least 32 characters")
         validate_cors_origins(parse_cors_origins(settings.cors_origins), settings.app_env)
+    log_gateway_public_base_url_status(settings)
     installed_observability = False
     live_config = LiveDemoSettings()
     if live_config.enabled:
@@ -107,10 +110,11 @@ async def lifespan(app: FastAPI):
             app.state.observability_sources = ObservabilitySources(
                 pg_traces,
                 pg_pricing,
-                lambda app_id: applications.get_app(app_id) is not None,
+                pg_traces.application_exists,
                 quality=pg_quality.list_active,
                 alerts=pg_alerts,
                 provider_lookup=pg_traces.providers_for_models,
+                retired_applications=pg_traces.retired_applications,
             )
             installed_observability = True
     async with AsyncExitStack() as resources:
@@ -184,10 +188,11 @@ async def lifespan(app: FastAPI):
                 app.state.observability_sources = ObservabilitySources(
                     pg_traces,
                     pg_pricing,
-                    lambda app_id: applications.get_app(app_id) is not None,
+                    pg_traces.application_exists,
                     quality=pg_quality.list_active,
                     alerts=pg_alerts,
                     provider_lookup=pg_traces.providers_for_models,
+                    retired_applications=pg_traces.retired_applications,
                 )
                 installed_observability = True
             elif postgres and getattr(app.state, "gateway", None) is None:
@@ -222,13 +227,15 @@ async def lifespan(app: FastAPI):
                     )
                     if cache is not None and isinstance(cache.store, RedisCacheStore):
                         resources.push_async_callback(cache.store.close)
-                jev_client = JevClient.from_settings(settings)
-                if jev_client is not None:
-                    resources.push_async_callback(jev_client.aclose)
-                smart_router = SmartRouter(
-                    DynamicModelRegistry.for_postgres(settings.database_url),
-                    jev_client=jev_client,
-                    max_choices=settings.jev_max_choices,
+                # Router IRT v3: bộ chọn model cho request model="auto" (thay Jev).
+                irt_client = IrtRouterClient(
+                    settings.router_url, timeout_s=settings.router_timeout_ms / 1000, mode=settings.router_mode,
+                    catalog_ttl_s=settings.router_catalog_ttl_s,
+                )
+                resources.push_async_callback(irt_client.aclose)
+                smart_router = IrtRouter(
+                    DynamicModelRegistry.for_postgres(settings.database_url), irt_client,
+                    default_model=settings.router_default_model,
                 )
                 active_gateway = ActivePolicyGateway(
                     settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry,
@@ -271,14 +278,14 @@ async def lifespan(app: FastAPI):
             print("Shutting down...")
 
 
+settings = get_settings()
 app = FastAPI(
-    title="AI20K Agent",
-    description="AI Agent built with LangGraph",
+    title=f"{settings.app_name} API",
+    description="AI Gateway định tuyến đa mô hình và quản lý ứng dụng, policy, trace.",
     version="1.0.0",
     lifespan=lifespan,
 )
 
-settings = get_settings()
 app.add_middleware(SecurityHeadersMiddleware)
 # Dashboard gửi access token qua header Authorization, không dùng cookie, nên không bật credentials.
 app.add_middleware(
@@ -299,6 +306,8 @@ app.include_router(policy_optimization_router, prefix="/api/v1")
 app.include_router(routing_experiments_router, prefix="/api/v1")
 app.add_exception_handler(PolicyError, policy_error_handler)
 app.include_router(observability_router, prefix="/api/v1")
+app.include_router(trace_simulation_router, prefix="/api/v1")
+app.include_router(trace_simulation_admin_router, prefix="/api/v1")
 app.include_router(evaluations_router, prefix="/api/v1")
 app.include_router(evaluation_app_router, prefix="/api/v1")
 app.include_router(gateway_router)

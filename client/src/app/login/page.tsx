@@ -7,7 +7,8 @@ import type { FormEvent } from "react";
 import { ErrorNote } from "@/components/ui";
 import { ApiClientError, f02Api } from "@/lib/f02Api";
 import { useLanguage } from "@/lib/i18n";
-import { Logo } from "@/components/icons";
+import { BrandMark, Logo } from "@/components/icons";
+import { APP_NAME } from "@/lib/brand";
 import landing from "../landing.module.css";
 import splash from "./splash.module.css";
 
@@ -35,12 +36,12 @@ export default function LoginPage() {
       await f02Api.login(email, password);
       const next = new URLSearchParams(window.location.search).get("next") ?? "";
       const reportPath = /^\/applications\/[A-Za-z0-9_-]+\/evaluation-reports\/[A-Za-z0-9_-]+$/;
-      const dashboardQueryPath = /^\/(?:overview|playground|requests|routing-policy|guardrail-policy)(?:\?[^#]*)?$/;
+      const dashboardQueryPath = /^\/(?:overview|playground|requests|routing-policy|guardrail-policy|trace-simulation)(?:\?[^#]*)?$/;
       const knownPage = next === "/models";
       const destination = knownPage || dashboardQueryPath.test(next) || reportPath.test(next) ? next : "/applications";
       router.prefetch(destination);
       setTarget(destination);
-      const wait = matchMedia("(prefers-reduced-motion: reduce)").matches ? 300 : 1600;
+      const wait = matchMedia("(prefers-reduced-motion: reduce)").matches ? 150 : 500;
       window.setTimeout(() => router.replace(destination), wait);
     } catch (err) {
       setError(
@@ -62,7 +63,7 @@ export default function LoginPage() {
       <div className={landing.shapes} aria-hidden="true"><i /><i /><i /><i /></div>
       <div className="relative w-full max-w-[420px]">
         <div className="mb-7 text-center">
-          <h1 className="text-3xl"><Link href="/" aria-label="SmartRoute"><Logo className="text-3xl" /></Link></h1>
+          <h1 className="text-3xl"><Link href="/"><Logo className="text-3xl" /></Link></h1>
           <p className="text-[#a5f3fc]">{text("AI Gateway · một API cho mọi model", "AI Gateway · one API for every model")}</p>
         </div>
         <form onSubmit={submit} className="space-y-4 rounded-[20px] border border-white/10 bg-[#15132f]/80 p-9 text-[#f1efff] shadow-[0_40px_90px_rgba(4,5,24,0.6)] backdrop-blur-xl">
@@ -114,13 +115,9 @@ function EnterSplash({ language }: { language: string }) {
             <circle cx="60" cy="60" r="54" className={splash.track} />
             <circle cx="60" cy="60" r="54" pathLength={100} stroke="url(#splash-ring)" className={splash.progress} />
           </svg>
-          <svg viewBox="0 0 32 32" aria-hidden="true" className={splash.logo}>
-            <rect width="32" height="32" rx="9" fill="#6d4ee0" />
-            <g fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><path d="M8 16h5c3 0 3-7 6-7h4M13 16h10M13 16c3 0 3 7 6 7h4" /></g>
-            <circle cx="8" cy="16" r="2.4" fill="#22d3ee" />
-          </svg>
+          <BrandMark className={splash.logo} size={64} />
         </div>
-        <p className={splash.name}>Smart<span>Route</span></p>
+        <p className={splash.name}>{APP_NAME}</p>
         <p className={splash.hint}>{language === "en" ? "Opening your workspace…" : "Đang mở không gian làm việc…"}</p>
       </div>
     </div>

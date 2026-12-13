@@ -19,7 +19,7 @@
 
 ## Quy ước dùng lại từ F04
 
-Sidebar SmartRoute, nền sáng, tông xanh, header, panel và bảng theo giao diện đã duyệt. Bố cục bảng/chi tiết xếp dọc khi màn hình hẹp. Các phương án giữ nguyên dữ liệu, đơn vị, nguồn và coverage. Chi phí đo được một phần vẫn có mẫu số. Màn Admin giữ vai trò quản lý, còn màn Engineer giới hạn thao tác theo quyền được chia sẻ.
+Sidebar VinHub, nền sáng, tông xanh, header, panel và bảng theo giao diện đã duyệt. Bố cục bảng/chi tiết xếp dọc khi màn hình hẹp. Các phương án giữ nguyên dữ liệu, đơn vị, nguồn và coverage. Chi phí đo được một phần vẫn có mẫu số. Màn Admin giữ vai trò quản lý, còn màn Engineer giới hạn thao tác theo quyền được chia sẻ.
 
 - [Bố cục F04 đã duyệt](../005-f04-observability-monitoring/ui-preview.md)
 - [Wireframe S6](../../docs/g1/Wireframe_UI_Flow.md#s6--evaluation--benchmark-f05--admin-only)

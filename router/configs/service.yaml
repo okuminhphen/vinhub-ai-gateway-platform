@@ -1,0 +1,10 @@
+# Cấu hình dịch vụ HTTP. Biến môi trường IRT_ROUTER_* ghi đè.
+host: 127.0.0.1          # Docker: 0.0.0.0
+port: 8090
+backend: torch           # torch | onnx
+log_dir: logs            # mỗi ngày một file YYYY-MM-DD.jsonl
+log_text: false          # true: ghi cả câu hỏi (đã che PII) vào log
+max_question_chars: 2000000
+sliding_latency_window: 50
+# Token cho POST /admin/reload và /admin/registry. Để trống -> các điểm cuối admin tắt.
+# Đặt qua biến môi trường IRT_ROUTER_ADMIN_TOKEN, không ghi vào file này.

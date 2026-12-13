@@ -1,5 +1,7 @@
 # Smart Routing API & Data Contracts (AIP-01)
 
+> **Một phần đã cũ.** Mục 1 (biến `JEV_*`, `TYPESAFE_API_KEY`) không còn tác dụng từ 10/12/2026: Gateway gọi router IRT qua `ROUTER_URL`, `ROUTER_MODE`, `ROUTER_TIMEOUT_MS`, `ROUTER_DEFAULT_MODEL`, `ROUTER_CATALOG_TTL_S` (xem [.env.example](../.env.example)). Trong `routing_decision`, `decision.source` của request mới là `irt_router` hoặc `deterministic_fallback`, `candidate_probabilities` là xác suất trả lời đúng do router IRT đoán, `strategy` có dạng `irt_router_v3:<chế độ>`. Trace cũ vẫn giữ giá trị thời Jev. [ADR 001](adr/001-irt-router-thay-jev.md)
+
 ## 1. Environment Configuration
 
 | Variable | Default | Description |

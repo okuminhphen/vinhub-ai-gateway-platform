@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 import pytest
+from langchain_core.messages import AIMessage
 from psycopg import OperationalError
 
 from src.db import open_postgres
@@ -34,7 +35,7 @@ def test_chat_draft_approval_and_session_scope(f03_client, postgres_settings, mo
                      (global_policy["version"],))
     monkeypatch.setattr(app.state.gateway, "_app_allows_egress", lambda _: True)
     llm = PolicyToolModel()
-    monkeypatch.setattr(app.state, "policy_advisor_model", llm, raising=False)
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", llm)
     path = _advisor(app_id)
     assert client.get(path + "/policy-proposals").status_code == 401
     assert client.get(path + "/policy-proposals", headers=engineer).status_code == 403
@@ -62,6 +63,24 @@ def test_chat_draft_approval_and_session_scope(f03_client, postgres_settings, mo
     assert proposal["base"] is None and proposal["effective"]["version"] == global_policy["version"]
     assert proposal["after"]["application_id"] == app_id
     assert client.get(_advisor(second) + proposal_path, headers=admin).status_code == 404
+    class ExplainModel:
+        def invoke(self, messages, *, tool_choice):
+            if tool_choice == "auto":
+                return AIMessage(content="")
+            assert any("Tạo policy đầu tiên" in item.content for item in messages[1:-1])
+            return AIMessage(content="", tool_calls=[
+                {"name": "explain_policy_recommendation", "args": {}, "id": "explain"},
+            ])
+
+    monkeypatch.setitem(app.state._state, "policy_advisor_model", ExplainModel())
+    followup = client.post(
+        path + "/policy-chat", headers={**admin, "Idempotency-Key": "explanation"},
+        json={"message": "Vì sao?", "session_id": turn["session_id"]},
+    )
+    assert followup.status_code == 200
+    assert "kế thừa policy toàn hệ thống" in followup.json()["answer"]
+    assert followup.json()["proposal_id"] == turn["proposal_id"]
+
     decision_url = path + proposal_path + "/decision"
     decision = {"action": "create_draft", "expected_base_version": None, "expected_base_hash": None,
                 "expected_preference_version": 0, "reason": "Đã kiểm tra bằng chứng fixture"}
@@ -231,3 +250,28 @@ def test_chat_analysis_reads_without_blocking_writes_and_rechecks_preferences(f0
                          json={"message": "Tạo policy"})
     assert result.is_success and "vừa đổi" in result.json()["answer"]
     assert client.get(_advisor(app_id) + "/policy-proposals", headers=admin).json()["items"] == []
+
+
+@pytest.mark.parametrize(("tool", "question", "text"), [
+    ("read_guardrail_context", "Có guardrail nào?", "Ứng dụng chưa có Guardrail Policy"),
+    ("decline_off_topic", "Kể chuyện về mèo.", "Routing Policy và Guardrail Policy"),
+])
+def test_chat_stays_in_policy_scope(f03_client, monkeypatch, tool, question, text):  # noqa: F811
+    client, admin, _, _, app_id = f03_client
+
+    class PolicyModel:
+        def invoke(self, _messages, *, tool_choice):
+            calls = [{"name": tool, "args": {}, "id": "scope"}] if tool_choice == "required" else []
+            return AIMessage(content="Generated story", tool_calls=calls)
+
+    monkeypatch.setattr(app.state, "policy_advisor_model", PolicyModel(), raising=False)
+    response = client.post(
+        _advisor(app_id) + "/policy-chat", headers={**admin, "Idempotency-Key": "policy_scope"},
+        json={"message": question},
+    )
+    assert response.status_code == 200
+    turn = response.json()
+    assert text in turn["answer"]
+    assert "Generated story" not in turn["answer"]
+    assert turn["tools"] == [tool]
+    assert turn["proposal_id"] is None

@@ -39,8 +39,10 @@ def test_filtered_metrics_answer_reports_error_rate_and_coverage():
     result = run_policy_chat(OneTool("read_routing_metrics", filters), [], "Metrics?", {
         "read_routing_metrics": lambda **args: {
             "filters": args, "requests": 4, "error_counts": {"TIMEOUT": 1},
-            "cost_coverage": 2, "latency_coverage": 3,
+            "cost_coverage": 2, "latency_coverage": 3, "cost_usd": "0.0025", "p95_ms": 832,
         },
     })
     assert result.outcome == "answered"
     assert all(value in result.answer for value in ("hard", "model_nano", "4 request", "25.0%", "2/4", "3/4"))
+
+    assert "0.0025 USD" in result.answer and "832 ms" in result.answer

@@ -7,12 +7,16 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { RoutingDecisionPanel } from "@/components/RoutingDecisionPanel";
 import { useDisplayNames } from "@/components/DisplayNames";
 import { Icon } from "@/components/icons";
+import { FallbackLine } from "@/components/FallbackNotice";
+import { NoRouteNotice } from "@/components/NoRouteNotice";
 import { ErrorNote, SegmentTabs, btnGhost } from "@/components/ui";
 import { formatCost } from "@/app/_observability/format";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Completion, Integration } from "@/lib/f02Api";
 import { requestTraceHref } from "@/lib/observability";
 import { tr } from "@/lib/i18n";
+import { readNoRoute } from "@/lib/noRoute";
+import type { NoRouteDetails } from "@/lib/noRoute";
 
 const MAX_PROMPT = 5000;
 const PROMPT_EXAMPLES = [
@@ -33,7 +37,10 @@ const PROMPT_EXAMPLES = [
 const msg = (e: unknown) => (e instanceof Error ? e.message : tr("Có lỗi xảy ra.", "Something went wrong."));
 
 /** Mỗi lượt gửi là một request độc lập (không ghép lịch sử hội thoại), giữ đúng hành vi Gateway. */
-type Turn = { id: number; appId: string; prompt: string; completion?: Completion; error?: string };
+type Turn = {
+  id: number; appId: string; prompt: string; completion?: Completion; error?: string;
+  noRoute?: { requestId?: string; details: NoRouteDetails | null };
+};
 
 const selectClass = "h-[34px] max-w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--ink)]";
 
@@ -117,7 +124,7 @@ function Playground() {
       const completion = await f02Api.playground(app.id, [{ role: "user", content: text }], model);
       setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, completion } : turn)));
     } catch (err) {
-      setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, error: msg(err) } : turn)));
+      setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, error: msg(err), noRoute: readNoRoute(err) ?? undefined } : turn)));
     } finally {
       inFlight.current = false;
       setLoading(false);
@@ -149,7 +156,7 @@ function Playground() {
               <span>Mode</span>
               <select className={selectClass} value={model} disabled={!activeAppId || loading || models === null}
                 onChange={(event) => { if (activeAppId) setSelection({ appId: activeAppId, id: event.target.value }); }}>
-                <option value="auto">Auto routing (Jev)</option>
+                <option value="auto">{tr("Tự định tuyến (auto)", "Auto routing")}</option>
                 {(models?.items ?? []).map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
               </select>
             </label>
@@ -202,7 +209,7 @@ function Playground() {
                 return (
                   <li key={turn.id} className="space-y-2">
                     <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">{turn.prompt}</p>
-                    {turn.error ? <ErrorNote message={turn.error} /> : !turn.completion ? (
+                    {turn.noRoute ? <NoRouteNotice details={turn.noRoute.details} requestId={turn.noRoute.requestId} renderModel={names.model} /> : turn.error ? <ErrorNote message={turn.error} /> : !turn.completion ? (
                       <p className="text-sm text-[var(--muted)]" role="status">{tr("Đang chờ phản hồi…", "Waiting for a response…")}</p>
                     ) : (
                       <button type="button" onClick={() => { setFocused(turn.id); setTab("routing"); }} aria-pressed={selected}
@@ -214,10 +221,16 @@ function Playground() {
                             <span>{formatCost(turnMeta.estimated_cost_usd)}</span>
                             {turnMeta.latency_ms != null && <span>{turnMeta.latency_ms} ms</span>}
                             {turn.completion?.usage && <span>{turn.completion.usage.total_tokens} tokens</span>}
-                            {turnMeta.fallback_used && <span className="text-[var(--warning)]">Fallback</span>}
+                            {turnMeta.fallback_used && <span className="text-[var(--warning)]">{tr("Dự phòng", "Fallback")}</span>}
                           </span>
                         )}
                       </button>
+                    )}
+                    {turnMeta?.fallback_used && (
+                      <FallbackLine
+                        calls={turnMeta.call_costs?.generation} preferredModel={turnMeta.selected_model}
+                        actualModel={turnMeta.actual_model} renderModel={names.model}
+                      />
                     )}
                   </li>
                 );
@@ -241,7 +254,7 @@ function Playground() {
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 focus-within:border-[var(--brand)]">
             <label className="sr-only" htmlFor="playground-prompt">Prompt</label>
             <textarea id="playground-prompt" value={prompt} maxLength={MAX_PROMPT} rows={2} onChange={(e) => setPrompt(e.target.value)} onKeyDown={onKey}
-              placeholder={tr("Nhập prompt để kiểm thử định tuyến Dynamic Jev và Guardrails…", "Type a prompt to test routing…")}
+              placeholder={tr("Nhập prompt để kiểm thử định tuyến và Guardrails…", "Type a prompt to test routing and Guardrails…")}
               className="block w-full resize-none bg-transparent px-1 py-1 text-sm text-[var(--ink)] outline-none" />
             <div className="flex items-center justify-between pt-1.5">
               <span className="text-[11px] text-[var(--muted)]">{prompt.length}/{MAX_PROMPT} · Enter {tr("để gửi", "to send")}</span>
@@ -269,8 +282,8 @@ function Playground() {
             <div className="space-y-3">
               {meta && (
                 <dl className="grid grid-cols-3 gap-2 text-center">
-                  {[[tr("Chi phí", "Cost"), formatCost(meta.estimated_cost_usd)], ["Latency", meta.latency_ms == null ? "—" : `${meta.latency_ms} ms`],
-                    ["Confidence", meta.classification_confidence == null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`]].map(([label, value]) => (
+                  {[[tr("Chi phí", "Cost"), formatCost(meta.estimated_cost_usd)], [tr("Độ trễ", "Latency"), meta.latency_ms == null ? "—" : `${meta.latency_ms} ms`],
+                    [tr("Độ tin cậy", "Confidence"), meta.classification_confidence == null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`]].map(([label, value]) => (
                     <div key={label} className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] px-2 py-2.5">
                       <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">{label}</dt>
                       <dd className="mt-0.5 text-sm font-semibold">{value}</dd>

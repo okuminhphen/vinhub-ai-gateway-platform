@@ -1,4 +1,5 @@
 import { requestApi } from "./f02Api";
+import type { RouterCatalog } from "./routingReason";
 import { tr } from "./i18n";
 
 export type Provider = {
@@ -72,6 +73,7 @@ export type PolicyInput = {
     max_cost_per_request_usd: string | null;
     quality_floor: number | null;
     max_latency_ms: number | null;
+    max_input_tokens?: number | null;
   };
 };
 
@@ -97,6 +99,7 @@ export type RuntimeCheck = {
 };
 export type RuntimeLimits = {
   max_cost_usd: string;
+  max_input_tokens: number;
   request_timeout_ms: number;
   attempt_timeout_ms: number;
 };
@@ -139,6 +142,7 @@ export const f03Api = {
   availableModels: (providerId: string) =>
     requestApi<List<{ id: string }>>("GET", idPath(providersPath, providerId) + "/available-models"),
   models: () => requestApi<List<CatalogModel>>("GET", modelsPath),
+  routerModels: () => requestApi<RouterCatalog>("GET", "/admin/router/models"),
   addModel: (model: ModelEdit & Pick<CatalogModel, "provider_id" | "model_name">) =>
     requestApi<CatalogModel>("POST", modelsPath, model),
   editModel: (id: string, changes: Partial<ModelEdit> & { verify?: boolean }) => requestApi<CatalogModel>("PATCH", idPath(modelsPath, id), changes),

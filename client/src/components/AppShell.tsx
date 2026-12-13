@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { APP_NAME } from "@/lib/brand";
 import { f02Api, getToken, setToken } from "@/lib/f02Api";
 import type { User } from "@/lib/f02Api";
 import { Modal, btnGhost } from "@/components/ui";
 import { DisplayNamesProvider } from "@/components/DisplayNames";
 import { useThemePreference } from "@/components/ThemeToggle";
-import { Icon, Logo } from "@/components/icons";
+import { BrandMark, Icon, Logo } from "@/components/icons";
 import { setLanguage, tr, useLanguage } from "@/lib/i18n";
 import { g1DemoEnabled } from "@/lib/g1-demo";
-import { GuidedTour, TOUR_STEPS } from "@/components/GuidedTour";
+import { GuidedTour } from "@/components/GuidedTour";
 import { readFlag, writeFlag } from "@/lib/onboarding";
 
 const SessionContext = createContext<User | null>(null);
@@ -25,6 +27,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/overview", label: "Overview", icon: "overview" as const, adminOnly: false },
       { href: "/requests", label: "Request Traces", icon: "requests" as const, adminOnly: false },
+      { href: "/trace-simulation", label: "Trace Simulation", icon: "simulation" as const, adminOnly: false },
     ],
   },
   {
@@ -46,6 +49,7 @@ const THEME_CYCLE = { system: "light", light: "dark", dark: "system" } as const;
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -110,7 +114,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const tourStep = tourChoice === undefined ? (readFlag(user.id, "tourSeen") ? null : 0) : tourChoice;
-  const tourHref = tourStep === null ? null : TOUR_STEPS[tourStep].href;
   const closeTour = () => {
     writeFlag(user.id, "tourSeen");
     setTourStep(null);
@@ -135,18 +138,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={`${menuOpen ? "block" : "hidden"} border-b border-[var(--line)] bg-[var(--surface)] px-3 py-3.5 md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto md:border-b-0 md:border-r`}
         >
           <div className={`mb-5 flex items-center ${collapsed ? "justify-center" : "justify-between px-1.5"}`}>
-            <Link href="/" className="flex items-center gap-2 text-base" title="SmartRoute AI Gateway">
-              {collapsed ? (
-                <svg viewBox="0 0 32 32" aria-hidden="true" className="h-7 w-7 shrink-0">
-                  <rect width="32" height="32" rx="9" fill="#6d4ee0" />
-                  <g fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round">
-                    <path d="M8 16h5c3 0 3-7 6-7h4M13 16h10M13 16c3 0 3 7 6 7h4" />
-                  </g>
-                  <circle cx="8" cy="16" r="2.4" fill="#22d3ee" />
-                </svg>
-              ) : (
-                <Logo />
-              )}
+            <Link href="/" className="flex items-center gap-2 text-base" title={`${APP_NAME} AI Gateway`}>
+              {collapsed ? <BrandMark /> : <Logo />}
             </Link>
             {!collapsed && (
               <span className="rounded-full bg-[var(--neutral-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--muted)]">
@@ -169,6 +162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <Link
                       key={n.href}
                       href={n.href}
+                      data-tour-target={n.href}
                       title={collapsed ? n.label : undefined}
                       onClick={() => setMenuOpen(false)}
                       aria-current={active ? "page" : undefined}
@@ -176,7 +170,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         active
                           ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)] before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[var(--brand)]"
                           : "font-medium text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
-                      } ${n.href === tourHref ? "ring-2 ring-[var(--brand)]" : ""}`}
+                      }`}
                     >
                       <Icon name={n.icon} className="h-[17px] w-[17px] shrink-0" />
                       {!collapsed && <span className="truncate">{n.label}</span>}
@@ -232,6 +226,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onClick={async () => {
                     setSigningOut(true);
                     await f02Api.logout();
+                    queryClient.clear();
                     setUser(null);
                     router.replace("/login");
                   }}
@@ -263,6 +258,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
+                data-tour-menu
                 className={`${btnGhost} md:hidden`}
                 aria-expanded={menuOpen}
                 aria-controls="dashboard-menu"
@@ -324,9 +320,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             </div>
           </header>
-
           <main className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 p-4 md:px-6 md:py-5">
-            {tourStep !== null && <GuidedTour step={tourStep} onStep={setTourStep} onClose={closeTour} />}
+            {tourStep !== null && <GuidedTour step={tourStep} menuOpen={menuOpen} onStep={setTourStep} onClose={closeTour} />}
             {g1DemoEnabled && <p className="mb-3 text-xs text-[var(--muted)]">{tr("Dữ liệu demo tổng hợp", "Synthetic demo data")}</p>}
             <DisplayNamesProvider key={user.id + "/" + user.role + "/" + language} role={user.role}>
               {children}

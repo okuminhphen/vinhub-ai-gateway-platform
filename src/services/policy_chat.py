@@ -47,8 +47,30 @@ class prepare_policy_proposal(ScopedInput):  # noqa: N801
     preferences: PreferenceOverrides | None = None
 
 
+class read_guardrail_context(ScopedInput):  # noqa: N801
+    """Summarize guardrail policies currently assigned to the selected application."""
+
+
+class read_guardrail_metrics(ScopedInput):  # noqa: N801
+    """Read aggregate blocking and PII masking history for the selected app without making changes."""
+
+
+class prepare_guardrail_proposal(ScopedInput):  # noqa: N801
+    """Create an unpublished guardrail draft from aggregate signals for the selected application."""
+
+
+class explain_policy_recommendation(ScopedInput):  # noqa: N801
+    """Explain the last recommendation in this chat, or the current routing configuration if none exists."""
+
+
+class decline_off_topic(ScopedInput):  # noqa: N801
+    """Decline messages unrelated to routing policies or guardrail policies, including requests for secrets."""
+
+
 SCHEMAS = {schema.__name__: schema for schema in (
     read_policy_context, read_routing_metrics, read_trace_metadata, prepare_policy_proposal,
+    read_guardrail_context, read_guardrail_metrics, prepare_guardrail_proposal,
+    explain_policy_recommendation, decline_off_topic,
 )}
 
 
@@ -126,11 +148,11 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
             )
         if not result:
             return ChatResult("Trợ lý chưa đọc được dữ liệu cho câu hỏi này.", "no_tool", used, "no_tool", calls=calls)
-        reason = result.get("prepare_policy_proposal", {}).get("reason")
+        reason = (result.get("prepare_guardrail_proposal") or result.get("prepare_policy_proposal", {})).get("reason")
         outcome: ChatOutcome = "answered"
         if proposal_id:
             outcome = "proposal_ready"
-        elif reason == "no_supported_signal":
+        elif reason in {"no_supported_signal", "insufficient_samples"}:
             outcome = "no_signal"
         elif reason:
             outcome = "blocked"
@@ -161,6 +183,13 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
         calls.append(call_record)
         if not reply.tool_calls:
             return finish("ok")
+        if any(call["name"] == "decline_off_topic" and not call["args"] for call in reply.tool_calls):
+            name = "decline_off_topic"
+            call_record.tools.append(name)
+            return ChatResult(
+                "Mình chỉ hỗ trợ câu hỏi về Routing Policy và Guardrail Policy.",
+                "ok", [name], "answered", calls=calls,
+            )
         if len(reply.tool_calls) > 4:
             break
         messages.append(reply.model_copy(update={"content": ""}))
@@ -197,24 +226,92 @@ def run_policy_chat(model: ChatModel, history: list[dict], message: str, tools: 
     return finish("tool_limit")
 
 
+_PROPOSAL_SUMMARIES = {
+    "fallback": "Đề xuất ưu tiên model dự phòng đã chạy thành công ở nhà cung cấp khác.",
+    "latency": "Đề xuất ưu tiên độ trễ vì ứng viên có p95 quan sát thấp hơn.",
+    "cost": "Đề xuất ưu tiên chi phí vì ứng viên có chi phí trung bình quan sát thấp hơn.",
+    "reliability": "Đề xuất chuyển về Cân bằng vì tỷ lệ lỗi đã chạm ngưỡng.",
+}
+
+
+def _explain_recommendation(context: dict) -> str:
+    previous = context.get("previous_proposal")
+    if not previous:
+        models = context.get("smart_routing", {}).get("allowed_models", [])
+        if len(models) == 1:
+            return f"Policy hiện tại chỉ cho phép {models[0]}, nên router không có model khác để chọn."
+        return "Phiên này chưa có đề xuất để giải thích. Bạn có thể yêu cầu đánh giá policy hiện tại."
+    if previous.get("status") == "stale":
+        return "Đề xuất trước không còn cập nhật vì cấu hình đã thay đổi. Bạn có thể yêu cầu đánh giá lại."
+    if previous.get("mode") == "bootstrap":
+        return "Đề xuất kế thừa policy toàn hệ thống để ứng dụng có cấu hình khởi đầu cần kiểm thử."
+    evidence = previous.get("evidence", {})
+    if signal := evidence.get("smart_routing_signal"):
+        summary = _PROPOSAL_SUMMARIES[signal["signal"]]
+        samples = f" Mẫu phân tích gồm {signal['sample_count']} request."
+        if signal["signal"] == "latency":
+            if signal.get("irt_candidate_pool_changed"):
+                summary = "Đề xuất bỏ các model chậm đã đo khỏi danh sách model của IRT."
+            return (f"{summary}{samples} p95 quan sát là {signal['observed_p95_ms']} ms. "
+                    f"p95 lịch sử của model nhanh nhất là {signal['candidate_p95_ms']} ms.")
+        if signal["signal"] == "cost":
+            return (f"{summary}{samples} Trung bình mỗi request là {signal['observed_mean_cost_usd']} USD, "
+                    f"ứng viên là {signal['candidate_mean_cost_usd']} USD.")
+        if signal["signal"] == "reliability":
+            return f"{summary}{samples} Tỷ lệ lỗi quan sát là {float(signal['error_rate']):.1%}."
+        return summary + samples
+    if estimates := evidence.get("estimates"):
+        return (f"Sau khoản dự trù cho model chính, ngân sách còn {estimates['remaining_budget_usd']} USD. "
+                f"Fallback hiện tại cần {estimates['current_fallback_reservation_usd']} USD, "
+                f"ứng viên cần {estimates['proposed_fallback_reservation_usd']} USD.")
+    return "Bằng chứng đã lưu chưa đủ để giải thích thêm cho đề xuất này."
+
+
+def _guardrail_answer(guardrail: dict) -> str:
+    if not guardrail["policies"]:
+        return "Ứng dụng chưa có Guardrail Policy được gán."
+    policies = []
+    for item in guardrail["policies"]:
+        protections = ", ".join(item["protections"]) or "chưa bật biện pháp bảo vệ"
+        policies.append(f"{item['name']} ({item['version']}) · {protections}")
+    return f"Guardrail đang áp dụng: {'; '.join(policies)}."
+
+
 def _grounded_answer(outputs: dict) -> str:
+    guardrail = outputs.get("prepare_guardrail_proposal") or outputs.get("read_guardrail_metrics")
+    if guardrail:
+        observed = (f"{guardrail['sample_count']} request trong {guardrail['days']} ngày, "
+                    f"{guardrail['blocked_requests']} lượt chặn đầu vào và "
+                    f"{guardrail['pii_masked_requests']} request có lượt che PII.")
+        reason = guardrail.get("reason")
+        if reason == "insufficient_samples":
+            return f"{observed} Cần ít nhất {guardrail['minimum_samples']} request để đề xuất Guardrail Policy."
+        if reason == "no_supported_signal":
+            return f"{observed} Chưa có số liệu cho thấy cần bổ sung biện pháp bảo vệ vào Guardrail Policy."
+        if reason == "pending_guardrail_draft":
+            return f"Ứng dụng đã có bản nháp {guardrail['version']}. Mở Guardrail Policy để mô phỏng và xem xét duyệt."
+        if guardrail.get("version"):
+            protections = ", ".join(guardrail["protections"])
+            return (f"{observed} Đã tạo bản nháp {guardrail['version']} để {protections}. "
+                    "Mở Guardrail Policy và chọn Kiểm thử trước khi duyệt và áp dụng.")
+        return observed
+    if "explain_policy_recommendation" in outputs:
+        return _explain_recommendation(outputs["explain_policy_recommendation"])
+    if "read_guardrail_context" in outputs:
+        return _guardrail_answer(outputs["read_guardrail_context"])
     proposal = outputs.get("prepare_policy_proposal", {})
     if proposal.get("proposal_id"):
         if proposal["mode"] == "bootstrap":
             return "Mình đã chuẩn bị policy riêng kế thừa policy toàn hệ thống. Bạn có thể kiểm tra và xác nhận tạo bản nháp."
         if signal := proposal.get("evidence", {}).get("smart_routing_signal"):
-            return {
-                "fallback": "Trace Jev ghi nhận lượt lỗi chưa phục hồi. Đề xuất ưu tiên model dự phòng đã chạy thành công ở nhà cung cấp khác.",
-                "latency": "Có model đủ điều kiện với p95 quan sát thấp hơn. Đề xuất chuyển sang chiến lược ưu tiên độ trễ.",
-                "cost": "Có model đủ điều kiện với chi phí trung bình thấp hơn. Đề xuất chuyển sang chiến lược ưu tiên chi phí.",
-                "reliability": "Tỷ lệ lỗi đã chạm ngưỡng. Đề xuất chuyển về chiến lược Cân bằng.",
-            }[signal["signal"]]
-        return (
-            "Các trace ghi nhận model chính timeout. Khi phát lại ngân sách F01, lượt gọi model chính giữ khoản "
-            "dự trù khiến fallback hiện tại vượt số dư. Model đề xuất có lượt thành công trong lịch sử, thuộc "
-            "provider khác và vừa số dư dự trù. Thẻ bên dưới ghi riêng bằng chứng quan sát và khoản dự trù."
-        )
+            if signal.get("irt_candidate_pool_changed"):
+                return "Đề xuất giới hạn danh sách model IRT để thử giảm độ trễ. Cần kiểm tra chất lượng và độ trễ của bản nháp."
+            return _PROPOSAL_SUMMARIES[signal["signal"]]
+        return "Đề xuất đổi model dự phòng vì ứng viên đã từng thành công và phù hợp với ngân sách còn lại."
     if proposal:
+        if proposal.get("reason") == "insufficient_samples":
+            return (f"Chưa đủ mẫu để đề xuất thay đổi. Có "
+                    f"{proposal['sample_count']}/{proposal['minimum_samples']} request đủ điều kiện trong 7 ngày.")
         reasons = {
             "proposal_context_changed": "Policy, catalog hoặc preference vừa đổi. Hãy gửi lại câu hỏi để tính lại.",
             "pending_draft_exists": (
@@ -243,8 +340,12 @@ def _grounded_answer(outputs: dict) -> str:
         if not count:
             return f"Chưa có request đủ điều kiện trong mẫu ({scope}). Chưa có tỷ lệ lỗi, chi phí hoặc độ trễ để báo cáo."
         errors = sum(metrics["error_counts"].values())
-        return (f"Đã đọc {count} request ({scope}). Tỷ lệ lỗi {errors / count:.1%} ({errors}/{count}). "
-                f"Độ phủ chi phí {metrics['cost_coverage']}/{count}, độ phủ độ trễ {metrics['latency_coverage']}/{count}.")
+        cost, latency = metrics.get("cost_usd"), metrics.get("p95_ms")
+        cost_label = f"{cost} USD" if cost is not None else "chưa có số đo"
+        latency_label = f"{latency} ms" if latency is not None else "chưa có số đo"
+        return (f"{count} request ({scope}), tỷ lệ lỗi {errors / count:.1%} ({errors}/{count}). "
+                f"Chi phí ghi nhận {cost_label} ({metrics['cost_coverage']}/{count}). "
+                f"Độ trễ p95 {latency_label} ({metrics['latency_coverage']}/{count}).")
     trace = outputs.get("read_trace_metadata")
     if trace:
         return f"Trace {trace['id']} có trạng thái {trace['status']}."
@@ -254,22 +355,15 @@ def _grounded_answer(outputs: dict) -> str:
 
 def _context_answer(context: dict) -> str:
     if objective := context.get("smart_routing"):
-        weights = objective["weights"]
         labels = {
             "balanced": "Cân bằng", "cost_optimized": "Ưu tiên chi phí",
             "latency_optimized": "Ưu tiên độ trễ", "quality_optimized": "Ưu tiên chất lượng", "custom": "Tùy chỉnh",
         }
         strategy = objective["strategy"]
         models = ", ".join(objective["allowed_models"]) or "chưa có model khả dụng"
-        fallback = " → ".join(objective["explicit_fallback_models"]) or "Jev tự xếp hạng"
-        statements = [
-            f"Dynamic Jev đang dùng chiến lược {labels.get(strategy, strategy)} ({strategy}). "
-            f"Trọng số phù hợp / chi phí / độ trễ là {weights['suitability']:.2f} / "
-            f"{weights['cost']:.2f} / {weights['latency']:.2f}.",
-            f"Model cho phép: {models}. Dự phòng ưu tiên: {fallback}.",
-        ]
-        if objective["max_estimated_cost_usd"] is not None:
-            statements.append(f"Trần ước tính mỗi request là {objective['max_estimated_cost_usd']} USD.")
+        statements = [f"Chiến lược {labels.get(strategy, strategy)}. Model cho phép: {models}."]
+        if fallbacks := objective["explicit_fallback_models"]:
+            statements.append(f"Dự phòng ưu tiên: {' → '.join(fallbacks)}.")
         if evidence := context.get("model_evidence"):
             if evidence["model"] is None:
                 statements.append("Tên model được hỏi chưa khớp catalog.")

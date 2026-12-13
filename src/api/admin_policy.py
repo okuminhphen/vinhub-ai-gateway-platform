@@ -10,6 +10,7 @@ from os import getenv
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 
@@ -57,6 +58,7 @@ from src.services.postgres_policy_store import PostgresPolicyStore, policy_trans
 from src.services.postgres_regression import PostgresRegressionStore
 from src.services.response_cache import STORE_ERRORS
 from src.services.runtime_drift import check_active_policies, check_scope, log_runtime_checks
+from src.services.smart_routing.irt_router import IrtRouter, IrtRouterError
 from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
 from src.services.smart_routing.model_registry import DynamicModelRegistry
 
@@ -246,6 +248,25 @@ def list_available_models(
     return {"items": [{"id": name} for name in catalog.available_model_ids(actor, provider_id)]}
 
 
+# ── router IRT ──
+@router.get("/admin/router/models")
+async def list_router_models(request: Request, actor: AdminDep) -> dict:
+    """F01/F03: model router IRT chấm điểm được (tên API) và các provider router được phép chọn.
+
+    Trang Models dùng để báo model nào router chọn được. Router không trả lời thì `available=false`.
+    """
+    del actor  # chỉ Platform Admin
+    smart = getattr(getattr(request.app.state, "gateway", None), "smart_router", None)
+    if not isinstance(smart, IrtRouter):
+        return {"available": False, "provider_ids": [], "api_models": []}
+    provider_ids = sorted(smart.provider_ids)
+    try:
+        order, api_map = await smart.client.catalog()
+    except IrtRouterError:
+        return {"available": False, "provider_ids": provider_ids, "api_models": []}
+    return {"available": True, "provider_ids": provider_ids, "api_models": [api_map[name] for name in order]}
+
+
 # ── models ──
 @router.get("/admin/models")
 def list_models(actor: AdminDep, svc: ServicesDep) -> dict:
@@ -274,23 +295,15 @@ def list_model_capabilities(actor: AdminDep, svc: ServicesDep) -> dict:
 
 @router.post("/admin/models/{model_id}/refresh-metadata")
 async def refresh_model_metadata(
-    model_id: str, actor: AdminDep, svc: ServicesDep, catalog: CatalogWriterDep, fetch_remote: bool = False,
+    model_id: str, actor: AdminDep, catalog: CatalogWriterDep, fetch_remote: bool = False,
 ) -> dict:
     """Explicitly refresh normalized capability metadata for a model (never called per user request)."""
-    require_admin(actor)
-    current = svc.store.models.get(model_id)
-    if current is None:
-        raise not_found("model")
     external_override = None
     if fetch_remote:
-        resolver = ModelMetadataResolver()
-        external_override = await resolver.fetch_openrouter_model(current.model_name)
-    updated = catalog.refresh_model_metadata(actor, model_id, external_override=external_override)
-    provider = svc.store.providers.get(updated.provider_id)
-    profile = (
-        ModelMetadataResolver().resolve_profile(updated, provider)
-        if provider is not None
-        else None
+        model_name = await run_in_threadpool(catalog.get_model_name, actor, model_id)
+        external_override = await ModelMetadataResolver().fetch_openrouter_model(model_name)
+    updated, profile = await run_in_threadpool(
+        catalog.refresh_model_metadata, actor, model_id, external_override=external_override,
     )
     return {
         "model": updated.model_dump(mode="json"),
@@ -419,6 +432,7 @@ def list_policies(
         "runtime_checks": [check.model_dump(mode="json") for check in checks],
         "runtime_limits": {
             "max_cost_usd": str(config.max_cost_usd),
+            "max_input_tokens": config.max_input_tokens,
             "request_timeout_ms": config.request_timeout_ms,
             "attempt_timeout_ms": config.attempt_timeout_ms,
         },

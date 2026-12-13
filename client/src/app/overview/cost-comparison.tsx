@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useDisplayNames } from "@/components/DisplayNames";
 import { getMetricsSummary, type CostComparison, type MetricsFilters } from "@/lib/observability";
 import { costDifference, formatCost, integer } from "../_observability/format";
+import { APP_NAME } from "@/lib/brand";
 import { tr } from "@/lib/i18n";
 
 type Read = { key: string } & ({ data: CostComparison } | { error: true });
@@ -91,7 +92,7 @@ function ComparisonValues({ comparison }: { comparison: CostComparison }) {
           <dd className="mt-0.5 text-sm font-bold tabular-nums">{formatCost(estimated_cost_usd)}</dd>
         </div>
         <div>
-          <dt className="text-[11px] text-[var(--muted)]">{tr("SmartRoute", "SmartRoute")}</dt>
+          <dt className="text-[11px] text-[var(--muted)]">{APP_NAME}</dt>
           <dd className="mt-0.5 text-sm font-bold text-[var(--brand)] tabular-nums">{formatCost(actual_cost_usd)}</dd>
         </div>
         <div>

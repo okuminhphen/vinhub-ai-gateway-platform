@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "irt-router"
+version = "3.0.0"
+description = "Router chọn model LLM theo IRT (v2: GRM 3 bậc): dự đoán xác suất từng model làm đúng một request, chọn model rẻ nhất đạt ngưỡng chất lượng."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Nguyễn Sỹ Huy Kiên" }]
+dependencies = [
+  "numpy>=1.26,<3",
+  "scipy>=1.11",
+  "scikit-learn>=1.5",
+  "lightgbm>=4.3",
+  "torch>=2.2",
+  "transformers>=4.40,<5",
+  "huggingface_hub>=0.23",
+  "pyyaml>=6.0",
+  "jsonschema>=4.20",
+  "pydantic>=2.5",
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov", "ruff>=0.4", "matplotlib>=3.8"]
+onnx = ["onnxruntime>=1.17", "onnx>=1.15"]
+
+[project.scripts]
+irt-router = "irt_router.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+irt_router = ["py.typed"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

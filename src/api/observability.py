@@ -126,12 +126,17 @@ class ObservabilitySources:
     quality: tuple[QualityScore, ...] | Callable[[AppScope], Iterable[QualityScore]] = ()
     alerts: AlertMonitorPort | None = None
     provider_lookup: ProviderLookup = lambda _: {}
+    retired_applications: Callable[[str | None], dict[str, str]] = lambda _: {}
 
 
 def get_caller(
+    request: Request,
     user: Annotated[User, Depends(get_current_user)],
     app_ids: Annotated[frozenset[str], Depends(get_readable_app_ids)],
 ) -> CallerContext:
+    sources = getattr(request.app.state, "observability_sources", None)
+    if sources and user.role != "platform_admin":
+        app_ids = app_ids.union(sources.retired_applications(user.id))
     return CallerContext(role=user.role, application_ids=app_ids)
 
 
@@ -229,7 +234,10 @@ def history(caller: Caller, sources: Sources, filters: Annotated[HistoryFilters,
 
 @router.get("/requests/{request_id}")
 def trace_detail(request_id: Identifier, caller: Caller, sources: Sources) -> RequestTrace:
-    return get_trace(sources.store, caller, sources.pricing, request_id)
+    trace = get_trace(sources.store, caller, sources.pricing, request_id)
+    if trace.reporting_application_id is not None:
+        return trace.model_copy(update={"application_id": trace.reporting_application_id})
+    return trace
 
 
 def authorize_admin(caller: Caller) -> None:

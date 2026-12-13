@@ -1,4 +1,6 @@
-"""Offline verification for tests whose subject is elsewhere in the F03 stack."""
+"""Offline catalog services for tests of F03 persistence and routing."""
+
+from unittest.mock import patch
 
 from src.api.admin_policy import get_catalog_verifier
 from src.models.policy import Model, PolicySnapshot, Provider
@@ -36,4 +38,6 @@ def success_fixture_app():
     from src.main import app
 
     app.dependency_overrides[get_catalog_verifier] = successful_verifier
+    # This factory runs in a dedicated subprocess. Its synthetic models have no LiteLLM metadata.
+    patch("src.services.smart_routing.metadata_resolver._lookup_litellm_metadata", return_value=None).start()
     return app

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Logo } from "@/components/icons";
 import { useDisplayNames } from "@/components/DisplayNames";
 import { previewRoleQuery, readSampleRole, sampleRoles, type SampleRole } from "./preview";
 import styles from "./dashboard.module.css";
@@ -17,7 +18,7 @@ export function DashboardShell({
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
         <div className={styles.brand}>
-          <span className={styles.brandMark} aria-hidden="true" />SmartRoute
+          <Logo />
         </div>
         <nav className={styles.nav} aria-label={tr("Điều hướng", "Navigation")}>
           <Link href={`/overview${search}`} aria-current={current === "overview" ? "page" : undefined}>Overview</Link>

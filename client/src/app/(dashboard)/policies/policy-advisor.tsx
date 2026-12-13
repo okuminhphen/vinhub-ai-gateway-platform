@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApplicationName, ModelName } from "@/components/DisplayNames";
+import { SettingSwitch } from "@/components/SettingSwitch";
 import { Card, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { chatOutcomeBadge, policyVersionHref, routingWeights } from "@/lib/advisor-chat";
 import type { Application } from "@/lib/f02Api";
@@ -219,7 +220,7 @@ function RoutingSnapshot({ snapshot }: { snapshot: PolicyInput | null }) {
       {objective.allowed_model_ids.length ? <ModelList ids={objective.allowed_model_ids} /> : "Theo catalog và quyền ứng dụng"}
     </dd></div>
     <div><dt className="inline font-medium">Dự phòng ưu tiên · </dt><dd className="inline">
-      {objective.explicit_fallback_models.length ? <ModelList ids={objective.explicit_fallback_models} /> : "Jev tự xếp hạng"}
+      {objective.explicit_fallback_models.length ? <ModelList ids={objective.explicit_fallback_models} /> : "Router tự xếp"}
     </dd></div>
     <div><dt className="inline font-medium">Trần ước tính · </dt><dd className="inline">
       {objective.max_estimated_cost_usd == null ? "—" : `${objective.max_estimated_cost_usd} USD`}
@@ -258,7 +259,9 @@ function ProposalCard({ app, proposal, onDecision }: { app: string; proposal: Pr
     <div className="flex flex-wrap items-center gap-2">
       <StatusBadge tone={proposal.status === "draft_created" ? "green" : "gray"}>{proposalStatus[proposal.status]}</StatusBadge>
       {proposal.validation.valid && <StatusBadge tone="green">Cấu hình hợp lệ</StatusBadge>}
-      <span>{proposal.base?.version ?? (proposal.effective ? `Kế thừa global ${proposal.effective.version}` : "Chưa có policy")}</span>
+      <span>{proposal.base?.version ?? (proposal.effective
+        ? `${proposal.before?.scope === "shared" ? "Policy dùng chung" : "Policy toàn hệ thống"} · ${proposal.effective.version}`
+        : "Chưa có policy")}</span>
     </div>
     <div className="overflow-x-auto"><table className="w-full text-left">
       <thead><tr><th className="p-2">Thay đổi</th><th className="p-2">Trước</th><th className="p-2">Sau</th></tr></thead>
@@ -344,8 +347,10 @@ function PreferenceEditor({ app, onSave }: { app: string; onSave: () => Promise<
         onChange={(event) => setValue({ ...value, p95_ms: event.target.valueAsNumber || null })} /></label>
       <label>Điểm chất lượng tối thiểu<input className={input} type="number" min="0" max="1" step="any" value={value.quality_floor ?? ""}
         onChange={(event) => setValue({ ...value, quality_floor: event.target.value || null })} /></label>
-      <label className="sm:col-span-2"><input type="checkbox" checked={value.scheduled}
-        onChange={(event) => setValue({ ...value, scheduled: event.target.checked })} /> Phân tích mỗi ngày UTC</label>
+      <div className="col-span-full border-t border-[var(--line)] pt-2">
+        <SettingSwitch label="Phân tích mỗi ngày UTC" checked={value.scheduled}
+          onChange={(scheduled) => setValue({ ...value, scheduled })} />
+      </div>
       <button type="submit" className={btnGhost} disabled={busy}>Xác nhận lưu ưu tiên</button>
     </form>}
     <ErrorNote message={error} />

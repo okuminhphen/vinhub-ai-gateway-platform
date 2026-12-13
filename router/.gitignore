@@ -1,0 +1,10 @@
+.venv/
+.cache/
+logs/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+data/work/
+data/benchmark/sql_dbs/
+.ruff_cache/

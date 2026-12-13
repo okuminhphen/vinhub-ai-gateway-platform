@@ -9,6 +9,8 @@ import { SlideOverDrawer, StatusBadge, btnGhost } from "@/components/ui";
 import { safetyFlagLabels, type ModelCall, type RequestTrace } from "@/lib/observability";
 import { decimals, formatLatency, integer, requestStatus, utcTime } from "../_observability/format";
 import { tr } from "@/lib/i18n";
+import { isIrtDecision, routingReasonText } from "@/lib/routingReason";
+import { useDisplayNames } from "@/components/DisplayNames";
 
 type DetailResult = { data: RequestTrace } | { error: number | "network" };
 
@@ -123,6 +125,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
   const routing = trace.routing;
   const rd = trace.routing_decision;
   const auxiliaryCalls = trace.auxiliary_calls ?? [];
+  const names = useDisplayNames();
   const attempts = routing?.fallback_models ?? [];
 
   const fields: [string, React.ReactNode][] = [
@@ -140,7 +143,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
           : tr("Có", "Yes")
         : tr("Không", "No"),
     ],
-    [tr("Lý do định tuyến", "Routing reason"), routing?.reason ?? "N/A"],
+    [tr("Lý do định tuyến", "Routing reason"), routingReasonText({ routing_reason: routing?.reason ?? null, routing_decision: rd }, names.model) ?? "N/A"],
     [
       tr("Cờ an toàn", "Safety flags"),
       trace.safety_flags?.length ? trace.safety_flags.map((flag) => safetyFlagLabels[flag] ?? flag).join(", ") : tr("Không ghi nhận", "None recorded"),
@@ -149,11 +152,16 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
 
   if (rd) {
     fields.push(
-      [tr("Chiến lược Jev", "Jev strategy"), rd.strategy],
+      [isIrtDecision(rd) ? tr("Chiến lược router", "Router strategy") : tr("Chiến lược Jev", "Jev strategy"), rd.strategy],
       [tr("Nguồn quyết định", "Decision source"), rd.decision.source],
       [tr("Ứng viên hợp lệ", "Eligible models"), `${rd.decision.candidate_count}`],
-      [tr("Xác suất chọn (Jev)", "Jev selection prob."), rd.decision.selection_probability == null ? "N/A" : `${Math.round(rd.decision.selection_probability * 100)}%`],
-      [tr("Độ trễ Jev", "Jev latency"), formatLatency(rd.routing_latency_ms)],
+      [
+        isIrtDecision(rd) ? tr("Xác suất trả lời đúng (IRT)", "P(correct) (IRT)") : tr("Xác suất chọn (Jev)", "Jev selection prob."),
+        rd.decision.selection_probability == null
+          ? "N/A"
+          : `${Math.round(rd.decision.selection_probability * 100)}%`,
+      ],
+      [isIrtDecision(rd) ? tr("Độ trễ router", "Router latency") : tr("Độ trễ Jev", "Jev latency"), formatLatency(rd.routing_latency_ms)],
     );
   } else if (classification) {
     fields.push(
@@ -162,7 +170,6 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       [tr("Độ tin cậy", "Confidence"), classification.confidence == null ? "N/A" : decimals.format(classification.confidence)],
     );
   }
-
   if (trace.experiment) {
     const trial = trace.experiment;
     fields.push(
@@ -212,7 +219,9 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
             <div className="mt-0.5 text-[var(--muted)]">{tokens(trace.pii_masked_count)} PII</div>
           </div>
           <div className="rounded-lg border border-[var(--line)] p-2.5">
-            <div className="font-semibold text-[var(--brand)]">3. {rd ? "Jev Router" : "Classifier"}</div>
+            <div className="font-semibold text-[var(--brand)]">
+              3. {rd ? (isIrtDecision(rd) ? "IRT Router" : "Jev Router") : "Classifier"}
+            </div>
             <div className="mt-0.5 truncate text-[var(--muted)]">
               {rd ? `${rd.strategy} · ${formatLatency(rd.routing_latency_ms)}` : (classification?.difficulty ?? "—")}
             </div>
@@ -229,7 +238,11 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       {/* Jev Probabilities */}
       {jevProbs.length > 0 && (
         <div className="space-y-2 rounded-xl border border-[var(--line)] p-3.5">
-          <h3 className="text-[13px] font-semibold text-[var(--ink)]">{tr("Phân phối chọn Jev (xác suất tương đối)", "Jev selection distribution")}</h3>
+          <h3 className="text-[13px] font-semibold text-[var(--ink)]">
+            {rd && isIrtDecision(rd)
+              ? tr("Xác suất trả lời đúng theo router IRT", "IRT router P(correct) per model")
+              : tr("Phân phối chọn Jev (xác suất tương đối)", "Jev selection distribution")}
+          </h3>
           <ul className="space-y-1.5">
             {jevProbs.map(([modelId, prob]) => (
               <li key={modelId} className="space-y-0.5">
@@ -250,7 +263,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
       {auxiliaryCalls.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-[13px] font-semibold text-[var(--ink)]">
-            {rd ? tr("Lượt định tuyến Jev", "Jev routing calls") : tr("Lượt phân loại", "Classification calls")}
+            {rd ? tr("Lượt định tuyến", "Routing calls") : tr("Lượt phân loại", "Classification calls")}
           </h3>
           <CallList calls={auxiliaryCalls} />
         </div>

@@ -1,8 +1,14 @@
+import logging
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+_PUBLIC_BASE_URL_ENV = "GATEWAY_PUBLIC_BASE_URL"
 
 
 class Settings(BaseSettings):
@@ -13,12 +19,15 @@ class Settings(BaseSettings):
     )
 
     # App
-    app_name: str = "AI20K Agent"
+    app_name: str = "VinHub"
     app_env: Literal["development", "production", "test"] = "development"
     app_port: int = Field(default=8000, ge=1, le=65535)
     app_host: str = "127.0.0.1"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     cors_origins: str = "http://localhost:3000"
+    # F02-05: origin công khai của Gateway (vd https://gateway.example.com) cho mẫu tích hợp.
+    # Để trống thì mẫu suy ra URL từ request, đủ cho môi trường local.
+    gateway_public_base_url: str = ""
 
     # LLM — cascade router: mỗi task type một model (bài học cost-management:
     # không đốt model mạnh cho việc classify). Judge PHẢI khác model generator
@@ -26,6 +35,20 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default="", repr=False)
     gemini_api_key: str = Field(default="", repr=False)
     groq_api_key: str = Field(default="", repr=False)
+    # Hãng của các model router IRT v3 chọn được (gọi thẳng API từng hãng, mỗi hãng một key).
+    anthropic_api_key: str = Field(default="", repr=False)
+    deepseek_api_key: str = Field(default="", repr=False)
+    dashscope_api_key: str = Field(default="", repr=False)
+    # Router IRT v3 (dịch vụ HTTP riêng, thư mục router/): bộ chọn model cho request model="auto".
+    router_url: str = "http://127.0.0.1:8090"
+    # Chế độ router khi policy không nói rõ (rỗng: suy từ chiến lược policy, mặc định can_bang).
+    router_mode: str = ""
+    router_timeout_ms: int = Field(default=2000, ge=100, le=30000)
+    # Model dùng khi router lỗi: model id trong catalog hoặc tên API (models.model_name).
+    router_default_model: str = ""
+    # Đọc lại sổ model của router (GET /health, /models) sau chừng này giây: model mới tự xuất hiện.
+    router_catalog_ttl_s: float = Field(default=60.0, ge=0, le=3600)
+    # Jev (cũ, không còn dùng để định tuyến; giữ để đọc cấu hình cũ).
     typesafe_api_key: str = Field(default="", repr=False)
     openrouter_api_key: str = Field(default="", repr=False)
     jev_provider: Literal["typesafe", "openrouter"] = "typesafe"
@@ -78,6 +101,55 @@ class Settings(BaseSettings):
 
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"
+
+    @field_validator("gateway_public_base_url", mode="before")
+    @classmethod
+    def _normalize_gateway_public_base_url(cls, value: object) -> object:
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            return value
+        value = value.strip().rstrip("/")
+        if not value:
+            return ""
+        try:
+            parts = urlsplit(value)
+            parts.port  # noqa: B018 - cổng sai định dạng ném ValueError
+        except ValueError:
+            parts = None
+        if (
+            parts is None
+            or parts.scheme not in ("http", "https")
+            or not parts.hostname
+            or parts.path
+            or parts.query
+            or parts.fragment
+            or "?" in value
+            or "#" in value
+            or parts.username is not None
+        ):
+            raise ValueError(
+                f"{_PUBLIC_BASE_URL_ENV} phải là origin http(s) có host, không có path, query hay fragment "
+                "(ví dụ https://gateway.example.com)"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _production_gateway_public_base_url_is_https(self) -> "Settings":
+        url = self.gateway_public_base_url
+        if self.app_env == "production" and url and urlsplit(url).scheme != "https":
+            raise ValueError(f"{_PUBLIC_BASE_URL_ENV} phải dùng https khi APP_ENV=production")
+        return self
+
+
+def log_gateway_public_base_url_status(settings: Settings) -> None:
+    """Cảnh báo lúc khởi động khi production chưa đặt URL công khai cho mẫu tích hợp (F02-05)."""
+    if settings.app_env == "production" and not settings.gateway_public_base_url:
+        logger.warning(
+            "%s chưa đặt: mẫu tích hợp F02-05 sẽ suy ra URL Gateway từ request "
+            "(có thể là IP hoặc http phía sau reverse proxy)",
+            _PUBLIC_BASE_URL_ENV,
+        )
 
 
 @lru_cache

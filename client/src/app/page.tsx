@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { useThemePreference } from "@/components/ThemeToggle";
 import { Logo } from "@/components/icons";
+import { APP_NAME } from "@/lib/brand";
 import { setLanguage, useLanguage } from "@/lib/i18n";
 import { landingContent } from "./landing-content";
 import styles from "./landing.module.css";
@@ -89,12 +90,14 @@ export default function LandingPage() {
       <header className={styles.header} data-scrolled={scrolled || undefined}>
         <div className={styles.headerInner}>
           <Link href="/" className={styles.brand}><Logo /></Link>
-          <nav aria-label="SmartRoute" className={styles.nav}>
+          <nav aria-label={APP_NAME} className={styles.nav}>
             {["values", "audience", "faq"].map((id, i) => <a key={id} href={"#" + id}>{t.nav[i]}</a>)}
           </nav>
           <div className={styles.tools}>
-            <button type="button" className={styles.chip} onClick={() => setLanguage(language === "vi" ? "en" : "vi")}>
-              {language === "vi" ? "EN" : "VI"}
+            <button type="button" className={styles.chip}
+              aria-label={language === "vi" ? "VI · Chuyển sang tiếng Anh" : "EN · Switch to Vietnamese"}
+              onClick={() => setLanguage(language === "vi" ? "en" : "vi")}>
+              {language.toUpperCase()}
             </button>
             <button type="button" className={styles.chip} aria-label={t.theme} title={t.theme}
               onClick={() => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark")}>

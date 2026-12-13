@@ -87,16 +87,19 @@ async def test_requires_auth_and_admin_role(client, services, auth_headers):
 
 async def test_policy_list_reports_limits_of_the_running_gateway(client, services, auth_headers, monkeypatch):
     admin, _, _ = auth_headers
-    config = ActiveRoutingSettings(max_cost_usd="0.031", request_timeout_ms=17300, attempt_timeout_ms=4100)
+    config = ActiveRoutingSettings(
+        max_cost_usd="0.031", max_input_tokens=8192, request_timeout_ms=17300, attempt_timeout_ms=4100,
+    )
     gateway = ActivePolicyGateway(Settings(_env_file=None), config, InMemoryTraceStore())
     monkeypatch.setattr(app.state, "gateway", gateway, raising=False)
     monkeypatch.setenv("F01_MAX_COST_USD", "0.07")
+    monkeypatch.setenv("F01_MAX_INPUT_TOKENS", "16384")
 
     response = await client.get("/api/v1/admin/routing-policies", headers=admin)
 
     assert response.status_code == 200
     assert response.json()["runtime_limits"] == {
-        "max_cost_usd": "0.031", "request_timeout_ms": 17300, "attempt_timeout_ms": 4100,
+        "max_cost_usd": "0.031", "max_input_tokens": 8192, "request_timeout_ms": 17300, "attempt_timeout_ms": 4100,
     }
 
 
@@ -104,16 +107,44 @@ async def test_policy_list_uses_current_environment_without_an_active_gateway(cl
     admin, _, _ = auth_headers
     monkeypatch.setattr(app.state, "gateway", None, raising=False)
     url = "/api/v1/admin/routing-policies"
-    for cost, request_ms, attempt_ms in (("0.012", 15000, 3300), ("0.023", 18000, 4200)):
+    for cost, limit, request_ms, attempt_ms in (("0.012", 8192, 15000, 3300), ("0.023", 32768, 18000, 4200)):
         monkeypatch.setenv("F01_MAX_COST_USD", cost)
+        monkeypatch.setenv("F01_MAX_INPUT_TOKENS", str(limit))
         monkeypatch.setenv("F01_REQUEST_TIMEOUT_MS", str(request_ms))
         monkeypatch.setenv("F01_ATTEMPT_TIMEOUT_MS", str(attempt_ms))
         response = await client.get(url, headers=admin)
 
         assert response.status_code == 200
         assert response.json()["runtime_limits"] == {
-            "max_cost_usd": cost, "request_timeout_ms": request_ms, "attempt_timeout_ms": attempt_ms,
+            "max_cost_usd": cost, "max_input_tokens": limit, "request_timeout_ms": request_ms, "attempt_timeout_ms": attempt_ms,
         }
+
+
+async def test_admin_can_create_patch_and_clear_a_policy_input_limit(client, services, auth_headers):
+    admin, _, _ = auth_headers
+    body = _policy_body(await _seed(client, admin))
+    path = "/api/v1/admin/routing-policies"
+    created = await client.post(path, headers=admin, json={
+        **body, "constraints": {**body["constraints"], "max_input_tokens": 4096},
+    })
+    assert created.status_code == 201
+    assert created.json()["constraints"]["max_input_tokens"] == 4096
+    policy_path = f"{path}/{created.json()['id']}"
+
+    patched = await client.patch(policy_path, headers=admin, json={
+        "constraints": {**body["constraints"], "max_input_tokens": 2048},
+    })
+    assert patched.status_code == 200
+    assert patched.json()["constraints"]["max_input_tokens"] == 2048
+    renamed = await client.patch(policy_path, headers=admin, json={"name": "Renamed limits policy"})
+    assert renamed.status_code == 200
+    assert renamed.json()["constraints"]["max_input_tokens"] == 2048
+
+    cleared = await client.patch(policy_path, headers=admin, json={
+        "constraints": {**body["constraints"], "max_input_tokens": None},
+    })
+    assert cleared.status_code == 200
+    assert "max_input_tokens" not in cleared.json()["constraints"]
 
 
 async def test_policy_runtime_limits_are_admin_only(client, services, auth_headers):

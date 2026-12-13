@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
+import { QueryProvider } from "@/components/QueryProvider";
+import { APP_NAME } from "@/lib/brand";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SmartRoute AI Gateway | P-135",
-  description: "Dashboard quản lý và theo dõi định tuyến của P-135.",
+  title: `${APP_NAME} | AI Gateway`,
+  description: `${APP_NAME} quản lý và theo dõi định tuyến đa mô hình AI.`,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" className={GeistSans.variable}>
-      <body>{children}</body>
+      <body>
+        <QueryProvider>{children}</QueryProvider>
+      </body>
     </html>
   );
 }

@@ -8,6 +8,7 @@ import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
+from functools import cache
 from hashlib import sha256
 from time import monotonic
 from typing import Annotated, Literal, cast
@@ -20,7 +21,7 @@ from src.config import Settings
 from src.db import is_postgres, open_postgres
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import ModelPrice as TracePrice
-from src.models.policy import Model, ModelSnapshot, PolicyVersion, Provider
+from src.models.policy import Model, ModelSnapshot, PolicyConstraints, PolicyVersion, Provider
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
 from src.models.routing_experiments import ExperimentManifest
 from src.services.catalog import catalog_revision, catalog_revision_matches
@@ -48,6 +49,7 @@ from src.services.prompt_routing import ProviderCircuitBreaker, RequestPII
 from src.services.provider_credentials import resolve_provider_key
 from src.services.response_cache import MAX_ENTRIES_PER_APP, MAX_ENTRY_BYTES, RULES_VERSION, ResponseCache
 from src.services.safety_rules import safety_rules_fingerprint
+from src.services.smart_routing.irt_router import IrtRouter
 from src.services.smart_routing.router import SmartRouter
 
 _PRICE_SCALE = Decimal(1_000_000)
@@ -68,6 +70,12 @@ def classifier_reasoning_effort(model: str) -> str | None:
     return None
 
 
+@cache
+def _classifier_input_overhead(version: ClassifierPromptVersion) -> int:
+    # Reserve the classifier template, delimiters and response schema.
+    return len(load_classifier_prompt(version).encode("utf-8")) + 512
+
+
 class ActiveRoutingSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="F01_", env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -82,12 +90,13 @@ class ActiveRoutingSettings(BaseSettings):
     response_pii_filter_overrides: str = ""
     playground_preview_version: str = ""
     playground_preview_until: AwareDatetime | None = None
-    max_input_tokens: int = Field(default=2048, ge=128, le=8192)
+    max_input_tokens: int = Field(default=32768, ge=128, le=131072)
     default_output_tokens: int = Field(default=256, ge=1, le=2048)
     max_output_tokens: int = Field(default=2048, ge=1, le=8192)
-    attempt_timeout_ms: int = Field(default=8000, ge=1, le=60000)
-    request_timeout_ms: int = Field(default=20000, ge=1, le=120000)
-    max_cost_usd: Decimal = Field(default=Decimal("0.01"), gt=0, le=10, allow_inf_nan=False)
+    # Router IRT chọn model suy luận (gpt-6.2-sol, gemini-4-*) cho câu khó; chúng thường cần hơn 10 giây.
+    attempt_timeout_ms: int = Field(default=25000, ge=1, le=60000)
+    request_timeout_ms: int = Field(default=60000, ge=1, le=120000)
+    max_cost_usd: Decimal = Field(default=Decimal("0.10"), gt=0, le=10, allow_inf_nan=False)
     classifier_model: str = "gpt-4o-mini"
     classifier_provider_id: str = ""
     classifier_prompt_version: ClassifierPromptVersion = "v1"
@@ -128,9 +137,11 @@ class ActiveRoutingSettings(BaseSettings):
 
     @property
     def classifier_reservation(self) -> int:
-        # The extra framing includes the delimiters, response schema and classifier template.
-        max_input = self.max_input_tokens + len(load_classifier_prompt(self.classifier_prompt_version).encode("utf-8")) + 512
-        maximum = (max_input * self.classifier_price_in + self.classifier_max_output * self.classifier_price_out)
+        return self.classifier_reservation_for(self.max_input_tokens)
+
+    def classifier_reservation_for(self, input_bound: int) -> int:
+        classifier_input = input_bound + _classifier_input_overhead(self.classifier_prompt_version)
+        maximum = classifier_input * self.classifier_price_in + self.classifier_max_output * self.classifier_price_out
         return _reserve(maximum / _PRICE_SCALE)
 
     def fingerprint(self, *, classifier_available: bool, environment: str) -> str:
@@ -250,7 +261,7 @@ class ActivePolicyGateway(Gateway):
         self, settings: Settings, config: ActiveRoutingSettings, traces: TraceStore,
         *, classifier: PromptClassifier | None = None, telemetry: TelemetryExporter | None = None,
         response_cache: ResponseCache | None = None,
-        smart_router: SmartRouter | None = None,
+        smart_router: IrtRouter | SmartRouter | None = None,
     ):
         super().__init__(
             {}, {}, traces, VersionedPricing((), use_recorded_cost=True), classifier=classifier,
@@ -274,7 +285,6 @@ class ActivePolicyGateway(Gateway):
             item.strip() for item in settings.f05_routing_experiment_live_apps.split(",") if item.strip()
         )
         self._egress_apps = {value.strip() for value in config.external_egress_app_ids.split(",") if value.strip()}
-        self._classifier_cost = config.classifier_reservation if classifier else 0
         self.routing_fingerprint = config.fingerprint(
             classifier_available=classifier is not None, environment=settings.app_env,
         )
@@ -448,6 +458,11 @@ class ActivePolicyGateway(Gateway):
             return False
         return bool(row and row["allow_external_egress"])
 
+    def _input_ceiling(self, constraints: PolicyConstraints) -> int:
+        server_ceiling = self._config.max_input_tokens
+        policy_ceiling = constraints.max_input_tokens
+        return server_ceiling if policy_ceiling is None else min(server_ceiling, policy_ceiling)
+
     def bind_snapshot(
         self, record: PolicyVersion, app_id: str, messages: list[ChatMessage], at: datetime,
         *, max_output_tokens: int | None = None,
@@ -460,22 +475,27 @@ class ActivePolicyGateway(Gateway):
             {"content": max((message.content, pii.mask(message.content)[0]), key=lambda text: len(text.encode("utf-8")))}
             for message in messages
         ])
-        if input_bound > self._config.max_input_tokens:
-            raise RoutingError(400, "VALIDATION_ERROR", "The input exceeds the gateway token reservation")
+        ceiling = self._input_ceiling(record.snapshot.constraints)
+        if input_bound > ceiling:
+            raise RoutingError(
+                400, "INPUT_TOO_LARGE",
+                f"The input is estimated at {input_bound} bytes including framing, exceeding the application's "
+                f"limit of {ceiling} bytes. This is a conservative byte-based estimate.",
+            )
         return self.plan_snapshot(record, app_id, at, input_bound=input_bound, max_output_tokens=max_output_tokens)
 
     def plan_snapshot(
         self, record: PolicyVersion, app_id: str, at: datetime, *, input_bound: int | None = None,
         max_output_tokens: int | None = None,
     ) -> RequestRouting:
-        """Build dispatch bindings without calling providers. Default to the configured input ceiling."""
+        """Build dispatch bindings without calling providers. Default to the effective input ceiling."""
         snapshot = record.snapshot
         if snapshot.application_id not in (None, app_id):
             raise RoutingError(503, "NO_ROUTE", "Routing policy does not match the application")
         config = self._config
-        if input_bound is None:
-            input_bound = config.max_input_tokens
         constraints = snapshot.constraints
+        if input_bound is None:
+            input_bound = self._input_ceiling(constraints)
         request_ms = min(constraints.max_latency_ms or config.request_timeout_ms, config.request_timeout_ms)
         # Reserve time for classification and a possible second provider attempt.
         attempt_ms = min(config.attempt_timeout_ms, max(1, request_ms * 2 // 5))
@@ -577,11 +597,13 @@ class ActivePolicyGateway(Gateway):
             for rule in snapshot.rules
         }
         defaults = {difficulty: task_routes.pop(("default", difficulty), ()) for difficulty in DIFFICULTIES}
+        uses_jev = snapshot.smart_routing is not None and self.smart_router is not None
+        classifier_cost = config.classifier_reservation_for(input_bound) if self.classifier is not None and not uses_jev else 0
         policy = PolicySnapshot(
             version=record.version, app_id=app_id, models=tuple(models), routes=defaults,
             task_routes=task_routes, uncertain_difficulty=snapshot.uncertain_difficulty,
             max_latency_ms=request_ms, max_cost_units=int(cost_limit * _COST_SCALE), allow_external_egress=allow_egress,
-            classifier_cost_units=self._classifier_cost, use_rubric_on_classifier_failure=False,
+            classifier_cost_units=classifier_cost, use_rubric_on_classifier_failure=False,
             fallback_on=frozenset(snapshot.fallback_on), injection_action=snapshot.injection_action,
             numbered_pii=True, response_pii_filter=config.pii_mode_for(app_id),
         )

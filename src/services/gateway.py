@@ -51,6 +51,7 @@ from src.services.prompt_routing import (
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
 from src.services.response_cache import STORE_ERRORS, CachedResponse, ResponseCache
 from src.services.smart_routing.contracts import FinalRoutingDecision, SmartRoutingObjective
+from src.services.smart_routing.irt_router import IrtRouter
 from src.services.smart_routing.request_extractor import DEFAULT_EXPECTED_OUTPUT_TOKENS
 from src.services.smart_routing.router import NoEligibleModelError, SmartRouter
 
@@ -94,6 +95,23 @@ class RequestRouting:
         return self.smart_routing or (self.cache_policy.smart_routing if self.cache_policy else None)
 
 
+def no_route_error(exc: NoEligibleModelError, *, include_models: bool) -> tuple[str, dict]:
+    """Thông điệp và `details` của NO_ROUTE: chỉ mã lý do, không có nội dung prompt.
+
+    Danh sách model chỉ dành cho dashboard; Gateway key chỉ nhận phần đếm theo mã lý do.
+    """
+    counts: dict[str, int] = {}
+    for item in exc.excluded_models:
+        counts[item.reason] = counts.get(item.reason, 0) + 1
+    details: dict = {"reason": "NO_ELIGIBLE_MODEL", "excluded_reasons": counts}
+    if include_models:
+        details["excluded_models"] = [{"model_id": i.model_id, "reason": i.reason} for i in exc.excluded_models]
+    if not counts:
+        return "No eligible model: no registered model satisfies the request and application policy", details
+    parts = ", ".join(f"{n} excluded by {reason}" for reason, n in counts.items())
+    return f"No eligible model: {parts}", details
+
+
 class Gateway:
     def __init__(
         self,
@@ -109,7 +127,7 @@ class Gateway:
         classifier_model_id: str | None = None,
         response_cache: ResponseCache | None = None,
         guardrail_resolver: Callable[[str], tuple[GuardrailPolicySnapshot, ...]] | None = None,
-        smart_router: SmartRouter | None = None,
+        smart_router: IrtRouter | SmartRouter | None = None,
     ) -> None:
         self.classifier = classifier
         # Định danh trùng với mục giá của classifier; mặc định suy ra từ tên model trong trace.
@@ -346,7 +364,8 @@ class Gateway:
                     at=created_at,
                 )
             except NoEligibleModelError as exc:
-                raise RoutingError(503, "NO_ROUTE", str(exc), request_id=request_id) from None
+                message, details = no_route_error(exc, include_models=dashboard)
+                raise RoutingError(503, "NO_ROUTE", message, request_id=request_id, details=details) from None
             ordered_chain = (smart_decision.selected_model, *smart_decision.fallback_models)
             dynamic_policy = replace(
                 policy,
@@ -357,7 +376,7 @@ class Gateway:
                 providers=routing.providers,
                 policies={dynamic_policy.app_id: dynamic_policy},
                 clock=self.clock,
-                classifier=None,  # Dynamic Jev routing bypasses legacy Easy/Medium/Hard classifier
+                classifier=None,  # Router IRT v3 chọn model; bỏ qua classifier Easy/Medium/Hard cũ
                 confidence_threshold=self.confidence_threshold,
                 classifier_timeout_ms=self.classifier_timeout_ms,
                 circuit_breaker=self.circuit_breaker,
@@ -491,16 +510,18 @@ class Gateway:
         }
         if smart_decision is not None:
             reason_by_source = {
+                "irt_router": "IRT router v3",
                 "jev": "Dynamic Jev smart routing",
                 "single_candidate": "Single eligible model (Jev bypassed)",
                 "deterministic_fallback": "Deterministic policy fallback",
             }
+            reason = reason_by_source.get(smart_decision.decision.source, "IRT router v3")
+            if smart_decision.strategy.startswith("irt_router") and smart_decision.decision.source == "deterministic_fallback":
+                reason = "IRT router unavailable; default model"
             updates["classification"] = None
             updates["routing_decision"] = smart_decision.model_dump(mode="json")
             if record.routing is not None:
-                updates["routing"] = record.routing.model_copy(
-                    update={"reason": reason_by_source.get(smart_decision.decision.source, "Dynamic Jev smart routing")}
-                )
+                updates["routing"] = record.routing.model_copy(update={"reason": reason})
             if smart_decision.decision.source == "jev":
                 jev_call = RequestAttempt(
                     model_id="jev-router",
@@ -550,7 +571,7 @@ class Gateway:
                 "routing_decision": trace.routing_decision,
                 "call_costs": {
                     key: [
-                        call.model_dump(mode="json", include={"status", "estimated_cost_usd"})
+                        call.model_dump(mode="json", include={"model_id", "status", "error_code", "estimated_cost_usd"})
                         for call in calls
                     ]
                     for key, calls in (("generation", trace.attempts), ("classifier", trace.auxiliary_calls))

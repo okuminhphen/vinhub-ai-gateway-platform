@@ -24,15 +24,40 @@ os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 OPENAI_ENDPOINT = "https://api.openai.com/v1"
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta"
 GROQ_ENDPOINT = "https://api.groq.com/openai/v1"
+# Điểm cuối tương thích OpenAI (chat/completions) của các hãng mà router IRT chọn được,
+# giống router/configs/providers.yaml. Mỗi hãng một key riêng.
+ANTHROPIC_ENDPOINT = "https://api.anthropic.com/v1"
+DEEPSEEK_ENDPOINT = "https://api.deepseek.com/v1"
+DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 
 # SDK dùng httpx hoặc httpx2 tuỳ đường gọi nên nhận lỗi của cả hai.
 _TIMEOUT_ERRORS = (APITimeoutError, httpx.TimeoutException, httpx2.TimeoutException)
 _TRANSPORT_ERRORS = (httpx.TransportError, httpx2.TransportError, ConnectionError)
 _HTTP_STATUS_ERRORS = (httpx.HTTPStatusError, httpx2.HTTPStatusError)
 
-Vendor = Literal["openai", "gemini", "groq"]
+Vendor = Literal["openai", "gemini", "groq", "anthropic", "deepseek", "alibaba"]
 _MODEL_SEGMENT = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
-_VENDOR_ENDPOINTS: dict[Vendor, str] = {"openai": OPENAI_ENDPOINT, "gemini": GEMINI_ENDPOINT, "groq": GROQ_ENDPOINT}
+_VENDOR_ENDPOINTS: dict[Vendor, str] = {
+    "openai": OPENAI_ENDPOINT, "gemini": GEMINI_ENDPOINT, "groq": GROQ_ENDPOINT,
+    "anthropic": ANTHROPIC_ENDPOINT, "deepseek": DEEPSEEK_ENDPOINT, "alibaba": DASHSCOPE_ENDPOINT,
+}
+# Hãng gọi qua điểm cuối tương thích OpenAI: LiteLLM dùng tiền tố openai/ với api_base của hãng.
+OPENAI_COMPATIBLE_VENDORS: frozenset[Vendor] = frozenset({"anthropic", "deepseek", "alibaba"})
+_COMPATIBLE_ENDPOINTS: dict[str, Vendor] = {
+    ANTHROPIC_ENDPOINT: "anthropic", DEEPSEEK_ENDPOINT: "deepseek", DASHSCOPE_ENDPOINT: "alibaba",
+}
+_COMPATIBLE_KEYS: dict[Vendor, str] = {
+    "anthropic": "ANTHROPIC_API_KEY", "deepseek": "DEEPSEEK_API_KEY", "alibaba": "DASHSCOPE_API_KEY",
+}
+_VENDOR_KEYS: dict[Vendor, str] = {
+    "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", **_COMPATIBLE_KEYS,
+}
+
+
+def official_connections() -> dict[Vendor, dict[str, str]]:
+    """Endpoint chính thức và biến key của từng hãng; form provider trên dashboard phải khớp bảng này."""
+    return {vendor: {"base_url": endpoint, "secret_ref": _VENDOR_KEYS[vendor]}
+            for vendor, endpoint in _VENDOR_ENDPOINTS.items()}
 
 
 def official_vendor(endpoint: str, secret_ref: str, model_name: str) -> Vendor | None:
@@ -48,6 +73,9 @@ def official_vendor(endpoint: str, secret_ref: str, model_name: str) -> Vendor |
         return "openai"
     if endpoint == GEMINI_ENDPOINT and (managed or secret_ref == "GEMINI_API_KEY"):
         return "gemini"
+    vendor = _COMPATIBLE_ENDPOINTS.get(endpoint)
+    if vendor is not None and (managed or secret_ref == _COMPATIBLE_KEYS[vendor]):
+        return vendor
     return None
 
 
@@ -133,7 +161,8 @@ def classify_error(error: Exception) -> tuple[ProviderErrorKind, int | None]:
         status = getattr(error, "status_code", None)
     if not isinstance(status, int):
         return "unknown", None
-    if status == 429:
+    # 402: tài khoản provider hết số dư (DeepSeek). Coi như hết hạn mức, giống 429 insufficient_quota của OpenAI.
+    if status in (402, 429):
         return "rate_limited", status
     if 500 <= status < 600:
         return "server_error", status
@@ -160,7 +189,8 @@ class LiteLLMProvider:
             raise ValueError("Prepared input exceeds the token reservation")
 
         openai_reasoning = binding.vendor == "openai" and openai_reasoning_model(binding.model_name)
-        gemini_reasoning = binding.vendor == "gemini" and binding.model_name.startswith("gemini-3")
+        # Gemini 3 và 4 mặc định suy nghĩ lâu; đặt mức suy luận thấp để không vượt thời gian chờ mỗi lượt.
+        gemini_reasoning = binding.vendor == "gemini" and binding.model_name.startswith(("gemini-3", "gemini-4"))
         token_parameter = "max_completion_tokens" if openai_reasoning or binding.vendor == "groq" else "max_tokens"
         options = {token_parameter: binding.max_output_tokens}
         if binding.reasoning_effort is not None:
@@ -173,6 +203,12 @@ class LiteLLMProvider:
             options["reasoning_effort"] = effort
         elif openai_reasoning or gemini_reasoning:
             options["reasoning_effort"] = default_reasoning_effort(binding.model_name)
+        if binding.vendor == "anthropic":
+            # Endpoint tương thích OpenAI của Anthropic bật suy nghĩ mặc định với Claude 5.x, đếm token suy nghĩ
+            # vào max_tokens nhưng bỏ phần đó khỏi phản hồi: câu dài trả nội dung rỗng (finish_reason=length).
+            # reasoning_effort none/low không tắt được (đo 10/12); chỉ "thinking: disabled" tắt được.
+            options.pop("reasoning_effort", None)
+            options["extra_body"] = {"thinking": {"type": "disabled"}}
         temperature = body.get("temperature")
         if temperature is not None and not openai_reasoning:
             if binding.vendor != "gemini" or "temperature" in (
@@ -182,9 +218,10 @@ class LiteLLMProvider:
 
         # Keep the API version in the explicit Gemini base URL sent to LiteLLM.
         base_url = _VENDOR_ENDPOINTS[binding.vendor]
+        prefix = "openai" if binding.vendor in OPENAI_COMPATIBLE_VENDORS else binding.vendor
         try:
             result = await litellm.acompletion(
-                model=f"{binding.vendor}/{binding.model_name}", messages=messages, api_base=base_url,
+                model=f"{prefix}/{binding.model_name}", messages=messages, api_base=base_url,
                 api_key=binding.api_key, timeout=binding.timeout_seconds, num_retries=0, max_retries=0,
                 stream=False, **{"no-log": True}, **options,
             )
@@ -194,9 +231,9 @@ class LiteLLMProvider:
                 raise ProviderTimeoutError from None
             if kind == "unknown":
                 raise
-            # 429 và 503 là lượt bị từ chối trước khi sinh nội dung: ghi usage bằng 0.
+            # 402, 429 và 503 là lượt bị từ chối trước khi sinh nội dung: ghi usage bằng 0.
             usage = None
-            if status in (429, 503):
+            if status in (402, 429, 503):
                 usage = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
             # Bỏ ngoại lệ gốc: nội dung của nó có thể chứa key hoặc dữ liệu của provider.
             raise ProviderCallError(kind, status_code=status, usage=usage) from None

@@ -6,7 +6,7 @@ import styles from "./flow.module.css";
 
 type Vec = [number, number, number];
 
-/** Ứng dụng bên trái, SmartRoute ở giữa, các mô hình bên phải. */
+/** Ứng dụng bên trái, VinHub ở giữa, các mô hình bên phải. */
 const APPS: Vec[] = [[-2, -0.8, 0.35], [-2, 0, -0.3], [-2, 0.8, 0.35]];
 const HUB: Vec = [0, 0, 0];
 const MODELS: Vec[] = [[2, -0.95, -0.3], [2, -0.32, 0.35], [2, 0.32, -0.3], [2, 0.95, 0.35]];
@@ -27,7 +27,7 @@ const arc = (a: Vec, b: Vec, t: number, lift = 0.28): Vec => [
 ];
 
 /**
- * Cảnh 3D vẽ bằng canvas 2D: các gói yêu cầu chạy từ ứng dụng qua SmartRoute tới mô hình,
+ * Cảnh 3D vẽ bằng canvas 2D: các gói yêu cầu chạy từ ứng dụng qua VinHub tới mô hình,
  * góc máy đổi theo bước đang xem. Tắt chuyển động khi người dùng bật giảm chuyển động.
  */
 export function FlowScene({ step, labels }: { step: number; labels: SceneLabels }) {
@@ -108,7 +108,7 @@ export function FlowScene({ step, labels }: { step: number; labels: SceneLabels 
       ctx.stroke();
     };
 
-    /** Vòng tròn quanh lõi SmartRoute, xoay chậm. */
+    /** Vòng tròn quanh lõi VinHub, xoay chậm. */
     const ring = (radius: number, tiltA: number, tiltB: number, alpha: number, color: string) => {
       ctx.strokeStyle = `rgba(${color},${alpha})`;
       ctx.lineWidth = 1.3;
@@ -139,7 +139,7 @@ export function FlowScene({ step, labels }: { step: number; labels: SceneLabels 
         spawn = 380;
         packets.push({ app: Math.floor(Math.random() * APPS.length), model: Math.floor(Math.random() * MODELS.length), t: 0 });
       }
-      // Bước 1 gói tin dừng ở SmartRoute; bước 2 đi tiếp tới mô hình.
+      // Bước 1 gói tin dừng ở VinHub; bước 2 đi tiếp tới mô hình.
       packets = packets.filter((p) => (p.t += dt / 1500) < (s === 0 ? 1 : 2));
     };
 

@@ -568,6 +568,10 @@ def sanitize_response(text: str) -> str:
     return cleaned
 
 
+# Lý do bỏ model vì không còn đủ thời gian cho một lượt gọi.
+_TIME_SKIPS = frozenset({"deadline_exhausted", "insufficient_time"})
+
+
 def _attempt_failure_code(outcome: AttemptOutcome) -> Literal["request_deadline", "provider_error"]:
     """Mã lỗi cuối khi lượt vừa gọi là lý do kết thúc request."""
     return "request_deadline" if outcome == "timeout" else "provider_error"
@@ -1001,6 +1005,7 @@ class PromptRouter:
     ) -> RoutingResult:
         tried: set[str] = set()
         internal_only = False
+        out_of_time = False
         for model_id in route:
             # FR-004: bỏ mục trùng, model không hợp lệ hoặc vượt ngân sách trước khi gửi.
             if model_id in tried:
@@ -1014,6 +1019,7 @@ class PromptRouter:
                 reason = "egress_denied"
             reason = reason or budget.check(candidate, self._clock.now_ms())
             if reason is not None:
+                out_of_time = out_of_time or (bool(tried) and reason in _TIME_SKIPS)
                 trace.skip(model_id, reason, self._clock.now_ms())
                 continue
             # FR-006: quyết định egress và che PII trên payload riêng của lượt này.
@@ -1026,6 +1032,7 @@ class PromptRouter:
             # Chuẩn bị payload có thể tiêu thời gian: kiểm tra lại ngay trước dispatch.
             reason = budget.check(candidate, self._clock.now_ms())
             if reason is not None:
+                out_of_time = out_of_time or (bool(tried) and reason in _TIME_SKIPS)
                 trace.skip(model_id, reason, self._clock.now_ms())
                 continue
 
@@ -1052,7 +1059,12 @@ class PromptRouter:
             if outcome == "success":
                 return self._publish(request, answer, budget, pii, policy.response_pii_filter)
             if attempt.output_error:
-                return RoutingResult.fail(request.request_id, attempt.output_error)
+                # F01-07: phản hồi rỗng (hết token khi chưa có nội dung, hoặc không trả nội dung) là lỗi của
+                # model, không phải của request: thử model tiếp theo nếu request còn hạn. Hết model thì trả
+                # đúng mã này (xem cuối vòng lặp).
+                if budget.expired(self._clock.now_ms()):
+                    return RoutingResult.fail(request.request_id, "request_deadline")
+                continue
             # F01-07: chỉ loại lỗi policy cho phép mới được thử model tiếp theo.
             if attempt.failure not in policy.fallback_on:
                 return RoutingResult.fail(request.request_id, _attempt_failure_code(outcome))
@@ -1062,8 +1074,15 @@ class PromptRouter:
 
         if budget.expired(self._clock.now_ms()):
             return RoutingResult.fail(request.request_id, "request_deadline")
+        last_output_error = trace.attempts[-1].closed.output_error if trace.attempts else None
+        if last_output_error:
+            return RoutingResult.fail(request.request_id, last_output_error)
         if trace.source == "explicit" and trace.attempts:
             return RoutingResult.fail(request.request_id, _attempt_failure_code(trace.attempts[-1].closed.outcome))
+        # Model còn lại bị bỏ vì không đủ thời gian sau các lượt lỗi: đó là hết deadline (504), không phải
+        # hết model hợp lệ (503 NO_ROUTE).
+        if trace.attempts and out_of_time:
+            return RoutingResult.fail(request.request_id, "request_deadline")
         return RoutingResult.fail(request.request_id, "no_route")
 
     def _publish(

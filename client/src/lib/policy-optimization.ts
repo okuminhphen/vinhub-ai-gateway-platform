@@ -37,7 +37,7 @@ export type Proposal = {
   base: PolicyRef | null;
   effective: PolicyRef | null;
   preference_version: number;
-  before: PolicyInput | null;
+  before: (PolicyInput & { scope?: "shared" | null }) | null;
   after: PolicyInput;
   diff: { field: string; before: ProposalValue; after: ProposalValue }[];
   eligible: boolean;

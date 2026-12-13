@@ -6,7 +6,7 @@
 
 ```text
 ┌─────────────┬─────────────────────────────────────────────────┐
-│ SmartRoute  │ Overview                           [Vai trò ▾] │
+│ VinHub      │ Overview                           [Vai trò ▾] │
 │ Overview    │ [Ứng dụng ▾]  [Model ▾]  [Khoảng thời gian ▾]    │
 │ Applications│ Requests   Chi phí   P95   Tỷ lệ lỗi   Fallback │
 │ Playground  │ Requests theo ngày  │ Model trả kết quả         │
@@ -21,7 +21,7 @@
 
 ```text
 ┌─────────────┬─────────────────────────────────────────────────┐
-│ SmartRoute  │ Overview                           [Vai trò ▾] │
+│ VinHub      │ Overview                           [Vai trò ▾] │
 │ Overview    │ [Ứng dụng ▾]  [Model ▾]  [Khoảng thời gian ▾]    │
 │ Applications│ Requests · Chi phí · P95 · Lỗi · Fallback      │
 │ Playground  │ Request gần đây                   [Xem tất cả] │

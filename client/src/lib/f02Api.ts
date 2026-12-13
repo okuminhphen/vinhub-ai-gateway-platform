@@ -27,6 +27,9 @@ export type ModelLabel = { id: string; model_name: string; provider: string };
 export type CallCost = {
   status: "success" | "timeout" | "error" | "cancelled";
   estimated_cost_usd: string | null;
+  /** Chỉ Playground/dashboard có; dữ liệu cũ thì vắng. */
+  model_id?: string;
+  error_code?: string | null;
 };
 export type SmartRoutingDecision = {
   request_id: string;
@@ -36,7 +39,7 @@ export type SmartRoutingDecision = {
   selected_provider: string;
   fallback_models: string[];
   decision: {
-    source: "jev" | "single_candidate" | "deterministic_fallback" | "explicit_model";
+    source: "irt_router" | "jev" | "single_candidate" | "deterministic_fallback" | "explicit_model";
     selection_probability: number | null;
     candidate_probabilities: Record<string, number>;
     candidate_count: number;

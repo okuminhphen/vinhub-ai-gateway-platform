@@ -21,6 +21,7 @@ RoutingStrategy = Literal[
 ]
 
 DecisionSource = Literal[
+    "irt_router",
     "jev",
     "single_candidate",
     "deterministic_fallback",

@@ -39,7 +39,7 @@ Platform Admin xác nhận kích hoạt bản nháp có cấu hình hợp lệ v
 
 ### F03-11 — Xác minh catalog trước khi dùng trong policy mới
 
-- Catalog hỗ trợ OpenAI, Gemini và Groq. Backend giải `secret_ref` từ cấu hình server, gọi endpoint chính thức với thời gian chờ giới hạn và chỉ lưu provider nếu kết nối thành công. Lỗi thiếu key, key sai, quyền, quota và timeout có mã riêng. Lỗi tạm thời cho phép Admin thử lại. API, UI, audit và log không lộ key.
+- Catalog hỗ trợ OpenAI, Gemini và Groq, cùng Anthropic, DeepSeek và Alibaba (DashScope) qua điểm cuối tương thích OpenAI cho các model router IRT chọn được (migration 027 tạo sẵn 5 provider `irt_*`). Backend giải `secret_ref` từ cấu hình server, gọi endpoint chính thức với thời gian chờ giới hạn và chỉ lưu provider nếu kết nối thành công. Lỗi thiếu key, key sai, quyền, quota và timeout có mã riêng. Lỗi tạm thời cho phép Admin thử lại. API, UI, audit và log không lộ key.
 - Admin chọn provider đã xác minh, chọn model từ danh sách hãng cung cấp hoặc nhập đúng model ID, giới hạn context/đầu ra và giá. Backend gọi đúng model bằng prompt tổng hợp cố định và chỉ ghi nhận xác minh sau khi có nội dung văn bản. Lỗi quyền gọi model được gắn với trường model.
 - Probe, Validate Policy và runtime F01 dùng cùng điều kiện chat. `capabilities.chat=false` chặn gọi thử và làm model không hợp lệ cho tuyến chat. Model cũ bỏ trống trường này tiếp tục đủ điều kiện chat nếu đạt các kiểm tra khác.
 - Probe provider/model hoàn tất trước giao dịch ghi. Kiểm tra lại dữ liệu được dùng để probe và ràng buộc duy nhất trong giao dịch. Nếu cấu hình thay đổi, trả xung đột để Admin thử lại.
@@ -52,7 +52,7 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 
 ### F03-05 đến F03-07 — Giới hạn và mặc định trong editor
 
-- Form tạo policy điền trần chi phí và độ trễ từ `runtime_limits` của API. Bỏ trống dùng giới hạn server. Giá trị nhập vượt trần hiện lỗi cạnh trường và chặn lưu. Form sửa giữ các giá trị đã lưu khi mở, kể cả trường rỗng. Giá trị cũ vượt trần vẫn có thể được lưu lại nếu giữ nguyên, với giới hạn thực thi do Gateway áp dụng.
+- **F03/F01** — Routing Policy editor hiển thị trần input (từ 128 byte), chi phí (USD/request) và độ trễ (ms). Tạo policy mới để trống cả ba ô để kế thừa mức server từ `runtime_limits`. Khi sửa hoặc nhân bản, editor nạp giá trị đã lưu. Giá trị mới vượt trần server hiện lỗi cạnh trường và chặn lưu. Giá trị quá trần đã có trên policy đang sửa được giữ nếu giữ nguyên ô đó, với trần server vẫn áp dụng khi thực thi. Editor thông báo khi thấy `quality_floor` đã lưu và gửi `quality_floor: null` khi lưu vì Jev chưa có nguồn chấm chất lượng. Snapshot thiếu trần input riêng giữ nguyên `config_hash`.
 - Form tạo mặc định chọn `medium` khi classifier thiếu tín hiệu và trả lỗi khi hết ứng viên. Mặc định tick bốn lỗi fallback gồm timeout, 429, 5xx và lỗi kết nối. Admin có thể bật thêm lỗi xác thực provider. Form sửa giữ các lựa chọn đã lưu.
 - Ô ngưỡng chất lượng ở trạng thái khóa cho tới khi có nguồn chất lượng F05. Giá trị đã lưu được giữ khi tạo phiên bản mới. Nếu Admin bấm **Bỏ ngưỡng**, phiên bản mới lưu `quality_floor: null`.
 
@@ -74,7 +74,7 @@ Platform Admin nhập hoặc thay key trong Models. Backend xác minh tại endp
 
 ### F03-09, F03-10 — Xác nhận và lịch sử
 
-- Kích hoạt và khôi phục đều bắt buộc có lý do dài 10–500 ký tự sau khi bỏ khoảng trắng đầu cuối. Lý do và audit được ghi cùng giao dịch cập nhật phiên bản active.
+- Kích hoạt, khôi phục và triển khai policy dùng chung đều bắt buộc có lý do dài 20–500 ký tự và có ít nhất 3 từ sau khi bỏ khoảng trắng đầu cuối, không chứa từ gõ lặp một chữ cái (ví dụ `jjjjj`), để lịch sử audit đọc được (nhận xét mentor 08/12, L135-310). Lý do và audit được ghi cùng giao dịch cập nhật phiên bản active.
 - Duyệt rubric hoặc tiêu chí lấy người duyệt từ phiên Admin phía server. Với `F03_REQUIRE_SECOND_APPROVER=true`, người đã duyệt bộ tiêu chí không thể xác nhận kích hoạt hoặc khôi phục bằng bộ đó. Dữ liệu cũ có người duyệt rỗng, hiển thị “Chưa ghi nhận” và giữ nguyên hiệu lực bằng chứng.
 - Màn Routing Policy hiển thị bản nháp, phiên bản đang áp dụng và phiên bản đã thay thế. API giữ các trạng thái đánh giá để tương thích với lịch sử F05.
 - Server kiểm tra catalog, snapshot và xác nhận Admin khi kích hoạt. Client cũ có thể gửi `evaluation_run_id` để yêu cầu đối chiếu kết quả F05.

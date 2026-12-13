@@ -64,6 +64,7 @@ class TraceWriteError(RuntimeError):
 
 @dataclass(frozen=True)
 class TraceQuery:
+    reporting_application_id: str | None = field(default=None, kw_only=True)
     fallback_used: bool | None = field(default=None, kw_only=True)
     error_code: RequestError | None = field(default=None, kw_only=True)
     attempt_status: AttemptStatus | None = field(default=None, kw_only=True)
@@ -170,6 +171,9 @@ class InMemoryTraceStore:
                 trace
                 for trace in self._traces.values()
                 if (scope is None or trace.application_id in scope)
+                and (query.reporting_application_id is None or query.reporting_application_id in (
+                    trace.application_id, trace.reporting_application_id,
+                ))
                 and (query.start is None or trace.created_at >= query.start)
                 and (query.end is None or trace.created_at < query.end)
                 and (query.status is None or trace.status == query.status)
@@ -286,9 +290,11 @@ def _filtered_traces(
     end: datetime | None,
     recorded_before: datetime | None = None,
 ) -> tuple[RequestTrace, ...]:
+    read_scope(caller, application_id)
     return store.snapshot(
-        read_scope(caller, application_id),
-        TraceQuery(start=start, end=end, model_id=model_id, recorded_before=recorded_before),
+        read_scope(caller),
+        TraceQuery(start=start, end=end, model_id=model_id, recorded_before=recorded_before,
+                   reporting_application_id=application_id),
     )
 
 
@@ -603,7 +609,8 @@ def request_history(
     cursor: str | None = None,
     limit: int = 25,
 ) -> RequestHistoryPage:
-    scope = read_scope(caller, application_id)
+    read_scope(caller, application_id)
+    scope = read_scope(caller)
     position = _decode_cursor(cursor) if cursor is not None else None
     rows = store.snapshot(
         scope,
@@ -611,6 +618,7 @@ def request_history(
             start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1,
             fallback_used=fallback_used, error_code=error_code,
             attempt_status=attempt_status, attempt_error_code=attempt_error_code, safety_flag=safety_flag,
+            reporting_application_id=application_id,
         ),
     )
     page = rows[:limit]
@@ -620,7 +628,12 @@ def request_history(
         next_cursor = urlsafe_b64encode(last.model_dump_json().encode()).decode()
     resolved_pricing = pricing.resolve()
     return RequestHistoryPage(
-        items=[RequestHistoryItem.model_validate(resolved_pricing.price_trace(trace), from_attributes=True) for trace in page],
+        items=[
+            RequestHistoryItem.model_validate(
+                resolved_pricing.price_trace(trace), from_attributes=True,
+            ).model_copy(update={"application_id": trace.reporting_application_id or trace.application_id})
+            for trace in page
+        ],
         next_cursor=next_cursor,
     )
 

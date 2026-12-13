@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Card, DataTable, ErrorNote, SegmentTabs, SlideOverDrawer, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { SharedPolicyDeploymentPanel } from "@/components/SharedPolicyDeploymentPanel";
+import { AUDIT_REASON_MIN_CHARS, auditReasonHint, isAuditReasonValid } from "@/lib/auditReason";
 import type { Application } from "@/lib/f02Api";
 import { messageOf, type CatalogModel } from "@/lib/f03Api";
 import {
@@ -70,7 +71,7 @@ function ActivateGuardrailPanel({
   const allowed = Boolean(detach) || policy.status !== "active";
   const actionLabel = detach ? tr("Gỡ policy", "Detach policy")
     : action === "rollback" ? tr("Khôi phục phiên bản", "Restore version") : tr("Kích hoạt phiên bản", "Activate version");
-  const reasonValid = reason.trim().length >= 10;
+  const reasonValid = isAuditReasonValid(reason);
 
   async function apply() {
     setBusy(true);
@@ -105,10 +106,10 @@ function ActivateGuardrailPanel({
         <textarea
           className={input}
           rows={2}
-          minLength={10}
+          minLength={AUDIT_REASON_MIN_CHARS}
           maxLength={500}
           value={reason}
-          placeholder={tr("Nhập tối thiểu 10 ký tự để lưu lịch sử kiểm toán…", "Enter at least 10 characters for audit log…")}
+          placeholder={auditReasonHint()}
           onChange={(e) => {
             setReason(e.target.value);
             setConfirmed(false);
@@ -166,21 +167,31 @@ export function GuardrailPoliciesPanel({
   const [detachTarget, setDetachTarget] = useState<GuardrailPolicyList["active_versions"][number]>();
   const [simulateTarget, setSimulateTarget] = useState<GuardrailPolicyVersion>();
   const [manageAppsPolicy, setManageAppsPolicy] = useState<GuardrailPolicyVersion>();
-  const [versions, setVersions] = useState<{ name: string; items: GuardrailPolicyVersion[] }>();
+  const [versions, setVersions] = useState<{ policyId: string; name: string; items: GuardrailPolicyVersion[] }>();
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
 
   const appNames = new Map(apps.map((app) => [app.id, app.name]));
   const policyById = new Map(policies.items.map((policy) => [policy.id, policy]));
   const detachPolicy = detachTarget && policyById.get(detachTarget.policy_id);
   const nameOf = (appId: string | null) => appId ? appNames.get(appId) ?? appId : tr("Dùng chung", "Shared");
+  const query = search.trim().toLowerCase();
+  const filteredPolicies = query
+    ? policies.items.filter(
+        (p) =>
+          p.name.toLowerCase().includes(query) ||
+          p.version.toLowerCase().includes(query) ||
+          (p.description ?? "").toLowerCase().includes(query),
+      )
+    : policies.items;
 
   async function showVersions(policy: GuardrailPolicyVersion) {
     setLoadingVersions(true);
     setError("");
     try {
       const res = await guardrailApi.versions(policy.id);
-      setVersions({ name: policy.name, items: res.items });
+      setVersions({ policyId: policy.id, name: policy.name, items: res.items });
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -193,20 +204,32 @@ export function GuardrailPoliciesPanel({
       <PoliciesHeader
         tab="guardrail"
         actions={
-          <button
-            className={btnPrimary}
-            type="button"
-            onClick={() => {
-              setActivateTarget(undefined);
-              setSimulateTarget(undefined);
-              setDetachTarget(undefined);
-              setVersions(undefined);
-              setManageAppsPolicy(undefined);
-              setEdit(null);
-            }}
-          >
-            + {tr("Tạo policy", "Create policy")}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {policies.items.length > 0 && (
+              <input
+                type="search"
+                className="h-[34px] w-56 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)]"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={tr("Tìm Guardrail Policy…", "Search Guardrail Policies…")}
+                aria-label={tr("Tìm Guardrail Policy", "Search Guardrail Policies")}
+              />
+            )}
+            <button
+              className={btnPrimary}
+              type="button"
+              onClick={() => {
+                setActivateTarget(undefined);
+                setSimulateTarget(undefined);
+                setDetachTarget(undefined);
+                setVersions(undefined);
+                setManageAppsPolicy(undefined);
+                setEdit(null);
+              }}
+            >
+              + {tr("Tạo policy", "Create policy")}
+            </button>
+          </div>
         }
       />
 
@@ -225,8 +248,9 @@ export function GuardrailPoliciesPanel({
       {subTab === "library" ? (
         <Card className="overflow-hidden p-0">
           <DataTable
-            rows={policies.items}
+            rows={filteredPolicies}
             rowKey={(row) => row.id}
+            pageSize={8}
             empty={tr("Chưa có Guardrail Policy.", "No Guardrail Policies yet.")}
             columns={[
               {
@@ -335,6 +359,7 @@ export function GuardrailPoliciesPanel({
           <DataTable
             rows={history}
             rowKey={(row) => row.id}
+            pageSize={10}
             empty={tr("Chưa có lịch sử kích hoạt Guardrail.", "No guardrail activation history yet.")}
             columns={[
               { header: tr("Ứng dụng", "Application"), cell: (row) => <span className="font-medium">{nameOf(row.application_id)}</span> },
@@ -489,13 +514,16 @@ export function GuardrailPoliciesPanel({
           <DataTable
             rows={versions.items}
             rowKey={(row) => row.version}
+            pageSize={6}
             empty={tr("Chưa có phiên bản.", "No versions.")}
             columns={[
               { header: tr("Phiên bản", "Version"), cell: (row) => <code className="font-mono text-xs">{row.version}</code> },
               { header: tr("Cấu hình bảo vệ", "Posture"), cell: (row) => <PostureSummary policy={row} /> },
               { header: tr("Trạng thái", "Status"), cell: (row) => <GuardrailStatusBadge policy={row} /> },
-              { header: tr("App đang dùng", "Apps"),
-                cell: (row) => policies.active_versions.filter((item) => item.version === row.version).length },
+              {
+                header: tr("App đang dùng", "Apps"),
+                cell: (row) => policies.active_versions.filter((item) => item.version === row.version).length,
+              },
               {
                 header: tr("Thao tác", "Actions"),
                 className: "text-right",
@@ -508,6 +536,7 @@ export function GuardrailPoliciesPanel({
                         setVersions(undefined);
                         setEdit(undefined);
                         setActivateTarget(undefined);
+                        setDetachTarget(undefined);
                         setSimulateTarget(row);
                       }}
                     >
@@ -521,6 +550,7 @@ export function GuardrailPoliciesPanel({
                           setVersions(undefined);
                           setEdit(undefined);
                           setSimulateTarget(undefined);
+                          setDetachTarget(undefined);
                           setActivateTarget(row);
                         }}
                       >
