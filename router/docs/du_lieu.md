@@ -62,7 +62,7 @@ Xem [`bo_cham.md`](bo_cham.md).
 | `data/benchmark/requests.jsonl` | 3.865 câu (bản 3): request, đáp án, cách chấm |
 | `data/benchmark/matrix.jsonl.gz` | Câu trả lời nguyên văn của 35.423 ô (model, câu), kèm điểm, giám khảo, token, tiền |
 | `data/benchmark/cell_scores.jsonl` | Điểm 0–10 của từng ô |
-| `data/benchmark/cell_cost_latency.npz` | Đúng/sai, tiền, độ trễ thật của các ô; ô test đủ 12 × 304 |
+| `data/benchmark/cell_cost_latency.npz` | Đúng/sai và tiền thật của các ô, độ trễ **ước tính** (thời gian tới token đầu tiên + token ra / tốc độ, theo số công bố trong `artifacts/cost_latency/latency_public.json`, không phải đo); ô test đủ 12 × 304 |
 | `data/benchmark/test_item_params.npz` | (a, b, p_group) của 304 câu test theo bộ đoán đang dùng, cho regression gate (`scripts/export_test_item_params.py`) |
 | `data/bo_phu/requests_natural.jsonl` | 480 câu tự nhiên (6 nhóm × 80), **chỉ để đo phân nhóm**, không train |
 | `data/anchors/anchor_pool.jsonl`, `anchor_tokens.npz` | Kho câu mốc (a, b, nhóm) và token, để thêm model mới |
