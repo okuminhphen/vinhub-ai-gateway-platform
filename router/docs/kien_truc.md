@@ -52,7 +52,7 @@ Thời gian: nạp ~11 s (encoder + LightGBM), mỗi request p50 ≈ 125 ms, p95
 | `data/anchors/anchor_pool.jsonl` | 3.561 câu train với nhóm, a, b, loại chấm | Chọn câu mốc khi thêm model |
 | `data/anchors/anchor_tokens.npz` | Token vào/ra của 4 model API trên từng câu | Ước tính chi phí trước khi chạy |
 | `data/benchmark/requests.jsonl` | 3.865 câu, bộ viết lại đã sửa (3.561 train + 304 test), đáp án, loại chấm | Train, đánh giá, chạy model mới, chấm |
-| `data/benchmark/cell_cost_latency.npz` | Đúng/sai, tiền, độ trễ thật của 12 model × 304 câu test | Bảng test, Pareto, gate |
+| `data/benchmark/cell_cost_latency.npz` | Đúng/sai, tiền thật và độ trễ ước tính (từ số công bố, không phải đo) của 12 model × 304 câu test | Bảng test, Pareto, gate |
 | `data/benchmark/test_item_params.npz` | (a, b, p_group) của 304 câu test từ bộ đoán | Gate: P của model mới trên test không cần gọi API |
 
 ## 4. Quy ước
