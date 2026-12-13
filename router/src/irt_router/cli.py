@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -45,7 +46,7 @@ def cmd_route(a) -> None:
         body["tau"] = a.tau
     if a.mode:
         body["mode"] = a.mode
-    out = svc.route(body, {})
+    out = asyncio.run(svc.route(body, {}))
     _print({k: out[k] for k in ("model", "mode", "tau", "predicted_group", "P", "a", "b", "reason", "fallback_chain", "latency_ms")})
 
 

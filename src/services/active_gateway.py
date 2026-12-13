@@ -20,12 +20,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from src.config import Settings
 from src.db import is_postgres, open_postgres
 from src.models.f02 import CallerContext, ChatMessage
+from src.models.guardrail import GuardrailPolicySnapshot
 from src.models.observability import ModelPrice as TracePrice
 from src.models.policy import Model, ModelSnapshot, PolicyConstraints, PolicyVersion, Provider
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
 from src.models.routing_experiments import ExperimentManifest
 from src.services.catalog import catalog_revision, catalog_revision_matches
 from src.services.gateway import Gateway, RequestRouting
+from src.services.guardrail_engine import evaluate_app_input
 from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.litellm_provider import (
     OPENAI_LUNA_MODEL,
@@ -318,8 +320,10 @@ class ActivePolicyGateway(Gateway):
         record = record or self._read_snapshot(app_id)
         if record is None:
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
-        routing = self.bind_snapshot(record, app_id, messages, at, max_output_tokens=max_output_tokens)
         guardrails = self._guardrails_for(app_id)
+        routing = self.bind_snapshot(
+            record, app_id, messages, at, max_output_tokens=max_output_tokens, guardrails=guardrails,
+        )
         app_scoped = record.snapshot.application_id == app_id or record.snapshot.scope == "shared"
         return replace(
             routing, cache_policy=record.snapshot if app_scoped else None,
@@ -402,6 +406,7 @@ class ActivePolicyGateway(Gateway):
                             self._check_experiment_gate(conn, row, record, manifest, at)
                         candidate_routing = self.bind_snapshot(
                             record, app_id, messages, at, max_output_tokens=active.requested_output_tokens,
+                            guardrails=active.guardrails,
                         )
                         bound = {model.model_id for model in candidate_routing.policy.models}
                         pinned = {model.id for model in record.snapshot.models}
@@ -466,14 +471,27 @@ class ActivePolicyGateway(Gateway):
     def bind_snapshot(
         self, record: PolicyVersion, app_id: str, messages: list[ChatMessage], at: datetime,
         *, max_output_tokens: int | None = None,
+        guardrails: tuple[GuardrailPolicySnapshot, ...] = (),
     ) -> RequestRouting:
         if record.snapshot.application_id not in (None, app_id):
             raise RoutingError(503, "NO_ROUTE", "Routing policy does not match the application")
-        # Bound the redacted payload too, since replacement markers can grow short messages.
-        pii = RequestPII()
+        # Bound raw, guardrail-sanitized, and RequestPII-masked payloads since replacement markers can grow short text.
+        sanitized = evaluate_app_input(guardrails, messages).sanitized_messages if guardrails else messages
+        pii_raw = RequestPII()
+        pii_sanitized = RequestPII()
         input_bound = input_token_bound([
-            {"content": max((message.content, pii.mask(message.content)[0]), key=lambda text: len(text.encode("utf-8")))}
-            for message in messages
+            {
+                "content": max(
+                    (
+                        message.content,
+                        pii_raw.mask(message.content)[0],
+                        sanitized_msg.content,
+                        pii_sanitized.mask(sanitized_msg.content)[0],
+                    ),
+                    key=lambda text: len(text.encode("utf-8")),
+                )
+            }
+            for message, sanitized_msg in zip(messages, sanitized, strict=True)
         ])
         ceiling = self._input_ceiling(record.snapshot.constraints)
         if input_bound > ceiling:
@@ -611,5 +629,5 @@ class ActivePolicyGateway(Gateway):
         return RequestRouting(
             policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices), policy_name=snapshot.name,
             smart_routing=snapshot.smart_routing, config_hash=snapshot.config_hash,
-            requested_output_tokens=max_output_tokens,
+            requested_output_tokens=max_output_tokens, attempt_timeout_ms=attempt_ms,
         )

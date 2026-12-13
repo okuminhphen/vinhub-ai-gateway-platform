@@ -23,7 +23,9 @@ async function loadRoutingData() {
 
 export function RoutingPolicyWorkspace({ target }: { target?: { policyId: string; policyVersion: string } }) {
   const actorId = useSessionUser()?.id;
-  const tab = useSearchParams().get("view") === "advisor" ? "advisor" : "manual";
+  const hideAdvisor = process.env.NEXT_PUBLIC_HIDE_POLICY_TOOLS === "true";
+  const view = useSearchParams().get("view") === "advisor" ? "advisor" : "manual";
+  const tab = hideAdvisor ? "manual" : view;
   const [data, setData] = useState<Awaited<ReturnType<typeof loadRoutingData>>>();
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
@@ -57,7 +59,7 @@ export function RoutingPolicyWorkspace({ target }: { target?: { policyId: string
   return (
     <div className="space-y-5">
       <PoliciesHeader tab="routing" />
-      <SegmentTabs
+      {!hideAdvisor && <SegmentTabs
         label="Routing Policy"
         panelIdPrefix="routing-policy"
         value={tab}
@@ -66,7 +68,7 @@ export function RoutingPolicyWorkspace({ target }: { target?: { policyId: string
           { id: "manual", label: tr("Policy thủ công", "Manual policy") },
           { id: "advisor", label: tr("Trợ lý policy", "Policy assistant") },
         ]}
-      />
+      />}
       <ErrorNote message={error} />
       {error && (
         <button
@@ -81,6 +83,7 @@ export function RoutingPolicyWorkspace({ target }: { target?: { policyId: string
         </button>
       )}
       {!data && !error && <p role="status">{tr("Đang tải Routing Policy…", "Loading Routing Policies…")}</p>}
+      {hideAdvisor ? (data && <RoutingPoliciesPanel {...data} refresh={refresh} target={target} />) : <>
       <section role="tabpanel" id="routing-policy-manual" aria-labelledby="routing-policy-manual-tab" hidden={tab !== "manual"}>
         {data && tab === "manual" && <RoutingPoliciesPanel {...data} refresh={refresh} target={target} />}
       </section>
@@ -89,6 +92,7 @@ export function RoutingPolicyWorkspace({ target }: { target?: { policyId: string
           <PolicyAdvisorPanel apps={data.apps} policies={data.policies.items} actorId={actorId} refresh={refresh} />
         )}
       </section>
+      </>}
     </div>
   );
 }

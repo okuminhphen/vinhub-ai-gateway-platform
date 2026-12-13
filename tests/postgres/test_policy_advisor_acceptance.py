@@ -20,8 +20,9 @@ from tests.postgres.test_active_policy_gateway import activate_fixture, draft_fo
     (30, 0, 0, "no_supported_signal"),
     (30, 4, 2, None),
 ])
-def test_guardrail_advisor_uses_scoped_metrics_and_saves_only_drafts(  # noqa: F811
-    pilot, monkeypatch, sample_count, masked, safety_blocked, expected,
+def test_guardrail_advisor_uses_scoped_metrics_and_saves_only_drafts(
+    pilot,  # noqa: F811
+    monkeypatch, sample_count, masked, safety_blocked, expected,
 ):
     client, admin, app_id = pilot.client, pilot.admin, pilot.app_id
     trace_store = PostgresTraceStore(pilot.url)

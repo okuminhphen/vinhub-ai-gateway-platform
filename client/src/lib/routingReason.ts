@@ -9,7 +9,7 @@ export type ReasonInput = {
     selected_model: string;
   } | null;
 };
-export type AttemptLike = { model_id?: string; status: string; error_code?: string | null };
+export type AttemptLike = { model_id?: string; status: string; error_code?: string | null; latency_ms?: number | null };
 
 /** Quyết định của router IRT (chiến lược `irt_router_v3:<chế độ>`); trace cũ thời Jev thì false. */
 export function isIrtDecision(rd: { strategy: string } | null | undefined): boolean {
@@ -100,7 +100,7 @@ export function attemptErrorLabel(code: string): string {
 }
 export const ATTEMPT_ERROR_CODES: readonly string[] = Object.keys(ATTEMPT_ERRORS);
 
-export type ChainStep = { modelId: string; ok: boolean; outcome: string };
+export type ChainStep = { modelId: string; ok: boolean; outcome: string; latencyMs: number | null };
 
 /** Chuỗi lượt gọi theo thứ tự; null nếu dữ liệu cũ không có model_id. */
 export function attemptChain(calls: readonly AttemptLike[] | undefined): ChainStep[] | null {
@@ -108,6 +108,7 @@ export function attemptChain(calls: readonly AttemptLike[] | undefined): ChainSt
   return calls.map((c) => ({
     modelId: c.model_id!,
     ok: c.status === "success",
+    latencyMs: c.latency_ms ?? null,
     outcome: c.status === "success" ? tr("thành công", "succeeded")
       : c.error_code ? attemptErrorLabel(c.error_code)
         : c.status === "timeout" ? tr("hết thời gian chờ", "timed out") : tr("thất bại", "failed"),

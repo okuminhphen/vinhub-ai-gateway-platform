@@ -32,7 +32,7 @@ _RULE_FUNCTIONS = (
 )
 
 
-PINNED_RULES = ("safety-5", "8c4d5df2fd78e557c0422ef001b2e2a28f15a27646659b6f9603a14a29a7694a")
+PINNED_RULES = ("safety-6", "9e3ada1f31edd2e7a4de9f0442a40caf7c24281251a5acf40c02207a777e6298")
 
 
 def _rules_digest() -> str:

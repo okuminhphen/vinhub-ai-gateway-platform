@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { ApplicationName, ModelName } from "@/components/DisplayNames";
 import { EmptyState, StatusBadge } from "@/components/ui";
+import { RequestCostTotal } from "@/components/RequestCost";
 import type { RequestHistoryItem } from "@/lib/observability";
-import { formatCost, formatLatency, requestStatus, utcTime } from "./format";
+import { formatLatency, requestStatus, utcTime } from "./format";
 import { tr } from "@/lib/i18n";
 
 const statusTone = {
@@ -76,7 +77,7 @@ export function RequestTable({
                     {row.fallback_used && <StatusBadge tone="amber">{tr("Dự phòng", "Fallback")}</StatusBadge>}
                   </div>
                 </td>
-                {!compact && <td className="px-3 py-2.5 text-right">{formatCost(row.estimated_cost_usd)}</td>}
+                {!compact && <td className="px-3 py-2.5 text-right"><RequestCostTotal total={row.estimated_cost_usd} recorded={row.recorded_cost_usd} /></td>}
                 <td className="px-4 py-2.5 text-right font-medium">{formatLatency(row.latency_ms)}</td>
               </tr>
             );

@@ -35,7 +35,7 @@ def test_opt_in_starts_irt_live_without_evidence_and_serves_b(pilot, monkeypatch
     })
     activate_fixture(pilot.url, old)
     patched = pilot.client.patch(f'/api/v1/admin/routing-policies/{old["id"]}', headers=pilot.admin, json={
-        "smart_routing": {"strategy": "cost_optimized", "allowed_model_ids": [mini]},
+        "smart_routing": {"strategy": "cost_optimized", "allowed_model_ids": [nano, mini]},
     })
     assert patched.status_code == 200
     candidate = patched.json()
@@ -59,6 +59,7 @@ def test_opt_in_starts_irt_live_without_evidence_and_serves_b(pilot, monkeypatch
     assert running.json()["evidence_expiry"] == trial["manifest"]["ends_at"]
     request_id = next(f"req_{value}" for value in range(100) if assign(trial["id"], f"req_{value}", 9999)[0] == "B")
     monkeypatch.setattr("src.api.gateway.new_request_id", lambda: request_id)
+    pilot.router.pick = "gpt-5-mini"
     result = send(pilot, EASY)
     trace = trace_for(pilot, result)
     assert trace["experiment"]["served_arm"] == "B"

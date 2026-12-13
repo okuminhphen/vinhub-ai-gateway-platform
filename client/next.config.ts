@@ -40,6 +40,11 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
+  async redirects() {
+    return process.env.NEXT_PUBLIC_HIDE_POLICY_TOOLS === "true"
+      ? [{ source: "/trace-simulation", destination: "/requests", permanent: false }]
+      : [];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

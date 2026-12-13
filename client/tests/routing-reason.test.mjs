@@ -72,6 +72,20 @@ test("Dữ liệu call_costs kiểu cũ không lỗi và vẫn hiện model ưu 
   assert.match(line, /m_b/);
 });
 
+test("Fallback hiển thị thời gian timeout và thời gian lượt dự phòng", () => {
+  const timed = [
+    { model_id: "deepseek-v4-flash", status: "timeout", error_code: "ATTEMPT_TIMEOUT", latency_ms: 23999 },
+    { model_id: "gpt-5.6-luna", status: "success", latency_ms: 5745 },
+  ];
+  for (const component of [FallbackChain, FallbackLine]) {
+    const html = renderToStaticMarkup(createElement(component, {
+      calls: timed, preferredModel: "deepseek-v4-flash", actualModel: "gpt-5.6-luna",
+    }));
+    assert.match(html, /deepseek-v4-flash.*hết thời gian chờ.*23,999 giây/);
+    assert.match(html, /gpt-5\.6-luna.*5,745 giây/);
+  }
+});
+
 test("Dòng cảnh báo dưới câu trả lời nêu model ưu tiên, lý do và model trả lời", () => {
   const html = renderToStaticMarkup(createElement(FallbackLine, { calls, preferredModel: "qwen3.8-27b", actualModel: "gemini-3.5-flash-lite" }));
   assert.match(html, /qwen3\.8-27b/);

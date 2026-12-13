@@ -7,7 +7,9 @@ from unittest.mock import Mock
 import pytest
 
 from src.models.f02 import ChatMessage
+from src.models.guardrail import GuardrailPolicySnapshot, PiiGuardrailConfig
 from src.services.active_gateway import ActiveRoutingSettings
+from src.services.guardrail_engine import evaluate_app_input
 from src.services.litellm_provider import input_token_bound
 from src.services.playground import RoutingError
 from src.services.prompt_routing import RequestPII
@@ -105,3 +107,38 @@ def test_input_limit_accounts_for_utf8_and_growth_after_masking(input_limit_runt
     assert error.code == "INPUT_TOO_LARGE"
     assert f"{estimate} bytes" in error.message
     assert f"{ceiling} bytes" in error.message
+
+
+@pytest.mark.parametrize("text", [
+    "Format this synthetic contact field for record 2: +1 202 555 0102",
+    "Format this synthetic contact field for record 4: 000-12-0004",
+    "Summarize warehouse dispatch batch capacity-repeat-100-1-1000: 1 orders shipped.",
+], ids=["intl-phone", "ssn", "numeric-batch"])
+def test_bind_snapshot_reserves_bytes_for_guardrail_pii_expansion(input_limit_runtime, text):
+    record = input_limit_runtime.save_policy(APP_ID, limit=4096)
+    gateway = input_limit_runtime.gateway()
+    guardrail = GuardrailPolicySnapshot(
+        version="gp_v1",
+        application_id=APP_ID,
+        name="Default PII",
+        config_hash="hash_gp_v1",
+        pii=PiiGuardrailConfig(
+            enabled=True,
+            input_action="mask",
+            output_action="mask",
+            entities=("email", "phone", "credit_card", "national_id", "api_key_secret", "ip_address"),
+        ),
+    )
+    messages = [ChatMessage(role="user", content=text)]
+    sanitized = evaluate_app_input((guardrail,), messages).sanitized_messages
+    assert sanitized[0].content != text
+    assert len(sanitized[0].content.encode("utf-8")) > len(text.encode("utf-8"))
+
+    gateway._guardrails_for = lambda _app_id: (guardrail,)
+    gateway._read_snapshot = lambda _app_id: record
+    routing = gateway._bind_request(APP_ID, messages, datetime.now(UTC))
+    binding = routing.providers[input_limit_runtime.provider.id]._bindings[input_limit_runtime.model.id]
+    prepared_after_both_masks = RequestPII().mask(sanitized[0].content)[0]
+
+    assert input_token_bound([{"content": sanitized[0].content}]) <= binding.max_input_tokens
+    assert input_token_bound([{"content": prepared_after_both_masks}]) <= binding.max_input_tokens

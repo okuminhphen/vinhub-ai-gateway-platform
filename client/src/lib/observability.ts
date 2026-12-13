@@ -126,6 +126,7 @@ export type RequestHistoryItem = {
   routing: RoutingMetadata | null;
   latency_ms: number | null;
   estimated_cost_usd: string | null;
+  recorded_cost_usd?: string | null;
   fallback_used: boolean;
   error_code: string | null;
 };

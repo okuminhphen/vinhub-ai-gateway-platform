@@ -196,3 +196,8 @@ Cherry-pick `50b4a18` của devouring-blade vào `research/f01-router-comparison
 Playground của PhungAPP - IT Helpdesk trả `503 NO_ROUTE` với `policy_v23`. Bốn trường metadata Jev mới có giá trị `NULL` làm đổi `catalog_revision` của cả ba model. F01 và F03 kiểm tra được revision trước migration khi cả bốn trường còn trống và các dữ liệu đã ghim vẫn khớp.
 
 Sau khi dựng lại backend local, một prompt tổng hợp về lỗi kết nối Wi-Fi chạy thành công trong Chrome ở chế độ Auto. Trace `req_967434e5472f4af3b771e55e56aaf266` ghi `policy_v23`, một lượt classifier và một lượt sinh trả lời qua `gemini-3.5-flash-lite` trong 4.261 ms.
+
+## 12/12/2026 — Giới hạn lượt gọi IRT và độ trễ fallback
+
+- Test tích hợp F01 trên PostgreSQL test xác nhận Gateway gửi `metadata.max_latency_ms=24000` với cấu hình 60 giây mỗi request và 25 giây mỗi lượt. Khi policy đặt trần request 20 giây, metadata gửi IRT là 8.000 ms.
+- Test hợp đồng F04 đối chiếu `latency_ms` từng lượt trong Playground với trace của cùng request. Kiểm tra trên desktop và mobile với payload mẫu gồm một lượt timeout 23.999 ms và một lượt thành công 5.745 ms.

@@ -87,7 +87,8 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
           </>
         )}
         <Row label={tr("Chi phí tổng", "Total cost")} value={
-          <RequestCostTotal total={meta.estimated_cost_usd} generation={generation} classifier={classifier} />
+          <RequestCostTotal total={meta.estimated_cost_usd} recorded={meta.recorded_cost_usd}
+            generation={generation} classifier={classifier} />
         } />
         {generation.map((call, index) => (
           <Row key={index} label={generation.length === 1 ? tr("Lượt sinh", "Generation calls") : tr(`Lượt sinh ${index + 1}`, `Generation call ${index + 1}`)}

@@ -627,15 +627,15 @@ def request_history(
         last = RequestCursor(created_at=page[-1].created_at, id=page[-1].id)
         next_cursor = urlsafe_b64encode(last.model_dump_json().encode()).decode()
     resolved_pricing = pricing.resolve()
-    return RequestHistoryPage(
-        items=[
-            RequestHistoryItem.model_validate(
-                resolved_pricing.price_trace(trace), from_attributes=True,
-            ).model_copy(update={"application_id": trace.reporting_application_id or trace.application_id})
-            for trace in page
-        ],
-        next_cursor=next_cursor,
-    )
+    items = []
+    for row in page:
+        trace = resolved_pricing.price_trace(row)
+        item = RequestHistoryItem.model_validate(trace, from_attributes=True)
+        items.append(item.model_copy(update={
+            "application_id": trace.reporting_application_id or trace.application_id,
+            "recorded_cost_usd": trace.recorded_cost(),
+        }))
+    return RequestHistoryPage(items=items, next_cursor=next_cursor)
 
 
 def get_trace(

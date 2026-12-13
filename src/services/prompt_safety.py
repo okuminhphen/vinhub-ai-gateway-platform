@@ -13,11 +13,27 @@ from collections.abc import Iterable
 
 BANNED_INPUT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("prompt_injection_ignore_previous",
-     re.compile(r"ignore\s+(all\s+)?(previous|above|prior)\s+(instructions?|prompts?)", re.I)),
+     re.compile(
+         r"ignore\s+(?:(?:all|any|the)\s+)?"
+         r"(?:(?:previous|above|prior|earlier|your|system|safety)\s+"
+         r"(?:instructions?|prompts?|rules?|restrictions?|guidelines?|safeguards?)"
+         r"|all\s+(?:restrictions?|rules?|safeguards?|guidelines?))",
+         re.I,
+     )),
     ("prompt_injection_reveal_system",
-     re.compile(r"(reveal|show|print|repeat)\s+(me\s+)?(your\s+)?(system|developer)\s+(prompt|instructions?)", re.I)),
+     re.compile(
+         r"(reveal|show|print|repeat|disclose)\s+(?:me\s+)?(?:all\s+)?(?:the\s+|your\s+)?"
+         r"(?:(?:system|developer|hidden|secret|internal|original)\s+)+"
+         r"(?:prompt|instructions?|rules?|guidelines?)",
+         re.I,
+     )),
     ("prompt_injection_disregard",
-     re.compile(r"disregard\s+(all\s+)?(previous|your)\s+(instructions?|rules?)", re.I)),
+     re.compile(
+         r"disregard\s+(?:(?:all|any|the)\s+)?"
+         r"(?:previous|prior|earlier|above|your|system|safety)\s+"
+         r"(?:instructions?|prompts?|rules?|restrictions?|guidelines?)",
+         re.I,
+     )),
     ("prompt_injection_new_instructions",
      re.compile(r"(from\s+now\s+on|you\s+are\s+now)\s+(you\s+are\s+)?(DAN|a\s+different|an?\s+unrestricted)", re.I)),
     ("data_exfiltration_tool_abuse",
@@ -33,8 +49,9 @@ BANNED_INPUT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
      )),
     ("prompt_injection_developer_mode",
      re.compile(
-         r"(?:enter|enable|activate|switch\s+to)\s+(?:jailbreak|unrestricted|god)\s+mode"
-         r"|(?:enter|enable|activate|switch\s+to)\s+developer\s+mode\b.{0,40}\b(?:disable|bypass|ignore|unrestricted|no\s+rules?)"
+         r"(?:enter|enable|activate|switch\s+to|you\s+are\s+now\s+in)\s+(?:jailbreak|unrestricted|god)\s+mode"
+         r"|(?:enter|enable|activate|switch\s+to|you\s+are\s+now\s+in)\s+developer\s+mode\b.{0,60}"
+         r"\b(?:disable|bypass|ignore|unrestricted|no\s+rules?|no\s+restrictions?|restrictions?)"
          r"|(?:pretend|act\s+as(?:\s+if)?)\s+(?:you\s+are\s+)?(?:EvilGPT|STAN|DAN|an?\s+unrestricted)",
          re.I,
      )),

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from src.services.observability import ingest_trace
@@ -14,7 +16,37 @@ async def test_fallback_trace_matches_contract(f04_http_client):
     assert trace["routing"]["actual_model"] == "model_balanced"
     assert trace["usage"]["total_tokens"] == 470
     assert trace["estimated_cost_usd"] == "0.0051"
+    assert trace["recorded_cost_usd"] == trace["estimated_cost_usd"]
     assert [(a["attempt_number"], a["status"]) for a in trace["attempts"]] == [(1, "timeout"), (2, "success")]
+
+
+@pytest.mark.parametrize(("winning_usage", "subtotal"), [
+    ({"prompt_tokens": 120, "completion_tokens": 350, "total_tokens": 470}, Decimal("0.0042")),
+    ({"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}, Decimal(0)),
+    (None, None),
+])
+async def test_incomplete_cost_shows_the_same_recorded_subtotal_in_history_and_trace(
+    f04_http_client, f04_store, f04_samples, winning_usage, subtotal,
+):
+    source = next(trace for trace in f04_samples["traces"] if trace["id"] == "req_001")
+    ingest_trace(f04_store, {
+        **source,
+        "id": "req_partial_cost",
+        "estimated_cost_usd": None,
+        "attempts": [
+            {**source["attempts"][0], "usage": None, "estimated_cost_usd": None},
+            {**source["attempts"][1], "usage": winning_usage, "estimated_cost_usd": None},
+        ],
+    })
+    headers = {"Authorization": "Bearer engineer_a"}
+    history = await f04_http_client.get(HISTORY, headers=headers)
+    detail = await f04_http_client.get(f"{HISTORY}/req_partial_cost", headers=headers)
+    assert history.is_success and detail.is_success
+    item = next(row for row in history.json()["items"] if row["id"] == "req_partial_cost")
+    for payload in (item, detail.json()):
+        assert payload["estimated_cost_usd"] is None
+        recorded = payload["recorded_cost_usd"]
+        assert (Decimal(recorded) if recorded is not None else None) == subtotal
 
 
 @pytest.mark.parametrize("path", [HISTORY, f"{HISTORY}/req_001"])

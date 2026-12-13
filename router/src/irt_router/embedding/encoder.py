@@ -132,17 +132,23 @@ class SentenceEncoder:
             return ids[: self.max_length - 1] + [self.sep_id]
         return ids
 
-    def encode_sequences(self, seqs: list[list[int]]) -> np.ndarray:
+    def encode_sequences(self, seqs: list[list[int]], *, limit_padding: bool = False) -> np.ndarray:
         """[n, hidden]; mỗi dòng đã chuẩn hóa L2 (vector 0 giữ nguyên)."""
         if not seqs:
             return np.zeros((0, self.hidden_size), dtype=np.float32)
         out = np.zeros((len(seqs), self.hidden_size), dtype=np.float32)
         order = sorted(range(len(seqs)), key=lambda i: len(seqs[i]))
-        bs = 16
         with torch.inference_mode():
-            for s in range(0, len(order), bs):
-                idx = order[s:s + bs]
-                max_l = max(len(seqs[i]) for i in idx)
+            start = 0
+            while start < len(order):
+                end = min(start + 16, len(order))
+                if limit_padding:
+                    max_length = 2 * len(seqs[order[start]])
+                    # Attention cost grows with padded length. Keep long prompts out of short groups.
+                    while end > start + 1 and len(seqs[order[end - 1]]) > max_length:
+                        end -= 1
+                idx = order[start:end]
+                max_l = len(seqs[idx[-1]])
                 inp = torch.full((len(idx), max_l), self.pad_id, dtype=torch.long)
                 msk = torch.zeros((len(idx), max_l), dtype=torch.long)
                 for k, i in enumerate(idx):
@@ -159,6 +165,7 @@ class SentenceEncoder:
                     v = arr[k]
                     n = float(np.linalg.norm(v))
                     out[i] = v / n if n > 0 else v
+                start = end
         return out
 
     def encode_text(self, text: str) -> np.ndarray:

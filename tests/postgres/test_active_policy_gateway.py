@@ -276,9 +276,10 @@ def test_irt_http_cache_model_scope_token_caps_and_guardrail_count(pilot, monkey
     assert trace_for(pilot, masked)["pii_masked_count"] == 3
     assert masked.headers["x-gateway-cache"] == "bypass"
     assert pilot.llm.classifier_inputs == []
-    # Router chỉ nhận model app được dùng sau guardrail (mini bị chặn) và quyết định ghi vào trace.
-    assert pilot.router.route_calls[0]["candidates"] == ["gpt-5-nano"]
-    assert trace_for(pilot, first)["routing_decision"]["decision"]["source"] == "irt_router"
+    # Guardrail leaves only nano eligible, so the Gateway invokes it directly.
+    assert pilot.router.route_calls == []
+    assert first.json()["model"] == nano
+    assert trace_for(pilot, first)["routing_decision"]["decision"]["source"] == "single_candidate"
 
 
 def test_router_payload_is_masked_when_app_has_no_guardrail(pilot):
@@ -288,7 +289,7 @@ def test_router_payload_is_masked_when_app_has_no_guardrail(pilot):
     draft = save_policy(pilot.client, pilot.admin, {
         "name": "IRT router no guardrail", "application_id": pilot.app_id,
         "smart_routing": {"allowed_model_ids": [nano, gemini]},
-        "constraints": {"max_cost_per_request_usd": "0.01"},
+        "constraints": {"max_cost_per_request_usd": "0.01", "max_latency_ms": 20000},
     })
     activation = {"version": draft["version"], "confirm": True, "reason": "Confirm IRT router test policy"}
     assert pilot.client.post(f'/api/v1/admin/routing-policies/{draft["id"]}/activate',
@@ -299,6 +300,7 @@ def test_router_payload_is_masked_when_app_has_no_guardrail(pilot):
 
     assert response.status_code == 200, response.text
     assert len(pilot.router.route_calls) == 1
+    assert pilot.router.route_calls[0]["metadata"]["max_latency_ms"] == 8000
     blob = json.dumps(pilot.router.route_calls[0], ensure_ascii=False)
     assert not any(value in blob for value in raw)
     assert "[PHONE]" in blob or "[ID_NUMBER]" in blob
@@ -408,7 +410,7 @@ def test_gateway_resolves_shared_versions_and_keeps_app_egress(pilot):
     routed = playground(pilot.app_id)
     assert routed.status_code == 200, routed.text
     assert routed.json()["gateway_metadata"]["policy_version"] == routing["version"]
-    assert routed.json()["gateway_metadata"]["routing_decision"]["decision"]["source"] == "irt_router"
+    assert routed.json()["gateway_metadata"]["routing_decision"]["decision"]["source"] == "single_candidate"
     denied = playground(other.id)
     assert denied.status_code == 503
     assert denied.json()["error"]["code"] == "NO_ROUTE"
@@ -564,7 +566,10 @@ def test_playground_exposes_cost_of_each_call_without_filling_missing_total(pilo
     persisted = trace_for(pilot, response)
 
     def costs(calls):
-        return [{key: item[key] for key in ("model_id", "status", "error_code", "estimated_cost_usd")} for item in calls]
+        return [
+            {key: item[key] for key in ("model_id", "status", "error_code", "estimated_cost_usd", "latency_ms")}
+            for item in calls
+        ]
 
     assert meta["call_costs"] == {
         "generation": costs(persisted["attempts"]), "classifier": costs(persisted["auxiliary_calls"]),

@@ -89,6 +89,7 @@ class RoutingMetadata(TraceMetadata):
         "Small LLM classification",
         "Low classifier confidence; policy safe route",
         "IRT router v3",
+        "Single eligible model (IRT bypassed)",
         "IRT router unavailable; default model",
         # Chỉ để đọc trace cũ (trước khi thay Jev bằng router IRT v3).
         "Dynamic Jev smart routing",
@@ -179,6 +180,19 @@ class RequestTrace(TraceMetadata):
     def billable_calls(self) -> tuple[RequestAttempt, ...]:
         """Mọi lượt gọi model phát sinh chi phí cho request này."""
         return self.attempts + self.auxiliary_calls
+
+    def recorded_cost(self) -> Decimal | None:
+        if self.estimated_cost_usd is not None:
+            return self.estimated_cost_usd
+        costs = [call.estimated_cost_usd for call in self.billable_calls if call.estimated_cost_usd is not None]
+        return sum(costs, Decimal(0)) if costs else None
+
+
+class RequestTraceDetail(RequestTrace):
+    @computed_field
+    @property
+    def recorded_cost_usd(self) -> Decimal | None:
+        return self.recorded_cost()
 
 
 class ModelPrice(TraceMetadata):
@@ -330,6 +344,7 @@ class RequestHistoryItem(BaseModel):
     routing: RoutingMetadata | None
     latency_ms: int | None
     estimated_cost_usd: Decimal | None
+    recorded_cost_usd: Usd | None = None
     fallback_used: bool
     error_code: RequestError | None
     cache: CacheStatus | None = None

@@ -17,6 +17,8 @@ Biểu tượng VinHub được chuyển thể từ [Waypoints của Lucide](htt
 | --- | --- |
 | ![Playground VinHub định tuyến câu dễ](docs/ai-logs/01-cau-de-playground.png) | ![Trace chi tiết và PII đã che](docs/ai-logs/04-pii-da-che-trace.png) |
 
+Biểu tượng VinHub được chuyển thể từ [Waypoints của Lucide](https://lucide.dev/icons/waypoints) theo [giấy phép ISC](https://lucide.dev/license).
+
 ## Bài toán
 
 Khi mỗi ứng dụng tự tích hợp provider và chọn một model cố định, việc thay model, xử lý timeout và theo dõi chi phí phải lặp lại ở từng ứng dụng. Một model cũng khó cân bằng chất lượng, chi phí và độ trễ cho các tác vụ có độ khó khác nhau.

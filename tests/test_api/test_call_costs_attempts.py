@@ -45,6 +45,12 @@ def test_playground_fallback_lists_model_status_and_error_per_attempt(pilot):
     assert generation[-1]["status"] == "success" and generation[-1]["error_code"] is None
     assert generation[-1]["model_id"] == meta["actual_model"]
     assert all({"model_id", "status", "error_code", "estimated_cost_usd"} <= set(call) for call in generation)
+    trace = client.get(f"/api/v1/requests/{meta['request_id']}", headers=dashboard)
+    assert trace.is_success
+    assert [call["latency_ms"] for call in generation] == [
+        attempt["latency_ms"] for attempt in trace.json()["attempts"]
+    ]
+    assert meta["recorded_cost_usd"] == trace.json()["recorded_cost_usd"]
 
 
 def test_playground_without_fallback_has_single_attempt_without_error(pilot):
@@ -56,6 +62,7 @@ def test_playground_without_fallback_has_single_attempt_without_error(pilot):
     assert generation[0]["status"] == "success"
     assert generation[0]["error_code"] is None
     assert generation[0]["model_id"]
+    assert generation[0]["latency_ms"] >= 0
 
 
 def test_gateway_key_response_never_exposes_call_costs(pilot):
@@ -66,3 +73,4 @@ def test_gateway_key_response_never_exposes_call_costs(pilot):
     )
     assert response.status_code == 200
     assert "call_costs" not in response.json()["gateway_metadata"]
+    assert "recorded_cost_usd" not in response.json()["gateway_metadata"]

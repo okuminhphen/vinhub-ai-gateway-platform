@@ -22,6 +22,11 @@ curl http://localhost:8090/health
 
 Biến môi trường ghi đè `configs/service.yaml`: `IRT_ROUTER_HOST`, `IRT_ROUTER_PORT`, `IRT_ROUTER_BACKEND` (`torch`|`onnx`), `IRT_ROUTER_LOG_TEXT`, `IRT_ROUTER_NUM_THREADS`.
 
+`IRT_ROUTER_INFERENCE_CAPACITY` giới hạn tổng số lượt Auto đang chạy và chờ mỗi tiến trình (mặc định 32). `IRT_ROUTER_INFERENCE_TIMEOUT_MS` giới hạn tổng thời gian chờ và suy luận (mặc định 1800 ms). Giữ ngân sách này thấp hơn timeout của Gateway để Gateway nhận được mã lỗi từ IRT. Model chỉ định trực tiếp không dùng hàng chờ suy luận.
+
+Đặt `IRT_ROUTER_INFERENCE_BATCH_SIZE` lớn hơn 1 để bật microbatch, tối đa 16 request một lô. `IRT_ROUTER_INFERENCE_BATCH_WAIT_MS` giới hạn thời gian gom, mặc định 5 ms. `GET /health` trả thêm cấu hình đang dùng và số lô đã dispatch theo từng kích thước trong `inference.batches_by_size`.
+Khi chạy encoder, IRT gom các prompt có độ dài gần nhau để giảm số token đệm.
+
 ## Giao cho người khác dùng
 
 Cách 1, gửi ảnh:

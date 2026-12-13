@@ -30,6 +30,7 @@ export type CallCost = {
   /** Chỉ Playground/dashboard có; dữ liệu cũ thì vắng. */
   model_id?: string;
   error_code?: string | null;
+  latency_ms?: number | null;
 };
 export type SmartRoutingDecision = {
   request_id: string;
@@ -69,6 +70,7 @@ export type GatewayMetadata = {
   fallback_used: boolean;
   latency_ms: number | null;
   estimated_cost_usd: string | null;
+  recorded_cost_usd?: string | null;
   call_costs?: { generation: CallCost[]; classifier: CallCost[] };
   /** Gateway safety signals, e.g. "prompt_injection". Recorded only; the request still runs. */
   safety_flags?: string[];

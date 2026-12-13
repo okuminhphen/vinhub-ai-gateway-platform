@@ -1,20 +1,67 @@
 """PostgreSQL connection and startup migrations shared by the G1 stores."""
 
+from contextlib import AbstractContextManager
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 from psycopg import Connection, connect
 from psycopg.rows import DictRow, dict_row
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
+CONNECT_TIMEOUT_SECONDS = 5
+
+# Pool theo URL, chỉ tiến trình API bật lúc khởi động. CLI và test không bật nên vẫn mở kết nối riêng.
+_pools: dict[str, Any] = {}
 
 
 def is_postgres(url: str) -> bool:
     return url.startswith(("postgresql://", "postgres://"))
 
 
-def open_postgres(url: str) -> Connection[DictRow]:
-    return connect(url, row_factory=dict_row, connect_timeout=5)
+def open_postgres(url: str) -> AbstractContextManager[Connection[DictRow]]:
+    """Trả về kết nối dùng trong khối `with`: commit khi xong, rollback khi lỗi.
+
+    Có pool cho URL này thì mượn kết nối và trả lại pool khi ra khỏi khối. Không có thì mở
+    kết nối riêng và đóng khi ra khỏi khối. Chỉ dùng thiết lập ở mức giao dịch (`SET LOCAL`,
+    `pg_advisory_xact_lock`) vì kết nối mượn từ pool còn được dùng lại.
+    """
+    pool = _pools.get(url)
+    if pool is not None:
+        return pool.connection()
+    return connect(url, row_factory=dict_row, connect_timeout=CONNECT_TIMEOUT_SECONDS)
+
+
+def open_pool(url: str, *, min_size: int, max_size: int, timeout: float = 5.0) -> None:
+    """Bật pool có trần cho `open_postgres(url)`.
+
+    `max_size` là số kết nối tối đa tiến trình này giữ tới PostgreSQL. Khi chạy nhiều bản backend,
+    tổng `max_size` của các bản phải nhỏ hơn `max_connections` của PostgreSQL. Lượt mượn chờ quá
+    `timeout` giây nhận `PoolTimeout`, là một `OperationalError` nên API trả 503 như khi mất DB.
+    """
+    from psycopg_pool import ConnectionPool
+
+    if url in _pools:
+        return
+    pool = ConnectionPool(
+        url,
+        kwargs={"row_factory": dict_row, "connect_timeout": CONNECT_TIMEOUT_SECONDS},
+        min_size=min(min_size, max_size),
+        max_size=max_size,
+        timeout=timeout,
+        # Kiểm tra kết nối lúc mượn để thay kết nối đã chết sau khi PostgreSQL khởi động lại.
+        check=ConnectionPool.check_connection,
+        open=False,
+        name="p135-api",
+    )
+    pool.open()
+    _pools[url] = pool
+
+
+def close_pool(url: str) -> None:
+    pool = _pools.pop(url, None)
+    if pool is not None:
+        pool.close()
 
 
 def migrate(url: str) -> None:

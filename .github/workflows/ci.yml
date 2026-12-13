@@ -123,8 +123,8 @@ jobs:
 
       - name: Install router test dependencies
         run: |
-          pip install --no-deps -e router
-          pip install "numpy>=1.26,<3" "scipy>=1.11" "scikit-learn>=1.5" "pyyaml>=6.0" "jsonschema>=4.20" "pydantic>=2.5" "fastapi>=0.110" "httpx>=0.27" "pytest>=8"
+          pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2"
+          pip install -e router "pytest>=8"
 
       - name: Run IRT router tests
         run: pytest router/tests -v

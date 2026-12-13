@@ -231,3 +231,8 @@ Ngày 01/12/2026, chạy dashboard Next.js với backend dev chính tại cổng
 Đối chiếu thêm trace PhungAPP `req_faf64b562be04acaafc3d6cb0e061a6b` trả 200 cho Admin và 404 cho hai Engineer ngoài quyền PhungAPP. Ca UI hiển thị nguồn D08 khi có điểm vẫn cần một benchmark dev live đủ điều kiện công bố. Ảnh chỉ chụp vùng bảng hoặc thông báo quyền, loại email và thông tin đăng nhập khỏi ảnh.
 
 Langfuse 4.84 đã có tiến trình tại cổng 3038. Env backend dev chưa có cặp `LANGFUSE_PUBLIC_KEY` và `LANGFUSE_SECRET_KEY` của project staging. Còn chờ người giao việc đặt key trong env để xác minh trace chỉ chứa metadata.
+
+## 12/12/2026 — Chi phí khi thiếu số đo của một lượt
+
+- Test API đối chiếu `recorded_cost_usd` ở danh sách, chi tiết trace và metadata Playground. Ca kiểm thử gồm chi phí đầy đủ, số tiền một phần, phần đã ghi nhận bằng 0 và không có lượt nào có giá.
+- Trình duyệt ở 1.440 px và 390 px gọi API local với dữ liệu mẫu. Lượt đầu timeout, lượt dự phòng có giá 0,0005482 USD. Bảng hiện số tiền đã ghi nhận và nhãn thiếu dữ liệu. Chi tiết nêu một lượt gọi model chưa có chi phí và đánh dấu lượt timeout là “Chưa ghi nhận”.

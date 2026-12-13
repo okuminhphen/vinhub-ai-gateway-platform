@@ -6,5 +6,9 @@ log_dir: logs            # mỗi ngày một file YYYY-MM-DD.jsonl
 log_text: false          # true: ghi cả câu hỏi (đã che PII) vào log
 max_question_chars: 2000000
 sliding_latency_window: 50
+inference_capacity: 32   # Tổng lượt đang chạy và chờ trên mỗi tiến trình
+inference_timeout_ms: 1800  # Tổng ngân sách chờ và suy luận, dưới timeout Gateway 2 giây
+inference_batch_size: 1   # Kích thước 1 dùng xử lý từng request
+inference_batch_wait_ms: 5  # Thời gian gom lô tối đa khi bật microbatch
 # Token cho POST /admin/reload và /admin/registry. Để trống -> các điểm cuối admin tắt.
 # Đặt qua biến môi trường IRT_ROUTER_ADMIN_TOKEN, không ghi vào file này.

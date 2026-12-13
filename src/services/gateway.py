@@ -89,6 +89,7 @@ class RequestRouting:
     guardrails: tuple[GuardrailPolicySnapshot, ...] = ()
     smart_routing: SmartRoutingObjective | None = None
     requested_output_tokens: int | None = None
+    attempt_timeout_ms: int | None = None
 
     @property
     def smart_objective(self) -> SmartRoutingObjective | None:
@@ -315,10 +316,18 @@ class Gateway:
             bypass = "client"
         cache = self.response_cache
         snapshot = routing.cache_policy
+        smart_objective = routing.smart_objective
+        irt_timeout_ms = (
+            routing.attempt_timeout_ms
+            if model == "auto" and smart_objective is not None and isinstance(self.smart_router, IrtRouter)
+            else None
+        )
         ttl = snapshot.response_cache.ttl_seconds if snapshot is not None else 300
         lookup = None
         if bypass is None and cache is not None and routing.activation_id is not None:
             fingerprint = ":".join((self.routing_fingerprint, *(guardrail.config_hash for guardrail in guardrails)))
+            if irt_timeout_ms is not None:
+                fingerprint += f":irt-attempt-timeout={irt_timeout_ms}"
             key = cache.key(
                 policy.app_id, policy.version, routing.activation_id, fingerprint, model, temperature, messages,
                 max_output_tokens=max_output_tokens,
@@ -341,7 +350,6 @@ class Gateway:
                         entry.answer, "stop", saved, dashboard=dashboard, policy_name=routing.policy_name,
                     )
         smart_decision: FinalRoutingDecision | None = None
-        smart_objective = routing.smart_objective
         if model == "auto" and self.smart_router is not None and smart_objective is not None:
             circuit_open = (
                 self.circuit_breaker.open_providers()
@@ -362,6 +370,7 @@ class Gateway:
                     available_model_ids={m.model_id for m in policy.models} if policy.models else None,
                     expected_output_tokens=min(DEFAULT_EXPECTED_OUTPUT_TOKENS, max_output_tokens) if max_output_tokens else None,
                     at=created_at,
+                    **({"max_latency_ms": irt_timeout_ms} if irt_timeout_ms is not None else {}),
                 )
             except NoEligibleModelError as exc:
                 message, details = no_route_error(exc, include_models=dashboard)
@@ -516,6 +525,8 @@ class Gateway:
                 "deterministic_fallback": "Deterministic policy fallback",
             }
             reason = reason_by_source.get(smart_decision.decision.source, "IRT router v3")
+            if smart_decision.strategy == "irt_router_v3:single_candidate":
+                reason = "Single eligible model (IRT bypassed)"
             if smart_decision.strategy.startswith("irt_router") and smart_decision.decision.source == "deterministic_fallback":
                 reason = "IRT router unavailable; default model"
             updates["classification"] = None
@@ -565,13 +576,17 @@ class Gateway:
         classification, routing = trace.classification, trace.routing
         dashboard_metadata = {}
         if dashboard:
+            recorded_cost = trace.recorded_cost()
             dashboard_metadata = {
                 "policy_name": policy_name,
                 "difficulty_source": routing.difficulty_source,
                 "routing_decision": trace.routing_decision,
+                "recorded_cost_usd": str(recorded_cost) if recorded_cost is not None else None,
                 "call_costs": {
                     key: [
-                        call.model_dump(mode="json", include={"model_id", "status", "error_code", "estimated_cost_usd"})
+                        call.model_dump(
+                            mode="json", include={"model_id", "status", "error_code", "estimated_cost_usd", "latency_ms"},
+                        )
                         for call in calls
                     ]
                     for key, calls in (("generation", trace.attempts), ("classifier", trace.auxiliary_calls))

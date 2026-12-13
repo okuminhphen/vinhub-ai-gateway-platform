@@ -15,7 +15,7 @@ from hashlib import sha256
 from src.services.prompt_routing import PII_RULE_PATTERNS
 from src.services.prompt_safety import INJECTION_PATTERNS
 
-SAFETY_RULES_VERSION = "safety-5"
+SAFETY_RULES_VERSION = "safety-6"
 
 
 def safety_patterns_digest() -> str:

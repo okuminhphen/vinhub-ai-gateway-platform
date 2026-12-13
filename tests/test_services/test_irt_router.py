@@ -8,7 +8,9 @@ Router được giả lập bằng httpx.MockTransport: không gọi mạng, kh�
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -37,6 +39,7 @@ from src.services.smart_routing import (
     NoEligibleModelError,
     SmartRoutingObjective,
 )
+from src.services.smart_routing.irt_router import IrtRouterError
 
 ORDER = [
     "chat-claude-haiku-5-5", "qwen-flash", "gemini-3.1-flash-lite", "gpt-5.6-luna", "deepseek-v4-flash",
@@ -152,6 +155,82 @@ async def test_uses_router_choice_and_its_fallback_chain():
 
 
 @pytest.mark.asyncio
+async def test_only_eligible_model_bypasses_all_router_calls():
+    def unexpected(request):
+        pytest.fail(f"Unexpected IRT request to {request.url.path}")
+
+    client = IrtRouterClient("http://router.test", transport=httpx.MockTransport(unexpected))
+    try:
+        decision = await _route(
+            IrtRouter(DynamicModelRegistry(_store()), client),
+            available_model_ids={"hydrogen", "opus"},
+            blocked_model_ids={"opus"},
+        )
+    finally:
+        await client.aclose()
+    assert decision.selected_model == "hydrogen"
+    assert decision.decision.source == "single_candidate"
+    assert decision.decision.selection_probability is None
+    assert decision.fallback_models == ()
+
+
+@pytest.mark.asyncio
+async def test_only_one_model_after_irt_catalog_filter_bypasses_inference():
+    fake = FakeRouter()
+    fake.health = _health(order=(NAME["gemini-4-hydrogen"],))
+    decision = await _route(IrtRouter(DynamicModelRegistry(_store()), fake.client()))
+    assert decision.selected_model == "hydrogen"
+    assert decision.decision.source == "single_candidate"
+    assert fake.route_calls == []
+
+
+@pytest.mark.asyncio
+async def test_catalog_and_inference_share_deadline():
+    fake = FakeRouter()
+    posted_deadlines = []
+    health_finished_ms = []
+
+    async def handler(request):
+        if request.url.path == "/health":
+            await asyncio.sleep(0.05)
+            health_finished_ms.append(time.time_ns() // 1_000_000)
+        elif request.url.path == "/route":
+            posted_deadlines.append(int(request.headers["x-irt-deadline-unix-ms"]))
+            await asyncio.sleep(0.2)
+        return fake.handler(request)
+
+    client = IrtRouterClient("http://router.test", timeout_s=0.15, transport=httpx.MockTransport(handler))
+    try:
+        decision = await _route(IrtRouter(DynamicModelRegistry(_store()), client, default_model="hydrogen"))
+    finally:
+        await client.aclose()
+    assert len(posted_deadlines) == 1
+    assert 0 < posted_deadlines[0] - health_finished_ms[0] < 125
+    assert decision.decision.source == "deterministic_fallback"
+    assert decision.selected_model == "hydrogen"
+    assert any("IRT_DEADLINE_EXCEEDED" in reason for reason in decision.decision_reasons)
+
+
+@pytest.mark.asyncio
+async def test_catalog_exhausts_budget_before_inference():
+    calls = []
+
+    async def slow_catalog(request):
+        calls.append(request.url.path)
+        await asyncio.sleep(1)
+        pytest.fail("The shared deadline did not cancel the catalog lookup")
+
+    client = IrtRouterClient("http://router.test", timeout_s=0.03, transport=httpx.MockTransport(slow_catalog))
+    try:
+        decision = await _route(IrtRouter(DynamicModelRegistry(_store()), client))
+    finally:
+        await client.aclose()
+    assert calls == ["/health"]
+    assert decision.decision.source == "deterministic_fallback"
+    assert any("IRT_DEADLINE_EXCEEDED" in reason for reason in decision.decision_reasons)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("strategy", "mode"), [
     ("cost_optimized", "tiet_kiem"), ("quality_optimized", "dam_bao"), ("balanced", "can_bang"),
 ])
@@ -229,6 +308,21 @@ async def test_router_failure_uses_default_then_other_router_models(fail):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("code", ["IRT_OVERLOADED", "IRT_DEADLINE_EXCEEDED", "unrecognized"])
+async def test_router_503_reports_known_inference_failure(code):
+    def reject(request):
+        return httpx.Response(503, json={"detail": {"code": code}})
+
+    client = IrtRouterClient("http://irt.test", transport=httpx.MockTransport(reject))
+    try:
+        expected = code if code != "unrecognized" else "HTTP 503"
+        with pytest.raises(IrtRouterError, match=f"^{expected}$"):
+            await client.decide([{"role": "user", "content": "Example"}], ["qwen-flash"])
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_router_list_cached_when_health_temporarily_fails():
     fake = FakeRouter(pick="claude-haiku-5-5", chain=())
     router = IrtRouter(DynamicModelRegistry(_store()), fake.client(ttl=0))
@@ -266,7 +360,8 @@ async def test_router_disabled_models_are_not_candidates():
     fake.health = _health(disabled=["chat-claude-haiku-5-5"])
     fake.models = _models(enabled_off=["chat-gemini-4-hydrogen"])
     d = await _route(IrtRouter(DynamicModelRegistry(_store()), fake.client()))
-    assert fake.route_calls[-1]["candidates"] == ["claude-opus-5-5"]
+    assert fake.route_calls == []
+    assert d.decision.source == "single_candidate"
     assert d.selected_model == "opus"
     reasons = {e.model_id: e.reason for e in d.excluded_models}
     assert reasons["haiku"] == reasons["hydrogen"] == "unknown_to_router"
@@ -293,7 +388,9 @@ def test_direct_vendor_binding_is_only_for_its_own_key():
     assert official_vendor(ANTHROPIC_ENDPOINT, "ANTHROPIC_API_KEY", "../escape") is None
 
 
-def _gateway(router: IrtRouter, failing: set[str], executed: list[str]) -> Gateway:
+def _gateway(
+    router: IrtRouter, failing: set[str], executed: list[str], *, objective: SmartRoutingObjective | None = None,
+) -> Gateway:
     class FakeProvider:
         async def invoke(self, model_id: str, payload) -> ProviderCompletion:
             executed.append(model_id)
@@ -324,7 +421,7 @@ def _gateway(router: IrtRouter, failing: set[str], executed: list[str]) -> Gatew
     class TestGateway(Gateway):
         async def _resolve(self, caller, messages, at):
             return RequestRouting(policy=policy, providers=providers, pricing=pricing,
-                                  smart_routing=SmartRoutingObjective(strategy="balanced"))
+                                  smart_routing=objective or SmartRoutingObjective(strategy="balanced"))
 
     return TestGateway(policies={"app_1": policy}, providers=providers, traces=InMemoryTraceStore(),
                        pricing=pricing, smart_router=router)
@@ -342,6 +439,27 @@ async def test_gateway_auto_request_executes_router_choice():
     assert executed == ["hydrogen"]
     assert resp["model"] == "hydrogen"
     assert resp["gateway_metadata"]["routing_decision"]["decision"]["source"] == "irt_router"
+    assert not resp["gateway_metadata"]["fallback_used"]
+
+
+@pytest.mark.asyncio
+async def test_gateway_auto_request_executes_the_only_model_in_policy():
+    def unexpected(request):
+        pytest.fail(f"Unexpected IRT request to {request.url.path}")
+
+    client = IrtRouterClient("http://router.test", transport=httpx.MockTransport(unexpected))
+    executed: list[str] = []
+    gw = _gateway(
+        IrtRouter(DynamicModelRegistry(_store()), client), set(), executed,
+        objective=SmartRoutingObjective(strategy="balanced", allowed_model_ids=("opus",)),
+    )
+    try:
+        resp = await gw.route(CALLER, [ChatMessage(role="user", content="Chứng minh định lý")], temperature=0.2)
+    finally:
+        await client.aclose()
+    assert executed == ["opus"]
+    assert resp["model"] == "opus"
+    assert resp["gateway_metadata"]["routing_decision"]["decision"]["source"] == "single_candidate"
     assert not resp["gateway_metadata"]["fallback_used"]
 
 

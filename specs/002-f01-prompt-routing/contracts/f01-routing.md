@@ -10,6 +10,8 @@
 
 CallerContext đến từ phía server. Mã phiên chat, prompt và giá trị do client tự khai không cấp quyền ứng dụng hay chọn policy. Phiên bản policy được lấy từ nguồn policy của ứng dụng sau bước phân quyền.
 
+Gateway tự tạo header nội bộ `X-IRT-Deadline-Unix-Ms` cho `POST /route` trên IRT. Giá trị là hạn tuyệt đối tính từ đầu bước đọc catalog IRT, gồm cả thời gian truyền mạng và chờ suy luận. IRT trả `503 IRT_DEADLINE_EXCEEDED` nếu hết hạn trước khi nhận hoặc trong khi xử lý. Khi header vắng mặt, IRT dùng giới hạn suy luận cục bộ. Nguồn quyết định `single_candidate` dùng khi chỉ còn một ứng viên hợp lệ và không có xác suất từ IRT.
+
 ## Điều kiện gọi provider
 
 - Chụp policy một lần và chốt nhãn `easy`, `medium` hoặc `hard`. Khi không chắc chắn, dùng `uncertain_difficulty` của policy đã chụp. Duyệt tuyến của nhãn theo thứ tự policy. Kiểm tra model có quyền, đạt yêu cầu an toàn, chưa được thử và phù hợp ngân sách.

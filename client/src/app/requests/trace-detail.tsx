@@ -189,7 +189,7 @@ function TraceTimeline({ trace }: { trace: RequestTrace }) {
         <div className="p-3">
           <dt className="text-[11px] text-[var(--muted)]">{tr("Chi phí tổng", "Total cost")}</dt>
           <dd className="mt-0.5 text-sm font-bold tabular-nums">
-            <RequestCostTotal total={trace.estimated_cost_usd} generation={trace.attempts} classifier={auxiliaryCalls} />
+            <RequestCostTotal total={trace.estimated_cost_usd} recorded={trace.recorded_cost_usd} generation={trace.attempts} classifier={auxiliaryCalls} />
           </dd>
         </div>
         <div className="p-3">

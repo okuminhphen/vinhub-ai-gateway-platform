@@ -23,6 +23,7 @@ tên API vào provider đúng hãng (irt_openai, irt_google, irt_anthropic, irt_
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Collection
@@ -99,6 +100,15 @@ class IrtRouterClient:
             resp = await self._client.request(method, path, **kwargs)
         except httpx.HTTPError as exc:
             raise IrtRouterError(type(exc).__name__) from None
+        if path == "/route" and resp.status_code == 503:
+            try:
+                error = resp.json()
+            except ValueError:
+                error = None
+            detail = error.get("detail") if isinstance(error, dict) else None
+            code = detail.get("code") if isinstance(detail, dict) else None
+            if code in ("IRT_OVERLOADED", "IRT_DEADLINE_EXCEEDED"):
+                raise IrtRouterError(code)
         if resp.status_code != 200:
             raise IrtRouterError(f"HTTP {resp.status_code}")
         try:
@@ -148,6 +158,8 @@ class IrtRouterClient:
         mode: str | None = None,
         tau: float | None = None,
         max_cost_usd: float | None = None,
+        max_latency_ms: int | None = None,
+        deadline_unix_ms: int | None = None,
         tools: list[dict[str, Any]] | None = None,
         response_format: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], int]:
@@ -162,10 +174,15 @@ class IrtRouterClient:
             payload["mode"] = mode
         if tau is not None:
             payload["tau"] = tau
-        if max_cost_usd is not None:
-            payload["metadata"] = {"max_cost_usd": max_cost_usd}
+        metadata = {
+            key: value for key, value in (("max_cost_usd", max_cost_usd), ("max_latency_ms", max_latency_ms))
+            if value is not None
+        }
+        if metadata:
+            payload["metadata"] = metadata
+        headers = {"X-IRT-Deadline-Unix-Ms": str(deadline_unix_ms)} if deadline_unix_ms is not None else None
         started = time.perf_counter()
-        out = await self._get_json("POST", "/route", json=payload)
+        out = await self._get_json("POST", "/route", json=payload, headers=headers)
         latency_ms = int((time.perf_counter() - started) * 1000)
         if not isinstance(out.get("model"), str) or not isinstance(out.get("P"), dict) \
                 or not isinstance(out.get("fallback_chain", []), list):
@@ -213,6 +230,7 @@ class IrtRouter:
         response_format: dict[str, Any] | None = None,
         max_output_tokens: int | None = None,
         expected_output_tokens: int | None = None,
+        max_latency_ms: int | None = None,
         stream: bool = False,
         has_images: bool = False,
         has_audio: bool = False,
@@ -244,6 +262,9 @@ class IrtRouter:
                 excluded_models=tuple(excluded),
             )
         eligible_ids = tuple(p.model_id for p in eligible)
+        if len(eligible) == 1:
+            return self._single_candidate(req_meta, eligible[0], tuple(excluded), policy_version)
+
         by_api: dict[str, ModelCapabilityProfile] = {}
         for profile in eligible:
             by_api.setdefault(profile.model_name, profile)
@@ -252,20 +273,27 @@ class IrtRouter:
         # ROUTER_MODE (nếu đặt) thắng; không thì suy từ chiến lược của policy.
         mode = irt_mode_for(objective, self.client.mode)
         tau = objective.min_selection_probability
+        deadline_unix_ms = time.time_ns() // 1_000_000 + int(self.client.timeout_s * 1000)
         try:
-            order_cheap, api_map = await self.client.catalog()
-            known = [name for name in order_cheap if api_map.get(name) in by_api]
-            known_api = {api_map[n] for n in known}
-            for profile in eligible:
-                if profile.model_name not in known_api:
-                    excluded.append(ExcludedCandidate(model_id=profile.model_id, reason="unknown_to_router"))
-            if not known:
-                raise IrtRouterError("no_eligible_model_known_to_router")
-            out, latency_ms = await self.client.decide(
-                _router_messages(messages), [api_map[n] for n in known], mode=mode, tau=tau,
-                max_cost_usd=float(objective.max_estimated_cost_usd) if objective.max_estimated_cost_usd is not None else None,
-                tools=tools, response_format=response_format,
-            )
+            async with asyncio.timeout(self.client.timeout_s):
+                order_cheap, api_map = await self.client.catalog()
+                known = [name for name in order_cheap if api_map.get(name) in by_api]
+                known_api = {api_map[n] for n in known}
+                for profile in eligible:
+                    if profile.model_name not in known_api:
+                        excluded.append(ExcludedCandidate(model_id=profile.model_id, reason="unknown_to_router"))
+                if not known:
+                    raise IrtRouterError("no_eligible_model_known_to_router")
+                if len(known) == 1:
+                    return self._single_candidate(req_meta, by_api[api_map[known[0]]], tuple(excluded), policy_version)
+
+                out, latency_ms = await self.client.decide(
+                    _router_messages(messages), [api_map[n] for n in known], mode=mode, tau=tau,
+                    max_cost_usd=float(objective.max_estimated_cost_usd) if objective.max_estimated_cost_usd is not None else None,
+                    max_latency_ms=max_latency_ms,
+                    deadline_unix_ms=deadline_unix_ms,
+                    tools=tools, response_format=response_format,
+                )
             chain_names = [out["model"], *(n for n in out.get("fallback_chain", []) if n != out["model"])]
             chain = [n for n in dict.fromkeys(chain_names) if n in known]
             if not chain or chain[0] != out["model"]:
@@ -273,8 +301,11 @@ class IrtRouter:
             # Model hợp lệ mà router không đưa vào chuỗi (ví dụ bị loại vì trần giá) vẫn được thử sau cùng.
             chain += [n for n in known if n not in chain]
             probs = {str(k): float(v) for k, v in out["P"].items()}
-        except (IrtRouterError, KeyError, TypeError, ValueError) as exc:
-            reason = exc.args[0] if isinstance(exc, IrtRouterError) and exc.args else type(exc).__name__
+        except (TimeoutError, IrtRouterError, KeyError, TypeError, ValueError) as exc:
+            if isinstance(exc, TimeoutError):
+                reason = "IRT_DEADLINE_EXCEEDED"
+            else:
+                reason = str(exc) if isinstance(exc, IrtRouterError) else type(exc).__name__
             logger.warning(
                 "IRT router unavailable (request_id=%s, application_id=%s, reason=%s); falling back to default model",
                 request_id,
@@ -291,6 +322,8 @@ class IrtRouter:
         used_mode = str(out.get("mode") or mode)
         used_tau = out.get("tau")
         reasons.append(f"IRT router v3 scored {len(known)} models, mode={used_mode}")
+        if max_latency_ms is not None:
+            reasons.append(f"Provider attempt time limit: {max_latency_ms} ms")
         reasons.append(str(out.get("reason") or "")[:300] or "Router decision")
         if objective.explicit_fallback_models and fallbacks and fallbacks[0] in objective.explicit_fallback_models:
             reasons.append("On error: prefer the policy’s eligible fallback models")
@@ -319,6 +352,34 @@ class IrtRouter:
             decision_reasons=tuple(reasons),
             excluded_models=tuple(excluded),
             routing_latency_ms=latency_ms,
+            status="success",
+        )
+
+    @staticmethod
+    def _single_candidate(
+        req_meta: RequestMetadata,
+        selected: ModelCapabilityProfile,
+        excluded: tuple[ExcludedCandidate, ...],
+        policy_version: str | None,
+    ) -> FinalRoutingDecision:
+        return FinalRoutingDecision(
+            request_id=req_meta.request_id,
+            application_id=req_meta.application_id,
+            strategy=f"{STRATEGY}:single_candidate",
+            selected_model=selected.model_id,
+            selected_provider=selected.provider_id,
+            fallback_models=(),
+            decision=DecisionDetail(
+                source="single_candidate",
+                candidate_count=1,
+                eligible_models=(selected.model_id,),
+                policy_version=policy_version,
+                estimated_cost_usd=estimate_request_cost_usd(selected, req_meta),
+                predicted_latency_ms=selected.performance.average_latency_ms,
+                measured_quality_score=selected.performance.quality_score,
+            ),
+            decision_reasons=("Only one model satisfied the routing constraints",),
+            excluded_models=excluded,
             status="success",
         )
 

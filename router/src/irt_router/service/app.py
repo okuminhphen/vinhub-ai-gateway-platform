@@ -13,6 +13,7 @@ Log mỗi quyết định ra logs/YYYY-MM-DD.jsonl: băm câu hỏi (không lưu
 """
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import hashlib
 import json
@@ -24,22 +25,29 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 
 from .. import __version__, paths
 from ..policy.engine import PolicyEngine, SlidingLatencyTracker, load_policies
 from ..policy.pii import mask_pii
 from ..predictor.runtime import PredictorRuntime
 from ..registry.models import RegistryError, read_registry, set_enabled, write_registry_atomic
+from .inference_queue import InferenceQueue, InferenceUnavailable
 from .schemas import LatencyReport, RegistryPatch, RouteRequest, RouteResponse
 
 
 def load_service_config(path: Path | None = None) -> dict[str, Any]:
     cfg = yaml.safe_load(Path(path or (paths.CONFIGS / "service.yaml")).read_text(encoding="utf-8")) or {}
-    for k in ("host", "port", "backend", "log_dir", "log_text"):
+    integers = ("port", "inference_capacity", "inference_timeout_ms", "inference_batch_size", "inference_batch_wait_ms")
+    for k in ("host", "backend", "log_dir", "log_text", *integers):
         env = os.environ.get(f"IRT_ROUTER_{k.upper()}")
         if env is not None:
-            cfg[k] = env if k not in ("port", "log_text") else (int(env) if k == "port" else env.lower() in ("1", "true"))
+            if k in integers:
+                cfg[k] = int(env)
+            elif k == "log_text":
+                cfg[k] = env.lower() in ("1", "true")
+            else:
+                cfg[k] = env
     return cfg
 
 
@@ -51,6 +59,11 @@ class RouterService:
         self.policies = load_policies()
         self.tracker = SlidingLatencyTracker(int(cfg.get("sliding_latency_window", 50)))
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="irt-router-infer")
+        self.inference = InferenceQueue(
+            self.worker, int(cfg.get("inference_capacity", 32)), int(cfg.get("inference_timeout_ms", 1800)),
+            predict_batch=self.runtime.predict_batch, batch_size=int(cfg.get("inference_batch_size", 1)),
+            batch_wait_ms=int(cfg.get("inference_batch_wait_ms", 5)),
+        )
         self._build_policy()
         self.load_s = time.perf_counter() - t0
         self.log_dir = paths.ROOT / cfg.get("log_dir", "logs")
@@ -75,7 +88,9 @@ class RouterService:
             return {"registry_version": self.runtime.registry_version, "models": self.runtime.order_cheap}
         return self.worker.submit(_do).result()
 
-    def route(self, body: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
+    async def route(
+        self, body: dict[str, Any], headers: dict[str, str], *, deadline: float | None = None,
+    ) -> dict[str, Any]:
         t0 = time.perf_counter()
         req = {k: v for k, v in body.items() if v is not None}
         meta = dict(req.get("metadata") or {})
@@ -91,7 +106,7 @@ class RouterService:
                 raise ValueError("thiếu nội dung: cần 'messages' hoặc 'question' không rỗng")
             if len(txt) > int(self.cfg.get("max_question_chars", 2_000_000)):
                 raise ValueError("nội dung request quá dài")
-            pred = self.worker.submit(self.runtime.predict, req).result()
+            pred = await self.inference.predict(self.runtime.predict, req, deadline=deadline)
             pol = self.policy.decide(req, pred["P"], pred["p_group"], headers)
         else:
             pred = {"P": {}, "p_group": {}, "a": None, "b": None, "predicted_group": None}
@@ -141,7 +156,15 @@ class RouterService:
                 "modes_tau": {k: v["tau"] for k, v in self.policies["modes"].items()},
                 "selection_rule": self.policies.get("selection_rule", "threshold"),
                 "uncertainty": self.runtime.uncertainty,
-                "sliding_latency": self.tracker.snapshot(), "num_threads": paths.NUM_THREADS}
+                "sliding_latency": self.tracker.snapshot(), "num_threads": paths.NUM_THREADS,
+                "inference": {"batch_size": self.inference.batch_size,
+                              "batch_wait_ms": round(self.inference.batch_wait * 1000),
+                              "batches_by_size": self.inference.batches_by_size.copy()}}
+
+
+async def _wait_for_disconnect(request: Request) -> None:
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
 
 
 def create_app(cfg: dict[str, Any] | None = None) -> FastAPI:
@@ -159,21 +182,41 @@ def create_app(cfg: dict[str, Any] | None = None) -> FastAPI:
             raise HTTPException(401, "token admin sai")
 
     @app.post("/route", response_model=RouteResponse)
-    def route(body: RouteRequest, x_router_mode: str | None = Header(default=None),
+    async def route(body: RouteRequest, request: Request, x_router_mode: str | None = Header(default=None),
               x_router_tau: str | None = Header(default=None),
               x_router_app_id: str | None = Header(default=None),
               x_router_max_latency_ms: str | None = Header(default=None), x_router_max_cost_usd: str | None = Header(default=None),
               x_router_allowed_providers: str | None = Header(default=None),
-              x_router_selection_rule: str | None = Header(default=None)):
+              x_router_selection_rule: str | None = Header(default=None),
+              x_irt_deadline_unix_ms: int | None = Header(default=None, ge=0)):
         hdrs = {k: v for k, v in {"x-router-mode": x_router_mode, "x-router-tau": x_router_tau,
                                   "x-router-app-id": x_router_app_id, "x-router-max-latency-ms": x_router_max_latency_ms,
                                   "x-router-max-cost-usd": x_router_max_cost_usd,
                                   "x-router-allowed-providers": x_router_allowed_providers,
                                   "x-router-selection-rule": x_router_selection_rule}.items() if v}
+        deadline = None
+        if x_irt_deadline_unix_ms is not None:
+            remaining_s = (x_irt_deadline_unix_ms - time.time_ns() // 1_000_000) / 1000
+            if remaining_s <= 0:
+                raise HTTPException(503, {"code": "IRT_DEADLINE_EXCEEDED"})
+            deadline = asyncio.get_running_loop().time() + remaining_s
+
+        routing = asyncio.create_task(svc.route(body.model_dump(exclude_none=True), hdrs, deadline=deadline))
+        disconnected = asyncio.create_task(_wait_for_disconnect(request))
         try:
-            return svc.route(body.model_dump(exclude_none=True), hdrs)
+            await asyncio.wait((routing, disconnected), return_when=asyncio.FIRST_COMPLETED)
+            if routing.done():
+                return routing.result()
+            disconnected.result()
+            return Response(status_code=499)
+        except InferenceUnavailable as exc:
+            raise HTTPException(503, {"code": exc.code}) from exc
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
+        finally:
+            routing.cancel()
+            disconnected.cancel()
+            await asyncio.gather(routing, disconnected, return_exceptions=True)
 
     @app.post("/latency")
     def latency(body: LatencyReport):

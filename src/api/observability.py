@@ -39,7 +39,7 @@ from src.models.observability import (
     RequestError,
     RequestHistoryPage,
     RequestStatus,
-    RequestTrace,
+    RequestTraceDetail,
     SafetyFlag,
 )
 from src.services.alert_delivery import Channel, configured_destinations
@@ -233,11 +233,11 @@ def history(caller: Caller, sources: Sources, filters: Annotated[HistoryFilters,
 
 
 @router.get("/requests/{request_id}")
-def trace_detail(request_id: Identifier, caller: Caller, sources: Sources) -> RequestTrace:
+def trace_detail(request_id: Identifier, caller: Caller, sources: Sources) -> RequestTraceDetail:
     trace = get_trace(sources.store, caller, sources.pricing, request_id)
     if trace.reporting_application_id is not None:
-        return trace.model_copy(update={"application_id": trace.reporting_application_id})
-    return trace
+        trace = trace.model_copy(update={"application_id": trace.reporting_application_id})
+    return RequestTraceDetail.model_validate(trace, from_attributes=True)
 
 
 def authorize_admin(caller: Caller) -> None:

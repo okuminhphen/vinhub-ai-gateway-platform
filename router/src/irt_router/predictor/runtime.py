@@ -17,8 +17,8 @@ train lại bộ đoán. Với 12 model gốc, θ trong sổ trùng từng bit v
 from __future__ import annotations
 
 import json
-import os
 import math
+import os
 import pickle
 import threading
 import time
@@ -87,25 +87,37 @@ class PredictorRuntime:
     # ------------------------------------------------------------ suy luận
     def item_params(self, req: dict[str, Any]) -> dict[str, Any]:
         """Đoán nhóm, b, a cho một request (không phụ thuộc model)."""
-        parsed = parse_request_parts(req)
-        full_txt = format_request_text(parsed["full_question"], parsed["tools"], parsed["choices"], prefix=self.prefix)
-        emb_vec = self.encoder.encode_text(full_txt)
-        n_tok_full = self.encoder.count_tokens(full_txt)
-        n_tok_q = self.encoder.count_tokens(parsed["full_question"])
-        fdict = extract_all_features_from_parsed(parsed, n_tok_full, n_tok_q)
-        raw = np.array([[float(fdict[c]) for c in self.base_cols]], dtype=np.float64)
-        f_vec = transform_feature_matrix(raw, self.base_cols)
-        e_pca = self.bundle["pca"].transform(emb_vec[None, :])
-        x = np.hstack([e_pca, f_vec]).astype(np.float32)
-        pg = self.bundle["clf_g"].predict_proba(x)[0].astype(np.float64)
-        b = float(self.bundle["reg_b"].predict(x)[0])
-        la = float(np.clip(self.bundle["reg_a"].predict(x)[0], -2.5, 2.5))
-        sig = 0.0
+        return self._batch_item_params([req])[0]
+
+    def _batch_item_params(self, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not requests:
+            return []
+        parsed = [parse_request_parts(req) for req in requests]
+        sequences = []
+        feature_rows = []
+        for item in parsed:
+            text = format_request_text(item["full_question"], item["tools"], item["choices"], prefix=self.prefix)
+            sequences.append(self.encoder.sequence_b1(text))
+            features = extract_all_features_from_parsed(
+                item, self.encoder.count_tokens(text), self.encoder.count_tokens(item["full_question"]),
+            )
+            feature_rows.append([float(features[col]) for col in self.base_cols])
+        embeddings = self.encoder.encode_sequences(sequences, limit_padding=True)
+        features = transform_feature_matrix(feature_rows, self.base_cols)
+        x = np.hstack([self.bundle["pca"].transform(embeddings), features]).astype(np.float32)
+        groups = self.bundle["clf_g"].predict_proba(x).astype(np.float64)
+        difficulties = self.bundle["reg_b"].predict(x)
+        log_discriminations = np.clip(self.bundle["reg_a"].predict(x), -2.5, 2.5)
+        sigma = np.zeros(len(requests))
         if self.uncertainty == "sigma_b" and "reg_b_q10" in self.bundle:
-            q10 = float(self.bundle["reg_b_q10"].predict(x)[0])
-            q90 = float(self.bundle["reg_b_q90"].predict(x)[0])
-            sig = abs(q90 - q10) / float(self.sigma_cfg["z_span"]) * float(self.sigma_cfg["scale"])
-        return {"p_group": pg, "b": b, "log_a": la, "a": float(math.exp(la)), "sigma_b": sig, "parsed": parsed}
+            q10 = self.bundle["reg_b_q10"].predict(x)
+            q90 = self.bundle["reg_b_q90"].predict(x)
+            sigma = np.abs(q90 - q10) / float(self.sigma_cfg["z_span"]) * float(self.sigma_cfg["scale"])
+        return [
+            {"p_group": groups[i], "b": float(difficulties[i]), "log_a": float(log_a),
+             "a": math.exp(float(log_a)), "sigma_b": float(sigma[i]), "parsed": parsed[i]}
+            for i, log_a in enumerate(log_discriminations)
+        ]
 
     def p_from_params(self, pg: np.ndarray, a: float, b: float, sigma_b: float = 0.0
                       ) -> tuple[np.ndarray, np.ndarray, list[str]]:
@@ -120,7 +132,13 @@ class PredictorRuntime:
         return apply_calibrator(p_raw, self.calibrator), p_raw, order
 
     def predict(self, req: dict[str, Any]) -> dict[str, Any]:
-        ip = self.item_params(req)
+        return self._prediction(self.item_params(req))
+
+    def predict_batch(self, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Return one prediction per input in input order, using one encoder batch."""
+        return [self._prediction(params) for params in self._batch_item_params(requests)]
+
+    def _prediction(self, ip: dict[str, Any]) -> dict[str, Any]:
         p_cal, p_raw, order = self.p_from_params(ip["p_group"], ip["a"], ip["b"], ip["sigma_b"])
         return {
             "P": {order[i]: float(p_cal[i]) for i in range(len(order))},

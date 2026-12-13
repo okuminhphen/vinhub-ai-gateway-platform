@@ -8,6 +8,16 @@
 
 F01 gồm hai mốc. Các kịch bản, yêu cầu và tiêu chí ở phần đầu nghiệm thu router với provider giả lập. Phần [nghiệm thu tích hợp G1](#nghiệm-thu-tích-hợp-g1) bên dưới bổ sung hành vi qua Gateway API và provider. [Hợp đồng với F02–F05](../001-aip-01-gateway/feature-map.md)
 
+Khi dùng Auto với IRT, Gateway gửi giới hạn thời gian hiệu lực của một lượt gọi provider qua `metadata.max_latency_ms`. IRT dùng giới hạn đó để ưu tiên model có độ trễ ước tính phù hợp. Gateway vẫn thực thi timeout thật khi gọi model và áp dụng quy tắc dự phòng của policy.
+
+Mỗi tiến trình IRT giới hạn tổng số lượt suy luận đang chạy và chờ. Hàng chờ đầy trả `503 IRT_OVERLOADED`; hết ngân sách chờ và suy luận trả `503 IRT_DEADLINE_EXCEEDED`. Lượt hết hạn khi còn chờ không chạy suy luận. Gateway giữ quy tắc chọn model mặc định theo các model hợp lệ của policy và ghi mã lỗi định tuyến vào trace. Các lượt dùng model mặc định khi IRT lỗi không tính là quyết định Auto từ IRT.
+
+Gateway dùng một deadline cho cả đọc catalog IRT và lấy quyết định. Gateway gửi thời điểm hết hạn theo Unix millisecond trong `X-IRT-Deadline-Unix-Ms`; IRT dùng hạn sớm hơn giữa giá trị đó và trần suy luận cục bộ. Gateway và IRT cần đồng bộ thời gian. Nếu Gateway ngắt kết nối, IRT loại lượt còn chờ và chỉ giữ slot đã chạy đến khi suy luận thực sự kết thúc.
+
+IRT hỗ trợ gộp nhiều request Auto vào một lượt chạy encoder và bộ dự đoán. Mỗi request vẫn có deadline, đầu vào, xác suất và quyết định policy riêng. Lô chạy ngay khi đủ số request hoặc hết thời gian gom, hoặc sớm hơn nếu deadline của một request sắp tới. Khi tắt microbatch, mỗi lượt suy luận xử lý một request.
+
+Nếu các ràng buộc của Gateway chỉ để lại một model, Gateway dùng trực tiếp model đó mà không gọi IRT. Nếu lọc thêm qua catalog IRT mới còn một model, Gateway bỏ qua bước suy luận IRT. Trace ghi `single_candidate` và để trống xác suất do IRT dự đoán. Luồng gọi provider vẫn áp dụng các kiểm tra an toàn, PII và ngân sách hiện có.
+
 Lần giao này phân loại prompt theo `easy`, `medium`, `hard`, chọn model theo policy và fallback khi timeout. Nghiệm thu qua điểm gọi Python với provider giả lập. [PRD G1](../../docs/g1/PRD.md) · [AIP-01](../001-aip-01-gateway/spec.md)
 
 ## User Scenarios & Testing *(mandatory)*
