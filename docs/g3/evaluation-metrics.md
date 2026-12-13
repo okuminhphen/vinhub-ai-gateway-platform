@@ -12,7 +12,8 @@ Nguồn: [router/docs/v3/ket_qua_v3.md](../../router/docs/v3/ket_qua_v3.md) · [
 **Thiết kế phép đo**
 - **Dữ liệu**: 3.865 request dạng ứng dụng doanh nghiệp gửi qua Gateway (OpenAI Chat Completions, có system prompt, tài liệu RAG, `tools`, `response_format`), chia 3.561 train và 304 test. 2.676 câu tiếng Việt, 1.189 câu tiếng Anh; câu song ngữ cùng nội dung luôn nằm chung một phía. Sáu nhóm hành vi: Đọc, Sáng tạo, Hành động, Suy luận, Biến đổi, Kiến thức. Câu lấy từ bộ công khai rồi bọc thành request doanh nghiệp theo các ngành của đề AIP-01 (y tế, ô tô, bất động sản), cộng một phần kịch bản ứng dụng tự soạn như CSKH ô tô.
 - **Chấm**: mỗi câu được cả 12 model trả lời thật và chấm theo loại câu (LLM chấm 1.266 câu, trắc nghiệm 728, gọi tool 615, so khớp 589, JSON schema 318, IFEval 221, chạy code 81, chạy SQL 47), tổng 35.423 ô model × câu.
-- **Cách đo**: 304 câu test gửi qua chính dịch vụ router, request chuẩn OpenAI không kèm metadata. % tiền so với dùng Gemini 4 Carbon cho mọi câu.
+- **Cách đo**: 304 câu test gửi trực tiếp qua dịch vụ router IRT (không qua lớp Gateway `/v1/chat/completions`), request chuẩn OpenAI không kèm metadata. % tiền so với dùng Gemini 4 Carbon cho mọi câu.
+- **Lưu ý phạm vi G1 (`L135-154`)**: Trong tổng 3.865 request của bộ dữ liệu có 615 câu gọi tool và 318 câu JSON schema (~24%), đo năng lực phân loại/định tuyến của dịch vụ router IRT. Ở phạm vi G1 hiện tại, endpoint Gateway `/v1/chat/completions` chỉ phục vụ request văn bản thuần (`text`) và trả `400 UNSUPPORTED_PARAMETER` nếu gửi `tools` hoặc `response_format` khác `text`. Việc tách bảng kết quả riêng cho tập text-only và đo thêm bộ IT Helpdesk/CSKH thực tế được theo dõi cho vòng đánh giá tiếp theo.
 
 **Năm chế độ của router** (Routing Policy chọn chế độ qua chiến lược)
 

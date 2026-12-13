@@ -23,6 +23,7 @@ tên API vào provider đúng hãng (irt_openai, irt_google, irt_anthropic, irt_
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Collection
 from datetime import datetime
@@ -66,6 +67,9 @@ def _fallback_order(eligible: tuple[str, ...], preferred: tuple[str, ...]) -> tu
     return (*ordered, *(model for model in eligible if model not in ordered))
 
 
+logger = logging.getLogger(__name__)
+
+
 class IrtRouterError(Exception):
     """Router không dùng được cho request này (lỗi mạng, mã lỗi, dữ liệu lạ)."""
 
@@ -85,6 +89,10 @@ class IrtRouterClient:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+    async def health(self) -> dict[str, Any]:
+        """Kiểm tra trạng thái dịch vụ router IRT (GET /health)."""
+        return await self._get_json("GET", "/health")
 
     async def _get_json(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         try:
@@ -267,6 +275,12 @@ class IrtRouter:
             probs = {str(k): float(v) for k, v in out["P"].items()}
         except (IrtRouterError, KeyError, TypeError, ValueError) as exc:
             reason = exc.args[0] if isinstance(exc, IrtRouterError) and exc.args else type(exc).__name__
+            logger.warning(
+                "IRT router unavailable (request_id=%s, application_id=%s, reason=%s); falling back to default model",
+                request_id,
+                application_id,
+                reason,
+            )
             return self._router_down(req_meta, objective, tuple(eligible), eligible_ids, tuple(excluded),
                                      policy_version, reasons + [f"IRT router unavailable ({reason})"])
 

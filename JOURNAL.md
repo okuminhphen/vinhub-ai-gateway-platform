@@ -156,6 +156,8 @@
 - 09/12: sửa deadlock khi làm mới metadata model F03 (PR #141); che PII trước khi gửi sang Jev, fail-closed khi bản che còn PII (PR #136); `NO_ROUTE` nêu lý do loại từng model và cách xử lý (PR #137); "Lý do chọn" đọc được và cảnh báo khi câu trả lời đến từ model dự phòng (PR #138).
 - 09/12 tối: sửa theo review mentor 08/12 và merge vào `main` (PR #142): nhận diện câu cài lệnh tiếng Việt `safety-5`, lý do kích hoạt policy phải đọc được, mục trách nhiệm khi định tuyến sai trong README, bằng chứng người dùng thử và coverage trong `docs/g3/evaluation-evidence.md`, lệnh chạy thử ngay sau khi tạo key.
 - 10/12: thay Jev bằng router IRT v3 tự host (commit `ee9b1db` đến `0b50bb6`): catalog còn 12 model của router (migration 027, 028), dự phòng khi hãng hết số dư, Claude không còn trả rỗng. Viết lại README, sơ đồ kiến trúc và báo cáo G3 theo router IRT, ghi quyết định ở [ADR 001](docs/adr/001-irt-router-thay-jev.md).
+- 11–13/12: đổi tên thương hiệu sang **VinHub** (`0b2959f`), phát hành **PRD G1 v0.3** (`4a840f1`), bổ sung **AI logs** 5 tình huống (`9ccea3c`), nâng cấp Policy/Guardrail Advisor & onboarding spotlight (`91bcb57`, `5f5803f`), chuyển Live URL sang `https://c5-app-t135.vinhub.duckdns.org/` (`fd5707d`), khôi phục luật lý do kích hoạt đọc được (`ccccdb9`), cập nhật tài liệu bảng kết quả v3 (`adef4bb`).
+- 13–14/12: làm mới toàn bộ giao diện dashboard theo mật độ LiteLLM (`86bf654` / `833012e`), khắc phục phản hồi launch review mentor 13/12: sửa lỗi tải Request Traces với URL tương đối (`L135-202`), thêm trang `/privacy` (`L135-157`), bổ sung log cảnh báo & `/health/router` + `commit_sha` (`L135-22`), đưa `router/tests` vào CI (`L135-23`), log lỗi metadata (`L135-15`), cập nhật `ARCHITECTURE.md`, bảng so sánh đối thủ, `README.md`, `PRD.md`, dọn file golden mẫu.
 
 ### Khó khăn & Giải pháp
 | Khó khăn | Giải pháp | Kết quả |
@@ -166,7 +168,7 @@
 | Mentor 07/12: PRD, README, tài liệu G3 và bản live mô tả sản phẩm theo bốn cách khác nhau | Viết lại README theo code `develop`, bổ sung nhật ký và worklog (PR #135). Tab Code của Playground dùng URL HTTPS công khai (PR #133) | Đang làm |
 | Mentor 07/12: lỗi `NO_ROUTE` bằng tiếng Anh, không nói lý do; câu khó bị hạ cấp sang model dự phòng mà Playground chỉ hiện nhãn nhỏ | PR #137 trả lý do loại từng model kèm cách xử lý bằng tiếng Việt; PR #138 ghép câu "Lý do chọn" và hiện chuỗi lượt gọi khi dùng model dự phòng | Đã merge vào `develop` ngày 09/12 |
 | Mentor 07/12: test bộ chạy benchmark Jev nằm ngoài bộ kiểm tra, repo chưa đo coverage | PR #134 đưa test vào bước `tests` của `check_local.py` và đo coverage `src/` | Đã merge; coverage `src/` 92% ngày 09/12 |
-| Đổi Jev sang router IRT ngày 10/12 làm README, sơ đồ và báo cáo G3 lệch code lần nữa | Viết lại theo router IRT, đánh dấu tài liệu Jev là lịch sử, ghi ADR 001 | Đã làm; PRD chưa cập nhật. Bản live chạy `0b50bb6` từ 10/12, router đặt trên máy riêng |
+| Đổi Jev sang router IRT ngày 10/12 làm README, sơ đồ và báo cáo G3 lệch code lần nữa | Viết lại theo router IRT, đánh dấu tài liệu Jev là lịch sử, ghi ADR 001; phát hành PRD v0.3 (11/12) và đồng bộ `ARCHITECTURE.md` (14/12) | Đã đồng bộ PRD v0.3, README, sơ đồ, `ARCHITECTURE.md`; bản live chạy trên `https://c5-app-t135.vinhub.duckdns.org/`, router đặt trên máy riêng |
 
 ### Bài học
 - Đổi lõi định tuyến phải cập nhật README, PRD, tài liệu G3 và bản live cùng lúc, nếu không người chấm thấy bốn mô tả khác nhau.
@@ -175,7 +177,7 @@
 
 ### Kế hoạch tuần sau
 - [ ] Merge các PR xử lý phản hồi mentor 07/12
-- [x] Điền Live URL của Dashboard và Gateway vào README (https://happyroute.duckdns.org/, kiểm `/health` ngày 09/12)
+- [x] Điền Live URL của Dashboard và Gateway vào README (`https://c5-app-t135.vinhub.duckdns.org/`, cập nhật từ domain cũ `happyroute.duckdns.org`)
 
 ---
 

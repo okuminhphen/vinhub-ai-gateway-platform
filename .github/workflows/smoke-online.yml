@@ -25,3 +25,9 @@ jobs:
             echo "Health endpoint phải trả HTTP 200."
             exit 1
           fi
+          router_status=$(curl --silent --show-error --retry 2 --connect-timeout 5 --max-time 15 \
+            --output /dev/null --write-out '%{http_code}' "${BACKEND_URL%/}/health/router")
+          if [[ "$router_status" != 200 ]]; then
+            echo "Router health endpoint (/health/router) trả HTTP ${router_status} (mong đợi 200)."
+            exit 1
+          fi

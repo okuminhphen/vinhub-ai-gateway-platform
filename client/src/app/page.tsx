@@ -186,7 +186,10 @@ export default function LandingPage() {
         </section>
         <footer className={styles.footer}>
           <span className={styles.footBrand}><Logo /> <span>· P-135</span></span>
-          <a href="#top">{language === "vi" ? "Về đầu trang" : "Back to top"}</a>
+          <div style={{ display: "flex", gap: "1.25rem", alignItems: "center" }}>
+            <Link href="/privacy">{language === "vi" ? "Chính sách dữ liệu" : "Privacy"}</Link>
+            <a href="#top">{language === "vi" ? "Về đầu trang" : "Back to top"}</a>
+          </div>
         </footer>
       </div>
     </div>

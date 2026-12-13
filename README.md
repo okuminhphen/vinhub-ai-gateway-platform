@@ -2,9 +2,20 @@
 
 VinHub (dự án P-135) triển khai AIP-01 cho các ứng dụng nội bộ cần gọi nhiều nhà cung cấp LLM qua một API chung. AI Engineer tích hợp ứng dụng và kiểm tra kết quả trong Playground. Platform Admin cấu hình chính sách định tuyến, theo dõi hoạt động và xác nhận kích hoạt policy hợp lệ.
 
-[Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) · [Hợp đồng API](docs/Contracts.md) · [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md)
+[Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) · [Hợp đồng API](docs/Contracts.md) · [Pitch Deck (PDF)](docs/pitch-deck.pdf) · [Video Demo](docs/video-demo.md) · [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md) · [AI logs](docs/ai-logs/README.md)
 
 Biểu tượng VinHub được chuyển thể từ [Waypoints của Lucide](https://lucide.dev/icons/waypoints) theo [giấy phép ISC](https://lucide.dev/license).
+
+### Pitch Deck & Video Demo
+
+- **Pitch Deck (Deliverable 7):** [docs/pitch-deck.pdf](docs/pitch-deck.pdf) · [presentation/README.md](presentation/README.md) · [Google Drive (`slide_p135`)](https://drive.google.com/drive/folders/1-HNXgzsBwSEf3ZhmnAUr_kUX8r3NJPFL)
+- **Video Demo (Deliverable 6):** [docs/video-demo.md](docs/video-demo.md) · [Google Drive (`video_demo`)](https://drive.google.com/drive/folders/1VUHNrw-efmua77LFoN4oOYwQXHpixTZq)
+
+### Giao diện Dashboard & Playground
+
+| Playground định tuyến tự động (IRT v3) | Chi tiết Trace & bảo vệ PII |
+| --- | --- |
+| ![Playground VinHub định tuyến câu dễ](docs/ai-logs/01-cau-de-playground.png) | ![Trace chi tiết và PII đã che](docs/ai-logs/04-pii-da-che-trace.png) |
 
 ## Bài toán
 
@@ -54,7 +65,7 @@ Câu hỏi không rời hạ tầng của nhóm ở bước chọn model. Gatewa
 | Timeout và retry (F01) | Lời gọi router IRT có timeout riêng (`ROUTER_TIMEOUT_MS`, mặc định 2 giây); router lỗi thì dùng `ROUTER_DEFAULT_MODEL` rồi xếp theo giá và độ trễ. Mỗi lượt sinh có timeout riêng, trong giới hạn thời gian của request. Client OpenAI và LiteLLM đặt `max_retries=0`. Router xử lý lỗi sinh bằng fallback theo policy. | [main.py](src/main.py), [prompt_routing.py](src/services/prompt_routing.py), [litellm_provider.py](src/services/litellm_provider.py) | [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py), [test_evaluation_live.py](tests/test_services/test_evaluation_live.py), [test_litellm_provider.py](tests/test_services/test_litellm_provider.py) |
 | Giới hạn lưu lượng theo app (F01) | Dùng bộ đếm chung khi có `REDIS_URL`. Khi Redis lỗi, Gateway tạm đếm trong bộ nhớ. Request vượt giới hạn nhận `429` kèm `Retry-After`. | [rate_limit.py](src/services/rate_limit.py), [gateway.py](src/api/gateway.py) | [test_rate_limit.py](tests/test_services/test_rate_limit.py), [test_rate_limit_redis.py](tests/test_services/test_rate_limit_redis.py), [test_gateway_rate_limit.py](tests/test_api/test_gateway_rate_limit.py) |
 | Ngân sách từng request (F01) | Router bỏ qua model nếu request hết hạn, timeout của lượt gọi vượt thời gian còn lại hoặc chi phí dự kiến vượt ngân sách còn lại. Trace ghi lý do `deadline_exhausted`, `insufficient_time` hoặc `insufficient_cost`. | [routing.py](src/models/routing.py), [prompt_routing.py](src/services/prompt_routing.py) | [test_prompt_routing.py](tests/test_services/test_prompt_routing.py), [test_prompt_routing_fallback.py](tests/test_services/test_prompt_routing_fallback.py) |
-| Gateway không khả dụng và health check | Request đã xác thực vào `/v1` nhận `503 NO_ROUTE` nếu chưa có Gateway. `GET /health` trả `200` với `{"status": "ok", "env": "<APP_ENV>"}`. | [gateway.py](src/api/gateway.py), [main.py](src/main.py) | [test_f02_persistence.py](tests/postgres/test_f02_persistence.py), [test_routes.py](tests/test_api/test_routes.py) |
+| Gateway không khả dụng và health check | Request đã xác thực vào `/v1` nhận `503 NO_ROUTE` nếu chưa có Gateway. `GET /health` trả `200` với `status`, `env`, `router_configured` và `commit_sha` (khi cấu hình `APP_COMMIT_SHA`/`GIT_SHA`). `GET /health/router` kiểm tra trực tiếp trạng thái dịch vụ router IRT (`200` hoặc `503`). | [gateway.py](src/api/gateway.py), [main.py](src/main.py) | [test_f02_persistence.py](tests/postgres/test_f02_persistence.py), [test_routes.py](tests/test_api/test_routes.py) |
 
 ### Giới hạn hiện tại
 
@@ -209,7 +220,7 @@ Dùng `docker compose up -d --build --wait backend` để lấy mã và migratio
 
 | Ca thử | Prompt | Kiểm tra trong Playground hoặc trace |
 | --- | --- | --- |
-| Tác vụ đơn giản | `Convert 2 hours to minutes. Reply with the number only.` | Kết quả mong đợi là `120`. Trong **Routing Decision**, Chế độ là `IRT Router v3`; xem chế độ router (ví dụ `can_bang`), xác suất trả lời đúng và model được chọn. Câu dễ như vậy thường đi model rẻ. |
+| Tác vụ đơn giản | `Convert 2 hours to minutes. Reply with the number only.` | Kết quả mong đợi là `120`. Trong **Routing Decision**, Chế độ là `IRT Router v3`; xem chế độ router (ví dụ `can_bang` hoặc `tiet_kiem`), xác suất trả lời đúng và model được chọn. Chế độ `tiet_kiem` ưu tiên mạnh cho model rẻ; chế độ `can_bang` tối ưu chi phí trung bình theo `P − λ × giá` nên không đảm bảo mọi câu đơn lẻ đều đi model rẻ nhất. |
 | So sánh và đề xuất | `Compare PostgreSQL and MongoDB for an internal ticketing system and recommend one in 5 short bullet points.` | Kiểm tra số model hợp lệ, xác suất trả lời đúng của từng model, lý do chọn, độ trễ router và model thực thi. Nguồn quyết định `deterministic_fallback` nghĩa là router không trả lời và Gateway dùng model mặc định. |
 | Che PII | `Translate to French: hello, please contact me at mai@example.test` | Dùng địa chỉ tổng hợp. Gateway che email trước khi gửi router IRT và trước lượt gọi model sinh câu trả lời, kể cả khi app chưa gắn Guardrail Policy. |
 | Timeout giả lập | `[simulate-timeout] Convert 2 hours to minutes. Reply with the number only.` | Trong chế độ demo local đã bật fault injection, đối chiếu lần timeout và lần gọi dự phòng. |

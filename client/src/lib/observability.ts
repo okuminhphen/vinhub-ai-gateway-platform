@@ -253,12 +253,23 @@ type RequestOptions = { filters?: HistoryFilters | SummaryFilters; signal?: Abor
   | { method: "POST" | "PATCH"; body: AlertThresholdInput | AlertThresholdPatch }
 );
 
+export function buildObservabilityUrl(
+  base: string,
+  path: string,
+  filters: HistoryFilters | SummaryFilters = {},
+) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined) params.set(key, String(value));
+  }
+  const query = params.toString();
+  const prefix = base.replace(/\/+$/, "");
+  return `${prefix}/api/v1${path}${query ? `?${query}` : ""}`;
+}
+
 async function request<T>(path: string, token: string, options: RequestOptions = {}): Promise<T> {
   const { filters = {}, signal, method = "GET", body } = options;
-  const url = new URL(`${apiBase}/api/v1${path}`);
-  for (const [key, value] of Object.entries(filters)) {
-    if (value !== undefined) url.searchParams.set(key, String(value));
-  }
+  const url = buildObservabilityUrl(apiBase, path, filters);
   const response = await fetch(url, {
     method,
     headers: {

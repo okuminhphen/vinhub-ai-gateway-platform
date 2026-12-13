@@ -109,3 +109,22 @@ jobs:
 
       - name: Lint, build and test
         run: python scripts/check_local.py --only frontend
+
+  router:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install router test dependencies
+        run: |
+          pip install --no-deps -e router
+          pip install "numpy>=1.26,<3" "scipy>=1.11" "scikit-learn>=1.5" "pyyaml>=6.0" "jsonschema>=4.20" "pydantic>=2.5" "fastapi>=0.110" "httpx>=0.27" "pytest>=8"
+
+      - name: Run IRT router tests
+        run: pytest router/tests -v

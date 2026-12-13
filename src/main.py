@@ -1,9 +1,11 @@
+import os
 from contextlib import AsyncExitStack, asynccontextmanager
 from importlib import import_module
 
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from httpx import AsyncClient
 from openai import AsyncOpenAI
 from psycopg import Error, OperationalError
@@ -75,6 +77,7 @@ from src.services.rate_limit import create_rate_limiter
 from src.services.response_cache import RedisCacheStore, make_redis_response_cache
 from src.services.runtime_drift import report_startup_drift
 from src.services.smart_routing import DynamicModelRegistry, IrtRouter, IrtRouterClient
+from src.services.smart_routing.irt_router import IrtRouterError
 
 
 @asynccontextmanager
@@ -233,6 +236,7 @@ async def lifespan(app: FastAPI):
                     catalog_ttl_s=settings.router_catalog_ttl_s,
                 )
                 resources.push_async_callback(irt_client.aclose)
+                app.state.irt_router_client = irt_client
                 smart_router = IrtRouter(
                     DynamicModelRegistry.for_postgres(settings.database_url), irt_client,
                     default_model=settings.router_default_model,
@@ -250,6 +254,8 @@ async def lifespan(app: FastAPI):
                 def remove_active_gateway() -> None:
                     if getattr(app.state, "gateway", None) is active_gateway:
                         del app.state.gateway
+                    if getattr(app.state, "irt_router_client", None) is irt_client:
+                        del app.state.irt_router_client
 
                 resources.callback(remove_active_gateway)
                 if getattr(app.state, "evaluation_sources", None) is None:
@@ -318,6 +324,36 @@ async def database_unavailable(_request: Request, _error: OperationalError):
     return error_response(503, "SERVICE_UNAVAILABLE", "The database is unavailable")
 
 
+def _resolve_commit_sha() -> str | None:
+    sha = (os.getenv("APP_COMMIT_SHA") or os.getenv("GIT_SHA") or "").strip()
+    return sha or None
+
+
 @app.get("/health")
-async def health():
-    return {"status": "ok", "env": settings.app_env}
+async def health(request: Request):
+    payload: dict[str, object] = {
+        "status": "ok",
+        "env": settings.app_env,
+        "router_configured": getattr(request.app.state, "irt_router_client", None) is not None,
+    }
+    commit_sha = _resolve_commit_sha()
+    if commit_sha:
+        payload["commit_sha"] = commit_sha
+    return payload
+
+
+@app.get("/health/router")
+async def health_router(request: Request):
+    irt_client = getattr(request.app.state, "irt_router_client", None)
+    if irt_client is None:
+        return JSONResponse(status_code=503, content={"status": "unconfigured"})
+    try:
+        info = await irt_client.health()
+    except IrtRouterError as exc:
+        reason = exc.args[0] if exc.args else type(exc).__name__
+        return JSONResponse(status_code=503, content={"status": "unavailable", "reason": reason})
+    return {
+        "status": "ok",
+        "models_count": len(info.get("order_cheap_to_expensive") or []),
+        "disabled_models": info.get("disabled_models") or [],
+    }

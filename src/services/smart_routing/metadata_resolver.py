@@ -11,6 +11,7 @@ Unknown capabilities are represented explicitly as None (never fabricated).
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
@@ -26,6 +27,8 @@ from src.services.smart_routing.contracts import (
 
 if TYPE_CHECKING:
     from src.models.policy import Model, Provider
+
+logger = logging.getLogger(__name__)
 
 # Verified canonical metadata for common models (explicit ID/alias match only).
 _VERIFIED_REGISTRY: dict[str, dict[str, Any]] = {
@@ -231,7 +234,8 @@ def _lookup_litellm_metadata(model_name: str) -> dict[str, Any] | None:
     """Best-effort lookup in local litellm.model_cost (no network calls)."""
     try:
         import litellm  # type: ignore[import-untyped]
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to load litellm metadata for %s: %s", model_name, exc)
         return None
     table = getattr(litellm, "model_cost", None)
     if not isinstance(table, dict):
@@ -289,7 +293,8 @@ class ModelMetadataResolver:
                 resp = await client.get("https://openrouter.ai/api/v1/models")
                 resp.raise_for_status()
                 payload = resp.json()
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to fetch OpenRouter metadata for %s: %s", model_name, exc)
             return None
         for item in payload.get("data", []):
             item_id = str(item.get("id", "")).strip().lower()
