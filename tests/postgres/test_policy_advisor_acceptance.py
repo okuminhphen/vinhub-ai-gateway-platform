@@ -12,7 +12,7 @@ from src.models.observability import RequestTrace
 from src.services.postgres_observability import PostgresTraceStore
 from src.services.postgres_policy_optimization import OptimizationStore
 from tests.fixtures.policy_optimization import PolicyToolModel
-from tests.postgres.test_active_policy_gateway import activate_fixture, draft_for, pilot, send  # noqa: F401
+from tests.postgres.test_active_policy_gateway import activate_fixture, draft_for, pilot, send, trace_for  # noqa: F401
 
 
 @pytest.mark.parametrize("sample_count, masked, safety_blocked, expected", [
@@ -293,5 +293,10 @@ def test_shared_irt_policy_metrics_can_produce_app_draft(pilot, monkeypatch, per
     draft = next(row for row in client.get("/api/v1/admin/routing-policies", headers=admin).json()["items"]
                  if row["version"] == decision.json()["draft_version"])
     activate_fixture(pilot.url, draft)
-    assert send(pilot, "Use the new configuration for this test.").is_success
-    assert pilot.router.route_calls[-1]["candidates"] == ["gpt-5-nano"]
+    router_calls = len(pilot.router.route_calls)
+    result = send(pilot, "Use the new configuration for this test.")
+    assert result.is_success, result.text
+    trace = trace_for(pilot, result)
+    assert trace["routing"]["actual_model"] == fast
+    assert trace["routing_decision"]["decision"]["source"] == "single_candidate"
+    assert len(pilot.router.route_calls) == router_calls
