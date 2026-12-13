@@ -42,7 +42,7 @@ type Turn = {
   noRoute?: { requestId?: string; details: NoRouteDetails | null };
 };
 
-const selectClass = "min-h-9 max-w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-sm text-[var(--ink)]";
+const selectClass = "h-[34px] max-w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--ink)]";
 
 export default function PlaygroundPage() {
   return (
@@ -139,17 +139,37 @@ function Playground() {
   }
 
   return (
-    <div className="grid gap-4 lg:h-[calc(100dvh-6rem)] lg:grid-cols-[minmax(0,1fr)_380px]">
-      <section aria-labelledby="playground-title" className="flex min-h-[32rem] min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]">
-        <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 id="playground-title" className="font-semibold">API Playground</h1>
-            <span className="text-xs text-[var(--muted)]">{visible.length} {tr("lượt gửi", "requests")}</span>
-            {visible.length > 0 && <span className="text-xs text-[var(--muted)]">{tr("Chi phí phiên", "Session cost")} · {formatCost(String(sessionCost))}</span>}
+    <div className="grid gap-4 lg:h-[calc(100dvh-6.25rem)] lg:grid-cols-[minmax(0,1fr)_390px]">
+      <section aria-labelledby="playground-title" className="flex min-h-[32rem] min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-xs)]">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 id="playground-title" className="sr-only">API Playground</h1>
+            <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
+              <span>App</span>
+              <select className={selectClass} value={app?.id ?? ""} onChange={(e) => selectApp(e.target.value)} disabled={loading || !apps?.length}
+                aria-describedby={invalidApp || app?.status === "disabled" ? "playground-app-status" : undefined}>
+                <option value="" disabled>{apps === null && !appLoadError ? tr("Đang tải…", "Loading…") : tr("Chọn ứng dụng", "Choose an application")}</option>
+                {(apps ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}{a.status !== "active" ? " (disabled)" : ""}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
+              <span>Mode</span>
+              <select className={selectClass} value={model} disabled={!activeAppId || loading || models === null}
+                onChange={(event) => { if (activeAppId) setSelection({ appId: activeAppId, id: event.target.value }); }}>
+                <option value="auto">{tr("Tự định tuyến (auto)", "Auto routing")}</option>
+                {(models?.items ?? []).map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
+              </select>
+            </label>
+            {activeAppId && models === null && <span role="status" className="text-xs text-[var(--muted)]">{tr("Đang tải model…", "Loading models…")}</span>}
+            {models?.error && <span role="alert" className="text-xs text-[var(--error)]">{tr("Không tải được danh sách model.", "Could not load the model list.")}</span>}
           </div>
-          <div className="flex items-center gap-2">
-            <button type="button" className={`${btnGhost} lg:hidden`} onClick={() => setInspectorOpen(true)}>{tr("Chi tiết", "Details")}</button>
-            <button type="button" className={btnGhost} disabled={loading || visible.length === 0}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-[var(--neutral-bg)] px-2.5 py-1 text-xs font-medium text-[var(--muted)] tabular-nums">
+              {visible.length} {tr("lượt gửi", "requests")}
+              {visible.length > 0 && ` · ${formatCost(String(sessionCost))}`}
+            </span>
+            <button type="button" className={`${btnGhost} h-8 text-xs lg:hidden`} onClick={() => setInspectorOpen(true)}>{tr("Chi tiết", "Details")}</button>
+            <button type="button" className={`${btnGhost} h-8 text-xs`} disabled={loading || visible.length === 0}
               onClick={() => { setTurns((list) => list.filter((turn) => turn.appId !== app?.id)); setFocused(null); }}>
               {tr("Phiên mới", "New session")}
             </button>
@@ -230,37 +250,19 @@ function Playground() {
             ))}
           </div>
         )}
-        <form onSubmit={send} className="m-3 rounded-xl border border-[var(--line)] bg-[var(--canvas)] p-2 focus-within:border-[var(--brand)]">
-          <div className="flex flex-wrap items-center gap-2 px-1 pb-2 text-xs text-[var(--muted)]">
-            <label className="flex items-center gap-1.5">
-              App
-              <select className={selectClass} value={app?.id ?? ""} onChange={(e) => selectApp(e.target.value)} disabled={loading || !apps?.length}
-                aria-describedby={invalidApp || app?.status === "disabled" ? "playground-app-status" : undefined}>
-                <option value="" disabled>{apps === null && !appLoadError ? tr("Đang tải…", "Loading…") : tr("Chọn ứng dụng", "Choose an application")}</option>
-                {(apps ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}{a.status !== "active" ? " (disabled)" : ""}</option>)}
-              </select>
-            </label>
-            <label className="flex items-center gap-1.5">
-              Model
-              <select className={selectClass} value={model} disabled={!activeAppId || loading || models === null}
-                onChange={(event) => { if (activeAppId) setSelection({ appId: activeAppId, id: event.target.value }); }}>
-                <option value="auto">{tr("Tự định tuyến (auto)", "Auto routing")}</option>
-                {(models?.items ?? []).map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
-              </select>
-            </label>
-            {activeAppId && models === null && <span role="status">{tr("Đang tải model…", "Loading models…")}</span>}
-            {models?.error && <span role="alert" className="text-[var(--error)]">{tr("Không tải được danh sách model.", "Could not load the model list.")}</span>}
-          </div>
-          <label className="sr-only" htmlFor="playground-prompt">Prompt</label>
-          <textarea id="playground-prompt" value={prompt} maxLength={MAX_PROMPT} rows={3} onChange={(e) => setPrompt(e.target.value)} onKeyDown={onKey}
-            placeholder={tr("Nhập prompt để kiểm thử định tuyến…", "Type a prompt to test routing…")}
-            className="block w-full resize-none bg-transparent px-2 py-1 text-sm text-[var(--ink)] outline-none" />
-          <div className="flex items-center justify-between px-1 pt-1">
-            <span className="text-xs text-[var(--muted)]">{prompt.length}/{MAX_PROMPT}</span>
-            <button type="submit" disabled={!canSend}
-              className="inline-flex min-h-9 items-center gap-1 rounded-md bg-[var(--accent)] px-4 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40">
-              {loading ? tr("Đang gửi…", "Sending…") : tr("Gửi", "Send")} <span aria-hidden="true">↑</span>
-            </button>
+        <form onSubmit={send} className="border-t border-[var(--line)] bg-[var(--surface-subtle)] p-3">
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 focus-within:border-[var(--brand)]">
+            <label className="sr-only" htmlFor="playground-prompt">Prompt</label>
+            <textarea id="playground-prompt" value={prompt} maxLength={MAX_PROMPT} rows={2} onChange={(e) => setPrompt(e.target.value)} onKeyDown={onKey}
+              placeholder={tr("Nhập prompt để kiểm thử định tuyến và Guardrails…", "Type a prompt to test routing and Guardrails…")}
+              className="block w-full resize-none bg-transparent px-1 py-1 text-sm text-[var(--ink)] outline-none" />
+            <div className="flex items-center justify-between pt-1.5">
+              <span className="text-[11px] text-[var(--muted)]">{prompt.length}/{MAX_PROMPT} · Enter {tr("để gửi", "to send")}</span>
+              <button type="submit" disabled={!canSend}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-[var(--brand)] px-3.5 text-xs font-semibold text-[var(--on-brand)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">
+                {loading ? tr("Đang gửi…", "Sending…") : tr("Gửi", "Send")} <span aria-hidden="true">↑</span>
+              </button>
+            </div>
           </div>
         </form>
       </section>

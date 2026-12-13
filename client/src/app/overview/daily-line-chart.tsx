@@ -39,7 +39,7 @@ function drawChart(
   context.scale(resolution, resolution);
 
   const variables = getComputedStyle(canvas);
-  const accent = variables.getPropertyValue("--accent").trim();
+  const accent = variables.getPropertyValue("--brand").trim() || variables.getPropertyValue("--accent").trim();
   const line = variables.getPropertyValue("--line").trim();
   const bottom = height - plotInset;
   const plotWidth = width - 2 * plotInset;

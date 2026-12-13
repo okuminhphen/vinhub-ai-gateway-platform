@@ -1,10 +1,15 @@
 import Link from "next/link";
 import { ApplicationName, ModelName } from "@/components/DisplayNames";
+import { EmptyState, StatusBadge } from "@/components/ui";
 import type { RequestHistoryItem } from "@/lib/observability";
 import { formatCost, formatLatency, requestStatus, utcTime } from "./format";
-import styles from "./dashboard.module.css";
 import { tr } from "@/lib/i18n";
-import { EmptyState } from "@/components/ui";
+
+const statusTone = {
+  success: "green",
+  error: "red",
+  cancelled: "gray",
+} as const;
 
 export function RequestTable({
   rows, label, requestHref, selectedId, compact = false,
@@ -15,39 +20,67 @@ export function RequestTable({
   selectedId?: string;
   compact?: boolean;
 }) {
-  if (!rows.length) return <EmptyState href="/playground" action={tr("Gửi thử trong Playground", "Try one in the Playground")}>{tr("Không có request trong phạm vi đã chọn.", "No requests in the selected scope.")}</EmptyState>;
+  if (!rows.length) {
+    return (
+      <EmptyState href="/playground" action={tr("Gửi thử trong Playground", "Try one in the Playground")}>
+        {tr("Không có request trong phạm vi đã chọn.", "No requests in the selected scope.")}
+      </EmptyState>
+    );
+  }
+
   return (
-    <div className={styles.tableViewport} tabIndex={0} role="region" aria-label={label}>
-      <table className={compact ? `${styles.table} ${styles.compactTable}` : styles.table}>
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
+      <table className="min-w-full whitespace-nowrap text-left text-[13px] tabular-nums">
         <thead>
-          <tr>
-            <th scope="col">{tr("Thời điểm (UTC)", "Time (UTC)")}</th><th scope="col">Request ID</th><th scope="col">{tr("Ứng dụng", "Application")}</th>
-            <th scope="col">Model</th>
-            <th scope="col">{tr("Trạng thái", "Status")}</th>
-            {!compact && <th scope="col" className={styles.numeric}>{tr("Chi phí", "Cost")}</th>}
-            <th scope="col" className={styles.numeric}>{tr("Độ trễ", "Latency")}</th>
+          <tr className="border-b border-[var(--line)] bg-[var(--surface-subtle)] text-[11px] uppercase tracking-wider text-[var(--muted)]">
+            <th scope="col" className="px-4 py-2.5 font-semibold">{tr("Thời điểm (UTC)", "Time (UTC)")}</th>
+            <th scope="col" className="px-3 py-2.5 font-semibold">Request ID</th>
+            <th scope="col" className="px-3 py-2.5 font-semibold">{tr("Ứng dụng", "Application")}</th>
+            <th scope="col" className="px-3 py-2.5 font-semibold">Model</th>
+            <th scope="col" className="px-3 py-2.5 font-semibold">{tr("Trạng thái", "Status")}</th>
+            {!compact && <th scope="col" className="px-3 py-2.5 text-right font-semibold">{tr("Chi phí", "Cost")}</th>}
+            <th scope="col" className="px-4 py-2.5 text-right font-semibold">{tr("Độ trễ", "Latency")}</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} data-active={row.id === selectedId ? "" : undefined}>
-              <td><time dateTime={row.created_at}>{utcTime.format(new Date(row.created_at))}</time></td>
-              <th scope="row">
-                <Link href={requestHref(row.id)} scroll={false} className={styles.requestLink}
-                  aria-current={row.id === selectedId ? "true" : undefined}>
-                  <code>{row.id}</code>
-                </Link>
-              </th>
-              <td><ApplicationName id={row.application_id} /></td>
-              <td><ModelName id={row.routing?.actual_model ?? row.routing?.selected_model} /></td>
-              <td>
-                <span className={styles.status} data-status={row.status}>{requestStatus[row.status]}</span>
-                {row.fallback_used && <span className={styles.fallback}>{tr("Dự phòng", "Fallback")}</span>}
-              </td>
-              {!compact && <td className={styles.numeric}>{formatCost(row.estimated_cost_usd)}</td>}
-              <td className={styles.numeric}>{formatLatency(row.latency_ms)}</td>
-            </tr>
-          ))}
+          {rows.map((row) => {
+            const active = row.id === selectedId;
+            return (
+              <tr
+                key={row.id}
+                data-active={active ? "" : undefined}
+                className={`border-b border-[var(--line)] last:border-0 transition-colors hover:bg-[var(--soft)] ${active ? "bg-[var(--brand-soft)]" : ""}`}
+              >
+                <td className="px-4 py-2.5 text-xs text-[var(--muted)]">
+                  <time dateTime={row.created_at}>{utcTime.format(new Date(row.created_at))}</time>
+                </td>
+                <th scope="row" className="px-3 py-2.5 font-mono text-xs font-semibold">
+                  <Link
+                    href={requestHref(row.id)}
+                    scroll={false}
+                    aria-current={active ? "true" : undefined}
+                    className="inline-block max-w-44 truncate text-[var(--brand)] underline-offset-4 hover:underline"
+                  >
+                    <code>{row.id}</code>
+                  </Link>
+                </th>
+                <td className="px-3 py-2.5 font-medium">
+                  <ApplicationName id={row.application_id} />
+                </td>
+                <td className="px-3 py-2.5">
+                  <ModelName id={row.routing?.actual_model ?? row.routing?.selected_model} />
+                </td>
+                <td className="px-3 py-2.5">
+                  <div className="inline-flex items-center gap-1.5">
+                    <StatusBadge tone={statusTone[row.status] ?? "gray"}>{requestStatus[row.status]}</StatusBadge>
+                    {row.fallback_used && <StatusBadge tone="amber">{tr("Dự phòng", "Fallback")}</StatusBadge>}
+                  </div>
+                </td>
+                {!compact && <td className="px-3 py-2.5 text-right">{formatCost(row.estimated_cost_usd)}</td>}
+                <td className="px-4 py-2.5 text-right font-medium">{formatLatency(row.latency_ms)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

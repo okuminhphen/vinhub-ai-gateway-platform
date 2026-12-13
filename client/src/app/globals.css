@@ -2,11 +2,14 @@
 
 :root {
   color-scheme: light;
-  --canvas: #f6f6f7;
+  --canvas: #f8f9fb;
   --surface: #fff;
+  --surface-subtle: #f4f5f8;
   --ink: #18181b;
   --muted: #5b5b66;
   --line: #e4e4e7;
+  --shadow-xs: 0 1px 2px rgb(15 23 42 / 4%);
+  --shadow-md: 0 12px 28px -6px rgb(15 23 42 / 12%), 0 4px 10px -4px rgb(15 23 42 / 6%);
   --field-border: #8a8a96;
   --accent: #18181b;
   --accent-hover: #3f3f46;
@@ -14,6 +17,7 @@
   --soft: #f1f1f3;
   --hue-1: #2563eb;
   --brand: #6d4ee0;
+  --on-brand: #ffffff;
   --brand-soft: #f1edfd;
   --hue-2: #0891b2;
   --hue-3: #d97706;
@@ -34,9 +38,12 @@
   color-scheme: dark;
   --canvas: #111113;
   --surface: #1b1b1f;
+  --surface-subtle: #222329;
   --ink: #f4f4f5;
   --muted: #a8a8b3;
   --line: #2e2e35;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 28%);
+  --shadow-md: 0 18px 36px rgb(0 0 0 / 48%);
   --field-border: #76767f;
   --accent: #f4f4f5;
   --accent-hover: #d4d4d8;
@@ -44,6 +51,7 @@
   --soft: #27272c;
   --hue-1: #7aa7ff;
   --brand: #b3a4ff;
+  --on-brand: #111113;
   --brand-soft: #2a2543;
   --hue-2: #5fd6ee;
   --hue-3: #f5b94e;
