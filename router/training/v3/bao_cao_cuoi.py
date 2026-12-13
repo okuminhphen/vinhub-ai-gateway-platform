@@ -187,6 +187,7 @@ tr.r td{{background:#e8f1ff;font-weight:700}} tr.o td{{background:#fff4e0;font-s
 <table><tr><th>Mức tiền của</th><th>% tiền</th><th>USD / 304 câu</th><th>Model đúng (%)</th><th>Router đúng (%)</th><th>Chênh (điểm)</th><th>Chênh (câu)</th></tr>{t2}</table>
 <p>Oracle là mức trần lý thuyết (biết trước đáp án), không phải router thật. Router không tốn hơn model đó. Bảng 2 quét λ trên chính bộ test nên hơi lạc quan; bảng 1 dùng 5 mức đã chốt.</p></div></div>
 </body></html>"""
+    out_json.parent.mkdir(parents=True, exist_ok=True)  # checkout mới chưa có reports/v3
     (ROOT / "reports" / "v3" / "bang_ket_qua.html").write_text(html, encoding="utf-8")
     (ROOT / "reports" / "v3" / "bang_ket_qua.json").write_text(json.dumps(
         {"singles": singles, "modes": modes, "modes_tau": modes_tau, "same_cost": same_cost, "carbon_usd": carbon}, ensure_ascii=False, indent=1, default=float),
