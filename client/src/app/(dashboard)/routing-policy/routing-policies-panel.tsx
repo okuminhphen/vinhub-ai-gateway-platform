@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, DataTable, EmptyState, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { Card, DataTable, ErrorNote, SegmentTabs, SlideOverDrawer, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { SharedPolicyDeploymentPanel } from "@/components/SharedPolicyDeploymentPanel";
 import type { Application } from "@/lib/f02Api";
 import {
@@ -18,7 +18,6 @@ import {
   type SmartRoutingObjective,
 } from "@/lib/f03Api";
 import { tr } from "@/lib/i18n";
-import { PolicyLibraryCard } from "../policies/policies-layout";
 import { RoutingPolicyEditor } from "./routing-policy-editor";
 
 function statusMeta(status: PolicyVersion["status"]) {
@@ -35,25 +34,35 @@ function RoutingStatusBadge({ policy }: { policy: PolicyVersion }) {
 }
 
 const STRATEGY_LABELS: Record<RoutingStrategy, () => string> = {
-  balanced: () => tr("Balanced (Cân bằng)", "Balanced"),
-  cost_optimized: () => tr("Cost-Optimized (Tiết kiệm)", "Cost-Optimized"),
-  quality_optimized: () => tr("Quality-Optimized (Chất lượng)", "Quality-Optimized"),
-  latency_optimized: () => tr("Latency-Optimized (Tốc độ)", "Latency-Optimized"),
-  custom: () => tr("Custom (Tùy chỉnh)", "Custom"),
+  balanced: () => tr("Balanced", "Balanced"),
+  cost_optimized: () => tr("Cost-Optimized", "Cost-Optimized"),
+  quality_optimized: () => tr("Quality-Optimized", "Quality-Optimized"),
+  latency_optimized: () => tr("Latency-Optimized", "Latency-Optimized"),
+  custom: () => tr("Custom", "Custom"),
 };
 
-function StrategyBadge({ sr }: { sr?: SmartRoutingObjective | null }) {
+function StrategyWeightsCell({ sr }: { sr?: SmartRoutingObjective | null }) {
   if (!sr) {
     return <StatusBadge tone="amber">{tr("Chưa cấu hình Jev", "No Jev config")}</StatusBadge>;
   }
   const label = STRATEGY_LABELS[sr.strategy]?.() ?? sr.strategy;
-  const weights = `${sr.suitability_weight}/${sr.cost_weight}/${sr.latency_weight}`;
+  const total = sr.suitability_weight + sr.cost_weight + sr.latency_weight || 1;
+  const sPct = Math.round((sr.suitability_weight / total) * 100);
+  const cPct = Math.round((sr.cost_weight / total) * 100);
+  const lPct = Math.max(0, 100 - sPct - cPct);
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <StatusBadge tone="green">{label}</StatusBadge>
-      <span className="text-xs text-[var(--muted)]" title={tr("Trọng số Suitability / Cost / Latency", "Suitability / Cost / Latency weights")}>
-        ({weights})
-      </span>
+    <div className="w-32 space-y-1">
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="font-semibold text-[var(--ink)]">{label}</span>
+        <span className="text-[var(--muted)] tabular-nums" title={tr("Trọng số Suitability / Cost / Latency", "Suitability / Cost / Latency weights")}>
+          {sPct}/{cPct}/{lPct}
+        </span>
+      </div>
+      <div className="flex h-1.5 overflow-hidden rounded-full bg-[var(--surface-subtle)]" aria-hidden="true">
+        <span style={{ width: `${sPct}%`, backgroundColor: "var(--brand)" }} />
+        <span style={{ width: `${cPct}%`, backgroundColor: "var(--hue-2)" }} />
+        <span style={{ width: `${lPct}%`, backgroundColor: "var(--hue-3)" }} />
+      </div>
     </div>
   );
 }
@@ -68,7 +77,7 @@ function ModelPoolBadges({
   sr,
   models,
   modelMap,
-  maxVisible = 4,
+  maxVisible = 2,
 }: {
   sr?: SmartRoutingObjective | null;
   models: CatalogModel[];
@@ -82,62 +91,44 @@ function ModelPoolBadges({
   if (ids.length === 0) {
     const enabledCount = models.filter((m) => m.enabled).length;
     return (
-      <span
-        className="inline-flex items-center rounded-md border border-[var(--line)] bg-[var(--canvas)] px-2 py-0.5 text-xs font-medium text-[var(--ink)]"
-        title={models
-          .filter((m) => m.enabled)
-          .map((m) => m.display_name || m.model_name)
-          .join(", ")}
-      >
-        {tr(`Tất cả model đang bật (${enabledCount})`, `All enabled models (${enabledCount})`)}
-      </span>
+      <StatusBadge tone="gray">
+        {tr(`Tất cả bật (${enabledCount})`, `All enabled (${enabledCount})`)}
+      </StatusBadge>
     );
   }
   const visible = ids.slice(0, maxVisible);
   const hiddenCount = ids.length - visible.length;
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="inline-flex items-center gap-1 whitespace-nowrap">
       {visible.map((id) => {
         const m = modelMap.get(id);
         const disabled = m && !m.enabled;
         return (
-          <span
-            key={id}
-            title={m ? `${m.model_name} (${id})` : id}
-            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${
-              disabled
-                ? "border-[var(--error)]/40 bg-[var(--error)]/10 text-[var(--error)]"
-                : "border-[var(--line)] bg-[var(--canvas)] text-[var(--ink)]"
-            }`}
-          >
+          <StatusBadge key={id} tone={disabled ? "red" : "gray"}>
             {modelLabel(id, modelMap)}
             {disabled ? ` (${tr("tắt", "off")})` : ""}
-          </span>
+          </StatusBadge>
         );
       })}
-      {hiddenCount > 0 && (
-        <span className="inline-flex items-center rounded-md bg-[var(--soft)] px-2 py-0.5 text-xs text-[var(--muted)]">
-          +{hiddenCount}
-        </span>
-      )}
+      {hiddenCount > 0 && <StatusBadge tone="gray">+{hiddenCount}</StatusBadge>}
     </div>
   );
 }
 
-function PolicyDetailCard({
+function PolicyDetailContent({
   policy,
   appName,
+  appliedApps,
   models,
   modelMap,
-  onClose,
   onNewVersion,
   onActivate,
 }: {
   policy: PolicyVersion;
   appName: string;
+  appliedApps: { id: string; name: string; version: string }[];
   models: CatalogModel[];
   modelMap: Map<string, CatalogModel>;
-  onClose: () => void;
   onNewVersion: () => void;
   onActivate?: () => void;
 }) {
@@ -149,25 +140,23 @@ function PolicyDetailCard({
     : [];
 
   return (
-    <Card className="space-y-4 border-[var(--brand)]/40">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold">{policy.name}</h3>
-            <RoutingStatusBadge policy={policy} />
+    <div className="space-y-5 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5">
+        <div className="space-y-0.5 text-xs">
+          <div>
+            {tr("Phạm vi:", "Scope:")} <strong className="text-[var(--ink)]">{appName}</strong> ·{" "}
+            {tr("Phiên bản:", "Version:")} <code className="font-mono">{policy.version}</code>
           </div>
-          <p className="text-xs text-[var(--muted)]">
-            {tr("Ứng dụng:", "Application:")} <strong className="text-[var(--ink)]">{appName}</strong> ·{" "}
-            {tr("Phiên bản:", "Version:")} <code>{policy.version}</code> · Hash:{" "}
-            <code>{policy.config_hash.slice(0, 12)}</code>
-          </p>
+          <div className="text-[var(--muted)]">
+            Hash: <code className="font-mono">{policy.config_hash.slice(0, 12)}</code>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className={btnGhost} type="button" onClick={onNewVersion}>
+          <button className={`${btnGhost} h-8 text-xs`} type="button" onClick={onNewVersion}>
             {tr("Phiên bản mới", "New version")}
           </button>
           {onActivate && (policy.scope === "shared" || policy.status !== "active") && (
-            <button className={btnPrimary} type="button" onClick={onActivate}>
+            <button className={`${btnPrimary} h-8 text-xs`} type="button" onClick={onActivate}>
               {policy.scope === "shared"
                 ? tr("Áp dụng", "Apply")
                 : policy.status === "superseded"
@@ -175,60 +164,68 @@ function PolicyDetailCard({
                   : tr("Kích hoạt", "Activate")}
             </button>
           )}
-          <button className={btnGhost} type="button" onClick={onClose}>
-            {tr("Đóng", "Close")}
-          </button>
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3">
-          <p className="text-xs text-[var(--muted)]">{tr("Chiến lược Jev", "Jev Strategy")}</p>
-          <div className="mt-1">
-            <StrategyBadge sr={sr} />
-          </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-[var(--line)] p-3">
+          <p className="mb-1.5 text-xs text-[var(--muted)]">{tr("Chiến lược Jev", "Jev Strategy")}</p>
+          <StrategyWeightsCell sr={sr} />
         </div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3">
-          <p className="text-xs text-[var(--muted)]">{tr("Số model trong policy", "Models in policy")}</p>
-          <p className="mt-1 text-sm font-semibold">
-            {sr && sr.allowed_model_ids.length === 0
-              ? tr(`Tất cả đang bật (${effectiveModels.length})`, `All enabled (${effectiveModels.length})`)
-              : tr(`${effectiveModels.length} model được chọn`, `${effectiveModels.length} selected models`)}
-          </p>
-        </div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3">
+        <div className="rounded-xl border border-[var(--line)] p-3">
           <p className="text-xs text-[var(--muted)]">{tr("Trần chi phí / request", "Max estimated cost / req")}</p>
-          <p className="mt-1 text-sm font-semibold">
+          <p className="mt-1 font-semibold tabular-nums">
             {sr?.max_estimated_cost_usd ? `$${sr.max_estimated_cost_usd}` : tr("Không giới hạn", "No cap")}
           </p>
         </div>
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3">
+        <div className="rounded-xl border border-[var(--line)] p-3">
           <p className="text-xs text-[var(--muted)]">{tr("Ngưỡng xác suất Jev tối thiểu", "Min Jev probability")}</p>
-          <p className="mt-1 text-sm font-semibold">
+          <p className="mt-1 font-semibold tabular-nums">
             {sr?.min_selection_probability != null
               ? `${Math.round(sr.min_selection_probability * 100)}%`
               : tr("Mặc định (không ép)", "Default (none)")}
           </p>
         </div>
+        <div className="rounded-xl border border-[var(--line)] p-3">
+          <p className="text-xs text-[var(--muted)]">Response Cache</p>
+          <p className="mt-1 font-semibold">
+            {policy.response_cache?.enabled
+              ? `${tr("Bật", "On")} (TTL ${policy.response_cache.ttl_seconds}s · ${policy.response_cache.data_classification ?? "—"})`
+              : tr("Tắt", "Off")}
+          </p>
+        </div>
       </div>
 
+      {appliedApps.length > 0 && (
+        <div className="space-y-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+            {tr("Ứng dụng đang áp dụng", "Applied applications")} ({appliedApps.length})
+          </h4>
+          <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] text-xs">
+            {appliedApps.map((app) => (
+              <li key={app.id} className="flex items-center justify-between px-3 py-2">
+                <span className="font-medium">{app.name}</span>
+                <code className="font-mono text-[var(--muted)]">{app.version}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="space-y-2">
-        <h4 className="text-sm font-semibold">
-          {tr("Danh sách Model trong Policy", "Models included in Policy")} ({effectiveModels.length})
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+          {tr("Models trong Policy", "Models in Policy")} ({effectiveModels.length})
         </h4>
         {effectiveModels.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">{tr("Chưa có model khả dụng.", "No eligible models.")}</p>
+          <p className="text-xs text-[var(--muted)]">{tr("Chưa có model khả dụng.", "No eligible models.")}</p>
         ) : (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             {effectiveModels.map(({ id, model }) => {
               const latestPrice = model?.prices?.[model.prices.length - 1];
               return (
-                <div
-                  key={id}
-                  className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-2.5 text-xs space-y-1"
-                >
+                <div key={id} className="space-y-1 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <strong className="text-sm text-[var(--ink)]">{model?.display_name || model?.model_name || id}</strong>
+                    <strong className="text-[var(--ink)]">{model?.display_name || model?.model_name || id}</strong>
                     {model ? (
                       <StatusBadge tone={model.enabled ? "green" : "amber"}>
                         {model.enabled ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled")}
@@ -239,8 +236,8 @@ function PolicyDetailCard({
                   </div>
                   <p className="font-mono text-[11px] text-[var(--muted)]">{model?.model_name ?? id}</p>
                   {latestPrice && (
-                    <p className="text-[11px] text-[var(--muted)]">
-                      {tr("Giá:", "Price:")} ${latestPrice.price_in ?? "?"} in / ${latestPrice.price_out ?? "?"} out / 1M tok
+                    <p className="text-[11px] text-[var(--muted)] tabular-nums">
+                      ${latestPrice.price_in ?? "?"} in / ${latestPrice.price_out ?? "?"} out / 1M tok
                     </p>
                   )}
                 </div>
@@ -250,30 +247,14 @@ function PolicyDetailCard({
         )}
       </div>
 
-      <div className="grid gap-3 border-t border-[var(--line)] pt-3 text-xs sm:grid-cols-3">
-        <div>
-          <span className="font-semibold text-[var(--muted)]">{tr("Thứ tự dự phòng:", "Fallback order:")}</span>{" "}
-          <span>{tr("Tự động theo thứ hạng điểm Jev (#2 → #3…)", "Auto-ranked by Jev score (#2 → #3…)")}</span>
-        </div>
-        <div>
-          <span className="font-semibold text-[var(--muted)]">{tr("Kích hoạt fallback khi:", "Fallback triggers:")}</span>{" "}
-          <span>
-            {fallbackErrors
-              .filter((item) => policy.fallback_on.includes(item.id))
-              .map((item) => item.label)
-              .join(", ") || tr("không có", "none")}
-          </span>
-        </div>
-        <div>
-          <span className="font-semibold text-[var(--muted)]">Response Cache:</span>{" "}
-          <span>
-            {policy.response_cache?.enabled
-              ? `${tr("Bật", "On")} (TTL ${policy.response_cache.ttl_seconds}s · ${policy.response_cache.data_classification ?? "—"})`
-              : tr("Tắt", "Off")}
-          </span>
-        </div>
+      <div className="rounded-xl border border-[var(--line)] p-3 text-xs text-[var(--muted)]">
+        <strong className="text-[var(--ink)]">{tr("Kích hoạt fallback khi:", "Fallback triggers:")}</strong>{" "}
+        {fallbackErrors
+          .filter((item) => policy.fallback_on.includes(item.id))
+          .map((item) => item.label)
+          .join(", ") || tr("không có", "none")}
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -318,31 +299,19 @@ function ActivateRoutingPanel({
   }
 
   return (
-    <Card className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="font-semibold">
-            {policy.name} · <span className="text-[var(--muted)]">{appName}</span>
-          </h3>
-          <code className="text-xs text-[var(--muted)]">{policy.version}</code>
-        </div>
-        <button className={btnGhost} type="button" onClick={close}>
-          {tr("Đóng", "Close")}
-        </button>
-      </div>
-
-      <div className="grid gap-3 rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3 text-sm sm:grid-cols-2">
-        <div className="space-y-1">
+    <div className="space-y-4">
+      <div className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5 text-sm sm:grid-cols-2">
+        <div className="space-y-1.5">
           <p className="text-xs text-[var(--muted)]">{tr("Chiến lược định tuyến Jev", "Jev Routing Strategy")}</p>
-          <StrategyBadge sr={policy.smart_routing} />
+          <StrategyWeightsCell sr={policy.smart_routing} />
         </div>
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <p className="text-xs text-[var(--muted)]">{tr("Models trong phiên bản này", "Models in this version")}</p>
           <ModelPoolBadges sr={policy.smart_routing} models={models} modelMap={modelMap} maxVisible={6} />
         </div>
       </div>
 
-      <p className="text-sm text-[var(--muted)]">
+      <p className="text-xs text-[var(--muted)]">
         {tr("Thử model dự phòng khi:", "Fallback triggers:")}{" "}
         {fallbackErrors
           .filter((item) => policy.fallback_on.includes(item.id))
@@ -379,7 +348,7 @@ function ActivateRoutingPanel({
         </ul>
       )}
 
-      <label className="grid gap-1 text-sm">
+      <label className="grid gap-1 text-sm font-medium">
         {tr("Lý do áp dụng / khôi phục", "Activation / restore reason")}
         <textarea
           className={input}
@@ -402,15 +371,17 @@ function ActivateRoutingPanel({
           disabled={busy || !reasonValid || policy.status === "active" || (validation !== undefined && !validation.valid)}
           onChange={(event) => setConfirmed(event.target.checked)}
         />
-        {tr("Xác nhận", "Confirm")}{" "}
-        {action === "rollback" ? tr("khôi phục", "restore") : tr("kích hoạt", "activate")}{" "}
-        <code>{policy.version}</code>{" "}
-        {tr("cho ứng dụng", "for application")} <strong>{appName}</strong>
+        <span>
+          {tr("Xác nhận", "Confirm")}{" "}
+          {action === "rollback" ? tr("khôi phục", "restore") : tr("kích hoạt", "activate")}{" "}
+          <code>{policy.version}</code>{" "}
+          {tr("cho ứng dụng", "for application")} <strong>{appName}</strong>
+        </span>
       </label>
 
       <ErrorNote message={error} />
 
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-3">
         <button className={btnGhost} type="button" onClick={close} disabled={busy}>
           {tr("Hủy", "Cancel")}
         </button>
@@ -435,7 +406,7 @@ function ActivateRoutingPanel({
           {busy ? tr("Đang xử lý…", "Applying…") : actionLabel}
         </button>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -454,6 +425,7 @@ export function RoutingPoliciesPanel({
   refresh: () => Promise<void>;
   target?: { policyId: string; policyVersion: string };
 }) {
+  const [subTab, setSubTab] = useState<"library" | "history">("library");
   const [edit, setEdit] = useState<PolicyVersion | null | undefined>();
   const [review, setReview] = useState<PolicyVersion>();
   const [detail, setDetail] = useState<PolicyVersion>();
@@ -465,6 +437,7 @@ export function RoutingPoliciesPanel({
   const modelMap = new Map(models.map((m) => [m.id, m]));
   const appPolicies = policies.items.filter((p) => p.scope === "shared" || p.application_id !== null);
   const appActiveVersions: ActivePolicyEntry[] = policies.active_versions.filter((v) => v.application_id !== null);
+  const historyRows = history.filter((h) => h.application_id !== null);
   const targetId = target?.policyId;
   const targetVersion = target?.policyVersion;
 
@@ -493,13 +466,25 @@ export function RoutingPoliciesPanel({
     }
   }
 
+  const appliedFor = (policyId: string) =>
+    appActiveVersions.flatMap(({ application_id, policy_id, version }) =>
+      application_id && policy_id === policyId
+        ? [{ id: application_id, name: appNames.get(application_id) ?? application_id, version }]
+        : [],
+    );
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-[var(--muted)]">{tr(
-          "Mỗi app áp dụng một Routing Policy Dynamic Jev. Một policy có thể dùng cho nhiều app.",
-          "Each app uses one Dynamic Jev Routing Policy. A policy can be shared by multiple apps.",
-        )}</p>
+        <SegmentTabs
+          label={tr("Chế độ xem Routing Policy", "Routing Policy sections")}
+          value={subTab}
+          onChange={setSubTab}
+          options={[
+            { id: "library", label: `${tr("Thư viện Policy", "Policy Library")} · ${appPolicies.length}` },
+            { id: "history", label: `${tr("Lịch sử áp dụng", "Activation History")} · ${historyRows.length}` },
+          ]}
+        />
         <button
           className={btnPrimary}
           type="button"
@@ -507,6 +492,7 @@ export function RoutingPoliciesPanel({
           onClick={() => {
             setReview(undefined);
             setDetail(undefined);
+            setVersions(undefined);
             setEdit(null);
           }}
         >
@@ -514,171 +500,276 @@ export function RoutingPoliciesPanel({
         </button>
       </div>
 
-      {detail && (
-        <PolicyDetailCard
-          policy={detail}
-          appName={
-            detail.scope === "shared"
-              ? tr("Dùng chung (Shared)", "Shared policy")
-              : detail.application_id
-                ? appNames.get(detail.application_id) ?? detail.application_id
-                : "—"
-          }
-          models={models}
-          modelMap={modelMap}
-          onClose={() => setDetail(undefined)}
-          onNewVersion={() => {
-            setDetail(undefined);
-            setReview(undefined);
-            setEdit(detail);
-          }}
-          onActivate={
-            detail.scope === "shared" || detail.status !== "active"
-              ? () => {
-                  setDetail(undefined);
-                  setEdit(undefined);
-                  setReview(detail);
-                }
-              : undefined
-          }
-        />
-      )}
-
-      {edit !== undefined && (
-        <RoutingPolicyEditor
-          existing={edit}
-          existingPolicies={appPolicies}
-          models={models}
-          onCancel={() => setEdit(undefined)}
-          onSaved={async (saved) => {
-            setEdit(undefined);
-            await refresh();
-            setReview(saved);
-          }}
-        />
-      )}
-
-      {review?.scope === "shared" ? (
-        <SharedPolicyDeploymentPanel
-          key={review.version}
-          policy={review}
-          apps={apps}
-          assignments={appActiveVersions}
-          deploy={async (ids, reason) => {
-            await f03Api.deploy(review, ids, reason);
-            setVersions(undefined);
-            await refresh();
-          }}
-          onClose={() => setReview(undefined)}
-        />
-      ) : review && (
-        <ActivateRoutingPanel
-          policy={review}
-          appName={review.application_id ? appNames.get(review.application_id) ?? review.application_id : "—"}
-          models={models}
-          modelMap={modelMap}
-          refresh={refresh}
-          close={() => setReview(undefined)}
-        />
-      )}
-
       <ErrorNote message={error} />
-      {appPolicies.length === 0 && <EmptyState>{tr("Chưa có Routing Policy.", "No Routing Policies yet.")}</EmptyState>}
-      {appPolicies.map((row) => (
-        <PolicyLibraryCard key={row.id} name={row.name} version={row.version} status={<RoutingStatusBadge policy={row} />}
-          summary={
-            <div className="space-y-2">
-              <StrategyBadge sr={row.smart_routing} />
-              <ModelPoolBadges sr={row.smart_routing} models={models} modelMap={modelMap} maxVisible={6} />
-            </div>
-          }
-          apps={appActiveVersions.flatMap(({ application_id, policy_id, version }) =>
-            application_id && policy_id === row.id
-              ? [{ id: application_id, name: appNames.get(application_id) ?? application_id, version }] : [])}
-          actions={<>
-                  <button
-                    className={btnGhost}
-                    type="button"
-                    onClick={() => {
-                      setEdit(undefined);
-                      setReview(undefined);
-                      setDetail(row);
-                    }}
-                  >
-                    {tr("Chi tiết", "Details")}
-                  </button>
-                  <button
-                    className={btnGhost}
-                    type="button"
-                    onClick={() => {
-                      setReview(undefined);
-                      setDetail(undefined);
-                      setEdit(row);
-                    }}
-                  >
-                    {tr("Phiên bản mới", "New version")}
-                  </button>
-                  <button
-                    className={btnGhost}
-                    type="button"
-                    disabled={loadingVersions}
-                    onClick={() => void showVersions(row)}
-                  >
-                    {tr("Lịch sử bản", "Versions")}
-                  </button>
-                  {(row.scope === "shared" || row.status !== "active") && (
+
+      {subTab === "library" ? (
+        <Card className="overflow-hidden p-0">
+          <DataTable
+            rows={appPolicies}
+            rowKey={(row) => row.id}
+            empty={tr("Chưa có Routing Policy.", "No Routing Policies yet.")}
+            columns={[
+              {
+                header: tr("Tên Policy", "Policy Name"),
+                cell: (row) => (
+                  <div>
+                    <div className="font-semibold text-[var(--ink)]">{row.name}</div>
+                    <div className="text-[11px] text-[var(--muted)]">
+                      {row.response_cache?.enabled ? `Cache ${row.response_cache.ttl_seconds}s` : tr("Cache tắt", "Cache off")}
+                      {" · "}
+                      {row.fallback_on.length} {tr("lỗi fallback", "fallback triggers")}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                header: tr("Phiên bản & Trạng thái", "Version & Status"),
+                cell: (row) => (
+                  <div className="flex items-center gap-1.5">
+                    <code className="font-mono text-xs">{row.version}</code>
+                    <RoutingStatusBadge policy={row} />
+                  </div>
+                ),
+              },
+              {
+                header: tr("Trọng số Jev", "Jev Objective Weights"),
+                cell: (row) => <StrategyWeightsCell sr={row.smart_routing} />,
+              },
+              {
+                header: "Model Pool",
+                cell: (row) => <ModelPoolBadges sr={row.smart_routing} models={models} modelMap={modelMap} maxVisible={1} />,
+              },
+              {
+                header: tr("Ứng dụng", "Applied Apps"),
+                cell: (row) => {
+                  const appsList = appliedFor(row.id);
+                  return appsList.length ? (
+                    <StatusBadge tone="brand">
+                      {appsList.length} {appsList.length === 1 ? "app" : "apps"}
+                    </StatusBadge>
+                  ) : (
+                    <span className="text-xs text-[var(--muted)]">0 apps</span>
+                  );
+                },
+              },
+              {
+                header: tr("Thao tác", "Actions"),
+                className: "text-right",
+                cell: (row) => (
+                  <div className="inline-flex items-center justify-end gap-1">
                     <button
-                      className={btnPrimary}
+                      className={`${btnGhost} h-7 px-2 text-xs`}
                       type="button"
                       onClick={() => {
                         setEdit(undefined);
-                        setDetail(undefined);
-                        setReview(row);
+                        setReview(undefined);
+                        setVersions(undefined);
+                        setDetail(row);
                       }}
                     >
-                      {row.scope === "shared" ? tr("Áp dụng", "Apply")
-                        : row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
+                      {tr("Chi tiết", "Details")}
                     </button>
-                  )}
-          </>}
-        />
-      ))}
+                    <button
+                      className={`${btnGhost} h-7 px-2 text-xs`}
+                      type="button"
+                      onClick={() => {
+                        setReview(undefined);
+                        setDetail(undefined);
+                        setVersions(undefined);
+                        setEdit(row);
+                      }}
+                    >
+                      {tr("Bản mới", "New ver.")}
+                    </button>
+                    <button
+                      className={`${btnGhost} h-7 px-2 text-xs`}
+                      type="button"
+                      disabled={loadingVersions}
+                      onClick={() => void showVersions(row)}
+                    >
+                      {tr("Lịch sử", "History")}
+                    </button>
+                    {(row.scope === "shared" || row.status !== "active") && (
+                      <button
+                        className={`${btnPrimary} h-7 px-2.5 text-xs`}
+                        type="button"
+                        onClick={() => {
+                          setEdit(undefined);
+                          setDetail(undefined);
+                          setVersions(undefined);
+                          setReview(row);
+                        }}
+                      >
+                        {row.scope === "shared" ? tr("Áp dụng", "Apply")
+                          : row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
+                      </button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </Card>
+      ) : (
+        <Card className="overflow-hidden p-0">
+          <DataTable
+            rows={historyRows}
+            rowKey={(row) => row.id}
+            empty={tr("Chưa có lịch sử kích hoạt.", "No activation history yet.")}
+            columns={[
+              {
+                header: tr("Ứng dụng", "Application"),
+                cell: (row) => <span className="font-medium">{row.application_id ? appNames.get(row.application_id) ?? row.application_id : "—"}</span>,
+              },
+              {
+                header: tr("Hành động", "Action"),
+                cell: (row) => (
+                  <StatusBadge tone={row.action === "rollback" ? "amber" : "green"}>
+                    {row.action === "rollback" ? tr("Khôi phục", "Rollback") : tr("Kích hoạt", "Activate")}
+                  </StatusBadge>
+                ),
+              },
+              {
+                header: tr("Phiên bản", "Version"),
+                cell: (row) => (
+                  <code className="font-mono text-xs">
+                    {row.previous_version ? `${row.previous_version} → ${row.version}` : row.version}
+                  </code>
+                ),
+              },
+              { header: tr("Lý do", "Reason"), cell: (row) => <span className="text-xs text-[var(--muted)]">{row.reason ?? "—"}</span> },
+              { header: tr("Thời điểm", "Time"), cell: (row) => <span className="text-xs text-[var(--muted)] tabular-nums">{new Date(row.created_at).toLocaleString()}</span> },
+            ]}
+          />
+        </Card>
+      )}
+
+      {detail && (
+        <SlideOverDrawer
+          title={detail.name}
+          subtitle={`${tr("Chi tiết Routing Policy", "Routing Policy details")} · ${detail.version}`}
+          headerBadge={<RoutingStatusBadge policy={detail} />}
+          size="lg"
+          onClose={() => setDetail(undefined)}
+        >
+          <PolicyDetailContent
+            policy={detail}
+            appName={
+              detail.scope === "shared"
+                ? tr("Dùng chung (Shared)", "Shared policy")
+                : detail.application_id
+                  ? appNames.get(detail.application_id) ?? detail.application_id
+                  : "—"
+            }
+            appliedApps={appliedFor(detail.id)}
+            models={models}
+            modelMap={modelMap}
+            onNewVersion={() => {
+              setDetail(undefined);
+              setReview(undefined);
+              setEdit(detail);
+            }}
+            onActivate={
+              detail.scope === "shared" || detail.status !== "active"
+                ? () => {
+                    setDetail(undefined);
+                    setEdit(undefined);
+                    setReview(detail);
+                  }
+                : undefined
+            }
+          />
+        </SlideOverDrawer>
+      )}
+
+      {edit !== undefined && (
+        <SlideOverDrawer
+          title={edit ? tr("Tạo phiên bản Routing Policy mới", "Create new Routing Policy version") : tr("Tạo Routing Policy mới", "Create shared Routing Policy")}
+          subtitle={edit ? `${edit.name} (${edit.version})` : tr("Cấu hình chiến lược Dynamic Jev, model pool và cache", "Configure Dynamic Jev strategy, model pool and cache")}
+          size="xl"
+          onClose={() => setEdit(undefined)}
+        >
+          <RoutingPolicyEditor
+            existing={edit}
+            existingPolicies={appPolicies}
+            models={models}
+            onCancel={() => setEdit(undefined)}
+            onSaved={async (saved) => {
+              setEdit(undefined);
+              await refresh();
+              setReview(saved);
+            }}
+          />
+        </SlideOverDrawer>
+      )}
+
+      {review && (
+        <SlideOverDrawer
+          title={review.name}
+          subtitle={`${review.version} · ${review.scope === "shared" ? tr("Triển khai cho ứng dụng", "Deploy to applications") : tr("Xác nhận kích hoạt / khôi phục", "Confirm activation / restore")}`}
+          headerBadge={<RoutingStatusBadge policy={review} />}
+          size="lg"
+          onClose={() => setReview(undefined)}
+        >
+          {review.scope === "shared" ? (
+            <SharedPolicyDeploymentPanel
+              key={review.version}
+              policy={review}
+              apps={apps}
+              assignments={appActiveVersions}
+              deploy={async (ids, reason) => {
+                await f03Api.deploy(review, ids, reason);
+                setVersions(undefined);
+                await refresh();
+              }}
+              onClose={() => setReview(undefined)}
+            />
+          ) : (
+            <ActivateRoutingPanel
+              policy={review}
+              appName={review.application_id ? appNames.get(review.application_id) ?? review.application_id : "—"}
+              models={models}
+              modelMap={modelMap}
+              refresh={refresh}
+              close={() => setReview(undefined)}
+            />
+          )}
+        </SlideOverDrawer>
+      )}
 
       {versions && (
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-semibold">
-              {tr("Phiên bản của", "Versions of")} {versions.name}
-            </h3>
-            <button className={btnGhost} type="button" onClick={() => setVersions(undefined)}>
-              {tr("Đóng", "Close")}
-            </button>
-          </div>
+        <SlideOverDrawer
+          title={`${tr("Phiên bản của", "Versions of")} ${versions.name}`}
+          subtitle={tr("So sánh cấu hình, khôi phục hoặc triển khai phiên bản", "Compare versions, restore, or deploy")}
+          size="xl"
+          onClose={() => setVersions(undefined)}
+        >
           <DataTable
             rows={versions.items}
             rowKey={(row) => row.version}
             empty={tr("Chưa có phiên bản.", "No versions.")}
             columns={[
-              { header: tr("Phiên bản", "Version"), cell: (row) => <code>{row.version}</code> },
-              { header: tr("Chiến lược", "Strategy"), cell: (row) => <StrategyBadge sr={row.smart_routing} /> },
+              { header: tr("Phiên bản", "Version"), cell: (row) => <code className="font-mono text-xs">{row.version}</code> },
+              { header: tr("Chiến lược", "Strategy"), cell: (row) => <StrategyWeightsCell sr={row.smart_routing} /> },
               {
                 header: tr("Models", "Models"),
-                cell: (row) => <ModelPoolBadges sr={row.smart_routing} models={models} modelMap={modelMap} maxVisible={3} />,
+                cell: (row) => <ModelPoolBadges sr={row.smart_routing} models={models} modelMap={modelMap} maxVisible={1} />,
               },
               { header: tr("Trạng thái", "Status"), cell: (row) => <RoutingStatusBadge policy={row} /> },
               {
-                header: tr("App đang dùng", "Apps on version"),
+                header: tr("App đang dùng", "Apps"),
                 cell: (row) => appActiveVersions.filter((item) => item.version === row.version).length,
               },
-              { header: "Hash", cell: (row) => <code className="text-xs">{row.config_hash.slice(0, 12)}</code> },
               {
                 header: tr("Thao tác", "Action"),
+                className: "text-right",
                 cell: (row) => (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="inline-flex flex-wrap gap-1.5">
                     <button
-                      className={btnGhost}
+                      className={`${btnGhost} h-7 px-2 text-xs`}
                       type="button"
                       onClick={() => {
+                        setVersions(undefined);
                         setEdit(undefined);
                         setReview(undefined);
                         setDetail(row);
@@ -690,9 +781,10 @@ export function RoutingPoliciesPanel({
                       <span className="self-center text-xs text-[var(--muted)]">{tr("Đang chạy", "Running")}</span>
                     ) : (
                       <button
-                        className={btnGhost}
+                        className={`${btnPrimary} h-7 px-2 text-xs`}
                         type="button"
                         onClick={() => {
+                          setVersions(undefined);
                           setEdit(undefined);
                           setDetail(undefined);
                           setReview(row);
@@ -710,41 +802,8 @@ export function RoutingPoliciesPanel({
               },
             ]}
           />
-        </Card>
+        </SlideOverDrawer>
       )}
-
-      <Card className="space-y-3">
-        <h2 className="font-semibold">{tr("Lịch sử kích hoạt & khôi phục", "Activation & Rollback History")}</h2>
-        <DataTable
-          rows={history.filter((h) => h.application_id !== null)}
-          rowKey={(row) => row.id}
-          empty={tr("Chưa có lịch sử kích hoạt.", "No activation history yet.")}
-          columns={[
-            {
-              header: tr("Ứng dụng", "Application"),
-              cell: (row) => (row.application_id ? appNames.get(row.application_id) ?? row.application_id : "—"),
-            },
-            {
-              header: tr("Hành động", "Action"),
-              cell: (row) => (
-                <StatusBadge tone={row.action === "rollback" ? "amber" : "green"}>
-                  {row.action === "rollback" ? tr("Khôi phục", "Rollback") : tr("Kích hoạt", "Activate")}
-                </StatusBadge>
-              ),
-            },
-            {
-              header: tr("Phiên bản", "Version"),
-              cell: (row) => (
-                <code className="text-xs">
-                  {row.previous_version ? `${row.previous_version} → ${row.version}` : row.version}
-                </code>
-              ),
-            },
-            { header: tr("Lý do", "Reason"), cell: (row) => row.reason ?? "—" },
-            { header: tr("Thời điểm", "Time"), cell: (row) => new Date(row.created_at).toLocaleString() },
-          ]}
-        />
-      </Card>
     </div>
   );
 }

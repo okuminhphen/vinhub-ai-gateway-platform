@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Card, DataTable, EmptyState, ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
+import { Card, DataTable, ErrorNote, SegmentTabs, SlideOverDrawer, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
 import { SharedPolicyDeploymentPanel } from "@/components/SharedPolicyDeploymentPanel";
 import type { Application } from "@/lib/f02Api";
 import { messageOf, type CatalogModel } from "@/lib/f03Api";
@@ -13,7 +13,7 @@ import {
   type GuardrailPreset,
 } from "@/lib/guardrailApi";
 import { tr } from "@/lib/i18n";
-import { PoliciesHeader, PolicyLibraryCard } from "../policies/policies-layout";
+import { PoliciesHeader } from "../policies/policies-layout";
 import { GuardrailPolicyEditor } from "./guardrail-policy-editor";
 import { GuardrailSimulator } from "./guardrail-simulator";
 
@@ -91,22 +91,16 @@ function ActivateGuardrailPanel({
   }
 
   return (
-    <Card className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 ref={heading} tabIndex={-1} className="font-semibold">
-            {policy.name} · <span className="text-[var(--muted)]">{appName}</span>
-          </h3>
-          <code className="text-xs text-[var(--muted)]">{version}</code>
-        </div>
-        <button className={btnGhost} type="button" onClick={close}>
-          {tr("Đóng", "Close")}
-        </button>
+    <div className="space-y-4">
+      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5">
+        <h3 ref={heading} tabIndex={-1} className="font-semibold">
+          {policy.name} · <span className="text-[var(--muted)]">{appName}</span>
+        </h3>
+        <code className="text-xs text-[var(--muted)]">{version}</code>
+        {!detach && <div className="mt-2"><PostureSummary policy={policy} /></div>}
       </div>
 
-      {!detach && <PostureSummary policy={policy} />}
-
-      <label className="grid gap-1 text-sm">
+      <label className="grid gap-1 text-sm font-medium">
         {tr("Lý do thay đổi", "Reason for change")}
         <textarea
           className={input}
@@ -129,12 +123,12 @@ function ActivateGuardrailPanel({
           disabled={busy || !reasonValid || !allowed}
           onChange={(e) => setConfirmed(e.target.checked)}
         />
-        {tr("Xác nhận", "Confirm")} · {actionLabel} · <code>{version}</code> · <strong>{appName}</strong>
+        <span>{tr("Xác nhận", "Confirm")} · {actionLabel} · <code>{version}</code> · <strong>{appName}</strong></span>
       </label>
 
       <ErrorNote message={error} />
 
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 border-t border-[var(--line)] pt-3">
         <button className={btnGhost} type="button" onClick={close} disabled={busy}>
           {tr("Hủy", "Cancel")}
         </button>
@@ -147,7 +141,7 @@ function ActivateGuardrailPanel({
           {busy ? tr("Đang xử lý…", "Applying…") : actionLabel}
         </button>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -166,10 +160,12 @@ export function GuardrailPoliciesPanel({
   history: GuardrailActivation[];
   refresh: () => Promise<void>;
 }) {
+  const [subTab, setSubTab] = useState<"library" | "history">("library");
   const [edit, setEdit] = useState<GuardrailPolicyVersion | null | undefined>();
   const [activateTarget, setActivateTarget] = useState<GuardrailPolicyVersion>();
   const [detachTarget, setDetachTarget] = useState<GuardrailPolicyList["active_versions"][number]>();
   const [simulateTarget, setSimulateTarget] = useState<GuardrailPolicyVersion>();
+  const [manageAppsPolicy, setManageAppsPolicy] = useState<GuardrailPolicyVersion>();
   const [versions, setVersions] = useState<{ name: string; items: GuardrailPolicyVersion[] }>();
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [error, setError] = useState("");
@@ -194,7 +190,9 @@ export function GuardrailPoliciesPanel({
 
   return (
     <div className="space-y-4">
-      <PoliciesHeader tab="guardrail" actions={
+      <PoliciesHeader
+        tab="guardrail"
+        actions={
           <button
             className={btnPrimary}
             type="button"
@@ -202,170 +200,312 @@ export function GuardrailPoliciesPanel({
               setActivateTarget(undefined);
               setSimulateTarget(undefined);
               setDetachTarget(undefined);
+              setVersions(undefined);
+              setManageAppsPolicy(undefined);
               setEdit(null);
             }}
           >
             + {tr("Tạo policy", "Create policy")}
           </button>
-      } />
-      <p className="text-sm text-[var(--muted)]">{tr(
-        "Một app có thể áp dụng nhiều Guardrail Policy. Mỗi policy có thể dùng cho nhiều app.",
-        "An app can enforce multiple Guardrail Policies. A policy can be shared by multiple apps.",
-      )}</p>
+        }
+      />
 
-      {detachTarget && detachPolicy && (
-        <ActivateGuardrailPanel
-          key={`${detachTarget.application_id}:${detachTarget.version}`}
-          policy={detachPolicy}
-          appName={nameOf(detachTarget.application_id)}
-          detach={detachTarget}
-          refresh={refresh}
-          close={() => setDetachTarget(undefined)}
-        />
-      )}
-
-      {edit !== undefined && (
-        <GuardrailPolicyEditor
-          existing={edit}
-          existingPolicies={policies.items}
-          presets={presets}
-          models={models}
-          onCancel={() => setEdit(undefined)}
-          onSaved={async (saved) => {
-            setEdit(undefined);
-            await refresh();
-            setActivateTarget(saved);
-          }}
-        />
-      )}
-
-      {activateTarget?.scope === "shared" ? (
-        <SharedPolicyDeploymentPanel
-          key={activateTarget.version}
-          policy={activateTarget}
-          apps={apps}
-          assignments={policies.active_versions.filter((item) => item.policy_id === activateTarget.id)}
-          deploy={async (ids, reason) => {
-            await guardrailApi.deploy(activateTarget, ids, reason);
-            setVersions(undefined);
-            await refresh();
-          }}
-          onClose={() => setActivateTarget(undefined)}
-        />
-      ) : activateTarget && (
-        <ActivateGuardrailPanel
-          policy={activateTarget}
-          appName={nameOf(activateTarget.application_id)}
-          refresh={refresh}
-          close={() => setActivateTarget(undefined)}
-        />
-      )}
-
-      {simulateTarget && (
-        <GuardrailSimulator
-          policy={simulateTarget}
-          appName={nameOf(simulateTarget.application_id)}
-          close={() => setSimulateTarget(undefined)}
-        />
-      )}
+      <SegmentTabs
+        label={tr("Chế độ xem Guardrail Policy", "Guardrail Policy sections")}
+        value={subTab}
+        onChange={setSubTab}
+        options={[
+          { id: "library", label: `${tr("Thư viện Guardrail", "Policy Library")} · ${policies.items.length}` },
+          { id: "history", label: `${tr("Lịch sử áp dụng", "Assignment History")} · ${history.length}` },
+        ]}
+      />
 
       <ErrorNote message={error} />
-      {policies.items.length === 0 && <EmptyState>{tr("Chưa có Guardrail Policy.", "No Guardrail Policies yet.")}</EmptyState>}
-      {policies.items.map((row) => (
-        <PolicyLibraryCard key={row.id} name={row.name} version={row.version} status={<GuardrailStatusBadge policy={row} />}
-          summary={row.description || <PostureSummary policy={row} />}
-          apps={policies.active_versions.filter((item) => item.policy_id === row.id).map((assignment) => ({
-            id: assignment.application_id,
-            name: nameOf(assignment.application_id),
-            version: assignment.version,
-            action: <button className={btnGhost} type="button" onClick={() => {
-              setEdit(undefined);
-              setActivateTarget(undefined);
-              setSimulateTarget(undefined);
-              setDetachTarget(assignment);
-            }}>{tr("Gỡ policy", "Detach policy")}</button>,
-          }))}
-          actions={<>
-                  <button
-                    className={btnGhost}
-                    type="button"
-                    onClick={() => {
-                      setActivateTarget(undefined);
-                      setSimulateTarget(undefined);
-                      setDetachTarget(undefined);
-                      setEdit(row);
-                    }}
-                  >
-                    {tr("Phiên bản mới", "New version")}
-                  </button>
-                  <button
-                    className={btnGhost}
-                    type="button"
-                    onClick={() => {
-                      setEdit(undefined);
-                      setActivateTarget(undefined);
-                      setDetachTarget(undefined);
-                      setSimulateTarget(row);
-                    }}
-                  >
-                    {tr("Kiểm thử", "Simulate")}
-                  </button>
-                  <button
-                    className={btnGhost}
-                    type="button"
-                    disabled={loadingVersions}
-                    onClick={() => void showVersions(row)}
-                  >
-                    {tr("Lịch sử bản", "Versions")}
-                  </button>
-                  {(row.scope === "shared" || row.status !== "active") && (
+
+      {subTab === "library" ? (
+        <Card className="overflow-hidden p-0">
+          <DataTable
+            rows={policies.items}
+            rowKey={(row) => row.id}
+            empty={tr("Chưa có Guardrail Policy.", "No Guardrail Policies yet.")}
+            columns={[
+              {
+                header: "Guardrail Policy",
+                cell: (row) => (
+                  <div>
+                    <div className="font-semibold text-[var(--ink)]">{row.name}</div>
+                    {row.description && <div className="max-w-xs truncate text-[11px] text-[var(--muted)]">{row.description}</div>}
+                  </div>
+                ),
+              },
+              {
+                header: tr("Phiên bản & Trạng thái", "Version & Status"),
+                cell: (row) => (
+                  <div className="flex items-center gap-1.5">
+                    <code className="font-mono text-xs">{row.version}</code>
+                    <GuardrailStatusBadge policy={row} />
+                  </div>
+                ),
+              },
+              {
+                header: tr("Cấu hình bảo vệ", "Protection Posture"),
+                cell: (row) => <PostureSummary policy={row} />,
+              },
+              {
+                header: tr("Ứng dụng", "Applied Apps"),
+                cell: (row) => {
+                  const assignments = policies.active_versions.filter((item) => item.policy_id === row.id);
+                  if (!assignments.length) return <span className="text-xs text-[var(--muted)]">0 apps</span>;
+                  return (
                     <button
-                      className={btnPrimary}
+                      type="button"
+                      className="cursor-pointer"
+                      onClick={() => setManageAppsPolicy(row)}
+                    >
+                      <StatusBadge tone="brand">
+                        {assignments.length} {assignments.length === 1 ? "app" : "apps"}
+                      </StatusBadge>
+                    </button>
+                  );
+                },
+              },
+              {
+                header: tr("Thao tác", "Actions"),
+                className: "text-right",
+                cell: (row) => (
+                  <div className="inline-flex items-center justify-end gap-1.5">
+                    <button
+                      className={`${btnGhost} h-7 px-2.5 text-xs`}
                       type="button"
                       onClick={() => {
                         setEdit(undefined);
-                        setSimulateTarget(undefined);
+                        setActivateTarget(undefined);
                         setDetachTarget(undefined);
-                        setActivateTarget(row);
+                        setVersions(undefined);
+                        setSimulateTarget(row);
                       }}
                     >
-                      {row.scope === "shared" ? tr("Áp dụng", "Apply")
-                        : row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
+                      {tr("Kiểm thử", "Simulate")}
                     </button>
-                  )}
-          </>}
-        />
-      ))}
+                    <button
+                      className={`${btnGhost} h-7 px-2.5 text-xs`}
+                      type="button"
+                      onClick={() => {
+                        setActivateTarget(undefined);
+                        setSimulateTarget(undefined);
+                        setDetachTarget(undefined);
+                        setVersions(undefined);
+                        setEdit(row);
+                      }}
+                    >
+                      {tr("Phiên bản mới", "New version")}
+                    </button>
+                    <button
+                      className={`${btnGhost} h-7 px-2.5 text-xs`}
+                      type="button"
+                      disabled={loadingVersions}
+                      onClick={() => void showVersions(row)}
+                    >
+                      {tr("Lịch sử bản", "Versions")}
+                    </button>
+                    {(row.scope === "shared" || row.status !== "active") && (
+                      <button
+                        className={`${btnPrimary} h-7 px-2.5 text-xs`}
+                        type="button"
+                        onClick={() => {
+                          setEdit(undefined);
+                          setSimulateTarget(undefined);
+                          setDetachTarget(undefined);
+                          setVersions(undefined);
+                          setActivateTarget(row);
+                        }}
+                      >
+                        {row.scope === "shared" ? tr("Áp dụng", "Apply")
+                          : row.status === "superseded" ? tr("Khôi phục", "Restore") : tr("Kích hoạt", "Activate")}
+                      </button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </Card>
+      ) : (
+        <Card className="overflow-hidden p-0">
+          <DataTable
+            rows={history}
+            rowKey={(row) => row.id}
+            empty={tr("Chưa có lịch sử kích hoạt Guardrail.", "No guardrail activation history yet.")}
+            columns={[
+              { header: tr("Ứng dụng", "Application"), cell: (row) => <span className="font-medium">{nameOf(row.application_id)}</span> },
+              {
+                header: tr("Hành động", "Action"),
+                cell: (row) => (
+                  <StatusBadge tone={row.action === "activate" ? "green" : "amber"}>
+                    {row.action === "detach" ? tr("Đã gỡ", "Detached")
+                      : row.action === "rollback" ? tr("Khôi phục", "Rollback") : tr("Kích hoạt", "Activate")}
+                  </StatusBadge>
+                ),
+              },
+              {
+                header: tr("Phiên bản", "Version"),
+                cell: (row) => (
+                  <code className="font-mono text-xs">
+                    {row.previous_version && row.action !== "detach" ? `${row.previous_version} → ${row.version}` : row.version}
+                  </code>
+                ),
+              },
+              { header: tr("Lý do", "Reason"), cell: (row) => <span className="text-xs text-[var(--muted)]">{row.reason ?? "—"}</span> },
+              { header: tr("Thời điểm", "Time"), cell: (row) => <span className="text-xs text-[var(--muted)] tabular-nums">{new Date(row.created_at).toLocaleString()}</span> },
+            ]}
+          />
+        </Card>
+      )}
+
+      {manageAppsPolicy && (
+        <SlideOverDrawer
+          title={`${manageAppsPolicy.name} · ${tr("Ứng dụng đang gắn", "Attached applications")}`}
+          subtitle={tr("Gỡ từng guardrail policy khỏi ứng dụng cụ thể", "Detach this guardrail policy from individual applications")}
+          onClose={() => setManageAppsPolicy(undefined)}
+        >
+          <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] text-sm">
+            {policies.active_versions
+              .filter((item) => item.policy_id === manageAppsPolicy.id)
+              .map((assignment) => (
+                <li key={`${assignment.application_id}:${assignment.version}`} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div>
+                    <div className="font-medium">{nameOf(assignment.application_id)}</div>
+                    <code className="font-mono text-xs text-[var(--muted)]">{assignment.version}</code>
+                  </div>
+                  <button
+                    className={`${btnGhost} h-8 text-xs text-[var(--error)]`}
+                    type="button"
+                    onClick={() => {
+                      setManageAppsPolicy(undefined);
+                      setDetachTarget(assignment);
+                    }}
+                  >
+                    {tr("Gỡ policy", "Detach policy")}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </SlideOverDrawer>
+      )}
+
+      {detachTarget && detachPolicy && (
+        <SlideOverDrawer
+          title={tr("Gỡ Guardrail Policy", "Detach Guardrail Policy")}
+          subtitle={`${detachPolicy.name} · ${nameOf(detachTarget.application_id)}`}
+          onClose={() => setDetachTarget(undefined)}
+        >
+          <ActivateGuardrailPanel
+            key={`${detachTarget.application_id}:${detachTarget.version}`}
+            policy={detachPolicy}
+            appName={nameOf(detachTarget.application_id)}
+            detach={detachTarget}
+            refresh={refresh}
+            close={() => setDetachTarget(undefined)}
+          />
+        </SlideOverDrawer>
+      )}
+
+      {edit !== undefined && (
+        <SlideOverDrawer
+          title={edit ? tr("Tạo phiên bản Guardrail mới", "Create new Guardrail version") : tr("Tạo Guardrail Policy mới", "Create Guardrail Policy")}
+          subtitle={edit ? `${edit.name} (${edit.version})` : tr("Cấu hình PII masking, prompt injection, egress và DLP", "Configure PII masking, prompt injection, egress and DLP")}
+          size="xl"
+          onClose={() => setEdit(undefined)}
+        >
+          <GuardrailPolicyEditor
+            existing={edit}
+            existingPolicies={policies.items}
+            presets={presets}
+            models={models}
+            onCancel={() => setEdit(undefined)}
+            onSaved={async (saved) => {
+              setEdit(undefined);
+              await refresh();
+              setActivateTarget(saved);
+            }}
+          />
+        </SlideOverDrawer>
+      )}
+
+      {activateTarget && (
+        <SlideOverDrawer
+          title={activateTarget.name}
+          subtitle={`${activateTarget.version} · ${activateTarget.scope === "shared" ? tr("Áp dụng cho ứng dụng", "Deploy to applications") : tr("Xác nhận thay đổi", "Confirm change")}`}
+          headerBadge={<GuardrailStatusBadge policy={activateTarget} />}
+          size="lg"
+          onClose={() => setActivateTarget(undefined)}
+        >
+          {activateTarget.scope === "shared" ? (
+            <SharedPolicyDeploymentPanel
+              key={activateTarget.version}
+              policy={activateTarget}
+              apps={apps}
+              assignments={policies.active_versions.filter((item) => item.policy_id === activateTarget.id)}
+              deploy={async (ids, reason) => {
+                await guardrailApi.deploy(activateTarget, ids, reason);
+                setVersions(undefined);
+                await refresh();
+              }}
+              onClose={() => setActivateTarget(undefined)}
+            />
+          ) : (
+            <ActivateGuardrailPanel
+              policy={activateTarget}
+              appName={nameOf(activateTarget.application_id)}
+              refresh={refresh}
+              close={() => setActivateTarget(undefined)}
+            />
+          )}
+        </SlideOverDrawer>
+      )}
+
+      {simulateTarget && (
+        <SlideOverDrawer
+          title={`${tr("Kiểm thử Guardrail", "Simulate Guardrail")} · ${simulateTarget.name}`}
+          subtitle={simulateTarget.version}
+          size="lg"
+          onClose={() => setSimulateTarget(undefined)}
+        >
+          <GuardrailSimulator
+            policy={simulateTarget}
+            appName={nameOf(simulateTarget.application_id)}
+            close={() => setSimulateTarget(undefined)}
+          />
+        </SlideOverDrawer>
+      )}
 
       {versions && (
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-semibold">
-              {tr("Phiên bản của", "Versions of")} {versions.name}
-            </h3>
-            <button className={btnGhost} type="button" onClick={() => setVersions(undefined)}>
-              {tr("Đóng", "Close")}
-            </button>
-          </div>
+        <SlideOverDrawer
+          title={`${tr("Phiên bản của", "Versions of")} ${versions.name}`}
+          subtitle={tr("Kiểm thử, khôi phục hoặc áp dụng phiên bản", "Simulate, restore or deploy versions")}
+          size="xl"
+          onClose={() => setVersions(undefined)}
+        >
           <DataTable
             rows={versions.items}
             rowKey={(row) => row.version}
             empty={tr("Chưa có phiên bản.", "No versions.")}
             columns={[
-              { header: tr("Phiên bản", "Version"), cell: (row) => <code>{row.version}</code> },
+              { header: tr("Phiên bản", "Version"), cell: (row) => <code className="font-mono text-xs">{row.version}</code> },
               { header: tr("Cấu hình bảo vệ", "Posture"), cell: (row) => <PostureSummary policy={row} /> },
               { header: tr("Trạng thái", "Status"), cell: (row) => <GuardrailStatusBadge policy={row} /> },
-              { header: tr("App đang dùng phiên bản", "Apps on version"),
+              { header: tr("App đang dùng", "Apps"),
                 cell: (row) => policies.active_versions.filter((item) => item.version === row.version).length },
-              { header: "Hash", cell: (row) => <code className="text-xs">{row.config_hash.slice(0, 12)}</code> },
               {
                 header: tr("Thao tác", "Actions"),
+                className: "text-right",
                 cell: (row) => (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="inline-flex flex-wrap gap-1.5">
                     <button
-                      className={btnGhost}
+                      className={`${btnGhost} h-7 px-2 text-xs`}
                       type="button"
                       onClick={() => {
+                        setVersions(undefined);
                         setEdit(undefined);
                         setActivateTarget(undefined);
                         setSimulateTarget(row);
@@ -375,9 +515,10 @@ export function GuardrailPoliciesPanel({
                     </button>
                     {(row.scope === "shared" || row.status !== "active") && (
                       <button
-                        className={btnGhost}
+                        className={`${btnPrimary} h-7 px-2 text-xs`}
                         type="button"
                         onClick={() => {
+                          setVersions(undefined);
                           setEdit(undefined);
                           setSimulateTarget(undefined);
                           setActivateTarget(row);
@@ -392,39 +533,8 @@ export function GuardrailPoliciesPanel({
               },
             ]}
           />
-        </Card>
+        </SlideOverDrawer>
       )}
-
-      <Card className="space-y-3">
-        <h2 className="font-semibold">{tr("Lịch sử áp dụng Guardrail", "Guardrail assignment history")}</h2>
-        <DataTable
-          rows={history}
-          rowKey={(row) => row.id}
-          empty={tr("Chưa có lịch sử kích hoạt Guardrail.", "No guardrail activation history yet.")}
-          columns={[
-            { header: tr("Ứng dụng", "Application"), cell: (row) => nameOf(row.application_id) },
-            {
-              header: tr("Hành động", "Action"),
-              cell: (row) => (
-                <StatusBadge tone={row.action === "activate" ? "green" : "amber"}>
-                  {row.action === "detach" ? tr("Đã gỡ", "Detached")
-                    : row.action === "rollback" ? tr("Khôi phục", "Rollback") : tr("Kích hoạt", "Activate")}
-                </StatusBadge>
-              ),
-            },
-            {
-              header: tr("Phiên bản", "Version"),
-              cell: (row) => (
-                <code className="text-xs">
-                  {row.previous_version && row.action !== "detach" ? `${row.previous_version} → ${row.version}` : row.version}
-                </code>
-              ),
-            },
-            { header: tr("Lý do", "Reason"), cell: (row) => row.reason ?? "—" },
-            { header: tr("Thời điểm", "Time"), cell: (row) => new Date(row.created_at).toLocaleString() },
-          ]}
-        />
-      </Card>
     </div>
   );
 }

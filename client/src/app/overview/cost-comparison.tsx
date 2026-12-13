@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useDisplayNames } from "@/components/DisplayNames";
 import { getMetricsSummary, type CostComparison, type MetricsFilters } from "@/lib/observability";
 import { costDifference, formatCost, integer } from "../_observability/format";
-import styles from "../_observability/dashboard.module.css";
 import { tr } from "@/lib/i18n";
 
 type Read = { key: string } & ({ data: CostComparison } | { error: true });
@@ -41,21 +40,39 @@ export function CostComparisonPanel({ token, filters, initial }: {
   const options = [...new Set([...initial.candidate_model_ids, ...names.modelIds, ...(selected ? [selected] : [])])];
 
   return (
-    <section className={styles.panel} aria-labelledby="overview-comparison">
-      <div className={styles.panelHeading}>
-        <h2 id="overview-comparison">{tr("So với luôn dùng", "Compared with always using")}{" "}{selected ? names.model(selected) : tr("một model", "one model")}</h2>
-        <div className={styles.chartField}>
-          <label htmlFor="compare-model">{tr("Model so sánh", "Comparison model")}</label>
-          <select id="compare-model" value={chosen} onChange={(event) => setChosen(event.target.value)}>
-            <option value="">{tr("Đắt nhất trong bộ lọc", "Most expensive in filter")}</option>
-            {options.map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
-          </select>
+    <section
+      aria-labelledby="overview-comparison"
+      className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-xs)]"
+    >
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 id="overview-comparison" className="text-sm font-semibold">
+            {tr("Hiệu quả tiết kiệm chi phí", "Cost savings comparison")}
+          </h2>
+          <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
+            {tr("So với luôn dùng", "Compared with always using")}{" "}
+            <strong className="text-[var(--ink)]">{selected ? names.model(selected) : tr("một model", "one model")}</strong>
+          </p>
         </div>
+        <select
+          id="compare-model"
+          aria-label={tr("Model so sánh", "Comparison model")}
+          value={chosen}
+          onChange={(event) => setChosen(event.target.value)}
+          className="h-8 max-w-44 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2 text-xs text-[var(--ink)]"
+        >
+          <option value="">{tr("Đắt nhất trong bộ lọc", "Most expensive in filter")}</option>
+          {options.map((id) => <option key={id} value={id}>{names.model(id)}</option>)}
+        </select>
       </div>
-      {chosen && !current && <p className={styles.empty} role="status">{tr("Đang tính ước tính…", "Calculating estimate…")}</p>}
+
+      {chosen && !current && <p className="py-3 text-xs text-[var(--muted)]" role="status">{tr("Đang tính ước tính…", "Calculating estimate…")}</p>}
       {chosen && current && "error" in current && (
-        <p className={styles.empty} role="alert">
-          {tr("Không tính được ước tính.", "Could not calculate the estimate.")}{" "}<button className={styles.textButton} type="button" onClick={() => setRetry(retry + 1)}>{tr("Tải lại", "Reload")}</button>
+        <p className="py-3 text-xs text-[var(--error)]" role="alert">
+          {tr("Không tính được ước tính.", "Could not calculate the estimate.")}{" "}
+          <button className="font-semibold underline" type="button" onClick={() => setRetry(retry + 1)}>
+            {tr("Tải lại", "Reload")}
+          </button>
         </p>
       )}
       {comparison && <ComparisonValues comparison={comparison} />}
@@ -66,17 +83,28 @@ export function CostComparisonPanel({ token, filters, initial }: {
 function ComparisonValues({ comparison }: { comparison: CostComparison }) {
   const { estimated_cost_usd, actual_cost_usd, coverage } = comparison;
   const difference = costDifference(actual_cost_usd, estimated_cost_usd);
-  return <>
-    <dl className={styles.secondaryMetrics}>
-      <div><dt>{tr("Luôn dùng model này (ước tính)", "Always this model (estimate)")}</dt><dd className={styles.comparisonValue}>{formatCost(estimated_cost_usd)}</dd></div>
-      <div><dt>{tr("Routing, cùng các request", "Routing, same requests")}</dt><dd className={styles.comparisonValue}>{formatCost(actual_cost_usd)}</dd></div>
-      <div><dt>{tr("Chênh lệch", "Difference")}</dt><dd className={styles.comparisonValue}>{difference}</dd></div>
-    </dl>
-    <p className={styles.empty}>
-      {coverage.available
-        ? tr(`Tính trên ${integer.format(coverage.available)}/${integer.format(coverage.total)} request không qua cache. `, `Based on ${integer.format(coverage.available)}/${integer.format(coverage.total)} non-cached requests. `)
-        : tr("Chưa đủ giá hoặc token để so sánh. ", "Not enough price or token data to compare. ")}
-      {tr("Ước tính theo token thật của câu trả lời, chưa tính khác biệt token đầu ra giữa các model.", "Estimated from actual response tokens; differences in output length between models are not included.")}{" "}
-    </p>
-  </>;
+  return (
+    <div className="space-y-2.5">
+      <dl className="grid grid-cols-3 gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)] p-3">
+        <div>
+          <dt className="text-[11px] text-[var(--muted)]">{tr("Luôn dùng model này", "Fixed model (est.)")}</dt>
+          <dd className="mt-0.5 text-sm font-bold tabular-nums">{formatCost(estimated_cost_usd)}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-[var(--muted)]">{tr("SmartRoute", "SmartRoute")}</dt>
+          <dd className="mt-0.5 text-sm font-bold text-[var(--brand)] tabular-nums">{formatCost(actual_cost_usd)}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-[var(--muted)]">{tr("Chênh lệch", "Difference")}</dt>
+          <dd className="mt-0.5 text-sm font-bold text-[var(--success)] tabular-nums">{difference}</dd>
+        </div>
+      </dl>
+      <p className="text-[11px] leading-relaxed text-[var(--muted)]">
+        {coverage.available
+          ? tr(`Tính trên ${integer.format(coverage.available)}/${integer.format(coverage.total)} request không qua cache. `, `Based on ${integer.format(coverage.available)}/${integer.format(coverage.total)} non-cached requests. `)
+          : tr("Chưa đủ giá hoặc token để so sánh. ", "Not enough price or token data to compare. ")}
+        {tr("Ước tính theo token thật của câu trả lời.", "Estimated from actual response tokens.")}
+      </p>
+    </div>
+  );
 }
