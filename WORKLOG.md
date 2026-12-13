@@ -326,4 +326,40 @@ Nhật ký dựng lại từ lịch sử Git của `develop` và các biên bả
 
 ---
 
+## 2026-12-11
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| okuminhphen | Đổi nhận diện sản phẩm sang VinHub, cập nhật form provider 6 hãng và PRD G1 v0.3 | ✅ Done | commit `0b2959f`, `4a840f1`, `ab73ebc` | — |
+| bububu051-ui | Làm mới lịch sử phiên bản routing policy sau khi lưu draft, đơn giản hóa điều khiển policy & lý do audit | ✅ Done | commit `0e66f04`, `14d20b0`, `287ee6f` | — |
+| Huy Kien | Chuẩn bị bộ pitch deck & PDF thuyết trình VinHub | ✅ Done | commit `b9b9cd1` (trên `develop`) | — |
+
+---
+
+## 2026-12-12
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| okuminhphen | Hoàn thiện AI logs 5 tình huống qua router IRT v3, chuyển Live URL sang `c5-app-t135.vinhub.duckdns.org`, khôi phục luật lý do kích hoạt đọc được | ✅ Done | commit `9ccea3c`, `fd5707d`, `ccccdb9` | — |
+| bububu051-ui | Guardrail Advisor đề xuất draft, onboarding spotlight, đơn giản hóa form catalog | ✅ Done | commit `9376ae5`, `91bcb57`, `5f5803f` | — |
+
+---
+
+## 2026-12-13
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| Huy Kien | Giải thích IRT từng bước và điền cột độ trễ ước tính cho bảng kết quả v3 | ✅ Done | commit `1da59ba`, `46bf147`, `adef4bb` | — |
+| bububu051-ui | Làm mới toàn bộ giao diện dashboard VinHub theo phong cách LiteLLM (sidebar thu gọn, KPI sparkline, drawer, Dark/Light) và đẩy lên `develop` & `main` | ✅ Done | commit `86bf654`, `833012e` | — |
+
+---
+
+## 2026-12-14
+
+| Member | Task | Status | Output | Time |
+|--------|------|--------|--------|------|
+| bububu051-ui | Xử lý phản hồi Launch Review 13/12: sửa lỗi URL tương đối Request Traces (`L135-202`), trang `/privacy` (`L135-157`), log lỗi router + `/health/router` & `commit_sha` (`L135-22`), đưa `router/tests` vào CI (`L135-23`), log lỗi metadata (`L135-15`), cập nhật `ARCHITECTURE.md`, bảng đối thủ, `PRD.md`, `README.md`, `JOURNAL.md`, `WORKLOG.md`, dọn file golden mẫu | ✅ Done | commit trên `develop` & `main` | — |
+
+---
+
 <!-- Format: copy block trên cho mỗi ngày làm việc -->

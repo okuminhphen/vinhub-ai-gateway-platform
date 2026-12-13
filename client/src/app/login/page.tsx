@@ -95,6 +95,11 @@ export default function LoginPage() {
             {loading ? text("Đang đăng nhập…", "Signing in…") : text("Đăng nhập", "Sign in")}
           </button>
         </form>
+        <p className="mt-4 text-center text-xs text-[#bbb5df]">
+          <Link href="/privacy" className="underline underline-offset-4 hover:text-white">
+            {text("Chính sách dữ liệu & bảo vệ PII", "Data & PII privacy policy")}
+          </Link>
+        </p>
       </div>
     </main>
   );

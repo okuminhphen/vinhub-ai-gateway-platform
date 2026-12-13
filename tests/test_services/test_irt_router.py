@@ -378,3 +378,41 @@ async def test_policy_fallback_priority_only_reorders_eligible_models():
     decision = await _route(router, objective=objective, blocked_model_ids=("haiku",))
     assert decision.selected_model == "hydrogen"
     assert decision.fallback_models == ("opus",)
+
+
+@pytest.mark.asyncio
+async def test_router_failure_logs_warning_with_request_id(caplog):
+    fake = FakeRouter()
+    fake.fail = "timeout"
+    router = IrtRouter(DynamicModelRegistry(_store()), fake.client(), default_model="opus")
+    with caplog.at_level("WARNING", logger="src.services.smart_routing.irt_router"):
+        decision = await _route(router)
+    assert decision.decision.source == "deterministic_fallback"
+    assert any("req_1" in rec.message and "IRT router unavailable" in rec.message for rec in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_metadata_resolver_logs_warning_on_openrouter_failure(caplog, monkeypatch):
+    import httpx
+
+    from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
+
+    class _BoomClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, *args, **kwargs):
+            raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(httpx, "AsyncClient", _BoomClient)
+    resolver = ModelMetadataResolver()
+    with caplog.at_level("WARNING", logger="src.services.smart_routing.metadata_resolver"):
+        result = await resolver.fetch_openrouter_model("openai/gpt-5.4")
+    assert result is None
+    assert any("Failed to fetch OpenRouter metadata" in rec.message for rec in caplog.records)

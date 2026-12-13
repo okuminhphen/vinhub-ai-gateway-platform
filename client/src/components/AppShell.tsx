@@ -196,6 +196,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Icon name="settings" className="h-[17px] w-[17px] shrink-0" />
               {!collapsed && <span>{t.settings}</span>}
             </Link>
+            <Link
+              href="/privacy"
+              title={collapsed ? tr("Chính sách dữ liệu", "Privacy policy") : undefined}
+              onClick={() => setMenuOpen(false)}
+              className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-[var(--muted)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--ink)] ${collapsed ? "justify-center px-0" : ""}`}
+            >
+              <Icon name="shield" className="h-[17px] w-[17px] shrink-0" />
+              {!collapsed && <span>{tr("Chính sách dữ liệu", "Data & Privacy")}</span>}
+            </Link>
             <button
               type="button"
               title={collapsed ? t.showGuide : undefined}

@@ -58,3 +58,18 @@ test("Overview gửi model so sánh và đọc ước tính mà không đổi th
   assert.equal(summary.cost_comparison.estimated_cost_usd, null);
 });
 
+test("Observability URL hoạt động với cả origin đầy đủ lẫn đường dẫn tương đối cùng origin (L135-202)", () => {
+  assert.equal(
+    api.buildObservabilityUrl("", "/requests", { limit: 25, application_id: "app_1" }),
+    "/api/v1/requests?limit=25&application_id=app_1",
+  );
+  assert.equal(
+    api.buildObservabilityUrl("/", "/requests", { limit: 10 }),
+    "/api/v1/requests?limit=10",
+  );
+  assert.equal(
+    api.buildObservabilityUrl("https://c5-app-t135.vinhub.duckdns.org/", "/requests", { limit: 25 }),
+    "https://c5-app-t135.vinhub.duckdns.org/api/v1/requests?limit=25",
+  );
+});
+

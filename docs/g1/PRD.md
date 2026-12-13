@@ -23,6 +23,16 @@ Khi tích hợp LLM trực tiếp, mỗi ứng dụng phải tự chọn model, 
 
 **Giả thuyết cần kiểm chứng.** Ở cùng mức chi phí, định tuyến theo câu hỏi cho chất lượng cao hơn việc luôn dùng một model. Phép thử dùng cùng bộ dữ liệu, cùng cách chấm và cùng bảng giá cho mọi chiến lược.
 
+### So sánh với các giải pháp hiện có (L135-156)
+
+| Tiêu chí | VinHub (P-135) | OpenRouter (`openrouter/auto`) | Portkey | LiteLLM Proxy | Not Diamond / Martian |
+| --- | --- | --- | --- | --- | --- |
+| Tự host bộ chọn model (không gửi prompt ra SaaS định tuyến ngoài) | **Có** (Router IRT v3 chạy nội bộ trong hạ tầng doanh nghiệp) | Không (SaaS bên thứ ba) | Một phần (gateway tự host, định tuyến luật/cấu hình) | Một phần (chủ yếu load-balance/fallback theo luật) | Không (API định tuyến SaaS) |
+| Che PII vô điều kiện trước bước định tuyến & gọi provider | **Có** (kể cả khi app chưa gắn Guardrail Policy, hỗ trợ chuẩn VN: CCCD, SĐT, BHYT/BHXH, MST) | Không | Cấu hình plugin trả phí | Cần tự tích hợp guardrail ngoài | Không |
+| Quản trị policy phiên bản + xác nhận duyệt production + audit | **Có** (Routing Policy & Guardrail Policy tách biệt, lịch sử kích hoạt & rollback) | Không | Gói Enterprise | Gói Enterprise | Hạn chế |
+| Định tuyến tối ưu chi phí–chất lượng theo câu hỏi tiếng Việt | **Có** (huấn luyện trên 69% prompt doanh nghiệp tiếng Việt, công thức `P − λ × giá`) | Tổng quát (đóng) | Theo luật thủ công | Theo luật/độ trễ | Tập trung tiếng Anh |
+| Mô hình chi phí | Tự vận hành (không thu % markup trên token provider) | Phụ phí/spread theo giao dịch | SaaS theo lưu lượng / gói Enterprise | OSS + Enterprise license | Theo lượt gọi router / Enterprise |
+
 ## 2. Mục tiêu và chỉ số
 
 | Mục tiêu | Cách đo và điều kiện G1 |
@@ -74,7 +84,7 @@ Kết quả của classifier theo độ khó (25/11–04/12) và router Jev (06�
 | Request từ ứng dụng | Chat Completions tương thích OpenAI qua `POST /v1/chat/completions`. Gateway xác thực API key gắn với ứng dụng. `model=auto` bật tự định tuyến. Model chỉ định phải nằm trong danh mục và được cấp cho ứng dụng. |
 | Request từ Playground | Người dùng chọn ứng dụng được cấp quyền, nhập prompt và gửi qua cùng luồng Gateway. |
 | Cấu hình định tuyến | Danh mục provider/model, giá theo token vào/ra, Routing Policy có phiên bản (chiến lược, model được phép, trần chi phí, trần input, lỗi được thử dự phòng) và Guardrail Policy có phiên bản. |
-| Dữ liệu gửi router IRT | Toàn bộ hội thoại sau khi che PII, danh sách model hợp lệ, chế độ và trần chi phí khi có, kèm `tools` và `response_format` nếu request có. Router chạy trong hạ tầng của nhóm, không lưu nội dung và không gọi dịch vụ ngoài. |
+| Dữ liệu gửi router IRT | Toàn bộ hội thoại dạng văn bản sau khi che PII, danh sách model hợp lệ, chế độ và trần chi phí khi có. Ở phạm vi G1, Gateway `/v1/chat/completions` chỉ tiếp nhận request văn bản (trả `400 UNSUPPORTED_PARAMETER` nếu gửi `tools`, `tool_choice`, `functions`, `response_format` khác `text` hoặc `content` dạng mảng); dịch vụ router IRT đã hỗ trợ các trường này ở tầng router để mở rộng ở G2. Router chạy trong hạ tầng của nhóm, không lưu nội dung và không gọi dịch vụ ngoài. |
 | Dataset đánh giá | Tập prompt có phiên bản, cách chấm theo loại câu và câu trả lời thật của từng model. Tập thử giữ riêng khỏi dữ liệu huấn luyện router. |
 
 **Giới hạn mặc định** (Routing Policy có thể đặt thấp hơn): trần input 32.768 byte UTF-8, trần chi phí 0,10 USD mỗi request, chờ tối đa 25 s mỗi lượt gọi model và 60 s mỗi request, chờ router tối đa 2 s. PII được che gồm số điện thoại, CCCD/CMND, email, khóa bí mật, số thẻ, số tài khoản ngân hàng, mã BHYT/BHXH, hộ chiếu, mã số thuế, biển số xe và ngày sinh. Họ tên chưa được che (mục 9). Bộ thử dùng dữ liệu tổng hợp hoặc dữ liệu công khai được phép sử dụng.
@@ -201,7 +211,7 @@ Tiêu chí nghiệm thu ở cấp feature xác định phạm vi cam kết G1. C
 G1 hoàn thành khi bản demo trực tuyến đáp ứng các tiêu chí Must ở mục 6, có kết quả G-Core và G-Cheap ở mục 2, và team có kết quả kiểm chứng cho ba luồng sau.
 
 1. AI Engineer đăng nhập, tạo ứng dụng demo và Gateway key, gửi request qua API và Playground. Kiểm tra truy cập ngoài quyền, thu hồi key và đối chiếu request với trace.
-2. Gateway định tuyến tới ít nhất ba model qua nhiều provider: câu dễ đi model rẻ, câu khó đi model mạnh. Kiểm tra fallback khi model lỗi, che PII bằng dữ liệu tổng hợp, chặn prompt injection bằng Guardrail Policy, và đối chiếu Dashboard theo hai vai trò.
+2. Gateway định tuyến tới ít nhất ba model qua nhiều provider, tối ưu chi phí trung bình theo quy tắc `P − λ × giá` (chế độ `tiet_kiem` đẩy mạnh câu dễ sang model rẻ; chế độ `can_bang` tối ưu điểm trung bình trên tập đa độ khó nên không đảm bảo mọi câu đơn lẻ đều chọn model rẻ nhất). Kiểm tra fallback khi model lỗi, che PII bằng dữ liệu tổng hợp, chặn prompt injection bằng Guardrail Policy, và đối chiếu Dashboard theo hai vai trò.
 3. Admin tạo bản nháp, xác nhận kích hoạt và khôi phục phiên bản hợp lệ. Kiểm tra hệ thống chặn khi thiếu xác nhận hoặc cấu hình sai.
 
 Hồ sơ nghiệm thu gồm kết quả demo, báo cáo benchmark và bằng chứng kiểm thử các ca chặn. Ảnh Playground và trace của năm tình huống ở luồng 2: [AI logs](../ai-logs/README.md).
@@ -224,7 +234,7 @@ Hồ sơ nghiệm thu gồm kết quả demo, báo cáo benchmark và bằng ch�
 
 ### Còn mở
 
-| Câu hỏi | Đầu mối (đề xuất, team xác nhận) | Mốc |
+| Câu hỏi | Đầu mối | Mốc |
 | --- | --- | --- |
 | Có che họ tên người trong prompt không (L135-104) | PO + Kiên (F01) | Trước Demo Day |
 | Đo lại G-Core và G-Cheap trên bộ IT Helpdesk/CSKH thật, ít nhất 60 ca, kèm khoảng tin cậy | Phụng (F05) + Kiên | Sau Demo Day |
