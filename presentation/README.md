@@ -5,7 +5,7 @@
 - **Pitch Deck PDF (trong repo):** [docs/pitch-deck.pdf](../docs/pitch-deck.pdf)
 - **Slide nguồn PPTX (trong repo):**
   - [pitch_deck.pptx](pitch_deck.pptx) — Slide thuyết trình Demo Day
-  - [pitch_deck_system_design.pptx](pitch_deck_system_design.pptx) — Slide kiến trúc hệ thống & Router IRT v3
+  - [pitch_deck_system_design.pptx](pitch_deck_system_design.pptx) — Slide kiến trúc hệ thống, Router IRT v3, Benchmark 2 server & DB Hardening (19 slide gồm 14 slide chính + 5 slide Phụ lục Q&A)
 - **Google Drive — Pitch Deck (`slide_p135`):** https://drive.google.com/drive/folders/1-HNXgzsBwSEf3ZhmnAUr_kUX8r3NJPFL
 - **Google Drive — Video Demo (`video_demo`):** https://drive.google.com/drive/folders/1VUHNrw-efmua77LFoN4oOYwQXHpixTZq · [Chi tiết Video Demo](../docs/video-demo.md)
 

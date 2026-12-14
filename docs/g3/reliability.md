@@ -1,6 +1,6 @@
 # Reliability — Báo cáo Độ tin cậy & Khả năng Chịu lỗi (G3)
 
-> **Mục 1 mô tả cơ chế đang chạy (cập nhật 11/12/2026). Các số đo nói về Jev là lịch sử (06–07/12/2026).** Từ 10/12/2026 Gateway dùng router IRT v3 tự host; Jev không còn chạy. Số liệu router đang chạy ở [evaluation-metrics.md](evaluation-metrics.md#router-irt-v3-đang-chạy). [ADR 001](../adr/001-irt-router-thay-jev.md)
+> **Mục 1 mô tả cơ chế đang chạy (cập nhật 14/12/2026 với DB Hardening & 2-server Scale Max). Các số đo nói về Jev là lịch sử (06–07/12/2026).** Từ 10/12/2026 Gateway dùng router IRT v3 tự host; số liệu benchmark production 2 server & DB 500k dòng xem tại [system-benchmark-2026-12-14.md](system-benchmark-2026-12-14.md) và [evaluation-metrics.md](evaluation-metrics.md#router-irt-v3-đang-chạy). [ADR 001](../adr/001-irt-router-thay-jev.md)
 
 - **Ngày tổng hợp**: 2026-12-07
 - **Nhánh / Commit nguồn**: `origin/develop`
@@ -18,7 +18,8 @@
 | **Timeout phân tầng & Không retry ẩn** | `max_retries=0` ở SDK; tách riêng `attempt_timeout_ms` (25 s), `request_timeout_ms` (60 s) và `ROUTER_TIMEOUT_MS` (2 s) | Đảm bảo không bị chồng retry ẩn làm treo request quá deadline; hết deadline trả `504 GATEWAY_TIMEOUT` (kể cả khi đã gọi model mà model còn lại bị bỏ vì hết giờ), kết quả muộn không ghi đè kết quả đã chốt. |
 | **Giới hạn lưu lượng (Rate Limit)** | `GATEWAY_RATE_LIMIT_PER_MINUTE=60`, cửa sổ trượt 60 giây theo app | Dùng chung bộ đếm Redis khi có `REDIS_URL`; nếu Redis không phản hồi trong 250 ms, tự chuyển sang đếm tạm trong bộ nhớ (fail-open cho rate limiter, thử lại Redis sau 5 giây) để không làm gián đoạn dịch vụ. |
 | **Kiểm soát ngân sách từng request** | `F01_MAX_COST_USD` & `smart_routing.max_estimated_cost_usd` | Đặt trước ngân sách cho từng lượt gọi; bỏ qua ứng viên vượt ngân sách thời gian hoặc chi phí còn lại (`deadline_exhausted`, `insufficient_time`, `insufficient_cost`). |
-| **Health check & Fail-closed** | `GET /health` trả `200 {"status":"ok","env":...}` | Thiếu Gateway hoặc thiếu quyền egress trả `503 NO_ROUTE`; không commit được trace trả `503 SERVICE_UNAVAILABLE` kèm `request_id`; lỗi tra DB egress xử lý fail-closed và ghi cảnh báo. |
+| **Health check & Fail-closed** | `GET /health` trả `200 {"status":"ok","env":...}` | Thiếu Gateway hoặc thiếu quyền egress trả `503 NO_ROUTE`; thao tác ghi Admin (F02/F03) luôn chạy ACID fail-closed; lỗi tra DB egress xử lý fail-closed và ghi cảnh báo. |
+| **DB Hardening & Đường ghi trace 3 tầng** (`F04`, từ 14/12/2026) | `TRACE_ASYNC_ENABLED=true`, `TRACE_FLUSH_INTERVAL_S=5`, `TRACE_FLUSH_BATCH_SIZE=500`, `OBSERVABILITY_METRICS_CACHE_TTL_S=15`, `POLICY_CACHE_TTL_S=5`, `POLICY_STALE_MAX_S=30` | Báo cáo F04 gom SQL trực tiếp trong PostgreSQL (`statement_timeout=10s`) + Redis cache `15s` (triệt tiêu OOM trên 500k dòng). Trace ghi bất đồng bộ qua Redis Stream (`AOF everysec`) → fallback ghi thẳng PostgreSQL → fallback Local Disk Spool (`fsync`), đạt **0 mất trace** khi tắt Redis 30s hoặc PostgreSQL 25s. Policy cache ký HMAC có cửa sổ stale `30s` giữ luồng chat 100% xuyên suốt sự cố DB. |
 
 ---
 

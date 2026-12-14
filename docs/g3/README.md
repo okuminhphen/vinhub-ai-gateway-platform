@@ -1,6 +1,6 @@
 # Tài liệu Nghiệm thu G3 — P-135 AI Agent Gateway (AIP-01)
 
-- **Ngày tổng hợp**: 2026-12-07; cập nhật router IRT v3 ngày 2026-12-10
+- **Ngày tổng hợp**: 2026-12-07; cập nhật router IRT v3 ngày 2026-12-10; cập nhật benchmark 2 server & DB Hardening ngày 2026-12-14
 - **Nhánh / Commit nguồn**: `origin/develop` (cập nhật bổ sung benchmark live **MATH-500 `dev`** & **HumanEval+ full**)
 - **Phạm vi**: Bằng chứng định lượng cho mốc **G3 (Demo Day & Production Release)**. Từ 10/12/2026 request `model=auto` do **router IRT v3** tự host chọn model; số liệu ở mục đầu của [Evaluation Metrics](evaluation-metrics.md#router-irt-v3-đang-chạy). Các số liệu ghi **Dynamic Jev** bên dưới đo ngày 06–07/12 khi còn dùng Jev, giữ làm lịch sử. Guardrail, Reliability và cache không phụ thuộc bộ chọn model nên vẫn áp dụng. [ADR 001](../adr/001-irt-router-thay-jev.md)
 
@@ -14,6 +14,7 @@
 | [Reliability](reliability.md) | Kiến trúc chịu lỗi production (router IRT trả model chính và chuỗi dự phòng, router lỗi thì dùng model mặc định; Circuit Breaker loại provider đang mở mạch ở bước lọc ứng viên, Timeout phân tầng không retry ẩn, Rate Limit Redis/in-memory, Budget, chuẩn hóa `reasoning_effort` dòng `gpt-5`), benchmark 5 kịch bản lỗi × 3 cấu hình, **Concurrency Load Test đến 500 kết nối đồng thời + Atomic Redis Rate Limit Burst** & bằng chứng live (**948/948 lượt Jev** đạt 100%) | `specs/009-router-safety-global-policy/validation.md`, `eval/results/router-security-safety4/reliability_report.json`, `eval/results/gateway-infra-benchmark/REPORT.md`, `eval/results/jev-public-benchmark/*/report.json` |
 | [Bằng chứng đánh giá bổ sung](evaluation-evidence.md) | Phản hồi 5 người dùng thử (điểm hài lòng 1–5, ý kiến nguyên văn, việc đã sửa kèm ngày), coverage `src/` của bộ test backend và bảng tiêu chí Must trong PRD → test | `docs/g3/Phản hồi trải nghiệm thử AI Agent Gateway (Câu trả lời).xlsx`, `coverage.xml`, `tests/` |
 | [Cost & Performance Report](cost-performance-report.md) | Phân tích chi phí & độ trễ (`p50`/`p95`) của **Dynamic Jev Smart Routing** trên **684 ca live (3 bộ benchmark)** — tiết kiệm **46,2% – 66,6%** theo từng tập (**58,5%** gộp toàn bộ), giảm `p50` **41,1% – 62,6%**, **Benchmark Response Cache Redis 7.4** (**65,3× nhanh hơn**, `$0` hit, `0%` rò PII), phân tách chi phí/độ trễ tầng phụ trợ & tổng chi phí benchmark (`$3,27`) | `eval/results/jev-public-benchmark/*/report.json`, `eval/results/gateway-infra-benchmark/REPORT.md`, `eval/results/router-security-safety4/report.json` |
+| [System Benchmark & DB Hardening (14/12/2026)](system-benchmark-2026-12-14.md) | Benchmark production 2 server (AWS EC2 4 GW + GCP 5 IRT qua WireGuard, `$0` LLM): đối chứng **A vs B tới 5.000 CCU** (`16,3×`), **Burst Sweep** (`burst=2.000` giữ `0` >30s), **Soak 60p/15p** (`~234k req/giờ`), **DB Hardening 500k dòng** (`p95 49,44s → 2,45s`, OOM `10 → 0`, tắt Redis/PG `0` mất trace), Chaos `70/70`, Guardrail `safety-6` `101/101`, `1.782/1.782` pytest PASS | Báo cáo benchmark Sydney 13–14/12/2026 (đã kiểm toán SHA-256) |
 
 ## Tóm tắt số liệu nổi bật cho Demo Day & Production
 

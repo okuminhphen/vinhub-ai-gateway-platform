@@ -53,3 +53,18 @@ Backend gọi `ROUTER_URL=http://router:8090` trong mạng nội bộ của stac
 `jobs` dùng cùng image và cấu hình backend. Compose đợi backend healthy sau khi migration hoàn tất. Worker không mở cổng. Tắt healthcheck HTTP kế thừa từ image backend, rồi kiểm tra lượt chạy đầu qua log. Mạng mặc định của stack có đường ra ngoài cho SMTP và Slack khi cấu hình đích gửi.
 
 Job kiểm tra cửa sổ cảnh báo đã đóng mỗi 300 giây, dọn dữ liệu theo lịch giữ lại và phân tích Policy Advisor theo lịch riêng. Ngưỡng cảnh báo hỗ trợ cửa sổ 1 hoặc 24 giờ UTC, với thời gian chờ dữ liệu đến muộn mặc định 10 phút. Dashboard có thể hiện cảnh báo khi hai kênh gửi ngoài đều tắt. Giữ `F05_ROUTING_EXPERIMENT_LIVE_APPS` trống cho đến khi app được duyệt thử nghiệm live. Xem [cấu hình các biến F04/F05](../../docs/deploy/https.md#job-nền-trên-ec2).
+
+## Cấu hình chịu tải & DB Hardening (Production 2 Server)
+
+Bản production đang chạy **4 backend replica** (`DATABASE_POOL_MAX_SIZE=10` mỗi replica → tổng tối đa `40/100` kết nối PostgreSQL) nối tới **5 Router IRT microbatch** trên GCP qua hầm mạng **WireGuard (`wg0`)**, kết hợp Nginx `least_conn`, `keepalive 128`, pacing `80 r/s` và **DB Hardening**:
+
+| Biến môi trường | Mặc định code | Khuyến nghị Production | Mục đích |
+| --- | --- | --- | --- |
+| `DATABASE_POOL_MAX_SIZE` | `0` | `10` (× 4 replica) | Connection pool PostgreSQL mỗi tiến trình backend |
+| `OBSERVABILITY_METRICS_CACHE_TTL_S` | `15` | `15` | Cache Redis cho báo cáo tổng hợp F04 (kèm SQL `statement_timeout=10s`) |
+| `TRACE_ASYNC_ENABLED` | `false` | `true` | Bật đường ghi trace 3 tầng: Redis Stream → Fallback PG → Disk Spool |
+| `TRACE_FLUSH_INTERVAL_S` / `TRACE_FLUSH_BATCH_SIZE` | `5` / `500` | `5` / `500` | Chu kỳ & kích thước lô xả Redis Stream xuống PostgreSQL (`XACK` sau `COMMIT`) |
+| `TRACE_SPOOL_PATH` | `/app/data/trace_spool.jsonl` | Volume bền vững | Disk spool dự phòng (`fsync`, khóa liên tiến trình) khi cả Redis & PG gián đoạn |
+| `POLICY_CACHE_TTL_S` / `POLICY_STALE_MAX_S` | `0` / `60` | `5` / `30` | Cache Policy/Guardrail ký HMAC, giữ luồng chat chạy xuyên qua sự cố PG tạm thời |
+
+Bật bền vững cho Redis (`appendonly yes`, `appendfsync everysec`) và gắn volume bền vững cho `TRACE_SPOOL_PATH`. Xem số liệu kiểm chứng trước/sau trên 500.000 dòng tại [system-benchmark-2026-12-14.md](../../docs/g3/system-benchmark-2026-12-14.md).
