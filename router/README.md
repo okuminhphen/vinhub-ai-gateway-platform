@@ -1,5 +1,7 @@
 # Router IRT (bộ đoán v3)
 
+> [Chạy thử V6 đã train bằng Docker](training/v6/README.md#chạy-thử-v6). Lệnh mặc định vẫn dùng V3.
+
 Dịch vụ HTTP chọn model cho request `model="auto"` của gateway P-135. Backend gọi `ROUTER_URL` (mặc định `http://127.0.0.1:8090`). Mã lấy từ irt-router 3.0.0. Thư mục này chỉ có bộ đoán **v3**.
 
 ## 1. Cách chọn model

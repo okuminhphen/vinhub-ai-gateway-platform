@@ -1,0 +1,617 @@
+{
+  "schema_version": 2,
+  "groups": [
+    "Biến đổi",
+    "Hành động",
+    "Kiến thức",
+    "Suy luận",
+    "Sáng tạo",
+    "Đọc"
+  ],
+  "predictor_version": "v6-trial",
+  "predictor_exp": "v6_semantic",
+  "updated_at": "2026-12-10T18:45:48+07:00",
+  "notes": "Sổ model của irt-router: nguồn duy nhất cho danh sách model, θ (6 nhóm + chung), chi phí (quyết định thứ tự rẻ -> đắt), api_model, vendor, độ trễ, enabled. Model 'added' do `irt-router add-model register` ghi.",
+  "models": [
+    {
+      "name": "chat-claude-haiku-5-5",
+      "api_model": "claude-haiku-5-5",
+      "vendor": "anthropic",
+      "theta": {
+        "chung": 2.6068791291280964,
+        "Biến đổi": 3.921159892198647,
+        "Hành động": 3.9537411826350377,
+        "Kiến thức": 1.1208033928473604,
+        "Suy luận": 2.7773037563305265,
+        "Sáng tạo": 1.563528886311936,
+        "Đọc": 2.956456140873035
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.00011424314365238245,
+      "price_in_per_1m": 0.1,
+      "price_out_per_1m": 0.5,
+      "median_out_tokens": 36.05171585083008,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 90.16337203979492,
+        "Hành động": 33.32957458496094,
+        "Kiến thức": 0.2624277174472809,
+        "Suy luận": 0.2624277174472809,
+        "Sáng tạo": 254.29246520996094,
+        "Đọc": 23.071736335754395
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 93.6480324075156,
+        "Hành động": 67.21004314156515,
+        "Kiến thức": 8.5210462890845,
+        "Suy luận": 16.690837441986943,
+        "Sáng tạo": 424.29746102737164,
+        "Đọc": 58.970144145706385
+      },
+      "latency": {
+        "ttfat_s": 9.41,
+        "tok_s": 218.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": true,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "qwen-flash",
+      "api_model": "qwen-flash",
+      "vendor": "alibaba",
+      "theta": {
+        "chung": 1.1382456271156507,
+        "Biến đổi": 0.9859679344392547,
+        "Hành động": 1.5448671625291173,
+        "Kiến thức": 0.8719096312448409,
+        "Suy luận": 0.8155803635354609,
+        "Sáng tạo": 1.293598369051114,
+        "Đọc": 1.6021107009696087
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.00018343300561797754,
+      "price_in_per_1m": 0.05,
+      "price_out_per_1m": 0.4,
+      "median_out_tokens": 90.5,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 141.5,
+        "Hành động": 46.0,
+        "Kiến thức": 4.0,
+        "Suy luận": 148.0,
+        "Sáng tạo": 639.0,
+        "Đọc": 73.5
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 161.53754940711462,
+        "Hành động": 83.85357142857143,
+        "Kiến thức": 21.750551876379692,
+        "Suy luận": 503.23836126629425,
+        "Sáng tạo": 1088.7927927927929,
+        "Đọc": 297.2386634844869
+      },
+      "latency": {
+        "ttfat_s": 1.26,
+        "tok_s": 80.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": true,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "gpt-5.6-luna",
+      "api_model": "gpt-5.6-luna",
+      "vendor": "openai",
+      "theta": {
+        "chung": 2.998151433125197,
+        "Biến đổi": 3.69364390432114,
+        "Hành động": 3.298578115961813,
+        "Kiến thức": 2.308846583770197,
+        "Suy luận": 3.0116765363326334,
+        "Sáng tạo": 2.931721303864772,
+        "Đọc": 3.4939786123771777
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.00045561778388588455,
+      "price_in_per_1m": 0.2,
+      "price_out_per_1m": 1.2,
+      "median_out_tokens": 34.0,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 110.0,
+        "Hành động": 36.0,
+        "Kiến thức": 7.0,
+        "Suy luận": 7.0,
+        "Sáng tạo": 396.0,
+        "Đọc": 18.0
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 112.775648422392,
+        "Hành động": 71.52533910955701,
+        "Kiến thức": 13.951434878587197,
+        "Suy luận": 35.37616387337058,
+        "Sáng tạo": 1318.0669673865345,
+        "Đọc": 64.90160453049266
+      },
+      "latency": {
+        "ttfat_s": 2.67,
+        "tok_s": 103.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": true,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "gemini-3.1-flash-lite",
+      "api_model": "gemini-3.1-flash-lite",
+      "vendor": "google",
+      "theta": {
+        "chung": 1.9212202448419073,
+        "Biến đổi": 2.729117846451219,
+        "Hành động": 1.2956039766447323,
+        "Kiến thức": 1.7819855099225248,
+        "Suy luận": 1.0300954032105376,
+        "Sáng tạo": 2.084059859052147,
+        "Đọc": 3.0867630171513984
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.0005083769662921348,
+      "price_in_per_1m": 0.25,
+      "price_out_per_1m": 1.5,
+      "median_out_tokens": 76.0,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 171.0,
+        "Hành động": 41.0,
+        "Kiến thức": 1.0,
+        "Suy luận": 4.0,
+        "Sáng tạo": 639.0,
+        "Đọc": 42.0
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 186.17029702970297,
+        "Hành động": 86.86607142857143,
+        "Kiến thức": 22.36644591611479,
+        "Suy luận": 125.00186219739292,
+        "Sáng tạo": 816.5727136431784,
+        "Đọc": 132.37470167064438
+      },
+      "latency": {
+        "ttfat_s": 10.11,
+        "tok_s": 335.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": true,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "deepseek-v4-flash",
+      "api_model": "deepseek-v4-flash",
+      "vendor": "deepseek",
+      "theta": {
+        "chung": 3.140293326526502,
+        "Biến đổi": 3.4918351232608575,
+        "Hành động": 2.854536689432391,
+        "Kiến thức": 2.1983658215451367,
+        "Suy luận": 3.7651101707551873,
+        "Sáng tạo": 3.3296525845105998,
+        "Đọc": 3.9873313197962297
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.0005761023628691982,
+      "price_in_per_1m": 0.3,
+      "price_out_per_1m": 1.2,
+      "median_out_tokens": 69.0,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 128.5,
+        "Hành động": 78.0,
+        "Kiến thức": 2.0,
+        "Suy luận": 3.0,
+        "Sáng tạo": 639.5,
+        "Đọc": 39.5
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 149.22529644268775,
+        "Hành động": 131.0625,
+        "Kiến thức": 17.704444444444444,
+        "Suy luận": 49.84859813084112,
+        "Sáng tạo": 1303.162162162162,
+        "Đọc": 162.4749403341289
+      },
+      "latency": {
+        "ttfat_s": 21.82,
+        "tok_s": 116.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": true,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "chat-gemini-4-hydrogen",
+      "api_model": "gemini-4-hydrogen",
+      "vendor": "google",
+      "theta": {
+        "chung": 4.323745953329111,
+        "Biến đổi": 4.7510372049985286,
+        "Hành động": 4.922368104909684,
+        "Kiến thức": 3.9411463110318063,
+        "Suy luận": 4.579156719673279,
+        "Sáng tạo": 3.6138077923792444,
+        "Đọc": 5.215894572595896
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.00236725839673014,
+      "price_in_per_1m": 1.5,
+      "price_out_per_1m": 7.5,
+      "median_out_tokens": 38.57687759399414,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 98.29193878173828,
+        "Hành động": 26.767627716064453,
+        "Kiến thức": 1.0497108697891235,
+        "Suy luận": 0.787283182144165,
+        "Sáng tạo": 425.4756317138672,
+        "Đọc": 40.813262939453125
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 107.32907956493787,
+        "Hành động": 68.71562536326489,
+        "Kiến thức": 4.39456070953061,
+        "Suy luận": 18.64388452304734,
+        "Sáng tạo": 770.6846031433497,
+        "Đọc": 86.96675426035435
+      },
+      "latency": {
+        "ttfat_s": 11.0,
+        "tok_s": 172.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": true,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "chat-gpt-6.2-sol",
+      "api_model": "gpt-6.2-sol",
+      "vendor": "openai",
+      "theta": {
+        "chung": 4.46616785076809,
+        "Biến đổi": 4.884860730008227,
+        "Hành động": 4.37607444460821,
+        "Kiến thức": 3.682743659653772,
+        "Suy luận": 4.93896260980357,
+        "Sáng tạo": 4.98783367646673,
+        "Đọc": 5.043072896840421
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.0031337041051590453,
+      "price_in_per_1m": 2.0,
+      "price_out_per_1m": 10.0,
+      "median_out_tokens": 33.59074783325195,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 88.96299743652344,
+        "Hành động": 27.03005599975586,
+        "Kiến thức": 1.0497108697891235,
+        "Suy luận": 1.57456636428833,
+        "Sáng tạo": 278.9550323486328,
+        "Đọc": 29.129478454589844
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 92.35030485381765,
+        "Hành động": 68.85454914859407,
+        "Kiến thức": 3.024241826419747,
+        "Suy luận": 22.42728711631563,
+        "Sáng tạo": 799.7592592601593,
+        "Đọc": 57.917320109172756
+      },
+      "latency": {
+        "ttfat_s": 3.37,
+        "tok_s": 62.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": false,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "chat-claude-sonnet-5-5",
+      "api_model": "claude-sonnet-5-5",
+      "vendor": "anthropic",
+      "theta": {
+        "chung": 3.94936690944778,
+        "Biến đổi": 4.840226444495407,
+        "Hành động": 4.373546150623363,
+        "Kiến thức": 2.85634492511081,
+        "Suy luận": 4.429787065458381,
+        "Sáng tạo": 3.6119643727611925,
+        "Đọc": 4.571672072676249
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.003352454572327954,
+      "price_in_per_1m": 2.0,
+      "price_out_per_1m": 10.0,
+      "median_out_tokens": 43.56300354003906,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 98.410400390625,
+        "Hành động": 29.929725646972656,
+        "Kiến thức": 1.0497108697891235,
+        "Suy luận": 1.0497108697891235,
+        "Sáng tạo": 454.3876495361328,
+        "Đọc": 47.27536392211914
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 105.93443305630329,
+        "Hành động": 69.86708467551904,
+        "Kiến thức": 5.485118551415647,
+        "Suy luận": 21.95008781342595,
+        "Sáng tạo": 848.1029166710682,
+        "Đọc": 101.9459001655245
+      },
+      "latency": {
+        "ttfat_s": 4.5,
+        "tok_s": 137.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": false,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "chat-gemini-4-neon",
+      "api_model": "gemini-4-neon",
+      "vendor": "google",
+      "theta": {
+        "chung": 4.766415597627446,
+        "Biến đổi": 5.14718767284837,
+        "Hành động": 5.307418983725029,
+        "Kiến thức": 4.135278998695669,
+        "Suy luận": 5.048614124025467,
+        "Sáng tạo": 4.687950449595862,
+        "Đọc": 5.463646536539038
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.007588903515171813,
+      "price_in_per_1m": 4.0,
+      "price_out_per_1m": 20.0,
+      "median_out_tokens": 40.67629623413086,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 98.29193878173828,
+        "Hành động": 26.242773056030273,
+        "Kiến thức": 1.0497108697891235,
+        "Suy luận": 0.787283182144165,
+        "Sáng tạo": 505.7443389892578,
+        "Đọc": 43.53414535522461
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 108.23179269428095,
+        "Hành động": 70.16044694739719,
+        "Kiến thức": 4.319650667203045,
+        "Suy luận": 23.5512995618361,
+        "Sáng tạo": 1079.0917401582767,
+        "Đọc": 93.71876802841408
+      },
+      "latency": {
+        "ttfat_s": 24.99,
+        "tok_s": 103.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": true,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "chat-claude-opus-5-5",
+      "api_model": "claude-opus-5-5",
+      "vendor": "anthropic",
+      "theta": {
+        "chung": 4.590735507104424,
+        "Biến đổi": 5.278542845978299,
+        "Hành động": 4.646479037261314,
+        "Kiến thức": 3.99591725044934,
+        "Suy luận": 4.837918447256509,
+        "Sáng tạo": 4.442469296993327,
+        "Đọc": 5.490768502838719
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.008155225636625338,
+      "price_in_per_1m": 4.0,
+      "price_out_per_1m": 20.0,
+      "median_out_tokens": 45.39999771118164,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 101.28617858886719,
+        "Hành động": 30.966472625732422,
+        "Kiến thức": 1.0497108697891235,
+        "Suy luận": 1.0497108697891235,
+        "Sáng tạo": 562.1201782226562,
+        "Đọc": 50.33635711669922
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 110.88846442128016,
+        "Hành động": 72.72779695115965,
+        "Kiến thức": 5.906536546987217,
+        "Suy luận": 22.146104847409912,
+        "Sáng tạo": 1196.8260124744513,
+        "Đọc": 113.75984642320236
+      },
+      "latency": {
+        "ttfat_s": 15.42,
+        "tok_s": 112.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": false,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "chat-gemini-4-carbon",
+      "api_model": "gemini-4-carbon",
+      "vendor": "google",
+      "theta": {
+        "chung": 4.803484707058011,
+        "Biến đổi": 5.075987389180225,
+        "Hành động": 5.238751892287401,
+        "Kiến thức": 4.329335046812908,
+        "Suy luận": 4.9995468519610835,
+        "Sáng tạo": 4.778520083908063,
+        "Đọc": 5.5996376885752515
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.00872574198159995,
+      "price_in_per_1m": 4.0,
+      "price_out_per_1m": 20.0,
+      "median_out_tokens": 45.57481002807617,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 99.82243728637695,
+        "Hành động": 26.50520133972168,
+        "Kiến thức": 1.0497108697891235,
+        "Suy luận": 0.787283182144165,
+        "Sáng tạo": 633.7959594726562,
+        "Đọc": 61.40808868408203
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 117.08519287148783,
+        "Hành động": 70.56442413311596,
+        "Kiến thức": 6.6262187512680955,
+        "Suy luận": 21.899107956555156,
+        "Sáng tạo": 1313.1283348303575,
+        "Đọc": 132.58722866632993
+      },
+      "latency": {
+        "ttfat_s": 33.25,
+        "tok_s": 59.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": false,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    },
+    {
+      "name": "chat-gpt-6.2-astra",
+      "api_model": "gpt-6.2-astra",
+      "vendor": "openai",
+      "theta": {
+        "chung": 4.2714291094028995,
+        "Biến đổi": 4.893484761464654,
+        "Hành động": 4.224807509261801,
+        "Kiến thức": 3.6298372022829724,
+        "Suy luận": 4.720499118157098,
+        "Sáng tạo": 4.1581296797942375,
+        "Đọc": 5.069672751341924
+      },
+      "theta_sd": null,
+      "cost_per_request_usd": 0.010636920923262166,
+      "price_in_per_1m": 8.0,
+      "price_out_per_1m": 40.0,
+      "median_out_tokens": 31.970388412475586,
+      "median_out_tokens_by_group": {
+        "Biến đổi": 87.7485122680664,
+        "Hành động": 27.03005599975586,
+        "Kiến thức": 1.0497108697891235,
+        "Suy luận": 1.57456636428833,
+        "Sáng tạo": 230.7649917602539,
+        "Đọc": 24.487957000732422
+      },
+      "mean_out_tokens_by_group": {
+        "Biến đổi": 90.03296284734711,
+        "Hành động": 36.44989801823939,
+        "Kiến thức": 3.142681476981359,
+        "Suy luận": 17.515176284092444,
+        "Sáng tạo": 647.2178013748083,
+        "Đọc": 47.82512295501217
+      },
+      "latency": {
+        "ttfat_s": 4.51,
+        "tok_s": 40.0,
+        "source": "estimated",
+        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+      },
+      "capabilities": {
+        "supports_tools": false,
+        "supports_structured_output": true,
+        "context_window": null
+      },
+      "enabled": true,
+      "source": "trained",
+      "added_at": "2026-12-08",
+      "notes": "θ từ IRT 2PL đạt/trượt trên bộ viết lại (irt_params.json, 3.561 câu train); theta_sd = SE bootstrap B=100"
+    }
+  ]
+}

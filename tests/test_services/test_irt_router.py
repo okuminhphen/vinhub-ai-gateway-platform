@@ -96,6 +96,7 @@ class FakeRouter:
     """Dịch vụ router v3 giả: /health, /models, /route (chọn trong candidates)."""
 
     def __init__(self, pick: str = "gemini-4-hydrogen", chain: tuple[str, ...] = ("claude-opus-5-5", "claude-haiku-5-5")):
+        self.version = None
         self.health = _health()
         self.models = _models()
         self.pick = pick
@@ -122,7 +123,7 @@ class FakeRouter:
         return httpx.Response(200, json={
             "model": pick, "api_model": API.get(pick, pick), "mode": body.get("mode", "can_bang"),
             "tau": body.get("tau"), "P": probs, "fallback_chain": [pick, *chain], "fallback": False,
-            "reason": "lambda rule",
+            "reason": "lambda rule", **({"router_version": self.version} if self.version else {}),
         })
 
     def client(self, *, mode: str | None = None, ttl: float = 60.0) -> IrtRouterClient:
@@ -428,6 +429,21 @@ def _gateway(
 
 
 CALLER = CallerContext(user_id="admin-1", role="platform_admin", application_id="app_1", source="dashboard")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("experiment", "version"), [
+    ("v3_isotonic", "v3"), ("v4_archive_isotonic", "v4"), ("v5_context", "v5"),
+    ("v6_semantic", "v6"),
+])
+async def test_gateway_identifies_predictor_in_trace(experiment, version):
+    fake = FakeRouter()
+    fake.version = f"irt-router 3.0.0 / {experiment}"
+    gateway = _gateway(IrtRouter(DynamicModelRegistry(_store()), fake.client()), set(), [])
+    response = await gateway.route(CALLER, [ChatMessage(role="user", content="2+ 2 = mấy")], temperature=None)
+    meta = response["gateway_metadata"]
+    assert meta["routing_reason"] == f"IRT router {version}"
+    assert meta["routing_decision"]["strategy"] == f"irt_router_{version}:can_bang"
 
 
 @pytest.mark.asyncio

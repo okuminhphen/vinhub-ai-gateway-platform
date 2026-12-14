@@ -10,6 +10,12 @@
 
 CallerContext đến từ phía server. Mã phiên chat, prompt và giá trị do client tự khai không cấp quyền ứng dụng hay chọn policy. Phiên bản policy được lấy từ nguồn policy của ứng dụng sau bước phân quyền.
 
+V6 dùng hậu tố ` / v6_semantic`, strategy `irt_router_v6:<mode>` và lý do `IRT router v6`. Ngoài các tín hiệu V5, trường tùy chọn `signals.semantic_score` là kỳ vọng mức khó từ 1 đến 5 trước khi áp dụng quy tắc rủi ro và tác vụ đơn giản. Giá trị này không thay xác suất đúng của IRT. Giữ giới hạn đọc trace như V5.
+
+Thử nghiệm V5 trả hậu tố ` / v5_context` trong `router_version`, với `signals` bổ sung `domain`, `task`, `complexity` (easy, medium, hard, very_hard hoặc extreme), `risk`, `context` và `capability` khi dùng Auto. Gateway ghi `IRT router v5` trong `routing_reason`, `irt_router_v5:<mode>` trong strategy và các nhãn trong `decision_reasons` của trace. Trường difficulty của bộ phân loại cũ giữ nguyên. Không mở rộng quyền đọc trace.
+
+Khi `POST /route` trả `router_version` có hậu tố ` / v4_archive_isotonic`, Gateway ghi `routing_reason` là `IRT router v4` và tiền tố strategy trong trace là `irt_router_v4:`. Các phản hồi V3 và phản hồi cũ thiếu trường này giữ nguyên nhãn V3. Quyết định đổi tuyến cho phép tính có lý do bắt đầu bằng `simple_arithmetic:` trong trace. Giữ phạm vi truy cập trace hiện tại.
+
 Gateway tự tạo header nội bộ `X-IRT-Deadline-Unix-Ms` cho `POST /route` trên IRT. Giá trị là hạn tuyệt đối tính từ đầu bước đọc catalog IRT, gồm cả thời gian truyền mạng và chờ suy luận. IRT trả `503 IRT_DEADLINE_EXCEEDED` nếu hết hạn trước khi nhận hoặc trong khi xử lý. Khi header vắng mặt, IRT dùng giới hạn suy luận cục bộ. Nguồn quyết định `single_candidate` dùng khi chỉ còn một ứng viên hợp lệ và không có xác suất từ IRT.
 
 ## Điều kiện gọi provider

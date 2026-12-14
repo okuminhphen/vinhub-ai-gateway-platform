@@ -33,7 +33,9 @@ from ..core.calibration import apply_calibrator
 from ..embedding.encoder import SentenceEncoder
 from ..features.request import extract_all_features_from_parsed, parse_request_parts, transform_feature_matrix
 from ..features.text import format_request_text
-from ..registry.models import build_state, read_registry
+from ..policy.context import canonical, profiles
+from ..policy.semantic import enrich, normalize
+from ..registry.models import RegistryError, build_state, read_registry
 
 
 class PredictorRuntime:
@@ -42,6 +44,17 @@ class PredictorRuntime:
         t0 = time.perf_counter()
         self.dir = Path(predictor_dir or paths.PREDICTOR_DIR)
         self.cfg = json.loads((self.dir / "config.json").read_text(encoding="utf-8"))
+        self.context_heads = None
+        self.semantic = None
+        experiments = {"v5-trial":"v5_context", "v6-trial":"v6_semantic"}
+        if self.cfg.get("version") in experiments:
+            if self.cfg.get("exp_name") != experiments[self.cfg["version"]]:
+                raise ValueError("Unknown context predictor")
+            with (self.dir / "context.pkl").open("rb") as fp:
+                self.context_heads = pickle.load(fp)
+            if self.cfg["version"] == "v6-trial":
+                with (self.dir / "semantic.pkl").open("rb") as fp:
+                    self.semantic = pickle.load(fp)
         self.scaler = json.loads((self.dir / "feature_scaler.json").read_text(encoding="utf-8"))
         self.calibrator = json.loads((self.dir / "calibrator.json").read_text(encoding="utf-8"))
         emb = self.cfg["embedding"]
@@ -71,7 +84,13 @@ class PredictorRuntime:
     def reload_registry(self, registry_path: Path | None = None) -> dict[str, Any]:
         """Đọc lại sổ model và thay θ + thứ tự trong một lần gán (không có trạng thái nửa cũ nửa mới)."""
         p = Path(registry_path or self.registry_path)
-        st = build_state(read_registry(p), self.groups, tie_order=list(self.cfg.get("order_cheap_to_expensive", [])))
+        registry = read_registry(p)
+        if self.cfg.get("version") in ("v4-trial", "v5-trial", "v6-trial") and (
+            registry.get("predictor_exp") != self.cfg["exp_name"]
+            or any(m["theta"] != self.cfg["theta"].get(m["name"]) for m in registry["models"])
+        ):
+            raise RegistryError("Trial requires its matching model registry")
+        st = build_state(registry, self.groups, tie_order=list(self.cfg.get("order_cheap_to_expensive", [])))
         theta = np.array(st["theta_rows"], dtype=np.float64).reshape(len(st["order_cheap"]), len(self.groups))
         with self._lock:
             self.registry_path = p
@@ -92,7 +111,8 @@ class PredictorRuntime:
     def _batch_item_params(self, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not requests:
             return []
-        parsed = [parse_request_parts(req) for req in requests]
+        prepare = normalize if self.semantic else canonical
+        parsed = [parse_request_parts(prepare(req) if self.context_heads else req) for req in requests]
         sequences = []
         feature_rows = []
         for item in parsed:
@@ -103,6 +123,9 @@ class PredictorRuntime:
             )
             feature_rows.append([float(features[col]) for col in self.base_cols])
         embeddings = self.encoder.encode_sequences(sequences, limit_padding=True)
+        context = profiles(self.context_heads, embeddings, requests, parsed) if self.context_heads else None
+        if self.semantic:
+            enrich(self.semantic, embeddings, parsed, context)
         features = transform_feature_matrix(feature_rows, self.base_cols)
         x = np.hstack([self.bundle["pca"].transform(embeddings), features]).astype(np.float32)
         groups = self.bundle["clf_g"].predict_proba(x).astype(np.float64)
@@ -114,7 +137,8 @@ class PredictorRuntime:
             q90 = self.bundle["reg_b_q90"].predict(x)
             sigma = np.abs(q90 - q10) / float(self.sigma_cfg["z_span"]) * float(self.sigma_cfg["scale"])
         return [
-            {"p_group": groups[i], "b": float(difficulties[i]), "log_a": float(log_a),
+            {**({"profile": context[i]} if context else {}),
+             "p_group": groups[i], "b": float(difficulties[i]), "log_a": float(log_a),
              "a": math.exp(float(log_a)), "sigma_b": float(sigma[i]), "parsed": parsed[i]}
             for i, log_a in enumerate(log_discriminations)
         ]
@@ -141,6 +165,7 @@ class PredictorRuntime:
     def _prediction(self, ip: dict[str, Any]) -> dict[str, Any]:
         p_cal, p_raw, order = self.p_from_params(ip["p_group"], ip["a"], ip["b"], ip["sigma_b"])
         return {
+            **({"profile": ip["profile"]} if "profile" in ip else {}),
             "P": {order[i]: float(p_cal[i]) for i in range(len(order))},
             "P_raw": {order[i]: float(p_raw[i]) for i in range(len(order))},
             "p_group": {self.groups[g]: float(ip["p_group"][g]) for g in range(len(self.groups))},

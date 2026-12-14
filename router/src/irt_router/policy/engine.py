@@ -30,6 +30,7 @@ import yaml
 from .. import paths
 from ..features.request import parse_request_parts
 from ..features.text import detect_vi
+from .context import select
 from .pii import detect_pii
 
 _VI_CHARS = set("ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ")
@@ -212,7 +213,7 @@ class PolicyEngine:
 
     # ------------------------------------------------------------ chọn
     def decide(self, req: dict[str, Any], P: dict[str, float] | None, p_group: dict[str, float] | None,
-               headers: dict[str, str] | None = None) -> dict[str, Any]:
+               headers: dict[str, str] | None = None, *, profile: dict[str, Any] | None = None) -> dict[str, Any]:
         cm = extract_client_metadata(req, headers)
         sig = infer_signals(req, self.policies.get("chars_per_token"))
         if cm["stream"]:
@@ -317,9 +318,14 @@ class PolicyEngine:
             pool = [m for m in lat_ok if floor is None or P[m] >= float(floor)]
             if pool:
                 chosen = max(pool, key=lambda m: (P[m] - lam * est_cost[m] / cost_ref, -self.order_cheap.index(m)))
+                adjustment = ""
+                if profile and mode_name == "can_bang" and not budget_fallback and not hitl and not cm["selection_rule"]:
+                    chosen, adjustment = select(profile, pool, P, est_cost, tau, chosen)
                 fallback = budget_fallback
                 reason = (f"max P − λ×giá (λ={lam:g}, P={P[chosen]:.4f}, giá≈{est_cost[chosen]:.6f}$"
                           + (f", sàn P ≥ {float(floor):.2f}" if floor is not None else "") + ")")
+                if adjustment:
+                    reason = f"{adjustment}: P={P[chosen]:.4f}, giá≈{est_cost[chosen]:.6f}$"
             else:
                 chosen, fallback = max(lat_ok, key=lambda m: (P[m], -self.order_cheap.index(m))), True
                 reason = f"không model nào đạt sàn P ≥ {float(floor):.2f}; dự phòng P cao nhất ({chosen}, P={P[chosen]:.4f})"

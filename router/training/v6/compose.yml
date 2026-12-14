@@ -1,0 +1,15 @@
+services:
+  v6:
+    extends:
+      file: ../v4/compose.trial.yml
+      service: v3
+    environment:
+      IRT_ROUTER_PREDICTOR: /semantic/predictor
+      IRT_ROUTER_REGISTRY: /semantic/models.json
+    volumes:
+      - type: bind
+        source: ../../data/work/${IRT_V6_RUN:?Choose a trusted V6 run}
+        target: /semantic
+        read_only: true
+        bind:
+          create_host_path: false

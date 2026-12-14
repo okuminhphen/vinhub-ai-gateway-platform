@@ -1,0 +1,95 @@
+1
+Từ viết tắt LAN có nghĩa gì?
+Tháng nào đứng ngay sau tháng tám?
+Sao nào ở trung tâm hệ mặt trời?
+Tính 45 cộng 17.
+Một tuần có bao nhiêu giờ?
+Thế nào là chi phí cố định?
+Nêu tên một hành tinh có vành đai.
+Viết một câu cảm ơn người đã giúp đỡ.
+Cho biết đơn vị thường dùng để đo độ ồn.
+Định nghĩa danh từ riêng bằng một câu.
+Đổi 250 cm ra mét.
+Người ký biên bản được gọi là gì?
+Viết chữ thường cho cụm CHÀO MỪNG.
+Ghi lại tên đội chiến thắng từ dòng “Đội Lam giành giải nhất”.
+Trong danh mục sản phẩm gốm, mẫu bình mã T71 có men xanh và cao 26 cm. Chỉ lấy ra mã mẫu bình, bỏ qua mọi thông số còn lại.
+Cửa thư viện dán lịch mới, từ tháng sau quầy đọc mở từ 7 giờ và quầy mượn mở từ 9 giờ. Hãy chép lại đúng giờ mở của quầy mượn.
+Nhóm quan sát ghi lại hướng gió tây nam, tốc độ gió 12 km/h và nhiệt độ ngoài trời 28 độ. Vui lòng trích riêng tốc độ kèm đơn vị.
+Trên tem giới thiệu tác phẩm có ghi tên họa sĩ Minh, năm hoàn thành 2012 và kỹ thuật sơn mài. Tên họa sĩ là ai?
+2
+Vì sao bong bóng khí nổi lên khi thả vào nước?
+Giải thích sự khác nhau giữa nợ dài hạn và ngắn hạn bằng ví dụ.
+Tổng có 35 lượt đăng ký, 5 lượt rút, sau đó có thêm 8 lượt. Còn bao nhiêu?
+Tính điểm trung bình cho hai bài 8 và 6 có trọng số 30% và 70%.
+Một trạm có 90 xe, 15 chiếc đang bảo trì. Tìm tỷ lệ sử dụng được theo phần trăm.
+So sánh hai kiểu dữ liệu nguyên và thực, kèm một ví dụ cho mỗi kiểu.
+Từ giá gốc 240, sau giảm 15% rồi cộng phí 10, giá cuối bằng bao nhiêu?
+Phân biệt vận đơn và hóa đơn bằng tình huống ngắn.
+Đoạn mã duyệt danh sách và in số chia hết cho 3 hoạt động ra sao? Minh họa bằng ba số.
+Tóm tắt trong hai ý vì sao luân canh có thể giữ đất màu mỡ.
+Nêu hai lý do khiến nhu cầu điện khác nhau giữa ban ngày và ban đêm.
+Viết hai câu hỏi kiểm tra cách dùng dấu phẩy kèm đáp án.
+Hãy nêu một điểm giống và một điểm khác giữa gói tin và khung dữ liệu.
+Giải phương trình 2y−13=9 và thay lại để kiểm tra.
+Trên bản đồ tỉ lệ 1/5000, hai điểm cách 7 cm. Tính khoảng cách thật theo mét.
+Đổi câu chủ động sang bị động và nêu chủ ngữ mới trong câu “Lan cất sách”.
+Tỷ lệ hoàn thành là 75% trên 160 phiếu. Nếu nhận thêm 8 phiếu đã hoàn thành, tỷ lệ mới là bao nhiêu?
+Một cây tăng chiều cao từ 32 lên 40 cm. Tìm tỷ lệ tăng và giải thích cách chọn mẫu số.
+3
+Viết hàm hợp nhất các khoảng thời gian giao nhau và bổ sung ca thử chạm biên.
+Tạo ví dụ hai mẫu có cùng trung bình nhưng độ lệch chuẩn khác nhau. Giải thích vai trò của điểm ngoại lai.
+Tìm mọi bộ ba số nguyên dương có tổng bằng 12 và tích bằng 48, giải thích cách loại trừ.
+Vì sao kết quả của hai phép nối bảng có thể khác nhau khi có NULL? Dựng dữ liệu và kiểm chứng.
+Đề xuất lộ trình chuyển kho không ngừng nhận đơn, gồm giai đoạn đối soát và tiêu chí quay lại.
+Cho ba hộp lần lượt chứa 1, 2, 3 viên xanh và 3, 2, 1 viên đỏ. Chọn hộp đều rồi lấy được bi xanh. Tính xác suất hậu nghiệm của từng hộp.
+Đưa ra hai diễn giải khác nhau của cùng một thông báo thời hạn, nêu hệ quả và viết lại để loại nhập nhằng.
+Tìm lịch tối ưu cho ba kỹ thuật viên với năm công việc, hai cặp phụ thuộc và một phòng dùng chung. Tự chọn ví dụ và giải thích.
+Lập bảng quyết định cho bốn điều kiện miễn giảm độc lập có hai ngoại lệ ưu tiên, kèm ca biên.
+Lập phương trình chuyển động cho vật trượt có lực cản tuyến tính, tính vận tốc giới hạn và kiểm tra thứ nguyên.
+Lập mô hình doanh thu khi giá thay đổi theo hai bậc và có phí cố định. Tìm ngưỡng hòa vốn và đối chiếu hai cách tính.
+Dựng ví dụ cụ thể về nghịch lý gộp dữ liệu và giải thích tại sao dấu của hiệu ứng đổi.
+Giải hệ đồng dư x bằng 2 mod 7, 3 mod 9 và 1 mod 5. Xác định chu kỳ nghiệm.
+Trình bày thuật toán phát hiện chu trình trong đồ thị có hướng. Giải thích độ phức tạp và nêu một trường hợp kiểm thử.
+Từ ba điểm đo có sai số khác nhau, suy ra công thức trung bình trọng số tối thiểu phương sai, giả định độc lập.
+Hãy thiết kế thí nghiệm có nhóm đối chứng để tách ảnh hưởng độ ẩm khỏi ánh sáng trong một vườn ươm.
+Định nghĩa thước đo cho bản dịch, áp dụng vào hai ví dụ tự tạo và chỉ ra một trường hợp tiêu chí xung đột.
+Lập bảng dòng tiền cho hợp đồng trả góp 5 kỳ, trong đó kỳ ba được hoãn và lãi cộng dồn. Tự chọn số và kiểm tra số dư.
+4
+Chứng minh định lý Cayley–Hamilton.
+Dẫn xuất phương trình sóng từ hệ Maxwell trong chân không.
+Chứng minh bài toán tập độc lập lớn nhất là NP-khó bằng phép giảm đa thức.
+Phân tích tính ổn định Lyapunov của hệ con lắc tắt dần.
+Suy ra công thức xác suất dừng của chuỗi Markov sinh tử vô hạn, chỉ rõ điều kiện hội tụ.
+Tìm điều kiện cần và đủ để một ma trận phức chéo hóa được, kèm phản ví dụ khi bỏ điều kiện.
+Hai dây chuyền có nhu cầu biến đổi theo mùa, giới hạn tồn và phí khởi động. Lập quy hoạch động, chứng minh tối ưu và so sánh với nghiệm tham lam.
+Cho một luật chia sẻ tài liệu có ngoại lệ theo cấp phê duyệt, chi nhánh và hạn lưu trữ. Mã hóa bằng logic, tìm tập mâu thuẫn tối thiểu và biện minh cho phương án sửa.
+Xây dựng thuật toán tìm đường trên đồ thị có phí chuyển tuyến và số lượt chuyển bị chặn. Chứng minh tính đúng, phân tích bộ nhớ và xét khi trọng số bằng 0.
+Suy ra cận trên cho sai số tích phân bằng quy tắc Simpson, tìm một ví dụ đạt cận và kiểm tra khi giảm bước một nửa.
+Cho hai phân phối có cùng ba moment đầu. Dựng phản ví dụ cho khẳng định chúng có chung trung vị rồi chỉ ra điều kiện bổ sung đủ.
+Xét phương trình logistic có khai thác hằng. Tìm các điểm cân bằng, phân tích ổn định và sự thay đổi khi tham số vượt ngưỡng.
+Phân tích tác động của tương quan chuỗi lên khoảng tin cậy của hệ số hồi quy, suy ra phương sai hiệu chỉnh và xét hai trường hợp giới hạn.
+Chứng minh điều kiện tối ưu KKT dưới giả thiết Slater, chỉ ra vai trò của tính lồi và minh họa khi ràng buộc suy biến.
+Trên mạng có dung lượng cạnh và chi phí tuyến tính, cho thuật toán luồng cực tiểu phí, chứng minh bằng đối ngẫu và đánh giá độ phức tạp.
+Dựng phương pháp ước lượng khi chỉ thấy dữ liệu bị cắt ngưỡng. Nêu điều kiện nhận dạng, suy ra hàm hợp lý và kiểm tra bằng mô phỏng.
+Một phiên đấu giá yêu cầu không thao túng giá và luôn bán hết hàng. Hình thức hóa các ràng buộc, đưa ví dụ vi phạm và chứng minh tính đúng của cơ chế thay thế.
+Hai phép chiếu trực giao không giao hoán. Xét hội tụ của tích lặp, chứng minh giới hạn và dẫn xuất tốc độ theo góc giữa hai không gian.
+5
+Chứng minh đầy đủ định lý phổ cho toán tử tự liên hợp không bị chặn.
+Từ tiên đề ZF dẫn xuất định lý bất toàn thứ nhất của Gödel bằng phép mã hóa hình thức.
+Suy ra phương trình trường Einstein bằng biến phân tác dụng có hạng biên.
+Chứng minh định lý chỉ số Atiyah–Singer cho toán tử Dirac.
+Xây dựng lý thuyết nghiệm yếu cho phương trình phi tuyến suy biến, chỉ ra điều kiện tồn tại duy nhất và đưa phản ví dụ khi mất tính đơn điệu.
+Xác định tốc độ minimax cho bài toán giải chập dưới nhiễu thường trơn. Dựng ước lượng, suy ra cận trên và chứng minh cận dưới tương ứng.
+Với lớp đồ thị phẳng có độ rộng cây bị chặn, thiết kế thuật toán tham số hóa cho bài toán phủ, chứng minh bất biến trên mọi nút và cho cận dưới có điều kiện.
+Tìm các điều kiện nhận dạng hiệu ứng trung gian khi biến gây nhiễu thay đổi theo thời gian. Dựng hai phân phối không phân biệt được, đề xuất giả định bổ sung và chứng minh công thức nhận dạng.
+Xây dựng ngữ nghĩa hình thức cho ngôn ngữ có ngoại lệ và hiệu ứng phụ. Chứng minh bảo toàn kiểu, tiến triển và tính tương đương quan sát với máy trừu tượng, kể cả khi phân kỳ.
+Một mạng có tác tử bất đồng bộ và thông điệp trễ vô hạn. Phát biểu giới hạn bất khả thi cho bầu lãnh đạo, chứng minh bằng đối xứng rồi xây thuật toán sau khi bổ sung giả thiết tối thiểu.
+Cho bài toán tối ưu hai giai đoạn với tập bất định Wasserstein, suy ra dạng đối ngẫu, chứng minh điều kiện không có khoảng cách đối ngẫu và chỉ ra giới hạn khi bán kính về không.
+Tìm phân loại đầy đủ các biểu diễn bất khả quy của nhóm đối xứng bằng biểu đồ Young, chứng minh tính trực giao và tính đầy đủ, suy ra đẳng thức đếm tổng quát.
+Xây dựng phép xấp xỉ đa tỉ lệ cho môi trường phân lớp tuần hoàn có biên dao động, chứng minh hội tụ yếu, suy ra sai số phần dư và phân tích lớp biên.
+Thiết lập quan hệ giữa phân rã hỗn hợp của quá trình ngẫu nhiên và định lý giới hạn trung tâm hàm, chứng minh tính chặt và dựng phản ví dụ ngoài miền giả thiết.
+Với bài toán điều khiển tối ưu có quan sát một phần, suy ra phương trình lọc, quy về không gian niềm tin, chứng minh nguyên lý tách trong trường hợp tuyến tính và tìm trường hợp phá vỡ.
+Chứng minh bất đẳng thức đẳng chu trong không gian Euclid mọi chiều, phân loại các trường hợp đẳng thức và dẫn xuất một dạng ổn định định lượng.
+Hãy mô hình hóa giao thức sao chép trạng thái có mất gói và thay đổi điều phối viên, chứng minh tinh chỉnh đến đặc tả tuần tự, tính sống dưới công bằng yếu và phản ví dụ nếu bỏ bản ghi bền.
+Thiết lập cận dưới thông tin cho bài toán nhận dạng cấu trúc cây ẩn từ mẫu nhiễu. Chứng minh cận đạt được với thuật toán đa thức và xét riêng khi nhiều cạnh có cùng trọng số.

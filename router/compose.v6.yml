@@ -1,0 +1,19 @@
+name: p135-irt-v6-trial
+services:
+  router-v6:
+    build: .
+    ports:
+      - "127.0.0.1:8096:8090"
+    environment:
+      IRT_ROUTER_PREDICTOR: /app/artifacts/predictor/v6
+      IRT_ROUTER_REGISTRY: /app/artifacts/registry/v6.json
+      IRT_ROUTER_NUM_THREADS: "2"
+      IRT_ROUTER_LOG_TEXT: "false"
+    cpus: 2
+    mem_limit: 2200m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json, urllib.request; r = json.load(urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=4)); assert r['predictor'] == 'v6_semantic' and not r['disabled_models']"]
+      interval: 5s
+      timeout: 6s
+      start_period: 90s
+      retries: 3

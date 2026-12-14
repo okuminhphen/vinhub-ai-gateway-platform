@@ -89,6 +89,9 @@ class RoutingMetadata(TraceMetadata):
         "Small LLM classification",
         "Low classifier confidence; policy safe route",
         "IRT router v3",
+        "IRT router v4",
+        "IRT router v5",
+        "IRT router v6",
         "Single eligible model (IRT bypassed)",
         "IRT router unavailable; default model",
         # Chỉ để đọc trace cũ (trước khi thay Jev bằng router IRT v3).

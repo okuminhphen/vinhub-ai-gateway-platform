@@ -325,7 +325,10 @@ class IrtRouter:
         candidate_probs = {by_api[api_map[n]].model_id: round(probs[n], 6) for n in known if n in probs}
         used_mode = str(out.get("mode") or mode)
         used_tau = out.get("tau")
-        reasons.append(f"IRT router v3 scored {len(known)} models, mode={used_mode}")
+        # router_version includes the service release followed by the predictor experiment.
+        experiment = str(out.get("router_version", "")).rpartition(" / ")[2]
+        version = {"v4_archive_isotonic": "v4", "v5_context": "v5", "v6_semantic": "v6"}.get(experiment, "v3")
+        reasons.append(f"IRT router {version} scored {len(known)} models, mode={used_mode}")
         if max_latency_ms is not None:
             reasons.append(f"Provider attempt time limit: {max_latency_ms} ms")
         reasons.append(str(out.get("reason") or "")[:300] or "Router decision")
@@ -337,7 +340,7 @@ class IrtRouter:
         return FinalRoutingDecision(
             request_id=request_id,
             application_id=application_id,
-            strategy=f"{STRATEGY}:{used_mode}" + (f":tau={float(used_tau):g}" if tau is not None and used_tau is not None else ""),
+            strategy=f"irt_router_{version}:{used_mode}" + (f":tau={float(used_tau):g}" if tau is not None and used_tau is not None else ""),
             selected_model=selected.model_id,
             selected_provider=selected.provider_id,
             fallback_models=fallbacks,

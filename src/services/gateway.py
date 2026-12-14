@@ -522,7 +522,8 @@ class Gateway:
         }
         if smart_decision is not None:
             reason_by_source = {
-                "irt_router": "IRT router v3",
+                "irt_router": {"irt_router_v6": "IRT router v6", "irt_router_v5": "IRT router v5", "irt_router_v4": "IRT router v4"}.get(
+                    smart_decision.strategy.partition(":")[0], "IRT router v3"),
                 "jev": "Dynamic Jev smart routing",
                 "single_candidate": "Single eligible model (Jev bypassed)",
                 "deterministic_fallback": "Deterministic policy fallback",

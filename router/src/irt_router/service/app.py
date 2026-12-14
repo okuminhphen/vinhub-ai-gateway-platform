@@ -18,6 +18,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import pickle
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +29,7 @@ import yaml
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 
 from .. import __version__, paths
+from ..policy.arithmetic import decide as decide_auto
 from ..policy.engine import PolicyEngine, SlidingLatencyTracker, load_policies
 from ..policy.pii import mask_pii
 from ..predictor.runtime import PredictorRuntime
@@ -56,6 +58,12 @@ class RouterService:
         self.cfg = cfg
         t0 = time.perf_counter()
         self.runtime = PredictorRuntime(backend=cfg.get("backend", "torch"))
+        self.arithmetic = None
+        if self.runtime.cfg.get("version") in ("v4-trial", "v5-trial", "v6-trial"):
+            if self.runtime.cfg.get("version") == "v4-trial" and self.runtime.cfg.get("exp_name") != "v4_archive_isotonic":
+                raise ValueError("Unknown V4 trial predictor")
+            with (self.runtime.dir / "arithmetic.pkl").open("rb") as stream:
+                self.arithmetic = pickle.load(stream)
         self.policies = load_policies()
         self.tracker = SlidingLatencyTracker(int(cfg.get("sliding_latency_window", 50)))
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="irt-router-infer")
@@ -107,7 +115,7 @@ class RouterService:
             if len(txt) > int(self.cfg.get("max_question_chars", 2_000_000)):
                 raise ValueError("nội dung request quá dài")
             pred = await self.inference.predict(self.runtime.predict, req, deadline=deadline)
-            pol = self.policy.decide(req, pred["P"], pred["p_group"], headers)
+            pol = decide_auto(self.policy, req, pred, self.arithmetic, headers)
         else:
             pred = {"P": {}, "p_group": {}, "a": None, "b": None, "predicted_group": None}
             pol = self.policy.decide(req, None, None, headers)

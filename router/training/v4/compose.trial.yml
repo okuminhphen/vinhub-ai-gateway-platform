@@ -1,0 +1,36 @@
+name: p135-irt-trial
+
+services:
+  v3: &router
+    image: ${IRT_TEST_IMAGE:-p135-microbatch-20261213:irt-final}
+    pull_policy: never
+    command: ["nice", "-n", "15", "irt-router", "serve"]
+    ports: ["127.0.0.1::8090"]
+    cpus: 2
+    mem_limit: 2100m
+    environment: &env
+      PYTHONPATH: /app/src
+      IRT_ROUTER_HOST: 0.0.0.0
+      IRT_ROUTER_NUM_THREADS: "2"
+      IRT_ROUTER_LOG_TEXT: "false"
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - &src ../../src:/app/src:ro
+      - &configs ../../configs:/app/configs:ro
+      - &artifacts ../../artifacts:/app/artifacts:ro
+  v4:
+    <<: *router
+    environment:
+      <<: *env
+      IRT_ROUTER_PREDICTOR: /trial/predictor
+      IRT_ROUTER_REGISTRY: /trial/models.json
+    volumes:
+      - *src
+      - *configs
+      - *artifacts
+      - type: bind
+        source: ../../data/work/${IRT_TRIAL_RUN:?Choose the trusted local training run}
+        target: /trial
+        read_only: true
+        bind:
+          create_host_path: false

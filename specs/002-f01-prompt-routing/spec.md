@@ -6,7 +6,21 @@
 
 **Status**: Draft
 
+### Thử nghiệm V6
+
+V6 kế thừa IRT và policy V5, bổ sung bộ phân loại 5 mức cho yêu cầu văn bản tiếng Việt độc lập. Chuẩn hóa dấu kết câu trên bản sao đưa vào predictor. Phân biệt điểm khó ngữ nghĩa và tham số b của IRT. Giữ nguyên bộ lọc, ưu tiên policy tường minh, không áp dụng bộ phân loại mới cho hội thoại có ngữ cảnh, công cụ hoặc yêu cầu dữ liệu bên ngoài đã nhận diện. Không dùng tập đánh giá độc lập làm đầu vào huấn luyện. Đo cùng V3–V5 trên cùng hai tệp đã khóa, kiểm tra thêm hồi quy trên dữ liệu chấm cũ.
+
+### Thử nghiệm V5
+
+V5 là tùy chọn cho F01, sử dụng lõi IRT và nhận diện phép tính của V4. Dùng embedding để ước lượng lĩnh vực, tác vụ và độ khó. Cờ rủi ro, ngữ cảnh và yêu cầu dữ liệu bổ sung dựa trên tín hiệu của request. Các nhãn dùng để hỗ trợ định tuyến và đánh giá F05. Cờ dữ liệu ngoài không cấp quyền gọi tool hay truy cập mạng.
+
+Chế độ cân bằng có thể chọn model tiết kiệm hơn cho định nghĩa hoặc thao tác đơn giản độc lập, phân xử giữa các ứng viên gần điểm bằng kết quả train cùng lĩnh vực và tác vụ, hoặc ưu tiên chất lượng với chi phí tăng có giới hạn cho câu rất khó hoặc rủi ro cao. Giữ nguyên lọc ứng viên, ngưỡng và quy tắc do người gọi đặt, HITL, timeout và cơ chế fallback. Chuẩn hóa dấu hỏi của định nghĩa chỉ trên đầu vào predictor. Không thay prompt gửi provider.
+
+Đánh giá cùng V3 và V4 trên cùng 304 câu lưu trữ có nhãn và cùng chính sách. Đo riêng số lần đổi model khi thay dấu hỏi hoặc diễn đạt lại, xử lý phép tính qua Gateway, kiểm tra phạm vi ứng viên và fallback khi timeout. Phân biệt chi phí ước tính với chi phí thực và câu chưa có nhãn với câu có nhãn.
+
 F01 gồm hai mốc. Các kịch bản, yêu cầu và tiêu chí ở phần đầu nghiệm thu router với provider giả lập. Phần [nghiệm thu tích hợp G1](#nghiệm-thu-tích-hợp-g1) bên dưới bổ sung hành vi qua Gateway API và provider. [Hợp đồng với F02–F05](../001-aip-01-gateway/feature-map.md)
+
+Thử nghiệm V4 chỉ bật khi dịch vụ IRT nạp predictor `v4-trial`, registry tương ứng và bộ nhận diện phép tính. Với Auto cân bằng, một tin nhắn user độc lập về phép cộng, trừ hoặc nhân đơn giản có thể dùng model rẻ hơn khi đạt ngưỡng của chế độ. Giữ nguyên các giới hạn ứng viên, ngân sách, độ trễ, lựa chọn quy tắc hoặc ngưỡng tường minh. Không áp dụng cho hội thoại nhiều lượt, tools, đầu ra có cấu trúc, HITL hoặc quyết định dự phòng. Gateway ghi `irt_router_v4:<mode>` và lý do `IRT router v4` khi nhận kết quả từ predictor này. Mặc định vẫn dùng V3.
 
 Khi dùng Auto với IRT, Gateway gửi giới hạn thời gian hiệu lực của một lượt gọi provider qua `metadata.max_latency_ms`. IRT dùng giới hạn đó để ưu tiên model có độ trễ ước tính phù hợp. Gateway vẫn thực thi timeout thật khi gọi model và áp dụng quy tắc dự phòng của policy.
 

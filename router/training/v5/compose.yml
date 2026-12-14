@@ -1,0 +1,15 @@
+services:
+  v5:
+    extends:
+      file: ../v4/compose.trial.yml
+      service: v3
+    environment:
+      IRT_ROUTER_PREDICTOR: /candidate/predictor
+      IRT_ROUTER_REGISTRY: /candidate/models.json
+    volumes:
+      - type: bind
+        source: ../../data/work/${IRT_V5_RUN:?Choose a trusted V5 run}
+        target: /candidate
+        read_only: true
+        bind:
+          create_host_path: false
