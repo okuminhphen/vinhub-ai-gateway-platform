@@ -70,6 +70,13 @@ class Settings(BaseSettings):
 
     # Infrastructure URLs can contain credentials.
     database_url: str = Field(default="sqlite:///./data/app.db", repr=False)
+    trace_async_enabled: bool = False
+    trace_spool_path: str = "/app/data/trace_spool.jsonl"
+    trace_flush_interval_s: float = Field(default=5, gt=0)
+    trace_flush_batch_size: int = Field(default=500, gt=0)
+    policy_cache_ttl_s: int = Field(default=0, ge=0)
+    policy_stale_max_s: int = Field(default=60, ge=0)
+    observability_metrics_cache_ttl_s: int = Field(default=15, ge=0)
     redis_url: str | None = Field(default=None, repr=False)
 
     # Pool PostgreSQL của tiến trình API. 0 để tắt: mỗi truy vấn mở một kết nối riêng.

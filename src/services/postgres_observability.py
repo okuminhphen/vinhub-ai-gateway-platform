@@ -38,6 +38,7 @@ from src.services.observability import (
     pending_windows,
 )
 from src.services.observability_access import AppScope, CallerContext, NotFoundError, read_scope
+from src.services.postgres_metrics import aggregate, report_timeout
 from src.services.postgres_routing_experiments import settle_trace
 
 logger = getLogger(__name__)
@@ -80,26 +81,29 @@ _INSERT_AUXILIARY_CALL = """
     )
 """
 _SELECT = sql.SQL("""
-    WITH scoped_requests AS (
+    WITH scoped_requests AS MATERIALIZED (
         SELECT r.* FROM requests r
         WHERE {where}
         ORDER BY r.created_at DESC, r.id DESC
         LIMIT %s
+    )
+    , page AS (
+        SELECT s.*, row_number() OVER (ORDER BY created_at DESC,id DESC) AS position FROM scoped_requests s
     )
     SELECT r.*, COALESCE((
         SELECT jsonb_agg(
             to_jsonb(a) || jsonb_build_object('estimated_cost_usd', a.cost_usd::text)
             ORDER BY a.attempt_number
         )
-        FROM request_attempts a WHERE a.request_id = r.id
+        FROM request_attempts a WHERE a.request_id = r.id AND r.position <= %s
     ), '[]'::jsonb) AS attempts, COALESCE((
         SELECT jsonb_agg(
             to_jsonb(x) || jsonb_build_object('estimated_cost_usd', x.cost_usd::text)
             ORDER BY x.attempt_number
         )
-        FROM request_auxiliary_calls x WHERE x.request_id = r.id
+        FROM request_auxiliary_calls x WHERE x.request_id = r.id AND r.position <= %s
     ), '[]'::jsonb) AS auxiliary_calls
-    FROM scoped_requests r ORDER BY r.created_at DESC, r.id DESC
+    FROM page r ORDER BY r.created_at DESC, r.id DESC
 """)
 _TOKEN_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
 
@@ -143,7 +147,8 @@ class PostgresTraceStore:
     def __init__(self, url: str):
         self._url = url
 
-    def save(self, trace: RequestTrace) -> RequestTrace:
+    @staticmethod
+    def _insert(conn, trace: RequestTrace) -> RequestTrace:
         payload = trace.model_dump()
         classification = payload.pop("classification") or dict.fromkeys(("task_type", "difficulty", "confidence"))
         routing = payload.pop("routing") or dict.fromkeys(("selected_model", "actual_model", "policy_version", "reason"))
@@ -154,29 +159,41 @@ class PostgresTraceStore:
         attempts = payload.pop("attempts")
         auxiliary_calls = payload.pop("auxiliary_calls")
         payload["safety_flags"] = list(payload["safety_flags"])  # psycopg đổi list thành mảng, tuple thành record
+        inserted = conn.execute(_INSERT_REQUEST, payload | classification | routing | usage).fetchone()
+        if inserted is None:
+            copies = PostgresTraceStore._read(conn, None, TraceQuery(limit=1), request_id=trace.id)
+            if not copies or copies[0].model_dump() != trace.model_dump():
+                raise TraceConflictError("Conflicting trace for an existing request ID")
+            return copies[0]
+        with conn.cursor() as cursor:
+            cursor.executemany(
+                _INSERT_ATTEMPT,
+                [dict(attempt, request_id=trace.id) | (attempt["usage"] or dict.fromkeys(_TOKEN_FIELDS))
+                 for attempt in attempts],
+            )
+            if auxiliary_calls:
+                cursor.executemany(
+                    _INSERT_AUXILIARY_CALL,
+                    [dict(call, request_id=trace.id) | (call["usage"] or dict.fromkeys(_TOKEN_FIELDS))
+                     for call in auxiliary_calls],
+                )
+        return trace
+
+    def save_batch(self, records):
         try:
             with open_postgres(self._url) as conn:
-                inserted = conn.execute(_INSERT_REQUEST, payload | classification | routing | usage).fetchone()
-                if inserted is None:
-                    copies = self._read(conn, None, TraceQuery(limit=1), request_id=trace.id)
-                    if not copies or copies[0].model_dump() != trace.model_dump():
-                        raise TraceConflictError("Conflicting trace for an existing request ID")
-                    return copies[0]
-                with conn.cursor() as cursor:
-                    cursor.executemany(
-                        _INSERT_ATTEMPT,
-                        [dict(attempt, request_id=trace.id) | (attempt["usage"] or dict.fromkeys(_TOKEN_FIELDS))
-                         for attempt in attempts],
-                    )
-                    if auxiliary_calls:
-                        cursor.executemany(
-                            _INSERT_AUXILIARY_CALL,
-                            [dict(call, request_id=trace.id) | (call["usage"] or dict.fromkeys(_TOKEN_FIELDS))
-                             for call in auxiliary_calls],
-                        )
+                for trace in records:
+                    self._insert(conn, trace)
         except Error:
-            # Do not expose SQL diagnostics, connection settings or invalid metadata to callers.
             raise TraceWriteError("Could not commit request and attempts") from None
+        for trace in records:
+            self._settle(trace)
+
+    def save(self, trace: RequestTrace) -> RequestTrace:
+        self.save_batch([trace])
+        return trace
+
+    def _settle(self, trace):
         if trace.experiment is not None:
             try:
                 with open_postgres(self._url) as conn:
@@ -185,14 +202,18 @@ class PostgresTraceStore:
                 # Trace and provider result have already succeeded. Recovery can reconcile the ledger.
                 code = getattr(exc, "sqlstate", None) or type(exc).__name__
                 logger.warning("routing_experiment_settlement_failed code=%s", code)
-        return trace
+
+    def aggregate(self, scope, query, pricing, **kwargs):
+        return aggregate(self._url, scope, query, pricing, **kwargs)
 
     def snapshot(self, scope: AppScope, query: TraceQuery = TraceQuery()) -> tuple[RequestTrace, ...]:
         with open_postgres(self._url) as conn:
+            report_timeout(conn)
             return self._read(conn, scope, query)
 
     def find(self, scope: AppScope, request_id: str) -> RequestTrace | None:
         with open_postgres(self._url) as conn:
+            report_timeout(conn)
             rows = self._read(conn, scope, TraceQuery(limit=1), request_id=request_id)
         return rows[0] if rows else None
 
@@ -217,6 +238,7 @@ class PostgresTraceStore:
 
     def providers_for_models(self, model_ids: set[str]) -> dict[str, tuple[str, str]]:
         with open_postgres(self._url) as conn:
+            report_timeout(conn)
             rows = conn.execute(
                 """
                 SELECT m.id AS model_id, p.id AS provider_id, p.name AS provider_name
@@ -272,8 +294,8 @@ class PostgresTraceStore:
                 params.append(value)
         if query.model_id is not None and len(attempt_predicates) == 1:
             predicates.append(sql.SQL(
-                "(EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND a.model_id = %s)"
-                " OR EXISTS (SELECT 1 FROM request_auxiliary_calls x WHERE x.request_id = r.id AND x.model_id = %s)"
+                "(EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id AND a.model_id = %s OFFSET 0)"
+                " OR EXISTS (SELECT 1 FROM request_auxiliary_calls x WHERE x.request_id = r.id AND x.model_id = %s OFFSET 0)"
                 " OR (r.cache = 'hit' AND r.actual_model_id = %s))"
             ))
             params.extend((query.model_id, query.model_id))
@@ -285,13 +307,15 @@ class PostgresTraceStore:
             predicates.append(sql.SQL("(r.created_at, r.id) < (%s, %s)"))
             params.extend(query.before)
         where = sql.SQL(" AND ").join(predicates) if predicates else sql.SQL("true")
-        rows = conn.execute(_SELECT.format(where=where), [*params, query.limit])
+        page = query.page_size or 9223372036854775807
+        rows = conn.execute(_SELECT.format(where=where), [*params, query.limit, page, page])
         return tuple(_decode_trace(row) for row in rows)
 
 
 def load_postgres_prices(url: str) -> tuple[ModelPrice, ...]:
     """Read F03 versioned model_prices as half-open [effective_from, next) intervals."""
     with open_postgres(url) as conn:
+        report_timeout(conn)
         rows = conn.execute("""
             SELECT id, model_id, effective_from, price_in, price_out
             FROM model_prices
@@ -488,6 +512,7 @@ class PostgresAlertMonitor:
         where = sql.SQL(" AND ").join(predicates) if predicates else sql.SQL("true")
         query = sql.SQL("SELECT * FROM alerts WHERE {where} ORDER BY window_end DESC, id DESC").format(where=where)
         with open_postgres(self._url) as conn:
+            report_timeout(conn)
             rows = conn.execute(query, params).fetchall()
         return tuple(_decode_alert(row) for row in rows)
 
@@ -890,6 +915,7 @@ class PostgresQualityStore:
             ORDER BY o.application_id, o.model_id, o.evaluated_at DESC, o.published_at DESC, o.source DESC
         """).format(api_scope=api_scope)
         with open_postgres(self._url) as conn:
+            report_timeout(conn)
             rows = conn.execute(query, params).fetchall()
 
         chosen: dict[tuple[str, str], QualityScore] = {}

@@ -76,6 +76,7 @@ class TraceQuery:
     status: RequestStatus | None = None
     before: tuple[datetime, str] | None = None
     limit: int | None = None
+    page_size: int | None = None
     recorded_before: datetime | None = None
 
 
@@ -489,6 +490,10 @@ def metrics_summary(
     compare_model_id: str | None = None,
 ) -> MetricsSummary:
     resolved_pricing = pricing.resolve()
+    if hasattr(store, "aggregate"):
+        read_scope(caller, application_id)
+        return store.aggregate(read_scope(caller), TraceQuery(reporting_application_id=application_id, start=start, end=end, model_id=model_id, recorded_before=recorded_before),
+                               resolved_pricing, provider_lookup=provider_lookup, compare_model=compare_model_id)
     traces = _filtered_traces(store, caller, application_id, model_id, start, end, recorded_before=recorded_before)
     priced = tuple(resolved_pricing.price_trace(trace) for trace in traces)
     groups = [_attempts_for(trace, model_id) for trace in priced]
@@ -540,6 +545,10 @@ def metrics_by_model(
     quality: Iterable[QualityScore] = (),
 ) -> list[ModelMetrics]:
     resolved_pricing = pricing.resolve()
+    if hasattr(store, "aggregate"):
+        read_scope(caller, application_id)
+        return store.aggregate(read_scope(caller), TraceQuery(reporting_application_id=application_id, start=start, end=end, model_id=model_id),
+                               resolved_pricing, quality=quality)
     traces = _filtered_traces(store, caller, application_id, model_id, start, end)
     groups: dict[str, list[tuple[RequestAttempt, ...]]] = defaultdict(list)
     apps: dict[str, set[str]] = defaultdict(set)
@@ -615,7 +624,7 @@ def request_history(
     rows = store.snapshot(
         scope,
         TraceQuery(
-            start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1,
+            start=start, end=end, model_id=model_id, status=status, before=position, limit=limit + 1, page_size=limit,
             fallback_used=fallback_used, error_code=error_code,
             attempt_status=attempt_status, attempt_error_code=attempt_error_code, safety_flag=safety_flag,
             reporting_application_id=application_id,

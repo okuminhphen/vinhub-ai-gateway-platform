@@ -1,7 +1,7 @@
 """Use the existing F03 domain services inside a PostgreSQL unit of work."""
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC
 from uuid import uuid4
 
@@ -115,6 +115,8 @@ def policy_transaction(url: str, *, write: bool = False) -> Iterator[PostgresPol
         _write_policies(conn, store, original_policies, original_versions)
         _write_guardrail_policies(conn, store, original_guardrail_policies, original_guardrail_versions)
         _write_history(conn, store, activation_count, guardrail_activation_count)
+    from src.services.policy_cache import invalidate
+    invalidate(url)
 
 
 def _load(conn: Connection[DictRow]) -> PostgresPolicyStore:
@@ -174,9 +176,9 @@ def _guardrail_version_from_row(row: DictRow) -> GuardrailPolicyVersion:
     })
 
 
-def read_active_guardrail_snapshots(url: str, application_id: str) -> tuple[GuardrailPolicyVersion, ...]:
+def read_active_guardrail_snapshots(url: str, application_id: str, *, connection=None) -> tuple[GuardrailPolicyVersion, ...]:
     """Read the application’s active guardrail policies in stable policy order."""
-    with open_postgres(url) as conn:
+    with (nullcontext(connection) if connection is not None else open_postgres(url)) as conn:
         rows = conn.execute("""
             SELECT versions.*
             FROM applications AS apps
@@ -209,9 +211,9 @@ def read_candidate_in_transaction(conn: Connection[DictRow], policy_id: str, ver
     return _version_from_row(row) if row else None
 
 
-def read_active_snapshot(url: str, application_id: str) -> PolicyVersion | None:
+def read_active_snapshot(url: str, application_id: str, *, connection=None) -> PolicyVersion | None:
     """F01 resolves one snapshot for an authenticated, active application."""
-    with open_postgres(url) as conn:
+    with (nullcontext(connection) if connection is not None else open_postgres(url)) as conn:
         row = conn.execute("""
             SELECT versions.*, CASE WHEN activation.version = active.version THEN activation.id END AS activation_id
             FROM applications AS apps

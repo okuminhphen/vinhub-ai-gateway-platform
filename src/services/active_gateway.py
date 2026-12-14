@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
@@ -38,6 +39,7 @@ from src.services.litellm_provider import (
 )
 from src.services.observability import TraceStore, VersionedPricing, classifier_model_identifier
 from src.services.playground import RoutingError
+from src.services.policy_cache import Approved, PolicyCache
 from src.services.policy_store import PolicyError
 from src.services.postgres_policy_store import (
     read_active_guardrail_snapshots,
@@ -201,9 +203,9 @@ def _reserve(usd: Decimal) -> int:
     return int((usd * _COST_SCALE).to_integral_value(rounding=ROUND_CEILING))
 
 
-def _catalog_bindings(url: str, model_ids: list[str]) -> list[tuple[Provider, Model]]:
+def _catalog_bindings(url: str, model_ids: list[str], *, conn=None) -> list[tuple[Provider, Model]]:
     """Read the current model and provider metadata with a single statement."""
-    with open_postgres(url) as connection:
+    with (nullcontext(conn) if conn is not None else open_postgres(url)) as connection:
         models = connection.execute("""
             SELECT models.*, to_jsonb(providers) AS provider FROM models
             JOIN providers ON providers.id = models.provider_id
@@ -281,6 +283,7 @@ class ActivePolicyGateway(Gateway):
         self._database_url = settings.database_url
         self._config = config
         self._settings = settings
+        self.policy_cache = PolicyCache(settings) if settings.policy_cache_ttl_s else None
         self._experiment_misses: dict[str, float] = {}
         self._experiment_gates: dict[str, tuple[tuple, datetime]] = {}
         self._live_experiment_apps = frozenset(
@@ -306,6 +309,44 @@ class ActivePolicyGateway(Gateway):
     def _read_catalog(self, model_ids: list[str]) -> list[tuple[Provider, Model]]:
         return _catalog_bindings(self._database_url, model_ids)
 
+    def _smart_catalog(self, connection=None):
+        with (nullcontext(connection) if connection is not None else open_postgres(self._database_url)) as conn:
+            rows = conn.execute("""
+                SELECT models.*, to_jsonb(providers) AS provider,
+                    COALESCE(
+                        (SELECT jsonb_agg(to_jsonb(mp) ORDER BY mp.effective_from, mp.id)
+                         FROM model_prices mp WHERE mp.model_id = models.id),
+                        '[]'::jsonb
+                    ) AS prices_json
+                FROM models
+                JOIN providers ON providers.id = models.provider_id
+                WHERE models.enabled = true AND providers.status = 'active'
+            """).fetchall()
+        return [
+            (
+                Provider.model_validate(r["provider"]),
+                Model.model_validate({**r, "prices": r["prices_json"]}),
+            )
+            for r in rows
+        ]
+
+    def _approved(self, app_id):
+        url = self._database_url
+        with open_postgres(url) as conn:
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            record = read_active_snapshot(url, app_id, connection=conn)
+            if not record:
+                return None
+            guards = tuple(v.snapshot for v in read_active_guardrail_snapshots(url, app_id, connection=conn))
+            snapshot = record.snapshot
+            catalog = (self._smart_catalog(conn) if snapshot.smart_routing is not None
+                       else _catalog_bindings(url, [m.id for m in snapshot.models], conn=conn))
+            egress = app_id in self._egress_apps or conn.execute(
+                "SELECT allow_external_egress FROM applications WHERE id=%s AND status='active'", (app_id,)
+            ).fetchone()["allow_external_egress"]
+        return Approved(policy=record, activation=record.activation_id, guards=guards,
+                        catalog=catalog, egress=egress, loaded=datetime.now().timestamp())
+
     def _bind_request(
         self, app_id: str, messages: list[ChatMessage], at: datetime, *, local_playground: bool = False,
         max_output_tokens: int | None = None,
@@ -317,17 +358,22 @@ class ActivePolicyGateway(Gateway):
                 and at < config.playground_preview_until):
             record = read_playground_preview(self._database_url, app_id, config.playground_preview_version)
         preview = record is not None
-        record = record or self._read_snapshot(app_id)
+        approved = None
+        if self.policy_cache and not preview and is_postgres(self._database_url):
+            approved = self.policy_cache.get(app_id, lambda: self._approved(app_id))
+            record = approved.policy if approved else None
+        else:
+            record = record or self._read_snapshot(app_id)
         if record is None:
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
-        guardrails = self._guardrails_for(app_id)
+        guardrails = approved.guards if approved else self._guardrails_for(app_id)
         routing = self.bind_snapshot(
-            record, app_id, messages, at, max_output_tokens=max_output_tokens, guardrails=guardrails,
+            record, app_id, messages, at, max_output_tokens=max_output_tokens, guardrails=guardrails, approved=approved,
         )
         app_scoped = record.snapshot.application_id == app_id or record.snapshot.scope == "shared"
         return replace(
             routing, cache_policy=record.snapshot if app_scoped else None,
-            activation_id=record.activation_id, preview=preview,
+            activation_id=approved.activation if approved else record.activation_id, preview=preview,
             guardrails=guardrails,
         )
 
@@ -471,7 +517,7 @@ class ActivePolicyGateway(Gateway):
     def bind_snapshot(
         self, record: PolicyVersion, app_id: str, messages: list[ChatMessage], at: datetime,
         *, max_output_tokens: int | None = None,
-        guardrails: tuple[GuardrailPolicySnapshot, ...] = (),
+        guardrails: tuple[GuardrailPolicySnapshot, ...] = (), approved: Approved | None = None,
     ) -> RequestRouting:
         if record.snapshot.application_id not in (None, app_id):
             raise RoutingError(503, "NO_ROUTE", "Routing policy does not match the application")
@@ -500,11 +546,11 @@ class ActivePolicyGateway(Gateway):
                 f"The input is estimated at {input_bound} bytes including framing, exceeding the application's "
                 f"limit of {ceiling} bytes. This is a conservative byte-based estimate.",
             )
-        return self.plan_snapshot(record, app_id, at, input_bound=input_bound, max_output_tokens=max_output_tokens)
+        return self.plan_snapshot(record, app_id, at, input_bound=input_bound, max_output_tokens=max_output_tokens, approved=approved)
 
     def plan_snapshot(
         self, record: PolicyVersion, app_id: str, at: datetime, *, input_bound: int | None = None,
-        max_output_tokens: int | None = None,
+        max_output_tokens: int | None = None, approved: Approved | None = None,
     ) -> RequestRouting:
         """Build dispatch bindings without calling providers. Default to the effective input ceiling."""
         snapshot = record.snapshot
@@ -520,31 +566,15 @@ class ActivePolicyGateway(Gateway):
         cost_limit = config.max_cost_usd
         if constraints.max_cost_per_request_usd is not None:
             cost_limit = min(cost_limit, constraints.max_cost_per_request_usd)
-        allow_egress = self._app_allows_egress(app_id)
+        allow_egress = approved.egress if approved else self._app_allows_egress(app_id)
         pinned = {model.id: model for model in snapshot.models}
         models, bindings, prices = [], {}, []
         if allow_egress and constraints.quality_floor is None and (pinned or snapshot.smart_routing is not None):
             deadline = at + timedelta(milliseconds=request_ms)
-            if snapshot.smart_routing is not None and is_postgres(self._database_url):
-                with open_postgres(self._database_url) as conn:
-                    rows = conn.execute("""
-                        SELECT models.*, to_jsonb(providers) AS provider,
-                            COALESCE(
-                                (SELECT jsonb_agg(to_jsonb(mp) ORDER BY mp.effective_from, mp.id)
-                                 FROM model_prices mp WHERE mp.model_id = models.id),
-                                '[]'::jsonb
-                            ) AS prices_json
-                        FROM models
-                        JOIN providers ON providers.id = models.provider_id
-                        WHERE models.enabled = true AND providers.status = 'active'
-                    """).fetchall()
-                catalog_pairs = [
-                    (
-                        Provider.model_validate(r["provider"]),
-                        Model.model_validate({**r, "prices": r["prices_json"]}),
-                    )
-                    for r in rows
-                ]
+            if approved:
+                catalog_pairs = approved.catalog
+            elif snapshot.smart_routing is not None and is_postgres(self._database_url):
+                catalog_pairs = self._smart_catalog()
             else:
                 catalog_pairs = self._read_catalog(list(pinned))
             for provider, model in catalog_pairs:
@@ -628,6 +658,7 @@ class ActivePolicyGateway(Gateway):
         adapter = LiteLLMProvider(bindings)
         return RequestRouting(
             policy, {model.provider_id: adapter for model in models}, VersionedPricing(prices), policy_name=snapshot.name,
+            catalog=approved.catalog if approved else None,
             smart_routing=snapshot.smart_routing, config_hash=snapshot.config_hash,
             requested_output_tokens=max_output_tokens, attempt_timeout_ms=attempt_ms,
         )

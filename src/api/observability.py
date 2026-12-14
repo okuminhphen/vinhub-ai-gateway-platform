@@ -43,6 +43,7 @@ from src.models.observability import (
     SafetyFlag,
 )
 from src.services.alert_delivery import Channel, configured_destinations
+from src.services.metrics_cache import MetricsCache
 from src.services.observability import (
     InvalidCursorError,
     ProviderLookup,
@@ -127,6 +128,7 @@ class ObservabilitySources:
     alerts: AlertMonitorPort | None = None
     provider_lookup: ProviderLookup = lambda _: {}
     retired_applications: Callable[[str | None], dict[str, str]] = lambda _: {}
+    metrics_cache: MetricsCache | None = None
 
 
 def get_caller(
@@ -210,20 +212,26 @@ def _check_application(sources: ObservabilitySources, application_id: str | None
 @router.get("/metrics/summary")
 def summary(caller: Caller, sources: Sources, filters: Annotated[SummaryFilters, Query()]) -> MetricsSummary:
     _check_application(sources, filters.application_id)
-    return metrics_summary(
-        sources.store, caller, sources.pricing, provider_lookup=sources.provider_lookup, **filters.model_dump(),
-    )
+    def calculate():
+        return metrics_summary(
+            sources.store, caller, sources.pricing, provider_lookup=sources.provider_lookup, **filters.model_dump(),
+        )
+    if sources.metrics_cache:
+        read_scope(caller, filters.application_id)
+        return sources.metrics_cache.get("summary", read_scope(caller), filters, calculate)
+    return calculate()
 
 
 @router.get("/metrics/by-model")
 def by_model(caller: Caller, sources: Sources, filters: Annotated[MetricsFilters, Query()]) -> list[ModelMetrics]:
     _check_application(sources, filters.application_id)
-    quality = (
-        sources.quality(read_scope(caller, filters.application_id))
-        if callable(sources.quality)
-        else sources.quality
-    )
-    return metrics_by_model(sources.store, caller, sources.pricing, quality=quality, **filters.model_dump())
+    scope = read_scope(caller, filters.application_id)
+    def calculate():
+        quality = sources.quality(scope) if callable(sources.quality) else sources.quality
+        return metrics_by_model(sources.store, caller, sources.pricing, quality=quality, **filters.model_dump())
+    if sources.metrics_cache:
+        return sources.metrics_cache.get("models", read_scope(caller), filters, calculate)
+    return calculate()
 
 
 @router.get("/requests")

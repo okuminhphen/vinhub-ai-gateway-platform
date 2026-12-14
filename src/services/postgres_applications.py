@@ -17,11 +17,34 @@ from src.services.applications import (
     new_user,
 )
 from src.services.auth import hash_gateway_key, hash_password, verify_password
+from src.services.policy_cache import invalidate
 
 
 class PostgresApplicationStore:
     def __init__(self, url: str):
         self._url = url
+        self.policy_cache = None
+
+    def authorize_chat(self, key):
+        from src.api.errors import ApiError
+
+        digest = hash_gateway_key(key)
+
+        def lookup():
+            with open_postgres(self._url) as conn:
+                row = conn.execute('''
+                    SELECT k.id, k.application_id, k.expires_at, a.status FROM api_keys k
+                    JOIN applications a ON a.id=k.application_id
+                    WHERE k.key_hash=%s AND k.revoked_at IS NULL
+                    AND (k.expires_at IS NULL OR k.expires_at>statement_timestamp())
+                ''', (digest,)).fetchone()
+            if not row:
+                return None, None
+            if row["status"] != "active":
+                raise ApiError(403)
+            return CallerContext(application_id=row["application_id"], key_id=row["id"], source="gateway_key"), row["expires_at"]
+
+        return self.policy_cache.authenticate(digest, lookup)
 
     def add_user(self, email: str, password: str, role: Role) -> User:
         user = new_user(email, password, role)
@@ -176,6 +199,7 @@ class PostgresApplicationStore:
             if error.diag.constraint_name == "applications_owner_name_idx":
                 raise ApplicationNameConflictError from None
             raise
+        invalidate(self._url)
         return Application.model_validate(row)
 
     def get_key(self, key_id: str) -> ApiKey | None:
@@ -205,6 +229,7 @@ class PostgresApplicationStore:
                 UPDATE api_keys SET revoked_at = coalesce(revoked_at, greatest(statement_timestamp(), created_at))
                 WHERE id = %s RETURNING *
             """, (key.id,)).fetchone()
+        invalidate(self._url)
         return ApiKey.model_validate(row)
 
     def resolve_key(self, raw_key: str, *, include_disabled: bool = False) -> CallerContext | None:

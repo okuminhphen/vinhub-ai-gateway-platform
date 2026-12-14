@@ -534,3 +534,13 @@ async def test_metadata_resolver_logs_warning_on_openrouter_failure(caplog, monk
         result = await resolver.fetch_openrouter_model("openai/gpt-5.4")
     assert result is None
     assert any("Failed to fetch OpenRouter metadata" in rec.message for rec in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_cached_catalog_preserves_irt_chain_without_store_access():
+    store = _store()
+    catalog = [(store.providers[m.provider_id], m) for m in store.models.values()]
+    router = IrtRouter(DynamicModelRegistry(PolicyStore()), FakeRouter().client())
+    decision = await _route(router, catalog=catalog)
+    assert decision.selected_model == "hydrogen"
+    assert decision.fallback_models == ("opus", "haiku")

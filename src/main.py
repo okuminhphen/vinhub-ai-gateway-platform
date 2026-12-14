@@ -63,6 +63,7 @@ from src.services.local_catalog import (
     load_demo_catalog,
     openai_model_names,
 )
+from src.services.metrics_cache import MetricsCache
 from src.services.policy_store import PolicyError
 from src.services.postgres_applications import PostgresApplicationStore
 from src.services.postgres_evaluation_repository import PostgresEvaluationRepository
@@ -78,6 +79,7 @@ from src.services.response_cache import RedisCacheStore, make_redis_response_cac
 from src.services.runtime_drift import report_startup_drift
 from src.services.smart_routing import DynamicModelRegistry, IrtRouter, IrtRouterClient
 from src.services.smart_routing.irt_router import IrtRouterError
+from src.services.trace_pipeline import TracePipeline
 
 
 @asynccontextmanager
@@ -137,10 +139,13 @@ async def _services(app: FastAPI):
                 alerts=pg_alerts,
                 provider_lookup=pg_traces.providers_for_models,
                 retired_applications=pg_traces.retired_applications,
+                metrics_cache=MetricsCache(settings) if settings.redis_url and settings.observability_metrics_cache_ttl_s else None,
             )
             installed_observability = True
     async with AsyncExitStack() as resources:
         if postgres:
+            if installed_observability and app.state.observability_sources.metrics_cache:
+                resources.callback(app.state.observability_sources.metrics_cache.db.close)
             resources.callback(delattr, app.state, "application_store")
         telemetry = LangfuseTelemetryExporter.from_settings()
         resources.callback(telemetry.close)
@@ -264,6 +269,14 @@ async def _services(app: FastAPI):
                     settings, active_config, pg_traces, classifier=classifier, telemetry=telemetry,
                     response_cache=cache, smart_router=smart_router,
                 )
+                if active_gateway.policy_cache:
+                    applications.policy_cache = active_gateway.policy_cache
+                    resources.callback(active_gateway.policy_cache.close)
+                if settings.trace_async_enabled:
+                    pipeline = TracePipeline(pg_traces, settings)
+                    active_gateway.trace_pipeline = pipeline
+                    pipeline.worker.start()
+                    resources.push_async_callback(pipeline.close)
                 app.state.gateway = active_gateway
                 if settings.f03_runtime_drift_mode == "warn":
                     await run_in_threadpool(

@@ -142,3 +142,4 @@ def test_bind_snapshot_reserves_bytes_for_guardrail_pii_expansion(input_limit_ru
 
     assert input_token_bound([{"content": sanitized[0].content}]) <= binding.max_input_tokens
     assert input_token_bound([{"content": prepared_after_both_masks}]) <= binding.max_input_tokens
+

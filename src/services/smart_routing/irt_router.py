@@ -225,6 +225,7 @@ class IrtRouter:
         blocked_model_ids: Collection[str] = (),
         circuit_open_providers: Collection[str] = (),
         available_provider_ids: Collection[str] | None = None,
+        catalog: list | None = None,
         available_model_ids: Collection[str] | None = None,
         tools: list[dict[str, Any]] | None = None,
         response_format: dict[str, Any] | None = None,
@@ -242,7 +243,10 @@ class IrtRouter:
             expected_output_tokens=expected_output_tokens, stream=stream,
             has_images=has_images, has_audio=has_audio,
         )
-        all_profiles = self.registry.list_profiles(include_disabled=True, at=at)
+        all_profiles = self.registry.list_profiles(include_disabled=True, at=at) if catalog is None else [
+            self.registry.resolver.resolve_profile(model, provider, at=at,
+                performance=self.registry.performance_by_model.get(model.id)) for provider, model in catalog
+        ]
         filtered = filter_candidates(
             all_profiles, req_meta, objective,
             allow_external_egress=allow_external_egress, blocked_model_ids=blocked_model_ids,

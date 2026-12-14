@@ -90,6 +90,7 @@ class RequestRouting:
     smart_routing: SmartRoutingObjective | None = None
     requested_output_tokens: int | None = None
     attempt_timeout_ms: int | None = None
+    catalog: list | None = None
 
     @property
     def smart_objective(self) -> SmartRoutingObjective | None:
@@ -138,6 +139,7 @@ class Gateway:
         self.policies = policies
         self.providers = dict(providers)
         self.traces = traces
+        self.trace_pipeline = None
         self.pricing = pricing
         self.telemetry = telemetry
         self.response_cache = response_cache
@@ -370,6 +372,7 @@ class Gateway:
                     available_model_ids={m.model_id for m in policy.models} if policy.models else None,
                     expected_output_tokens=min(DEFAULT_EXPECTED_OUTPUT_TOKENS, max_output_tokens) if max_output_tokens else None,
                     at=created_at,
+                    **({"catalog": routing.catalog} if routing.catalog is not None else {}),
                     **({"max_latency_ms": irt_timeout_ms} if irt_timeout_ms is not None else {}),
                 )
             except NoEligibleModelError as exc:
@@ -557,6 +560,8 @@ class Gateway:
 
     async def _save_trace(self, record: RequestTrace) -> RequestTrace:
         try:
+            if self.trace_pipeline is not None:
+                return await self.trace_pipeline.submit(record)
             return await asyncio.to_thread(self.traces.save, record)
         except (TraceWriteError, TraceConflictError):
             logger.error("f04 request=%s trace_commit_failed", record.id)

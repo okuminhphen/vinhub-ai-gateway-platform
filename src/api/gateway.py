@@ -133,10 +133,16 @@ class CompletionRequest(PlaygroundRequest):
 
 
 def gateway_caller(
+    request: Request,
     store: Annotated[ApplicationStore, Depends(get_store)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> CallerContext:
     scheme, _, key = (authorization or "").partition(" ")
+    if request.method == "POST" and scheme.lower() == "bearer" and key and getattr(store, "policy_cache", None):
+        caller = store.authorize_chat(key)
+        if caller is None:
+            raise ApiError(401)
+        return caller
     caller = store.resolve_key(key, include_disabled=True) if scheme.lower() == "bearer" and key else None
     if caller is None:
         raise ApiError(401)
