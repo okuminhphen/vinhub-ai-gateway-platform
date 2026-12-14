@@ -107,6 +107,7 @@
 
 .field select,
 .field input {
+  min-width: 0;
   width: 100%;
   min-height: 2.5rem;
   padding: 0.375rem 0.625rem;

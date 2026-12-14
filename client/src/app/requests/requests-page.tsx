@@ -227,11 +227,11 @@ function RequestTraces() {
         <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 text-xs shadow-[var(--shadow-xs)] sm:grid-cols-2 lg:grid-cols-6">
           <label className="grid gap-1 font-medium text-[var(--muted)]">
             {tr("Từ ngày (UTC)", "From (UTC)")}
-            <input type="date" className={ctrlCls} value={from ?? ""} onChange={(e) => update({ from: e.target.value || undefined })} />
+            <input type="date" className={`${ctrlCls} min-w-0 w-full`} value={from ?? ""} onChange={(e) => update({ from: e.target.value || undefined })} />
           </label>
           <label className="grid gap-1 font-medium text-[var(--muted)]">
             {tr("Đến trước (UTC)", "Before (UTC)")}
-            <input type="date" className={ctrlCls} value={to ?? ""} onChange={(e) => update({ to: e.target.value || undefined })} />
+            <input type="date" className={`${ctrlCls} min-w-0 w-full`} value={to ?? ""} onChange={(e) => update({ to: e.target.value || undefined })} />
           </label>
           <label className="grid gap-1 font-medium text-[var(--muted)]">
             {tr("Mã lỗi request", "Request error code")}

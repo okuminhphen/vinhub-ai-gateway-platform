@@ -57,3 +57,12 @@ test("NO_ROUTE không có details hiện một câu chung kèm mã request; lỗ
   assert.equal(readNoRoute({ code: "VALIDATION_ERROR", details: null }), null);
   assert.equal(readNoRoute(new Error("x")), null);
 });
+
+test("Legacy no-model errors link to egress and routing settings", () => {
+  const result = readNoRoute(new Error("No registered model satisfies this request"));
+  assert.ok(result);
+  const html = renderToStaticMarkup(createElement(NoRouteNotice, result));
+  assert.ok(html.includes('href="/applications"'));
+  assert.ok(html.includes('href="/routing-policy"'));
+  assert.equal(readNoRoute(new Error("Network error")), null);
+});

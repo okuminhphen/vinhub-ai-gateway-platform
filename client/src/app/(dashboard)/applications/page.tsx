@@ -263,7 +263,7 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-semibold">Gateway API Keys · {app.name}</h2>
+                <h2 className="text-sm font-semibold">{tr("Khóa API Gateway", "Gateway API Keys")} · {app.name}</h2>
                 <StatusBadge tone={app.allow_external_egress ? "green" : "gray"}>
                   {app.allow_external_egress
                     ? tr("Gửi ra provider ngoài: Bật", "External egress: Enabled")
@@ -283,24 +283,29 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
               <button className={`${btnGhost} h-8 text-xs`} onClick={toggleStatus} disabled={busy}>
                 {app.status === "active" ? tr("Tắt ứng dụng", "Disable app") : tr("Bật ứng dụng", "Enable app")}
               </button>
-              <button className={`${btnPrimary} h-8 text-xs`} onClick={() => setGenerating(true)}>
+              <button className={`${btnPrimary} h-8 text-xs`} disabled={busy || app.status === "disabled"} onClick={() => setGenerating(true)}>
                 {tr("+ Tạo key", "+ Generate Key")}
               </button>
             </div>
           </div>
 
+          {app.status === "disabled" && (
+            <p role="status" className="my-3 rounded-lg bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--warning)]">
+              {tr("Ứng dụng đang tắt. Bật lại để tạo key hoặc dùng key hiện có gọi Gateway.", "This application is disabled. Its API keys cannot call the Gateway. Enable the application to use or create keys.")}
+            </p>
+          )}
           <DataTable
             rows={keys}
             rowKey={(k) => k.id}
             pageSize={6}
-            empty={tr("Chưa có key nào. Bấm + Tạo key để tạo.", "No keys yet. Press + Generate Key to create one.")}
+            empty={app.status === "disabled" ? tr("Chưa có key.", "No keys yet.") : tr("Chưa có key nào. Bấm + Tạo key để tạo.", "No keys yet. Press + Generate Key to create one.")}
             columns={[
               { header: tr("Tên", "Name"), cell: (k) => <span className="font-medium">{k.name}</span> },
               { header: tr("Tiền tố", "Prefix"), cell: (k) => <code className="font-mono text-xs">{k.prefix}…</code> },
               { header: tr("Ngày tạo", "Created"), cell: (k) => <span className="text-xs text-[var(--muted)] tabular-nums">{fmtDateTime(k.created_at)}</span> },
               {
                 header: tr("Trạng thái", "Status"),
-                cell: (k) => (k.revoked_at ? <StatusBadge tone="red">{tr("Đã thu hồi", "Revoked")}</StatusBadge> : <StatusBadge tone="green">{tr("Đang dùng", "Active")}</StatusBadge>),
+                cell: (k) => (k.revoked_at ? <StatusBadge tone="red">{tr("Đã thu hồi", "Revoked")}</StatusBadge> : app.status === "disabled" ? <StatusBadge tone="gray">{tr("Tạm ngưng", "Paused")}</StatusBadge> : <StatusBadge tone="green">{tr("Đang dùng", "Active")}</StatusBadge>),
               },
               {
                 header: tr("Thao tác", "Action"),
@@ -351,7 +356,7 @@ function AppDetail({ app, onChanged }: { app: Application; onChanged: (a: Applic
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
                 <span>
-                  Endpoint: <code className="break-all rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[var(--ink)]">POST {guide.gateway_endpoint}</code>
+                  {tr("Địa chỉ API", "Endpoint")}: <code className="break-all rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[var(--ink)]">POST {guide.gateway_endpoint}</code>
                 </span>
               </div>
               <pre className="flex-1 overflow-x-auto rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)] p-3 font-mono text-[11px] leading-relaxed">
@@ -457,15 +462,15 @@ export default function ApplicationsPage() {
           placeholder={tr("Tìm tên ứng dụng hoặc ID…", "Search app name or ID…")}
           className={`${ctrlCls} w-64`}
         />
-        <select aria-label="Status" className={ctrlCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
+        <select aria-label={tr("Trạng thái", "Status")} className={ctrlCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
           <option value="all">{tr("Tất cả trạng thái", "All statuses")}</option>
-          <option value="active">Active</option>
-          <option value="disabled">Disabled</option>
+          <option value="active">{tr("Đang bật", "Active")}</option>
+          <option value="disabled">{tr("Đã tắt", "Disabled")}</option>
         </select>
-        <select aria-label="Egress" className={ctrlCls} value={egressFilter} onChange={(e) => setEgressFilter(e.target.value as typeof egressFilter)}>
+        <select aria-label={tr("Gửi ra ngoài", "Egress")} className={ctrlCls} value={egressFilter} onChange={(e) => setEgressFilter(e.target.value as typeof egressFilter)}>
           <option value="all">{tr("Mọi quyền egress", "All egress")}</option>
-          <option value="enabled">Egress Enabled</option>
-          <option value="disabled">Internal Only</option>
+          <option value="enabled">{tr("Cho phép gửi ra ngoài", "Egress Enabled")}</option>
+          <option value="disabled">{tr("Chỉ nội bộ", "Internal Only")}</option>
         </select>
       </FilterToolbar>
 
@@ -492,13 +497,13 @@ export default function ApplicationsPage() {
               },
               {
                 header: tr("Trạng thái", "Status"),
-                cell: (a) => <StatusBadge tone={a.status === "active" ? "green" : "gray"}>{a.status}</StatusBadge>,
+                cell: (a) => <StatusBadge tone={a.status === "active" ? "green" : "gray"}>{a.status === "active" ? tr("Đang bật", "Active") : tr("Đã tắt", "Disabled")}</StatusBadge>,
               },
               {
-                header: "External Egress",
+                header: tr("Gửi ra ngoài", "External Egress"),
                 cell: (a) => (
                   <StatusBadge tone={a.allow_external_egress ? "green" : "gray"}>
-                    {a.allow_external_egress ? "Egress Enabled" : "Internal Only"}
+                    {a.allow_external_egress ? tr("Cho phép gửi ra ngoài", "Egress Enabled") : tr("Chỉ nội bộ", "Internal Only")}
                   </StatusBadge>
                 ),
               },

@@ -7,6 +7,25 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const compiled = path.join(process.env.F05_CONTRACT_DIR, "compiled", "components", "RequestCost.js");
 const { CallCostValue, RequestCostTotal } = await import(pathToFileURL(compiled).href);
+const { formatLatency, formatCost } = await import(pathToFileURL(path.resolve(path.dirname(compiled), "../app/_observability/format.js")).href);
+
+test("Latency uses seconds from 1000 ms and costs always use USD", () => {
+  assert.equal(formatLatency(null), "N/A");
+  assert.equal(formatLatency(999), "999 ms");
+  assert.equal(formatLatency(1000), "1 s");
+  assert.equal(formatLatency(17108), "17,1 s");
+  assert.match(formatCost("0.0005482"), /0,0005482\s*USD/);
+  globalThis.window = {};
+  globalThis.localStorage = { getItem: () => "en" };
+  try {
+    assert.equal(formatLatency(17108), "17.1 s");
+    assert.match(formatCost("0.0005482"), /USD\s*0\.0005482/);
+  } finally {
+    delete globalThis.window;
+    delete globalThis.localStorage;
+  }
+});
+
 const completeCall = { status: "success", estimated_cost_usd: "0.0001" };
 const timedOut = { status: "timeout", estimated_cost_usd: null };
 

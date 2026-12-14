@@ -19,14 +19,18 @@ export function routingWeights(objective: SmartRoutingObjective): number[] {
   }
 }
 
-const badges: Partial<Record<ChatOutcome, { label: string; tone: "gray" | "amber" | "red" }>> = {
-  no_signal: { label: "Chưa đủ bằng chứng", tone: "gray" },
-  blocked: { label: "Đang vướng điều kiện", tone: "amber" },
-  no_tool: { label: "Chưa đọc được dữ liệu", tone: "red" },
-  tool_error: { label: "Lỗi công cụ", tone: "red" },
-  model_unavailable: { label: "Model không khả dụng", tone: "red" },
+const badges: Partial<Record<ChatOutcome, { label: string; english: string; tone: "gray" | "amber" | "red" }>> = {
+  no_signal: { label: "Chưa đủ bằng chứng", english: "Insufficient evidence", tone: "gray" },
+  blocked: { label: "Đang vướng điều kiện", english: "Requirements not met", tone: "amber" },
+  no_tool: { label: "Chưa đọc được dữ liệu", english: "Data unavailable", tone: "red" },
+  tool_error: { label: "Lỗi công cụ", english: "Tool error", tone: "red" },
+  model_unavailable: { label: "Model không khả dụng", english: "Model unavailable", tone: "red" },
 };
 
-export function chatOutcomeBadge(outcome: ChatOutcome | null | undefined) {
-  return outcome ? badges[outcome] : undefined;
+export function chatOutcomeBadge(
+  outcome: ChatOutcome | null | undefined,
+  translate: (vi: string, en: string) => string = (vi) => vi,
+) {
+  const badge = outcome && badges[outcome];
+  return badge ? { label: translate(badge.label, badge.english), tone: badge.tone } : undefined;
 }

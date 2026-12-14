@@ -22,6 +22,10 @@ test("Advisor distinguishes missing evidence, blocked analysis and a missing too
   assert.equal(new Set(["no_signal", "blocked", "no_tool"].map((outcome) => chatOutcomeBadge(outcome).label)).size, 3);
 });
 
+test("Advisor status can follow the dashboard language", () => {
+  assert.equal(chatOutcomeBadge("no_signal", (_, en) => en).label, "Insufficient evidence");
+});
+
 test("historical replies can render without an outcome", () => {
   assert.equal(chatOutcomeBadge(undefined), undefined);
   assert.equal(chatOutcomeBadge("answered"), undefined);

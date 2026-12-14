@@ -87,8 +87,8 @@ export type NoRouteDetails = {
 
 /** Đọc `error.details` của NO_ROUTE; trả null nếu không phải lỗi không còn model hợp lệ. */
 export function readNoRoute(error: unknown): { requestId?: string; details: NoRouteDetails | null } | null {
-  const err = error as { code?: unknown; requestId?: string; details?: unknown } | null;
-  if (!err || err.code !== "NO_ROUTE") return null;
+  const err = error as { code?: unknown; message?: unknown; requestId?: string; details?: unknown } | null;
+  if (!err || (err.code !== "NO_ROUTE" && !(typeof err.message === "string" && /No registered model satisfies/i.test(err.message)))) return null;
   const d = err.details as { reason?: unknown; excluded_reasons?: unknown; excluded_models?: unknown } | null | undefined;
   if (!d || d.reason !== "NO_ELIGIBLE_MODEL") return { requestId: err.requestId, details: null };
   const counts = d.excluded_reasons && typeof d.excluded_reasons === "object" ? Object.entries(d.excluded_reasons as Record<string, unknown>) : [];

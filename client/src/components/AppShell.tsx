@@ -25,27 +25,27 @@ const NAV_GROUPS = [
   {
     title: "groupObserve" as const,
     items: [
-      { href: "/overview", label: "Overview", icon: "overview" as const, adminOnly: false },
-      { href: "/requests", label: "Request Traces", icon: "requests" as const, adminOnly: false },
+      { href: "/overview", get label() { return tr("Tổng quan", "Overview"); }, icon: "overview" as const, adminOnly: false },
+      { href: "/requests", get label() { return tr("Lịch sử yêu cầu", "Request Traces"); }, icon: "requests" as const, adminOnly: false },
       ...(process.env.NEXT_PUBLIC_HIDE_POLICY_TOOLS === "true" ? [] : [
-        { href: "/trace-simulation", label: "Trace Simulation", icon: "simulation" as const, adminOnly: false },
+        { href: "/trace-simulation", get label() { return tr("Mô phỏng yêu cầu", "Trace Simulation"); }, icon: "simulation" as const, adminOnly: false },
       ]),
     ],
   },
   {
     title: "groupGateway" as const,
     items: [
-      { href: "/applications", label: "Applications & Keys", icon: "apps" as const, adminOnly: false },
-      { href: "/playground", label: "Playground", icon: "playground" as const, adminOnly: false },
-      { href: "/models", label: "Models & Providers", icon: "models" as const, adminOnly: true },
-      { href: "/routing-policy", label: "Routing Policy", icon: "policies" as const, adminOnly: true },
-      { href: "/guardrail-policy", label: "Guardrail Policy", icon: "shield" as const, adminOnly: true },
+      { href: "/applications", get label() { return tr("Ứng dụng và khóa", "Applications & Keys"); }, icon: "apps" as const, adminOnly: false },
+      { href: "/playground", get label() { return tr("Thử nghiệm", "Playground"); }, icon: "playground" as const, adminOnly: false },
+      { href: "/models", get label() { return tr("Model và nhà cung cấp", "Models & Providers"); }, icon: "models" as const, adminOnly: true },
+      { href: "/routing-policy", get label() { return tr("Chính sách định tuyến", "Routing Policy"); }, icon: "policies" as const, adminOnly: true },
+      { href: "/guardrail-policy", get label() { return tr("Chính sách bảo vệ", "Guardrail Policy"); }, icon: "shield" as const, adminOnly: true },
     ],
   },
 ];
 const SETTINGS_HREF = "/settings";
 
-const ROLE_LABEL = { ai_engineer: "AI Engineer", platform_admin: "Platform Admin" } as const;
+const ROLE_LABEL = { get ai_engineer() { return tr("Kỹ sư AI", "AI Engineer"); }, get platform_admin() { return tr("Quản trị viên", "Platform Admin"); } } as const;
 const THEME_CYCLE = { system: "light", light: "dark", dark: "system" } as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -112,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const nav = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 
   if (!user) {
-    return <div className="grid min-h-dvh place-items-center text-sm text-[var(--muted)]">Loading…</div>;
+    return <div className="grid min-h-dvh place-items-center text-sm text-[var(--muted)]">{language === "vi" ? "Đang tải…" : "Loading…"}</div>;
   }
 
   const tourStep = tourChoice === undefined ? (readFlag(user.id, "tourSeen") ? null : 0) : tourChoice;
@@ -265,7 +265,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="flex min-w-0 flex-col">
           {/* LiteLLM-style DashboardHeader */}
-          <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--surface)] px-4 md:px-6">
+          <header className="sticky top-0 z-20 flex min-h-12 items-center justify-between gap-3 py-2 border-b border-[var(--line)] bg-[var(--surface)] px-4 md:px-6">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
@@ -286,8 +286,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <Icon name="panelLeft" className="h-4 w-4" />
               </button>
-              <span className="truncate text-sm text-[var(--muted)]">
-                Dashboard <span aria-hidden="true" className="mx-1">/</span>
+              <span className="min-w-0 truncate text-sm text-[var(--muted)]">
+                <span className="hidden sm:inline">{tr("Bảng điều khiển", "Dashboard")} <span aria-hidden="true" className="mx-1">/</span></span>
                 <span className="font-semibold text-[var(--ink)]">{currentLabel ?? ""}</span>
               </span>
             </div>

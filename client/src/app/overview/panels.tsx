@@ -10,7 +10,7 @@ function classifierLine({ classifier_cost_usd, classifier_cost_coverage: coverag
   if (classifier_cost_usd === undefined) return undefined;
   const partial = coverage && coverage.available < coverage.total
     ? tr(` · ${coverage.available}/${coverage.total} có phí`, ` · ${coverage.available}/${coverage.total} priced`) : "";
-  return tr(`Classifier: ${formatCost(classifier_cost_usd)}${partial}`, `Classifier: ${formatCost(classifier_cost_usd)}${partial}`);
+  return tr(`Bộ phân loại: ${formatCost(classifier_cost_usd)}${partial}`, `Classifier: ${formatCost(classifier_cost_usd)}${partial}`);
 }
 
 export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; filters: MetricsFilters }) {
@@ -28,7 +28,7 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
       <div className="flex flex-col justify-between gap-2 p-4">
         <div>
           <dt className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--muted)]">
-            <span>Requests</span>
+            <span>{tr("Yêu cầu", "Requests")}</span>
             <StatusBadge tone="green">{formatRate(summary.success_rate)}</StatusBadge>
           </dt>
           <dd className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{integer.format(summary.total_requests)}</dd>
@@ -48,6 +48,7 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
           <dd className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{formatCost(summary.total_cost_usd)}</dd>
           <dd className="mt-0.5 text-[11px] text-[var(--muted)]">
             {tr(`${coverage.cost_attempts.available}/${coverage.cost_attempts.total} lượt có phí`, `${coverage.cost_attempts.available}/${coverage.cost_attempts.total} calls priced`)}
+            <span className="block">{tr("Tổng số lượt gồm các lần gọi model, kể cả dự phòng, và các lượt phụ trợ. Một yêu cầu có thể có nhiều lượt.", "Counts model calls, including fallbacks, and auxiliary calls. One request can include multiple calls.")}</span>
           </dd>
           {classifierLine(summary) && <dd className="text-[11px] text-[var(--muted)]">{classifierLine(summary)}</dd>}
         </div>
@@ -58,7 +59,7 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
       <div className="flex flex-col justify-between gap-2 p-4">
         <div>
           <dt className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--muted)]">
-            <span>P95 latency</span>
+            <span>{tr("Độ trễ P95", "P95 latency")}</span>
             <StatusBadge tone="gray">P50: {formatLatency(summary.p50_latency_ms)}</StatusBadge>
           </dt>
           <dd className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{formatLatency(summary.p95_latency_ms)}</dd>
@@ -90,12 +91,12 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
       {/* 5. Fallback */}
       <div className="flex flex-col justify-between gap-2 p-4">
         <div>
-          <dt className="text-xs font-medium text-[var(--muted)]">Fallback</dt>
+          <dt className="text-xs font-medium text-[var(--muted)]">{tr("Dự phòng", "Fallback")}</dt>
           <dd className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${summary.fallback_count > 0 ? "text-[var(--warning)]" : ""}`}>
             {formatRate(summary.fallback_rate)}
           </dd>
           <dd className="mt-0.5 text-[11px] text-[var(--muted)]">
-            {tr(`${summary.fallback_count} request fallback`, `${summary.fallback_count} fallback requests`)}
+            {tr(`${summary.fallback_count} yêu cầu dùng dự phòng`, `${summary.fallback_count} fallback requests`)}
           </dd>
         </div>
         <dd className="pt-1">
@@ -111,9 +112,9 @@ export function MetricsStrip({ summary, filters }: { summary: MetricsSummary; fi
 export function CacheMetricsPanel({ summary }: { summary: MetricsSummary }) {
   const cache = summary.cache;
   const fields = [
-    { key: "Hit", value: cache?.hits, color: "var(--brand)", hint: tr("Từ cache", "Cached") },
-    { key: "Miss", value: cache?.misses, color: "var(--hue-2)", hint: tr("Gọi model", "Model call") },
-    { key: "Bypass", value: cache?.bypasses, color: "var(--muted)", hint: tr("Không cache", "Bypassed") },
+    { key: tr("Trúng", "Hit"), value: cache?.hits, color: "var(--brand)", hint: tr("Từ cache", "Cached") },
+    { key: tr("Trượt", "Miss"), value: cache?.misses, color: "var(--hue-2)", hint: tr("Gọi model", "Model call") },
+    { key: tr("Bỏ qua", "Bypass"), value: cache?.bypasses, color: "var(--muted)", hint: tr("Không cache", "Bypassed") },
   ] as const;
   const total = fields.reduce((sum, item) => sum + (item.value ?? 0), 0);
 
@@ -123,9 +124,9 @@ export function CacheMetricsPanel({ summary }: { summary: MetricsSummary }) {
       className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 shadow-[var(--shadow-xs)]"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 id="overview-cache" className="text-sm font-semibold">Cache Gateway</h2>
+        <h2 id="overview-cache" className="text-sm font-semibold">{tr("Bộ nhớ đệm Gateway", "Cache Gateway")}</h2>
         <StatusBadge tone="brand">
-          {cache ? `Hit ${formatRate(cache.hit_rate)}` : "N/A"}
+          {cache ? `${tr("Tỷ lệ trúng", "Hit")} ${formatRate(cache.hit_rate)}` : "N/A"}
         </StatusBadge>
       </div>
 
@@ -155,12 +156,12 @@ export function CacheMetricsPanel({ summary }: { summary: MetricsSummary }) {
 export function ScopeMeasurements({ summary }: { summary: MetricsSummary }) {
   const tokens = (value: number | null) => (value === null ? "N/A" : integer.format(value));
   const fields = [
-    ["Token input", tokens(summary.prompt_tokens)],
-    ["Token output", tokens(summary.completion_tokens)],
+    [tr("Token đầu vào", "Token input"), tokens(summary.prompt_tokens)],
+    [tr("Token đầu ra", "Token output"), tokens(summary.completion_tokens)],
     [tr("Tổng token", "Total tokens"), tokens(summary.total_tokens)],
     [tr("Chi phí trung bình / request", "Average cost / request"), formatCost(summary.average_cost_usd)],
     [tr("Latency trung bình", "Average latency"), formatLatency(summary.average_latency_ms)],
-    ["P50 latency", formatLatency(summary.p50_latency_ms)],
+    [tr("Độ trễ P50", "P50 latency"), formatLatency(summary.p50_latency_ms)],
   ];
   return (
     <details className="rounded-xl border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-xs)]">

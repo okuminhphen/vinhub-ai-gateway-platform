@@ -31,7 +31,7 @@ export function RequestTable({
 
   return (
     <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
-      <table className="min-w-full whitespace-nowrap text-left text-[13px] tabular-nums">
+      <table className={`min-w-full whitespace-nowrap text-left text-[13px] tabular-nums ${compact ? "[&_td]:px-2 [&_th]:px-2" : ""}`}>
         <thead>
           <tr className="border-b border-[var(--line)] bg-[var(--surface-subtle)] text-[11px] uppercase tracking-wider text-[var(--muted)]">
             <th scope="col" className="px-4 py-2.5 font-semibold">{tr("Thời điểm (UTC)", "Time (UTC)")}</th>
@@ -39,7 +39,7 @@ export function RequestTable({
             <th scope="col" className="px-3 py-2.5 font-semibold">{tr("Ứng dụng", "Application")}</th>
             <th scope="col" className="px-3 py-2.5 font-semibold">Model</th>
             <th scope="col" className="px-3 py-2.5 font-semibold">{tr("Trạng thái", "Status")}</th>
-            {!compact && <th scope="col" className="px-3 py-2.5 text-right font-semibold">{tr("Chi phí", "Cost")}</th>}
+            <th scope="col" className="px-3 py-2.5 text-right font-semibold">{tr("Chi phí", "Cost")}</th>
             <th scope="col" className="px-4 py-2.5 text-right font-semibold">{tr("Độ trễ", "Latency")}</th>
           </tr>
         </thead>
@@ -77,7 +77,7 @@ export function RequestTable({
                     {row.fallback_used && <StatusBadge tone="amber">{tr("Dự phòng", "Fallback")}</StatusBadge>}
                   </div>
                 </td>
-                {!compact && <td className="px-3 py-2.5 text-right"><RequestCostTotal total={row.estimated_cost_usd} recorded={row.recorded_cost_usd} /></td>}
+                <td className="px-3 py-2.5 text-right"><RequestCostTotal total={row.estimated_cost_usd} recorded={row.recorded_cost_usd} /></td>
                 <td className="px-4 py-2.5 text-right font-medium">{formatLatency(row.latency_ms)}</td>
               </tr>
             );

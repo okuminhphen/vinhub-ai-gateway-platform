@@ -234,7 +234,7 @@ export function ProvidersPanel({ providers, refresh, onSuccess }: PanelFeedback 
       </div>
       <Card className="overflow-hidden p-0">
         <DataTable rows={providers} rowKey={(row) => row.id} pageSize={8} empty={tr("Chưa có provider.", "No providers yet.")} columns={[
-          { header: "Provider", cell: (row) => <><strong>{row.name}</strong><div className="break-all font-mono text-[11px] text-[var(--muted)]">{row.base_url}</div></> },
+          { header: tr("Nhà cung cấp", "Provider"), cell: (row) => <><strong>{row.name}</strong><div className="break-all font-mono text-[11px] text-[var(--muted)]">{row.base_url}</div></> },
           { header: "API key", className: "whitespace-nowrap", cell: (row) =>
             row.credential_last4 ? <code className="font-mono text-xs">•••• {row.credential_last4}</code> : <span className="text-xs text-[var(--muted)]">{tr("Cấu hình server", "Server configuration")}</span> },
           { header: tr("Trạng thái", "Status"), cell: (row) => <StatusBadge tone={row.status === "active" ? "green" : "gray"}>{row.status === "active" ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled")}</StatusBadge> },
@@ -289,8 +289,8 @@ function capabilityToggleValues(value: string) {
 }
 
 const capabilityOptions = [
-  { key: "function_calling", label: "Tools" },
-  { key: "vision", label: "Vision" },
+  { key: "function_calling", get label() { return tr("Công cụ", "Tools"); } },
+  { key: "vision", get label() { return tr("Hình ảnh", "Vision"); } },
   { key: "structured_output", label: "JSON" },
 ] as const;
 
@@ -360,7 +360,7 @@ function ModelForm({ model, models, providers, ...formProps }: FormProps & {
           ["Model ID", name],
           [tr("Giới hạn context", "Context limit"), String(data.context_limit ?? tr("Chưa cấu hình", "Not configured"))],
           [tr("Token đầu ra", "Output tokens"), String(data.capabilities.max_output_tokens ?? tr("Chưa cấu hình", "Not configured"))],
-          [tr("Giá input / output", "Input / output price"), price ? [price.price_in, price.price_out].join(" / ") + tr(" USD/triệu token", " USD/million tokens") : tr("Chưa cấu hình", "Not configured")],
+          [tr("Giá đầu vào / đầu ra", "Input / output price"), price ? [price.price_in, price.price_out].join(" / ") + tr(" USD / 1M token", " USD / 1M tokens") : tr("Chưa cấu hình", "Not configured")],
         ],
         submitLabel: tr("Gọi thử và lưu", "Test call and save"),
         pendingLabel: tr("Đang gọi thử model…", "Running test call…"),
@@ -384,7 +384,7 @@ function ModelForm({ model, models, providers, ...formProps }: FormProps & {
           <ul className="space-y-1 text-[var(--muted)]">
             {model.prices.slice().reverse().map((p) => (
               <li key={p.effective_from} className="tabular-nums">
-                ${p.price_in ?? "—"} in / ${p.price_out ?? "—"} out · {dateFormat.format(new Date(p.effective_from))} UTC
+                {tr("Đầu vào", "Input")} {p.price_in ?? "—"} / {tr("Đầu ra", "Output")} {p.price_out ?? "—"} USD / 1M token · {dateFormat.format(new Date(p.effective_from))} UTC
               </li>
             ))}
           </ul>
@@ -427,7 +427,7 @@ function ModelForm({ model, models, providers, ...formProps }: FormProps & {
           <fieldset className={fieldGroup}>
             <legend className={legend}>{tr("Giới hạn token", "Token limits")}</legend>
             <div className={fields}>
-              <label className={label}>{tr("Context", "Context")}
+              <label className={label}>{tr("Ngữ cảnh", "Context")}
                 <input className={input} name="context_limit" type="number" min="1" step="1" defaultValue={model?.context_limit ?? ""} required={!model} />
               </label>
               <label className={label}>{tr("Đầu ra", "Output")}
@@ -436,10 +436,10 @@ function ModelForm({ model, models, providers, ...formProps }: FormProps & {
             </div>
           </fieldset>
           <fieldset className={fieldGroup}>
-            <legend className={legend}>{tr("Giá · USD/triệu token", "Pricing · USD/million tokens")}</legend>
+            <legend className={legend}>{tr("Giá · USD / 1M token", "Pricing · USD / 1M tokens")}</legend>
             <div className={fields}>
-              <label className={label}>Input<input className={input} type="number" name="price_in" min="0" step="any" required={!model} /></label>
-              <label className={label}>Output<input className={input} type="number" name="price_out" min="0" step="any" required={!model} /></label>
+              <label className={label}>{tr("Đầu vào", "Input")}<input className={input} type="number" name="price_in" min="0" step="any" required={!model} /></label>
+              <label className={label}>{tr("Đầu ra", "Output")}<input className={input} type="number" name="price_out" min="0" step="any" required={!model} /></label>
               <label className={`${label} sm:col-span-2`}>{tr("Hiệu lực từ (UTC)", "Effective from (UTC)")}
                 <input className={input + " min-w-0"} type="datetime-local" name="effective_from" />
               </label>
@@ -456,7 +456,7 @@ function ModelForm({ model, models, providers, ...formProps }: FormProps & {
             </div>
             <details className="mt-2 text-sm">
               <summary className="w-fit cursor-pointer text-xs text-[var(--muted)]">{tr("Cấu hình JSON nâng cao", "Advanced JSON configuration")}</summary>
-              <label className={label + " mt-2"}>Capabilities
+              <label className={label + " mt-2"}>{tr("Năng lực", "Capabilities")}
                 <textarea className={input + " font-mono text-xs"} rows={4} name="capabilities" value={capabilitiesJson}
                   onChange={(event) => setCapabilitiesJson(event.target.value)} />
               </label>
@@ -576,7 +576,7 @@ export function ModelsPanel({ models, providers, refresh, onSuccess }: PanelFeed
 
       {metadataError && <ErrorNote message={metadataError} />}
 
-      <FilterToolbar right={<span>{filtered.length} models</span>}>
+      <FilterToolbar right={<span>{filtered.length} {tr("model", "models")}</span>}>
         <input
           type="search"
           aria-label={tr("Tìm model", "Search models")}
@@ -585,7 +585,7 @@ export function ModelsPanel({ models, providers, refresh, onSuccess }: PanelFeed
           placeholder={tr("Tìm model ID, display name hoặc provider…", "Search model ID, display name, or provider…")}
           className={`${ctrlCls} w-64`}
         />
-        <select aria-label="Provider" className={ctrlCls} value={providerFilter} onChange={(e) => setProviderFilter(e.target.value)}>
+        <select aria-label={tr("Nhà cung cấp", "Provider")} className={ctrlCls} value={providerFilter} onChange={(e) => setProviderFilter(e.target.value)}>
           <option value="">{tr("Mọi provider", "All providers")}</option>
           {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
@@ -597,7 +597,15 @@ export function ModelsPanel({ models, providers, refresh, onSuccess }: PanelFeed
       </FilterToolbar>
 
       <Card className="overflow-hidden p-0">
-        <DataTable rows={filtered} rowKey={(row) => row.id} pageSize={8} pageSizeOptions={[5, 8, 15, 30]} empty={tr("Chưa có model.", "No models yet.")} columns={[
+        <DataTable rows={filtered} rowKey={(row) => row.id} pageSize={8} pageSizeOptions={[5, 8, 15, 30]} empty={
+          !models.length ? tr("Chưa có model.", "No models yet.") :
+          query && !filteredModels.length ? (
+            <span className="flex flex-col items-center gap-2 [overflow-wrap:anywhere]">
+              {tr(`Không tìm thấy model khớp với '${search.trim()}'`, `No models match '${search.trim()}'`)}{" "}
+              <button type="button" className="font-medium text-[var(--brand)] underline" onClick={() => setSearch("")}>{tr("Xóa tìm kiếm", "Clear search")}</button>
+            </span>
+          ) : tr("Không có model phù hợp với bộ lọc.", "No models match the filters.")
+        } columns={[
           {
             header: "Model",
             cell: (row) => (
@@ -610,7 +618,7 @@ export function ModelsPanel({ models, providers, refresh, onSuccess }: PanelFeed
             ),
           },
           {
-            header: "Provider",
+            header: tr("Nhà cung cấp", "Provider"),
             cell: (row) => {
               const p = providersById.get(row.provider_id);
               return (
@@ -632,15 +640,15 @@ export function ModelsPanel({ models, providers, refresh, onSuccess }: PanelFeed
                 {typeof row.capabilities.max_output_tokens === "number" && (
                   <StatusBadge tone="gray">{Math.round(row.capabilities.max_output_tokens / 1000)}k out</StatusBadge>
                 )}
-                {row.capabilities.function_calling === true && <StatusBadge tone="green">Tools</StatusBadge>}
-                {row.capabilities.vision === true && <StatusBadge tone="green">Vision</StatusBadge>}
+                {row.capabilities.function_calling === true && <StatusBadge tone="green">{tr("Công cụ", "Tools")}</StatusBadge>}
+                {row.capabilities.vision === true && <StatusBadge tone="green">{tr("Hình ảnh", "Vision")}</StatusBadge>}
                 {row.capabilities.structured_output === true && <StatusBadge tone="green">JSON</StatusBadge>}
-                {row.capabilities.reasoning === true && <StatusBadge tone="brand">Reasoning</StatusBadge>}
+                {row.capabilities.reasoning === true && <StatusBadge tone="brand">{tr("Suy luận", "Reasoning")}</StatusBadge>}
               </div>
             ),
           },
           {
-            header: tr("Đơn giá / 1M token", "Pricing / 1M tok"),
+            header: tr("Giá đầu vào / đầu ra (USD / 1M token)", "Input / output price (USD / 1M tokens)"),
             className: "tabular-nums",
             cell: (row) => {
               const price = checkedAt ? activePrice(row, checkedAt) : row.prices[row.prices.length - 1];
@@ -648,7 +656,7 @@ export function ModelsPanel({ models, providers, refresh, onSuccess }: PanelFeed
               return (
                 <div className="text-xs">
                   <div>
-                    <strong>${price.price_in ?? "—"}</strong> in / <strong>${price.price_out ?? "—"}</strong> out
+                    <strong>{price.price_in ?? "—"}</strong> / <strong>{price.price_out ?? "—"}</strong>
                   </div>
                   <div className="text-[11px] text-[var(--muted)]">
                     {dateFormat.format(new Date(price.effective_from))} · {row.prices.length} {tr("bản giá", "rev")}

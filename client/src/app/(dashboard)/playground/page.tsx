@@ -10,7 +10,8 @@ import { Icon } from "@/components/icons";
 import { FallbackLine } from "@/components/FallbackNotice";
 import { NoRouteNotice } from "@/components/NoRouteNotice";
 import { ErrorNote, SegmentTabs, btnGhost } from "@/components/ui";
-import { formatCost } from "@/app/_observability/format";
+import { routingReasonText } from "@/lib/routingReason";
+import { formatCost, formatLatency } from "@/app/_observability/format";
 import { f02Api } from "@/lib/f02Api";
 import type { Application, Completion, Integration } from "@/lib/f02Api";
 import { requestTraceHref } from "@/lib/observability";
@@ -67,7 +68,8 @@ function Playground() {
   const [selection, setSelection] = useState<{ appId: string; id: string } | null>(null);
   const inFlight = useRef(false);
   const counter = useRef(0);
-  const bottom = useRef<HTMLDivElement>(null);
+  const lastTurn = useRef<HTMLLIElement>(null);
+  const lastAnswer = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -91,7 +93,10 @@ function Playground() {
     return () => { live = false; };
   }, [activeAppId]);
 
-  useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [turns.length, loading]);
+  useEffect(() => {
+    if (!loading && lastAnswer.current) lastAnswer.current.scrollIntoView({ block: "start" });
+    else lastTurn.current?.scrollIntoView({ block: "end" });
+  }, [turns.length, loading]);
 
   const models = modelRead?.appId === activeAppId ? modelRead : null;
   const model = selection && selection.appId === activeAppId && models?.items.includes(selection.id) ? selection.id : "auto";
@@ -205,25 +210,30 @@ function Playground() {
               {visible.map((turn) => {
                 const answer = turn.completion?.choices[0]?.message.content;
                 const turnMeta = turn.completion?.gateway_metadata;
+                const reason = turnMeta && routingReasonText({
+                  routing_reason: turnMeta.routing_reason ?? null,
+                  routing_decision: turnMeta.routing_decision,
+                }, names.model);
                 const selected = turn === shown;
                 return (
-                  <li key={turn.id} className="space-y-2">
+                  <li key={turn.id} ref={turn === visible.at(-1) ? lastTurn : null} className="space-y-2 [overflow-wrap:anywhere]">
                     <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">{turn.prompt}</p>
                     {turn.noRoute ? <NoRouteNotice details={turn.noRoute.details} requestId={turn.noRoute.requestId} renderModel={names.model} /> : turn.error ? <ErrorNote message={turn.error} /> : !turn.completion ? (
                       <p className="text-sm text-[var(--muted)]" role="status">{tr("Đang chờ phản hồi…", "Waiting for a response…")}</p>
                     ) : (
-                      <button type="button" onClick={() => { setFocused(turn.id); setTab("routing"); }} aria-pressed={selected}
-                        className={`block w-full rounded-2xl rounded-bl-sm border px-4 py-3 text-left text-sm ${selected ? "border-[var(--brand)]" : "border-[var(--line)] hover:border-[var(--muted)]"}`}>
-                        <span className="block whitespace-pre-wrap">{answer ?? "—"}</span>
+                      <button type="button" ref={turn === visible.at(-1) ? lastAnswer : null} onClick={() => { setFocused(turn.id); setTab("routing"); }} aria-pressed={selected}
+                        className={`block w-full scroll-mt-16 rounded-2xl rounded-bl-sm border px-4 py-3 text-left text-sm ${selected ? "border-[var(--brand)]" : "border-[var(--line)] hover:border-[var(--muted)]"}`}>
                         {turnMeta && (
-                          <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
+                          <span className="mb-2 flex min-w-0 flex-wrap [overflow-wrap:anywhere] gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
                             <span className="font-medium text-[var(--ink)]">{names.model(turnMeta.actual_model ?? "") || "—"}</span>
                             <span>{formatCost(turnMeta.estimated_cost_usd)}</span>
-                            {turnMeta.latency_ms != null && <span>{turnMeta.latency_ms} ms</span>}
+                            {turnMeta.latency_ms != null && <span>{formatLatency(turnMeta.latency_ms)}</span>}
                             {turn.completion?.usage && <span>{turn.completion.usage.total_tokens} tokens</span>}
                             {turnMeta.fallback_used && <span className="text-[var(--warning)]">{tr("Dự phòng", "Fallback")}</span>}
+                            {reason && <span className="line-clamp-2 basis-full" title={reason}>{reason}</span>}
                           </span>
                         )}
+                        <span className="block whitespace-pre-wrap">{answer ?? "—"}</span>
                       </button>
                     )}
                     {turnMeta?.fallback_used && (
@@ -235,7 +245,6 @@ function Playground() {
                   </li>
                 );
               })}
-              <div ref={bottom} />
             </ol>
           )}
         </div>
@@ -282,11 +291,11 @@ function Playground() {
             <div className="space-y-3">
               {meta && (
                 <dl className="grid grid-cols-3 gap-2 text-center">
-                  {[[tr("Chi phí", "Cost"), formatCost(meta.estimated_cost_usd)], [tr("Độ trễ", "Latency"), meta.latency_ms == null ? "—" : `${meta.latency_ms} ms`],
+                  {[[tr("Chi phí", "Cost"), formatCost(meta.estimated_cost_usd)], [tr("Độ trễ", "Latency"), meta.latency_ms == null ? "—" : formatLatency(meta.latency_ms)],
                     [tr("Độ tin cậy", "Confidence"), meta.classification_confidence == null ? "—" : `${Math.round(meta.classification_confidence * 100)}%`]].map(([label, value]) => (
-                    <div key={label} className="rounded-lg border border-[var(--line)] bg-[var(--canvas)] px-2 py-2.5">
+                    <div key={label} className="min-w-0 rounded-lg border border-[var(--line)] bg-[var(--canvas)] px-2 py-2.5">
                       <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">{label}</dt>
-                      <dd className="mt-0.5 text-sm font-semibold">{value}</dd>
+                      <dd className="mt-0.5 [overflow-wrap:anywhere] text-sm font-semibold">{value}</dd>
                     </div>
                   ))}
                 </dl>

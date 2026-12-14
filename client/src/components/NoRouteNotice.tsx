@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { describeExclusion } from "../lib/noRoute";
 import type { NoRouteDetails } from "../lib/noRoute";
@@ -31,6 +32,12 @@ export function NoRouteNotice({ details, requestId, renderModel = (id) => id }: 
       ) : (
         <p>{tr("Ứng dụng chưa có policy định tuyến phù hợp đang chạy. Liên hệ Platform Admin.", "The application has no matching active routing policy. Contact a Platform Admin.")}</p>
       )}
+      <p>
+        {tr("Kiểm tra ", "Check ")}
+        <Link className="underline" href="/applications">{tr("quyền gửi ra ngoài của ứng dụng", "external egress for this application")}</Link>
+        {tr(" hoặc ", " or ")}
+        <Link className="underline" href="/routing-policy">{tr("chính sách định tuyến", "Routing Policy")}</Link>.
+      </p>
       {requestId && <p className="text-xs">{tr("Mã request", "Request ID")}: <code>{requestId}</code></p>}
     </div>
   );

@@ -1,3 +1,4 @@
+import { formatLatency } from "@/app/_observability/format";
 import { Card, StatusBadge } from "@/components/ui";
 import type { GatewayMetadata } from "@/lib/f02Api";
 import { ModelName, PolicyName } from "@/components/DisplayNames";
@@ -26,7 +27,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
   if (!meta) {
     return (
       <Frame>
-        <h2 className="mb-2 font-semibold">Routing Decision</h2>
+        <h2 className="mb-2 font-semibold">{tr("Quyết định định tuyến", "Routing Decision")}</h2>
         <p className="text-sm text-[var(--muted)]">{tr("Gửi một prompt để xem quyết định định tuyến.", "Send a prompt to see the routing decision.")}</p>
       </Frame>
     );
@@ -35,7 +36,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
   const classifier = meta.call_costs?.classifier ?? [];
   return (
     <Frame>
-      <h2 className="mb-3 font-semibold">Routing Decision</h2>
+      <h2 className="mb-3 font-semibold">{tr("Quyết định định tuyến", "Routing Decision")}</h2>
       <div className="mb-3 space-y-2 rounded-md bg-[var(--canvas)] p-3">
         <div>
           <h3 className="text-xs font-medium text-[var(--muted)]">{tr("Model thực thi", "Executing model")}</h3>
@@ -74,7 +75,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
                   : `${Math.round(meta.routing_decision.decision.selection_probability * 100)}%`
               }
             />
-            <Row label={tr("Độ trễ routing", "Routing overhead")} value={`${meta.routing_decision.routing_latency_ms} ms`} />
+            <Row label={tr("Độ trễ routing", "Routing overhead")} value={formatLatency(meta.routing_decision.routing_latency_ms)} />
           </>
         ) : (
           <>
@@ -98,7 +99,7 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
           <Row key={index} label={classifier.length === 1 ? tr("Lượt phân loại", "Classification calls") : tr(`Lượt phân loại ${index + 1}`, `Classification call ${index + 1}`)}
             value={<CallCostValue call={call} />} />
         ))}
-        <Row label="Latency" value={meta.latency_ms == null ? tr("Chưa có dữ liệu", "No data") : `${meta.latency_ms} ms`} />
+        <Row label={tr("Độ trễ", "Latency")} value={meta.latency_ms == null ? tr("Chưa có dữ liệu", "No data") : formatLatency(meta.latency_ms)} />
         <Row label="Request ID" value={<code className="break-all text-xs">{meta.request_id}</code>} />
       </dl>
       {meta.routing_decision && Object.keys(meta.routing_decision.decision.candidate_probabilities).length > 0 && (
