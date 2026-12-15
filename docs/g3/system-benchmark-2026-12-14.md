@@ -1,3 +1,4 @@
+> [Đợt đo ngày 15/12/2026 với mock 15 giây và SLA 60 giây](system-benchmark-sla60-2026-12-15.md)
 # Báo cáo Benchmark Hệ thống & DB Hardening trên 2 Server Production (13–14/12/2026)
 
 - **Ngày tổng hợp:** 14/12/2026
