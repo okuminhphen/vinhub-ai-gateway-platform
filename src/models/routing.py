@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal, get_args
 
-from src.models.f02 import ChatMessage
+from src.models.f02 import ChatMessage, CompletionOptions, ToolCall
 from src.models.observability import AttemptError, TokenUsage
 
 Difficulty = Literal["easy", "medium", "hard"]
@@ -32,6 +32,7 @@ ProviderOutputCode = Literal["output_token_limit", "empty_completion"]
 # Loại lỗi công khai của một lượt gọi. Policy chỉ được cho phép fallback với nhóm FallbackError;
 # lỗi request, xác thực, nội dung và lỗi chưa phân loại luôn kết thúc request.
 FallbackError = Literal["timeout", "rate_limited", "server_error", "connection", "auth"]
+FinishReason = Literal["stop", "length", "content_filter", "tool_calls"]
 FALLBACK_ERRORS: tuple[FallbackError, ...] = get_args(FallbackError)
 ProviderErrorKind = Literal[FallbackError, "bad_request", "content", "unknown"]
 
@@ -98,6 +99,7 @@ class RoutingRequest:
     messages: tuple[ChatMessage, ...] = ()
     temperature: float | None = None
     max_output_tokens: int | None = None
+    options: CompletionOptions | None = None
 
     def __post_init__(self) -> None:
         if not self.request_id or not self.app_id:
@@ -300,7 +302,8 @@ class RoutingAttempt:
 class ProviderCompletion:
     content: str = field(repr=False)
     usage: TokenUsage | None = None
-    finish_reason: Literal["stop", "length", "content_filter"] = "stop"
+    finish_reason: FinishReason = "stop"
+    tool_calls: tuple[ToolCall, ...] = field(default=(), repr=False)
 
 
 @dataclass
@@ -426,7 +429,8 @@ class RoutingResult:
     answer: str | None = None
     error_code: ErrorCode | None = None
     error_message: str | None = None
-    finish_reason: Literal["stop", "length", "content_filter"] | None = None
+    finish_reason: FinishReason | None = None
+    tool_calls: tuple[ToolCall, ...] = field(default=(), repr=False)
 
     response_filtered: bool = False
 
@@ -444,12 +448,12 @@ class RoutingResult:
 
     @classmethod
     def ok(
-        cls, request_id: str, answer: str, finish_reason: Literal["stop", "length", "content_filter"] = "stop",
-        *, response_filtered: bool = False,
+        cls, request_id: str, answer: str, finish_reason: FinishReason = "stop",
+        *, response_filtered: bool = False, tool_calls: tuple[ToolCall, ...] = (),
     ) -> RoutingResult:
         return cls(
             request_id=request_id, status="success", answer=answer, finish_reason=finish_reason,
-            response_filtered=response_filtered,
+            response_filtered=response_filtered, tool_calls=tool_calls,
         )
 
     @classmethod

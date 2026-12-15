@@ -21,11 +21,11 @@ from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from openai import APITimeoutError
 
-from src.models.f02 import ChatMessage
+from src.models.f02 import ChatMessage, CompletionOptions, ToolCall
 from src.models.observability import TokenUsage
 from src.models.routing import (
     PUBLIC_ERROR_MESSAGES,
@@ -469,6 +469,55 @@ def _mask_pii(
     return redacted, count
 
 
+def map_json_strings(value: Any, change: Callable[[str], str], *, numbers: bool = False) -> Any:
+    """Áp `change` lên từng chuỗi (và số, nếu bật) trong một giá trị JSON; khóa giữ nguyên."""
+    if isinstance(value, str):
+        return change(value)
+    if isinstance(value, dict):
+        return {key: map_json_strings(item, change, numbers=numbers) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [map_json_strings(item, change, numbers=numbers) for item in value]
+    if numbers and isinstance(value, int | float) and not isinstance(value, bool):
+        changed = change(str(value))
+        return value if changed == str(value) else changed
+    return value
+
+
+def is_json(text: str) -> bool:
+    try:
+        json.loads(text)
+    except ValueError:
+        return False
+    return True
+
+
+def map_tool_arguments(arguments: str, change: Callable[[str], str]) -> str:
+    """Sửa từng giá trị trong đối số tool để chuỗi vẫn là JSON hợp lệ; không phải JSON thì sửa cả chuỗi."""
+    try:
+        value = json.loads(arguments)
+    except ValueError:
+        return change(arguments)
+    changed = map_json_strings(value, change, numbers=True)
+    return arguments if changed == value else json.dumps(changed, ensure_ascii=False)
+
+
+def map_message(message: ChatMessage, change: Callable[[str], str]) -> ChatMessage:
+    """Áp `change` lên nội dung và đối số tool call của một message."""
+    return message.model_copy(update={
+        "content": change(message.content),
+        "tool_calls": map_tool_calls(message.tool_calls, change),
+    })
+
+
+def map_tool_calls(calls: tuple[ToolCall, ...], change: Callable[[str], str]) -> tuple[ToolCall, ...]:
+    return tuple(
+        call.model_copy(update={"function": call.function.model_copy(
+            update={"arguments": map_tool_arguments(call.function.arguments, change)},
+        )})
+        for call in calls
+    )
+
+
 class RequestPII:
     """Ánh xạ chỉ tồn tại trong một request. Không chứa secret có thể khôi phục."""
 
@@ -511,6 +560,34 @@ class RequestPII:
             start = match.end()
         parts.append(_filter_generated_pii(text[start:], mode))
         return "".join(parts)
+
+
+def _counting_mask(pii: RequestPII) -> tuple[Callable[[str], str], Callable[[], int]]:
+    count = 0
+
+    def change(text: str) -> str:
+        nonlocal count
+        masked, hits = pii.mask(text)
+        count += hits
+        return masked
+
+    return change, lambda: count
+
+
+def mask_message(pii: RequestPII, message: ChatMessage) -> tuple[ChatMessage, int]:
+    """Che nội dung và đối số tool call, trả kèm số mục đã che."""
+    change, total = _counting_mask(pii)
+    return map_message(message, change), total()
+
+
+def mask_options(pii: RequestPII, options: CompletionOptions) -> tuple[CompletionOptions, int]:
+    """Che mô tả tool và schema; số trong schema (minimum, maximum…) giữ nguyên."""
+    change, total = _counting_mask(pii)
+    masked = replace(
+        options, tools=tuple(map_json_strings(options.tools, change)),
+        response_format=map_json_strings(options.response_format, change),
+    )
+    return masked, total()
 
 
 def _filter_generated_pii(text: str, mode: Literal["off", "mask", "block"]) -> str:
@@ -748,6 +825,7 @@ class PromptRouter:
         started_ms: float | None = None,
         simulated_timeout_ms: int | None = None,
         max_output_tokens: int | None = None,
+        options: CompletionOptions | None = None,
     ) -> RoutingResult:
         """Định tuyến một prompt cho ứng dụng và trả đúng một kết quả cuối."""
         request_id = request_id or self._new_id()
@@ -773,15 +851,22 @@ class PromptRouter:
             masked_prompt, count = pii.mask(prompt)
             masked_messages, pii_count = [], 0
             for message in messages:
-                content, masked_count = pii.mask(message.content)
+                masked_message, masked_count = mask_message(pii, message)
                 pii_count += masked_count
-                masked_messages.append(message.model_copy(update={"content": content}))
-            request = RoutingRequest(request_id, app_id, masked_prompt, tuple(masked_messages), temperature, max_output_tokens)
+                masked_messages.append(masked_message)
             if not messages:
                 pii_count = count
+            if options is not None:
+                options, masked_count = mask_options(pii, options)
+                pii_count += masked_count
+            request = RoutingRequest(
+                request_id, app_id, masked_prompt, tuple(masked_messages), temperature, max_output_tokens, options,
+            )
         else:
-            request = RoutingRequest(request_id, app_id, prompt, messages, temperature, max_output_tokens)
-            texts = (message.content for message in messages) if messages else (prompt,)
+            request = RoutingRequest(request_id, app_id, prompt, messages, temperature, max_output_tokens, options)
+            texts = [text for message in messages for text in message.texts()] if messages else [prompt]
+            if options is not None:
+                texts.append(json.dumps(options.body(), ensure_ascii=False))
             pii_count = sum(count_pii_redactions(text)[1] for text in texts)
         if model_id is not None and model_id not in {model.model_id for model in policy.models}:
             return RoutingResult.fail(request_id, "access_denied")
@@ -968,15 +1053,45 @@ class PromptRouter:
 
         messages = []
         for message in request.messages:
-            outbound = self._prepare_text(message.content, candidate, policy, attempt_seq)
+            prepared = message.wire()
+            if message.content:
+                outbound = self._prepare_text(message.content, candidate, policy, attempt_seq)
+                if not outbound.allowed:
+                    return outbound
+                prepared["content"] = outbound.content
+            for call in prepared.get("tool_calls", ()):
+                arguments = call["function"]["arguments"]
+                if candidate.external:
+                    arguments = map_tool_arguments(arguments, redact_pii)
+                outbound = self._prepare_json(arguments, candidate, policy, attempt_seq)
+                if not outbound.allowed:
+                    return outbound
+                call["function"]["arguments"] = outbound.content
+            messages.append(prepared)
+        payload = {"messages": messages, "temperature": request.temperature}
+        if request.options is not None:
+            options = request.options.body()
+            if candidate.external:
+                options = map_json_strings(options, redact_pii)
+            outbound = self._prepare_json(json.dumps(options, ensure_ascii=False), candidate, policy, attempt_seq)
             if not outbound.allowed:
                 return outbound
-            messages.append({"role": message.role, "content": outbound.content})
-        payload = {"messages": messages, "temperature": request.temperature}
+            payload |= json.loads(outbound.content)
         if request.max_output_tokens is not None:
             payload["max_output_tokens"] = request.max_output_tokens
         content = json.dumps(payload, ensure_ascii=False)
         return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=content)
+
+    def _prepare_json(
+        self, text: str, candidate: ModelCandidate, policy: PolicySnapshot, attempt_seq: int
+    ) -> OutboundPayload:
+        """Như _prepare_text, nhưng chặn gửi nếu bộ che làm hỏng cấu trúc JSON."""
+        if not text:
+            return OutboundPayload(attempt_seq, candidate.model_id, allowed=True, content=text)
+        outbound = self._prepare_text(text, candidate, policy, attempt_seq)
+        if outbound.allowed and is_json(text) and not is_json(outbound.content):
+            return OutboundPayload.deny(attempt_seq, candidate.model_id)
+        return outbound
 
     def _prepare_text(
         self, text: str, candidate: ModelCandidate, policy: PolicySnapshot, attempt_seq: int
@@ -1090,8 +1205,13 @@ class PromptRouter:
         pii: RequestPII | None, mode: Literal["off", "mask", "block"],
     ) -> RoutingResult:
         """Lọc phản hồi rồi kiểm tra deadline lần cuối trước khi công bố."""
+        def clean(text: str) -> str:
+            return pii.publish(text, mode) if pii else self._response_filter(text)
+
+        tool_calls = answer.tool_calls
         try:
-            cleaned = pii.publish(answer.content, mode) if pii else self._response_filter(answer.content)
+            cleaned = clean(answer.content) if answer.content or not tool_calls else ""
+            tool_calls = map_tool_calls(tool_calls, clean)
         except Exception as exc:  # noqa: BLE001 — không công bố nội dung chưa lọc được
             logger.warning("f01 request=%s response_filter_failed type=%s", request.request_id, type(exc).__name__)
             cleaned = None
@@ -1100,7 +1220,8 @@ class PromptRouter:
         if cleaned is None:
             return RoutingResult.fail(request.request_id, "provider_error")
         return RoutingResult.ok(
-            request.request_id, cleaned, answer.finish_reason, response_filtered=cleaned != answer.content,
+            request.request_id, cleaned, answer.finish_reason,
+            response_filtered=cleaned != answer.content or tool_calls != answer.tool_calls, tool_calls=tool_calls,
         )
 
     async def _simulate_timeout(

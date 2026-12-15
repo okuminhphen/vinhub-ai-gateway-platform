@@ -18,7 +18,7 @@ from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 
-from src.models.f02 import ChatMessage
+from src.models.f02 import ChatMessage, CompletionOptions
 from src.models.observability import Classification, Identifier, RoutingMetadata
 
 RULES_VERSION = 1
@@ -151,11 +151,17 @@ class ResponseCache:
     def key(
         self, app: str, version: str, activation: str, fingerprint: str, model: str, temperature: float | None,
         messages: list[ChatMessage], *, max_output_tokens: int | None = None,
+        options: CompletionOptions | None = None,
     ) -> str:
         payload = [app, version, activation, fingerprint, model, temperature,
                    [[message.role, message.content] for message in messages]]
         if max_output_tokens is not None:
             payload.append(max_output_tokens)
+        # Chỉ thêm khi có tool hoặc định dạng đầu ra để khóa của chat thường không đổi.
+        if options is not None or any(message.tool_calls or message.tool_call_id for message in messages):
+            payload.append({
+                "options": options.body() if options else None, "messages": [message.wire() for message in messages],
+            })
         canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
         return hmac.digest(self._hmac_key, canonical, "sha256").hex()
 

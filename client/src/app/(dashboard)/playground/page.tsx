@@ -9,11 +9,13 @@ import { useDisplayNames } from "@/components/DisplayNames";
 import { Icon } from "@/components/icons";
 import { FallbackLine } from "@/components/FallbackNotice";
 import { NoRouteNotice } from "@/components/NoRouteNotice";
-import { ErrorNote, SegmentTabs, btnGhost } from "@/components/ui";
+import { ErrorNote, SegmentTabs, btnGhost, btnPrimary } from "@/components/ui";
 import { routingReasonText } from "@/lib/routingReason";
 import { formatCost, formatLatency } from "@/app/_observability/format";
 import { f02Api } from "@/lib/f02Api";
-import type { Application, Completion, Integration } from "@/lib/f02Api";
+import type { Application, ChatMessage, Completion, Integration, RequestOptions, ToolCall } from "@/lib/f02Api";
+import { EMPTY_SETTINGS, buildMessages, parseOptions, replyOf, toPython, waitingForTools } from "@/lib/playgroundRequest";
+import type { OutputKind, RequestSettings } from "@/lib/playgroundRequest";
 import { requestTraceHref } from "@/lib/observability";
 import { tr } from "@/lib/i18n";
 import { readNoRoute } from "@/lib/noRoute";
@@ -35,13 +37,32 @@ const PROMPT_EXAMPLES = [
   },
 ];
 
+const TOOL_EXAMPLE = {
+  system: "Bạn là trợ lý đơn hàng. Cần thông tin đơn thì gọi tool, không tự đoán.",
+  prompt: "Đơn DH123 của tôi đâu rồi?",
+  tools: JSON.stringify([{
+    type: "function",
+    function: {
+      name: "tra_cuu_don_hang",
+      description: "Tra cứu trạng thái giao của một đơn hàng",
+      parameters: {
+        type: "object",
+        properties: { ma_don: { type: "string", description: "Mã đơn, ví dụ DH123" } },
+        required: ["ma_don"],
+      },
+    },
+  }], null, 2),
+};
+
 const msg = (e: unknown) => (e instanceof Error ? e.message : tr("Có lỗi xảy ra.", "Something went wrong."));
 
-/** Mỗi lượt gửi là một request độc lập (không ghép lịch sử hội thoại), giữ đúng hành vi Gateway. */
+/** `sent` là message mới của lượt: một câu hỏi, hoặc các kết quả tool. `request` là đúng body đã gửi đi. */
 type Turn = {
-  id: number; appId: string; prompt: string; completion?: Completion; error?: string;
+  id: number; appId: string; sent: ChatMessage[]; request: PlaygroundBody; completion?: Completion; error?: string; skipped?: boolean;
   noRoute?: { requestId?: string; details: NoRouteDetails | null };
 };
+
+type PlaygroundBody = { model: string; messages: ChatMessage[] } & RequestOptions;
 
 const selectClass = "h-[34px] max-w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--ink)]";
 
@@ -62,7 +83,8 @@ function Playground() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [focused, setFocused] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<"routing" | "code">("routing");
+  const [tab, setTab] = useState<"request" | "routing" | "code">("request");
+  const [settings, setSettings] = useState<RequestSettings>(EMPTY_SETTINGS);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [modelRead, setModelRead] = useState<{ appId: string; items: string[]; error?: string } | null>(null);
   const [selection, setSelection] = useState<{ appId: string; id: string } | null>(null);
@@ -101,8 +123,11 @@ function Playground() {
   const models = modelRead?.appId === activeAppId ? modelRead : null;
   const model = selection && selection.appId === activeAppId && models?.items.includes(selection.id) ? selection.id : "auto";
   const text = prompt.trim();
-  const canSend = app?.status === "active" && text.length > 0 && text.length <= MAX_PROMPT && !loading;
   const visible = turns.filter((turn) => turn.appId === app?.id);
+  const pending = waitingForTools(visible);
+  const parsed = parseOptions(settings);
+  const optionsInvalid = Boolean(parsed.toolsError || parsed.schemaError);
+  const canSend = app?.status === "active" && text.length > 0 && text.length <= MAX_PROMPT && !loading && !optionsInvalid && !pending;
   const shown = visible.find((turn) => turn.id === focused) ?? [...visible].reverse().find((turn) => turn.completion);
   const meta = shown?.completion?.gateway_metadata ?? null;
   const sessionCost = visible.reduce((sum, turn) => sum + Number(turn.completion?.gateway_metadata.estimated_cost_usd ?? 0), 0);
@@ -118,18 +143,26 @@ function Playground() {
 
   async function send(event?: FormEvent) {
     event?.preventDefault();
-    if (!app || !canSend || inFlight.current) return;
+    if (!canSend) return;
+    if (await dispatch([{ role: "user", content: text }])) setTab("routing");
+  }
+
+  async function dispatch(sent: ChatMessage[]): Promise<boolean> {
+    if (!app || inFlight.current || optionsInvalid) return false;
     inFlight.current = true;
     const id = ++counter.current;
-    setTurns((list) => [...list, { id, appId: app.id, prompt: text }]);
+    const messages = buildMessages(visible, sent, settings);
+    setTurns((list) => [...list, { id, appId: app.id, sent, request: { model, messages, ...parsed.options } }]);
     setFocused(id);
-    setPrompt("");
+    if (sent[0].role === "user") setPrompt("");
     setLoading(true);
     try {
-      const completion = await f02Api.playground(app.id, [{ role: "user", content: text }], model);
+      const completion = await f02Api.playground(app.id, messages, model, parsed.options);
       setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, completion } : turn)));
+      return true;
     } catch (err) {
       setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, error: msg(err), noRoute: readNoRoute(err) ?? undefined } : turn)));
+      return false;
     } finally {
       inFlight.current = false;
       setLoading(false);
@@ -208,7 +241,8 @@ function Playground() {
           ) : (
             <ol className="mx-auto flex max-w-3xl flex-col gap-5">
               {visible.map((turn) => {
-                const answer = turn.completion?.choices[0]?.message.content;
+                const reply = replyOf(turn);
+                const question = turn.sent[0].role === "user" ? turn.sent[0].content : null;
                 const turnMeta = turn.completion?.gateway_metadata;
                 const reason = turnMeta && routingReasonText({
                   routing_reason: turnMeta.routing_reason ?? null,
@@ -217,7 +251,14 @@ function Playground() {
                 const selected = turn === shown;
                 return (
                   <li key={turn.id} ref={turn === visible.at(-1) ? lastTurn : null} className="space-y-2 [overflow-wrap:anywhere]">
-                    <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">{turn.prompt}</p>
+                    {question !== null
+                      ? <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">{question}</p>
+                      : turn.sent.map((message) => (
+                        <div key={message.tool_call_id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">
+                          <p className="mb-1 text-xs text-[var(--muted)]">{tr("Kết quả tool", "Tool result")}</p>
+                          <pre className="whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">{message.content}</pre>
+                        </div>
+                      ))}
                     {turn.noRoute ? <NoRouteNotice details={turn.noRoute.details} requestId={turn.noRoute.requestId} renderModel={names.model} /> : turn.error ? <ErrorNote message={turn.error} /> : !turn.completion ? (
                       <p className="text-sm text-[var(--muted)]" role="status">{tr("Đang chờ phản hồi…", "Waiting for a response…")}</p>
                     ) : (
@@ -233,9 +274,16 @@ function Playground() {
                             {reason && <span className="line-clamp-2 basis-full" title={reason}>{reason}</span>}
                           </span>
                         )}
-                        <span className="block whitespace-pre-wrap">{answer ?? "—"}</span>
+                        {(reply?.content || !reply?.tool_calls?.length) && <span className="block whitespace-pre-wrap">{reply?.content || "—"}</span>}
+                        {reply?.tool_calls?.map((call) => <ToolCallView key={call.id} call={call} />)}
                       </button>
                     )}
+                    {turn === pending && (
+                      <ToolResultForm calls={reply?.tool_calls ?? []} disabled={loading || optionsInvalid || app?.status !== "active"}
+                        onSubmit={(results) => void dispatch(results)}
+                        onSkip={() => setTurns((list) => list.map((item) => (item.id === turn.id ? { ...item, skipped: true } : item)))} />
+                    )}
+                    {turn.skipped && <p className="text-xs text-[var(--muted)]">{tr("Đã bỏ qua, không gửi lượt này ở câu sau.", "Skipped; not sent with later requests.")}</p>}
                     {turnMeta?.fallback_used && (
                       <FallbackLine
                         calls={turnMeta.call_costs?.generation} preferredModel={turnMeta.selected_model}
@@ -257,6 +305,11 @@ function Playground() {
                 {example.label}
               </button>
             ))}
+            <button type="button" disabled={loading} title={TOOL_EXAMPLE.prompt}
+              onClick={() => { setPrompt(TOOL_EXAMPLE.prompt); setSettings({ ...settings, system: TOOL_EXAMPLE.system, tools: TOOL_EXAMPLE.tools }); setTab("request"); }}
+              className="rounded-full border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--muted)] transition hover:border-[var(--brand)] hover:text-[var(--brand)]">
+              {tr("Gọi tool tra đơn hàng", "Order lookup with a tool")}
+            </button>
           </div>
         )}
         <form onSubmit={send} className="border-t border-[var(--line)] bg-[var(--surface-subtle)] p-3">
@@ -266,7 +319,11 @@ function Playground() {
               placeholder={tr("Nhập prompt để kiểm thử định tuyến và Guardrails…", "Type a prompt to test routing and Guardrails…")}
               className="block w-full resize-none bg-transparent px-1 py-1 text-sm text-[var(--ink)] outline-none" />
             <div className="flex items-center justify-between pt-1.5">
-              <span className="text-[11px] text-[var(--muted)]">{prompt.length}/{MAX_PROMPT} · Enter {tr("để gửi", "to send")}</span>
+              <span className="text-[11px] text-[var(--muted)]">
+                {pending ? tr("Nhập kết quả tool ở trên để model trả lời tiếp.", "Enter the tool result above to continue.")
+                  : optionsInvalid ? <span className="text-[var(--error)]">{tr("Cài đặt request chưa hợp lệ.", "Request settings are invalid.")}</span>
+                    : <>{prompt.length}/{MAX_PROMPT} · Enter {tr("để gửi", "to send")}</>}
+              </span>
               <button type="submit" disabled={!canSend}
                 className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-[var(--brand)] px-3.5 text-xs font-semibold text-[var(--on-brand)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">
                 {loading ? tr("Đang gửi…", "Sending…") : tr("Gửi", "Send")} <span aria-hidden="true">↑</span>
@@ -278,16 +335,18 @@ function Playground() {
 
       {inspectorOpen && <button type="button" aria-label={tr("Đóng chi tiết", "Close details")} className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setInspectorOpen(false)} />}
       <aside className={`${inspectorOpen ? "fixed inset-y-0 right-0 z-40 flex w-[min(400px,92vw)]" : "hidden"} min-h-0 flex-col overflow-hidden border border-[var(--line)] bg-[var(--surface)] lg:static lg:z-auto lg:flex lg:w-auto lg:rounded-xl`}>
-        <div role="tablist" aria-label={tr("Chi tiết", "Details")} className="m-3 grid grid-cols-2 rounded-lg bg-[var(--soft)] p-1 text-sm">
-          {(["routing", "code"] as const).map((key) => (
+        <div role="tablist" aria-label={tr("Chi tiết", "Details")} className="m-3 grid grid-cols-3 rounded-lg bg-[var(--soft)] p-1 text-sm">
+          {(["request", "routing", "code"] as const).map((key) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
               className={`min-h-9 rounded-md ${tab === key ? "bg-[var(--surface)] font-semibold shadow-sm" : "text-[var(--muted)]"}`}>
-              {key === "routing" ? "Routing & Trace" : "Code"}
+              {key === "request" ? "Request" : key === "routing" ? "Routing" : "Code"}
             </button>
           ))}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4" role="tabpanel">
-          {tab === "routing" ? (
+          {tab === "request" ? (
+            <RequestSettingsForm value={settings} onChange={setSettings} toolsError={parsed.toolsError} schemaError={parsed.schemaError} />
+          ) : tab === "routing" ? (
             <div className="space-y-3">
               {meta && (
                 <dl className="grid grid-cols-3 gap-2 text-center">
@@ -304,15 +363,106 @@ function Playground() {
               {meta && <button type="button" className={`${btnGhost} w-full`} onClick={() => void navigator.clipboard?.writeText(meta.request_id)}>{tr("Sao chép Request ID", "Copy Request ID")}</button>}
               {meta && <Link className={`${btnGhost} w-full`} href={requestTraceHref(meta.request_id)}>{tr("Xem trace đầy đủ", "View full trace")}</Link>}
             </div>
-          ) : <CodeSample appId={activeAppId} model={model} prompt={shown?.prompt ?? text} />}
+          ) : <CodeSample appId={activeAppId} body={shown?.request ?? {
+            model, messages: buildMessages([], [{ role: "user", content: text || "Xin chào" }], settings), ...parsed.options,
+          }} />}
         </div>
       </aside>
     </div>
   );
 }
 
+function ToolCallView({ call }: { call: ToolCall }) {
+  let text = call.function.arguments;
+  try {
+    text = JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    /* Model trả đối số không phải JSON: hiện nguyên văn. */
+  }
+  return (
+    <span className="mt-2 block rounded-lg border border-[var(--line)] bg-[var(--canvas)] p-3">
+      <span className="block text-xs text-[var(--muted)]">{tr("Model muốn gọi tool", "The model wants to call")} <b className="font-mono text-[var(--ink)]">{call.function.name}</b></span>
+      <span className="mt-1 block whitespace-pre-wrap font-mono text-xs">{text}</span>
+    </span>
+  );
+}
+
+/** Playground không chạy tool: người dùng nhập kết quả mà ứng dụng thật sẽ trả về. */
+function ToolResultForm({ calls, disabled, onSubmit, onSkip }: {
+  calls: ToolCall[]; disabled: boolean; onSubmit: (results: ChatMessage[]) => void; onSkip: () => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const ready = calls.every((call) => values[call.id]?.trim());
+  return (
+    <form className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready && !disabled) onSubmit(calls.map((call) => ({ role: "tool", tool_call_id: call.id, content: values[call.id] })));
+      }}>
+      {calls.map((call) => (
+        <label key={call.id} className="block text-xs text-[var(--muted)]">
+          {tr("Kết quả của", "Result of")} <b className="font-mono text-[var(--ink)]">{call.function.name}</b>
+          <textarea rows={3} value={values[call.id] ?? ""} onChange={(event) => setValues({ ...values, [call.id]: event.target.value })}
+            placeholder='{"trang_thai": "đang giao", "du_kien": "16/12"}' className={fieldClass} />
+        </label>
+      ))}
+      <div className="flex justify-end gap-2">
+        <button type="button" className={`${btnGhost} h-8 text-xs`} disabled={disabled} onClick={onSkip}>{tr("Bỏ qua", "Skip")}</button>
+        <button type="submit" className={`${btnPrimary} h-8 text-xs`} disabled={disabled || !ready}>{tr("Gửi kết quả", "Send result")}</button>
+      </div>
+    </form>
+  );
+}
+
+const fieldClass = "mt-1 block w-full resize-y rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 font-mono text-xs text-[var(--ink)] outline-none focus:border-[var(--brand)]";
+
+function RequestSettingsForm({ value, onChange, toolsError, schemaError }: {
+  value: RequestSettings; onChange: (value: RequestSettings) => void; toolsError?: "json" | "shape"; schemaError?: "json" | "shape";
+}) {
+  const set = (change: Partial<RequestSettings>) => onChange({ ...value, ...change });
+  return (
+    <div className="space-y-4 text-sm">
+      <label className="block">
+        <span className="font-medium">System prompt</span>
+        <textarea rows={4} value={value.system} onChange={(event) => set({ system: event.target.value })}
+          placeholder={tr("Vai trò và quy tắc cho model (không bắt buộc)", "Role and rules for the model (optional)")}
+          className={fieldClass.replace("font-mono ", "")} />
+      </label>
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5" checked={value.remember} onChange={(event) => set({ remember: event.target.checked })} />
+        <span>{tr("Nhớ hội thoại", "Keep the conversation")}<span className="block text-xs text-[var(--muted)]">{tr("Gửi kèm các lượt trước trong phiên này.", "Send earlier turns of this session too.")}</span></span>
+      </label>
+      <div>
+        <label className="block">
+          <span className="font-medium">Tools (JSON)</span>
+          <textarea rows={9} spellCheck={false} value={value.tools} onChange={(event) => set({ tools: event.target.value })}
+            aria-invalid={Boolean(toolsError)} placeholder='[{"type": "function", "function": {"name": "…"}}]' className={fieldClass} />
+        </label>
+        {toolsError && <p role="alert" className="mt-1 text-xs text-[var(--error)]">{toolsError === "json" ? tr("Không phải JSON hợp lệ.", "Not valid JSON.") : tr("Cần một mảng tool kiểu OpenAI.", "Expected an OpenAI-style tool array.")}</p>}
+        {!value.tools.trim() && <button type="button" className={`${btnGhost} mt-2 h-8 text-xs`} onClick={() => set({ tools: TOOL_EXAMPLE.tools })}>{tr("Dùng tool mẫu", "Use the sample tool")}</button>}
+      </div>
+      <label className="block">
+        <span className="font-medium">{tr("Định dạng trả lời", "Response format")}</span>
+        <select className={`${selectClass} mt-1 block w-full`} value={value.output} onChange={(event) => set({ output: event.target.value as OutputKind })}>
+          <option value="text">{tr("Văn bản", "Text")}</option>
+          <option value="json_object">JSON</option>
+          <option value="json_schema">{tr("JSON theo schema", "JSON with a schema")}</option>
+        </select>
+      </label>
+      {value.output === "json_schema" && (
+        <label className="block">
+          <span className="font-medium">JSON schema</span>
+          <textarea rows={6} spellCheck={false} value={value.schema} onChange={(event) => set({ schema: event.target.value })}
+            aria-invalid={Boolean(schemaError)} placeholder='{"type": "object", "properties": {}}' className={fieldClass} />
+          {schemaError && <span role="alert" className="mt-1 block text-xs text-[var(--error)]">{tr("Cần một JSON schema dạng object.", "Expected a JSON schema object.")}</span>}
+        </label>
+      )}
+    </div>
+  );
+}
+
 /** Đoạn cURL để gọi Gateway bằng chính app và model đang chọn. Key thật không bao giờ hiện ở đây. */
-function CodeSample({ appId, model, prompt }: { appId?: string; model: string; prompt: string }) {
+function CodeSample({ appId, body }: { appId?: string; body: PlaygroundBody }) {
   const [language, setLanguage] = useState<"curl" | "python" | "javascript">("curl");
   const [info, setInfo] = useState<{ appId: string; data?: Integration; error?: string }>();
   useEffect(() => {
@@ -327,13 +477,13 @@ function CodeSample({ appId, model, prompt }: { appId?: string; model: string; p
   if (current.error || !current.data) return <ErrorNote message={current.error ?? ""} />;
   const endpoint = current.data.gateway_endpoint;
   const key = current.data.sample_key;
-  const content = prompt || "Xin chào";
-  const body = JSON.stringify({ model, messages: [{ role: "user", content }] }, null, 2);
+  const json = JSON.stringify(body, null, 2);
+  const fields = Object.entries(body);
   const base = endpoint.replace(/\/chat\/completions$/, "");
   const snippets = {
-    curl: `curl -X POST ${endpoint} \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -d '${body.replace(/'/g, "'\\''")}'`,
-    python: `from openai import OpenAI\n\nclient = OpenAI(base_url="${base}", api_key="${key}")\nresponse = client.chat.completions.create(\n    model=${JSON.stringify(model)},\n    messages=[{"role": "user", "content": ${JSON.stringify(content)}}],\n)\nprint(response.choices[0].message.content)`,
-    javascript: `import OpenAI from "openai";\n\nconst client = new OpenAI({ baseURL: "${base}", apiKey: "${key}" });\nconst response = await client.chat.completions.create({\n  model: ${JSON.stringify(model)},\n  messages: [{ role: "user", content: ${JSON.stringify(content)} }],\n});\nconsole.log(response.choices[0].message.content);`,
+    curl: `curl -X POST ${endpoint} \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -d '${json.replace(/'/g, "'\\''")}'`,
+    python: `from openai import OpenAI\n\nclient = OpenAI(base_url="${base}", api_key="${key}")\nresponse = client.chat.completions.create(\n${fields.map(([name, value]) => `${name}=${toPython(value, 1)},`).join("\n    ")}\n)\nprint(response.choices[0].message)`,
+    javascript: `import OpenAI from "openai";\n\nconst client = new OpenAI({ baseURL: "${base}", apiKey: "${key}" });\nconst response = await client.chat.completions.create(${json});\nconsole.log(response.choices[0].message);`,
   } as const;
   const code = snippets[language];
   return (

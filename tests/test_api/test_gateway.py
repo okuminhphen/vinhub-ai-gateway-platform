@@ -290,17 +290,8 @@ def test_gateway_validates_request_before_dispatch(pilot, payload, status, code)
 @pytest.mark.parametrize(
     ("payload", "param"),
     [
-        ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "tools"),
-        ({"tool_choice": "auto"}, "tool_choice"),
-        ({"parallel_tool_calls": False}, "parallel_tool_calls"),
         ({"functions": [{"name": "lookup"}]}, "functions"),
         ({"function_call": {"name": "lookup"}}, "function_call"),
-        ({"response_format": {"type": "json_object"}}, "response_format"),
-        ({"response_format": {"type": "json_schema", "json_schema": {"name": "result"}}}, "response_format"),
-        ({"messages": [
-            {"role": "user", "content": "Test"},
-            {"role": "tool", "content": "Internal tool result"},
-        ]}, "messages[1].role"),
         ({"messages": [
             {"role": "user", "content": [{"type": "text", "text": "Internal multimodal input"}]},
         ]}, "messages[0].content"),
@@ -330,15 +321,6 @@ SDK_ASSISTANT_TOOL_CALL = {"role": "assistant", "content": None, "tool_calls": [
 
 
 @pytest.mark.parametrize(("messages", "param"), [
-    pytest.param([{"role": "user", "content": "Test"}, SDK_TOOL_RESULT], "messages[1].role", id="tool-result"),
-    pytest.param(
-        [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL], "messages[1].tool_calls", id="assistant-tool-call",
-    ),
-    pytest.param(
-        [{"role": "user", "content": "Test"}, {"role": "assistant", "tool_calls": [SDK_TOOL_CALL]}],
-        "messages[1].tool_calls",
-        id="assistant-tool-call-without-content",
-    ),
     pytest.param([{"role": "user", "name": "a", "content": "hi"}], "messages[0].name", id="named-user"),
     pytest.param(
         [{"role": "user", "content": "Test"}, {"role": "function", "name": "lookup", "content": "42"}],
@@ -358,8 +340,8 @@ SDK_ASSISTANT_TOOL_CALL = {"role": "assistant", "content": None, "tool_calls": [
             {"role": "user", "content": "Test"},
             SDK_ASSISTANT_TOOL_CALL | {"function_call": {"name": "lookup", "arguments": "{}"}, "name": "agent"},
         ],
-        "messages[1].tool_calls",
-        id="tool-calls-before-function-call-and-name",
+        "messages[1].function_call",
+        id="function-call-before-name",
     ),
     pytest.param(
         [{"role": "user", "name": "a", "content": [{"type": "text", "text": "hi"}]}],
@@ -384,14 +366,15 @@ def test_gateway_rejects_sdk_message_parameters(pilot, messages, param):
 
 
 @pytest.mark.parametrize(("fields", "param"), [
-    ({"tools": [SDK_TOOL]}, "tools"),
-    ({}, "messages[1].tool_calls"),
+    ({"functions": [SDK_TOOL["function"]]}, "functions"),
+    ({}, "messages[3].name"),
 ])
 def test_gateway_prioritizes_request_parameters_then_message_order_in_sdk_tool_turn(pilot, fields, param):
     client, provider, _, _, _, gateway = pilot
     body = {
         "model": "auto",
-        "messages": [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL, SDK_TOOL_RESULT],
+        "messages": [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL, SDK_TOOL_RESULT,
+                     {"role": "user", "content": "Next", "name": "a"}],
         **fields,
     }
 
@@ -440,19 +423,6 @@ def test_gateway_rejects_invalid_sdk_message_shapes(pilot, message):
     body = {"model": "auto", "messages": [{"role": "user", "content": "Test"}, message]}
 
     response = client.post("/v1/chat/completions", json=body, headers=gateway)
-
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
-    assert "param" not in response.json()["error"]
-    assert response.headers["x-request-id"]
-    assert provider.calls == []
-
-
-def test_playground_still_rejects_sdk_tool_messages(pilot):
-    client, provider, dashboard, app_id, _, _ = pilot
-    body = {"messages": [{"role": "user", "content": "Test"}, SDK_ASSISTANT_TOOL_CALL, SDK_TOOL_RESULT]}
-
-    response = client.post(f"/api/v1/applications/{app_id}/playground", json=body, headers=dashboard)
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
@@ -517,26 +487,9 @@ def test_gateway_authenticates_before_identifying_unsupported_parameters(pilot, 
     assert provider.calls == []
 
 
-def test_playground_keeps_rejecting_tools_as_a_schema_error(pilot):
-    client, provider, dashboard, app_id, _, _ = pilot
-    body = {
-        "model": "auto",
-        "messages": [{"role": "user", "content": "Test"}],
-        "tools": [{"type": "function", "function": {"name": "lookup"}}],
-    }
-
-    response = client.post(f"/api/v1/applications/{app_id}/playground", json=body, headers=dashboard)
-
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "SCHEMA_VALIDATION_ERROR"
-    assert "param" not in response.json()["error"]
-    assert response.headers["x-request-id"]
-    assert provider.calls == []
-
-
 @pytest.mark.parametrize(("fields", "code", "param"), [
     ({"stream": True}, "STREAM_NOT_SUPPORTED", None),
-    ({"tools": [{"type": "function", "function": {"name": "lookup"}}]}, "UNSUPPORTED_PARAMETER", "tools"),
+    ({"functions": [{"name": "lookup"}]}, "UNSUPPORTED_PARAMETER", "functions"),
 ])
 def test_gateway_rate_limits_unsupported_features_without_writing_trace(pilot, monkeypatch, fields, code, param):
     client, provider, dashboard, _, _, gateway = pilot

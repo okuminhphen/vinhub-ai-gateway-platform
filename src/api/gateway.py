@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from src.api.deps import get_store
 from src.api.errors import ApiError, new_request_id
 from src.config import get_settings
-from src.models.f02 import CallerContext, ChatMessage, PlaygroundRequest
+from src.models.f02 import CallerContext, ChatMessage, PlaygroundRequest, ToolCall, ToolCallId
 from src.services.applications import ApplicationStore
 from src.services.gateway import Gateway
 from src.services.playground import RoutingError
@@ -66,12 +66,14 @@ def _error(
 
 
 class CompletionMessage(BaseModel):
+    """Message theo SDK OpenAI: nhận cả trường Gateway chưa hỗ trợ để báo đúng tên trường."""
+
     model_config = ConfigDict(extra="forbid")
     role: Literal["system", "user", "assistant", "tool", "function"]
     content: str | list[object] | None = None
-    tool_calls: list[dict[str, object]] | None = None
+    tool_calls: tuple[ToolCall, ...] | None = None
     function_call: dict[str, object] | None = None
-    tool_call_id: str | None = None
+    tool_call_id: ToolCallId | None = None
     name: str | None = None
 
     @model_validator(mode="after")
@@ -79,29 +81,28 @@ class CompletionMessage(BaseModel):
         has_tool_call = bool(self.tool_calls) or self.function_call is not None
         if has_tool_call and self.role != "assistant":
             raise ValueError("Only assistant messages can contain tool calls")
-        if self.tool_call_id is not None and self.role != "tool":
-            raise ValueError("Only tool messages can contain a tool_call_id")
+        if (self.tool_call_id is not None) != (self.role == "tool"):
+            raise ValueError("tool_call_id is required on tool messages and only allowed there")
         if self.content is None and not has_tool_call:
             raise ValueError("Message content is required unless the assistant makes a tool call")
         return self
 
     def unsupported_field(self) -> str | None:
-        if self.role in ("tool", "function"):
+        if self.role == "function":
             return "role"
-        if self.tool_calls:
-            return "tool_calls"
         if self.function_call is not None:
             return "function_call"
-        if self.name is not None:
+        # SDK cũ gửi kèm tên hàm ở message tool; tool_call_id đã đủ để ghép nên bỏ qua.
+        if self.name is not None and self.role != "tool":
             return "name"
         if isinstance(self.content, list):
             return "content"
         return None
 
-
-class CompletionResponseFormat(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    type: Literal["text", "json_object", "json_schema"]
+    def chat_message(self) -> ChatMessage:
+        return ChatMessage(
+            role=self.role, content=self.content, tool_calls=self.tool_calls or (), tool_call_id=self.tool_call_id,
+        )
 
 
 class CompletionRequest(PlaygroundRequest):
@@ -110,22 +111,13 @@ class CompletionRequest(PlaygroundRequest):
     stream: StrictBool = False
     max_tokens: int | None = Field(default=None, strict=True, ge=1)
     max_completion_tokens: int | None = Field(default=None, strict=True, ge=1)
-    tools: list[dict[str, object]] | None = None
-    tool_choice: Literal["none", "auto", "required"] | dict[str, object] | None = None
-    parallel_tool_calls: StrictBool | None = None
     functions: list[dict[str, object]] | None = None
     function_call: Literal["none", "auto"] | dict[str, object] | None = None
-    response_format: CompletionResponseFormat | None = None
 
     def unsupported_parameter(self) -> str | None:
-        if self.tools:
-            return "tools"
-        for param in ("tool_choice", "parallel_tool_calls", "functions", "function_call"):
+        for param in ("functions", "function_call"):
             if getattr(self, param) is not None:
                 return param
-        if self.response_format is not None and (self.response_format.type != "text" or self.response_format.model_extra):
-            return "response_format"
-
         for index, message in enumerate(self.messages):
             if field := message.unsupported_field():
                 return f"messages[{index}].{field}"
@@ -202,16 +194,20 @@ async def completions(request: Request, body: CompletionRequest, caller: Caller)
         raise ApiError(400, "STREAM_NOT_SUPPORTED", "Streaming is not supported")
     if param := body.unsupported_parameter():
         return _error(400, "UNSUPPORTED_PARAMETER", f"'{param}' is not supported by this gateway", param=param)
+    if error := body.tool_error():
+        raise ApiError(400, "VALIDATION_ERROR", error)
     if request.headers.get("X-Gateway-Cache", "").strip().lower() == "bypass":
         caller = caller.model_copy(update={"bypass_response_cache": True})
     token_limit = min((value for value in (body.max_tokens, body.max_completion_tokens) if value is not None), default=None)
+    options = body.options()
     result = await get_gateway(request).route(
         caller,
-        [ChatMessage(role=message.role, content=message.content) for message in body.messages],
+        [message.chat_message() for message in body.messages],
         body.temperature,
         model=body.model,
         request_id=request.state.request_id,
         **({"max_output_tokens": token_limit} if token_limit is not None else {}),
+        **({"options": options} if options is not None else {}),
     )
     return JSONResponse(
         result,

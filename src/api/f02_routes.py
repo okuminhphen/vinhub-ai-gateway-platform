@@ -280,6 +280,9 @@ async def playground(
         raise ApiError(409, message="Application is disabled")
     if not any(m.role == "user" and m.content.strip() for m in body.messages):
         raise ApiError(400, message="At least one non-empty user message is required")
+    if error := body.tool_error():
+        raise ApiError(400, message=error)
+    options = body.options()
     ctx = CallerContext(
         user_id=user.id, role=user.role, application_id=app.id, source="dashboard",
         local_playground=(
@@ -290,7 +293,7 @@ async def playground(
     try:
         if isinstance(port, Gateway):
             await enforce_rate_limit(request, ctx)
-        result = await port.route(ctx, body.messages, body.temperature, model=body.model)
+        result = await port.route(ctx, body.messages, body.temperature, model=body.model, **({"options": options} if options is not None else {}))
     except RateLimitExceededError as exc:
         response = error_response(exc.status, exc.code, exc.message)
         response.headers["Retry-After"] = str(exc.retry_after)

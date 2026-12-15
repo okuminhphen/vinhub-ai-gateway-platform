@@ -253,7 +253,7 @@ Khi request thành công, xem model thực thi và `gateway_metadata.request_id`
 
 #### Giới hạn hiện tại
 
-Gateway chỉ xử lý Chat Completions dạng văn bản. Endpoint chưa hỗ trợ streaming, tool calling, `response_format` khác `{"type":"text"}` và `messages[].content` dạng mảng. Lỗi `UNSUPPORTED_PARAMETER` chỉ rõ trường cần bỏ hoặc đổi trong `error.param`.
+Gateway nhận `tools`, `tool_choice`, `parallel_tool_calls`, kết quả tool (`role: "tool"`) và `response_format` kiểu OpenAI. Ứng dụng tự chạy tool rồi gửi kết quả ở lượt sau; Gateway không chạy tool. Endpoint chưa hỗ trợ streaming, `functions`/`function_call` kiểu cũ và `messages[].content` dạng mảng. Lỗi `UNSUPPORTED_PARAMETER` chỉ rõ trường cần bỏ hoặc đổi trong `error.param`.
 
 [Gateway API và schema phản hồi](docs/Contracts.md#32-f01--gateway--intelligent-auto-routing)
 

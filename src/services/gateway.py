@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -11,7 +12,7 @@ from decimal import Decimal
 from itertools import chain
 from uuid import uuid4
 
-from src.models.f02 import CallerContext, ChatMessage
+from src.models.f02 import CallerContext, ChatMessage, CompletionOptions, ToolCall
 from src.models.guardrail import GuardrailPolicySnapshot
 from src.models.observability import (
     CacheBypassReason,
@@ -25,7 +26,13 @@ from src.models.observability import (
 from src.models.policy import PolicySnapshot as F03PolicySnapshot
 from src.models.routing import CallerContext as RouterCaller
 from src.models.routing import PolicySnapshot, RoutingTrace
-from src.services.guardrail_engine import apply_egress_to_routing_policy, evaluate_app_input, evaluate_app_output
+from src.services.guardrail_engine import (
+    UNTRUSTED_ROLES,
+    apply_egress_to_routing_policy,
+    evaluate_app_input,
+    evaluate_app_output,
+    evaluate_app_tool_calls,
+)
 from src.services.langfuse_telemetry import TelemetryExporter
 from src.services.live_demo import FAULT_TAG
 from src.services.observability import (
@@ -91,6 +98,7 @@ class RequestRouting:
     requested_output_tokens: int | None = None
     attempt_timeout_ms: int | None = None
     catalog: list | None = None
+    options: CompletionOptions | None = None
 
     @property
     def smart_objective(self) -> SmartRoutingObjective | None:
@@ -181,6 +189,7 @@ class Gateway:
 
     async def _resolve(
         self, caller: CallerContext, messages: list[ChatMessage], at: datetime, *, max_output_tokens: int | None = None,
+        options: CompletionOptions | None = None,
     ) -> RequestRouting:
         guardrails = (
             self.guardrail_resolver(caller.application_id)
@@ -189,7 +198,7 @@ class Gateway:
         )
         return RequestRouting(
             self._policy(caller), self.providers, self.pricing, guardrails=guardrails,
-            requested_output_tokens=max_output_tokens,
+            requested_output_tokens=max_output_tokens, options=options,
         )
 
     async def _experiment_routing(
@@ -229,6 +238,7 @@ class Gateway:
         model: str = "auto",
         request_id: str | None = None,
         max_output_tokens: int | None = None,
+        options: CompletionOptions | None = None,
     ) -> dict:
         has_fault_tag = any(FAULT_TAG in message.content for message in messages if message.role == "user")
         simulated_timeout_ms = self._fault_delay_ms(caller) if has_fault_tag else None
@@ -241,6 +251,7 @@ class Gateway:
         routing = await self._resolve(
             caller, messages, created_at,
             **({"max_output_tokens": max_output_tokens} if max_output_tokens is not None else {}),
+            **({"options": options} if options is not None else {}),
         )
         request_id = request_id or f"req_{uuid4().hex}"
         if model == "auto" and not has_fault_tag and not routing.preview:
@@ -263,7 +274,7 @@ class Gateway:
             classifier_timeout_ms=self.classifier_timeout_ms,
             circuit_breaker=self.circuit_breaker,
         )
-        bypass = self._cache_bypass(routing, caller, messages)
+        bypass = self._cache_bypass(routing, caller, messages, options)
         guardrail_pii_count = 0
         if guardrails:
             input_eval = evaluate_app_input(guardrails, messages)
@@ -292,7 +303,7 @@ class Gateway:
             prompt = next((msg.content for msg in reversed(messages) if msg.role == "user" and msg.content.strip()), prompt)
         else:
             # Chỉ ghi nhận: request vẫn được định tuyến. Log mã mẫu, không log nội dung prompt.
-            injection_patterns = detect_prompt_injection(msg.content for msg in messages if msg.role == "user")
+            injection_patterns = detect_prompt_injection(msg.content for msg in messages if msg.role in UNTRUSTED_ROLES)
             if injection_patterns:
                 logger.warning(
                     "f01 request=%s app=%s prompt_injection_suspected patterns=%s",
@@ -332,7 +343,7 @@ class Gateway:
                 fingerprint += f":irt-attempt-timeout={irt_timeout_ms}"
             key = cache.key(
                 policy.app_id, policy.version, routing.activation_id, fingerprint, model, temperature, messages,
-                max_output_tokens=max_output_tokens,
+                max_output_tokens=max_output_tokens, options=options,
             )
             try:
                 lookup = await cache.lookup(policy.app_id, key, ttl, available_models=available)
@@ -372,6 +383,7 @@ class Gateway:
                     available_model_ids={m.model_id for m in policy.models} if policy.models else None,
                     expected_output_tokens=min(DEFAULT_EXPECTED_OUTPUT_TOKENS, max_output_tokens) if max_output_tokens else None,
                     at=created_at,
+                    **self._router_options(options),
                     **({"catalog": routing.catalog} if routing.catalog is not None else {}),
                     **({"max_latency_ms": irt_timeout_ms} if irt_timeout_ms is not None else {}),
                 )
@@ -406,6 +418,7 @@ class Gateway:
                 started_ms=started_ms,
                 simulated_timeout_ms=simulated_timeout_ms,
                 max_output_tokens=max_output_tokens,
+                options=options,
             )
         except asyncio.CancelledError:
             try:
@@ -430,14 +443,21 @@ class Gateway:
         if trace is None:
             raise RoutingError(503, "SERVICE_UNAVAILABLE", "Request trace is unavailable", request_id=request_id)
         answer_text = result.answer
+        tool_calls, finish_reason = result.tool_calls, result.finish_reason
         output_filtered = result.response_filtered
         if guardrails and answer_text:
             output_eval = evaluate_app_output(guardrails, answer_text)
             answer_text = output_eval.content
             if output_eval.blocked or output_eval.hits:
                 output_filtered = True
+            if output_eval.blocked:
+                tool_calls, finish_reason = (), "stop"
+        if guardrails and tool_calls:
+            tool_calls, blocked_call = evaluate_app_tool_calls(guardrails, tool_calls)
+            if blocked_call is not None:
+                answer_text, finish_reason, output_filtered = blocked_call.content, "stop", True
         if (
-            lookup is not None and cache is not None and snapshot is not None and result.finish_reason == "stop"
+            lookup is not None and cache is not None and snapshot is not None and finish_reason == "stop"
             and answer_text and answer_text.strip() and not output_filtered and not trace.pii_masked_count
             and not contains_pii(answer_text) and not trace.fallback_used and len(trace.attempts) == 1 and trace.routing
         ):
@@ -463,12 +483,21 @@ class Gateway:
                 except STORE_ERRORS:
                     pass  # The already persisted miss and its provider response stay valid.
         return self._completion(
-            answer_text, result.finish_reason, trace,
-            dashboard=dashboard, policy_name=routing.policy_name,
+            answer_text, finish_reason, trace,
+            dashboard=dashboard, policy_name=routing.policy_name, tool_calls=tool_calls,
         )
+
+    def _router_options(self, options: CompletionOptions | None) -> dict:
+        if options is None:
+            return {}
+        fields = {"tools": list(options.tools) or None, "response_format": options.response_format}
+        if isinstance(self.smart_router, IrtRouter):
+            fields["tool_choice"] = options.tool_choice
+        return fields
 
     def _cache_bypass(
         self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],
+        options: CompletionOptions | None = None,
     ) -> CacheBypassReason | None:
         if routing.experiment:
             return "experiment"
@@ -481,9 +510,12 @@ class Gateway:
         if caller.bypass_response_cache:
             return "client"
         try:
-            if any(redact_pii(message.content) != message.content for message in messages):
+            texts = [text for message in messages for text in message.texts()]
+            if options is not None:
+                texts.append(json.dumps(options.body(), ensure_ascii=False))
+            if any(redact_pii(text) != text for text in texts):
                 return "pii"
-            if detect_prompt_injection(message.content for message in messages):
+            if detect_prompt_injection(texts):
                 return "safety"
         except Exception:  # noqa: BLE001 — never use the cache if eligibility checks fail
             return "safety_check"
@@ -576,8 +608,11 @@ class Gateway:
     @staticmethod
     def _completion(
         answer: str, finish_reason: str, trace: RequestTrace, *,
-        dashboard: bool = False, policy_name: str | None = None,
+        dashboard: bool = False, policy_name: str | None = None, tool_calls: tuple[ToolCall, ...] = (),
     ) -> dict:
+        message: dict = {"role": "assistant", "content": answer}
+        if tool_calls:
+            message |= {"content": answer or None, "tool_calls": [call.model_dump() for call in tool_calls]}
         classification, routing = trace.classification, trace.routing
         dashboard_metadata = {}
         if dashboard:
@@ -605,7 +640,7 @@ class Gateway:
             "choices": [
                 {
                     "index": 0,
-                    "message": {"role": "assistant", "content": answer},
+                    "message": message,
                     "finish_reason": finish_reason,
                 }
             ],

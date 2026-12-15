@@ -22,7 +22,24 @@ export type Integration = {
   sample_key: string;
   sample_curl: string;
 };
-export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+export type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+export type ChatMessage = {
+  role: "system" | "user" | "assistant" | "tool";
+  /** null khi model chỉ gọi tool. */
+  content: string | null;
+  tool_calls?: ToolCall[];
+  tool_call_id?: string;
+};
+export type ToolDefinition = {
+  type: "function";
+  function: { name: string; description?: string; parameters?: Record<string, unknown>; strict?: boolean };
+};
+export type RequestOptions = {
+  tools?: ToolDefinition[];
+  response_format?:
+    | { type: "json_object" }
+    | { type: "json_schema"; json_schema: { name: string; schema: Record<string, unknown> } };
+};
 export type ModelLabel = { id: string; model_name: string; provider: string };
 export type CallCost = {
   status: "success" | "timeout" | "error" | "cancelled";
@@ -166,8 +183,8 @@ const real = {
   publicModels: () => requestApi<{ items: ModelLabel[] }>("GET", "/models"),
   playgroundModels: (appId: string) =>
     requestApi<{ items: string[] }>("GET", `/applications/${encodeURIComponent(appId)}/playground/models`),
-  playground: (appId: string, messages: ChatMessage[], model = "auto") =>
-    requestApi<Completion>("POST", `/applications/${encodeURIComponent(appId)}/playground`, { messages, model }),
+  playground: (appId: string, messages: ChatMessage[], model = "auto", options: RequestOptions = {}) =>
+    requestApi<Completion>("POST", `/applications/${encodeURIComponent(appId)}/playground`, { messages, model, ...options }),
   /** Thu hồi phiên phía server (mọi thiết bị) rồi xoá token cục bộ, kể cả khi máy chủ không phản hồi. */
   async logout() {
     try {
@@ -275,17 +292,23 @@ function makeMock(): F02Api {
     async playgroundModels(appId) {
       return { items: modelsForApp(appId) };
     },
-    async playground(appId, messages, model = "auto") {
+    async playground(appId, messages, model = "auto", options = {}) {
       const allowed = modelsForApp(appId);
       const explicit = model !== "auto";
       if (explicit && !allowed.includes(model)) fail(403, "FORBIDDEN", "Model is not allowed for this application");
-      const fallback = !explicit && messages.some((m) => m.content.includes("[fallback]"));
+      const fallback = !explicit && messages.some((m) => m.content?.includes("[fallback]"));
       const selected = explicit ? model : "model_strong";
       const actual = fallback ? "model_balanced" : selected;
+      const tool = options.tools?.[0]?.function.name;
       return {
         id: "chatcmpl_mock",
         model: actual,
-        choices: [{ index: 0, message: { role: "assistant", content: "[MOCK] Phản hồi mẫu." }, finish_reason: "stop" }],
+        choices: [tool && messages.at(-1)?.role === "user"
+          ? {
+            index: 0, finish_reason: "tool_calls",
+            message: { role: "assistant", content: null, tool_calls: [{ id: "call_mock", type: "function", function: { name: tool, arguments: '{"ma_don": "DH123"}' } }] },
+          }
+          : { index: 0, message: { role: "assistant", content: "[MOCK] Phản hồi mẫu." }, finish_reason: "stop" }],
         usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
         gateway_metadata: {
           request_id: "req_mock_001",

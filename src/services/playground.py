@@ -7,7 +7,7 @@ from typing import Protocol
 
 from fastapi import Request
 
-from src.models.f02 import CallerContext, ChatMessage
+from src.models.f02 import CallerContext, ChatMessage, CompletionOptions
 
 
 class RoutingError(Exception):
@@ -31,6 +31,7 @@ class RoutingPort(Protocol):
 
     async def route(
         self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None, *, model: str = "auto",
+        options: CompletionOptions | None = None,
     ) -> dict: ...
 
 
@@ -45,6 +46,7 @@ class FakeRoutingPort:
 
     async def route(
         self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None, *, model: str = "auto",
+        options: CompletionOptions | None = None,
     ) -> dict:
         explicit = model != "auto"
         if explicit and model not in await self.models(ctx):
@@ -93,6 +95,7 @@ class UnconfiguredRoutingPort:
 
     async def route(
         self, ctx: CallerContext, messages: list[ChatMessage], temperature: float | None, *, model: str = "auto",
+        options: CompletionOptions | None = None,
     ) -> dict:
         raise RoutingError(503, "SERVICE_UNAVAILABLE", "Playground routing is unavailable")
 

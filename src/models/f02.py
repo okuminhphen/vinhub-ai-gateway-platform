@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 Role = Literal["ai_engineer", "platform_admin"]
 UserStatus = Literal["active", "disabled"]
@@ -170,10 +171,125 @@ class AuditPage(BaseModel):
     next_cursor: str | None = None
 
 
+ToolName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+# ID do model sinh. Gemini gắn chữ ký suy luận (base64) vào ID nên phải cho phép chuỗi dài.
+ToolCallId = Annotated[str, Field(min_length=1, max_length=32_768, pattern=r"^[A-Za-z0-9_.:+/=-]+$")]
+
+
+class ToolCallFunction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: ToolName
+    arguments: str
+
+
+class ToolCall(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: ToolCallId
+    type: Literal["function"] = "function"
+    function: ToolCallFunction
+
+
 class ChatMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    role: Literal["system", "user", "assistant"]
+    role: Literal["system", "user", "assistant", "tool"]
     content: str
+    tool_calls: tuple[ToolCall, ...] = ()
+    tool_call_id: ToolCallId | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _empty_tool_call_content(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            value = dict(value)
+            if value.get("tool_calls", ()) is None:
+                value.pop("tool_calls")
+            if value.get("tool_calls") and value.get("content") is None:
+                value["content"] = ""
+        return value
+
+    @model_validator(mode="after")
+    def _tool_fields_match_role(self) -> Self:
+        if self.tool_calls and self.role != "assistant":
+            raise ValueError("Only assistant messages can contain tool calls")
+        if (self.tool_call_id is not None) != (self.role == "tool"):
+            raise ValueError("tool_call_id is required on tool messages and only allowed there")
+        return self
+
+    def texts(self) -> tuple[str, ...]:
+        """Mọi đoạn văn bản rời Gateway cùng message: nội dung và đối số của từng tool call."""
+        return (self.content, *(call.function.arguments for call in self.tool_calls))
+
+    def wire(self) -> dict[str, Any]:
+        """Message kiểu OpenAI; message văn bản thường chỉ có role và content."""
+        body: dict[str, Any] = {"role": self.role, "content": self.content}
+        if self.tool_calls:
+            body["content"] = self.content or None
+            body["tool_calls"] = [call.model_dump() for call in self.tool_calls]
+        if self.tool_call_id is not None:
+            body["tool_call_id"] = self.tool_call_id
+        return body
+
+
+class ToolFunction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: ToolName
+    description: str | None = None
+    parameters: dict[str, Any] | None = None
+    strict: bool | None = None
+
+
+class ToolDefinition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["function"]
+    function: ToolFunction
+
+
+class NamedFunction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: ToolName
+
+
+class NamedToolChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["function"]
+    function: NamedFunction
+
+
+class JsonSchemaFormat(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+    name: ToolName
+    description: str | None = None
+    schema_: dict[str, Any] | None = Field(default=None, alias="schema")
+    strict: bool | None = None
+
+
+class ResponseFormat(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["text", "json_object", "json_schema"]
+    json_schema: JsonSchemaFormat | None = None
+
+    @model_validator(mode="after")
+    def _schema_matches_type(self) -> Self:
+        if (self.json_schema is not None) != (self.type == "json_schema"):
+            raise ValueError("json_schema is required for type json_schema and only allowed there")
+        return self
+
+
+@dataclass(frozen=True)
+class CompletionOptions:
+    """Tham số tool và định dạng đầu ra đã kiểm tra, ở dạng dict kiểu OpenAI."""
+
+    tools: tuple[dict[str, Any], ...] = ()
+    tool_choice: str | dict[str, Any] | None = None
+    parallel_tool_calls: bool | None = None
+    response_format: dict[str, Any] | None = None
+
+    def body(self) -> dict[str, Any]:
+        fields = {
+            "tools": list(self.tools) or None, "tool_choice": self.tool_choice,
+            "parallel_tool_calls": self.parallel_tool_calls, "response_format": self.response_format,
+        }
+        return {key: value for key, value in fields.items() if value is not None}
 
 
 class PlaygroundRequest(BaseModel):
@@ -183,6 +299,48 @@ class PlaygroundRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1)
     temperature: float | None = Field(default=None, strict=True, ge=0, le=2)
     model: str = Field(default="auto", min_length=1)
+    tools: list[ToolDefinition] | None = Field(default=None, max_length=128)
+    tool_choice: Literal["none", "auto", "required"] | NamedToolChoice | None = None
+    parallel_tool_calls: StrictBool | None = None
+    response_format: ResponseFormat | None = None
+
+    def options(self) -> CompletionOptions | None:
+        """None khi request chỉ là chat thường. tool_choice và parallel_tool_calls chỉ có nghĩa khi có tools."""
+        tools = tuple(tool.model_dump(exclude_none=True) for tool in self.tools or ())
+        choice = self.tool_choice.model_dump() if isinstance(self.tool_choice, NamedToolChoice) else self.tool_choice
+        output = self.response_format
+        if not tools and (output is None or output.type == "text"):
+            return None
+        return CompletionOptions(
+            tools=tools,
+            tool_choice=choice if tools else None,
+            parallel_tool_calls=self.parallel_tool_calls if tools else None,
+            response_format=output.model_dump(exclude_none=True) if output and output.type != "text" else None,
+        )
+
+    def tool_error(self) -> str | None:
+        """Lỗi ngữ nghĩa mà mọi provider đều từ chối: báo sớm, trước khi tốn tiền gọi."""
+        names = [tool.function.name for tool in self.tools or ()]
+        if len(set(names)) != len(names):
+            return "Tool names must be unique"
+        if isinstance(self.tool_choice, NamedToolChoice) and self.tool_choice.function.name not in names:
+            return "tool_choice names a function that is not in tools"
+        if self.tool_choice == "required" and not names:
+            return "tool_choice 'required' needs at least one tool"
+        pending: set[str] = set()
+        for index, message in enumerate(self.messages):
+            if message.role == "tool":
+                if message.tool_call_id not in pending:
+                    return f"messages[{index}] does not answer a tool call of the preceding assistant message"
+                pending.discard(message.tool_call_id)
+                continue
+            if pending:
+                return f"messages[{index}] comes before every preceding tool call has a tool message"
+            ids = [call.id for call in message.tool_calls or ()]
+            if len(set(ids)) != len(ids):
+                return f"messages[{index}] repeats a tool call id"
+            pending = set(ids)
+        return "Every tool call needs a tool message with its result" if pending else None
 
 
 class PlaygroundModels(BaseModel):

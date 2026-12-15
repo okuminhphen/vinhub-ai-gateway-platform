@@ -152,7 +152,7 @@ class IrtRouterClient:
 
     async def decide(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         candidates: list[str],
         *,
         mode: str | None = None,
@@ -162,11 +162,14 @@ class IrtRouterClient:
         deadline_unix_ms: int | None = None,
         tools: list[dict[str, Any]] | None = None,
         response_format: dict[str, Any] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], int]:
         """Quyết định của router (chỉ trong `candidates`) và độ trễ gọi router (ms)."""
         payload: dict[str, Any] = {"model": "auto", "messages": messages, "candidates": candidates}
         if tools:
             payload["tools"] = tools
+            if tool_choice is not None:
+                payload["tool_choice"] = tool_choice
         if response_format:
             payload["response_format"] = response_format
         mode = mode or self.mode
@@ -190,11 +193,23 @@ class IrtRouterClient:
         return out, latency_ms
 
 
-def _router_messages(messages: list[ChatMessage]) -> list[dict[str, str]]:
+def _router_messages(messages: list[ChatMessage]) -> list[dict[str, Any]]:
     """Hội thoại gửi router, đã che PII (router có thể chạy ở máy khác)."""
-    from src.services.prompt_routing import redact_pii  # tránh vòng import lúc nạp gói smart_routing
+    from src.services.prompt_routing import map_message, redact_pii  # tránh vòng import lúc nạp gói smart_routing
 
-    return [{"role": m.role, "content": redact_pii(m.content)} for m in messages]
+    return [map_message(m, redact_pii).wire() for m in messages]
+
+
+def _router_options(
+    tools: list[dict[str, Any]] | None, response_format: dict[str, Any] | None,
+    tool_choice: str | dict[str, Any] | None,
+) -> dict[str, Any]:
+    from src.services.prompt_routing import map_json_strings, redact_pii
+
+    return {
+        "tools": map_json_strings(tools, redact_pii), "response_format": map_json_strings(response_format, redact_pii),
+        "tool_choice": tool_choice,
+    }
 
 
 class IrtRouter:
@@ -229,6 +244,7 @@ class IrtRouter:
         available_model_ids: Collection[str] | None = None,
         tools: list[dict[str, Any]] | None = None,
         response_format: dict[str, Any] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
         max_output_tokens: int | None = None,
         expected_output_tokens: int | None = None,
         max_latency_ms: int | None = None,
@@ -296,7 +312,7 @@ class IrtRouter:
                     max_cost_usd=float(objective.max_estimated_cost_usd) if objective.max_estimated_cost_usd is not None else None,
                     max_latency_ms=max_latency_ms,
                     deadline_unix_ms=deadline_unix_ms,
-                    tools=tools, response_format=response_format,
+                    **_router_options(tools, response_format, tool_choice),
                 )
             chain_names = [out["model"], *(n for n in out.get("fallback_chain", []) if n != out["model"])]
             chain = [n for n in dict.fromkeys(chain_names) if n in known]

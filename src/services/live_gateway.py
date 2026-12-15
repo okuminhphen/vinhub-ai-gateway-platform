@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from src.models.f02 import CallerContext, ChatMessage
+from src.models.f02 import CallerContext, ChatMessage, CompletionOptions
 from src.services.gateway import Gateway
 from src.services.live_demo import LiveDemoSettings, validate_input
 from src.services.observability import classifier_model_identifier
@@ -22,9 +22,12 @@ class LocalDemoGateway(Gateway):
     async def route(
         self, caller: CallerContext, messages: list[ChatMessage], temperature: float | None,
         *, model: str = "auto", request_id: str | None = None, max_output_tokens: int | None = None,
+        options: CompletionOptions | None = None,
     ) -> dict:
         # Resolve app scope before revealing validation or catalog details.
         self._policy(caller)
+        if options is not None or any(message.tool_calls or message.tool_call_id for message in messages):
+            raise RoutingError(400, "VALIDATION_ERROR", "The local demo catalog supports text chat only")
         try:
             validate_input(self.config, [m.model_dump() for m in self._strip_fault_tag(messages)])
         except ValueError:

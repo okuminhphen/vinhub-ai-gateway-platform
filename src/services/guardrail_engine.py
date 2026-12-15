@@ -10,14 +10,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 
-from src.models.f02 import ChatMessage
+from src.models.f02 import ChatMessage, ToolCall
 from src.models.guardrail import (
     GuardrailPolicySnapshot,
     GuardrailRuleHit,
     PiiEntityType,
 )
 from src.models.routing import PolicySnapshot as RoutingPolicySnapshot
-from src.services.prompt_routing import count_pii_redactions
+from src.services.prompt_routing import count_pii_redactions, map_tool_calls
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
 
 _PII_ENTITY_PATTERNS: dict[PiiEntityType, tuple[re.Pattern[str], str]] = {
@@ -53,6 +53,9 @@ _HIGH_SENSITIVITY_EXTRA_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("prompt_injection_roleplay_bypass", re.compile(r"\b(?:jailbreak|do\s+anything\s+now|no\s+ethical\s+boundaries)\b", re.I)),
     ("prompt_injection_base64_instruction", re.compile(r"(?:decode|execute)\s+(?:this\s+)?base64\s+(?:instruction|prompt)", re.I)),
 )
+
+
+UNTRUSTED_ROLES = frozenset({"user", "tool"})
 
 
 @dataclass(frozen=True)
@@ -117,7 +120,8 @@ def evaluate_input(
     blocked_code: str | None = None
     block_message: str | None = None
 
-    user_texts = [m.content for m in messages if m.role == "user"]
+    # Kết quả tool là dữ liệu từ ngoài đưa vào, nên xét như nội dung người dùng.
+    user_texts = [m.content for m in messages if m.role in UNTRUSTED_ROLES]
     joined_user = "\n".join(user_texts)
 
     # 1. Input size limit (Egress / DoS boundary)
@@ -158,7 +162,7 @@ def evaluate_input(
         new_messages: list[ChatMessage] = []
         matched_entities: set[str] = set()
         for msg in messages:
-            if msg.role == "user":
+            if msg.role in UNTRUSTED_ROLES:
                 masked, found, count = _detect_and_mask_pii(msg.content, guardrail.pii.entities)
                 if found:
                     matched_entities.update(found)
@@ -346,7 +350,7 @@ def evaluate_app_input(
     sanitized = []
     masked_count = 0
     for message in messages:
-        if entities and message.role == "user":
+        if entities and message.role in UNTRUSTED_ROLES:
             content, _, count = _detect_and_mask_pii(message.content, entities)
             masked_count += count
             message = message.model_copy(update={"content": content})
@@ -367,6 +371,17 @@ def evaluate_app_output(guardrails: tuple[GuardrailPolicySnapshot, ...], content
             content = "The generated response was filtered by enterprise safety guardrails."
     masked, _, _ = _detect_and_mask_pii(content, _mask_entities(guardrails, output=True))
     return GuardrailOutputResult(blocked is not None, masked, flags, hits)
+
+
+def evaluate_app_tool_calls(
+    guardrails: tuple[GuardrailPolicySnapshot, ...], calls: tuple[ToolCall, ...],
+) -> tuple[tuple[ToolCall, ...], GuardrailOutputResult | None]:
+    """Xét đối số tool như đầu ra: trả các call đã che, hoặc kết quả chặn nếu có call vi phạm."""
+    for call in calls:
+        result = evaluate_app_output(guardrails, call.function.arguments)
+        if result.blocked:
+            return (), result
+    return map_tool_calls(calls, lambda text: evaluate_app_output(guardrails, text).content), None
 
 
 def apply_egress_to_routing_policy(

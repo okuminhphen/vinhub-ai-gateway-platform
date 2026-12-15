@@ -38,7 +38,7 @@ def extract_request_metadata(
     has_images: bool = False,
     has_audio: bool = False,
 ) -> RequestMetadata:
-    total_input = sum(estimate_tokens(m.content) + 4 for m in messages)
+    total_input = sum(sum(estimate_tokens(text) for text in m.texts()) + 4 for m in messages)
     tool_names: list[str] = []
     if tools:
         for tool in tools:
@@ -75,7 +75,8 @@ def extract_request_metadata(
         input_tokens=total_input,
         expected_output_tokens=expected_out,
         max_output_tokens=max_output_tokens,
-        has_tools=bool(tools),
+        # Lịch sử có tool call cũng cần model hiểu tool, dù lượt này không gửi tools.
+        has_tools=bool(tools) or any(m.tool_calls for m in messages),
         has_images=has_images,
         has_audio=has_audio,
         requires_structured_output=requires_structured,
