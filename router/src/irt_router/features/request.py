@@ -175,6 +175,18 @@ def parse_request_parts(raw_req: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def bo_lich_su(parsed: dict[str, Any]) -> dict[str, Any]:
+    """Phần dùng để đoán độ khó: system + tin user cuối, bỏ các lượt trước.
+
+    Bộ đoán chỉ học request một lượt. Giữ lịch sử làm lệch độ khó, và encoder chỉ đọc 512 token đầu nên hội thoại
+    dài đẩy mất câu hỏi mới nhất. Request một lượt không đổi. Giá vẫn ước tính trên toàn bộ hội thoại.
+    """
+    if not parsed["prior_text"]:
+        return parsed
+    question = "\n\n".join(b for b in (parsed["system_text"], parsed["last_user"]) if b)
+    return {**parsed, "full_question": question, "prior_text": ""}
+
+
 def _split_user_question_and_doc(last_user: str) -> tuple[str, str]:
     s = (last_user or "").strip()
     if len(s) <= 350:

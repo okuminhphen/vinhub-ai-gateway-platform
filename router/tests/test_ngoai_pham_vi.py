@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from irt_router import paths
+from irt_router.features.request import bo_lich_su, parse_request_parts
 from irt_router.policy.engine import PolicyEngine, load_policies
 from irt_router.predictor.runtime import do_giong_train
 from irt_router.registry.models import build_state, read_registry
@@ -74,3 +75,15 @@ def test_do_giong_train():
 def test_bo_qua_tieng_anh(eng, cau, ngoai):
     """Train không có request thuần tiếng Anh: độ giống thấp là do ngôn ngữ → chọn như cũ. Câu không có chữ vẫn xét."""
     assert eng.decide({"question": cau}, _P(eng), PG, do_giong=0.80)["ngoai_pham_vi"] is ngoai
+
+
+def test_bo_doan_bo_lich_su_hoi_thoai():
+    """Bộ đoán chỉ học request một lượt: cùng câu hỏi thì có lịch sử hay không cũng phải cho cùng đầu vào."""
+    dau, cuoi = {"role": "system", "content": "Trợ lý"}, {"role": "user", "content": "1 + 1 = mấy"}
+    cu = [{"role": "user", "content": "xin chào"}, {"role": "assistant", "content": "Chào bạn. " * 500}]
+    mot = parse_request_parts({"messages": [dau, cuoi]})
+    nhieu = parse_request_parts({"messages": [dau, *cu, cuoi]})
+    assert bo_lich_su(mot) is mot
+    assert bo_lich_su(nhieu)["full_question"] == mot["full_question"]
+    ket_qua_tool = [{"role": "assistant", "content": None, "tool_calls": []}, {"role": "tool", "content": "42"}]
+    assert bo_lich_su(parse_request_parts({"messages": [dau, *cu, cuoi, *ket_qua_tool]}))["full_question"] == mot["full_question"]

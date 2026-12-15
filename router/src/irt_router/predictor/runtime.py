@@ -32,7 +32,7 @@ import scipy.special
 from .. import paths
 from ..core.calibration import apply_calibrator
 from ..embedding.encoder import SentenceEncoder
-from ..features.request import extract_all_features_from_parsed, parse_request_parts, transform_feature_matrix
+from ..features.request import bo_lich_su, extract_all_features_from_parsed, parse_request_parts, transform_feature_matrix
 from ..features.text import format_request_text
 from ..registry.models import build_state, read_registry
 
@@ -104,7 +104,7 @@ class PredictorRuntime:
     def _batch_item_params(self, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not requests:
             return []
-        parsed = [parse_request_parts(req) for req in requests]
+        parsed = [bo_lich_su(parse_request_parts(req)) for req in requests]
         sequences = []
         feature_rows = []
         for item in parsed:
