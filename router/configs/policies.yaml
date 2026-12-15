@@ -1,48 +1,49 @@
-# Chính sách định tuyến v3 (mặc định, chốt 10/12/2026): bộ đoán artifacts/predictor/v3 (hiệu chỉnh isotonic), quy tắc lambda.
-#
-# Hai quy tắc chọn, cả hai được giữ (đổi bằng selection_rule ở đây, theo chế độ, hoặc
-# metadata.selection_rule / header x-router-selection-rule của từng request):
-#   threshold  rẻ nhất có P ≥ τ; không có thì P cao nhất
-#   lambda     max P − λ × giá_ước_tính / lambda_cost_ref_usd; dam_bao_cao chỉ xét model P ≥ lambda_floor (λ lớn: model rẻ nhất trong số đó)
-# 5 mức chọn trên OOF của v3 với P isotonic (1.988 câu train đủ 12 ô), scripts/v3/chia_muc.py:
-#   sieu_tiet_kiem tốn bằng model rẻ nhất (Haiku); dam_bao_cao đúng nhiều nhất trên OOF;
-#   3 mức giữa chia đều tiền theo thang log. τ của quy tắc ngưỡng tốn bằng λ cùng chế độ trên OOF.
-# Số liệu: reports/v3/ket_qua_v3.md
+# Chính sách định tuyến v6 (mặc định từ 15/12/2026): bộ đoán artifacts/predictor/v6, quy tắc lambda.
+#   lambda     max P − λ × giá_ước_tính / lambda_cost_ref_usd; dam_bao_cao chỉ xét model P ≥ lambda_floor
+#   threshold  rẻ nhất có P ≥ τ; dùng khi client gửi tau hoặc selection_rule=threshold
+# λ chọn trên OOF của bộ request v6; tiet_kiem và can_bang chỉnh tay cho rẻ hơn.
+# ngoai_pham_vi: câu tiếng Việt không giống câu train nào (độ giống < nguong) đi thẳng `model`, chỉ ở các chế độ trong `modes`.
 
 default_mode: can_bang
 selection_rule: lambda
-lambda_cost_ref_usd: 0.00872574        # giá trung bình 1 request của Carbon trên train (đã soát)
-
+lambda_cost_ref_usd: 0.00872574
 modes:
   sieu_tiet_kiem:
     tau: 0.05
-    lambda: 33.66
-    description: "Giá ngang model rẻ nhất (Haiku), đúng hơn Haiku. Hợp chat thường, thử nghiệm."
+    lambda: 22.1151
+    description: Giá ngang model rẻ nhất (Haiku), đúng hơn Haiku. Hợp chat thường,
+      thử nghiệm.
   tiet_kiem:
-    tau: 0.65
-    lambda: 1.724
-    description: "Ưu tiên tiền, chấp nhận sai thêm vài phần trăm."
+    tau: 0.656
+    lambda: 1.2
+    description: Ưu tiên tiền, chấp nhận sai thêm vài phần trăm.
   can_bang:
-    tau: 0.815
-    lambda: 0.4029
-    description: "Mặc định."
+    tau: 0.713
+    lambda: 0.5388
+    description: Mặc định.
   dam_bao:
-    tau: 0.922
-    lambda: 0.1260
-    description: "Chất lượng gần model mạnh nhất với ít tiền hơn nhiều."
-    hitl_if_max_p_below: 0.80
+    tau: 0.9
+    lambda: 0.0828
+    description: Chất lượng gần model mạnh nhất với ít tiền hơn nhiều.
+    hitl_if_max_p_below: 0.8
     hitl_pick_highest_p: true
   dam_bao_cao:
-    tau: 0.975
-    lambda: 14.53
+    tau: 0.988
+    lambda: 0.0105
     lambda_floor: 0.975
-    description: "Đúng ngang model mạnh nhất với khoảng nửa tiền. Y tế, pháp lý, tài chính."
-    hitl_if_max_p_below: 0.90
+    description: Đúng ngang model mạnh nhất với khoảng nửa tiền. Y tế, pháp lý, tài
+      chính.
+    hitl_if_max_p_below: 0.9
     hitl_pick_highest_p: true
-
 mappings:
   app_id: {}
 pii_allowed_providers: []
 chars_per_token:
   in_vi: 2.851
   in_en: 4.087
+ngoai_pham_vi:
+  nguong: 0.85
+  model: deepseek-v4-flash
+  modes:
+  - tiet_kiem
+  - can_bang

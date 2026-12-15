@@ -262,6 +262,7 @@ Gateway chỉ xử lý Chat Completions dạng văn bản. Endpoint chưa hỗ t
 - Chạy `python scripts/check_local.py` từ thư mục gốc để dùng cùng bộ kiểm tra với CI. Xem các tùy chọn chạy từng bước trong [hướng dẫn đóng góp](CONTRIBUTING.md).
 - Job backend CI có PostgreSQL test riêng. Khi chạy local, đặt `P135_TEST_POSTGRES_URL` hoặc dùng `python scripts/check_local.py --infra` để chuẩn bị hạ tầng. Các ca PostgreSQL được bỏ qua nếu thiếu URL test.
 - `make eval-strict` chạy hồi quy F05 bằng fixture và ghi báo cáo vào `data/evaluation/fixture/`.
+- Router đang chạy bộ đoán v6 (từ 15/12/2026): trên 139 request test, `can_bang` đúng 96,4% với 3,7% chi phí so với dùng Gemini 4 Carbon cho mọi câu ([chi tiết](router/README.md)). Số liệu dưới đây và các báo cáo được dẫn là của bản v3 trước đó.
 - Router IRT v3 trên 304 câu test (12 model đều trả lời và được chấm): chế độ mặc định `can_bang` đúng 96,4% với 8,7% chi phí so với dùng Gemini 4 Carbon cho mọi câu (98,4%). Ở cùng mức chi phí với Claude Haiku 5.5 (1,7%), router đúng 92,4% so với 90,1%. [Báo cáo đánh giá G3](docs/g3/evaluation-metrics.md#router-irt-v3-đang-chạy) · [Kết quả router v3](router/docs/v3/ket_qua_v3.md)
 - Xem [hướng dẫn eval fixture và live](eval/README.md) cùng [hồ sơ benchmark đã lưu](eval/handoff/README.md#kết-quả-đã-có).
 - [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md) ghi 5 ca chạy qua Playground và Gateway API. Mỗi ca có thao tác, kết quả mong đợi, output thực tế và nguồn đối chiếu.

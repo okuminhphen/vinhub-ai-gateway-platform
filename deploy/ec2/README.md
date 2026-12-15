@@ -29,7 +29,7 @@ Gateway mặc định dùng `32768` byte ước lượng cho đầu vào và `0,
 
 ## Router IRT
 
-Request `model="auto"` do service `router` chọn model. Mã ở thư mục `router/` của repo này (bộ đoán v3): encoder `multilingual-e5-small` và LightGBM chạy trên CPU, không gọi LLM, không cần khóa API. Router chỉ trả tên model; backend gọi thẳng API của hãng sở hữu model bằng key riêng (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, `DASHSCOPE_API_KEY`). Hãng thiếu key thì router không chọn model của hãng đó. Cần khoảng 2 GB RAM trống (ví dụ `t3.medium` nếu chung máy với backend và PostgreSQL). Ảnh nặng khoảng 2,5 GB vì chứa sẵn torch CPU và encoder, nên chạy không cần mạng.
+Request `model="auto"` do service `router` chọn model. Mã ở thư mục `router/` của repo này (bộ đoán v6): encoder `multilingual-e5-small` và LightGBM chạy trên CPU, không gọi LLM, không cần khóa API. Router chỉ trả tên model; backend gọi thẳng API của hãng sở hữu model bằng key riêng (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, `DASHSCOPE_API_KEY`). Hãng thiếu key thì router không chọn model của hãng đó. Cần khoảng 2 GB RAM trống (ví dụ `t3.medium` nếu chung máy với backend và PostgreSQL). Ảnh nặng khoảng 2,5 GB vì chứa sẵn torch CPU và encoder, nên chạy không cần mạng.
 
 Encoder (~470 MB) không nằm trong git: lúc build, Dockerfile tải nó từ Hugging Face và đóng vào ảnh. Build ảnh một lần ở máy có mạng, đẩy lên registry rồi đặt `EC2_ROUTER_IMAGE`:
 

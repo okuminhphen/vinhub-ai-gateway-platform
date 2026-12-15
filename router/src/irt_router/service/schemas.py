@@ -39,6 +39,8 @@ class RouteResponse(BaseModel):
     p_group: dict[str, float]
     a: float | None
     b: float | None
+    do_giong: float | None = None
+    ngoai_pham_vi: bool = False
     reason: str
     fallback: bool
     hitl_required: bool

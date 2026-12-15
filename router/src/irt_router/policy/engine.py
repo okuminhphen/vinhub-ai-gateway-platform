@@ -9,6 +9,8 @@ Thứ tự áp dụng cho một request:
   (5) Chọn (selection_rule, đặt trong policies.yaml, theo chế độ, hoặc metadata/header x-router-selection-rule):
         threshold: rẻ nhất có P ≥ τ và trễ ước tính ≤ L; không đạt thì P cao nhất thỏa L; không thỏa L thì nhanh nhất
         lambda:    max P − λ × giá_ước_tính / lambda_cost_ref_usd trong các model thỏa L (và P ≥ lambda_floor nếu có)
+        ngoai_pham_vi (tùy chọn, chỉ quy tắc lambda): request không giống câu train nào (độ giống < ngưỡng) thì P không
+                   đáng tin (trừ câu tiếng Anh) → đi thẳng model cố định, nếu model đó qua được mọi bước lọc
   (6) Chuỗi dự phòng khi gọi model lỗi / quá thời gian
   (7) Trả đủ thông tin để ghi log quyết định
 
@@ -212,7 +214,7 @@ class PolicyEngine:
 
     # ------------------------------------------------------------ chọn
     def decide(self, req: dict[str, Any], P: dict[str, float] | None, p_group: dict[str, float] | None,
-               headers: dict[str, str] | None = None) -> dict[str, Any]:
+               headers: dict[str, str] | None = None, do_giong: float | None = None) -> dict[str, Any]:
         cm = extract_client_metadata(req, headers)
         sig = infer_signals(req, self.policies.get("chars_per_token"))
         if cm["stream"]:
@@ -223,7 +225,7 @@ class PolicyEngine:
             return {"direct_bypass": True, "model": m, "mode": "direct_model", "mode_source": f"request.model={m}",
                     "tau": None, "max_latency_s": None, "max_cost_usd": cm["max_cost_usd"], "hitl_required": False,
                     "fallback": False, "fallback_chain": [], "reason": "request.model chỉ định model, bỏ qua định tuyến",
-                    "rejected_models": {}, "est_latency_s": {}, "est_cost_usd": {}, "signals": sig, "client_metadata": cm}
+                    "rejected_models": {}, "est_latency_s": {}, "est_cost_usd": {}, "ngoai_pham_vi": False, "signals": sig, "client_metadata": cm}
         assert P is not None and p_group is not None
 
         rejected: dict[str, list[str]] = collections.defaultdict(list)
@@ -307,7 +309,16 @@ class PolicyEngine:
             lat_ok = list(candidates)
         lat_ok = [m for m in self.order_cheap if m in set(lat_ok)]
 
-        if hitl and mode.get("hitl_pick_highest_p", True):
+        npv = self.policies.get("ngoai_pham_vi") or {}
+        # train không có request thuần tiếng Anh nên độ giống của câu tiếng Anh luôn thấp: không kết luận được, chọn như thường
+        tieng_anh = sig["language"] == "en" and any(c.isalpha() for c in parse_request_parts(req)["full_question"])
+        ngoai = (bool(npv) and not tieng_anh and do_giong is not None and do_giong < float(npv["nguong"]) and rule == "lambda"
+                 and mode_name in npv["modes"] and npv["model"] in lat_ok)
+
+        if ngoai:
+            chosen, fallback = npv["model"], budget_fallback
+            reason = f"ngoài phạm vi đã học (độ giống {do_giong:.3f} < {float(npv['nguong']):g}); đi model cố định"
+        elif hitl and mode.get("hitl_pick_highest_p", True):
             pool = lat_ok or candidates
             chosen = max(pool, key=lambda m: (P[m], -self.order_cheap.index(m)))
             fallback, reason = True, f"HITL: max P={max_p:.4f} < {hitl_thresh}; chọn P cao nhất ({chosen})"
@@ -347,7 +358,7 @@ class PolicyEngine:
             "direct_bypass": False, "model": chosen, "mode": mode_name, "mode_source": mode_src,
             "predicted_group": g_hat, "tau": round(tau, 4), "max_latency_s": max_lat_s, "max_cost_usd": max_cost,
             "stream_ttfat_only": stream_ttfat_only, "hitl_required": hitl, "fallback": fallback,
-            "budget_fallback": budget_fallback, "fallback_chain": rem_q + rem_o + rem_r, "reason": reason,
+            "budget_fallback": budget_fallback, "ngoai_pham_vi": ngoai, "fallback_chain": rem_q + rem_o + rem_r, "reason": reason,
             "rejected_models": {m: r for m, r in rejected.items() if r},
             "est_latency_s": est_lat, "est_cost_usd": {m: round(v, 7) for m, v in est_cost.items()},
             "signals": sig, "client_metadata": cm,

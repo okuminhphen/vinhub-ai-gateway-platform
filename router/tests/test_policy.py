@@ -23,18 +23,18 @@ def _P(order, high_from: int):
 
 def test_default_mode_and_tau(engine):
     P = _P(engine.order_cheap, 3)
-    pg = {"Biến đổi": 0.9, "Hành động": 0.02, "Kiến thức": 0.02, "Suy luận": 0.02, "Sáng tạo": 0.02, "Đọc": 0.02}
+    pg = {"Biến đổi": 0.9, "Hành động": 0.02, "Suy luận": 0.02, "Sáng tạo": 0.02, "Đọc": 0.02}
     d = engine.decide({"question": "xin chào", "metadata": {"selection_rule": "threshold"}}, P, pg)
-    assert d["mode"] == "can_bang" and d["tau"] == 0.815
+    assert d["mode"] == "can_bang" and d["tau"] == 0.713
     assert d["model"] == engine.order_cheap[3]
     assert d["fallback_chain"][0] == engine.order_cheap[4]
 
 
 def test_lambda_rule_default(engine):
-    """Mặc định v3: max P − λ × giá / giá tham chiếu."""
+    """Mặc định: max P − λ × giá / giá tham chiếu."""
     assert engine.policies["selection_rule"] == "lambda"
     P = _P(engine.order_cheap, 3)
-    pg = {"Biến đổi": 0.9, "Hành động": 0.02, "Kiến thức": 0.02, "Suy luận": 0.02, "Sáng tạo": 0.02, "Đọc": 0.02}
+    pg = {"Biến đổi": 0.9, "Hành động": 0.02, "Suy luận": 0.02, "Sáng tạo": 0.02, "Đọc": 0.02}
     d = engine.decide({"question": "xin chào"}, P, pg)
     lam = engine.policies["modes"]["can_bang"]["lambda"]
     ref = engine.policies["lambda_cost_ref_usd"]
@@ -49,17 +49,17 @@ def test_lambda_rule_default(engine):
 
 def test_tau_override_and_mode(engine):
     P = _P(engine.order_cheap, 3)
-    pg = {g: 1 / 6 for g in ("Biến đổi", "Hành động", "Kiến thức", "Suy luận", "Sáng tạo", "Đọc")}
+    pg = {g: 1 / 5 for g in ("Biến đổi", "Hành động", "Suy luận", "Sáng tạo", "Đọc")}
     d = engine.decide({"question": "a", "metadata": {"tau": 0.2}}, P, pg)
     assert d["model"] == engine.order_cheap[0]
     d2 = engine.decide({"question": "a", "metadata": {"mode": "dam_bao_cao"}}, P, pg)
-    assert d2["mode"] == "dam_bao_cao" and d2["tau"] == 0.975
+    assert d2["mode"] == "dam_bao_cao" and d2["tau"] == 0.988
     with pytest.raises(ValueError):
         engine.decide({"question": "a", "metadata": {"mode": "khong_co"}}, P, pg)
 
 
 def test_hitl_dam_bao_cao(engine):
-    pg = {g: 1 / 6 for g in ("Biến đổi", "Hành động", "Kiến thức", "Suy luận", "Sáng tạo", "Đọc")}
+    pg = {g: 1 / 5 for g in ("Biến đổi", "Hành động", "Suy luận", "Sáng tạo", "Đọc")}
     P = {m: 0.5 for m in engine.order_cheap}
     d = engine.decide({"question": "a", "metadata": {"mode": "dam_bao_cao"}}, P, pg)
     assert d["mode"] == "dam_bao_cao" and d["hitl_required"] is True and d["fallback"] is True
@@ -71,7 +71,7 @@ def test_direct_model_bypass(engine):
 
 
 def test_allowed_providers_filter(engine):
-    pg = {g: 1 / 6 for g in ("Biến đổi", "Hành động", "Kiến thức", "Suy luận", "Sáng tạo", "Đọc")}
+    pg = {g: 1 / 5 for g in ("Biến đổi", "Hành động", "Suy luận", "Sáng tạo", "Đọc")}
     P = {m: 0.99 for m in engine.order_cheap}
     d = engine.decide({"question": "a", "metadata": {"allowed_providers": ["openai"]}}, P, pg)
     assert engine.registry["vendor"][d["model"]] == "openai"
@@ -79,7 +79,7 @@ def test_allowed_providers_filter(engine):
 
 
 def test_max_cost_budget(engine):
-    pg = {g: 1 / 6 for g in ("Biến đổi", "Hành động", "Kiến thức", "Suy luận", "Sáng tạo", "Đọc")}
+    pg = {g: 1 / 5 for g in ("Biến đổi", "Hành động", "Suy luận", "Sáng tạo", "Đọc")}
     P = {m: 0.3 for m in engine.order_cheap}
     P[engine.order_cheap[-1]] = 0.99
     d = engine.decide({"question": "a", "metadata": {"max_cost_usd": 0.0002}}, P, pg)
@@ -88,7 +88,7 @@ def test_max_cost_budget(engine):
 
 
 def test_pii_detected(engine):
-    pg = {g: 1 / 6 for g in ("Biến đổi", "Hành động", "Kiến thức", "Suy luận", "Sáng tạo", "Đọc")}
+    pg = {g: 1 / 5 for g in ("Biến đổi", "Hành động", "Suy luận", "Sáng tạo", "Đọc")}
     P = {m: 0.99 for m in engine.order_cheap}
     d = engine.decide({"question": "email tôi là a.b@gmail.com, gọi 0912345678"}, P, pg)
     assert d["signals"]["has_pii"] and "EMAIL" in d["signals"]["pii_types"]

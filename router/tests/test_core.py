@@ -137,5 +137,5 @@ def test_fit_new_model_fixed_ab():
 def test_fit_from_params_real_file():
     params = json.loads((paths.PREDICTOR_DIR / "irt_params.json").read_text(encoding="utf-8"))
     fit = Fit.from_params(params)
-    assert len(fit.items) == 3561 and len(fit.groups) == 6 and len(fit.models) == 12
+    assert len(fit.items) == 1485 and len(fit.groups) == 5 and len(fit.models) == 12
     assert np.all(fit.a > 0)

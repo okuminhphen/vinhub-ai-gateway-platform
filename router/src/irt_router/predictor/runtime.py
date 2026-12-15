@@ -5,6 +5,7 @@ Gói gồm:
     feature_scaler.json  danh sách cột đặc trưng (31 gốc + C4)
     lgbm_bundle.pkl      PCA + 3 LightGBM (nhóm, b, log a)
     calibrator.json      isotonic P_raw → P
+    pham_vi.npz          (tùy chọn, v6) vector câu train để đo độ giống; không có → không nhận câu ngoài phạm vi
 
 Đường đi mỗi request:
     request → parse → text B1 → e5 → vector 384 ─┐
@@ -36,6 +37,13 @@ from ..features.text import format_request_text
 from ..registry.models import build_state, read_registry
 
 
+def do_giong_train(emb: np.ndarray, train: np.ndarray, k: int) -> float:
+    """Trung bình cosine với k câu train gần nhất (`train` đã chuẩn hóa). Thấp = câu ngoài phạm vi đã học."""
+    v = np.asarray(emb, dtype=np.float64)
+    sim = train @ (v / max(float(np.linalg.norm(v)), 1e-12))
+    return float(np.sort(sim)[-k:].mean())
+
+
 class PredictorRuntime:
     def __init__(self, predictor_dir: Path | None = None, registry_path: Path | None = None,
                  backend: str = "torch") -> None:
@@ -56,6 +64,10 @@ class PredictorRuntime:
         with (self.dir / "lgbm_bundle.pkl").open("rb") as fp:
             self.bundle = pickle.load(fp)
         self.groups: list[str] = list(self.cfg["groups"])
+        self.pham_vi: tuple[np.ndarray, int] | None = None
+        if (self.dir / "pham_vi.npz").exists():
+            with np.load(self.dir / "pham_vi.npz") as z:
+                self.pham_vi = (z["emb"].astype(np.float64), int(z["k"]))
         # "sigma_b" (v3) hoặc "isotonic" (v1/v2). Đặt IRT_ROUTER_UNCERTAINTY=isotonic để chạy v3 với bảng isotonic.
         self.uncertainty = os.environ.get("IRT_ROUTER_UNCERTAINTY") or self.cfg.get("uncertainty", "isotonic")
         self.sigma_cfg = self.cfg.get("sigma_b", {})
@@ -115,7 +127,8 @@ class PredictorRuntime:
             sigma = np.abs(q90 - q10) / float(self.sigma_cfg["z_span"]) * float(self.sigma_cfg["scale"])
         return [
             {"p_group": groups[i], "b": float(difficulties[i]), "log_a": float(log_a),
-             "a": math.exp(float(log_a)), "sigma_b": float(sigma[i]), "parsed": parsed[i]}
+             "a": math.exp(float(log_a)), "sigma_b": float(sigma[i]), "parsed": parsed[i],
+             "do_giong": do_giong_train(embeddings[i], *self.pham_vi) if self.pham_vi else None}
             for i, log_a in enumerate(log_discriminations)
         ]
 
@@ -146,7 +159,7 @@ class PredictorRuntime:
             "p_group": {self.groups[g]: float(ip["p_group"][g]) for g in range(len(self.groups))},
             "predicted_group": self.groups[int(np.argmax(ip["p_group"]))],
             "b": ip["b"], "a": ip["a"], "log_a": ip["log_a"], "sigma_b": ip["sigma_b"],
-            "order_cheap": order,
+            "order_cheap": order, "do_giong": ip["do_giong"],
         }
 
     def predict_for_theta(self, req: dict[str, Any], theta_by_group: dict[str, float]) -> float:

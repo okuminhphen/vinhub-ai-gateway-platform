@@ -107,9 +107,9 @@ class RouterService:
             if len(txt) > int(self.cfg.get("max_question_chars", 2_000_000)):
                 raise ValueError("nội dung request quá dài")
             pred = await self.inference.predict(self.runtime.predict, req, deadline=deadline)
-            pol = self.policy.decide(req, pred["P"], pred["p_group"], headers)
+            pol = self.policy.decide(req, pred["P"], pred["p_group"], headers, pred["do_giong"])
         else:
-            pred = {"P": {}, "p_group": {}, "a": None, "b": None, "predicted_group": None}
+            pred = {"P": {}, "p_group": {}, "a": None, "b": None, "predicted_group": None, "do_giong": None}
             pol = self.policy.decide(req, None, None, headers)
         st = self.runtime.state
         out = {
@@ -119,6 +119,7 @@ class RouterService:
             "direct_bypass": pol["direct_bypass"], "mode": pol["mode"], "mode_source": pol["mode_source"],
             "tau": pol["tau"], "predicted_group": pred.get("predicted_group"),
             "P": pred["P"], "p_group": pred["p_group"], "a": pred["a"], "b": pred["b"],
+            "do_giong": pred["do_giong"], "ngoai_pham_vi": pol["ngoai_pham_vi"],
             "reason": pol["reason"], "fallback": pol["fallback"], "hitl_required": pol["hitl_required"],
             "fallback_chain": pol["fallback_chain"], "rejected_models": pol["rejected_models"],
             "est_latency_s": pol["est_latency_s"], "est_cost_usd": pol["est_cost_usd"],
@@ -139,7 +140,8 @@ class RouterService:
                "q_chars": len(txt), "model": out["model"], "mode": out["mode"], "tau": out["tau"],
                "fallback": out["fallback"], "hitl_required": out["hitl_required"],
                "P": {k: round(v, 6) for k, v in out["P"].items()}, "p_group": {k: round(v, 6) for k, v in out["p_group"].items()},
-               "a": out["a"], "b": out["b"], "reason": out["reason"], "latency_ms": out["latency_ms"],
+               "a": out["a"], "b": out["b"], "reason": out["reason"],
+               "do_giong": out["do_giong"], "ngoai_pham_vi": out["ngoai_pham_vi"], "latency_ms": out["latency_ms"],
                "registry_version": out["registry_version"]}
         if self.cfg.get("log_text"):
             rec["question_masked"] = mask_pii(txt)
