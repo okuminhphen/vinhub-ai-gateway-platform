@@ -386,7 +386,7 @@ async def test_luna_runtime_sends_completion_cap_and_none_effort_on_wire(monkeyp
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("vendor", "model", "override"), [
     ("anthropic", "claude-haiku-5-5", None),
-    ("anthropic", "claude-opus-5-5", "none"),
+    ("anthropic", "claude-haiku-5-5", "none"),
     ("deepseek", "deepseek-v4-flash", None),
     ("openai", "gpt-6.2-sol", None),
 ])

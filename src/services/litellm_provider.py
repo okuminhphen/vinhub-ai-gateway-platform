@@ -138,6 +138,16 @@ def normalize_openai_reasoning_effort(model_name: str, effort: str) -> str:
     return effort
 
 
+def _anthropic_thinking(model_name: str) -> dict[str, Any]:
+    """Cách giảm suy nghĩ mà từng model Claude chấp nhận; gửi sai kiểu thì API trả 400 (đo 15/12)."""
+    if model_name.startswith("claude-sonnet-5-5"):
+        return {"thinking": {"type": "between_tools"}}
+    if model_name.startswith("claude-opus-5-5"):
+        # Opus 5.5 không cho tắt, và điểm cuối tương thích OpenAI không nhận "adaptive": để mặc định.
+        return {}
+    return {"thinking": {"type": "disabled"}}
+
+
 def groq_reasoning_effort(model_name: str) -> str | None:
     if model_name.startswith("openai/gpt-oss"):
         return "low"
@@ -281,7 +291,9 @@ def _strip_fence(text: str) -> str:
 
 
 def _rejects_temperature(binding: ModelBinding) -> bool:
-    # Claude từ 4.7 trả 400 với temperature dưới 1.
+    # GPT 6.x khi suy luận chỉ nhận temperature=1; Claude từ 4.7 trả 400 với temperature dưới 1.
+    if binding.vendor == "openai":
+        return openai_reasoning_model(binding.model_name) or binding.model_name.startswith("gpt-6")
     return binding.vendor == "anthropic" and not re.match(r"claude-(?:[a-z]+-)?(?:3|4-[0-6](?!\d))", binding.model_name)
 
 
@@ -339,9 +351,10 @@ class LiteLLMProvider:
         if binding.vendor == "anthropic":
             # Endpoint tương thích OpenAI của Anthropic bật suy nghĩ mặc định với Claude 5.x, đếm token suy nghĩ
             # vào max_tokens nhưng bỏ phần đó khỏi phản hồi: câu dài trả nội dung rỗng (finish_reason=length).
-            # reasoning_effort none/low không tắt được (đo 10/12); chỉ "thinking: disabled" tắt được.
+            # reasoning_effort none/low không tắt được (đo 10/12); phải dùng trường "thinking".
             options.pop("reasoning_effort", None)
-            options["extra_body"] = {"thinking": {"type": "disabled"}}
+            if thinking := _anthropic_thinking(binding.model_name):
+                options["extra_body"] = thinking
         if uses_tools and openai_reasoning and re.match(r"gpt-5\.[4-9]", binding.model_name):
             # Chat Completions của dòng này chỉ nhận function tools khi tắt suy luận.
             options["reasoning_effort"] = "none"
@@ -350,7 +363,7 @@ class LiteLLMProvider:
             options["extra_body"] = {"thinking": {"type": "disabled"}}
         options |= tool_options | output_options
         temperature = body.get("temperature")
-        if temperature is not None and not openai_reasoning and not _rejects_temperature(binding):
+        if temperature is not None and not _rejects_temperature(binding):
             if binding.vendor != "gemini" or "temperature" in (
                 litellm.get_supported_openai_params(model=f"gemini/{binding.model_name}") or ()
             ):

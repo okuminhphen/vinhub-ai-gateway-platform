@@ -180,3 +180,19 @@ def test_tool_history_requires_a_tool_capable_model():
     messages = [ChatMessage.model_validate(message) for message in history("call_a")]
     meta = extract_request_metadata(request_id="r", application_id="a", messages=messages)
     assert meta.has_tools
+
+
+@pytest.mark.parametrize("model, extra", [
+    ("claude-haiku-5-5", {"thinking": {"type": "disabled"}}),
+    ("claude-sonnet-5-5", {"thinking": {"type": "between_tools"}}),
+    ("claude-opus-5-5", None),
+])
+async def test_each_claude_model_gets_a_thinking_setting_it_accepts(monkeypatch, model, extra):
+    _, sent = await dispatch(monkeypatch, "anthropic", model, reply="ok")
+    assert sent.get("extra_body") == extra
+
+
+@pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-5.6-luna"])
+async def test_openai_reasoning_models_do_not_receive_temperature(monkeypatch, model):
+    _, sent = await dispatch(monkeypatch, "openai", model, reply="ok", temperature=0.2)
+    assert "temperature" not in sent
