@@ -1,4 +1,6 @@
 import { tr } from "./i18n";
+import { ROUTING_LEVELS } from "./routingLevels";
+import type { RoutingLevel } from "./routingLevels";
 // F02 API client — Auth, Applications, Keys, Playground (docs/Contracts.md mục 3.1).
 // Mặc định gọi backend thật. Đặt NEXT_PUBLIC_F02_MOCK=true để chạy bằng fixture (không cần backend).
 
@@ -57,7 +59,7 @@ export type SmartRoutingDecision = {
   selected_provider: string;
   fallback_models: string[];
   decision: {
-    source: "irt_router" | "jev" | "single_candidate" | "deterministic_fallback" | "explicit_model";
+    source: "irt_router" | "tool_loop" | "jev" | "single_candidate" | "deterministic_fallback" | "explicit_model";
     selection_probability: number | null;
     candidate_probabilities: Record<string, number>;
     candidate_count: number;
@@ -93,6 +95,8 @@ export type GatewayMetadata = {
   safety_flags?: string[];
   routing_decision?: SmartRoutingDecision | null;
 };
+/** Model và chi phí ước tính ở một mức độ; chỉ hỏi router, chưa gọi model. */
+export type LevelChoice = { level: RoutingLevel; model: string; estimated_cost_usd: string | null; source: string };
 export type Completion = {
   id: string;
   model: string;
@@ -183,8 +187,11 @@ const real = {
   publicModels: () => requestApi<{ items: ModelLabel[] }>("GET", "/models"),
   playgroundModels: (appId: string) =>
     requestApi<{ items: string[] }>("GET", `/applications/${encodeURIComponent(appId)}/playground/models`),
-  playground: (appId: string, messages: ChatMessage[], model = "auto", options: RequestOptions = {}) =>
-    requestApi<Completion>("POST", `/applications/${encodeURIComponent(appId)}/playground`, { messages, model, ...options }),
+  playground: (appId: string, messages: ChatMessage[], model = "auto", options: RequestOptions = {}, level?: RoutingLevel) =>
+    requestApi<Completion>("POST", `/applications/${encodeURIComponent(appId)}/playground`,
+      { messages, model, ...options, ...(level ? { routing_mode: level } : {}) }),
+  playgroundLevels: (appId: string, messages: ChatMessage[], options: RequestOptions = {}) =>
+    requestApi<{ items: LevelChoice[] }>("POST", `/applications/${encodeURIComponent(appId)}/playground/levels`, { messages, ...options }),
   /** Thu hồi phiên phía server (mọi thiết bị) rồi xoá token cục bộ, kể cả khi máy chủ không phản hồi. */
   async logout() {
     try {
@@ -291,6 +298,11 @@ function makeMock(): F02Api {
     },
     async playgroundModels(appId) {
       return { items: modelsForApp(appId) };
+    },
+    async playgroundLevels() {
+      return { items: ROUTING_LEVELS.map((level, index) => ({
+        level, model: index < 3 ? "model_balanced" : "model_strong", estimated_cost_usd: `0.000${index + 1}`, source: "irt_router",
+      })) };
     },
     async playground(appId, messages, model = "auto", options = {}) {
       const allowed = modelsForApp(appId);

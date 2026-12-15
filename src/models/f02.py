@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
@@ -64,6 +64,11 @@ class ApiKey(BaseModel):
         return self.expires_at is not None and self.expires_at <= (at or utcnow())
 
 
+# Mức độ của router IRT, từ rẻ nhất đến chắc nhất.
+RoutingMode = Literal["sieu_tiet_kiem", "tiet_kiem", "can_bang", "dam_bao", "dam_bao_cao"]
+ROUTING_LEVELS: tuple[RoutingMode, ...] = get_args(RoutingMode)
+
+
 class CallerContext(BaseModel):
     """Danh tính đã xác thực, dựng ở server. KHÔNG chứa bí mật key."""
 
@@ -76,6 +81,8 @@ class CallerContext(BaseModel):
     source: Literal["dashboard", "gateway_key"]
     local_playground: bool = False
     bypass_response_cache: bool = False
+    # Mức độ người dùng chọn trong Playground; None thì theo policy của ứng dụng.
+    routing_mode: RoutingMode | None = None
 
 
 # ---- HTTP schema ----
@@ -341,6 +348,12 @@ class PlaygroundRequest(BaseModel):
                 return f"messages[{index}] repeats a tool call id"
             pending = set(ids)
         return "Every tool call needs a tool message with its result" if pending else None
+
+
+class PlaygroundRunRequest(PlaygroundRequest):
+    """Riêng dashboard: chọn mức độ cho từng request. Gateway key luôn theo policy do Admin đặt."""
+
+    routing_mode: RoutingMode | None = None
 
 
 class PlaygroundModels(BaseModel):

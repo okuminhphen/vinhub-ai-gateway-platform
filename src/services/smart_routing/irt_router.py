@@ -10,6 +10,8 @@ Luồng (cùng chữ ký route() mà Gateway gọi):
      Router v3 tự chọn (P hiệu chỉnh isotonic, quy tắc P − λ × giá theo từng câu, chế độ suy từ policy) và
      trả `model` + `fallback_chain`, chỉ trong các model đã gửi.
   4. Gateway chạy model được chọn; lỗi thì chạy lần lượt theo `fallback_chain` của router.
+  Kết quả tool gửi lại (message cuối là tool): giữ model đã gọi tool, không hỏi router; người dùng hỏi câu
+  mới thì định tuyến lại. Dấu model nằm trong ID tool call nên không cần lưu trạng thái.
   5. Router không trả lời: ROUTER_DEFAULT_MODEL trước, rồi các model còn lại theo giá/độ trễ.
 
 Chế độ router: ROUTER_MODE nếu đặt; không thì theo chiến lược của policy: cost_optimized → tiet_kiem,
@@ -25,14 +27,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import Collection
 from datetime import datetime
+from hashlib import sha256
 from typing import Any
 
 import httpx
 
-from src.models.f02 import ChatMessage
+from src.models.f02 import ChatMessage, RoutingMode, ToolCall
 from src.services.smart_routing.candidate_filter import estimate_request_cost_usd, filter_candidates
 from src.services.smart_routing.contracts import (
     DecisionDetail,
@@ -57,6 +61,28 @@ MODE_BY_STRATEGY = {
     "latency_optimized": "can_bang",
     "custom": "can_bang",
 }
+
+
+_LOOP_TAG = re.compile(r"gw_([0-9a-f]{12})_")
+
+
+def _model_tag(model_id: str) -> str:
+    return sha256(model_id.encode()).hexdigest()[:12]
+
+
+def tag_tool_calls(calls: tuple[ToolCall, ...], model_id: str) -> tuple[ToolCall, ...]:
+    """Gắn dấu của model vào đầu ID tool call để request mang kết quả tool quay lại đúng model đó.
+
+    Dấu là hash nên không lộ tên model; phần ID gốc giữ nguyên vì Gemini để chữ ký suy luận trong đó.
+    """
+    return tuple(call.model_copy(update={"id": f"gw_{_model_tag(model_id)}_{call.id}"}) for call in calls)
+
+
+def tool_loop_tag(messages: list[ChatMessage]) -> str | None:
+    """Dấu model của vòng tool đang dở: message cuối là kết quả tool. Có câu hỏi mới thì None."""
+    last = messages[-1] if messages else None
+    match = _LOOP_TAG.match(last.tool_call_id or "") if last is not None and last.role == "tool" else None
+    return match.group(1) if match else None
 
 
 def irt_mode_for(objective: SmartRoutingObjective, override: str | None) -> str:
@@ -252,6 +278,7 @@ class IrtRouter:
         has_images: bool = False,
         has_audio: bool = False,
         at: datetime | None = None,
+        level: RoutingMode | None = None,
     ) -> FinalRoutingDecision:
         req_meta = extract_request_metadata(
             request_id=request_id, application_id=application_id, messages=messages, tools=tools,
@@ -282,6 +309,10 @@ class IrtRouter:
                 excluded_models=tuple(excluded),
             )
         eligible_ids = tuple(p.model_id for p in eligible)
+        if tag := tool_loop_tag(messages):
+            kept = next((p for p in eligible if _model_tag(p.model_id) == tag), None)
+            if kept is not None:
+                return self._tool_loop(req_meta, objective, kept, tuple(eligible), tuple(excluded), policy_version)
         if len(eligible) == 1:
             return self._single_candidate(req_meta, eligible[0], tuple(excluded), policy_version)
 
@@ -291,8 +322,9 @@ class IrtRouter:
 
         reasons: list[str] = [f"{len(eligible)} eligible models of the router's list after hard filters"]
         # ROUTER_MODE (nếu đặt) thắng; không thì suy từ chiến lược của policy.
-        mode = irt_mode_for(objective, self.client.mode)
-        tau = objective.min_selection_probability
+        # Người dùng chọn mức độ cho riêng request này thì mức đó thắng, kể cả ngưỡng τ của policy.
+        mode = level or irt_mode_for(objective, self.client.mode)
+        tau = objective.min_selection_probability if level is None else None
         deadline_unix_ms = time.time_ns() // 1_000_000 + int(self.client.timeout_s * 1000)
         try:
             async with asyncio.timeout(self.client.timeout_s):
@@ -372,6 +404,41 @@ class IrtRouter:
             decision_reasons=tuple(reasons),
             excluded_models=tuple(excluded),
             routing_latency_ms=latency_ms,
+            status="success",
+        )
+
+    @staticmethod
+    def _tool_loop(
+        req_meta: RequestMetadata,
+        objective: SmartRoutingObjective,
+        kept: ModelCapabilityProfile,
+        eligible: tuple[ModelCapabilityProfile, ...],
+        excluded: tuple[ExcludedCandidate, ...],
+        policy_version: str | None,
+    ) -> FinalRoutingDecision:
+        """Kết quả tool của việc đang dở: giữ model đã gọi tool; model đó lỗi thì xếp theo giá/độ trễ."""
+        others = tuple(
+            c.profile.model_id for c in rank_candidates(eligible, req_meta, objective)
+            if c.profile.model_id != kept.model_id
+        )
+        return FinalRoutingDecision(
+            request_id=req_meta.request_id,
+            application_id=req_meta.application_id,
+            strategy=f"{STRATEGY}:tool_loop",
+            selected_model=kept.model_id,
+            selected_provider=kept.provider_id,
+            fallback_models=_fallback_order(others, objective.explicit_fallback_models),
+            decision=DecisionDetail(
+                source="tool_loop",
+                candidate_count=1,
+                eligible_models=tuple(p.model_id for p in eligible),
+                policy_version=policy_version,
+                estimated_cost_usd=estimate_request_cost_usd(kept, req_meta),
+                predicted_latency_ms=kept.performance.average_latency_ms,
+                measured_quality_score=kept.performance.quality_score,
+            ),
+            decision_reasons=("Tool results continue an unfinished task; kept the model that made the call",),
+            excluded_models=excluded,
             status="success",
         )
 

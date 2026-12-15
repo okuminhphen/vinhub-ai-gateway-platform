@@ -23,6 +23,7 @@ from src.models.f02 import (
     MeResponse,
     PlaygroundModels,
     PlaygroundRequest,
+    PlaygroundRunRequest,
     User,
     utcnow,
 )
@@ -265,10 +266,43 @@ async def playground_models(
         return error_response(exc.status, exc.code, exc.message, request_id=exc.request_id)
 
 
+@router.post("/applications/{app_id}/playground/levels")
+async def playground_levels(
+    app_id: str,
+    body: PlaygroundRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    store: ApplicationStore = Depends(get_store),
+    port: RoutingPort = Depends(get_routing_port),
+):
+    """So sánh model và chi phí ước tính ở 5 mức độ; chỉ hỏi router, không gọi model."""
+    app = await run_in_threadpool(require_app, app_id, "playground", user, store)
+    if app.status != "active":
+        raise ApiError(409, message="Application is disabled")
+    if not any(m.role == "user" and m.content.strip() for m in body.messages):
+        raise ApiError(400, message="At least one non-empty user message is required")
+    if error := body.tool_error():
+        raise ApiError(400, message=error)
+    compare = getattr(port, "compare_levels", None)
+    if compare is None:
+        raise ApiError(409, message="Routing levels are unavailable")
+    ctx = CallerContext(user_id=user.id, role=user.role, application_id=app.id, source="dashboard")
+    try:
+        if isinstance(port, Gateway):
+            await enforce_rate_limit(request, ctx)
+        return {"items": await compare(ctx, body.messages, options=body.options())}
+    except RateLimitExceededError as exc:
+        response = error_response(exc.status, exc.code, exc.message)
+        response.headers["Retry-After"] = str(exc.retry_after)
+        return response
+    except RoutingError as exc:
+        return error_response(exc.status, exc.code, exc.message, exc.details, request_id=exc.request_id)
+
+
 @router.post("/applications/{app_id}/playground")
 async def playground(
     app_id: str,
-    body: PlaygroundRequest,
+    body: PlaygroundRunRequest,
     request: Request,
     user: User = Depends(get_current_user),
     store: ApplicationStore = Depends(get_store),
@@ -289,6 +323,7 @@ async def playground(
             body.model == "auto" and request.client is not None and request.client.host in {"127.0.0.1", "::1"}
         ),
         bypass_response_cache=request.headers.get("X-Gateway-Cache", "").strip().lower() == "bypass",
+        routing_mode=body.routing_mode,
     )
     try:
         if isinstance(port, Gateway):

@@ -136,3 +136,33 @@ def test_caller_context_uses_authenticated_identity_not_body(client, eng_a):
         fastapi_app.dependency_overrides.pop(get_routing_port, None)
     ctx = seen["ctx"]
     assert ctx.application_id == app["id"] and ctx.source == "dashboard" and ctx.key_id is None
+
+
+def test_playground_passes_the_chosen_level(client, eng_a, port, monkeypatch):
+    seen = []
+    route = port.route
+
+    async def spy(ctx, *args, **kwargs):
+        seen.append(ctx.routing_mode)
+        return await route(ctx, *args, **kwargs)
+
+    monkeypatch.setattr(port, "route", spy)
+    path = _url(_app(client, eng_a)["id"])
+    assert client.post(path, headers=eng_a, json={**BODY, "routing_mode": "tiet_kiem"}).status_code == 200
+    assert client.post(path, headers=eng_a, json=BODY).status_code == 200
+    assert client.post(path, headers=eng_a, json={**BODY, "routing_mode": "re_nhat"}).status_code == 422
+    assert seen == ["tiet_kiem", None]
+
+
+def test_compare_levels_route_checks_scope_and_support(client, eng_a, eng_b, port, monkeypatch):
+    own, other = _url(_app(client, eng_a)["id"]), _url(_app(client, eng_b)["id"])
+    assert client.post(own + "/levels", headers=eng_a, json=BODY).status_code == 409  # routing không hỗ trợ mức độ
+    levels = [{"level": "can_bang", "model": "model_strong", "estimated_cost_usd": "0.001", "source": "irt_router"}]
+
+    async def compare_levels(ctx, messages, *, options=None):
+        return levels
+
+    monkeypatch.setattr(port, "compare_levels", compare_levels, raising=False)
+    assert client.post(other + "/levels", headers=eng_a, json=BODY).status_code == 404
+    response = client.post(own + "/levels", headers=eng_a, json=BODY)
+    assert response.status_code == 200 and response.json() == {"items": levels} and port.calls == 0

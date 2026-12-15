@@ -1,4 +1,5 @@
 import { tr } from "./i18n";
+import { levelLabel } from "./routingLevels";
 
 /** Phần GatewayMetadata mà các hàm dưới đây đọc; không suy diễn thêm ngoài dữ liệu backend đã trả. */
 export type ReasonInput = {
@@ -43,9 +44,13 @@ const IRT = new Set(["IRT router v3", "IRT router unavailable; default model"]);
 /** Câu "Lý do chọn". Chuỗi lạ hoặc thiếu dữ liệu thì trả nguyên giá trị backend, không đoán. */
 export function routingReasonText(meta: ReasonInput, modelLabel: (id: string) => string = (id) => id): string | null {
   const rd = meta.routing_decision;
+  if (rd?.decision.source === "tool_loop") {
+    const model = modelLabel(rd.selected_model);
+    return tr(`Giữ ${model} vì đang xử lý dở việc này (nhận kết quả tool).`, `Kept ${model}: it is still working on this task (tool results).`);
+  }
   if (rd && IRT.has(meta.routing_reason ?? "")) {
     const model = modelLabel(rd.selected_model);
-    const mode = rd.strategy.split(":")[1] ?? "";
+    const mode = levelLabel(rd.strategy.split(":")[1] ?? "");
     const p = rd.decision.selection_probability;
     const n = rd.decision.candidate_count;
     if (rd.decision.source !== "irt_router") {
@@ -53,8 +58,8 @@ export function routingReasonText(meta: ReasonInput, modelLabel: (id: string) =>
         "The IRT router was unavailable. The gateway used the default model, then ranked by cost and latency.");
     }
     return p == null
-      ? tr(`Router IRT v3 chọn ${model} trong ${n} model, chế độ ${mode}.`, `IRT router v3 chose ${model} among ${n} models, mode ${mode}.`)
-      : tr(`Router IRT v3 chọn ${model} (P đúng ${Math.round(p * 100)}%) trong ${n} model, chế độ ${mode}.`,
+      ? tr(`Router IRT v3 chọn ${model} trong ${n} model, mức ${mode}.`, `IRT router v3 chose ${model} among ${n} models, mode ${mode}.`)
+      : tr(`Router IRT v3 chọn ${model} (P đúng ${Math.round(p * 100)}%) trong ${n} model, mức ${mode}.`,
         `IRT router v3 chose ${model} (P correct ${Math.round(p * 100)}%) among ${n} models, mode ${mode}.`);
   }
   const source = rd && JEV.has(meta.routing_reason ?? "") ? rd.decision.source : null;

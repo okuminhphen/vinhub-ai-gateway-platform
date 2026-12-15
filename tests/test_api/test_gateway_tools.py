@@ -154,3 +154,9 @@ def test_tools_with_streaming_are_still_refused(pilot):  # noqa: F811
     body = {"model": "auto", "messages": [USER], "tools": [TOOL], "stream": True}
     response = client.post("/v1/chat/completions", headers=gateway, json=body)
     assert response.status_code == 400 and response.json()["error"]["code"] == "STREAM_NOT_SUPPORTED"
+
+
+def test_application_key_cannot_choose_the_routing_level(pilot):  # noqa: F811
+    client, _, _, _, _, gateway = pilot
+    body = {"model": "auto", "messages": [USER], "routing_mode": "dam_bao_cao"}
+    assert client.post("/v1/chat/completions", headers=gateway, json=body).status_code == 422

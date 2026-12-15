@@ -12,7 +12,7 @@ from decimal import Decimal
 from itertools import chain
 from uuid import uuid4
 
-from src.models.f02 import CallerContext, ChatMessage, CompletionOptions, ToolCall
+from src.models.f02 import ROUTING_LEVELS, CallerContext, ChatMessage, CompletionOptions, RoutingMode, ToolCall
 from src.models.guardrail import GuardrailPolicySnapshot
 from src.models.observability import (
     CacheBypassReason,
@@ -58,7 +58,7 @@ from src.services.prompt_routing import (
 from src.services.prompt_safety import PROMPT_INJECTION_FLAG, detect_prompt_injection
 from src.services.response_cache import STORE_ERRORS, CachedResponse, ResponseCache
 from src.services.smart_routing.contracts import FinalRoutingDecision, SmartRoutingObjective
-from src.services.smart_routing.irt_router import IrtRouter
+from src.services.smart_routing.irt_router import IrtRouter, tag_tool_calls
 from src.services.smart_routing.request_extractor import DEFAULT_EXPECTED_OUTPUT_TOKENS
 from src.services.smart_routing.router import NoEligibleModelError, SmartRouter
 
@@ -341,6 +341,8 @@ class Gateway:
             fingerprint = ":".join((self.routing_fingerprint, *(guardrail.config_hash for guardrail in guardrails)))
             if irt_timeout_ms is not None:
                 fingerprint += f":irt-attempt-timeout={irt_timeout_ms}"
+            if caller.routing_mode:
+                fingerprint += f":level={caller.routing_mode}"
             key = cache.key(
                 policy.app_id, policy.version, routing.activation_id, fingerprint, model, temperature, messages,
                 max_output_tokens=max_output_tokens, options=options,
@@ -364,32 +366,10 @@ class Gateway:
                     )
         smart_decision: FinalRoutingDecision | None = None
         if model == "auto" and self.smart_router is not None and smart_objective is not None:
-            circuit_open = (
-                self.circuit_breaker.open_providers()
-                if self.circuit_breaker is not None
-                else ()
+            smart_decision = await self._smart_decision(
+                routing, smart_objective, messages, options, request_id=request_id, at=created_at,
+                max_output_tokens=max_output_tokens, level=caller.routing_mode, include_models=dashboard,
             )
-            try:
-                smart_decision = await self.smart_router.route(
-                    request_id=request_id,
-                    application_id=policy.app_id,
-                    messages=messages,
-                    objective=smart_objective,
-                    policy_version=policy.version,
-                    allow_external_egress=policy.allow_external_egress,
-                    blocked_model_ids=policy.blocked_models | policy.unsafe_models,
-                    circuit_open_providers=circuit_open,
-                    available_provider_ids=set(routing.providers.keys()),
-                    available_model_ids={m.model_id for m in policy.models} if policy.models else None,
-                    expected_output_tokens=min(DEFAULT_EXPECTED_OUTPUT_TOKENS, max_output_tokens) if max_output_tokens else None,
-                    at=created_at,
-                    **self._router_options(options),
-                    **({"catalog": routing.catalog} if routing.catalog is not None else {}),
-                    **({"max_latency_ms": irt_timeout_ms} if irt_timeout_ms is not None else {}),
-                )
-            except NoEligibleModelError as exc:
-                message, details = no_route_error(exc, include_models=dashboard)
-                raise RoutingError(503, "NO_ROUTE", message, request_id=request_id, details=details) from None
             ordered_chain = (smart_decision.selected_model, *smart_decision.fallback_models)
             dynamic_policy = replace(
                 policy,
@@ -456,6 +436,9 @@ class Gateway:
             tool_calls, blocked_call = evaluate_app_tool_calls(guardrails, tool_calls)
             if blocked_call is not None:
                 answer_text, finish_reason, output_filtered = blocked_call.content, "stop", True
+        if tool_calls and smart_decision is not None and isinstance(self.smart_router, IrtRouter):
+            # Request gửi kết quả tool sẽ quay lại đúng model vừa chạy (kể cả model dự phòng).
+            tool_calls = tag_tool_calls(tool_calls, trace.routing.actual_model)
         if (
             lookup is not None and cache is not None and snapshot is not None and finish_reason == "stop"
             and answer_text and answer_text.strip() and not output_filtered and not trace.pii_masked_count
@@ -486,6 +469,75 @@ class Gateway:
             answer_text, finish_reason, trace,
             dashboard=dashboard, policy_name=routing.policy_name, tool_calls=tool_calls,
         )
+
+    async def _smart_decision(
+        self, routing: RequestRouting, objective: SmartRoutingObjective, messages: list[ChatMessage],
+        options: CompletionOptions | None, *, request_id: str, at: datetime, max_output_tokens: int | None = None,
+        level: RoutingMode | None = None, include_models: bool = False,
+    ) -> FinalRoutingDecision:
+        """Hỏi smart router chọn model cho request này; không gọi model trả lời."""
+        policy = routing.policy
+        irt = isinstance(self.smart_router, IrtRouter)
+        try:
+            return await self.smart_router.route(
+                request_id=request_id,
+                application_id=policy.app_id,
+                messages=messages,
+                objective=objective,
+                policy_version=policy.version,
+                allow_external_egress=policy.allow_external_egress,
+                blocked_model_ids=policy.blocked_models | policy.unsafe_models,
+                circuit_open_providers=self.circuit_breaker.open_providers() if self.circuit_breaker is not None else (),
+                available_provider_ids=set(routing.providers.keys()),
+                available_model_ids={m.model_id for m in policy.models} if policy.models else None,
+                expected_output_tokens=min(DEFAULT_EXPECTED_OUTPUT_TOKENS, max_output_tokens) if max_output_tokens else None,
+                at=at,
+                **self._router_options(options),
+                **({"catalog": routing.catalog} if routing.catalog is not None else {}),
+                **({"max_latency_ms": routing.attempt_timeout_ms} if irt and routing.attempt_timeout_ms is not None else {}),
+                **({"level": level} if irt and level is not None else {}),
+            )
+        except NoEligibleModelError as exc:
+            message, details = no_route_error(exc, include_models=include_models)
+            raise RoutingError(503, "NO_ROUTE", message, request_id=request_id, details=details) from None
+
+    async def compare_levels(
+        self, caller: CallerContext, messages: list[ChatMessage], *, options: CompletionOptions | None = None,
+    ) -> list[dict]:
+        """Model và chi phí ước tính ở từng mức độ. Chỉ hỏi router, không gọi model nên không tốn tiền."""
+        at = datetime.now(UTC)
+        routing = self._with_guardrail_egress(
+            await self._resolve(caller, messages, at, **({"options": options} if options is not None else {}))
+        )
+        objective = routing.smart_objective
+        if objective is None or not isinstance(self.smart_router, IrtRouter):
+            raise RoutingError(409, "CONFLICT", "This application's policy does not use the IRT router")
+        if routing.guardrails:
+            checked = evaluate_app_input(routing.guardrails, messages)
+            if checked.decision == "block":
+                raise RoutingError(
+                    400, checked.error_code or "GUARDRAIL_BLOCKED",
+                    checked.block_message or "Request blocked by guardrail policy",
+                )
+            messages = checked.sanitized_messages
+        decisions = await asyncio.gather(*(
+            self._smart_decision(
+                routing, objective, messages, options, request_id=f"req_{uuid4().hex}", at=at, level=level,
+                include_models=True,
+            )
+            for level in ROUTING_LEVELS
+        ))
+        return [
+            {
+                "level": level,
+                "model": item.selected_model,
+                "estimated_cost_usd": (
+                    str(item.decision.estimated_cost_usd) if item.decision.estimated_cost_usd is not None else None
+                ),
+                "source": item.decision.source,
+            }
+            for level, item in zip(ROUTING_LEVELS, decisions, strict=True)
+        ]
 
     def _router_options(self, options: CompletionOptions | None) -> dict:
         if options is None:
@@ -555,6 +607,7 @@ class Gateway:
         if smart_decision is not None:
             reason_by_source = {
                 "irt_router": "IRT router v3",
+                "tool_loop": "Tool loop; same model",
                 "jev": "Dynamic Jev smart routing",
                 "single_candidate": "Single eligible model (Jev bypassed)",
                 "deterministic_fallback": "Deterministic policy fallback",

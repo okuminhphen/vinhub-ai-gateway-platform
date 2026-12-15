@@ -101,6 +101,7 @@ Tài nguyên thuộc app không tồn tại hoặc nằm ngoài phạm vi ngư�
 | GET | `/api/v1/admin/audit-events` | Admin | Nhật ký audit F02, mới nhất trước, phân trang bằng cursor |
 | GET | `/api/v1/applications/{id}/integration` | Có quyền đọc app hoặc Admin | F02-05: `gateway_endpoint`, `models_endpoint`, hướng dẫn xác thực và mẫu `curl` với key giả `gw_YOUR_GATEWAY_KEY` |
 | POST | `/api/v1/applications/{app_id}/playground` | Engineer có quyền trên app hoặc Admin | Thử Auto Routing bằng danh tính app, trả `200` với kết quả F01 |
+| POST | `/api/v1/applications/{app_id}/playground/levels` | Engineer có quyền trên app hoặc Admin | So sánh model và chi phí ước tính ở 5 mức độ, không gọi model |
 
 F02-05: `gateway_endpoint`, `models_endpoint` và mẫu `curl` dựng từ `GATEWAY_PUBLIC_BASE_URL` khi biến được đặt, không phụ thuộc `Host` hay scheme của request. Biến trống thì dựng từ URL của request.
 
@@ -176,6 +177,8 @@ Chỉ Platform Admin (Engineer trả `403 FORBIDDEN`). Query `limit` (1–200, m
 Dùng access token và quyền Playground trên app. Trả `{"items":["model_001"]}` gồm các ID khả dụng theo policy đang kích hoạt của app, cùng tập model cụ thể với `/v1/models`. Giao diện tự thêm lựa chọn Auto routing. App ngoài quyền trả `404 NOT_FOUND`. App đã tắt trả `409 CONFLICT`.
 
 **POST `/api/v1/applications/{app_id}/playground` — F02-06**
+
+Ngoài các trường của Gateway, body nhận `routing_mode` (không bắt buộc): `sieu_tiet_kiem`, `tiet_kiem`, `can_bang`, `dam_bao` hoặc `dam_bao_cao`. Giá trị này thay mức độ suy từ policy cho riêng request đó. Chỉ Playground nhận trường này; gửi bằng Gateway key trả `422`, vì mức độ của app do policy quyết định. `POST .../playground/levels` nhận `messages`, `tools`, `response_format` và trả `{"items":[{"level","model","estimated_cost_usd","source"}]}`; app không dùng router IRT trả `409 CONFLICT`.
 
 `gateway_metadata.call_costs` của Playground có hai mảng `generation` và `classifier` theo thứ tự gọi. `estimated_cost_usd` là chuỗi thập phân hoặc `null`. `latency_ms` là số mili giây đã đo của lượt gọi, khớp `attempts` hoặc `auxiliary_calls` trong trace. Payload cũ có thể thiếu `latency_ms`. Lượt chưa gọi vắng mặt, ví dụ chọn model thủ công thì mảng classifier rỗng. Tổng `estimated_cost_usd` của request vẫn `null` khi thiếu bất kỳ phần chi phí bắt buộc nào.
 
@@ -256,6 +259,7 @@ Content-Type: application/json
 
 - Request yêu cầu `model` và `messages`. `role` là `system`, `user`, `assistant` hoặc `tool`; `content` là chuỗi. `temperature` tùy chọn trong `[0, 2]`. Khi bỏ `stream`, backend mặc định `false`. `stream: true` trả `400 STREAM_NOT_SUPPORTED`. Thiếu trường bắt buộc, trường ngoài các trường được nhận diện dưới đây, enum hoặc kiểu sai trả `422 SCHEMA_VALIDATION_ERROR`. Body đúng schema nhưng không có message `user` chứa văn bản khác khoảng trắng trả `400 VALIDATION_ERROR`.
 - Gateway và Playground nhận `tools` (tối đa 128, chỉ `type: "function"`, tên khớp `[A-Za-z0-9_-]{1,64}`), `tool_choice`, `parallel_tool_calls` và `response_format` (`text`, `json_object`, `json_schema`). `tool_choice` và `parallel_tool_calls` bị bỏ qua khi không có `tools`, trừ `required` hoặc tên hàm cụ thể trả `400 VALIDATION_ERROR`. Khi model gọi tool, `finish_reason` là `tool_calls`, `message.tool_calls` chứa lời gọi và `content` có thể là `null`. Gateway không chạy tool.
+- Với router IRT và `model: "auto"`, request có message cuối là kết quả tool sẽ chạy tiếp trên model đã gọi tool, không định tuyến lại (`routing_reason` là `Tool loop; same model`). Gateway nhận ra model qua ID tool call nên client phải gửi lại đúng `id` đã nhận. Câu hỏi mới của người dùng, ID không do Gateway cấp, hoặc model không còn được phép thì định tuyến lại. Model đang giữ bị lỗi thì chuyển sang model dự phòng như thường.
 - Mỗi message `tool` cần `tool_call_id` của message assistant ngay trước nhóm đó, và mọi tool call phải có kết quả trước message kế tiếp. Trùng tên tool, thiếu hoặc thừa kết quả trả `400 VALIDATION_ERROR` trước khi gọi provider. Ứng dụng phải gửi lại nguyên `id`: ID của Gemini chứa chữ ký cần cho lượt sau.
 - Gateway đổi tham số theo từng hãng. Claude Opus, Sonnet 5.5 và Qwen không nhận mọi kiểu ép gọi tool; Claude không nhận `json_object` hay `json_schema` thiếu `strict`; DeepSeek và Qwen không nhận `json_schema`. Ở các trường hợp đó Gateway thay bằng câu hướng dẫn trong system message, nên không bảo đảm tuyệt đối như tham số gốc: ứng dụng vẫn phải kiểm tra JSON và tên tool. DeepSeek tắt suy nghĩ khi hội thoại có tool. Claude từ 4.7 và GPT 6.x không nhận `temperature` khác 1, Gateway bỏ trường này.
 - PII trong nội dung, đối số tool, kết quả tool, mô tả tool và schema được che trước khi rời Gateway và khôi phục trong đối số trả về. Guardrail xét kết quả tool như nội dung người dùng, và xét đối số tool như đầu ra.
