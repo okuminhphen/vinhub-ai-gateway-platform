@@ -103,25 +103,6 @@ export type GuardrailPreset = {
   output_guard: OutputGuardrailConfig;
 };
 
-export type GuardrailRuleHit = {
-  stage: "input" | "output";
-  domain: "pii" | "prompt_injection" | "egress" | "content_filter" | "output_guard";
-  action: "mask" | "flag" | "block";
-  rule: string;
-  detail: string;
-};
-
-export type GuardrailTestResult = {
-  policy_id: string;
-  version: string;
-  decision: "allow" | "flag" | "block";
-  safety_flags: string[];
-  hits: GuardrailRuleHit[];
-  sanitized_prompt: string;
-  sanitized_output: string | null;
-  block_message: string | null;
-};
-
 const basePath = "/admin/guardrail-policies";
 const idPath = (id: string) => basePath + "/" + encodeURIComponent(id);
 
@@ -153,6 +134,4 @@ export const guardrailApi = {
       reason,
     }),
   history: () => requestApi<{ items: GuardrailActivation[] }>("GET", basePath + "/activations"),
-  simulate: (policyId: string, payload: { version?: string; prompt: string; sample_output?: string }) =>
-    requestApi<GuardrailTestResult>("POST", idPath(policyId) + "/test", payload),
 };

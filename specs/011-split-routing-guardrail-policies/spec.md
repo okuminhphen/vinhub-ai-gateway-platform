@@ -31,7 +31,7 @@ Earlier `specs/001-aip-01-gateway/spec.md` (F03/F05) required held-out regressio
 
 ### User Story 2 — Publish and assign shared guardrails (P1)
 
-1. Platform Admin configures a reusable guardrail using the existing editor, presets, and simulator, then publishes or applies it to selected apps.
+1. Platform Admin configures a reusable guardrail using the existing editor and presets, then publishes or applies it to selected apps.
 2. Apps A and B can share Guardrail X, and App A can also apply Guardrail Y. Changing the version of X for A affects only that assignment. Removing Y from App A leaves its other assignments and App B intact.
 3. Existing tenant-level egress restrictions still apply. If X requires masking and Y blocks the same input, the request is blocked before routing.
 
@@ -58,6 +58,6 @@ When an application sends a chat request through the Gateway, its active Guardra
 ## Success Criteria
 
 - **SC-011-01**: Platform Admin can create, clone, version, validate, activate, and roll back a Routing Policy from the Routing tab with zero held-out regression steps.
-- **SC-011-02**: Platform Admin can create, version, assign, remove, restore, and simulate a Guardrail Policy from the Guardrail tab. Multiple guardrail assignments on one app are enforced together.
+- **SC-011-02**: Platform Admin can create, version, assign, remove, and restore a Guardrail Policy from the Guardrail tab. The dashboard no longer shows a Simulate button in the policy list or version history. Platform Admin can still test a policy via `POST /api/v1/admin/guardrail-policies/{id}/test`. Multiple guardrail assignments on one app are enforced together.
 - **SC-011-03**: Unit and API tests cover publication without assignments, two apps sharing v1, an isolated v2 rollout and rollback, mixed valid and invalid app IDs, RBAC, and Gateway resolution.
 - **SC-011-04**: `npm run lint` and `npm run build` succeed in `client/`.

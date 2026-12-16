@@ -16,7 +16,6 @@ import {
 import { tr } from "@/lib/i18n";
 import { PoliciesHeader } from "../policies/policies-layout";
 import { GuardrailPolicyEditor } from "./guardrail-policy-editor";
-import { GuardrailSimulator } from "./guardrail-simulator";
 
 function GuardrailStatusBadge({ policy }: { policy: GuardrailPolicyVersion }) {
   if (policy.published_at) return <StatusBadge tone="green">{tr("Đã công bố", "Published")}</StatusBadge>;
@@ -165,7 +164,6 @@ export function GuardrailPoliciesPanel({
   const [edit, setEdit] = useState<GuardrailPolicyVersion | null | undefined>();
   const [activateTarget, setActivateTarget] = useState<GuardrailPolicyVersion>();
   const [detachTarget, setDetachTarget] = useState<GuardrailPolicyList["active_versions"][number]>();
-  const [simulateTarget, setSimulateTarget] = useState<GuardrailPolicyVersion>();
   const [manageAppsPolicy, setManageAppsPolicy] = useState<GuardrailPolicyVersion>();
   const [versions, setVersions] = useState<{ policyId: string; name: string; items: GuardrailPolicyVersion[] }>();
   const [loadingVersions, setLoadingVersions] = useState(false);
@@ -220,7 +218,6 @@ export function GuardrailPoliciesPanel({
               type="button"
               onClick={() => {
                 setActivateTarget(undefined);
-                setSimulateTarget(undefined);
                 setDetachTarget(undefined);
                 setVersions(undefined);
                 setManageAppsPolicy(undefined);
@@ -302,21 +299,7 @@ export function GuardrailPoliciesPanel({
                       className={`${btnGhost} h-7 px-2.5 text-xs`}
                       type="button"
                       onClick={() => {
-                        setEdit(undefined);
                         setActivateTarget(undefined);
-                        setDetachTarget(undefined);
-                        setVersions(undefined);
-                        setSimulateTarget(row);
-                      }}
-                    >
-                      {tr("Kiểm thử", "Simulate")}
-                    </button>
-                    <button
-                      className={`${btnGhost} h-7 px-2.5 text-xs`}
-                      type="button"
-                      onClick={() => {
-                        setActivateTarget(undefined);
-                        setSimulateTarget(undefined);
                         setDetachTarget(undefined);
                         setVersions(undefined);
                         setEdit(row);
@@ -338,7 +321,6 @@ export function GuardrailPoliciesPanel({
                         type="button"
                         onClick={() => {
                           setEdit(undefined);
-                          setSimulateTarget(undefined);
                           setDetachTarget(undefined);
                           setVersions(undefined);
                           setActivateTarget(row);
@@ -489,25 +471,10 @@ export function GuardrailPoliciesPanel({
         </SlideOverDrawer>
       )}
 
-      {simulateTarget && (
-        <SlideOverDrawer
-          title={`${tr("Kiểm thử Guardrail", "Simulate Guardrail")} · ${simulateTarget.name}`}
-          subtitle={simulateTarget.version}
-          size="lg"
-          onClose={() => setSimulateTarget(undefined)}
-        >
-          <GuardrailSimulator
-            policy={simulateTarget}
-            appName={nameOf(simulateTarget.application_id)}
-            close={() => setSimulateTarget(undefined)}
-          />
-        </SlideOverDrawer>
-      )}
-
       {versions && (
         <SlideOverDrawer
           title={`${tr("Phiên bản của", "Versions of")} ${versions.name}`}
-          subtitle={tr("Kiểm thử, khôi phục hoặc áp dụng phiên bản", "Simulate, restore or deploy versions")}
+          subtitle={tr("Khôi phục hoặc áp dụng phiên bản", "Restore or deploy versions")}
           size="xl"
           onClose={() => setVersions(undefined)}
         >
@@ -529,19 +496,6 @@ export function GuardrailPoliciesPanel({
                 className: "text-right",
                 cell: (row) => (
                   <div className="inline-flex flex-wrap gap-1.5">
-                    <button
-                      className={`${btnGhost} h-7 px-2 text-xs`}
-                      type="button"
-                      onClick={() => {
-                        setVersions(undefined);
-                        setEdit(undefined);
-                        setActivateTarget(undefined);
-                        setDetachTarget(undefined);
-                        setSimulateTarget(row);
-                      }}
-                    >
-                      {tr("Kiểm thử", "Simulate")}
-                    </button>
                     {(row.scope === "shared" || row.status !== "active") && (
                       <button
                         className={`${btnPrimary} h-7 px-2 text-xs`}
@@ -549,7 +503,6 @@ export function GuardrailPoliciesPanel({
                         onClick={() => {
                           setVersions(undefined);
                           setEdit(undefined);
-                          setSimulateTarget(undefined);
                           setDetachTarget(undefined);
                           setActivateTarget(row);
                         }}
