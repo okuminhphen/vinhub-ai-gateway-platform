@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from src.services.embedding_classifier import (
+from src.gateway.embedding_classifier import (
     EmbeddingIndex,
     EmbeddingPromptClassifier,
     Exemplar,
@@ -14,7 +14,7 @@ from src.services.embedding_classifier import (
     embed_texts,
     vote,
 )
-from src.services.prompt_classifier import ClassifierOutputError
+from src.gateway.prompt_classifier import ClassifierOutputError
 
 APP = "app-routing"
 EASY = Exemplar("đổi 2 giờ ra phút", "easy", "conversion")

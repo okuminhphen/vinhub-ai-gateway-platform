@@ -20,7 +20,7 @@ Mentor review 07/12 (chấm trên `main` ngày 06/12) ghi các thiếu sót sau 
 
 ## Quy tắc về sự thật
 
-- Mọi câu mô tả hành vi phải kiểm được trong code của `origin/develop` tại thời điểm bạn viết. Nguồn chính: `docs/SMART_ROUTING_ARCHITECTURE.md`, `docs/ROUTING_MIGRATION.md`, `docs/architecture_diagram.md`, `src/services/smart_routing/`, `src/services/gateway.py`, `.env.example`.
+- Mọi câu mô tả hành vi phải kiểm được trong code của `origin/develop` tại thời điểm bạn viết. Nguồn chính: `docs/SMART_ROUTING_ARCHITECTURE.md`, `docs/ROUTING_MIGRATION.md`, `docs/architecture_diagram.md`, `src/gateway/smart_routing/`, `src/gateway/service.py`, `.env.example`.
 - Điều gì không tìm thấy trong repo hay lịch sử Git thì **hỏi người dùng**. Người dùng không biết thì ghi "chưa ghi nhận", không tự điền. Đặc biệt là: lý do chuyển sang Jev, ai quyết định, lý do bỏ cổng hồi quy, và URL bản live.
 - Không ghi tài khoản, mật khẩu, key hay địa chỉ IP máy chủ vào bất kỳ file nào.
 - Không tô đẹp số liệu. Con số nào đưa vào phải dẫn tới file báo cáo trong `eval/results/` hoặc `docs/g3/`.
@@ -64,7 +64,7 @@ Phản hồi mentor 07/12, để ghi vào nhật ký tuần:
 ### 1. `README.md`
 
 - Viết lại mục "Giải pháp" và dòng Tech stack theo cơ chế Jev ở trên. Nói thẳng Jev là dịch vụ quyết định của bên thứ ba, và phần của nhóm là lọc ứng viên, kiểm đầu ra của Jev, xếp hạng dự phòng, fallback, guardrail, trace và đo chi phí.
-- Mô tả dữ liệu gửi sang Jev đúng như code hiện tại. Trước khi viết, kiểm tra PR "che PII trước khi gửi sang Jev" đã merge vào `develop` chưa (tìm bước che trong `src/services/smart_routing/`). Chưa merge thì không viết rằng Jev nhận bản đã che.
+- Mô tả dữ liệu gửi sang Jev đúng như code hiện tại. Trước khi viết, kiểm tra PR "che PII trước khi gửi sang Jev" đã merge vào `develop` chưa (tìm bước che trong `src/gateway/smart_routing/`). Chưa merge thì không viết rằng Jev nhận bản đã che.
 - Bảng cấu hình: thêm các biến Jev đang có trong `.env.example` (ví dụ `JEV_BASE_URL`). Với các biến `F01_CLASSIFIER_*`, kiểm tra trong code xem còn được dùng ở đường nào; còn dùng thì ghi rõ phạm vi, không còn dùng thì ghi là cấu hình của đường cũ.
 - Bảng prompt thử: sửa cột kỳ vọng cho khớp những gì Playground hiển thị hôm nay.
 - Bảng Live URL: hỏi người dùng URL Dashboard và URL Gateway hiện hành rồi điền vào. Nếu người dùng cho phép, gọi `GET <URL>/health` một lần để xác nhận URL còn sống và ghi ngày kiểm.

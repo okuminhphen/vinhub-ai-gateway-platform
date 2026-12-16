@@ -17,12 +17,15 @@ from eval.routing_suite import (
     scoped_candidate,
     score_reference,
 )
-from src.config import Settings
+from src.core.config import Settings
+from src.evaluation import live_execution as evaluation_live
+from src.gateway import active_gateway
+from src.gateway.adapters import litellm_provider
+from src.gateway.prompt_classifier import load_classifier_prompt
 from src.models.evaluation import EvaluationCase
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services import active_gateway, evaluation_live, litellm_provider, postgres_policy_store
-from src.services.prompt_classifier import load_classifier_prompt
+from src.policy.adapters import postgres_store as postgres_policy_store
 
 
 @pytest.fixture
@@ -38,7 +41,7 @@ def qwen_eval_args(tmp_path):
 def test_qwen_eval_requires_groq_key_before_database_access(qwen_eval_args, monkeypatch, capsys):
     monkeypatch.setenv("LIVE_DEMO_ENABLED", "false")
     monkeypatch.setenv("GROQ_API_KEY", "")
-    monkeypatch.setattr("src.config.get_settings", lambda: Settings(_env_file=None, database_url="sqlite://"))
+    monkeypatch.setattr("src.core.config.get_settings", lambda: Settings(_env_file=None, database_url="sqlite://"))
     assert run_routing_eval.main([*qwen_eval_args, "--classifier-provider", "groq"]) == 2
     assert "GROQ_API_KEY" in capsys.readouterr().err
 
@@ -59,17 +62,17 @@ def test_combined_live_eval_uses_groq_classifier_and_records_its_cost(
     monkeypatch.setenv("OPENAI_ORG_ID", "private-openai-org")
     monkeypatch.setenv("OPENAI_PROJECT_ID", "private-openai-project")
     monkeypatch.setattr(
-        "src.config.get_settings",
+        "src.core.config.get_settings",
         lambda: Settings(_env_file=None, database_url="postgresql://fixture", openai_api_key="", gemini_api_key="fixture"),
     )
-    monkeypatch.setattr("src.db.migrate", lambda _url: None)
+    monkeypatch.setattr("src.core.db.migrate", lambda _url: None)
     monkeypatch.setattr(
-        "src.services.postgres_applications.PostgresApplicationStore.get_app",
+        "src.applications.adapters.postgres_store.PostgresApplicationStore.get_app",
         lambda _store, _app: SimpleNamespace(name="CSKH (Eval)", status="active"),
     )
-    monkeypatch.setattr("src.services.postgres_observability.load_postgres_prices", lambda _url: ())
+    monkeypatch.setattr("src.observability.adapters.postgres_store.load_postgres_prices", lambda _url: ())
     monkeypatch.setattr(
-        "src.services.postgres_observability.PostgresQualityStore.current_binding",
+        "src.observability.adapters.postgres_store.PostgresQualityStore.current_binding",
         lambda _store, _model: ("revision_v1", None),
     )
     models = [
@@ -87,8 +90,8 @@ def test_combined_live_eval_uses_groq_classifier_and_records_its_cost(
         postgres_policy_store, "read_candidate_snapshot", lambda *_: SimpleNamespace(version="policy_v1", snapshot=snapshot),
     )
     monkeypatch.setattr(postgres_policy_store, "policy_transaction", lambda _url: nullcontext(object()))
-    monkeypatch.setattr("src.services.catalog.CatalogService.for_store", lambda _store: object())
-    monkeypatch.setattr("src.services.policy.PolicyService", lambda *_: SimpleNamespace(
+    monkeypatch.setattr("src.policy.catalog.CatalogService.for_store", lambda _store: object())
+    monkeypatch.setattr("src.policy.service.PolicyService", lambda *_: SimpleNamespace(
         check_snapshot=lambda _snapshot: SimpleNamespace(valid=True),
     ))
     provider = SimpleNamespace(

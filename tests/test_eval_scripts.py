@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
     ("production", "postgresql://localhost/p135", True, False),
 ])
 def test_regression_local_mode_is_explicit_and_loopback_only(monkeypatch, environment, url, local, allowed):
-    from src.config import Settings
+    from src.core.config import Settings
     from src.manage_regression import regression_environment_allowed
 
     monkeypatch.delenv("PGHOSTADDR", raising=False)
@@ -26,7 +26,7 @@ def test_regression_local_mode_is_explicit_and_loopback_only(monkeypatch, enviro
 
 
 def test_regression_runtime_fingerprint_distinguishes_local_and_production():
-    from src.services.active_gateway import ActiveRoutingSettings
+    from src.gateway.active_gateway import ActiveRoutingSettings
 
     config = ActiveRoutingSettings(_env_file=None)
     local = config.fingerprint(classifier_available=False, environment="development")

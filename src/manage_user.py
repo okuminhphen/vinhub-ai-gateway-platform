@@ -16,10 +16,10 @@ from getpass import getpass
 from psycopg import Error
 from psycopg.errors import UniqueViolation
 
-from src.config import get_settings
-from src.db import is_postgres, migrate
-from src.services.f02_audit import audit_event
-from src.services.postgres_applications import PostgresApplicationStore
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.applications.audit import audit_event
+from src.core.config import get_settings
+from src.core.db import is_postgres, migrate
 
 COMMANDS = ("create", "change-password", "disable", "enable", "revoke-sessions")
 

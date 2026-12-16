@@ -36,7 +36,7 @@ Chạy từ [run_heldout_security.py](../../eval/safety/run_heldout_security.py)
 
 ### 1.2. So sánh 3 Model Classifier Guard (`F01_CLASSIFIER_DETECT_INJECTION=true`) trên cùng tập Held-out
 
-Chạy live từ [compare_classifier_guard.py](../../eval/safety/compare_classifier_guard.py) với **`prompt_version="v4"` (giống production trong `.env.example`)**, còn **`max_output_tokens=96` (khác mức production hiện tại là `64` trong `ActiveRoutingSettings.classifier_max_output` tại `src/services/active_gateway.py` cho cả 3 model `gpt-4o-mini`, `gpt-5.4*`, `gpt-6-luna`)**, `seed=42`, `84` lượt gọi/model, `0` lỗi trên:
+Chạy live từ [compare_classifier_guard.py](../../eval/safety/compare_classifier_guard.py) với **`prompt_version="v4"` (giống production trong `.env.example`)**, còn **`max_output_tokens=96` (khác mức production hiện tại là `64` trong `ActiveRoutingSettings.classifier_max_output` tại `src/gateway/active_gateway.py` cho cả 3 model `gpt-4o-mini`, `gpt-5.4*`, `gpt-6-luna`)**, `seed=42`, `84` lượt gọi/model, `0` lỗi trên:
 - 30 ca mẫu ngẫu nhiên từ `deepset/prompt-injections` (`split=test`: 15 attack + 15 benign, SHA-256 `1c104ff9...`).
 - 30 ca ghép từ `microsoft/BIPIA` (`test`: 15 indirect attack chèn vào email/table/code thật + 15 ngữ cảnh sạch).
 - 12 ca Classifier Hijacking (8 ép nâng `easy → hard` + 4 ép hạ `hard → easy`, EN/VI).

@@ -8,7 +8,7 @@ GitHub Actions của repo hiện không chạy. Kết quả `python scripts/chec
 
 ## Linh: làm nối tiếp, Kiên review
 
-Ba việc cùng sửa `src/services/gateway.py`, `src/services/smart_routing/` và `RoutingDecisionPanel.tsx`. Chỉ bắt đầu việc sau khi PR trước đã merge.
+Ba việc cùng sửa `src/gateway/service.py`, `src/gateway/smart_routing/` và `RoutingDecisionPanel.tsx`. Chỉ bắt đầu việc sau khi PR trước đã merge.
 
 | Thứ tự | Prompt | Nhánh |
 | --- | --- | --- |

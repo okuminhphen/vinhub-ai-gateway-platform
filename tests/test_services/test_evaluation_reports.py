@@ -4,10 +4,10 @@ from decimal import Decimal
 
 import pytest
 
+from src.evaluation.reports import ReportService
+from src.evaluation.repository import EvaluationConflictError
 from src.models.evaluation import ReportFilters
-from src.services.evaluation_reports import ReportService
-from src.services.evaluation_repository import EvaluationConflictError
-from src.services.observability_access import CallerContext, NotFoundError
+from src.observability.access import CallerContext, NotFoundError
 from tests.fixtures.f05.runtime import benchmark_request, build_runtime, regression_request
 
 ADMIN = CallerContext(role="platform_admin")

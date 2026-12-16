@@ -6,7 +6,7 @@ Các quyết định dưới đây áp dụng cho lát cắt nghiệm thu tại 
 
 **Quyết định** — Cung cấp dịch vụ Python bất đồng bộ trong tầng services. Bên gọi nội bộ truyền danh tính đã xác thực từ phía server và ID ứng dụng. Dịch vụ dùng cùng quy tắc phân quyền cho định tuyến và đọc trace. Bộ thử cấp danh tính, quyền, policy và kho trace trong bộ nhớ.
 
-**Lý do** — Prototype chat chỉ nhận tin nhắn và mã phiên. Mã phiên không chứng minh quyền của ứng dụng. Hàm get_llm đang chọn model theo vai trò classify, generate hoặc judge, trong khi F01 chọn theo độ khó của prompt và policy ứng dụng. [Gateway hiện tại](../../src/api/gateway.py) · [Cascade tham khảo](../../src/services/llm.py)
+**Lý do** — Prototype chat chỉ nhận tin nhắn và mã phiên. Mã phiên không chứng minh quyền của ứng dụng. Hàm get_llm đang chọn model theo vai trò classify, generate hoặc judge, trong khi F01 chọn theo độ khó của prompt và policy ứng dụng. [Gateway hiện tại](../../src/gateway/api.py) · [Cascade tham khảo](../../src/evaluation/llm.py)
 
 **Phương án đã cân nhắc** — Đổi get_llm cho cả graph sẽ ảnh hưởng reason, generate và eval. Thêm HTTP endpoint hoặc gắn F01 vào chat đòi hỏi hợp đồng xác thực và hợp đồng HTTP ngoài phạm vi spec. Kiểm thử tích hợp đi qua điểm vào dịch vụ để thực thi logic F01 và quan sát biên provider.
 
@@ -30,7 +30,7 @@ Các quyết định dưới đây áp dụng cho lát cắt nghiệm thu tại 
 
 **Quyết định** — Áp dụng kiểm tra quyền gửi dữ liệu và che PII trên payload sắp gửi của từng lượt ngoài. Ở bộ thử, cấu hình nhận diện mẫu email tổng hợp và che bằng [EMAIL]. Khi kết quả xử lý không xác minh được, chặn gửi ra ngoài và chỉ xét model nội bộ được phép. Trước khi trả phản hồi, che PII và bí mật nhận diện được, hoặc chuyển sang lỗi công khai nếu nội dung không thể làm sạch. Trace và log chỉ chứa metadata được phép.
 
-**Lý do** — Lượt dự phòng là một lần gửi mới, có provider, quyền và payload riêng. Bảo vệ phản hồi cần bao phủ cả trường hợp model nội bộ nhắc lại prompt. Guardrails hiện tại kiểm tra một số mẫu và có đường log chứa đoạn input trùng mẫu, nên cần biên xử lý riêng cho F01. [Nhận diện prompt injection hiện tại](../../src/services/prompt_safety.py)
+**Lý do** — Lượt dự phòng là một lần gửi mới, có provider, quyền và payload riêng. Bảo vệ phản hồi cần bao phủ cả trường hợp model nội bộ nhắc lại prompt. Guardrails hiện tại kiểm tra một số mẫu và có đường log chứa đoạn input trùng mẫu, nên cần biên xử lý riêng cho F01. [Nhận diện prompt injection hiện tại](../../src/guardrail/prompt_safety.py)
 
 **Phương án đã cân nhắc** — Che một lần rồi bỏ kiểm tra ở fallback không chứng minh an toàn cho payload thực gửi. Chỉ kiểm tra trace cũng không chứng minh provider nhận được nội dung đã che. Mẫu nhận diện của bộ thử không xác định phạm vi PII hoặc quyền egress production, vốn do team chốt theo AIP-01.
 

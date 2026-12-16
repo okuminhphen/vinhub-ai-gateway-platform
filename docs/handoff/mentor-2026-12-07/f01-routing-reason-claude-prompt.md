@@ -2,7 +2,7 @@
 
 Dán toàn bộ nội dung này vào Claude Code đang mở tại repo P-135 trên máy bạn. Prompt tự đủ ngữ cảnh.
 
-**Thứ tự:** đây là PR thứ 3 trong chuỗi F01. Chỉ bắt đầu sau khi PR `fix/f01-no-route-message` đã merge vào `develop`, vì cả hai cùng sửa `client/src/components/RoutingDecisionPanel.tsx` và `src/services/gateway.py`. Nếu PR đó chưa merge thì dừng và báo.
+**Thứ tự:** đây là PR thứ 3 trong chuỗi F01. Chỉ bắt đầu sau khi PR `fix/f01-no-route-message` đã merge vào `develop`, vì cả hai cùng sửa `client/src/components/RoutingDecisionPanel.tsx` và `src/gateway/service.py`. Nếu PR đó chưa merge thì dừng và báo.
 
 Mentor test live 07/12 ghi hai điểm:
 
@@ -23,7 +23,7 @@ Bạn là người triển khai: sửa code, viết test, sửa tài liệu và 
 
 Số dòng theo `origin/develop` tại `9de804d`; tìm lại theo tên nếu đã lệch.
 
-- `RoutingMetadata.reason` (`src/models/observability.py:83`) là `Literal` gồm 9 chuỗi tiếng Anh cố định, có ghi chú "Only known, pre-reviewed text may enter this field". Giá trị này được lưu vào cột `routing_reason` của PostgreSQL. Ba chuỗi của đường Jev gán ở `Gateway._record_trace` (`src/services/gateway.py`, biến `reason_by_source`): `Dynamic Jev smart routing`, `Single eligible model (Jev bypassed)`, `Deterministic policy fallback`.
+- `RoutingMetadata.reason` (`src/models/observability.py:83`) là `Literal` gồm 9 chuỗi tiếng Anh cố định, có ghi chú "Only known, pre-reviewed text may enter this field". Giá trị này được lưu vào cột `routing_reason` của PostgreSQL. Ba chuỗi của đường Jev gán ở `Gateway._record_trace` (`src/gateway/service.py`, biến `reason_by_source`): `Dynamic Jev smart routing`, `Single eligible model (Jev bypassed)`, `Deterministic policy fallback`.
 - Dữ liệu có cấu trúc đã sẵn: `trace.routing_decision` chứa `strategy`, `decision.source`, `decision.selection_probability`, `decision.candidate_count`, `decision_reasons`, `excluded_models`. Dashboard nhận qua `gateway_metadata.routing_decision` (`Gateway._completion`).
 - `RoutingDecisionPanel.tsx:42` in thẳng `meta.routing_reason`. Khi `meta.fallback_used`, panel chỉ hiện nhãn "Fallback" và `model ưu tiên → model trả kết quả`, không có lý do.
 - `gateway_metadata.call_costs.generation` hiện chỉ gồm `status` và `estimated_cost_usd` của từng lượt (`_completion` dùng `include={"status", "estimated_cost_usd"}`). `RequestAttempt` đã có sẵn `model_id` và `error_code` nhưng chưa trả về, nên client không biết lượt nào lỗi vì gì.

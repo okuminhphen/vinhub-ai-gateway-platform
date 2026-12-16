@@ -10,9 +10,9 @@ from contextlib import contextmanager
 
 import httpx
 
-from src.db import migrate, open_postgres
-from src.services.auth import hash_gateway_key
-from src.services.postgres_applications import PostgresApplicationStore
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.applications.auth import hash_gateway_key
+from src.core.db import migrate, open_postgres
 
 
 @contextmanager
@@ -144,7 +144,7 @@ def test_f02_session_revocation_and_account_status_persist(postgres_url):
 def test_f02_key_expiry_and_audit_persist(postgres_url):
     from datetime import UTC, datetime, timedelta
 
-    from src.services.f02_audit import audit_event
+    from src.applications.audit import audit_event
 
     migrate(postgres_url)
     store = PostgresApplicationStore(postgres_url)
@@ -207,8 +207,8 @@ def test_f02_reencrypt_rotates_every_credential_or_changes_nothing(postgres_url)
 
 
 def test_f02_password_change_revokes_sessions_and_audits(postgres_url):
-    from src.services.auth import verify_password
-    from src.services.f02_audit import audit_event
+    from src.applications.audit import audit_event
+    from src.applications.auth import verify_password
 
     migrate(postgres_url)
     store = PostgresApplicationStore(postgres_url)

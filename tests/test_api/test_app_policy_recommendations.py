@@ -3,19 +3,19 @@ from decimal import Decimal
 
 import pytest
 
-from src.api.observability import ObservabilitySources
-from src.config import Settings
+from src.core.config import Settings
+from src.gateway.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.gateway.adapters.litellm_provider import GROQ_ENDPOINT, OPENAI_ENDPOINT
 from src.main import app
 from src.models.observability import RequestTrace
 from src.models.policy import Model, ModelSnapshot, PolicySnapshot, PolicyVersion, Provider, SnapshotPrice
 from src.models.policy_optimization import Preference
 from src.models.routing import ModelCandidate
 from src.models.routing import PolicySnapshot as RoutingPlan
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
-from src.services.catalog import catalog_revision
-from src.services.litellm_provider import GROQ_ENDPOINT, OPENAI_ENDPOINT
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.smart_routing.contracts import SmartRoutingObjective
+from src.models.smart_routing import SmartRoutingObjective
+from src.observability.api import ObservabilitySources
+from src.observability.service import InMemoryTraceStore, VersionedPricing
+from src.policy.catalog import catalog_revision
 from tests.test_api.test_admin_policy import auth_headers, services  # noqa: F401
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
@@ -109,7 +109,7 @@ def plan():
 
 @pytest.mark.parametrize("history_has_oss", [True, False])
 def test_agent_requires_measured_candidate_and_replays_budget(policy, plan, trace, history_has_oss):
-    from src.services.policy_recommendations import recommend_fallback
+    from src.evaluation.advisor.recommendations import recommend_fallback
 
     app_id = "app_example"
     history = [trace("req_timeout", app_id=app_id)]
@@ -125,7 +125,7 @@ def test_agent_requires_measured_candidate_and_replays_budget(policy, plan, trac
 
 @pytest.mark.parametrize("other_trace", ["explicit", "old_version", "wrong_app"])
 def test_agent_filters_nonmatching_timeout_traces(policy, plan, trace, other_trace):
-    from src.services.policy_recommendations import recommend_fallback
+    from src.evaluation.advisor.recommendations import recommend_fallback
 
     app_id = "app_example"
     assert recommend_fallback(policy(app_id), plan, [
@@ -143,7 +143,7 @@ def test_agent_filters_nonmatching_timeout_traces(policy, plan, trace, other_tra
     ("reliability", "balanced", "fallback"),
 ])
 def test_smart_recommendation_uses_measured_jev_requests(policy, plan, trace, objective, strategy, signal):
-    from src.services.policy_recommendations import recommend_smart_routing
+    from src.evaluation.advisor.recommendations import recommend_smart_routing
 
     record = policy(plan.app_id)
     record = record.model_copy(update={"snapshot": record.snapshot.model_copy(update={
@@ -186,7 +186,7 @@ def runtime(monkeypatch, catalog, services):  # noqa: F811
     gateway = ActivePolicyGateway(Settings(_env_file=None), config, traces)
     monkeypatch.setattr(gateway, "_app_allows_egress", lambda _app_id: True)
     monkeypatch.setattr(gateway, "_read_catalog", lambda _ids: [(provider, model) for provider, model, _ in catalog])
-    monkeypatch.setattr("src.services.active_gateway.resolve_provider_key", lambda *_: "fixture")
+    monkeypatch.setattr("src.gateway.active_gateway.resolve_provider_key", lambda *_: "fixture")
     for provider, model, _ in catalog:
         services.store.providers[provider.id] = provider
         services.store.models[model.id] = model

@@ -10,15 +10,15 @@ Mentor test live 07/12 ghi lỗi P1: tab Code của Playground hiện `curl -X P
 2. Chạy `git fetch origin` rồi `git status`.
    - Cây làm việc sạch: `git switch -c fix/f02-integration-public-url origin/develop`.
    - Có thay đổi chưa commit: không đụng vào chúng. Tạo worktree bằng `git worktree add .worktrees/f02-integration-public-url -b fix/f02-integration-public-url origin/develop`. Trên Windows, không tạo junction `.venv` hay `client\node_modules` trong worktree.
-3. Nếu trên GitHub có PR mở khác đang sửa `src/api/f02_routes.py`, `src/config.py` hoặc thư mục `deploy/`, nêu ra trước khi sửa.
+3. Nếu trên GitHub có PR mở khác đang sửa `src/applications/api.py`, `src/core/config.py` hoặc thư mục `deploy/`, nêu ra trước khi sửa.
 
 ## Bối cảnh
 
 Số dòng theo `origin/develop` tại `9de804d`; tìm lại theo tên nếu đã lệch.
 
-- `integration_guide` (`src/api/f02_routes.py:218`) dựng endpoint từ `request.base_url` (dòng 223) rồi trả `gateway_endpoint`, `models_endpoint` và mẫu `curl`. Kết quả phụ thuộc vào `Host` và scheme mà backend nhìn thấy.
+- `integration_guide` (`src/applications/api.py:218`) dựng endpoint từ `request.base_url` (dòng 223) rồi trả `gateway_endpoint`, `models_endpoint` và mẫu `curl`. Kết quả phụ thuộc vào `Host` và scheme mà backend nhìn thấy.
 - Backend chạy bằng `uvicorn src.main:app --host 0.0.0.0 --port …` (`Dockerfile:36`), không bật đọc header proxy. Sau reverse proxy, backend luôn thấy scheme `http`, dù nginx có gửi `X-Forwarded-Proto` (`deploy/ec2/nginx/public-https.conf.template`).
-- `Settings` (`src/config.py`) chưa có biến nào cho URL công khai của Gateway. Có sẵn `cors_origins` và `app_env` (`development`, `production`, `test`).
+- `Settings` (`src/core/config.py`) chưa có biến nào cho URL công khai của Gateway. Có sẵn `cors_origins` và `app_env` (`development`, `production`, `test`).
 - Client không tự dựng URL: tab Code (`client/src/app/(dashboard)/playground/page.tsx:304-310`) dùng nguyên `gateway_endpoint` backend trả. Sửa ở backend là đủ.
 - Test hiện có: `tests/test_f02/test_keys.py:135` chỉ kiểm `gateway_endpoint` kết thúc bằng `/v1/chat/completions`.
 

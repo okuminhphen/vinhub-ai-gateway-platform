@@ -5,11 +5,12 @@ from datetime import UTC, datetime
 
 from fastapi import FastAPI
 
-from src.api.admin_policy import PolicyServices, get_catalog_writer, get_policy_services
-from src.api.deps import get_store
-from src.api.evaluations import EvaluationSources
-from src.api.observability import ObservabilitySources
-from src.config import get_settings
+from src.applications.deps import get_store
+from src.applications.service import seed_store
+from src.core.config import get_settings
+from src.evaluation.api import EvaluationSources
+from src.gateway.prompt_routing import ProviderTimeoutError
+from src.gateway.service import Gateway
 from src.models.observability import TokenUsage
 from src.models.policy import (
     Actor,
@@ -22,12 +23,11 @@ from src.models.policy import (
     ProviderCreate,
 )
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion
-from src.services.activation import GateEvidenceProvider, UnconfiguredGateProvider
-from src.services.applications import seed_store
-from src.services.gateway import Gateway
-from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing
-from src.services.policy_store import PolicyStore
-from src.services.prompt_routing import ProviderTimeoutError
+from src.observability.api import ObservabilitySources
+from src.observability.service import AlertMonitor, InMemoryTraceStore, VersionedPricing
+from src.policy.activation import GateEvidenceProvider, UnconfiguredGateProvider
+from src.policy.api import PolicyServices, get_catalog_writer, get_policy_services
+from src.policy.store import PolicyStore
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 from tests.fixtures.f05.f03_gate import FixtureF03Gate
 from tests.fixtures.f05.runtime import FixtureClock, build_runtime

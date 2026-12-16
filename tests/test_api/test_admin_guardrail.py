@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from src.api.admin_policy import PolicyServices, get_catalog_writer, get_policy_services
-from src.api.deps import get_store
+from src.applications.deps import get_store
+from src.applications.service import seed_store
 from src.main import app
-from src.services.activation import FixtureGateProvider
-from src.services.applications import seed_store
+from src.policy.activation import FixtureGateProvider
+from src.policy.api import PolicyServices, get_catalog_writer, get_policy_services
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 
 

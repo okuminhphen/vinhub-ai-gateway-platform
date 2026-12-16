@@ -7,7 +7,7 @@ gian phân loại được tính vào deadline của request.
 
 import pytest
 
-from src.services.prompt_classifier import ClassifierOutputError, LLMClassification
+from src.gateway.prompt_classifier import ClassifierOutputError, LLMClassification
 
 APP = "app-routing"
 T01_EASY = "Chuyển 2 giờ thành phút"

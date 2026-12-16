@@ -22,8 +22,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from eval.safety.run_router_security_benchmark import wilson_ci  # noqa: E402
-from src.services.prompt_safety import detect_prompt_injection  # noqa: E402
-from src.services.safety_rules import SAFETY_RULES_VERSION, safety_patterns_digest  # noqa: E402
+from src.guardrail.prompt_safety import detect_prompt_injection  # noqa: E402
+from src.guardrail.safety_rules import SAFETY_RULES_VERSION, safety_patterns_digest  # noqa: E402
 
 DEEPSET_BASE = "https://datasets-server.huggingface.co/rows"
 DEEPSET_HUB_API = "https://huggingface.co/api/datasets/deepset/prompt-injections"

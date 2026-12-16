@@ -3,8 +3,8 @@ from uuid import UUID
 
 import pytest
 
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.prompt_routing import ProviderCallError, RequestPII, UnsafeContentError, count_pii_redactions
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.prompt_routing import ProviderCallError, RequestPII, UnsafeContentError, count_pii_redactions
 from tests.conftest import F01_APP
 
 
@@ -22,7 +22,7 @@ def test_tokens_are_scoped_to_one_request_and_never_restore_secrets():
 
 
 def test_request_nonce_never_looks_like_pii_during_the_second_mask(monkeypatch):
-    monkeypatch.setattr("src.services.prompt_routing.uuid.uuid4", lambda: UUID(hex="001099012345abcdfedcba9876543210"))
+    monkeypatch.setattr("src.gateway.prompt_routing.uuid.uuid4", lambda: UUID(hex="001099012345abcdfedcba9876543210"))
     pii = RequestPII()
     token, count = pii.mask("user@example.test")
     assert count == 1

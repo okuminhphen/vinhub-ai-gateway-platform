@@ -1,8 +1,13 @@
 import pytest
 from langchain_core.messages import AIMessage
 
+from src.evaluation.advisor.chat import (
+    _grounded_answer,
+    load_policy_advisor_prompt,
+    read_routing_metrics,
+    run_policy_chat,
+)
 from src.models.policy_optimization import ChatInput, PreferenceInput
-from src.services.policy_chat import _grounded_answer, load_policy_advisor_prompt, read_routing_metrics, run_policy_chat
 
 
 def test_context_answers_from_jev_weights_and_measured_model_usage():
@@ -87,14 +92,13 @@ def test_chat_uses_the_versioned_advisor_prompt():
     ("gpt-4o-mini", {"max_tokens": 450}),
 ])
 def test_advisor_model_configuration(model, options):
-    from src.services.policy_chat import advisor_model_options
+    from src.evaluation.advisor.chat import advisor_model_options
 
     assert advisor_model_options(model) == options
 
 
 def test_llm_temperature_is_only_omitted_for_explicit_opt_out(monkeypatch):
-    from src.services import llm
-
+    from src.evaluation import llm
     monkeypatch.setattr(llm, "ChatOpenAI", dict)
     assert llm.get_llm("classify")["temperature"] == 0.0
     configured = llm.get_llm("classify", use_temperature=False, reasoning_effort="minimal")

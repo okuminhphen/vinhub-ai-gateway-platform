@@ -6,8 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from src.models.observability import TokenUsage
-from src.services.prompt_classifier import (
+from src.gateway.prompt_classifier import (
     TASK_TYPES,
     ClassifierOutputError,
     LLMClassification,
@@ -15,6 +14,7 @@ from src.services.prompt_classifier import (
     load_classifier_prompt,
     parse_classification,
 )
+from src.models.observability import TokenUsage
 
 
 def _raw(**changes) -> str:
@@ -121,7 +121,7 @@ async def test_v4_classifier_uses_selected_prompt_and_keeps_schema():
 
 
 def test_v4_changes_f01_routing_fingerprint():
-    from src.services.active_gateway import ActiveRoutingSettings
+    from src.gateway.active_gateway import ActiveRoutingSettings
 
     config = ActiveRoutingSettings(classifier_prompt_version="v1")
     v4 = config.model_copy(update={"classifier_prompt_version": "v4"})

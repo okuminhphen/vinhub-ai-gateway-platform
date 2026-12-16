@@ -4,12 +4,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from src.gateway.service import Gateway, RequestRouting
+from src.gateway.smart_routing import DynamicModelRegistry, SmartRouter, SmartRoutingObjective
 from src.main import app
 from src.models.routing import ModelCandidate
 from src.models.routing import PolicySnapshot as LegacyRoutingSnapshot
-from src.services.gateway import Gateway, RequestRouting
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.smart_routing import DynamicModelRegistry, SmartRouter, SmartRoutingObjective
+from src.observability.service import InMemoryTraceStore, VersionedPricing
 from tests.fixtures.g1_integration_preview import configure_demo
 from tests.test_services.test_smart_routing import MockJevClient, _seed_store_with_models
 
@@ -114,7 +114,7 @@ def test_no_route_without_active_policy_keeps_null_details(no_route):
 
     class NoPolicyGateway(Gateway):
         async def _resolve(self, caller, messages, at):
-            from src.services.playground import RoutingError
+            from src.applications.playground import RoutingError
 
             raise RoutingError(503, "NO_ROUTE", "No active routing policy for this application")
 
@@ -136,7 +136,7 @@ def test_client_reason_labels_cover_every_backend_exclusion_code():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
-    source = (root / "src/services/smart_routing/candidate_filter.py").read_text(encoding="utf-8")
+    source = (root / "src/gateway/smart_routing/candidate_filter.py").read_text(encoding="utf-8")
     body = source[source.index("def _check_hard_constraints"):]
     backend = set(re.findall(r'return "([a-z_]+)"', body.split("\ndef ", 1)[0]))
     client_src = (root / "client/src/lib/noRoute.ts").read_text(encoding="utf-8")

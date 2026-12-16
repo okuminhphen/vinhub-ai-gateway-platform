@@ -8,9 +8,7 @@ import pytest_asyncio
 from fastapi import Header
 from httpx import ASGITransport, AsyncClient
 
-from src.api.admin_policy import PolicyServices, get_policy_services
-from src.api.deps import get_current_user, get_readable_app_ids
-from src.api.observability import ObservabilitySources, get_caller
+from src.applications.deps import get_current_user, get_readable_app_ids
 from src.main import app
 from src.models.f02 import User
 from src.models.observability import (
@@ -22,9 +20,11 @@ from src.models.observability import (
     TokenUsage,
 )
 from src.models.policy import Actor, ModelCreate, PriceInput, ProviderCreate
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.observability_access import CallerContext
-from src.services.policy_store import PolicyStore
+from src.observability.access import CallerContext
+from src.observability.api import ObservabilitySources, get_caller
+from src.observability.service import InMemoryTraceStore, VersionedPricing
+from src.policy.api import PolicyServices, get_policy_services
+from src.policy.store import PolicyStore
 from tests.fixtures.f03_catalog import successful_verifier
 
 NOW = datetime.now(UTC)
@@ -151,7 +151,7 @@ async def sim_api_env(monkeypatch):
     def override_user(authorization: str | None = Header(default=None)):
         entry = _resolve_token(authorization)
         if entry is None:
-            from src.api.errors import ApiError
+            from src.core.errors import ApiError
             raise ApiError(401, "UNAUTHORIZED", "Authentication required")
         return entry[0]
 

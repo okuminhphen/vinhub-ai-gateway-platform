@@ -12,9 +12,9 @@ from eval.guarded import BudgetedProvider, BudgetLedger
 from eval.heldout_dispatch import ProviderPacer
 from eval.heldout_runs import PAIR2_SCHEMA, claim, run_attempt, void_run, write_new
 from eval.router_pair2_metrics import STRATEGIES
+from src.gateway.prompt_routing import ProviderCallError
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services.prompt_routing import ProviderCallError
 
 
 @pytest.mark.asyncio

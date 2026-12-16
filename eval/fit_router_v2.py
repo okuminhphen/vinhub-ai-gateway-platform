@@ -21,13 +21,13 @@ from eval.guarded import BudgetLedger
 from eval.outcomes import SCORED, Outcome
 from eval.run_clean_benchmark import build_generator_arms, load_dataset
 from eval.run_router_comparison import BudgetedEmbeddings, make_router, require_egress_app, route_case
-from src.config import get_settings
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.embedding_classifier import DEFAULT_EMBEDDING_MODEL, embed_texts
-from src.services.learned_router import MODEL_SCHEMA, CosineKNN, Logistic, features
-from src.services.local_catalog import OPENAI_BASE_URL
-from src.services.prompt_classifier import LLMClassification
-from src.services.prompt_routing import redact_pii
+from src.core.config import get_settings
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.embedding_classifier import DEFAULT_EMBEDDING_MODEL, embed_texts
+from src.gateway.learned_router import MODEL_SCHEMA, CosineKNN, Logistic, features
+from src.gateway.prompt_classifier import LLMClassification
+from src.gateway.prompt_routing import redact_pii
+from src.policy.local_catalog import OPENAI_BASE_URL
 
 OUTPUT = Path("eval/results/router-v2")
 SEED = 20261201

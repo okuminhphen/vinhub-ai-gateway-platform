@@ -2,11 +2,11 @@ import time
 
 from fastapi.testclient import TestClient
 
-from src.api.deps import reset_store
-from src.config import Settings, get_settings
+from src.applications.auth import create_token
+from src.applications.deps import reset_store
+from src.applications.service import AppStore, bootstrap_env_users
+from src.core.config import Settings, get_settings
 from src.main import app
-from src.services.applications import AppStore, bootstrap_env_users
-from src.services.auth import create_token
 
 
 def test_login_success_returns_bearer_token(client):
@@ -62,8 +62,8 @@ def test_env_accounts_work_in_production_and_coexist_with_store_users(monkeypatc
     assert "prod-admin-secret" not in repr(prod_settings)
     assert "prod-eng-secret" not in repr(prod_settings)
 
-    monkeypatch.setattr("src.api.deps.get_settings", lambda: prod_settings)
-    monkeypatch.setattr("src.api.f02_routes.get_settings", lambda: prod_settings)
+    monkeypatch.setattr("src.applications.deps.get_settings", lambda: prod_settings)
+    monkeypatch.setattr("src.applications.api.get_settings", lambda: prod_settings)
     reset_store(None)
     try:
         test_client = TestClient(app)

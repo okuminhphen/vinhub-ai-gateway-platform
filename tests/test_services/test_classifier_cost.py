@@ -8,13 +8,19 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
+from src.gateway.prompt_classifier import ClassifierOutputError, LLMClassification, PromptClassifier
+from src.gateway.service import Gateway
 from src.models.f02 import CallerContext as GatewayCaller
 from src.models.f02 import ChatMessage
 from src.models.observability import ModelPrice, RequestAttempt, RequestTrace, RoutingMetadata, TokenUsage
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion, RoutingTrace
-from src.services.gateway import Gateway
-from src.services.langfuse_telemetry import LangfuseSettings, LangfuseTelemetryExporter, LangfuseTracePayload
-from src.services.observability import (
+from src.observability.access import CallerContext
+from src.observability.adapters.langfuse_telemetry import (
+    LangfuseSettings,
+    LangfuseTelemetryExporter,
+    LangfuseTracePayload,
+)
+from src.observability.service import (
     InMemoryTraceStore,
     VersionedPricing,
     classifier_call,
@@ -23,8 +29,6 @@ from src.services.observability import (
     metrics_summary,
     request_history,
 )
-from src.services.observability_access import CallerContext
-from src.services.prompt_classifier import ClassifierOutputError, LLMClassification, PromptClassifier
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 CLASSIFIER_ID = classifier_model_identifier("gpt-5.4-nano")

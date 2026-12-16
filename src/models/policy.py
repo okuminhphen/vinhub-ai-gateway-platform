@@ -30,7 +30,7 @@ from pydantic import (
 from typing_extensions import TypedDict
 
 from src.models.routing import FALLBACK_ERRORS, FallbackError
-from src.services.smart_routing.contracts import SmartRoutingObjective
+from src.models.smart_routing import SmartRoutingObjective
 
 Difficulty = Literal["easy", "medium", "hard"]
 DIFFICULTIES: tuple[str, ...] = ("easy", "medium", "hard")

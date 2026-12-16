@@ -3,15 +3,15 @@
 from fastapi.testclient import TestClient
 from starlette.datastructures import State
 
-from src.api.admin_policy import PolicyServices, get_policy_services
-from src.api.deps import get_store
-from src.api.evaluations import EvaluationSources
+from src.applications.deps import get_store
+from src.applications.service import seed_store
+from src.evaluation.api import EvaluationSources
+from src.evaluation.gate import GateResolver, RegressionApproval
 from src.main import app
 from src.models.policy import Actor, ModelCreate, PolicyDraft, PolicyUpdate, PriceInput, ProviderCreate
-from src.services.applications import seed_store
-from src.services.evaluation_gate import GateResolver, RegressionApproval
-from src.services.f03_evidence import F05GateProvider
-from src.services.policy_store import PolicyStore
+from src.policy.api import PolicyServices, get_policy_services
+from src.policy.evidence import F05GateProvider
+from src.policy.store import PolicyStore
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 from tests.fixtures.f05.f03_gate import FixtureF03Gate, server_binding
 from tests.fixtures.f05.runtime import FixtureClock, build_runtime, regression_request

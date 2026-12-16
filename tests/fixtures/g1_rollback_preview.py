@@ -13,22 +13,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
-from src.api import admin_policy, evaluations, f02_routes, gateway, observability
-from src.api.errors import install_error_handlers
-from src.config import get_settings
-from src.db import migrate, open_postgres
+from src.applications import api as f02_routes
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.config import get_settings
+from src.core.db import migrate, open_postgres
+from src.core.errors import install_error_handlers
+from src.evaluation import api as evaluations
+from src.evaluation.adapters.postgres_regression import PostgresRegressionStore
+from src.evaluation.gate import RegressionApproval
+from src.gateway import api as gateway
+from src.gateway.rate_limit import SlidingWindowRateLimiter
+from src.gateway.service import Gateway
 from src.models.policy import Actor, ModelCreate, PolicyDraft, PolicyUpdate, PriceInput, ProviderCreate, RoutingRule
 from src.models.routing import ModelCandidate, PolicySnapshot
-from src.services.catalog import CatalogService
-from src.services.evaluation_gate import RegressionApproval
-from src.services.gateway import Gateway
-from src.services.policy import PolicyService
-from src.services.policy_store import PolicyError
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_observability import PostgresTraceStore, PostgresVersionedPricing
-from src.services.postgres_policy_store import policy_transaction, read_active_snapshot
-from src.services.postgres_regression import PostgresRegressionStore
-from src.services.rate_limit import SlidingWindowRateLimiter
+from src.observability import api as observability
+from src.observability.adapters.postgres_store import PostgresTraceStore, PostgresVersionedPricing
+from src.policy import api as admin_policy
+from src.policy.adapters.postgres_store import policy_transaction, read_active_snapshot
+from src.policy.catalog import CatalogService
+from src.policy.service import PolicyService
+from src.policy.store import PolicyError
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 from tests.fixtures.f05.f03_gate import server_binding
 from tests.fixtures.f05.runtime import build_runtime, regression_request

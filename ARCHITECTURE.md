@@ -51,13 +51,20 @@ flowchart LR
 
 ## Cấu trúc mã nguồn
 
+Chi tiết từng module và luồng một request: [Bản đồ code backend](docs/architecture/code-map.md).
+
 ```text
 src/
-├── main.py                      # Khởi tạo FastAPI, lifespan, /health, /health/router
-├── config.py, db.py             # Settings, kết nối psycopg và migration SQL
-├── api/                         # Router HTTP theo F01–F05 và hợp đồng lỗi
-├── services/                    # Nghiệp vụ F01–F05 và smart_routing/irt_router.py
-└── models/                      # Schema Pydantic và kiểu dữ liệu
+├── main.py                      # Khởi tạo FastAPI, lifespan, /health, /health/router; lắp adapter cho từng module
+├── core/                        # config, db (psycopg + migration SQL), errors, security
+├── models/                      # Hợp đồng dữ liệu dùng chung giữa các module
+├── gateway/                     # F01: /v1, định tuyến, smart_routing/irt_router.py, fallback, cache
+├── applications/                # F02: đăng nhập, app, key, playground
+├── policy/                      # F03: catalog, routing policy, kích hoạt
+├── guardrail/                   # F01/F03: guardrail, injection, PII
+├── observability/               # F04: trace, chi phí, cảnh báo
+└── evaluation/                  # F05: benchmark, gate, Advisor, A/B
+                                 # mỗi module: api.py, service, adapters/ (PostgreSQL, LiteLLM, Langfuse)
 router/                          # Dịch vụ Router IRT v3 tự host (src, configs, artifacts, tests)
 client/                          # Dashboard Next.js (App Router, TanStack Query, Tailwind)
 migrations/                      # SQL migration đánh số tuần tự

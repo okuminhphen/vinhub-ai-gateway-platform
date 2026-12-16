@@ -1,4 +1,4 @@
-from src.services.prompt_routing import ProviderCircuitBreaker
+from src.gateway.prompt_routing import ProviderCircuitBreaker
 from tests.conftest import F01_APP
 
 

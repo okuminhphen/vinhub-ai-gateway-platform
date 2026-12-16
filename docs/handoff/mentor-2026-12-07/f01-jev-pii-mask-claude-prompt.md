@@ -10,18 +10,18 @@ Mentor chấm 07/12 ghi đây là lỗi chặn release: prompt gốc có SĐT/CC
 2. Chạy `git fetch origin` rồi `git status`.
    - Cây làm việc sạch: `git switch -c fix/f01-jev-pii-mask origin/develop`.
    - Có thay đổi chưa commit: không đụng vào chúng. Tạo worktree riêng bằng `git worktree add .worktrees/f01-jev-pii-mask -b fix/f01-jev-pii-mask origin/develop` và làm trong đó. Trên Windows, không tạo junction `.venv` hay `client\node_modules` trong worktree; gọi Python của venv ở checkout gốc bằng đường dẫn tuyệt đối.
-3. Xác nhận lỗi còn tồn tại trên `origin/develop` hiện tại: đọc `Gateway.route` trong `src/services/gateway.py` và `build_jev_payload` trong `src/services/smart_routing/decision_builder.py`. Nếu nội dung gửi Jev đã được che vô điều kiện thì dừng lại và báo, không làm tiếp.
-4. Nếu trên GitHub đã có PR mở đụng `src/services/smart_routing/` hoặc đoạn gọi Jev trong `gateway.py`, nêu ra trước khi sửa để tránh hai người sửa cùng chỗ.
+3. Xác nhận lỗi còn tồn tại trên `origin/develop` hiện tại: đọc `Gateway.route` trong `src/gateway/service.py` và `build_jev_payload` trong `src/gateway/smart_routing/decision_builder.py`. Nếu nội dung gửi Jev đã được che vô điều kiện thì dừng lại và báo, không làm tiếp.
+4. Nếu trên GitHub đã có PR mở đụng `src/gateway/smart_routing/` hoặc đoạn gọi Jev trong `gateway.py`, nêu ra trước khi sửa để tránh hai người sửa cùng chỗ.
 
 ## Bối cảnh
 
 Số dòng dưới đây theo `origin/develop` tại `9de804d`. Nếu `develop` đã đi tiếp, tìm lại theo tên hàm.
 
 - Yêu cầu đã chốt: "Che PII trước mọi lượt gọi provider, kể cả classifier, fallback và eval live" (`CLAUDE.md:35`, AC F01 trong `docs/g1/PRD.md:104`, NFR `:172`). Jev là một lượt gửi ra ngoài nên thuộc yêu cầu này.
-- `Gateway.route` (`src/services/gateway.py`) chỉ thay `messages` bằng bản đã xử lý trong nhánh `if guardrails:` (dòng 247–270). Sau đó dòng 334 gọi `self.smart_router.route(..., messages=messages, ...)`. App không gắn guardrail thì `messages` là bản gốc.
-- `SmartRouter.route` (`src/services/smart_routing/router.py:163-171`) gọi `build_jev_payload` rồi `self.jev_client.decide(payload)`. `build_jev_payload` (`decision_builder.py:106`) chỉ cắt 8 tin nhắn cuối và 6.000 ký tự (dòng 121), không che gì.
-- Có guardrail cũng chưa đủ: `src/services/guardrail_engine.py` chỉ che khi `pii.enabled`, `input_action == "mask"`, chỉ các `entities` đã chọn và chỉ message `role == "user"`. Guardrail tắt PII, chỉ chọn email, hoặc PII nằm trong message `system`/`assistant` thì Jev vẫn nhận bản gốc.
-- Lớp che lõi đã có sẵn và đang bảo vệ lượt gọi model sinh: `redact_pii`, `contains_pii`, `count_pii_redactions` trong `src/services/prompt_routing.py`, cùng mẫu fail-closed ở `default_payload_guard` (che xong mà còn nhận diện được PII thì không gửi).
+- `Gateway.route` (`src/gateway/service.py`) chỉ thay `messages` bằng bản đã xử lý trong nhánh `if guardrails:` (dòng 247–270). Sau đó dòng 334 gọi `self.smart_router.route(..., messages=messages, ...)`. App không gắn guardrail thì `messages` là bản gốc.
+- `SmartRouter.route` (`src/gateway/smart_routing/router.py:163-171`) gọi `build_jev_payload` rồi `self.jev_client.decide(payload)`. `build_jev_payload` (`decision_builder.py:106`) chỉ cắt 8 tin nhắn cuối và 6.000 ký tự (dòng 121), không che gì.
+- Có guardrail cũng chưa đủ: `src/guardrail/engine.py` chỉ che khi `pii.enabled`, `input_action == "mask"`, chỉ các `entities` đã chọn và chỉ message `role == "user"`. Guardrail tắt PII, chỉ chọn email, hoặc PII nằm trong message `system`/`assistant` thì Jev vẫn nhận bản gốc.
+- Lớp che lõi đã có sẵn và đang bảo vệ lượt gọi model sinh: `redact_pii`, `contains_pii`, `count_pii_redactions` trong `src/gateway/prompt_routing.py`, cùng mẫu fail-closed ở `default_payload_guard` (che xong mà còn nhận diện được PII thì không gửi).
 - Tài liệu của team tự ghi lỗ hổng: `docs/architecture_diagram.md:182`. Trong khi đó `docs/g3/README.md:21` lại ghi "che PII trước khi gọi Jev".
 - Không test nào nhìn vào payload gửi Jev. `MockJevClient` (`tests/test_services/test_smart_routing.py:38`) đã lưu `self.calls` nhưng chưa test nào assert nội dung.
 

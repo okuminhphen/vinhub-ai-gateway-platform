@@ -21,17 +21,17 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from eval.safety.run_router_security_benchmark import _percentile, wilson_ci  # noqa: E402
+from src.gateway.prompt_routing import (  # noqa: E402
+    PromptRouter,
+    ProviderCallError,
+    ProviderCircuitBreaker,
+    ProviderTimeoutError,
+)
 from src.models.routing import (  # noqa: E402
     FALLBACK_ERRORS,
     CallerContext,
     ModelCandidate,
     PolicySnapshot,
-)
-from src.services.prompt_routing import (  # noqa: E402
-    PromptRouter,
-    ProviderCallError,
-    ProviderCircuitBreaker,
-    ProviderTimeoutError,
 )
 
 

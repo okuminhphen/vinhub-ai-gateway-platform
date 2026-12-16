@@ -49,7 +49,7 @@ Nhật ký dựng lại từ lịch sử Git của `develop` và các biên bả
 |--------|------|--------|--------|------|
 | okuminhphen | Review và merge PR #3–#7 vào `develop` | ✅ Done | `develop` | — |
 | bububu051-ui | Nối F02 session với F04/F05, nối Gateway, trace và policy trong demo MVP | ✅ Done | PR #7 | — |
-| bububu051-ui | Che app key và ghi trace cho kết quả provider không hợp lệ | ✅ Done | `src/services/gateway.py` | — |
+| bububu051-ui | Che app key và ghi trace cho kết quả provider không hợp lệ | ✅ Done | `src/gateway/service.py` | — |
 
 **Tổng kết ngày:** Ghép năm tính năng thành một luồng demo end-to-end.
 

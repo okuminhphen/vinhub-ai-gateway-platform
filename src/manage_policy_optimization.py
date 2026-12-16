@@ -5,16 +5,16 @@ import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from src.config import get_settings
-from src.db import is_postgres, migrate, open_postgres
-from src.services.activation import ActivationService
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings, resolve_classifier_api_key
-from src.services.catalog import CatalogService
-from src.services.policy import PolicyService
-from src.services.policy_optimization import PolicyAdvisor, reference
-from src.services.postgres_observability import PostgresTraceStore
-from src.services.postgres_policy_optimization import OptimizationStore
-from src.services.postgres_policy_store import policy_transaction
+from src.core.config import get_settings
+from src.core.db import is_postgres, migrate, open_postgres
+from src.evaluation.adapters.postgres_advisor import OptimizationStore
+from src.evaluation.advisor.service import PolicyAdvisor, reference
+from src.gateway.active_gateway import ActivePolicyGateway, ActiveRoutingSettings, resolve_classifier_api_key
+from src.observability.adapters.postgres_store import PostgresTraceStore
+from src.policy.activation import ActivationService
+from src.policy.adapters.postgres_store import policy_transaction
+from src.policy.catalog import CatalogService
+from src.policy.service import PolicyService
 
 
 class _ClassifierReservation:

@@ -5,14 +5,14 @@ import pytest
 from langchain_core.messages import AIMessage
 from psycopg import OperationalError
 
-from src.db import open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.db import open_postgres
+from src.evaluation.adapters.postgres_advisor import OptimizationStore
+from src.gateway.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.main import app
 from src.manage_policy_optimization import analyze
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
-from src.services.observability import InMemoryTraceStore
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_policy_optimization import OptimizationStore
-from src.services.postgres_policy_store import read_active_snapshot
+from src.observability.service import InMemoryTraceStore
+from src.policy.adapters.postgres_store import read_active_snapshot
 from tests.fixtures.policy_optimization import PolicyToolModel
 from tests.postgres.test_f02_persistence import login
 from tests.postgres.test_f03_catalog import f03_client, policy_body, save_policy  # noqa: F401
@@ -118,7 +118,7 @@ def test_preference_confirmation_and_analysis_lease(f03_client, postgres_setting
     assert stale.status_code == 409 and stale.json()["error"]["code"] == "PREFERENCE_STALE"
     gateway = ActivePolicyGateway(postgres_settings, ActiveRoutingSettings(), InMemoryTraceStore())
     monkeypatch.setattr(gateway, "_app_allows_egress", lambda _: True)
-    monkeypatch.setattr("src.api.policy_optimization.get_llm", lambda *_: pytest.fail("scheduled work must not call LLM"))
+    monkeypatch.setattr("src.evaluation.advisor.api.get_llm", lambda *_: pytest.fail("scheduled work must not call LLM"))
     now = datetime.now(UTC)
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [pool.submit(analyze, url, gateway, now=now) for _ in range(2)]
@@ -191,8 +191,8 @@ def test_bootstrap_checks_template_and_current_catalog_and_chat_timeout(f03_clie
 
 @pytest.mark.parametrize("failure", ["policy", "database", "outside_tool"])
 def test_chat_tool_and_setup_failures_leave_session_retryable(f03_client, monkeypatch, failure):  # noqa: F811
-    from src.services.policy_optimization import PolicyAdvisor
-    from src.services.policy_store import PolicyError
+    from src.evaluation.advisor.service import PolicyAdvisor
+    from src.policy.store import PolicyError
 
     client, admin, _, _, app_id = f03_client
     url = _advisor(app_id) + "/policy-chat"
@@ -208,7 +208,7 @@ def test_chat_tool_and_setup_failures_leave_session_retryable(f03_client, monkey
             raise error
 
         if failure == "outside_tool":
-            patch.setattr("src.api.policy_optimization._chat_model", fail)
+            patch.setattr("src.evaluation.advisor.api._chat_model", fail)
         else:
             patch.setattr(PolicyAdvisor, "prepare", fail)
         failed = client.post(url, headers=headers, json=payload)
@@ -224,7 +224,7 @@ def test_chat_tool_and_setup_failures_leave_session_retryable(f03_client, monkey
 
 
 def test_chat_analysis_reads_without_blocking_writes_and_rechecks_preferences(f03_client, postgres_settings, monkeypatch):  # noqa: F811
-    from src.services.policy_optimization import PolicyAdvisor
+    from src.evaluation.advisor.service import PolicyAdvisor
 
     client, admin, _, models, app_id = f03_client
     url = postgres_settings.database_url

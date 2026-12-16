@@ -229,7 +229,7 @@ class TestUS3DataProtectionAndTraceAccess:
 
     @pytest.mark.parametrize(("a2_allowed", "expected_order"), [(True, ["A1", "A2"]), (False, ["A1"])])
     async def test_t10_redaction_refused_only_at_fallback(self, routing_env, a2_allowed, expected_order):
-        from src.services.prompt_routing import default_payload_guard
+        from src.gateway.prompt_routing import default_payload_guard
 
         def refuse_b1(prompt, candidate, policy, seq):
             return (
@@ -250,7 +250,7 @@ class TestUS3DataProtectionAndTraceAccess:
             assert result.error_code == "no_route"
 
     async def test_t11_outsider_gets_no_call_and_no_trace(self, routing_env):
-        from src.services.prompt_routing import TraceAccessDeniedError
+        from src.gateway.prompt_routing import TraceAccessDeniedError
 
         router = routing_env.make_router()
         own, _ = await _route(routing_env, T01_EASY, router)

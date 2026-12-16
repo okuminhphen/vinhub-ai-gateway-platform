@@ -2,8 +2,8 @@
 
 import pytest
 
-from src.api.deps import get_store
-from src.config import get_settings
+from src.applications.deps import get_store
+from src.core.config import get_settings
 from tests.test_f02.conftest import login
 
 ENGINEER = {"email": "engineer.a@example.test", "password": "engineer-a-pass"}

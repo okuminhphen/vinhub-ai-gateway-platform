@@ -5,11 +5,11 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from psycopg import OperationalError
 
-from src.api.observability import SummaryFilters
+from src.gateway.policy_cache import PolicyCache
 from src.models.observability import RequestTrace
-from src.services.metrics_cache import MetricsCache
-from src.services.policy_cache import PolicyCache
-from src.services.trace_pipeline import TracePipeline
+from src.observability.api import SummaryFilters
+from src.observability.metrics_cache import MetricsCache
+from src.observability.trace_pipeline import TracePipeline
 
 
 @pytest.fixture
@@ -53,15 +53,15 @@ async def test_stream_unavailable_falls_back_without_loss(settings, outage):
 
 def test_stale_verified_only(settings, monkeypatch):
     cache = PolicyCache(settings)
-    monkeypatch.setattr("src.services.policy_cache.time", SimpleNamespace(time=lambda: 100))
+    monkeypatch.setattr("src.gateway.policy_cache.time", SimpleNamespace(time=lambda: 100))
     approved = SimpleNamespace(loaded=100)
     assert cache.get("known", lambda: approved) is approved
     down = Mock(side_effect=OperationalError())
-    monkeypatch.setattr("src.services.policy_cache.time", SimpleNamespace(time=lambda: 120))
+    monkeypatch.setattr("src.gateway.policy_cache.time", SimpleNamespace(time=lambda: 120))
     assert cache.get("known", down) is approved
     with pytest.raises(OperationalError):
         cache.get("unknown", down)
-    monkeypatch.setattr("src.services.policy_cache.time", SimpleNamespace(time=lambda: 161))
+    monkeypatch.setattr("src.gateway.policy_cache.time", SimpleNamespace(time=lambda: 161))
     with pytest.raises(OperationalError):
         cache.get("known", down)
     cache.clear()

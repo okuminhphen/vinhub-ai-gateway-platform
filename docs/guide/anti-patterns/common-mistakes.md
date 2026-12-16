@@ -30,7 +30,7 @@ except ValueError as e:
 client = OpenAI(api_key="sk-abc123...")
 
 # ✅ Dùng .env + config
-from src.config import get_settings
+from src.core.config import get_settings
 settings = get_settings()
 client = OpenAI(api_key=settings.openai_api_key)
 ```

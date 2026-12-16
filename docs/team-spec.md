@@ -11,7 +11,7 @@ P-135 xây dựng **AI Agent Gateway đa nhà cung cấp theo chi phí và chấ
 | Tầng | Thư mục | Trách nhiệm |
 | --- | --- | --- |
 | Frontend | `client/` | Next.js App Router, TypeScript, Tailwind CSS. Dashboard trong `app/(dashboard)/` gồm Overview, Request Traces, Playground, Applications, Models, Routing Policy và Guardrail Policy. Đường dẫn `/` chuyển hướng đến `/login`. Frontend gọi Management API kèm access token `Bearer`. |
-| Backend | `src/main.py`, `src/api/`, `src/models/`, `src/services/`, `src/db.py`, `migrations/` | FastAPI xử lý HTTP, validation qua Pydantic, xác thực người dùng và Gateway key, kiểm tra quyền theo app. Nghiệp vụ F02–F05 nằm trong `src/services/` với store PostgreSQL (`postgres_*.py`). Backend chạy migration SQL lúc khởi động. CI dùng Python 3.11. |
+| Backend | `src/main.py`, `src/api/`, `src/models/`, `src/services/`, `src/core/db.py`, `migrations/` | FastAPI xử lý HTTP, validation qua Pydantic, xác thực người dùng và Gateway key, kiểm tra quyền theo app. Nghiệp vụ F02–F05 nằm trong `src/services/` với store PostgreSQL (`postgres_*.py`). Backend chạy migration SQL lúc khởi động. CI dùng Python 3.11. |
 | AI và định tuyến | `src/services/` (F01), `prompts/` | Router theo policy F03: router IRT v3 tự host (`router/`, gọi qua `ROUTER_URL`) chọn model khi snapshot có `smart_routing`, classifier LLM nhỏ cho policy cũ theo độ khó. Gateway áp dụng guardrail, che PII, kiểm tra egress, ngân sách, timeout và fallback khi gọi provider qua LiteLLM. |
 
 Hướng gọi chính là **ứng dụng hoặc Playground → Gateway → guardrail → classifier và router F01 → LiteLLM → provider**, kết quả và từng lượt gọi được ghi vào trace F04. Dashboard gọi Management API. Frontend nhận URL backend qua `NEXT_PUBLIC_API_BASE_URL`. Key provider, `AUTH_SECRET` và thiết lập model thuộc cấu hình backend; key provider không bao giờ trả về client. Môi trường phát triển mặc định dùng frontend cổng `3000`, backend cổng `8000` và `CORS_ORIGINS` của backend cho phép origin frontend.
@@ -22,11 +22,11 @@ Với Gateway G1 và các giao diện giữa FE, BE, AI và Evaluation, dùng [A
 
 | Nhóm | Router | Path chính | Contracts |
 | --- | --- | --- | --- |
-| F01 Gateway | `src/api/gateway.py` | `GET /v1/models`, `POST /v1/chat/completions` (Gateway key) | [§3.2](Contracts.md#32-f01--gateway--intelligent-auto-routing) |
-| F02 Auth, App và Playground | `src/api/f02_routes.py` | `/api/v1/auth/*`, `/api/v1/applications/*`, `/api/v1/keys/{key_id}`, `/api/v1/applications/{app_id}/playground` | [§3.1](Contracts.md#31-f02--auth-application--api-key) |
-| F03 Model và Policy | `src/api/admin_policy.py` | `/api/v1/admin/providers`, `/api/v1/admin/models`, `/api/v1/admin/routing-policies/*`, `/api/v1/models`, `/api/v1/routing-policy/active` | [§3.3](Contracts.md#33-f03--provider-model--routing-policy) |
-| F04 Observability | `src/api/observability.py` | `/api/v1/metrics/*`, `/api/v1/requests/*`, `/api/v1/admin/alert-thresholds`, `/api/v1/alerts` | [§3.4](Contracts.md#34-f04--monitoring--trace) |
-| F05 Evaluation | `src/api/evaluations.py` | `/api/v1/admin/evaluations/*` (datasets, runs, rubrics, criteria, reports) | [§3.5](Contracts.md#35-f05--evaluation) |
+| F01 Gateway | `src/gateway/api.py` | `GET /v1/models`, `POST /v1/chat/completions` (Gateway key) | [§3.2](Contracts.md#32-f01--gateway--intelligent-auto-routing) |
+| F02 Auth, App và Playground | `src/applications/api.py` | `/api/v1/auth/*`, `/api/v1/applications/*`, `/api/v1/keys/{key_id}`, `/api/v1/applications/{app_id}/playground` | [§3.1](Contracts.md#31-f02--auth-application--api-key) |
+| F03 Model và Policy | `src/policy/api.py` | `/api/v1/admin/providers`, `/api/v1/admin/models`, `/api/v1/admin/routing-policies/*`, `/api/v1/models`, `/api/v1/routing-policy/active` | [§3.3](Contracts.md#33-f03--provider-model--routing-policy) |
+| F04 Observability | `src/observability/api.py` | `/api/v1/metrics/*`, `/api/v1/requests/*`, `/api/v1/admin/alert-thresholds`, `/api/v1/alerts` | [§3.4](Contracts.md#34-f04--monitoring--trace) |
+| F05 Evaluation | `src/evaluation/api.py` | `/api/v1/admin/evaluations/*` (datasets, runs, rubrics, criteria, reports) | [§3.5](Contracts.md#35-f05--evaluation) |
 
 Mã lỗi dùng chung theo [Contracts §2.1](Contracts.md#21-error-contract-dùng-chung). `GET /health` trả JSON có `status: "ok"` và `env`.
 

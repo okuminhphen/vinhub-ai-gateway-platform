@@ -17,8 +17,8 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from src.api.admin_policy import get_catalog_verifier
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
+from src.policy.api import get_catalog_verifier
 from tests.fixtures.f03_catalog import successful_verifier
 
 
@@ -31,7 +31,7 @@ def f04_samples():
 
 @pytest.fixture
 def f04_store(f04_samples):
-    from src.services.observability import InMemoryTraceStore, ingest_trace
+    from src.observability.service import InMemoryTraceStore, ingest_trace
 
     store = InMemoryTraceStore()
     for trace in f04_samples["traces"]:
@@ -42,7 +42,7 @@ def f04_store(f04_samples):
 @pytest.fixture
 def f04_pricing(f04_samples):
     from src.models.observability import ModelPrice
-    from src.services.observability import VersionedPricing
+    from src.observability.service import VersionedPricing
 
     return VersionedPricing(tuple(ModelPrice.model_validate(price) for price in f04_samples["prices"]))
 
@@ -56,7 +56,7 @@ def f04_quality(f04_samples):
 
 @pytest.fixture
 def f04_admin(f04_samples):
-    from src.services.observability_access import CallerContext
+    from src.observability.access import CallerContext
 
     return CallerContext.model_validate(f04_samples["callers"]["admin"])
 
@@ -74,7 +74,7 @@ def f04_clock():
 
 @pytest.fixture
 def f04_alert_monitor(f04_store, f04_pricing, f04_clock):
-    from src.services.observability import AlertMonitor
+    from src.observability.service import AlertMonitor
 
     return AlertMonitor(f04_store, f04_pricing, f04_clock)
 
@@ -83,11 +83,11 @@ def f04_alert_monitor(f04_store, f04_pricing, f04_clock):
 async def f04_http_client(f04_samples, f04_store, f04_pricing, f04_quality, f04_alert_monitor, monkeypatch):
     from fastapi import Header
 
-    from src.api.observability import (
+    from src.observability.access import CallerContext
+    from src.observability.api import (
         ObservabilitySources,
         get_caller,
     )
-    from src.services.observability_access import CallerContext
 
     def fixture_caller(authorization: str | None = Header(default=None)):
         name = authorization.removeprefix("Bearer ") if authorization and authorization.startswith("Bearer ") else ""
@@ -107,7 +107,7 @@ async def f04_http_client(f04_samples, f04_store, f04_pricing, f04_quality, f04_
 def login_throttling_off(monkeypatch):
     """Test dùng chung app nên bộ đếm đăng nhập cộng dồn giữa các test. Tắt mặc định;
     test của LoginGuard tự đặt ngưỡng và tạo guard riêng."""
-    from src.config import get_settings
+    from src.core.config import get_settings
     from src.main import app as main_app
 
     settings = get_settings()
@@ -253,7 +253,7 @@ class ProviderSpy:
         self.on_invoke = None
 
     async def invoke(self, model_id: str, payload: str) -> str:
-        from src.services.prompt_routing import ProviderTimeoutError
+        from src.gateway.prompt_routing import ProviderTimeoutError
 
         self._log.calls.append(ProviderCall(model_id, self.provider_id, payload, self._clock.now_ms()))
         if self.on_invoke is not None:
@@ -269,12 +269,12 @@ class ProviderSpy:
             await self._clock.sleep_ms(scenario.latency_ms)
             raise ProviderTimeoutError("adapter timeout")
         if scenario.kind == "call_error":
-            from src.services.prompt_routing import ProviderCallError
+            from src.gateway.prompt_routing import ProviderCallError
 
             await self._clock.sleep_ms(scenario.latency_ms)
             raise ProviderCallError(scenario.failure)
         if scenario.kind == "output_error":
-            from src.services.prompt_routing import ProviderOutputError
+            from src.gateway.prompt_routing import ProviderOutputError
 
             await self._clock.sleep_ms(scenario.latency_ms)
             raise ProviderOutputError(scenario.failure)
@@ -358,7 +358,7 @@ class RoutingEnv:
         return policy
 
     def make_router(self, **kwargs):
-        from src.services.prompt_routing import PromptRouter
+        from src.gateway.prompt_routing import PromptRouter
 
         kwargs.setdefault("id_factory", lambda: f"req-{next(self._ids)}")
         return PromptRouter(providers=self.providers, policies=self.policies, clock=self.clock, **kwargs)

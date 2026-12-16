@@ -31,8 +31,27 @@ def _run_live(args) -> int:
         review_queue,
         scoped_candidate,
     )
-    from src.config import get_settings
-    from src.db import is_postgres, migrate
+    from src.applications.adapters.postgres_store import PostgresApplicationStore
+    from src.core.config import get_settings
+    from src.core.db import is_postgres, migrate
+    from src.evaluation.live_execution import (
+        IsolatedGatewayExecutor,
+        classifier_model_identifier,
+        parse_external_egress_apps,
+    )
+    from src.evaluation.repository import InMemoryEvaluationRepository
+    from src.evaluation.runner import EvaluationRunner
+    from src.evaluation.scoring import RuleScorer
+    from src.gateway.active_gateway import ActiveRoutingSettings, _catalog_bindings
+    from src.gateway.adapters.litellm_provider import GROQ_ENDPOINT, LiteLLMProvider, official_vendor
+    from src.gateway.adapters.litellm_provider import ModelBinding as ProviderModelBinding
+    from src.gateway.adapters.provider_credentials import managed_reference, resolve_provider_key
+    from src.gateway.live_demo import GeminiDemoProvider, LiveDemoSettings, OpenAIDemoProvider
+    from src.gateway.prompt_classifier import (
+        OpenAIPromptClassifier,
+        classifier_reasoning_effort,
+        load_classifier_prompt,
+    )
     from src.models.evaluation import (
         BaselineSnapshot,
         CandidateSnapshot,
@@ -48,36 +67,17 @@ def _run_live(args) -> int:
     )
     from src.models.observability import ModelPrice as ObsModelPrice
     from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
-    from src.services.active_gateway import ActiveRoutingSettings, _catalog_bindings
-    from src.services.catalog import CatalogService, catalog_revision
-    from src.services.evaluation_live import (
-        IsolatedGatewayExecutor,
-        classifier_model_identifier,
-        parse_external_egress_apps,
-    )
-    from src.services.evaluation_repository import InMemoryEvaluationRepository
-    from src.services.evaluation_runner import EvaluationRunner
-    from src.services.evaluation_scoring import RuleScorer
-    from src.services.litellm_provider import GROQ_ENDPOINT, LiteLLMProvider, official_vendor
-    from src.services.litellm_provider import ModelBinding as ProviderModelBinding
-    from src.services.live_demo import GeminiDemoProvider, LiveDemoSettings, OpenAIDemoProvider
-    from src.services.local_catalog import (
+    from src.observability.adapters.postgres_store import PostgresQualityStore, load_postgres_prices
+    from src.policy.adapters.postgres_store import policy_transaction, read_active_snapshot, read_candidate_snapshot
+    from src.policy.catalog import CatalogService, catalog_revision
+    from src.policy.local_catalog import (
         GEMINI_PROVIDER_ID,
         OPENAI_BASE_URL,
         PROVIDER_ID,
         load_demo_catalog,
         openai_model_names,
     )
-    from src.services.policy import PolicyService
-    from src.services.postgres_applications import PostgresApplicationStore
-    from src.services.postgres_observability import PostgresQualityStore, load_postgres_prices
-    from src.services.postgres_policy_store import policy_transaction, read_active_snapshot, read_candidate_snapshot
-    from src.services.prompt_classifier import (
-        OpenAIPromptClassifier,
-        classifier_reasoning_effort,
-        load_classifier_prompt,
-    )
-    from src.services.provider_credentials import managed_reference, resolve_provider_key
+    from src.policy.service import PolicyService
 
     settings = get_settings()
     groq_classifier = args.classifier_provider == "groq"
@@ -567,9 +567,9 @@ def main(argv=None) -> int:
     # Import the offline dependency graph only after parsing, keeping --help side-effect free.
     from pydantic import ValidationError
 
+    from src.evaluation.repository import EvaluationValidationError
     from src.models.evaluation import RunRequest
-    from src.services.evaluation_repository import EvaluationValidationError
-    from src.services.observability_access import NotFoundError
+    from src.observability.access import NotFoundError
     from tests.fixtures.f05.runtime import build_runtime
 
     try:

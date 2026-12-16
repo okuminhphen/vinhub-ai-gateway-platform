@@ -40,23 +40,23 @@ from openai import AsyncOpenAI
 from eval.guarded import BudgetedClassifier, BudgetExceededError, BudgetLedger, max_cost, settle_failed_call
 from eval.pilot_data import Pilot
 from eval.routing_suite import TASK_MAP, RoutingSuite, _normalized
-from src.config import get_settings
-from src.db import is_postgres
-from src.models.routing import DIFFICULTIES, CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.embedding_classifier import (
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.config import get_settings
+from src.core.db import is_postgres
+from src.evaluation.live_execution import parse_external_egress_apps
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.adapters.litellm_provider import input_token_bound
+from src.gateway.embedding_classifier import (
     DEFAULT_EMBEDDING_MODEL,
     EmbeddingIndex,
     EmbeddingPromptClassifier,
     Exemplar,
     embed_texts,
 )
-from src.services.evaluation_live import parse_external_egress_apps
-from src.services.litellm_provider import input_token_bound
-from src.services.local_catalog import OPENAI_BASE_URL
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.prompt_classifier import OpenAIPromptClassifier, PromptClassifier
-from src.services.prompt_routing import PromptRouter, classify_prompt, contains_pii, redact_pii
+from src.gateway.prompt_classifier import OpenAIPromptClassifier, PromptClassifier
+from src.gateway.prompt_routing import PromptRouter, classify_prompt, contains_pii, redact_pii
+from src.models.routing import DIFFICULTIES, CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
+from src.policy.local_catalog import OPENAI_BASE_URL
 
 EVIDENCE = Path(__file__).parent / "handoff" / "evidence"
 MATRIX = EVIDENCE / "pilot-fixed-matrix-48.json"

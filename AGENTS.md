@@ -3,7 +3,7 @@
 Trước khi sửa frontend, backend hoặc agent AI, hãy đọc đặc tả AIP-01, spec kỹ thuật chung và nguyên tắc dự án. Nếu công việc có spec riêng, đọc `specs/<feature>/spec.md` và các mục liên quan trong `plan.md` hoặc `tasks.md` trước khi sửa code. [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Spec kỹ thuật](docs/team-spec.md) · [Nguyên tắc](.specify/memory/constitution.md)
 
 - Frontend nằm ở `client/`. Đọc `client/AGENTS.md` để áp dụng hướng dẫn Next.js và quy trình duyệt UI.
-- FastAPI nằm ở `src/main.py`, `src/api/` và `src/models/`. Định tuyến và gọi provider qua các dịch vụ trong `src/services/`.
+- Backend FastAPI chia module theo nghiệp vụ trong `src/`: `gateway/` (F01), `applications/` (F02), `policy/` và `guardrail/` (F03), `observability/` (F04), `evaluation/` (F05), dùng chung `core/` và `models/`. Mỗi module có `api.py`, service, và `adapters/` cho PostgreSQL hoặc dịch vụ ngoài. [Bản đồ code](docs/architecture/code-map.md)
 - Dùng spec để xác định hành vi cần có, code và test để xác minh hành vi hiện tại. Nếu hai bên lệch nhau, xác định phần nào thuộc yêu cầu đang làm và ghi rõ trước khi sửa.
 - Với công việc thuộc G1, đọc phần liên quan trong [Brief](docs/g1/Brief.md) và [PRD](docs/g1/PRD.md) trước khi sửa. Khi thay đổi UI hoặc luồng tương tác G1, đối chiếu thêm [Wireframe và luồng UI](docs/g1/Wireframe_UI_Flow.md). Nếu tài liệu G1 và đặc tả tính năng mâu thuẫn, nêu rõ điểm lệch và xác nhận yêu cầu trước khi sửa phần bị ảnh hưởng.
 - Khi đổi hợp đồng giữa các tầng, cập nhật spec, code gọi API và test liên quan cùng nhau. Dùng các tiêu chí nghiệm thu để kiểm tra kết quả.

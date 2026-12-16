@@ -261,7 +261,7 @@ API_PREFIX=/api/v1
 # LLM Provider
 LLM_PROVIDER=openai
 OPENAI_API_KEY=sk-your-key-here
-# Cascade router (src/services/llm.py): model rẻ classify, model mạnh generate,
+# Cascade router (src/evaluation/llm.py): model rẻ classify, model mạnh generate,
 # judge PHẢI khác generate (app raise ValueError nếu trùng — chống self-preference bias)
 MODEL_CLASSIFY=gpt-4o-mini
 MODEL_GENERATE=gpt-4o

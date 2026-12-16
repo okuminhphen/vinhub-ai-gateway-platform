@@ -5,9 +5,9 @@ import json
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api.evaluations import EvaluationIdentity, EvaluationSources, app_router, get_caller, router
-from src.services.litellm_provider import official_connections
-from src.services.observability_access import CallerContext
+from src.evaluation.api import EvaluationIdentity, EvaluationSources, app_router, get_caller, router
+from src.gateway.adapters.litellm_provider import official_connections
+from src.observability.access import CallerContext
 from tests.fixtures.f05.runtime import benchmark_request, build_runtime, regression_request
 
 

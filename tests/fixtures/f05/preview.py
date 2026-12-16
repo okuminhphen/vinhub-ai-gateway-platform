@@ -5,12 +5,12 @@ from typing import Annotated
 from fastapi import FastAPI, Header
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.api.deps import get_store
-from src.api.errors import install_error_handlers
-from src.api.evaluations import EvaluationIdentity, EvaluationSources, app_router, get_caller, router
-from src.api.f02_routes import router as f02_router
-from src.services.applications import seed_store
-from src.services.observability_access import CallerContext
+from src.applications.api import router as f02_router
+from src.applications.deps import get_store
+from src.applications.service import seed_store
+from src.core.errors import install_error_handlers
+from src.evaluation.api import EvaluationIdentity, EvaluationSources, app_router, get_caller, router
+from src.observability.access import CallerContext
 from tests.fixtures.f05.runtime import build_runtime
 
 

@@ -12,7 +12,7 @@ F03 có hai màn Admin Models và Policies. FastAPI lưu catalog, giá, policy v
 
 | Hạng mục | Phương án |
 | --- | --- |
-| Backend, lưu trữ | Python 3.11, FastAPI, psycopg, PostgreSQL và startup migration trong `src/db.py`. Giữ kho in-memory cho test. |
+| Backend, lưu trữ | Python 3.11, FastAPI, psycopg, PostgreSQL và startup migration trong `src/core/db.py`. Giữ kho in-memory cho test. |
 | Client | Next.js tại `client/`, dùng AppShell và phiên F02, theo [wireframe S5](../../docs/g1/Wireframe_UI_Flow.md#s5--models--routing-policy-f03--admin-only). |
 | Phân quyền | Admin quản lý catalog/policy và xác nhận đổi active. Engineer chỉ đọc dữ liệu được phép theo app. Server giải tham chiếu secret khi gọi provider. |
 | Kiểm thử | pytest với fixture, PostgreSQL schema thử riêng cho persistence/concurrency. Lint, build và kiểm tra UI bằng hai vai trò. |
@@ -30,9 +30,9 @@ Các nguyên tắc tiếp tục áp dụng sau thiết kế chi tiết. Quyết 
 ## Thiết kế và thứ tự
 
 1. **Nền dùng chung.** Dùng hợp đồng hiện có và [thiết kế DB](../../docs/Database_Design.md). Review định danh, scope và thứ tự migration với F01/F02/F04/F05. Lưu dữ liệu qua adapter PostgreSQL và dùng service hiện có làm điểm vào.
-2. **US1 — Catalog.** Dùng `src/api/admin_policy.py`, `src/services/catalog.py` và kho `src/services/postgres_policy_store.py`. Bàn giao giá theo thời điểm dispatch và màn catalog cho Admin.
-3. **US2 — Policy.** Dùng `src/services/policy.py` và `src/models/policy.py` cho validate và immutable version. Cấu hình thử local gắn một app cho F01 T022. Xuất reader active theo phạm vi và candidate theo cặp ID/version. F01 và F05 nối các reader theo hợp đồng bàn giao.
-4. **US3 — Activation.** Dùng `src/services/activation.py`, cổng F05 và migration 003 cho một active theo scope. Thử đồng thời, rollback khi audit lỗi, đổi active và xem lịch sử ở S5. Evidence thật được nghiệm thu cùng F05 T043–T044.
+2. **US1 — Catalog.** Dùng `src/policy/api.py`, `src/policy/catalog.py` và kho `src/policy/adapters/postgres_store.py`. Bàn giao giá theo thời điểm dispatch và màn catalog cho Admin.
+3. **US2 — Policy.** Dùng `src/policy/service.py` và `src/models/policy.py` cho validate và immutable version. Cấu hình thử local gắn một app cho F01 T022. Xuất reader active theo phạm vi và candidate theo cặp ID/version. F01 và F05 nối các reader theo hợp đồng bàn giao.
+4. **US3 — Activation.** Dùng `src/policy/activation.py`, cổng F05 và migration 003 cho một active theo scope. Thử đồng thời, rollback khi audit lỗi, đổi active và xem lịch sử ở S5. Evidence thật được nghiệm thu cùng F05 T043–T044.
 
 Tệp dự kiến bổ sung nằm trong `src/services/`, `migrations/`, `client/src/` và `tests/`. Phối hợp với F01/F02 trước khi sửa startup và AppShell.
 
@@ -49,7 +49,7 @@ Dùng lại adapter List Models của probe để tải lựa chọn sau khi Adm
 
 ## Kiểm tra fingerprint của hồ sơ F05 đã lưu
 
-Thêm `safety_rules.py` vào fingerprint của `ActiveRoutingSettings`. `runtime_drift.py` đọc policy active, lần kích hoạt và bằng chứng F05 trong cùng giao dịch, không ghi dữ liệu và không nằm trên đường xử lý request. Gọi lúc khởi động trong `src/main.py` và ở hai API đọc trạng thái trong `src/api/admin_policy.py`. Không cần migration. [Yêu cầu](spec.md#f03-09-f03-10--cổng-hồi-quy-cho-cấu-hình-runtime)
+Thêm `safety_rules.py` vào fingerprint của `ActiveRoutingSettings`. `runtime_drift.py` đọc policy active, lần kích hoạt và bằng chứng F05 trong cùng giao dịch, không ghi dữ liệu và không nằm trên đường xử lý request. Gọi lúc khởi động trong `src/main.py` và ở hai API đọc trạng thái trong `src/policy/api.py`. Không cần migration. [Yêu cầu](spec.md#f03-09-f03-10--cổng-hồi-quy-cho-cấu-hình-runtime)
 
 ## Hồ sơ thiết kế
 

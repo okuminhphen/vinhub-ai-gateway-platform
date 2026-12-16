@@ -1,9 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api.deps import reset_store
+from src.applications.deps import reset_store
+from src.applications.service import seed_store
 from src.main import app
-from src.services.applications import seed_store
 
 
 @pytest.fixture

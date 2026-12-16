@@ -5,8 +5,8 @@ import pytest
 from eval import run_routing_eval
 from eval.pilot_data import Pilot, generate_cases, score_answer
 from eval.run_pilot import run_smoke, run_tool_case
-from src.services.evaluation_datasets import DatasetService
-from src.services.evaluation_repository import InMemoryEvaluationRepository
+from src.evaluation.datasets import DatasetService
+from src.evaluation.repository import InMemoryEvaluationRepository
 
 
 @pytest.mark.parametrize("domain", ["it-helpdesk", "cskh"])

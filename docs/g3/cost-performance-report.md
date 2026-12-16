@@ -64,7 +64,7 @@
 | **Lưu lượng lặp 60%** | 40 | `hit=24 / miss=16` | 16 | 16 | `$0,2393` | 342,1 | **44,5** | 910,7 | Tiết kiệm **−60,0%** chi phí (`p50` giảm `−94,3%`) |
 | **Kiểm chứng PII (Email+SĐT)** | 20 | `bypass=20` (`0` hit) | 20 | 20 | — | — | — | — | **PASS (`0%` rò rỉ PII vào Redis)** |
 
-- **Vá lỗi tương thích Dynamic Jev + Response Cache**: Trong quá trình đo, phát hiện `src/services/gateway.py` trước đó bỏ qua ghi cache với `model="auto"` dưới Dynamic Jev (do `trace.classification` là `None`) và `_available_models()` trả rỗng khi policy không có bảng `Easy/Medium/Hard`. Đã sửa trực tiếp kèm test hồi quy trong `tests/test_services/test_response_cache.py` (**7/7 passed** trên cả Redis 7.4 thật).
+- **Vá lỗi tương thích Dynamic Jev + Response Cache**: Trong quá trình đo, phát hiện `src/gateway/service.py` trước đó bỏ qua ghi cache với `model="auto"` dưới Dynamic Jev (do `trace.classification` là `None`) và `_available_models()` trả rỗng khi policy không có bảng `Easy/Medium/Hard`. Đã sửa trực tiếp kèm test hồi quy trong `tests/test_services/test_response_cache.py` (**7/7 passed** trên cả Redis 7.4 thật).
 
 ---
 

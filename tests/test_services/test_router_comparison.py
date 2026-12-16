@@ -10,7 +10,7 @@ import pytest
 from eval import run_router_comparison as comparison
 from eval.guarded import BudgetExceededError, BudgetLedger
 from eval.routing_suite import _normalized
-from src.services.prompt_classifier import LLMClassification
+from src.gateway.prompt_classifier import LLMClassification
 
 
 class FakeClassifier:

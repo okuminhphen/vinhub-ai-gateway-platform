@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from eval.build_clean_suite import DOMAINS, normalize_prompt, sha256_bytes
-from src.services.prompt_classifier import TASK_TYPES
-from src.services.prompt_routing import PII_RULE_PATTERNS, redact_pii
+from src.gateway.prompt_classifier import TASK_TYPES
+from src.gateway.prompt_routing import PII_RULE_PATTERNS, redact_pii
 
 TEMPLATE_LIMIT = 2
 PILOT_TEXT = "routing_pilot_dev_text"

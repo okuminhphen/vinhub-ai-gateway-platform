@@ -1,6 +1,6 @@
 import pytest
 
-from src.services.observability_access import (
+from src.observability.access import (
     CallerContext,
     ForbiddenError,
     NotFoundError,

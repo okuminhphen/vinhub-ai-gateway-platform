@@ -13,27 +13,27 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.errors import CheckViolation
 
-from src import db
-from src.api.admin_policy import get_policy_gate
-from src.api.evaluations import EvaluationSources
-from src.db import open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.applications.service import issue_key
+from src.core import db
+from src.core.db import open_postgres
+from src.evaluation.adapters.postgres_regression import PostgresRegressionStore
+from src.evaluation.api import EvaluationSources
+from src.evaluation.gate import GateResolver, RegressionApproval
+from src.gateway.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.gateway.live_demo import LiveDemoSettings
 from src.main import app
 from src.manage_regression import CandidateExecutor, run_regression
 from src.models.evaluation import ExecutionOutcome, RoutingMeasurement
 from src.models.observability import RequestAttempt, TokenUsage
 from src.models.policy import GateReport
-from src.services.activation import FixtureGateProvider
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
-from src.services.applications import issue_key
-from src.services.evaluation_gate import GateResolver, RegressionApproval
-from src.services.f03_evidence import F05GateProvider
-from src.services.live_demo import LiveDemoSettings
-from src.services.local_catalog import demo_binding, load_demo_catalog, seed_demo_catalog
-from src.services.observability import InMemoryTraceStore
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_policy_store import read_active_snapshot, read_candidate_snapshot
-from src.services.postgres_regression import PostgresRegressionStore
-from src.services.runtime_drift import report_startup_drift
+from src.observability.service import InMemoryTraceStore
+from src.policy.activation import FixtureGateProvider
+from src.policy.adapters.postgres_store import read_active_snapshot, read_candidate_snapshot
+from src.policy.api import get_policy_gate
+from src.policy.evidence import F05GateProvider
+from src.policy.local_catalog import demo_binding, load_demo_catalog, seed_demo_catalog
+from src.policy.runtime_drift import report_startup_drift
 from tests.fixtures.f03_catalog import SUCCESS_FIXTURE_APP
 from tests.fixtures.f05.f03_gate import server_binding
 from tests.fixtures.f05.runtime import build_runtime, regression_request
@@ -158,7 +158,7 @@ def test_upgrade_develop_database_preserves_catalog_and_application_key(postgres
     users = PostgresApplicationStore(postgres_url)
     admin_user = users.add_user(ADMIN, "synthetic-test-pass", "platform_admin")
     # Seed legacy rows using the 001 schema. The new store requires the 012/016 columns.
-    from src.services.applications import new_application
+    from src.applications.service import new_application
 
     application = new_application(admin_user, "Develop demo app", None)
     key, raw_key = issue_key(application, "Develop integration")
@@ -734,8 +734,8 @@ def test_concurrent_activation_and_atomic_audit_failure(f03_client, postgres_url
 
 
 def test_second_approver_rejects_only_the_recorded_criteria_approver(f03_client, postgres_url, monkeypatch, f05_samples):
+    from src.evaluation.adapters.postgres_repository import PostgresEvaluationRepository
     from src.models.evaluation import RegressionCriteria
-    from src.services.postgres_evaluation_repository import PostgresEvaluationRepository
 
     client, admin, _, models, app_id = f03_client
     users = PostgresApplicationStore(postgres_url)

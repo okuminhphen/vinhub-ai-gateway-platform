@@ -10,7 +10,7 @@ import pytest_asyncio
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from src.services.rate_limit import (
+from src.gateway.rate_limit import (
     REDIS_RETRY_SECONDS,
     RedisSlidingWindowRateLimiter,
     SlidingWindowRateLimiter,

@@ -22,7 +22,7 @@ from eval.guarded import BudgetLedger
 from eval.outcomes import SCORED, Outcome, append_row, read_rows, summarize
 from eval.public_benchmark_data import DATA_ROOT, OUTPUT_CAPS, SEED, public_output, read_jsonl, write_json
 from eval.public_benchmark_grading import HUMANEVAL_IMAGE, grade_answer, grade_humaneval, resolve_sandbox
-from src.services.prompt_routing import classify_prompt, redact_pii
+from src.gateway.prompt_routing import classify_prompt, redact_pii
 
 ARMS = ("cheap", "strong")
 TITLES = {

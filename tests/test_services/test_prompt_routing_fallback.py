@@ -2,8 +2,8 @@
 
 import pytest
 
+from src.gateway.prompt_routing import ProviderCircuitBreaker
 from src.models.routing import FALLBACK_ERRORS
-from src.services.prompt_routing import ProviderCircuitBreaker
 from tests.conftest import F01_APP
 
 EASY = "Chuyển 2 giờ thành phút"

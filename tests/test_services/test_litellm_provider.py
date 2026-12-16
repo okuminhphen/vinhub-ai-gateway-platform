@@ -12,7 +12,7 @@ import httpx2
 import pytest
 from packaging.requirements import Requirement
 
-from src.services.litellm_provider import (
+from src.gateway.adapters.litellm_provider import (
     GEMINI_ENDPOINT,
     OPENAI_ENDPOINT,
     LiteLLMProvider,
@@ -20,8 +20,8 @@ from src.services.litellm_provider import (
     official_connections,
     official_vendor,
 )
-from src.services.prompt_classifier import classifier_reasoning_effort
-from src.services.prompt_routing import ProviderCallError, ProviderOutputError, ProviderTimeoutError
+from src.gateway.prompt_classifier import classifier_reasoning_effort
+from src.gateway.prompt_routing import ProviderCallError, ProviderOutputError, ProviderTimeoutError
 
 
 @pytest.mark.parametrize(("endpoint", "secret_ref", "model", "vendor"), [
@@ -185,7 +185,7 @@ def test_catalog_verifier_sets_reasoning_effort_for_openai_and_qwen(monkeypatch)
     from decimal import Decimal
 
     from src.models.policy import Model, ModelPrice, Provider
-    from src.services.catalog_verification import CatalogVerifier
+    from src.policy.catalog_verification import CatalogVerifier
 
     captured = []
 
@@ -237,7 +237,7 @@ def test_catalog_verifier_sets_reasoning_effort_for_openai_and_qwen(monkeypatch)
 
 @pytest.mark.asyncio
 async def test_litellm_network_timeout_preserves_unknown_usage(monkeypatch):
-    from src.services.prompt_routing import ProviderTimeoutError
+    from src.gateway.prompt_routing import ProviderTimeoutError
 
     async def complete(**_options):
         raise httpx.TimeoutException("timed out")

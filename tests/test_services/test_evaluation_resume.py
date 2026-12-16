@@ -6,7 +6,7 @@ from threading import Event
 
 import pytest
 
-from src.services.evaluation_repository import CLAIM_STALE_AFTER, EvaluationConflictError
+from src.evaluation.repository import CLAIM_STALE_AFTER, EvaluationConflictError
 from tests.fixtures.f05.runtime import benchmark_request, build_runtime
 
 STALE_MS = int(CLAIM_STALE_AFTER.total_seconds() * 1000) + 1

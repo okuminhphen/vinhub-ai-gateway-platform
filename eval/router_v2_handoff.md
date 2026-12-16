@@ -1,6 +1,6 @@
 # Router v2 · Bàn giao Người 1
 
-Điểm nối là `src.services.learned_router.LearnedRouterClassifier.from_file(path, client=client, expected_sha256=sha256)`. Lớp tuân giao diện `PromptClassifier`. Nạp một lần khi khởi động. Adapter nhận prompt đã che từ F01, trả `easy` nếu P ≥ τ, nếu không trả `hard`. Confidence luôn là 1,0 nên F01 không áp một ngưỡng thứ hai. `task_type` lấy từ quy tắc văn bản của lớp. F01 giữ trách nhiệm egress, ngân sách theo request, ghi usage và chọn tuyến khi classifier lỗi.
+Điểm nối là `src.gateway.learned_router.LearnedRouterClassifier.from_file(path, client=client, expected_sha256=sha256)`. Lớp tuân giao diện `PromptClassifier`. Nạp một lần khi khởi động. Adapter nhận prompt đã che từ F01, trả `easy` nếu P ≥ τ, nếu không trả `hard`. Confidence luôn là 1,0 nên F01 không áp một ngưỡng thứ hai. `task_type` lấy từ quy tắc văn bản của lớp. F01 giữ trách nhiệm egress, ngân sách theo request, ghi usage và chọn tuyến khi classifier lỗi.
 
 - Logistic chạy tại chỗ, không cần client hoặc khóa provider. kNN cần client OpenAI async trỏ endpoint chính thức, timeout hữu hạn và tắt retry. Model embedding là `text-embedding-3-small`, adapter trả usage đầu vào để tính phí.
 - Đề xuất hai biến do Người 1 nối khi tích hợp là `F01_LEARNED_ROUTER_PATH` và `F01_LEARNED_ROUTER_SHA256`. Cấu hình OpenAI hiện có tiếp tục cấp credentials cho nhánh kNN. Ghim SHA mô hình, loại embedding và phiên bản adapter vào fingerprint trước khi tạo bằng chứng production. Không thay cấu hình hoặc policy đang chạy.

@@ -3,8 +3,8 @@
 import logging
 from datetime import UTC, datetime, timedelta
 
-from src.api.deps import get_store
-from src.services.f02_audit import audit_event
+from src.applications.audit import audit_event
+from src.applications.deps import get_store
 from tests.test_f02.test_keys import ProviderSpy, _app, _make_key
 
 AUDIT = "/api/v1/admin/audit-events"

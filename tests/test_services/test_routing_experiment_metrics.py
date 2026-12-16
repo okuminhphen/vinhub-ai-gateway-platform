@@ -4,10 +4,10 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
+from src.evaluation.adapters.postgres_experiments import assign
+from src.evaluation.experiments.service import summarize_assignments
 from src.models.policy_optimization import PolicyReference
 from src.models.routing_experiments import ExperimentInput, ExperimentManifest
-from src.services.postgres_routing_experiments import assign
-from src.services.routing_experiments import summarize_assignments
 
 
 def manifest(**options):
@@ -92,7 +92,7 @@ def test_cached_gate_is_rechecked_on_changed_evidence(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    from src.services.active_gateway import ActivePolicyGateway
+    from src.gateway.active_gateway import ActivePolicyGateway
 
     gateway = ActivePolicyGateway.__new__(ActivePolicyGateway)
     gateway.routing_fingerprint = "runtime"
@@ -103,7 +103,7 @@ def test_cached_gate_is_rechecked_on_changed_evidence(monkeypatch):
     revisions = conn.execute.return_value.fetchone
     revisions.return_value = {"evidence_revision": "10", "approval_revision": "11"}
     verify = Mock(return_value=SimpleNamespace(valid_until=row["evidence_expiry"]))
-    monkeypatch.setattr("src.services.routing_experiments.verify_production_gate", verify)
+    monkeypatch.setattr("src.evaluation.experiments.service.verify_production_gate", verify)
     for _ in range(2):
         gateway._check_experiment_gate(conn, row, SimpleNamespace(version="policy_v1"), manifest(), now)
     assert verify.call_count == 1

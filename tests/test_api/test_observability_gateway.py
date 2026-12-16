@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api.deps import get_store
+from src.applications.deps import get_store
 from src.main import app
 from tests.fixtures.g1_integration_preview import configure_demo
 

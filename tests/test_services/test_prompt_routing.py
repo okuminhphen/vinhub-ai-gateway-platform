@@ -5,13 +5,13 @@ import unicodedata
 
 import pytest
 
-from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
-from src.services.prompt_routing import (
+from src.gateway.prompt_routing import (
     MonotonicClock,
     PromptRouter,
     RoutingConfigError,
     validate_policy_adapters,
 )
+from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
 
 
 class _NeverCalledProvider:
@@ -130,7 +130,7 @@ class TestClassifier:
         ],
     )
     def test_rubric_labels(self, prompt, expected):
-        from src.services.prompt_routing import classify_prompt
+        from src.gateway.prompt_routing import classify_prompt
 
         assert classify_prompt(prompt).difficulty == expected
 
@@ -139,12 +139,12 @@ class TestClassifier:
         ["Hãy đánh giá phương án này", "Sửa cái đó giúp tôi", "xin chào", "Phân tích doanh thu"],
     )
     def test_missing_context_or_weak_signal_is_uncertain(self, prompt):
-        from src.services.prompt_routing import classify_prompt
+        from src.gateway.prompt_routing import classify_prompt
 
         assert classify_prompt(prompt).difficulty is None
 
     def test_classification_is_deterministic_and_normalized(self):
-        from src.services.prompt_routing import classify_prompt
+        from src.gateway.prompt_routing import classify_prompt
 
         nfd = unicodedata.normalize("NFD", "Chuyển 2 giờ thành phút")
         assert classify_prompt(nfd) == classify_prompt("Chuyển 2 giờ thành phút")
@@ -152,7 +152,7 @@ class TestClassifier:
 
     @pytest.mark.parametrize(("version", "expected"), [("P1", "hard"), ("P3", "medium")])
     def test_uncertain_uses_policy_safe_label(self, version, expected):
-        from src.services.prompt_routing import classify_prompt, resolve_difficulty
+        from src.gateway.prompt_routing import classify_prompt, resolve_difficulty
         from tests.conftest import make_f01_policy
 
         policy = make_f01_policy(version)
@@ -168,7 +168,7 @@ class TestRouteGuards:
 
     @pytest.mark.parametrize("prompt", ["", "   ", "\n\t "])
     async def test_blank_prompt_is_rejected_before_any_call(self, routing_env, prompt, monkeypatch):
-        import src.services.prompt_routing as routing
+        import src.gateway.prompt_routing as routing
 
         classified = []
         monkeypatch.setattr(routing, "classify_prompt", lambda p: classified.append(p))
@@ -346,7 +346,7 @@ class TestEgressAndPii:
     """Che PII tổng hợp và quyền gửi ra ngoài ở từng lượt (FR-006)."""
 
     def test_redact_synthetic_email(self):
-        from src.services.prompt_routing import redact_pii
+        from src.gateway.prompt_routing import redact_pii
 
         assert redact_pii("liên hệ mai@example.test hoặc an.b+1@x.example.test") == "liên hệ [EMAIL] hoặc [EMAIL]"
 
@@ -354,12 +354,12 @@ class TestEgressAndPii:
         "0912345678", "0912 345 678", "0912.345.678", "+84 912 345 678", "84912345678", "02438261234",
     ])
     def test_redact_vietnamese_phone_numbers(self, text):
-        from src.services.prompt_routing import count_pii_redactions
+        from src.gateway.prompt_routing import count_pii_redactions
 
         assert count_pii_redactions(f"gọi {text} nhé") == ("gọi [PHONE] nhé", 1)
 
     def test_redact_citizen_id_and_valid_card_only(self):
-        from src.services.prompt_routing import redact_pii
+        from src.gateway.prompt_routing import redact_pii
 
         text = "CCCD 001099012345, thẻ 4111 1111 1111 1111, thẻ sai 4111-1111-1111-1112, mã 099123456789"
         assert redact_pii(text) == "CCCD [ID_NUMBER], thẻ [CARD], thẻ sai 4111-1111-1111-1112, mã 099123456789"
@@ -368,12 +368,12 @@ class TestEgressAndPii:
         "năm 2024 có 365 ngày", "giá 1000000 đồng", "đơn 0123456789", "mã 12345678901234", "tính 3.14159 * 2",
     ])
     def test_ordinary_numbers_are_not_redacted(self, text):
-        from src.services.prompt_routing import count_pii_redactions
+        from src.gateway.prompt_routing import count_pii_redactions
 
         assert count_pii_redactions(text) == (text, 0)
 
     def test_default_guard_masks_phone_and_card_before_egress(self):
-        from src.services.prompt_routing import default_payload_guard
+        from src.gateway.prompt_routing import default_payload_guard
         from tests.conftest import make_f01_policy
 
         policy = make_f01_policy()
@@ -382,7 +382,7 @@ class TestEgressAndPii:
         assert outbound.allowed and outbound.content == "Khách [PHONE] trả bằng thẻ [CARD]"
 
     def test_default_guard_denies_when_egress_not_allowed(self):
-        from src.services.prompt_routing import default_payload_guard
+        from src.gateway.prompt_routing import default_payload_guard
         from tests.conftest import make_f01_policy
 
         policy = make_f01_policy(allow_external_egress=False)
@@ -390,7 +390,7 @@ class TestEgressAndPii:
         assert not outbound.allowed and outbound.content is None
 
     def test_default_guard_sends_only_redacted_payload(self):
-        from src.services.prompt_routing import default_payload_guard
+        from src.gateway.prompt_routing import default_payload_guard
         from tests.conftest import make_f01_policy
 
         policy = make_f01_policy()
@@ -414,7 +414,7 @@ class TestEgressAndPii:
         assert "mai@example.test" not in repr(trace)
 
     async def test_guard_runs_for_each_external_attempt(self, routing_env):
-        from src.services.prompt_routing import default_payload_guard
+        from src.gateway.prompt_routing import default_payload_guard
 
         seen = []
 
@@ -442,7 +442,7 @@ class TestResponseFilterAndTraceAccess:
     """Lọc phản hồi, deadline sau lọc và quyền đọc trace (FR-001, FR-005, FR-007)."""
 
     def test_sanitize_masks_pii_and_secrets(self):
-        from src.services.prompt_routing import sanitize_response
+        from src.gateway.prompt_routing import sanitize_response
 
         text = "Gửi mai@example.test, key sk-test-SECRET-123 và api_key=abc123"
         cleaned = sanitize_response(text)
@@ -456,7 +456,7 @@ class TestResponseFilterAndTraceAccess:
         assert result.answer == "Đã nhận [EMAIL]"
 
     async def test_unfilterable_reply_becomes_provider_error(self, routing_env):
-        from src.services.prompt_routing import UnsafeContentError
+        from src.gateway.prompt_routing import UnsafeContentError
 
         def refuse(text):
             raise UnsafeContentError("x")
@@ -483,7 +483,7 @@ class TestResponseFilterAndTraceAccess:
             assert router.read_trace(caller, "app-routing", result.request_id).request_id == result.request_id
 
     async def test_trace_denial_does_not_confirm_existence(self, routing_env):
-        from src.services.prompt_routing import TraceAccessDeniedError
+        from src.gateway.prompt_routing import TraceAccessDeniedError
 
         router = routing_env.make_router()
         result, _ = await _route_easy(routing_env, router)

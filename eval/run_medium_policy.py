@@ -35,24 +35,24 @@ from eval.outcomes import Outcome, append_row, build_report, label_state, read_r
 from eval.run_heldout_e2e import OUT as HELDOUT_OUT
 from eval.run_heldout_e2e import answer_arms, heldout_cases, score
 from eval.run_route_quality import EVIDENCE, load_cases, matrix_arms
-from src.config import Settings, get_settings
-from src.db import migrate, open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.applications.playground import RoutingError
+from src.core.config import Settings, get_settings
+from src.core.db import migrate, open_postgres
+from src.gateway.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.gateway.adapters.litellm_provider import GROQ_ENDPOINT, OPENAI_ENDPOINT, input_token_bound
+from src.gateway.prompt_classifier import OpenAIPromptClassifier, classifier_reasoning_effort
+from src.gateway.prompt_routing import redact_pii
+from src.gateway.service import RequestRouting
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.policy import Actor, ModelCreate, PolicyDraft, PriceInput, ProviderCreate, RoutingRule
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
-from src.services.catalog import CatalogService
-from src.services.catalog_verification import CatalogVerifier
-from src.services.gateway import RequestRouting
-from src.services.litellm_provider import GROQ_ENDPOINT, OPENAI_ENDPOINT, input_token_bound
-from src.services.observability import InMemoryTraceStore
-from src.services.playground import RoutingError
-from src.services.policy import PolicyService
-from src.services.policy_store import PolicyStore
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_observability import PostgresTraceStore
-from src.services.postgres_policy_store import policy_transaction, read_candidate_snapshot
-from src.services.prompt_classifier import OpenAIPromptClassifier, classifier_reasoning_effort
-from src.services.prompt_routing import redact_pii
+from src.observability.adapters.postgres_store import PostgresTraceStore
+from src.observability.service import InMemoryTraceStore
+from src.policy.adapters.postgres_store import policy_transaction, read_candidate_snapshot
+from src.policy.catalog import CatalogService
+from src.policy.catalog_verification import CatalogVerifier
+from src.policy.service import PolicyService
+from src.policy.store import PolicyStore
 
 APP_ID = "app_f05_medium_draft_test"
 OUT = Path("eval/results/f05-medium-draft")

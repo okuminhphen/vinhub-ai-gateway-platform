@@ -7,9 +7,9 @@ import httpx
 import pytest
 from openai import APITimeoutError, RateLimitError
 
-from src.config import Settings
+from src.core.config import Settings
+from src.gateway.live_demo import LiveDemoSettings, OpenAIDemoProvider, validate_demo
 from src.models.observability import TokenUsage
-from src.services.live_demo import LiveDemoSettings, OpenAIDemoProvider, validate_demo
 
 
 def config(**changes):
@@ -68,7 +68,7 @@ async def test_provider_rejects_oversized_payload_before_sdk_call():
 
 
 async def test_provider_timeout_is_typed_and_never_retried():
-    from src.services.prompt_routing import ProviderTimeoutError
+    from src.gateway.prompt_routing import ProviderTimeoutError
     error = APITimeoutError(request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
     create = AsyncMock(side_effect=error)
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
@@ -137,8 +137,8 @@ async def test_provider_calls_the_model_mapped_to_the_catalog_id():
 
 
 async def test_fault_injection_times_out_only_the_first_armed_attempt():
-    from src.services.live_demo import FaultInjectingProvider, arm_fault, fault_fired, reset_fault
-    from src.services.prompt_routing import ProviderTimeoutError
+    from src.gateway.live_demo import FaultInjectingProvider, arm_fault, fault_fired, reset_fault
+    from src.gateway.prompt_routing import ProviderTimeoutError
 
     inner = SimpleNamespace(invoke=AsyncMock(return_value="real answer"))
     provider = FaultInjectingProvider(inner, delay_ms=0)

@@ -6,8 +6,9 @@ from hashlib import sha256
 
 import pytest
 
-from src.services import prompt_routing, prompt_safety, safety_rules
-from src.services.active_gateway import ActiveRoutingSettings
+from src.gateway import prompt_routing
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.guardrail import prompt_safety, safety_rules
 from tests.conftest import make_f01_policy
 
 # Logic chặn viết bằng code, không nằm trong regex.

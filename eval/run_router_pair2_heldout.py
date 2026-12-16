@@ -26,9 +26,9 @@ from eval.router_pair2_metrics import STRATEGIES, Measurement, paired_metrics
 from eval.run_clean_benchmark import _live_provider, _make_openai_client
 from eval.run_router_comparison import require_egress_app
 from eval.run_router_heldout_final import OUT, BoundProviders, evaluate, load_sealed
-from src.config import get_settings
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.learned_router import LearnedRouterClassifier
+from src.core.config import get_settings
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.learned_router import LearnedRouterClassifier
 
 REPORT_SCHEMA = PAIR2_SCHEMA
 

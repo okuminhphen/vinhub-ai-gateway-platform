@@ -10,22 +10,22 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
-from src.db import open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.db import open_postgres
+from src.gateway.service import Gateway
 from src.main import app
 from src.models.f02 import CallerContext as GatewayCaller
 from src.models.f02 import ChatMessage
 from src.models.observability import RequestTrace
-from src.services.gateway import Gateway
-from src.services.observability import (
+from src.observability.access import CallerContext
+from src.observability.adapters.postgres_store import PostgresTraceStore
+from src.observability.service import (
     TraceConflictError,
     TraceWriteError,
     VersionedPricing,
     ingest_trace,
     request_history,
 )
-from src.services.observability_access import CallerContext
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_observability import PostgresTraceStore
 from tests.fixtures.g1_integration_preview import DemoPolicies, DemoProvider
 
 

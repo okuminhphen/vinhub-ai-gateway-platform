@@ -2,7 +2,7 @@
 
 Dán toàn bộ nội dung này vào Claude Code đang mở tại repo P-135 trên máy bạn. Prompt tự đủ ngữ cảnh.
 
-**Thứ tự:** đây là PR thứ 2 trong chuỗi F01. Chỉ bắt đầu sau khi PR "che PII trước khi gửi sang Jev" (nhánh `fix/f01-jev-pii-mask`) đã merge vào `develop`, vì cả hai cùng sửa `src/services/smart_routing/router.py`. Nếu PR đó chưa merge thì dừng và báo.
+**Thứ tự:** đây là PR thứ 2 trong chuỗi F01. Chỉ bắt đầu sau khi PR "che PII trước khi gửi sang Jev" (nhánh `fix/f01-jev-pii-mask`) đã merge vào `develop`, vì cả hai cùng sửa `src/gateway/smart_routing/router.py`. Nếu PR đó chưa merge thì dừng và báo.
 
 Mentor test live 07/12 ghi lỗi P2: hai app demo trả `"No registered model satisfies the request and application policy constraints."`, bằng tiếng Anh, không có mã request, không nói vì sao và phải sửa gì. Bạn là người triển khai: sửa code, viết test, sửa tài liệu và mở một PR vào `develop`.
 
@@ -12,16 +12,16 @@ Mentor test live 07/12 ghi lỗi P2: hai app demo trả `"No registered model sa
 2. Chạy `git fetch origin` rồi `git status`.
    - Cây làm việc sạch: `git switch -c fix/f01-no-route-message origin/develop`.
    - Có thay đổi chưa commit: không đụng vào chúng. Tạo worktree bằng `git worktree add .worktrees/f01-no-route-message -b fix/f01-no-route-message origin/develop`. Trên Windows, không tạo junction `.venv` hay `client\node_modules` trong worktree.
-3. Nếu trên GitHub có PR mở khác đang sửa `src/services/smart_routing/`, `src/services/gateway.py` hoặc `client/src/components/RoutingDecisionPanel.tsx`, nêu ra trước khi sửa.
+3. Nếu trên GitHub có PR mở khác đang sửa `src/gateway/smart_routing/`, `src/gateway/service.py` hoặc `client/src/components/RoutingDecisionPanel.tsx`, nêu ra trước khi sửa.
 
 ## Bối cảnh
 
 Số dòng theo `origin/develop` tại `9de804d`; sau khi PR che PII merge, tìm lại theo tên hàm.
 
-- `SmartRouter.route` (`src/services/smart_routing/router.py:110`) ném `NoEligibleModelError` kèm `excluded_models` khi không còn ứng viên. Mỗi phần tử là `ExcludedCandidate(model_id, reason)` (`contracts.py:147`).
+- `SmartRouter.route` (`src/gateway/smart_routing/router.py:110`) ném `NoEligibleModelError` kèm `excluded_models` khi không còn ứng viên. Mỗi phần tử là `ExcludedCandidate(model_id, reason)` (`contracts.py:147`).
 - Có 16 mã lý do, sinh ở `_check_hard_constraints` trong `candidate_filter.py`: `model_disabled_or_unavailable`, `blocked_by_guardrail_policy`, `provider_circuit_open`, `provider_not_bound`, `model_not_bound`, `external_egress_denied`, `not_in_allowed_models`, `not_in_allowed_providers`, `vision_not_supported`, `audio_not_supported`, `text_not_supported`, `function_calling_not_supported`, `structured_output_not_supported`, `context_window_exceeded`, `max_output_tokens_exceeded`, `estimated_cost_exceeds_budget`.
-- `Gateway.route` (`src/services/gateway.py:349`) bắt lỗi này và ném `RoutingError(503, "NO_ROUTE", str(exc), request_id=request_id)`. Danh sách `excluded_models` bị bỏ.
-- `RoutingError` (`src/services/playground.py:13`) chưa có trường `details`. Envelope lỗi (`src/api/errors.py`, `error_response`) đã có `error.details` và `request_id`, hiện `details` luôn là `null` cho lỗi định tuyến.
+- `Gateway.route` (`src/gateway/service.py:349`) bắt lỗi này và ném `RoutingError(503, "NO_ROUTE", str(exc), request_id=request_id)`. Danh sách `excluded_models` bị bỏ.
+- `RoutingError` (`src/applications/playground.py:13`) chưa có trường `details`. Envelope lỗi (`src/core/errors.py`, `error_response`) đã có `error.details` và `request_id`, hiện `details` luôn là `null` cho lỗi định tuyến.
 - Playground (`client/src/app/(dashboard)/playground/page.tsx:185`) chỉ in `turn.error` là chuỗi thô qua `ErrorNote`. `ApiClientError` (`client/src/lib/f02Api.ts`) đã mang `code`, `requestId` và `details` nhưng trang không dùng.
 - Khi định tuyến thành công, `RoutingDecisionPanel.tsx` có mục "Ứng viên bị loại" in thẳng `item.model_id` và `item.reason` dạng mã thô. Mentor cũng ghi nhận điểm này.
 
@@ -29,7 +29,7 @@ Số dòng theo `origin/develop` tại `9de804d`; sau khi PR che PII merge, tìm
 
 ### 1. Backend: đưa lý do vào `error.details`
 
-- Thêm `details` tùy chọn vào `RoutingError` và truyền tới `error_response` ở cả `src/api/gateway.py` (`/v1/chat/completions`) lẫn `src/api/f02_routes.py` (Playground).
+- Thêm `details` tùy chọn vào `RoutingError` và truyền tới `error_response` ở cả `src/gateway/api.py` (`/v1/chat/completions`) lẫn `src/applications/api.py` (Playground).
 - Với `NO_ROUTE` do không còn ứng viên, `details` gồm:
   - `reason`: `"NO_ELIGIBLE_MODEL"`.
   - `excluded_reasons`: đếm theo mã lý do, ví dụ `{"external_egress_denied": 3, "provider_circuit_open": 1}`.

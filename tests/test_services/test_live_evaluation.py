@@ -9,8 +9,15 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.datastructures import State
 
-from src.api.deps import get_store
-from src.api.evaluations import EvaluationSources
+from src.applications.deps import get_store
+from src.applications.service import seed_store
+from src.evaluation.api import EvaluationSources
+from src.evaluation.datasets import DatasetService
+from src.evaluation.gate import RegressionApproval, binding_for_run
+from src.evaluation.live import LiveSubmission
+from src.evaluation.repository import InMemoryEvaluationRepository
+from src.evaluation.runner import EvaluationRunner
+from src.evaluation.scoring import RuleScorer
 from src.main import app
 from src.models.evaluation import (
     BaselineSnapshot,
@@ -26,13 +33,6 @@ from src.models.evaluation import (
     RunRequest,
 )
 from src.models.observability import ModelPrice, RequestAttempt, TokenUsage
-from src.services.applications import seed_store
-from src.services.evaluation_datasets import DatasetService
-from src.services.evaluation_gate import RegressionApproval, binding_for_run
-from src.services.evaluation_repository import InMemoryEvaluationRepository
-from src.services.evaluation_runner import EvaluationRunner
-from src.services.evaluation_scoring import RuleScorer
-from src.services.live_evaluation import LiveSubmission
 
 
 class _Clock:
@@ -306,7 +306,7 @@ def test_live_evaluation_options_and_dynamic_regression_api(monkeypatch):
 
 
 def test_classifier_reasoning_effort_and_max_output_by_model():
-    from src.services.active_gateway import ActiveRoutingSettings, classifier_reasoning_effort
+    from src.gateway.active_gateway import ActiveRoutingSettings, classifier_reasoning_effort
 
     assert classifier_reasoning_effort("gpt-4o-mini") is None
     assert classifier_reasoning_effort("gpt-5-nano") == "minimal"
@@ -332,7 +332,7 @@ def test_classifier_reasoning_effort_and_max_output_by_model():
 
 
 def test_active_routing_fingerprint_changes_with_classifier_prompt_version():
-    from src.services.active_gateway import ActiveRoutingSettings
+    from src.gateway.active_gateway import ActiveRoutingSettings
 
     cfg_v1 = ActiveRoutingSettings(classifier_model="gpt-4o-mini", classifier_prompt_version="v1")
     cfg_v2 = ActiveRoutingSettings(classifier_model="gpt-4o-mini", classifier_prompt_version="v2")
@@ -344,7 +344,11 @@ def test_active_routing_fingerprint_changes_with_classifier_prompt_version():
 
 
 def test_candidate_executor_uses_configured_classifier_prompt_version(monkeypatch):
-    from src.config import Settings
+    from src.applications.adapters.postgres_store import PostgresApplicationStore
+    from src.applications.service import Application
+    from src.core.config import Settings
+    from src.gateway.active_gateway import ActiveRoutingSettings
+    from src.gateway.prompt_classifier import LLMClassification, load_classifier_prompt
     from src.manage_regression import CandidateExecutor
     from src.models.evaluation import (
         CandidateSnapshot,
@@ -353,10 +357,6 @@ def test_candidate_executor_uses_configured_classifier_prompt_version(monkeypatc
         ModelBinding,
     )
     from src.models.policy import PolicyConstraints, PolicySnapshot, PolicyVersion, RoutingRule
-    from src.services.active_gateway import ActiveRoutingSettings
-    from src.services.applications import Application
-    from src.services.postgres_applications import PostgresApplicationStore
-    from src.services.prompt_classifier import LLMClassification, load_classifier_prompt
 
     captured: dict[str, str] = {}
 

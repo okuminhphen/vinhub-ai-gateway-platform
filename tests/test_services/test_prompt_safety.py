@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.services.prompt_safety import detect_prompt_injection
+from src.guardrail.prompt_safety import detect_prompt_injection
 
 
 @pytest.mark.parametrize(("text", "pattern"), [

@@ -20,9 +20,9 @@ from eval.run_router_heldout_final import (
     strategy_plan,
     summarize_result,
 )
+from src.gateway.learned_router import MODEL_SCHEMA, LearnedRouterClassifier
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services.learned_router import MODEL_SCHEMA, LearnedRouterClassifier
 
 
 def test_wrong_hash_raises_before_parsing(tmp_path):

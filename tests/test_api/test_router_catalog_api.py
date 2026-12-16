@@ -10,10 +10,10 @@ from types import SimpleNamespace
 import httpx
 import pytest_asyncio
 
-from src.api.deps import get_store
+from src.applications.deps import get_store
+from src.applications.service import seed_store
+from src.gateway.smart_routing import DynamicModelRegistry, IrtRouter, IrtRouterClient
 from src.main import app
-from src.services.applications import seed_store
-from src.services.smart_routing import DynamicModelRegistry, IrtRouter, IrtRouterClient
 
 PATH = "/api/v1/admin/router/models"
 

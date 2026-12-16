@@ -1,6 +1,6 @@
 from langchain_core.messages import AIMessage
 
-from src.services.policy_chat import run_policy_chat
+from src.evaluation.advisor.chat import run_policy_chat
 
 
 class OneTool:

@@ -5,9 +5,9 @@ from datetime import timedelta
 
 import pytest
 
+from src.evaluation.gate import GateRejectedError, GateResolver
 from src.models.evaluation import GateEvidence
-from src.services.evaluation_gate import GateRejectedError, GateResolver
-from src.services.observability_access import CallerContext, ForbiddenError, require_admin
+from src.observability.access import CallerContext, ForbiddenError, require_admin
 from tests.fixtures.f05.f03_gate import server_binding
 from tests.fixtures.f05.runtime import benchmark_request, build_runtime, regression_request
 

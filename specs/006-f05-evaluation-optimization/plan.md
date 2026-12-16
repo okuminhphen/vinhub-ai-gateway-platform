@@ -60,14 +60,14 @@ specs/006-f05-evaluation-optimization/
 | Vị trí | Trách nhiệm |
 | --- | --- |
 | `src/models/evaluation.py` | Dataset, config, run/result/report, evidence và quality observation. |
-| `src/services/evaluation_datasets.py` | Import tường minh, canonical hash, kiểm split, publish version. |
-| `src/services/evaluation_repository.py` | Giao diện kho và kho fixture, adapter PostgreSQL theo G1. |
-| `src/services/evaluation_runner.py` | Cặp chiến lược, execution port F01, job lifecycle và idempotency. |
-| `src/services/evaluation_scoring.py` | Deterministic scorer, typed judge, calibration và số đo có nguồn. |
-| `src/services/evaluation_reports.py` | Aggregate, coverage, nhóm, chia sẻ và app projection. |
-| `src/services/evaluation_gate.py` | Criteria, held-out, evidence và resolver cho F03. |
-| `src/services/evaluation_quality.py` | Provenance observation và projection sang F04. |
-| `src/api/evaluations.py`, `src/main.py` | Management routes và router registration sau review điểm chung. |
+| `src/evaluation/datasets.py` | Import tường minh, canonical hash, kiểm split, publish version. |
+| `src/evaluation/repository.py` | Giao diện kho và kho fixture, adapter PostgreSQL theo G1. |
+| `src/evaluation/runner.py` | Cặp chiến lược, execution port F01, job lifecycle và idempotency. |
+| `src/evaluation/scoring.py` | Deterministic scorer, typed judge, calibration và số đo có nguồn. |
+| `src/evaluation/reports.py` | Aggregate, coverage, nhóm, chia sẻ và app projection. |
+| `src/evaluation/gate.py` | Criteria, held-out, evidence và resolver cho F03. |
+| `src/evaluation/quality.py` | Provenance observation và projection sang F04. |
+| `src/evaluation/api.py`, `src/main.py` | Management routes và router registration sau review điểm chung. |
 | `eval/run_routing_eval.py` | CLI F05 gọi chung dịch vụ, fixture mode tường minh. |
 | `client/src/app/evaluations/`, `client/src/lib/evaluations.ts` | S6 và trang report chia sẻ, tái dùng shell F04 đã duyệt sau phối hợp F02. |
 | `tests/fixtures/f05/`, `tests/test_services/test_evaluation_*.py`, `tests/test_api/test_evaluations.py` | Fixture và kiểm chứng từng capability. |

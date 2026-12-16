@@ -36,7 +36,7 @@ Post-Response Guardrails (Output PII, Prompt Leakage, Blocked Keywords)
 Response + Explainable Routing Trace + Metrics
 ```
 
-## Module Layout (`src/services/smart_routing/`)
+## Module Layout (`src/gateway/smart_routing/`)
 
 | Module | Responsibility |
 | --- | --- |

@@ -15,21 +15,21 @@ from pathlib import Path
 from openai import AsyncOpenAI
 
 from eval.guarded import BudgetedClassifier, open_ledger, usage_cost
-from src.config import Settings
-from src.db import open_postgres
-from src.models.evaluation import DatasetVersion
-from src.models.f02 import ChatMessage
-from src.models.routing import DIFFICULTIES, CallerContext, Difficulty, ProviderCompletion
-from src.services.active_gateway import (
+from src.core.config import Settings
+from src.core.db import open_postgres
+from src.gateway.active_gateway import (
     ActivePolicyGateway,
     ActiveRoutingSettings,
     resolve_classifier_api_key,
 )
-from src.services.local_catalog import OPENAI_BASE_URL
-from src.services.observability import InMemoryTraceStore as RequestTraceStore
-from src.services.postgres_policy_store import read_candidate_snapshot
-from src.services.prompt_classifier import TASK_TYPES, OpenAIPromptClassifier
-from src.services.prompt_routing import InMemoryTraceStore, PromptRouter
+from src.gateway.prompt_classifier import TASK_TYPES, OpenAIPromptClassifier
+from src.gateway.prompt_routing import InMemoryTraceStore, PromptRouter
+from src.models.evaluation import DatasetVersion
+from src.models.f02 import ChatMessage
+from src.models.routing import DIFFICULTIES, CallerContext, Difficulty, ProviderCompletion
+from src.observability.service import InMemoryTraceStore as RequestTraceStore
+from src.policy.adapters.postgres_store import read_candidate_snapshot
+from src.policy.local_catalog import OPENAI_BASE_URL
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_ROOT = ROOT / "data/evaluation/phungapp"

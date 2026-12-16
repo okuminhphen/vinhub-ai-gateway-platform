@@ -15,11 +15,11 @@ from uuid import uuid4
 
 from eval.pilot_data import TOOL_PROMPT, Pilot, PilotCase, catalog, score_answer
 from eval.routing_suite import CombinedScorer, RoutingSuite, SupplementalCase, combined_catalog
+from src.applications.service import AppStore
+from src.gateway.prompt_classifier import LLMClassification
+from src.gateway.prompt_routing import PromptRouter, ProviderTimeoutError
 from src.models.f02 import ChatMessage
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
-from src.services.applications import AppStore
-from src.services.prompt_classifier import LLMClassification
-from src.services.prompt_routing import PromptRouter, ProviderTimeoutError
 
 STRATEGIES = ("fixed-cheap", "fixed-strong", "rules-only", "llm-router")
 TOOL_PROTOCOL = 'Để gọi tool, trả một JSON dạng {"name":"tên_tool","arguments":{"record_id":"mã hồ sơ"}}.'

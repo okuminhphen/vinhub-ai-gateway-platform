@@ -20,7 +20,7 @@ from eval.guarded import (
     open_ledger,
 )
 from eval.outcomes import append_row, read_rows
-from src.config import Settings
+from src.core.config import Settings
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
 

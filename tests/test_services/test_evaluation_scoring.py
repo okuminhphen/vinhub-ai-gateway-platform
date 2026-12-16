@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
+from src.evaluation.scoring import RuleScorer, normalize_judge
 from src.models.evaluation import EvaluationCase, JudgeAssessment, RubricVersion
-from src.services.evaluation_scoring import RuleScorer, normalize_judge
 
 
 def test_rule_reference_predicates_zero_missing_and_untrusted(f05_samples):

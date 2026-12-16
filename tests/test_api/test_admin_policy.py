@@ -6,16 +6,16 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from src.api.admin_policy import PolicyServices, get_catalog_writer, get_policy_services
-from src.api.deps import get_store
-from src.config import Settings
+from src.applications.deps import get_store
+from src.applications.service import seed_store
+from src.core.config import Settings
+from src.gateway.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.main import app
 from src.models.policy import GateReport
-from src.services.activation import FixtureGateProvider
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
-from src.services.applications import seed_store
-from src.services.catalog_verification import CatalogVerifier
-from src.services.observability import InMemoryTraceStore
+from src.observability.service import InMemoryTraceStore
+from src.policy.activation import FixtureGateProvider
+from src.policy.api import PolicyServices, get_catalog_writer, get_policy_services
+from src.policy.catalog_verification import CatalogVerifier
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 
 
@@ -174,7 +174,7 @@ async def test_admin_registers_verified_groq_provider_and_qwen_model(client, ser
     key = "synthetic-groq-key"
     model_name = "qwen/qwen3.8-27b"
     settings = Settings(_env_file=None, groq_api_key=key)
-    monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
+    monkeypatch.setattr("src.policy.catalog_verification.get_settings", lambda: settings)
 
     def respond(request):
         assert request.url.host == "api.groq.com"

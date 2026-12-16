@@ -10,21 +10,14 @@ from httpx import AsyncClient
 from openai import AsyncOpenAI
 from psycopg import Error, OperationalError
 
-from src.api.admin_guardrail import router as guardrail_router
-from src.api.admin_policy import policy_error_handler
-from src.api.admin_policy import router as policy_router
-from src.api.errors import error_response, install_error_handlers
-from src.api.evaluations import EvaluationSources
-from src.api.evaluations import app_router as evaluation_app_router
-from src.api.evaluations import router as evaluations_router
-from src.api.f02_audit import router as f02_audit_router
-from src.api.f02_routes import router as f02_router
-from src.api.gateway import router as gateway_router
-from src.api.observability import ObservabilitySources
-from src.api.observability import router as observability_router
-from src.api.policy_optimization import router as policy_optimization_router
-from src.api.routing_experiments import router as routing_experiments_router
-from src.api.security import (
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.applications.api import router as f02_router
+from src.applications.audit_api import router as f02_audit_router
+from src.applications.service import bootstrap_env_users
+from src.core.config import get_settings, log_gateway_public_base_url_status
+from src.core.db import close_pool, is_postgres, migrate, open_pool, open_postgres
+from src.core.errors import error_response, install_error_handlers
+from src.core.security import (
     CORS_ALLOW_HEADERS,
     CORS_ALLOW_METHODS,
     CORS_EXPOSE_HEADERS,
@@ -32,54 +25,61 @@ from src.api.security import (
     parse_cors_origins,
     validate_cors_origins,
 )
-from src.api.trace_simulation import admin_router as trace_simulation_admin_router
-from src.api.trace_simulation import router as trace_simulation_router
-from src.config import get_settings, log_gateway_public_base_url_status
-from src.db import close_pool, is_postgres, migrate, open_pool, open_postgres
-from src.services.active_gateway import (
+from src.evaluation.adapters.postgres_repository import PostgresEvaluationRepository
+from src.evaluation.advisor.api import router as policy_optimization_router
+from src.evaluation.api import EvaluationSources
+from src.evaluation.api import app_router as evaluation_app_router
+from src.evaluation.api import router as evaluations_router
+from src.evaluation.datasets import DatasetService
+from src.evaluation.experiments.api import router as routing_experiments_router
+from src.evaluation.live import LiveEvaluationResolver
+from src.evaluation.runner import EvaluationRunner
+from src.evaluation.scoring import RuleScorer
+from src.gateway.active_gateway import (
     ActivePolicyGateway,
     ActiveRoutingSettings,
     classifier_reasoning_effort,
     resolve_classifier_api_key,
 )
-from src.services.applications import bootstrap_env_users
-from src.services.evaluation_datasets import DatasetService
-from src.services.evaluation_runner import EvaluationRunner
-from src.services.evaluation_scoring import RuleScorer
-from src.services.langfuse_telemetry import LangfuseTelemetryExporter
-from src.services.live_demo import (
+from src.gateway.api import router as gateway_router
+from src.gateway.live_demo import (
     FaultInjectingProvider,
     GeminiDemoProvider,
     LiveDemoSettings,
     OpenAIDemoProvider,
     validate_demo,
 )
-from src.services.live_evaluation import LiveEvaluationResolver
-from src.services.live_gateway import LocalDemoGateway
-from src.services.local_catalog import (
+from src.gateway.live_gateway import LocalDemoGateway
+from src.gateway.prompt_classifier import OpenAIPromptClassifier
+from src.gateway.rate_limit import create_rate_limiter
+from src.gateway.response_cache import RedisCacheStore, make_redis_response_cache
+from src.gateway.smart_routing import DynamicModelRegistry, IrtRouter, IrtRouterClient
+from src.gateway.smart_routing.irt_router import IrtRouterError
+from src.guardrail.api import router as guardrail_router
+from src.observability.adapters.langfuse_telemetry import LangfuseTelemetryExporter
+from src.observability.adapters.postgres_store import (
+    PostgresAlertMonitor,
+    PostgresQualityStore,
+    PostgresTraceStore,
+    PostgresVersionedPricing,
+)
+from src.observability.api import ObservabilitySources
+from src.observability.api import router as observability_router
+from src.observability.metrics_cache import MetricsCache
+from src.observability.simulation_api import admin_router as trace_simulation_admin_router
+from src.observability.simulation_api import router as trace_simulation_router
+from src.observability.trace_pipeline import TracePipeline
+from src.policy.api import policy_error_handler
+from src.policy.api import router as policy_router
+from src.policy.local_catalog import (
     GEMINI_PROVIDER_ID,
     OPENAI_BASE_URL,
     PROVIDER_ID,
     load_demo_catalog,
     openai_model_names,
 )
-from src.services.metrics_cache import MetricsCache
-from src.services.policy_store import PolicyError
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_evaluation_repository import PostgresEvaluationRepository
-from src.services.postgres_observability import (
-    PostgresAlertMonitor,
-    PostgresQualityStore,
-    PostgresTraceStore,
-    PostgresVersionedPricing,
-)
-from src.services.prompt_classifier import OpenAIPromptClassifier
-from src.services.rate_limit import create_rate_limiter
-from src.services.response_cache import RedisCacheStore, make_redis_response_cache
-from src.services.runtime_drift import report_startup_drift
-from src.services.smart_routing import DynamicModelRegistry, IrtRouter, IrtRouterClient
-from src.services.smart_routing.irt_router import IrtRouterError
-from src.services.trace_pipeline import TracePipeline
+from src.policy.runtime_drift import report_startup_drift
+from src.policy.store import PolicyError
 
 
 @asynccontextmanager

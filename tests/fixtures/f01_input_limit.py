@@ -4,14 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.config import Settings
+from src.core.config import Settings
+from src.gateway.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
 from src.models.policy import Actor, ModelCreate, PolicyConstraints, PolicyDraft, ProviderCreate
 from src.models.routing import DIFFICULTIES
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
-from src.services.catalog import CatalogService
-from src.services.observability import InMemoryTraceStore
-from src.services.policy import PolicyService
-from src.services.policy_store import PolicyStore
+from src.observability.service import InMemoryTraceStore
+from src.policy.catalog import CatalogService
+from src.policy.service import PolicyService
+from src.policy.store import PolicyStore
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier
 
 

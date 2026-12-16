@@ -5,14 +5,14 @@ import pytest
 from psycopg import OperationalError
 from pydantic import ValidationError
 
-from src.api.admin_policy import get_policy_gate
-from src.db import open_postgres
+from src.core.db import open_postgres
+from src.evaluation.adapters.postgres_experiments import recover_reservations, reserve
 from src.main import app
 from src.models.observability import RequestTrace
 from src.models.routing_experiments import ExperimentManifest
-from src.services.activation import FixtureGateProvider
-from src.services.postgres_observability import PostgresTraceStore
-from src.services.postgres_routing_experiments import recover_reservations, reserve
+from src.observability.adapters.postgres_store import PostgresTraceStore
+from src.policy.activation import FixtureGateProvider
+from src.policy.api import get_policy_gate
 from tests.postgres.test_active_policy_gateway import EASY, activate_fixture, draft_for, pilot, send, trace_for  # noqa: F401
 from tests.postgres.test_f03_catalog import change_policy, gate_report
 
@@ -49,9 +49,9 @@ def test_gateway_preserves_f04_trace_when_experiment_settlement_fails(pilot, mon
             ExperimentManifest.model_validate({})
         raise error.value
 
-    monkeypatch.setattr("src.services.active_gateway.assign", force_a)
-    monkeypatch.setattr("src.services.postgres_routing_experiments.assign", force_a)
-    monkeypatch.setattr("src.services.postgres_observability.settle_trace", broken_settlement)
+    monkeypatch.setattr("src.gateway.active_gateway.assign", force_a)
+    monkeypatch.setattr("src.evaluation.adapters.postgres_experiments.assign", force_a)
+    monkeypatch.setattr("src.observability.adapters.postgres_store.settle_trace", broken_settlement)
     response = send(pilot, EASY)
     assert response.is_success
     saved = trace_for(pilot, response)
@@ -68,7 +68,7 @@ def test_expired_reservations_keep_unknown_spend_and_report_missing_coverage(pil
     def force_b(*_):
         return "B", "fixture_b"
 
-    monkeypatch.setattr("src.services.postgres_routing_experiments.assign", force_b)
+    monkeypatch.setattr("src.evaluation.adapters.postgres_experiments.assign", force_b)
     now = datetime.now(UTC)
     with open_postgres(pilot.url) as conn:
         row = conn.execute("SELECT * FROM f05_routing_experiments WHERE id = %s", (trial_id,)).fetchone()
@@ -88,7 +88,7 @@ def test_expired_reservations_keep_unknown_spend_and_report_missing_coverage(pil
                 def fail(*_):
                     raise OperationalError("synthetic lost settlement")
 
-                patch.setattr("src.services.postgres_observability.settle_trace", fail)
+                patch.setattr("src.observability.adapters.postgres_store.settle_trace", fail)
             store.save(trace)
     with open_postgres(pilot.url) as conn:
         conn.execute("UPDATE f05_routing_reservations SET created_at = clock_timestamp() - interval '200 seconds'")

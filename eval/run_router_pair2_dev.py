@@ -35,10 +35,10 @@ from eval.run_clean_benchmark import (
     run_generator_arm,
 )
 from eval.run_router_comparison import BudgetedEmbeddings, require_egress_app
-from src.config import get_settings
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.embedding_classifier import DEFAULT_EMBEDDING_MODEL
-from src.services.litellm_provider import LiteLLMProvider
+from src.core.config import get_settings
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.adapters.litellm_provider import LiteLLMProvider
+from src.gateway.embedding_classifier import DEFAULT_EMBEDDING_MODEL
 
 FOLLOWUP_LIMIT = Decimal("0.10")
 

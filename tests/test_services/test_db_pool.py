@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src import db
+from src.core import db
 
 URL = "postgresql://p135:fixture@127.0.0.1:15432/p135"
 

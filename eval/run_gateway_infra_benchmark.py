@@ -34,8 +34,14 @@ from fastapi import FastAPI
 from redis.asyncio import Redis
 
 from eval.run_jev_public_benchmark import build_benchmark_registry, resolve_model_spec
-from src.api.deps import get_store
-from src.api.gateway import router as gateway_router
+from src.applications.deps import get_store
+from src.applications.service import seed_store
+from src.gateway.api import router as gateway_router
+from src.gateway.prompt_routing import ProviderCircuitBreaker
+from src.gateway.rate_limit import RedisSlidingWindowRateLimiter, SlidingWindowRateLimiter
+from src.gateway.response_cache import MemoryCacheStore, RedisCacheStore, ResponseCache
+from src.gateway.service import Gateway, RequestRouting
+from src.gateway.smart_routing.router import SmartRouter
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import ModelPrice, TokenUsage
 from src.models.policy import (
@@ -47,18 +53,12 @@ from src.models.policy import (
     PolicySnapshot as F03PolicySnapshot,
 )
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion
-from src.services.applications import seed_store
-from src.services.gateway import Gateway, RequestRouting
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.prompt_routing import ProviderCircuitBreaker
-from src.services.rate_limit import RedisSlidingWindowRateLimiter, SlidingWindowRateLimiter
-from src.services.response_cache import MemoryCacheStore, RedisCacheStore, ResponseCache
-from src.services.smart_routing.contracts import (
+from src.models.smart_routing import (
     JevDecisionResult,
     ModelPerformanceInfo,
     SmartRoutingObjective,
 )
-from src.services.smart_routing.router import SmartRouter
+from src.observability.service import InMemoryTraceStore, VersionedPricing
 
 DEFAULT_REDIS_URL = "redis://127.0.0.1:6379/15"
 DEFAULT_OUTPUT_DIR = Path("eval/results/gateway-infra-benchmark")

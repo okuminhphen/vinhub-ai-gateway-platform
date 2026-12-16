@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.models.observability import Identifier, MeasurementCoverage, Usd
-from src.services.smart_routing.contracts import SmartRoutingObjective
+from src.models.smart_routing import SmartRoutingObjective
 
 ScenarioKind = Literal["baseline", "smart_routing", "fixed_model"]
 ParetoStatus = Literal["frontier", "dominated", "excluded"]

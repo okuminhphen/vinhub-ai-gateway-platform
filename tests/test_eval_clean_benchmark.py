@@ -28,11 +28,11 @@ from eval.guarded import BudgetLedger
 from eval.outcomes import append_row, read_rows
 from eval.routing_suite import read_jsonl
 from eval.run_clean_benchmark import _sync_dotenv_provider_keys, compute_report, load_dataset, rubric_hash
-from src.config import get_settings
+from src.core.config import get_settings
+from src.gateway.prompt_classifier import TASK_TYPES
+from src.gateway.prompt_routing import ProviderTimeoutError
 from src.models.observability import TokenUsage
 from src.models.routing import DIFFICULTIES, ProviderCompletion
-from src.services.prompt_classifier import TASK_TYPES
-from src.services.prompt_routing import ProviderTimeoutError
 
 
 def test_clean_suite_invariants(tmp_path):

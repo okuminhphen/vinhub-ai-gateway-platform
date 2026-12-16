@@ -13,15 +13,8 @@ from typing import Any
 import httpx
 import pytest
 
-from src.models.f02 import CallerContext, ChatMessage
-from src.models.observability import TokenUsage
-from src.models.policy import Model, ModelPrice, Provider
-from src.models.routing import ModelCandidate, ProviderCompletion
-from src.models.routing import PolicySnapshot as LegacyRoutingSnapshot
-from src.services.gateway import Gateway, RequestRouting
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.policy_store import PolicyStore
-from src.services.smart_routing import (
+from src.gateway.service import Gateway, RequestRouting
+from src.gateway.smart_routing import (
     DynamicModelRegistry,
     JevClient,
     JevDecisionResult,
@@ -33,6 +26,13 @@ from src.services.smart_routing import (
     filter_candidates,
     normalize_jev_response,
 )
+from src.models.f02 import CallerContext, ChatMessage
+from src.models.observability import TokenUsage
+from src.models.policy import Model, ModelPrice, Provider
+from src.models.routing import ModelCandidate, ProviderCompletion
+from src.models.routing import PolicySnapshot as LegacyRoutingSnapshot
+from src.observability.service import InMemoryTraceStore, VersionedPricing
+from src.policy.store import PolicyStore
 
 
 class MockJevClient:
@@ -543,7 +543,7 @@ async def test_jev_payload_masks_pii_in_system_and_assistant_messages():
 
 @pytest.mark.asyncio
 async def test_jev_payload_masks_pii_straddling_truncation_limit():
-    from src.services.smart_routing.decision_builder import MAX_PROMPT_CHARS_FOR_JEV
+    from src.gateway.smart_routing.decision_builder import MAX_PROMPT_CHARS_FOR_JEV
 
     jev = _jev_picks_m_a()
     router = SmartRouter(DynamicModelRegistry(_seed_store_with_models()), jev_client=jev)
@@ -579,7 +579,7 @@ async def test_jev_payload_keeps_text_without_pii():
 
 @pytest.mark.asyncio
 async def test_jev_skipped_fail_closed_when_redaction_unverifiable(monkeypatch):
-    from src.services.smart_routing import decision_builder
+    from src.gateway.smart_routing import decision_builder
 
     monkeypatch.setattr(decision_builder, "contains_pii", lambda _text: True)
     jev = _jev_picks_m_a()

@@ -6,11 +6,8 @@ import pytest_asyncio
 from cryptography.fernet import Fernet
 from redis.asyncio import Redis
 
-from src.models.f02 import ChatMessage
-from src.models.observability import RoutingMetadata
-from src.models.policy import ResponseCachePolicy
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.response_cache import (
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.response_cache import (
     MAX_ENTRIES_PER_APP,
     MAX_ENTRY_BYTES,
     CachedResponse,
@@ -18,6 +15,9 @@ from src.services.response_cache import (
     RedisCacheStore,
     ResponseCache,
 )
+from src.models.f02 import ChatMessage
+from src.models.observability import RoutingMetadata
+from src.models.policy import ResponseCachePolicy
 
 
 def test_cache_policy_defaults_off_and_limits_ttl():
@@ -159,14 +159,14 @@ async def test_dynamic_jev_gateway_populates_hits_and_bypasses_pii_in_response_c
         CalibratedMockProvider,
     )
     from eval.run_jev_public_benchmark import build_benchmark_registry, resolve_model_spec
+    from src.gateway.smart_routing.router import SmartRouter
     from src.models.f02 import CallerContext
     from src.models.observability import ModelPrice
     from src.models.policy import ModelSnapshot, PolicyConstraints
     from src.models.policy import PolicySnapshot as F03PolicySnapshot
     from src.models.routing import ModelCandidate, PolicySnapshot
-    from src.services.observability import InMemoryTraceStore, VersionedPricing
-    from src.services.smart_routing.contracts import SmartRoutingObjective
-    from src.services.smart_routing.router import SmartRouter
+    from src.models.smart_routing import SmartRoutingObjective
+    from src.observability.service import InMemoryTraceStore, VersionedPricing
 
     cheap_id, strong_id = "model_gemini_flash_lite", "model_gpt54"
     cheap_spec = dc_replace(resolve_model_spec("gemini-3.5-flash-lite"), model_id=cheap_id)

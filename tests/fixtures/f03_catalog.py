@@ -2,9 +2,9 @@
 
 from unittest.mock import patch
 
-from src.api.admin_policy import get_catalog_verifier
 from src.models.policy import Model, PolicySnapshot, Provider
-from src.services.catalog_verification import CatalogVerifier
+from src.policy.api import get_catalog_verifier
+from src.policy.catalog_verification import CatalogVerifier
 
 SUCCESS_FIXTURE_APP = "tests.fixtures.f03_catalog:success_fixture_app"
 
@@ -39,5 +39,5 @@ def success_fixture_app():
 
     app.dependency_overrides[get_catalog_verifier] = successful_verifier
     # This factory runs in a dedicated subprocess. Its synthetic models have no LiteLLM metadata.
-    patch("src.services.smart_routing.metadata_resolver._lookup_litellm_metadata", return_value=None).start()
+    patch("src.gateway.smart_routing.metadata_resolver._lookup_litellm_metadata", return_value=None).start()
     return app

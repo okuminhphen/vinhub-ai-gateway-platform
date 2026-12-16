@@ -35,12 +35,12 @@ from eval.run_clean_benchmark import (
     _regression_safe_text,
 )
 from eval.run_router_comparison import require_egress_app
-from src.config import get_settings
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.embedding_classifier import DEFAULT_EMBEDDING_MODEL
-from src.services.learned_router import MODEL_SCHEMA
-from src.services.prompt_classifier import ClassifierOutputError, OpenAIPromptClassifier, load_classifier_prompt
-from src.services.prompt_routing import classify_prompt
+from src.core.config import get_settings
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.embedding_classifier import DEFAULT_EMBEDDING_MODEL
+from src.gateway.learned_router import MODEL_SCHEMA
+from src.gateway.prompt_classifier import ClassifierOutputError, OpenAIPromptClassifier, load_classifier_prompt
+from src.gateway.prompt_routing import classify_prompt
 
 CHEAP, STRONG = "gpt6_luna", "gpt54"
 FAMILIES = ("rules_best", "llm_best", "embedding_best")

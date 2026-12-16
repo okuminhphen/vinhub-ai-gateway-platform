@@ -1,6 +1,6 @@
 import httpx
 
-from src.services.alert_delivery import Outcome, slack_delivery
+from src.observability.alert_delivery import Outcome, slack_delivery
 
 
 def test_slack_rate_limit_keeps_provider_retry_window(monkeypatch):

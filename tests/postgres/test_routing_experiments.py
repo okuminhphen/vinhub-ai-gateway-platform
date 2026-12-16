@@ -10,17 +10,17 @@ from uuid import uuid4
 
 import pytest
 
-from src.api.admin_policy import get_policy_gate
-from src.db import open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.db import open_postgres
+from src.evaluation.adapters.postgres_experiments import assign
+from src.evaluation.adapters.postgres_regression import PostgresRegressionStore
+from src.evaluation.gate import RegressionApproval
+from src.gateway.rate_limit import SlidingWindowRateLimiter
+from src.gateway.service import Gateway
 from src.main import app
-from src.services.activation import FixtureGateProvider
-from src.services.evaluation_gate import RegressionApproval
-from src.services.gateway import Gateway
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_policy_store import read_candidate_snapshot
-from src.services.postgres_regression import PostgresRegressionStore
-from src.services.postgres_routing_experiments import assign
-from src.services.rate_limit import SlidingWindowRateLimiter
+from src.policy.activation import FixtureGateProvider
+from src.policy.adapters.postgres_store import read_candidate_snapshot
+from src.policy.api import get_policy_gate
 from tests.fixtures.f05.f03_gate import server_binding
 from tests.fixtures.f05.runtime import build_runtime, regression_request
 from tests.postgres.test_active_policy_gateway import EASY, activate_fixture, draft_for, pilot, send, trace_for  # noqa: F401
@@ -58,7 +58,7 @@ def test_opt_in_starts_irt_live_without_evidence_and_serves_b(pilot, monkeypatch
     assert running.status_code == 200 and running.json()["status"] == "running"
     assert running.json()["evidence_expiry"] == trial["manifest"]["ends_at"]
     request_id = next(f"req_{value}" for value in range(100) if assign(trial["id"], f"req_{value}", 9999)[0] == "B")
-    monkeypatch.setattr("src.api.gateway.new_request_id", lambda: request_id)
+    monkeypatch.setattr("src.gateway.api.new_request_id", lambda: request_id)
     pilot.router.pick = "gpt-5-mini"
     result = send(pilot, EASY)
     trace = trace_for(pilot, result)
@@ -101,7 +101,7 @@ def test_fixture_trial_gate_cache_and_concurrent_cost_cap(pilot, monkeypatch):  
         return await pilot.llm.complete(**kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr("src.services.gateway.uuid4", lambda: next(chosen))
+        patch.setattr("src.gateway.service.uuid4", lambda: next(chosen))
         patch.setattr("litellm.acompletion", complete_after_both_admissions)
         with ThreadPoolExecutor(max_workers=2) as pool:
             requests = list(pool.map(lambda _: send(pilot, EASY), range(2)))
@@ -239,7 +239,7 @@ def test_live_request_trial_with_one_key_measures_both_arms_and_excludes_playgro
         ids = request_ids_for(trial, arm, 30)
         assert len(ids) == 30
         with monkeypatch.context() as patch:
-            patch.setattr("src.api.gateway.new_request_id", iter(ids).__next__)
+            patch.setattr("src.gateway.api.new_request_id", iter(ids).__next__)
             for request_id in ids:
                 response = send(pilot, EASY)
                 assert response.is_success and response.headers["x-request-id"] == request_id, response.text
@@ -270,7 +270,7 @@ def test_live_request_trial_allowlist_validates_keys_and_excludes_unlisted_key(p
     start = start_request_trial(pilot, trial_path)
     assert start.status_code == 200, start.text
     request_id, other_id = request_ids_for(trial, "B", 2)
-    monkeypatch.setattr("src.api.gateway.new_request_id", iter([request_id, other_id]).__next__)
+    monkeypatch.setattr("src.gateway.api.new_request_id", iter([request_id, other_id]).__next__)
     unlisted = trace_for(pilot, send(pilot, EASY))
     assert unlisted["experiment"] is None and unlisted["routing"]["policy_version"] == active_version
     report = pilot.client.get(trial_path, headers=pilot.admin).json()
@@ -293,7 +293,7 @@ def test_live_request_trial_blocks_b_on_cost_cap_or_revoked_gate(pilot, request_
     start = start_request_trial(pilot, trial_path)
     assert start.status_code == 200, start.text
     ids = request_ids_for(trial, "B", 3)
-    monkeypatch.setattr("src.api.gateway.new_request_id", iter(ids).__next__)
+    monkeypatch.setattr("src.gateway.api.new_request_id", iter(ids).__next__)
     if block == "revoked":
         # Exercise revocation after a successful B request has populated the cache.
         first = trace_for(pilot, send(pilot, EASY))
@@ -376,8 +376,8 @@ def test_arm_a_finishes_while_experiment_ledger_is_locked(pilot, monkeypatch):  
     assert started.is_success
     def force_a(*_):
         return "A", "fixture_a"
-    monkeypatch.setattr("src.services.active_gateway.assign", force_a)
-    monkeypatch.setattr("src.services.postgres_routing_experiments.assign", force_a)
+    monkeypatch.setattr("src.gateway.active_gateway.assign", force_a)
+    monkeypatch.setattr("src.evaluation.adapters.postgres_experiments.assign", force_a)
     with ThreadPoolExecutor(max_workers=2) as pool, open_postgres(pilot.url) as conn:
         conn.execute("SELECT 1 FROM f05_routing_experiments WHERE id = %s FOR NO KEY UPDATE", (trial["id"],))
         pending = [pool.submit(send, pilot, EASY) for _ in range(2)]

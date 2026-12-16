@@ -15,9 +15,9 @@ from argparse import ArgumentParser, RawDescriptionHelpFormatter
 from cryptography.fernet import InvalidToken, MultiFernet
 from psycopg import Error
 
-from src.config import get_settings
-from src.db import is_postgres, migrate, open_postgres
-from src.services.provider_credentials import credential_cipher
+from src.core.config import get_settings
+from src.core.db import is_postgres, migrate, open_postgres
+from src.gateway.adapters.provider_credentials import credential_cipher
 
 
 def reencrypt(url: str, cipher: MultiFernet, *, write: bool) -> tuple[int, int]:

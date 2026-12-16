@@ -3,7 +3,7 @@ import logging
 import pytest
 from pydantic import ValidationError
 
-from src.config import Settings, log_gateway_public_base_url_status
+from src.core.config import Settings, log_gateway_public_base_url_status
 
 
 def test_agent_max_iterations_default_matches_env_example():
@@ -83,7 +83,7 @@ def test_gateway_public_base_url_loaded_from_env(monkeypatch):
 
 def test_production_without_public_base_url_logs_warning(caplog):
     settings = Settings(_env_file=None, app_env="production", gateway_public_base_url="")
-    with caplog.at_level(logging.WARNING, logger="src.config"):
+    with caplog.at_level(logging.WARNING, logger="src.core.config"):
         log_gateway_public_base_url_status(settings)
     assert "GATEWAY_PUBLIC_BASE_URL" in caplog.text
 
@@ -91,6 +91,6 @@ def test_production_without_public_base_url_logs_warning(caplog):
 @pytest.mark.parametrize(("env", "url"), [("development", ""), ("production", "https://gw.example.test")])
 def test_public_base_url_warning_only_for_production_without_value(caplog, env, url):
     settings = Settings(_env_file=None, app_env=env, gateway_public_base_url=url)
-    with caplog.at_level(logging.WARNING, logger="src.config"):
+    with caplog.at_level(logging.WARNING, logger="src.core.config"):
         log_gateway_public_base_url_status(settings)
     assert "GATEWAY_PUBLIC_BASE_URL" not in caplog.text

@@ -12,6 +12,17 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from src.evaluation.live_execution import (
+    IsolatedGatewayExecutor,
+    classifier_model_identifier,
+    parse_external_egress_apps,
+)
+from src.evaluation.repository import InMemoryEvaluationRepository
+from src.evaluation.runner import EvaluationRunner
+from src.evaluation.scoring import RuleScorer
+from src.gateway.prompt_classifier import LLMClassification, OpenAIPromptClassifier
+from src.gateway.prompt_routing import ProviderCallError, ProviderOutputError
+from src.gateway.service import _to_observability
 from src.models.evaluation import (
     BaselineSnapshot,
     CandidateSnapshot,
@@ -29,18 +40,7 @@ from src.models.evaluation import (
 )
 from src.models.observability import AlertThresholdConfig, ModelPrice, TokenUsage
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion, RoutingAttempt, RoutingTrace
-from src.services.evaluation_live import (
-    IsolatedGatewayExecutor,
-    classifier_model_identifier,
-    parse_external_egress_apps,
-)
-from src.services.evaluation_repository import InMemoryEvaluationRepository
-from src.services.evaluation_runner import EvaluationRunner
-from src.services.evaluation_scoring import RuleScorer
-from src.services.gateway import _to_observability
-from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing, ingest_trace
-from src.services.prompt_classifier import LLMClassification, OpenAIPromptClassifier
-from src.services.prompt_routing import ProviderCallError, ProviderOutputError
+from src.observability.service import AlertMonitor, InMemoryTraceStore, VersionedPricing, ingest_trace
 
 
 class DeterministicProvider:

@@ -1,12 +1,12 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from src.services.observability import (
+from src.observability.access import CallerContext
+from src.observability.service import (
     VersionedPricing,
     metrics_by_model,
     metrics_summary,
 )
-from src.services.observability_access import CallerContext
 
 
 def instant(hour, minute=0):

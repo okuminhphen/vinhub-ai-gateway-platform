@@ -6,9 +6,9 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
+from src.evaluation.gate import GateRejectedError, GateResolver, evaluate_gate
+from src.evaluation.repository import EvaluationValidationError
 from src.models.evaluation import GateEvidence, QualityMeasurement, content_hash
-from src.services.evaluation_gate import GateRejectedError, GateResolver, evaluate_gate
-from src.services.evaluation_repository import EvaluationValidationError
 from tests.fixtures.f05.runtime import build_runtime, regression_request
 
 

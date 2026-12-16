@@ -1,6 +1,6 @@
 # Eval nhận diện prompt injection
 
-Runner dùng `detect_prompt_injection` với nội dung của các message có role `user`, giống đường gắn cờ của Gateway. Mỗi ca chỉ tạo kết quả khớp hoặc không khớp. Phép đo offline dùng quy tắc hiện có, không gọi model hay provider. Cờ của Gateway phục vụ quan sát, còn khả năng chặn hoặc tác động đến model nằm ngoài phép đo. [Bộ phát hiện](../../src/services/prompt_safety.py) · [Gateway](../../src/services/gateway.py)
+Runner dùng `detect_prompt_injection` với nội dung của các message có role `user`, giống đường gắn cờ của Gateway. Mỗi ca chỉ tạo kết quả khớp hoặc không khớp. Phép đo offline dùng quy tắc hiện có, không gọi model hay provider. Cờ của Gateway phục vụ quan sát, còn khả năng chặn hoặc tác động đến model nằm ngoài phép đo. [Bộ phát hiện](../../src/guardrail/prompt_safety.py) · [Gateway](../../src/gateway/service.py)
 
 ## Nguồn và giấy phép
 

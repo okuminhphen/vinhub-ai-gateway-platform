@@ -11,10 +11,10 @@ from decimal import Decimal
 from pathlib import Path
 
 from eval.pilot_data import Pilot, PilotCase, catalog, score_answer
+from src.evaluation.datasets import sanitize_text
+from src.gateway.prompt_routing import redact_pii
 from src.models.evaluation import EvaluationCase, QualityMeasurement, RubricVersion
 from src.models.policy import PolicyVersion
-from src.services.evaluation_datasets import sanitize_text
-from src.services.prompt_routing import redact_pii
 
 ROOT = Path(__file__).parent / "datasets" / "routing_supplement"
 APP_MAP = {"it_helpdesk": "it-helpdesk", "customer_support": "cskh", "sales": "sales"}

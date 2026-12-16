@@ -9,9 +9,9 @@ from time import monotonic
 
 from eval.guarded import BudgetExceededError
 from eval.provider_rate_limit import rate_limit_details
+from src.gateway.prompt_routing import MonotonicClock, ProviderCallError, ProviderOutputError, ProviderTimeoutError
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services.prompt_routing import MonotonicClock, ProviderCallError, ProviderOutputError, ProviderTimeoutError
 
 MAX_RETRIES = 5
 MIN_PAUSE_S = {"gemini": 6.5, "openai": 0.7}

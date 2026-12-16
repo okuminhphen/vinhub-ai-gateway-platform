@@ -32,11 +32,11 @@ from eval.run_route_quality import (
     label,
     label_summary,
 )
-from src.config import get_settings
+from src.core.config import get_settings
+from src.gateway.adapters.litellm_provider import LiteLLMProvider, ModelBinding
+from src.gateway.prompt_routing import PromptRouter, classify_prompt
 from src.models.f02 import ChatMessage
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
-from src.services.litellm_provider import LiteLLMProvider, ModelBinding
-from src.services.prompt_routing import PromptRouter, classify_prompt
 
 OUT = Path("eval/results/f05-heldout-e2e")
 CHEAP, STRONG, FIXED_CHEAP = "oss120", "mini54", "oss20"

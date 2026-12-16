@@ -6,11 +6,11 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
+from src.evaluation.quality import QualityService
+from src.evaluation.reports import ReportService
+from src.evaluation.repository import EvaluationValidationError
 from src.models.evaluation import QualityModelBinding, QualityObservation, QualityPublicationRequest, content_hash
-from src.services.evaluation_quality import QualityService
-from src.services.evaluation_reports import ReportService
-from src.services.evaluation_repository import EvaluationValidationError
-from src.services.observability_access import CallerContext, NotFoundError
+from src.observability.access import CallerContext, NotFoundError
 from tests.fixtures.f05.runtime import benchmark_request, build_runtime, regression_request
 
 ADMIN = CallerContext(role="platform_admin")
@@ -132,7 +132,7 @@ def test_observation_schema_rejects_nan_wrong_split_missing_source_and_invalid_n
 
 
 def test_f04_consumer_receives_only_final_model_quality_and_returns_na_after_revoke(f04_store, f04_pricing):
-    from src.services.observability import metrics_by_model
+    from src.observability.service import metrics_by_model
 
     runtime, run, reports, service = setup_quality()
     service.publish(ADMIN, run.report.report_id, publish_request(), actor_id="fixture_admin")

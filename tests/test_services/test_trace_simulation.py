@@ -13,11 +13,11 @@ from src.models.observability import (
     RoutingMetadata,
     TokenUsage,
 )
+from src.models.smart_routing import SmartRoutingObjective
 from src.models.trace_simulation import SimulationScenarioInput, TraceSimulationRequest
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.observability_access import CallerContext, NotFoundError
-from src.services.smart_routing.contracts import SmartRoutingObjective
-from src.services.trace_simulation import run_trace_simulation
+from src.observability.access import CallerContext, NotFoundError
+from src.observability.service import InMemoryTraceStore, VersionedPricing
+from src.observability.simulation import run_trace_simulation
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 
@@ -295,7 +295,7 @@ def test_simulation_excludes_guardrail_blocked_and_explicit_without_breaking_par
 
 
 def test_jev_rerank_does_not_pollute_pool_with_unevaluated_catalog_models():
-    from src.services.smart_routing.contracts import ModelCapabilityProfile, ModelPricingInfo
+    from src.models.smart_routing import ModelCapabilityProfile, ModelPricingInfo
 
     store = _seed_store()
     admin = CallerContext(role="platform_admin", application_ids=frozenset())

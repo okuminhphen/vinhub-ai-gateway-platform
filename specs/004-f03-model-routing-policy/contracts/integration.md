@@ -2,7 +2,7 @@
 
 ## Snapshot cho F01 T023
 
-Sau khi xác thực Gateway key và quyền sử dụng app, F01 gọi `read_active_snapshot(database_url, application_id)` từ `src/services/postgres_policy_store.py` đúng một lần để chọn policy cho request. Hàm lấy phiên bản active của app trước, sau đó dùng bản toàn hệ thống. Hàm trả `None` khi app không tồn tại, đã tắt hoặc chưa có policy áp dụng. F01 giữ nguyên kết quả trong cả lượt chính và các lượt dự phòng. Bản local demo có cơ chế chọn cấu hình riêng.
+Sau khi xác thực Gateway key và quyền sử dụng app, F01 gọi `read_active_snapshot(database_url, application_id)` từ `src/policy/adapters/postgres_store.py` đúng một lần để chọn policy cho request. Hàm lấy phiên bản active của app trước, sau đó dùng bản toàn hệ thống. Hàm trả `None` khi app không tồn tại, đã tắt hoặc chưa có policy áp dụng. F01 giữ nguyên kết quả trong cả lượt chính và các lượt dự phòng. Bản local demo có cơ chế chọn cấu hình riêng.
 
 Kết quả là `PolicyVersion` chứa `policy_id`, `version` và `snapshot`. Snapshot chứa scope, rules theo `task_type` và độ khó, thứ tự fallback, `fallback_on` (loại lỗi được fallback, mặc định đủ bốn loại khi bản lưu chưa có trường), constraints, hành vi khi hết tuyến, model và `config_hash`. Dùng tuyến `default/<difficulty>` khi task chưa được khai báo. Khi classifier thiếu tín hiệu, dùng `default/<uncertain_difficulty>`. Gắn `policy_id` và `version` vào metadata vận hành.
 
@@ -18,7 +18,7 @@ Mỗi model ghim `catalog_revision`, tên model, provider ID/kind, context limit
 Ví dụ dùng snapshot ở T023 sau khi xác thực app. `task_type` và `difficulty` đến từ classifier hiện có.
 
 ```python
-from src.services.postgres_policy_store import read_active_snapshot
+from src.policy.adapters.postgres_store import read_active_snapshot
 
 record = read_active_snapshot(database_url, authenticated_app_id)
 if record is None:
@@ -53,7 +53,7 @@ F05 dùng `read_candidate_snapshot(database_url, policy_id, version)` để lấ
 Ví dụ ghim ứng viên và thông tin model/giá để dựng cấu hình một lượt eval.
 
 ```python
-from src.services.postgres_policy_store import read_candidate_snapshot
+from src.policy.adapters.postgres_store import read_candidate_snapshot
 
 candidate = read_candidate_snapshot(database_url, policy_id, policy_version)
 if candidate is None:
@@ -80,13 +80,13 @@ f03_binding = {
 
 F05 kết hợp `config_hash` và phiên bản F03 với các revision runtime để dựng `candidate_snapshot_hash`. Cấu hình eval ghim scope, baseline Fixed Model, classifier/router, prompt/template, sampling/retry, safety/PII, model/provider revisions và lịch giá. Profile production cũng ghim dataset held-out, rubric/scorer, tiêu chí được duyệt và thời hạn hiệu lực. Với policy cấp app, scope bằng ID của app đó. Với policy toàn hệ thống, tập app do profile production đã duyệt xác định.
 
-`src/services/f03_evidence.py` cung cấp `F05GateProvider` dùng `GateResolver` của F05. Backend cung cấp `RegressionApproval` cho đúng ứng viên, gồm thông số lượt chạy đã duyệt, binding và hash cấu hình F03. API nhận `evaluation_run_id` để tra bằng chứng trên server. `get_policy_gate` đọc factory đã đăng ký trong `EvaluationSources.production_gate` và truyền `PostgresPolicyStore` của giao dịch F03. Factory production dùng `store.conn` để đọc nguồn F05 và khóa thay đổi liên quan đến revoke cho tới khi ghi active, history và audit hoàn tất. Đường kiểm tra F05 này chỉ áp dụng khi caller cũ chủ động gửi `evaluation_run_id`.
+`src/policy/evidence.py` cung cấp `F05GateProvider` dùng `GateResolver` của F05. Backend cung cấp `RegressionApproval` cho đúng ứng viên, gồm thông số lượt chạy đã duyệt, binding và hash cấu hình F03. API nhận `evaluation_run_id` để tra bằng chứng trên server. `get_policy_gate` đọc factory đã đăng ký trong `EvaluationSources.production_gate` và truyền `PostgresPolicyStore` của giao dịch F03. Factory production dùng `store.conn` để đọc nguồn F05 và khóa thay đổi liên quan đến revoke cho tới khi ghi active, history và audit hoàn tất. Đường kiểm tra F05 này chỉ áp dụng khi caller cũ chủ động gửi `evaluation_run_id`.
 
 Nguồn production và quality chưa được cấu hình trong nhánh này. Factory mặc định tạo nguồn rỗng. Một lượt eval fixture PASS bị từ chối ở resolver production. Kết quả quality floor bị chặn tại `constraints.quality_floor` cho tới khi có nguồn chất lượng F05 được nối và xác minh.
 
 ## Đối chiếu runtime với bằng chứng
 
-F05 ghi `effective_config.f01_runtime_hash = ActiveRoutingSettings.fingerprint(...)` cho lượt chạy `live_f01_v1`. Fingerprint gồm cả `safety_rules` (`version`, `patterns_sha256`) từ `src/services/safety_rules.py`. `src/services/runtime_drift.py` chỉ đọc bản ghi này để báo trạng thái; `GateResolver` xác thực bằng chứng khi caller yêu cầu đối chiếu F05.
+F05 ghi `effective_config.f01_runtime_hash = ActiveRoutingSettings.fingerprint(...)` cho lượt chạy `live_f01_v1`. Fingerprint gồm cả `safety_rules` (`version`, `patterns_sha256`) từ `src/guardrail/safety_rules.py`. `src/policy/runtime_drift.py` chỉ đọc bản ghi này để báo trạng thái; `GateResolver` xác thực bằng chứng khi caller yêu cầu đối chiếu F05.
 
 ## Quản trị
 

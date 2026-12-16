@@ -4,10 +4,10 @@ from datetime import UTC, datetime
 from secrets import token_urlsafe
 
 from scripts.retire_apps import retire_applications
-from src.db import open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.db import open_postgres
 from src.models.observability import RequestAttempt, RequestTrace, RoutingMetadata
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_observability import PostgresTraceStore
+from src.observability.adapters.postgres_store import PostgresTraceStore
 from tests.postgres.test_f02_persistence import login, running_backend
 
 

@@ -56,9 +56,9 @@ def test_measurement_schema_missing_is_distinct_from_zero():
 
 
 def test_report_bindings_and_result_keys_are_validated():
+    from src.evaluation.reports import build_report
+    from src.evaluation.repository import EvaluationConflictError
     from src.models.evaluation import CaseResult, Report
-    from src.services.evaluation_reports import build_report
-    from src.services.evaluation_repository import EvaluationConflictError
 
     runtime = build_runtime()
     run = runtime.runner.submit(benchmark_request(), actor_id="admin")
@@ -84,8 +84,8 @@ def test_report_bindings_and_result_keys_are_validated():
 
 
 def test_partial_usage_and_judge_overhead_stay_separate():
+    from src.evaluation.reports import build_report, price_execution
     from src.models.evaluation import ExecutionOutcome
-    from src.services.evaluation_reports import build_report, price_execution
 
     runtime = build_runtime()
     run = runtime.runner.submit(benchmark_request(), actor_id="admin")

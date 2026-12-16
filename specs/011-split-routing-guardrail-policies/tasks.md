@@ -6,16 +6,16 @@
 - [x] T001 Create `src/models/guardrail.py` with enterprise guardrail Pydantic models, snapshots, presets, activation, and simulator schemas
 - [x] T002 Update `src/models/policy.py` to make `evaluation_run_id` optional in `ActivateRequest` and `ActivationRecord`
 - [x] T003 Create `migrations/022_guardrail_policies.sql` for guardrail tables and nullable `f03_activations.evaluation_run_id`
-- [x] T004 Update `src/services/policy_store.py` and `src/services/postgres_policy_store.py` to store/load guardrail policies, versions, active versions, and activations
+- [x] T004 Update `src/policy/store.py` and `src/policy/adapters/postgres_store.py` to store/load guardrail policies, versions, active versions, and activations
 
 ## Phase 2: Backend Services & FastAPI Endpoints
-- [x] T005 Update `src/services/policy.py` (enforce 1 routing policy per app) and `src/services/activation.py` (direct activate/rollback when `evaluation_run_id` is omitted)
-- [x] T006 Create `src/services/guardrail_engine.py` for input/output/egress guardrail evaluation
-- [x] T007 Create `src/services/guardrail.py` (`GuardrailPolicyService`) for 1-app-1-policy CRUD, versioning, direct activation/rollback, history, and presets
-- [x] T008 Create `src/api/admin_guardrail.py` and register router in `src/main.py`
+- [x] T005 Update `src/policy/service.py` (enforce 1 routing policy per app) and `src/policy/activation.py` (direct activate/rollback when `evaluation_run_id` is omitted)
+- [x] T006 Create `src/guardrail/engine.py` for input/output/egress guardrail evaluation
+- [x] T007 Create `src/guardrail/service.py` (`GuardrailPolicyService`) for 1-app-1-policy CRUD, versioning, direct activation/rollback, history, and presets
+- [x] T008 Create `src/guardrail/api.py` and register router in `src/main.py`
 
 ## Phase 3: Gateway Runtime Integration
-- [x] T009 Integrate `GuardrailPolicySnapshot` resolution and `guardrail_engine` enforcement into `src/services/gateway.py` and `src/services/active_gateway.py`
+- [x] T009 Integrate `GuardrailPolicySnapshot` resolution and `guardrail_engine` enforcement into `src/gateway/service.py` and `src/gateway/active_gateway.py`
 
 ## Phase 4: Frontend `/routing-policy` & `/guardrail-policy`
 - [x] T010 Update `client/src/components/icons.tsx` (add `shield` icon) and `client/src/components/AppShell.tsx` (split sidebar into `/routing-policy` and `/guardrail-policy`)

@@ -8,9 +8,9 @@ from threading import Event
 
 import pytest
 
+from src.evaluation.repository import EvaluationConflictError, EvaluationValidationError
 from src.manage_regression import write_progress
 from src.models.evaluation import RunRequest
-from src.services.evaluation_repository import EvaluationConflictError, EvaluationValidationError
 from tests.fixtures.f05.runtime import build_runtime, regression_request
 
 
@@ -199,7 +199,7 @@ def test_input_response_redaction_and_scorer_failure():
 
 
 def test_invalid_pair_fails_without_publishing_report(monkeypatch):
-    import src.services.evaluation_runner as module
+    import src.evaluation.runner as module
 
     runtime = build_runtime()
     run = runtime.runner.submit(request(), actor_id="admin")

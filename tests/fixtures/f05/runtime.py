@@ -5,6 +5,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from src.evaluation.datasets import DatasetService
+from src.evaluation.repository import InMemoryEvaluationRepository
+from src.evaluation.runner import EvaluationRunner
+from src.evaluation.scoring import RuleScorer
 from src.models.evaluation import (
     BaselineSnapshot,
     CandidateSnapshot,
@@ -15,10 +19,6 @@ from src.models.evaluation import (
     RunRequest,
 )
 from src.models.observability import ModelPrice
-from src.services.evaluation_datasets import DatasetService
-from src.services.evaluation_repository import InMemoryEvaluationRepository
-from src.services.evaluation_runner import EvaluationRunner
-from src.services.evaluation_scoring import RuleScorer
 
 
 class FixtureClock:

@@ -34,9 +34,9 @@ from eval.router_pair2_selection import (
 )
 from eval.run_router_heldout_final import evaluate
 from eval.run_router_pair2_heldout import summarize
+from src.gateway.prompt_routing import ProviderCallError, ProviderOutputError, ProviderTimeoutError
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services.prompt_routing import ProviderCallError, ProviderOutputError, ProviderTimeoutError
 
 
 def test_dev_strategy_cost_uses_final_successful_usage_only(tmp_path):

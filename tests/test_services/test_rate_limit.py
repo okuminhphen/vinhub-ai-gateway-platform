@@ -1,6 +1,6 @@
 """Rate limit theo ứng dụng của Gateway API."""
 
-from src.services.rate_limit import SlidingWindowRateLimiter
+from src.gateway.rate_limit import SlidingWindowRateLimiter
 
 
 class FakeClock:

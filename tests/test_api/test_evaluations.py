@@ -6,10 +6,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api.evaluations import EvaluationIdentity, EvaluationSources, app_router, get_caller, router
-from src.services.evaluation_datasets import DatasetService
-from src.services.evaluation_repository import InMemoryEvaluationRepository
-from src.services.observability_access import CallerContext
+from src.evaluation.api import EvaluationIdentity, EvaluationSources, app_router, get_caller, router
+from src.evaluation.datasets import DatasetService
+from src.evaluation.repository import InMemoryEvaluationRepository
+from src.observability.access import CallerContext
 
 
 @pytest.fixture
@@ -86,10 +86,10 @@ def test_dataset_validation_safe_errors(evaluation_api, f05_samples):
 
 
 def test_live_run_reports_egress_denial_without_dispatch(evaluation_api, monkeypatch):
-    from src.config import Settings
-    from src.services import live_evaluation
-    from src.services.active_gateway import ActiveRoutingSettings
-    from src.services.evaluation_runner import EvaluationRunner
+    from src.core.config import Settings
+    from src.evaluation import live as live_evaluation
+    from src.evaluation.runner import EvaluationRunner
+    from src.gateway.active_gateway import ActiveRoutingSettings
     from tests.fixtures.f05.runtime import benchmark_request, build_runtime
 
     app, client = evaluation_api
@@ -397,7 +397,7 @@ def test_quality_publication_is_admin_only_shared_versioned_and_idempotent(evalu
 
 @pytest.fixture
 def f02_evaluation_api(monkeypatch):
-    from src.api.deps import get_store
+    from src.applications.deps import get_store
     from src.main import app
     from tests.fixtures.f05.preview import create_preview
     from tests.fixtures.f05.runtime import benchmark_request

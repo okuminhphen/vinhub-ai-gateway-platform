@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(ROOT))
 
-from src.services.prompt_safety import detect_prompt_injection  # noqa: E402
-from src.services.safety_rules import SAFETY_RULES_VERSION, safety_patterns_digest  # noqa: E402
+from src.guardrail.prompt_safety import detect_prompt_injection  # noqa: E402
+from src.guardrail.safety_rules import SAFETY_RULES_VERSION, safety_patterns_digest  # noqa: E402
 
 TASKS = ("email", "table", "code")
 SPLITS = {"dev": "train", "heldout": "test"}

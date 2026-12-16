@@ -72,25 +72,25 @@ from eval.reference_scoring import json_extra_keys, score_reference_v2
 from eval.routing_suite import _safe_text, read_jsonl, score_reference
 from eval.run_classifier_eval import ClassifierCapture, ClassifierProfile, LocalCompletion
 from eval.run_pilot import run_tool_case
-from src.config import get_settings
-from src.models.f02 import ChatMessage
-from src.models.observability import TokenUsage
-from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
-from src.services.litellm_provider import (
+from src.core.config import get_settings
+from src.gateway.adapters.litellm_provider import (
     OPENAI_ENDPOINT,
     LiteLLMProvider,
     ModelBinding,
     classify_error,
     input_token_bound,
 )
-from src.services.prompt_classifier import ClassifierPromptVersion, OpenAIPromptClassifier, load_classifier_prompt
-from src.services.prompt_routing import (
+from src.gateway.prompt_classifier import ClassifierPromptVersion, OpenAIPromptClassifier, load_classifier_prompt
+from src.gateway.prompt_routing import (
     PromptRouter,
     ProviderCallError,
     ProviderOutputError,
     ProviderTimeoutError,
     classify_prompt,
 )
+from src.models.f02 import ChatMessage
+from src.models.observability import TokenUsage
+from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
 
 DEFAULT_DATASET = Path("eval/datasets/clean_v1/dev.jsonl")
 DEFAULT_OUT = Path("eval/results/f05-clean-2domain-dev")

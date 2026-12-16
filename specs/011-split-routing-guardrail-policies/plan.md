@@ -29,28 +29,28 @@ Split policy management into two dedicated, app-scoped (1 App = 1 Policy) screen
 - **`migrations/022_guardrail_policies.sql`** (NEW):
   - Tables: `guardrail_policies` (with unique `application_id`), `guardrail_policy_versions` (immutable snapshot JSONB + `config_hash` + `seq`), `guardrail_active_policy` (1 active version per `application_id`), `guardrail_activations` (activation/rollback history).
   - Also make `f03_activations.evaluation_run_id` nullable (`ALTER TABLE f03_activations ALTER COLUMN evaluation_run_id DROP NOT NULL`) so direct routing activations persist cleanly in Postgres.
-- **`src/services/policy_store.py`** & **`src/services/postgres_policy_store.py`** (UPDATE):
+- **`src/policy/store.py`** & **`src/policy/adapters/postgres_store.py`** (UPDATE):
   - Add guardrail collections (`guardrail_policies`, `guardrail_versions`, `guardrail_active_versions`, `guardrail_activations`) to `PolicyStore` and load/save them inside `policy_transaction` in `PostgresPolicyStore` plus `read_active_guardrail_snapshot(url, application_id)`.
 
 ### 2. Backend Domain Services & Runtime Engine
-- **`src/services/activation.py`** (UPDATE):
+- **`src/policy/activation.py`** (UPDATE):
   - In `ActivationService.activate`, when `req.evaluation_run_id` is `None`, activate/rollback directly after `confirm=True`, `check_snapshot`, and `matches_catalog` (no held-out gate check). When `req.evaluation_run_id` is explicitly provided, retain evidence verification for F05 compatibility.
   - Update `policy_status` to handle direct-mode statuses cleanly (`active`, `superseded`, `draft`).
-- **`src/services/policy.py`** (UPDATE):
+- **`src/policy/service.py`** (UPDATE):
   - Enforce 1 routing policy per `application_id` when `application_id` is provided (prevent duplicate policy creation for the same app with HTTP 409 `CONFLICT`).
-- **`src/services/guardrail.py`** (NEW):
+- **`src/guardrail/service.py`** (NEW):
   - `GuardrailPolicyService`: `create_policy` (enforces 1 App = 1 Policy), `update_policy` (creates immutable version), `list_policies`, `list_versions`, `get_version`, `activate` / `rollback` (direct with `confirm=True` + `reason` + audit log), `history`, `get_active_snapshot`, `list_presets`.
-- **`src/services/guardrail_engine.py`** (NEW):
+- **`src/guardrail/engine.py`** (NEW):
   - `evaluate_input(snapshot, messages)` — max_input_chars, prompt injection, PII detection/masking/blocking, blocked keywords, blocked regexes, denied topics.
   - `evaluate_output(snapshot, content)` — output PII mask/block, prompt leakage heuristic, blocked output keywords, safe fallback replacement.
   - `apply_egress_to_policy(routing_policy, guardrail_snapshot)` — intersects `allow_external_providers` and unions `blocked_model_ids`.
-- **`src/services/gateway.py`** & **`src/services/active_gateway.py`** (UPDATE):
+- **`src/gateway/service.py`** & **`src/gateway/active_gateway.py`** (UPDATE):
   - Add optional `guardrail: GuardrailPolicySnapshot | None = None` to `RequestRouting`.
   - Resolve active guardrail snapshot in `ActivePolicyGateway._resolve` (Postgres) or via optional `guardrail_resolver` on `Gateway`.
   - Run `evaluate_input`, egress filtering, and `evaluate_output` inside `Gateway.route`.
 
 ### 3. Backend API Endpoints
-- **`src/api/admin_guardrail.py`** (NEW) & registered in **`src/main.py`**:
+- **`src/guardrail/api.py`** (NEW) & registered in **`src/main.py`**:
   - `GET /admin/guardrail-policies/presets`
   - `GET /admin/guardrail-policies`
   - `POST /admin/guardrail-policies`

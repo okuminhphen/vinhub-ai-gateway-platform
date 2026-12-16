@@ -195,4 +195,4 @@ Router đoán nhóm câu hỏi, độ khó và độ phân biệt của câu, gh
 
 Lượt gọi lỗi thuộc `fallback_on` của policy (mặc định bật cả năm loại: timeout, 429, 5xx, lỗi kết nối, lỗi xác thực provider) hoặc trả rỗng thì Gateway thử model kế tiếp trong chuỗi của router. Router không trả lời, quá thời gian hoặc trả model lạ thì Gateway dùng `ROUTER_DEFAULT_MODEL`, sau đó xếp các model còn lại theo giá và độ trễ, và trace ghi `deterministic_fallback`.
 
-Nguồn code: [IrtRouter](../src/services/smart_routing/irt_router.py) · [Gateway](../src/services/gateway.py) · [ActivePolicyGateway](../src/services/active_gateway.py) · [Dịch vụ router](../router/README.md) · [Kiến trúc router](../router/docs/kien_truc.md)
+Nguồn code: [IrtRouter](../src/gateway/smart_routing/irt_router.py) · [Gateway](../src/gateway/service.py) · [ActivePolicyGateway](../src/gateway/active_gateway.py) · [Dịch vụ router](../router/README.md) · [Kiến trúc router](../router/docs/kien_truc.md)

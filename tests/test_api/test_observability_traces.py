@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from src.services.observability import ingest_trace
+from src.observability.service import ingest_trace
 
 HISTORY = "/api/v1/requests"
 

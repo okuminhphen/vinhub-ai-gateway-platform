@@ -8,8 +8,8 @@ from decimal import Decimal
 
 import pytest
 
-from src.services.observability import VersionedPricing, ingest_trace, metrics_summary
-from src.services.observability_access import CallerContext
+from src.observability.access import CallerContext
+from src.observability.service import VersionedPricing, ingest_trace, metrics_summary
 
 SUMMARY = "/api/v1/metrics/summary"
 ENGINEER_A = {"Authorization": "Bearer engineer_a"}

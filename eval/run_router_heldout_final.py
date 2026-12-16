@@ -66,13 +66,13 @@ from eval.run_clean_benchmark import (
 )
 from eval.run_pilot import run_tool_case
 from eval.run_router_comparison import BudgetedEmbeddings, require_egress_app
-from src.config import get_settings
+from src.core.config import get_settings
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.learned_router import LearnedRouterClassifier
+from src.gateway.prompt_routing import PromptRouter, ProviderTimeoutError
 from src.models.f02 import ChatMessage
 from src.models.observability import TokenUsage
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.learned_router import LearnedRouterClassifier
-from src.services.prompt_routing import PromptRouter, ProviderTimeoutError
 
 OUT = Path("eval/results/heldout-final")
 PUBLISHED = Path("eval/results/heldout-final-published")

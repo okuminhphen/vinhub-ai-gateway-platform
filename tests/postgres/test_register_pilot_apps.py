@@ -1,8 +1,8 @@
 import pytest
 
 from eval.register_pilot_apps import PILOT_APPS, register
-from src.db import migrate, open_postgres
-from src.services.postgres_applications import PostgresApplicationStore
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.db import migrate, open_postgres
 
 
 def test_register_preserves_apps_audit_and_no_gateway_keys(postgres_url):

@@ -28,8 +28,8 @@ def test_heldout_fixture_expected_quality_and_cost(f05_samples):
 
 
 def test_gate_scenario_inputs_match_quickstart_without_issuing_evidence(f05_samples):
+    from src.evaluation.scoring import RuleScorer
     from src.models.evaluation import EvaluationCase, RubricVersion
-    from src.services.evaluation_scoring import RuleScorer
 
     cases = {row["case_id"]: EvaluationCase.model_validate(row) for row in f05_samples["datasets"][1]["cases"]}
     rubric = RubricVersion.model_validate(f05_samples["configs"]["rubric"])

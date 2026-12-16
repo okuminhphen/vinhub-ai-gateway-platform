@@ -5,12 +5,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from langchain_core.messages import AIMessage
 
-from src.db import open_postgres
+from src.core.db import open_postgres
+from src.evaluation.adapters.postgres_advisor import OptimizationStore
 from src.main import app
 from src.manage_policy_optimization import analyze
 from src.models.observability import RequestTrace
-from src.services.postgres_observability import PostgresTraceStore
-from src.services.postgres_policy_optimization import OptimizationStore
+from src.observability.adapters.postgres_store import PostgresTraceStore
 from tests.fixtures.policy_optimization import PolicyToolModel
 from tests.postgres.test_active_policy_gateway import activate_fixture, draft_for, pilot, send, trace_for  # noqa: F401
 

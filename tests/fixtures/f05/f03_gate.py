@@ -3,10 +3,10 @@
 import json
 from datetime import datetime
 
+from src.evaluation.gate import GateRejectedError, GateResolver
 from src.models.evaluation import GateBinding, content_hash
 from src.models.policy import GateReport, PolicyVersion
-from src.services.evaluation_gate import GateRejectedError, GateResolver
-from src.services.observability_access import NotFoundError
+from src.observability.access import NotFoundError
 from tests.fixtures.f05.runtime import FixtureRuntime
 
 

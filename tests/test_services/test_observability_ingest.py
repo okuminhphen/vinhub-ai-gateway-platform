@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from src.services.observability import (
+from src.observability.service import (
     InMemoryTraceStore,
     InvalidTraceError,
     TraceConflictError,

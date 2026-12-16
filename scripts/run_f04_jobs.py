@@ -15,18 +15,18 @@ from time import monotonic, sleep
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import get_settings
-from src.db import is_postgres, migrate
+from src.core.config import get_settings
+from src.core.db import is_postgres, migrate
+from src.evaluation.adapters.postgres_experiments import recover_reservations
 from src.manage_policy_optimization import run_analysis
-from src.services.alert_delivery import deliver_pending
-from src.services.postgres_observability import (
+from src.observability.adapters.postgres_store import (
     DEFAULT_LATE_GRACE_MINUTES,
     DEFAULT_RETENTION_DAYS,
     PostgresAlertMonitor,
     PostgresTraceStore,
     PostgresVersionedPricing,
 )
-from src.services.postgres_routing_experiments import recover_reservations
+from src.observability.alert_delivery import deliver_pending
 
 
 def _write_result(command: str, **data: object) -> None:

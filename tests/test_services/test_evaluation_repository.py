@@ -1,7 +1,7 @@
 import pytest
 
+from src.evaluation.repository import EvaluationConflictError, InMemoryEvaluationRepository
 from src.models.evaluation import DatasetVersion, RubricVersion
-from src.services.evaluation_repository import EvaluationConflictError, InMemoryEvaluationRepository
 
 
 def test_version_dedup_conflict_and_publication_are_atomic(f05_samples):

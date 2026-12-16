@@ -5,12 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.gateway.adapters.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound
+from src.gateway.prompt_routing import ProviderOutputError, RequestPII, map_tool_arguments, mask_options, redact_pii
+from src.gateway.smart_routing.request_extractor import extract_request_metadata
+from src.guardrail.engine import evaluate_app_tool_calls, evaluate_input
 from src.models.f02 import ChatMessage, CompletionOptions, ToolCall
 from src.models.guardrail import GuardrailPolicySnapshot, PiiGuardrailConfig, PromptInjectionGuardrailConfig
-from src.services.guardrail_engine import evaluate_app_tool_calls, evaluate_input
-from src.services.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound
-from src.services.prompt_routing import ProviderOutputError, RequestPII, map_tool_arguments, mask_options, redact_pii
-from src.services.smart_routing.request_extractor import extract_request_metadata
 
 TOOL = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
 OTHER = {"type": "function", "function": {"name": "cancel", "parameters": {"type": "object"}}}

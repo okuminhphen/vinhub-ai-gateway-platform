@@ -4,10 +4,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from src.api.admin_policy import get_regression_records, get_runtime_fingerprint
-from src.config import get_settings
+from src.core.config import get_settings
 from src.main import app
 from src.models.policy import GateReport
+from src.policy.api import get_regression_records, get_runtime_fingerprint
 from tests.test_api.test_admin_policy import _policy_body, _seed, auth_headers, services  # noqa: F401
 from tests.test_services.test_runtime_drift import Records
 

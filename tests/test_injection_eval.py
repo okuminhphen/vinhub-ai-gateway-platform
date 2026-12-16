@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from eval.safety.run_injection_eval import load_dataset, summarize, validate_splits
-from src.services.safety_rules import SAFETY_RULES_VERSION, safety_patterns_digest
+from src.guardrail.safety_rules import SAFETY_RULES_VERSION, safety_patterns_digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/injection_eval"

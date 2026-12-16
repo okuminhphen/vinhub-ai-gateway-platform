@@ -4,10 +4,10 @@ from argparse import ArgumentParser
 
 from psycopg import Error
 
-from src.config import get_settings
-from src.db import is_postgres, migrate
-from src.services.live_demo import LiveDemoSettings
-from src.services.local_catalog import seed_demo_catalog
+from src.core.config import get_settings
+from src.core.db import is_postgres, migrate
+from src.gateway.live_demo import LiveDemoSettings
+from src.policy.local_catalog import seed_demo_catalog
 
 
 def main() -> None:

@@ -66,7 +66,7 @@ class ProviderSpy:
 
 
 def _store():
-    from src.api.deps import get_store
+    from src.applications.deps import get_store
 
     return get_store()
 
@@ -147,7 +147,7 @@ def test_integration_guide_out_of_scope_404_and_requires_auth(client, eng_a, eng
 
 
 def _public_base(monkeypatch, value):
-    from src.config import get_settings
+    from src.core.config import get_settings
 
     monkeypatch.setattr(get_settings(), "gateway_public_base_url", value)
 
@@ -165,7 +165,7 @@ def test_integration_guide_uses_public_base_url_not_request_host(client, eng_a, 
 
 
 def test_integration_guide_public_base_url_trailing_slash_has_no_double_slash(client, eng_a, monkeypatch):
-    from src.config import Settings
+    from src.core.config import Settings
 
     normalized = Settings(_env_file=None, gateway_public_base_url="https://gw.example.test/").gateway_public_base_url
     _public_base(monkeypatch, normalized)

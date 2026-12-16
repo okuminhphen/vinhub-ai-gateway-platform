@@ -19,17 +19,17 @@ from openai import AsyncOpenAI, omit
 from eval.guarded import BudgetedClassifier, open_ledger
 from eval.routing_suite import ROOT, TASK_MAP, RoutingSuite
 from eval.run_routing_eval import GROQ_CLASSIFIER_MODEL
-from src.config import get_settings
-from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
-from src.services.evaluation_live import parse_external_egress_apps
-from src.services.litellm_provider import GEMINI_ENDPOINT, GROQ_ENDPOINT, OPENAI_ENDPOINT
-from src.services.prompt_classifier import (
+from src.core.config import get_settings
+from src.evaluation.live_execution import parse_external_egress_apps
+from src.gateway.adapters.litellm_provider import GEMINI_ENDPOINT, GROQ_ENDPOINT, OPENAI_ENDPOINT
+from src.gateway.prompt_classifier import (
     ClassifierOutputError,
     ClassifierPromptVersion,
     OpenAIPromptClassifier,
     load_classifier_prompt,
 )
-from src.services.prompt_routing import PromptRouter, classify_prompt
+from src.gateway.prompt_routing import PromptRouter, classify_prompt
+from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
 
 APP_ID = "app_qwen_classifier_fixture"
 CONFIDENCE_THRESHOLD = 0.6

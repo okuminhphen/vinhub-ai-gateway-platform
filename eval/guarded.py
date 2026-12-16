@@ -17,12 +17,12 @@ from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
+from src.evaluation.live_execution import parse_external_egress_apps
+from src.gateway.adapters.litellm_provider import input_token_bound
+from src.gateway.prompt_classifier import ClassifierOutputError, LLMClassification
+from src.gateway.prompt_routing import ProviderOutputError, ProviderTimeoutError
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services.evaluation_live import parse_external_egress_apps
-from src.services.litellm_provider import input_token_bound
-from src.services.prompt_classifier import ClassifierOutputError, LLMClassification
-from src.services.prompt_routing import ProviderOutputError, ProviderTimeoutError
 
 EGRESS_ENV = "F01_EXTERNAL_EGRESS_APP_IDS"
 _MILLION = Decimal(1_000_000)

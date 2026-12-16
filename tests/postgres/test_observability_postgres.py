@@ -17,7 +17,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from src.db import open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.db import open_postgres
+from src.gateway.prompt_routing import ProviderTimeoutError
+from src.gateway.service import Gateway
 from src.main import app
 from src.models.observability import (
     AlertThresholdConfig,
@@ -28,9 +31,19 @@ from src.models.observability import (
     TokenUsage,
 )
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion
-from src.services.gateway import Gateway
-from src.services.langfuse_telemetry import LangfuseOtlpHttpSink, LangfuseSettings, LangfuseTelemetryExporter
-from src.services.observability import (
+from src.observability.access import CallerContext, NotFoundError
+from src.observability.adapters.langfuse_telemetry import (
+    LangfuseOtlpHttpSink,
+    LangfuseSettings,
+    LangfuseTelemetryExporter,
+)
+from src.observability.adapters.postgres_store import (
+    PostgresAlertMonitor,
+    PostgresQualityStore,
+    PostgresTraceStore,
+    PostgresVersionedPricing,
+)
+from src.observability.service import (
     TraceConflictError,
     TraceQuery,
     TraceWriteError,
@@ -39,15 +52,6 @@ from src.services.observability import (
     metrics_summary,
     request_history,
 )
-from src.services.observability_access import CallerContext, NotFoundError
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_observability import (
-    PostgresAlertMonitor,
-    PostgresQualityStore,
-    PostgresTraceStore,
-    PostgresVersionedPricing,
-)
-from src.services.prompt_routing import ProviderTimeoutError
 from tests.postgres.test_f02_persistence import login
 
 
@@ -589,6 +593,10 @@ def _run_pg_benchmark(
     *,
     now: datetime,
 ):
+    from src.evaluation.live_execution import IsolatedGatewayExecutor
+    from src.evaluation.repository import InMemoryEvaluationRepository
+    from src.evaluation.runner import EvaluationRunner
+    from src.evaluation.scoring import RuleScorer
     from src.models.evaluation import (
         BaselineSnapshot,
         CandidateSnapshot,
@@ -603,10 +611,6 @@ def _run_pg_benchmark(
         RunRequest,
     )
     from src.models.observability import ModelPrice
-    from src.services.evaluation_live import IsolatedGatewayExecutor
-    from src.services.evaluation_repository import InMemoryEvaluationRepository
-    from src.services.evaluation_runner import EvaluationRunner
-    from src.services.evaluation_scoring import RuleScorer
 
     class _Provider:
         async def invoke(self, model_id: str, payload: str) -> ProviderCompletion:
@@ -727,7 +731,7 @@ def test_legacy_publish_preserves_run_snapshot_revision_but_is_invisible(
     postgres_settings, postgres_catalog
 ):
     """Legacy writes still pin the run revision, and the D08 dashboard never reads them."""
-    from src.services.evaluation_live import publish_benchmark_quality
+    from src.evaluation.live_execution import publish_benchmark_quality
 
     url = postgres_settings.database_url
     apps = PostgresApplicationStore(url)
@@ -823,7 +827,7 @@ def test_legacy_reshare_creates_new_grant_and_keeps_scores_invisible(
     postgres_settings, postgres_catalog
 ):
     """Legacy grants rotate on re-share while the dashboard keeps the score unavailable."""
-    from src.services.evaluation_live import publish_benchmark_quality
+    from src.evaluation.live_execution import publish_benchmark_quality
 
     url = postgres_settings.database_url
     apps = PostgresApplicationStore(url)
@@ -939,7 +943,7 @@ def test_concurrent_report_shares_return_one_active_grant(postgres_url, postgres
         with open_postgres(url) as conn:
             yield ShareConnection(conn)
 
-    monkeypatch.setattr("src.services.postgres_observability.open_postgres", share_connection)
+    monkeypatch.setattr("src.observability.adapters.postgres_store.open_postgres", share_connection)
 
     def share():
         return store.grant_report_share("report_1", application.id, granted_by=admin.id)
@@ -962,7 +966,7 @@ def test_migration_005_upgrades_develop_schema_and_is_idempotent(postgres_url):
     """Verify clean upgrade from develop (001-004) with existing data to consolidated 005_f04_alerts.sql."""
     from hashlib import sha256
 
-    from src.db import MIGRATIONS, migrate
+    from src.core.db import MIGRATIONS, migrate
 
     # 1. Simulate a develop database at migrations 001..004 with pre-existing F02/F03/F04 data
     develop_files = sorted(f for f in MIGRATIONS.glob("*.sql") if f.name < "005_")

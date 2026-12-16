@@ -19,7 +19,7 @@ Bản bàn giao để cập nhật spec và chia việc. Phạm vi gồm chatbot
 | F05 | Benchmark, held-out gate, báo cáo và bằng chứng gắn với ứng viên | So sánh A/B, lưu kết quả quan sát và đưa trở lại vòng đề xuất |
 | MVP nhánh `codex/app-policy-recommendations` tại `0b4c15b` | API đọc đề xuất fallback theo app, trả diff và trace ID. Fixture tái hiện ca v20 → v21. API này chưa có trên `develop` tại mốc kiểm tra | Lưu proposal, nối Policies với chatbot, thêm worker, preference và phương án tạo mới |
 
-Pilot dùng **một app mỗi lượt phân tích**, bắt đầu với PhungAPP và một quy tắc tối ưu fallback do timeout/ngân sách. Thử nghiệm dùng tối đa một cặp A/B đang chạy trên mỗi app. A/B thay cả snapshot routing, với một thay đổi được chỉ rõ trong diff. Mở rộng sang đổi model chính, threshold classifier, routing weight hoặc rate limit cần tiêu chí và bằng chứng riêng. [Hợp đồng F01–F05](../../docs/Contracts.md) · [Đặc tả F05](../../specs/006-f05-evaluation-optimization/spec.md) · [Bộ phân tích hiện có](../../src/services/policy_recommendations.py)
+Pilot dùng **một app mỗi lượt phân tích**, bắt đầu với PhungAPP và một quy tắc tối ưu fallback do timeout/ngân sách. Thử nghiệm dùng tối đa một cặp A/B đang chạy trên mỗi app. A/B thay cả snapshot routing, với một thay đổi được chỉ rõ trong diff. Mở rộng sang đổi model chính, threshold classifier, routing weight hoặc rate limit cần tiêu chí và bằng chứng riêng. [Hợp đồng F01–F05](../../docs/Contracts.md) · [Đặc tả F05](../../specs/006-f05-evaluation-optimization/spec.md) · [Bộ phân tích hiện có](../../src/evaluation/advisor/recommendations.py)
 
 ## 3. Kiến trúc
 

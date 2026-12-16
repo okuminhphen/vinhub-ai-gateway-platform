@@ -1,7 +1,7 @@
 import pytest
 
+from src.gateway.smart_routing.irt_router import IrtRouterError
 from src.main import app
-from src.services.smart_routing.irt_router import IrtRouterError
 
 
 @pytest.mark.asyncio

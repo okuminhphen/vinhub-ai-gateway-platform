@@ -25,8 +25,8 @@ from eval.router_pair2 import LOCK_SCHEMA as PAIR2_SCHEMA
 from eval.router_pair2 import candidate_lock as pair2_candidate
 from eval.run_router_comparison import require_egress_app
 from eval.run_router_heldout_final import OUT, candidate
-from src.db import is_postgres
-from src.services.active_gateway import ActiveRoutingSettings
+from src.core.db import is_postgres
+from src.gateway.active_gateway import ActiveRoutingSettings
 
 FAMILIES = Path("data/family-best")
 LOCK = Path("data/heldout-candidate.json")

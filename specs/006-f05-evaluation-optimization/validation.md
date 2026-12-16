@@ -497,7 +497,7 @@ Test HTTP chạy regression fixture F05 cho ứng viên có cùng policy ID, phi
 
 Nhánh local `feature/f04-f05-monitoring-evaluation` ghép bản demo `c7a8d04` với `origin/feature/f04-f05-monitoring-evaluation` tại `f4748de`. Worktree nằm ở `.worktrees/f04-f05-merge` trong repo chính.
 
-- Dùng API F04 tại `src/api/observability.py`, model F05 tại `src/models/evaluation.py` và các service `evaluation_*` của bản demo làm hợp đồng cho frontend đã duyệt. Chọn các implementation này khi giải quyết phần F04/F05 trùng chức năng từ nhánh GitHub, bao gồm các test tương ứng của bản demo.
+- Dùng API F04 tại `src/observability/api.py`, model F05 tại `src/models/evaluation.py` và các service `evaluation_*` của bản demo làm hợp đồng cho frontend đã duyệt. Chọn các implementation này khi giải quyết phần F04/F05 trùng chức năng từ nhánh GitHub, bao gồm các test tương ứng của bản demo.
 - Giữ catalog, policy, activation và bộ test F03 từ `bc7c462`. `PolicyServices` sử dụng cổng `GateEvidenceProvider` của F03. Provider mặc định rỗng trả thiếu bằng chứng, chờ adapter F05 thuộc T040.
 - `src/main.py` đăng ký API F03 cùng API F04 và F05. Bộ hồi quy mới xác nhận OpenAPI có đủ ba nhóm, schema metrics phù hợp frontend và header scaffold F03 không cấp quyền vào F04/F05.
 - Metadata nghiệm thu và chính sách T030 của F04 được mang vào worktree ghép. Nhánh `codex/f05-f02-integration` tiếp tục chứa phần nối phiên F02 của T035. Nhánh ghép này dùng mốc demo độc lập làm nền.

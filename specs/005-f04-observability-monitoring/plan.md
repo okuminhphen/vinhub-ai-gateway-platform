@@ -44,8 +44,8 @@ Thiết kế phù hợp với [nguyên tắc dự án](../../.specify/memory/con
 | Vùng dự kiến | Trách nhiệm |
 | --- | --- |
 | src/models/observability.py | Kiểu trace, attempt, metrics và ngưỡng/cảnh báo. |
-| src/services/observability.py | Thu và lưu trace, truy vấn theo phạm vi đã xác thực, tổng hợp số liệu và đánh giá ngưỡng. Dùng migration PostgreSQL dùng chung của G1. |
-| src/api/observability.py | Routes Monitoring & Trace, gọi dependency auth/app context chung từ F02. |
+| src/observability/service.py | Thu và lưu trace, truy vấn theo phạm vi đã xác thực, tổng hợp số liệu và đánh giá ngưỡng. Dùng migration PostgreSQL dùng chung của G1. |
+| src/observability/api.py | Routes Monitoring & Trace, gọi dependency auth/app context chung từ F02. |
 | client/src/app/overview/ và client/src/app/requests/ | Overview, Request Traces và liên kết từ mã request ở Playground. Phối hợp F02 về shell, route và navigation. |
 | tests/conftest.py, tests/test_services/ và tests/test_api/ | Trace và giá mẫu, test dịch vụ, hợp đồng HTTP và phân quyền. |
 

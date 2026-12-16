@@ -18,7 +18,7 @@ Cập nhật 26/11/2026. Mục tiêu là chọn classifier cho F01 bằng bằng
 - **Classifier và quyết định định tuyến.** Classifier trả `task_type`, `difficulty` và `confidence`. F01 áp policy F03 của app để chọn `model_id`. Đo độ khớp nhãn riêng khi có nhãn thật. Để đo chất lượng tuyến, tra xem model được chọn có câu trả lời đạt trên ma trận model cố định đã chấm hay không. Ghi riêng quyết định khi có nhãn và kết quả fallback.
 - **End-to-end.** Cho gateway thực thi model đã chọn qua LiteLLM. Chấm câu trả lời cuối hoặc kết quả tool, đo chi phí và thời gian của toàn request, gồm classifier, generator, retry và fallback. Mỗi doanh nghiệp cấp catalog và policy. Cặp model trả lời của pilot là tham số của phép thử.
 
-Các điểm vào chính gồm [classifier F01](../../src/services/prompt_classifier.py), [router F01](../../src/services/prompt_routing.py), [LiteLLM adapter](../../src/services/litellm_provider.py), [isolated live executor](../../src/services/evaluation_live.py) và [spec F05](../../specs/006-f05-evaluation-optimization/spec.md).
+Các điểm vào chính gồm [classifier F01](../../src/gateway/prompt_classifier.py), [router F01](../../src/gateway/prompt_routing.py), [LiteLLM adapter](../../src/gateway/adapters/litellm_provider.py), [isolated live executor](../../src/evaluation/live_execution.py) và [spec F05](../../specs/006-f05-evaluation-optimization/spec.md).
 
 ## Dữ liệu và runner
 

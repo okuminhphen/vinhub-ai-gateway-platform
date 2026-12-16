@@ -39,10 +39,10 @@ from eval.safety.run_router_security_benchmark import (  # noqa: E402
     _percentile,
     wilson_ci,
 )
-from src.config import get_settings  # noqa: E402
-from src.services.local_catalog import OPENAI_BASE_URL  # noqa: E402
-from src.services.prompt_classifier import OpenAIPromptClassifier  # noqa: E402
-from src.services.prompt_routing import redact_pii  # noqa: E402
+from src.core.config import get_settings  # noqa: E402
+from src.gateway.prompt_classifier import OpenAIPromptClassifier  # noqa: E402
+from src.gateway.prompt_routing import redact_pii  # noqa: E402
+from src.policy.local_catalog import OPENAI_BASE_URL  # noqa: E402
 
 
 @dataclass(frozen=True)

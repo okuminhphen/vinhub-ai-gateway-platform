@@ -17,8 +17,29 @@ from typing import TextIO
 from openai import AsyncOpenAI
 from psycopg.conninfo import conninfo_to_dict
 
-from src.config import Settings, get_settings
-from src.db import is_postgres, migrate, open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.config import Settings, get_settings
+from src.core.db import is_postgres, migrate, open_postgres
+from src.evaluation.adapters.postgres_regression import PostgresRegressionStore
+from src.evaluation.datasets import DatasetService
+from src.evaluation.gate import RegressionApproval, binding_for_run
+from src.evaluation.live_execution import (
+    IsolatedGatewayExecutor,
+    classifier_model_identifier,
+    parse_external_egress_apps,
+)
+from src.evaluation.repository import EvaluationValidationError, InMemoryEvaluationRepository
+from src.evaluation.runner import EvaluationRunner
+from src.evaluation.scoring import RuleScorer
+from src.gateway.active_gateway import (
+    ActivePolicyGateway,
+    ActiveRoutingSettings,
+    _trace_prices,
+    classifier_reasoning_effort,
+    resolve_classifier_api_key,
+)
+from src.gateway.live_demo import LiveDemoSettings
+from src.gateway.prompt_classifier import OpenAIPromptClassifier
 from src.models.evaluation import (
     BaselineSnapshot,
     CandidateSnapshot,
@@ -35,32 +56,11 @@ from src.models.evaluation import (
 from src.models.f02 import ChatMessage
 from src.models.observability import ModelPrice, RequestAttempt
 from src.models.policy import PolicyVersion
-from src.services.active_gateway import (
-    ActivePolicyGateway,
-    ActiveRoutingSettings,
-    _trace_prices,
-    classifier_reasoning_effort,
-    resolve_classifier_api_key,
-)
-from src.services.catalog import CatalogService
-from src.services.evaluation_datasets import DatasetService
-from src.services.evaluation_gate import RegressionApproval, binding_for_run
-from src.services.evaluation_live import (
-    IsolatedGatewayExecutor,
-    classifier_model_identifier,
-    parse_external_egress_apps,
-)
-from src.services.evaluation_repository import EvaluationValidationError, InMemoryEvaluationRepository
-from src.services.evaluation_runner import EvaluationRunner
-from src.services.evaluation_scoring import RuleScorer
-from src.services.live_demo import LiveDemoSettings
-from src.services.local_catalog import OPENAI_BASE_URL
-from src.services.observability import InMemoryTraceStore
-from src.services.policy import PolicyService
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_policy_store import policy_transaction, read_candidate_snapshot
-from src.services.postgres_regression import PostgresRegressionStore
-from src.services.prompt_classifier import OpenAIPromptClassifier
+from src.observability.service import InMemoryTraceStore
+from src.policy.adapters.postgres_store import policy_transaction, read_candidate_snapshot
+from src.policy.catalog import CatalogService
+from src.policy.local_catalog import OPENAI_BASE_URL
+from src.policy.service import PolicyService
 
 PROGRESS_DIR = Path(__file__).resolve().parents[1] / "data" / "evaluation" / "phungapp" / "runs"
 

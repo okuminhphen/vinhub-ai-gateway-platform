@@ -10,7 +10,7 @@ import pytest
 from openai import AsyncOpenAI
 
 from eval import run_classifier_eval as classifier_eval
-from src.services.prompt_classifier import load_classifier_prompt
+from src.gateway.prompt_classifier import load_classifier_prompt
 
 
 def test_difficulty_projection_counts_provider_error_and_low_confidence_as_strong():

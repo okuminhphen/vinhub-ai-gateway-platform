@@ -22,11 +22,11 @@ from src.models.policy import (
     RoutingRule,
     SharedPolicyDeployRequest,
 )
-from src.services.activation import ActivationService, FixtureGateProvider
-from src.services.catalog import CatalogService, catalog_revision
-from src.services.policy import PolicyService
-from src.services.policy_bootstrap import bootstrap_candidate
-from src.services.policy_store import PolicyError, PolicyStore
+from src.policy.activation import ActivationService, FixtureGateProvider
+from src.policy.bootstrap import bootstrap_candidate
+from src.policy.catalog import CatalogService, catalog_revision
+from src.policy.service import PolicyService
+from src.policy.store import PolicyError, PolicyStore
 from tests.fixtures.f03_catalog import SuccessfulCatalogVerifier, pre_jev_catalog_revision
 
 NOW = datetime(2026, 11, 17, 8, 0, tzinfo=UTC)

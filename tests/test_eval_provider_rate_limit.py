@@ -16,7 +16,7 @@ def test_rate_limit_records_only_code_type_and_retry_after():
 
 def test_luna_and_gpt54_share_chat_adapter(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-key")
-    from src.config import get_settings
+    from src.core.config import get_settings
 
     get_settings.cache_clear()
     try:

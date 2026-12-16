@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from src.config import Settings
-from src.db import migrate, open_postgres
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
-from src.services.observability import InMemoryTraceStore
-from src.services.postgres_applications import PostgresApplicationStore
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.config import Settings
+from src.core.db import migrate, open_postgres
+from src.gateway.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.observability.service import InMemoryTraceStore
 
 
 def test_migration_016_and_application_egress_persistence(postgres_url: str) -> None:

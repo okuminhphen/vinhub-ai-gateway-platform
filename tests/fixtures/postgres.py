@@ -8,10 +8,10 @@ import pytest
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from src.config import get_settings
-from src.db import migrate, open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.config import get_settings
+from src.core.db import migrate, open_postgres
 from src.models.policy import Actor
-from src.services.postgres_applications import PostgresApplicationStore
 from tests.fixtures.g1_integration_preview import build_demo_policy
 
 

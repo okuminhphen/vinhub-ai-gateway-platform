@@ -4,19 +4,19 @@
 
 ## Phase 1 — Chuẩn bị
 
-- [x] T001 Rà API, UI S5 và các ca có sẵn trong `src/api/admin_policy.py`, `client/AGENTS.md` và `tests/test_api/test_admin_policy.py`. Ghi vào `quickstart.md` cách chạy fixture và DB thử.
+- [x] T001 Rà API, UI S5 và các ca có sẵn trong `src/policy/api.py`, `client/AGENTS.md` và `tests/test_api/test_admin_policy.py`. Ghi vào `quickstart.md` cách chạy fixture và DB thử.
 - [ ] T002 Chốt định danh và quyền sở hữu phần dùng chung với F01/F02/F04/F05 trong `contracts/integration.md`. Phối hợp thứ tự file mới trong `migrations/` với lead.
 
 ## Phase 2 — Nền chung
 
-- [x] T003 Tách giao diện kho trong `src/services/policy_store.py`, giữ kho test hiện có và thêm khung adapter PostgreSQL tại `src/services/postgres_policy_store.py` dùng `src/db.py`. Kiểm tra cùng hành vi đọc/ghi và kết nối DB thử qua `tests/fixtures/postgres.py`.
+- [x] T003 Tách giao diện kho trong `src/policy/store.py`, giữ kho test hiện có và thêm khung adapter PostgreSQL tại `src/policy/adapters/postgres_store.py` dùng `src/core/db.py`. Kiểm tra cùng hành vi đọc/ghi và kết nối DB thử qua `tests/fixtures/postgres.py`.
 
 ## Phase 3 — US1 Quản lý provider và model (P1)
 
 **Kiểm tra độc lập.** Admin tạo model và giá, khởi động lại vẫn đọc được. Engineer chỉ thấy trường công khai và model trong scope đã xác nhận.
 
 - [x] T004 [US1] Viết test PostgreSQL trong `tests/postgres/test_f03_catalog.py` và bổ sung các ca API về quyền, DTO đã lọc và model tắt trong `tests/test_api/test_admin_policy.py`.
-- [x] T005 [US1] Nối provider/model/price vào `src/services/postgres_policy_store.py` và `src/services/catalog.py`. Giữ tên provider duy nhất, `kind` là `internal` hoặc `external`, trạng thái `active` hoặc `disabled`, `UNIQUE(provider_id, model_name)` và `context_limit` nullable, lớn hơn 0 khi có giá trị. Chỉ lưu `secret_ref`.
+- [x] T005 [US1] Nối provider/model/price vào `src/policy/adapters/postgres_store.py` và `src/policy/catalog.py`. Giữ tên provider duy nhất, `kind` là `internal` hoặc `external`, trạng thái `active` hoặc `disabled`, `UNIQUE(provider_id, model_name)` và `context_limit` nullable, lớn hơn 0 khi có giá trị. Chỉ lưu `secret_ref`.
 - [x] T006 [US1] Bàn giao giá theo `dispatched_at` UTC qua `ModelSnapshot.price_at()`. Test PostgreSQL kiểm tra đổi giá đúng mốc và giữ ID bản giá cho F04/F05.
 - [x] T007 [US1] Nối catalog PostgreSQL vào trang `/models` đã duyệt. Xác minh tạo provider/model từ UI và đọc lại sau khi khởi động lại backend.
 
@@ -25,7 +25,7 @@
 **Kiểm tra độc lập.** Tạo draft ba mức độ khó, báo lỗi với model tắt, sửa draft sinh version mới. Đọc candidate giữ nguyên active. Đọc active qua API yêu cầu quyền trên app.
 
 - [x] T008 [US2] Kiểm thử lưu phiên bản, validate model/fallback và draft giữ nguyên active trong `tests/test_api/test_admin_policy.py` và `tests/postgres/test_f03_catalog.py`.
-- [x] T009 [US2] Nối lưu policy draft ở `src/services/policy.py` và `src/services/postgres_policy_store.py`. Giữ `routing_policy_versions.version` là PK và `seq` duy nhất, > 0. Validate đủ `easy`, `medium`, `hard` theo task type, fallback không trùng và ứng viên còn khả dụng.
+- [x] T009 [US2] Nối lưu policy draft ở `src/policy/service.py` và `src/policy/adapters/postgres_store.py`. Giữ `routing_policy_versions.version` là PK và `seq` duy nhất, > 0. Validate đủ `easy`, `medium`, `hard` theo task type, fallback không trùng và ứng viên còn khả dụng.
 - [x] T010 [US2] Sau khi có app từ F02 T023, dùng các bảng từ `migrations/001_f02_f03.sql` để nạp provider, model, bản giá và policy version cho đúng một app IT Helpdesk. Chạy lại thao tác nạp với cùng cấu hình giữ nguyên định danh. Cấp snapshot local cho F01 theo [plan T022](../002-f01-prompt-routing/plan.md#demo-local-với-một-model-thật), với ba nhãn trỏ cùng model và tối đa một lượt dispatch. Kiểm tra ID model và policy version khớp FK trace trong `migrations/002_f04_traces.sql`, từ chối app khác và ghi cách nạp trong `quickstart.md`. Chỉ dùng snapshot này ở chế độ thử local. Luồng activate/rollback production tiếp tục theo US3.
 - [x] T011 [US2] Cấp reader active một lần mỗi request cho F01 và reader ứng viên theo cặp policy ID/version cho F05. Ghim catalog revision và lịch sử giá. Ghi scope, fingerprint và baseline trong hợp đồng bàn giao.
 - [x] T012 [US2] Giữ trang `/policies` đã duyệt, validate theo trường và hiển thị active riêng với draft.

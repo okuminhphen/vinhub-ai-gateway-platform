@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from src.services.activation import policy_status
+from src.policy.activation import policy_status
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 

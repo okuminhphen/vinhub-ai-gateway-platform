@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from src.models.observability import RequestTrace
-from src.services.observability import InMemoryTraceStore, InvalidTraceError, TraceQuery, ingest_trace
+from src.observability.service import InMemoryTraceStore, InvalidTraceError, TraceQuery, ingest_trace
 
 
 def payload(**changes):

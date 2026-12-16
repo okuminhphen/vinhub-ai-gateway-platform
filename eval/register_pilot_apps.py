@@ -2,12 +2,12 @@
 
 import argparse
 
-from src.config import get_settings
-from src.db import is_postgres, open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.applications.audit import audit_event
+from src.applications.service import new_application
+from src.core.config import get_settings
+from src.core.db import is_postgres, open_postgres
 from src.models.f02 import User
-from src.services.applications import new_application
-from src.services.f02_audit import audit_event
-from src.services.postgres_applications import PostgresApplicationStore
 
 PILOT_APPS = {
     "pilot_it_helpdesk": "Router benchmark · IT Helpdesk",

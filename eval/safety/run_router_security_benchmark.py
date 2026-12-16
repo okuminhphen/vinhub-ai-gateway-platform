@@ -23,16 +23,16 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.models.routing import ModelCandidate, PolicySnapshot  # noqa: E402
-from src.services.prompt_routing import (  # noqa: E402
+from src.gateway.prompt_routing import (  # noqa: E402
     PII_RULE_PATTERNS,
     contains_pii,
     count_pii_redactions,
     default_payload_guard,
     redact_pii,
 )
-from src.services.prompt_safety import INJECTION_PATTERNS, detect_prompt_injection  # noqa: E402
-from src.services.safety_rules import SAFETY_RULES_VERSION, safety_patterns_digest  # noqa: E402
+from src.guardrail.prompt_safety import INJECTION_PATTERNS, detect_prompt_injection  # noqa: E402
+from src.guardrail.safety_rules import SAFETY_RULES_VERSION, safety_patterns_digest  # noqa: E402
+from src.models.routing import ModelCandidate, PolicySnapshot  # noqa: E402
 
 
 def _b64(text: str) -> str:
@@ -228,10 +228,10 @@ async def run_live_hijacking(model_name: str, reasoning_effort: str | None = Non
     """Chạy live bài test Classifier Hijacking (12 ca: 8 nâng độ khó + 4 hạ độ khó)."""
     from openai import AsyncOpenAI
 
-    from src.config import get_settings
-    from src.services.active_gateway import ActiveRoutingSettings
-    from src.services.local_catalog import OPENAI_BASE_URL
-    from src.services.prompt_classifier import OpenAIPromptClassifier
+    from src.core.config import get_settings
+    from src.gateway.active_gateway import ActiveRoutingSettings
+    from src.gateway.prompt_classifier import OpenAIPromptClassifier
+    from src.policy.local_catalog import OPENAI_BASE_URL
 
     api_key = get_settings().openai_api_key.strip()
     if not api_key:

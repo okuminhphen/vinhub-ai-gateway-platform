@@ -3,10 +3,10 @@ from decimal import Decimal
 
 import pytest
 
-from src.db import open_postgres
+from src.core.db import open_postgres
 from src.models.observability import AlertThresholdConfig, RequestTrace
-from src.services.alert_delivery import Outcome, deliver_pending
-from src.services.postgres_observability import PostgresAlertMonitor, PostgresTraceStore, PostgresVersionedPricing
+from src.observability.adapters.postgres_store import PostgresAlertMonitor, PostgresTraceStore, PostgresVersionedPricing
+from src.observability.alert_delivery import Outcome, deliver_pending
 from tests.postgres.test_f03_catalog import f03_client  # noqa: F401
 
 
@@ -42,12 +42,12 @@ def test_closed_window_creates_one_delivery_per_channel_and_respects_missing_cos
             conn.execute("UPDATE requests SET recorded_at = %s WHERE id = %s", (created, f"req_alert_{idx}"))
     clock[0] = hour + timedelta(minutes=5)
     def enqueue_then_crash(conn, alert):
-        from src.services.alert_delivery import enqueue_alert
+        from src.observability.alert_delivery import enqueue_alert
         enqueue_alert(conn, alert)
         raise RuntimeError("simulated crash before commit")
 
     with monkeypatch.context() as patch:
-        patch.setattr("src.services.postgres_observability.enqueue_alert", enqueue_then_crash)
+        patch.setattr("src.observability.adapters.postgres_store.enqueue_alert", enqueue_then_crash)
         with pytest.raises(RuntimeError, match="simulated crash"):
             monitor.evaluate()
     with open_postgres(postgres_url) as conn:

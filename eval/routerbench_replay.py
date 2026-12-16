@@ -16,8 +16,8 @@ from urllib.request import urlopen
 from eval.build_clean_suite import normalize_prompt
 from eval.fit_router_v2 import Sample, fit, measure, train
 from eval.outcomes import Outcome
-from src.services.learned_router import Logistic, features
-from src.services.prompt_routing import classify_prompt, redact_pii
+from src.gateway.learned_router import Logistic, features
+from src.gateway.prompt_routing import classify_prompt, redact_pii
 
 DATA = Path("data/routerbench")
 SOURCE = "https://huggingface.co/datasets/withmartian/routerbench"

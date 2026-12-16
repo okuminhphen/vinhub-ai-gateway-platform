@@ -17,7 +17,7 @@ from eval import run_clean_benchmark as clean
 from eval import run_heldout_e2e as heldout
 from eval.outcomes import SCORED, Outcome, bootstrap_diff, compare, percentile, read_rows, strong_only_cases, summarize
 from eval.run_route_quality import classifier_strategy
-from src.services.prompt_routing import classify_prompt
+from src.gateway.prompt_routing import classify_prompt
 
 DEFAULT_OUTPUT = Path("eval/results/f05-router-value-draft")
 REPORT_SCHEMA = "f05-router-value-draft-v1"

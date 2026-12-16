@@ -52,11 +52,11 @@ from eval.run_clean_benchmark import (
     score_deterministic,
 )
 from eval.run_router_comparison import require_egress_app
-from src.config import get_settings
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.embedding_classifier import DEFAULT_EMBEDDING_MODEL
-from src.services.learned_router import MODEL_SCHEMA, LearnedRouterClassifier
-from src.services.prompt_routing import classify_prompt
+from src.core.config import get_settings
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.embedding_classifier import DEFAULT_EMBEDDING_MODEL
+from src.gateway.learned_router import MODEL_SCHEMA, LearnedRouterClassifier
+from src.gateway.prompt_routing import classify_prompt
 
 CHEAP, STRONG = "gemini_flash_lite", "gpt54"
 LUNA, NANO = "gpt6_luna", "gpt54_nano"

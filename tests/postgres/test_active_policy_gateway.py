@@ -19,29 +19,29 @@ from httpx import ASGITransport, AsyncClient, MockTransport, Response
 from psycopg.types.json import Jsonb
 from redis.asyncio import Redis
 
-from src import db
-from src.api.admin_policy import PolicyServices
-from src.config import get_settings
-from src.db import migrate, open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core import db
+from src.core.config import get_settings
+from src.core.db import migrate, open_postgres
+from src.gateway.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
+from src.gateway.prompt_classifier import LLMClassification
+from src.gateway.response_cache import MemoryCacheStore, RedisCacheStore, ResponseCache
+from src.gateway.smart_routing import IrtRouterClient
 from src.main import app
 from src.models.f02 import ChatMessage
 from src.models.guardrail import GuardrailPolicyDraft
 from src.models.observability import TokenUsage
 from src.models.policy import ActivateRequest, Actor
-from src.services.activation import FixtureGateProvider
-from src.services.active_gateway import ActivePolicyGateway, ActiveRoutingSettings
-from src.services.langfuse_telemetry import build_langfuse_payload
-from src.services.observability import classifier_model_identifier
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.postgres_observability import PostgresTraceStore
-from src.services.postgres_policy_store import (
+from src.observability.adapters.langfuse_telemetry import build_langfuse_payload
+from src.observability.adapters.postgres_store import PostgresTraceStore
+from src.observability.service import classifier_model_identifier
+from src.policy.activation import FixtureGateProvider
+from src.policy.adapters.postgres_store import (
     policy_transaction,
     read_active_guardrail_snapshots,
     read_candidate_snapshot,
 )
-from src.services.prompt_classifier import LLMClassification
-from src.services.response_cache import MemoryCacheStore, RedisCacheStore, ResponseCache
-from src.services.smart_routing import IrtRouterClient
+from src.policy.api import PolicyServices
 from tests.fixtures.f03_catalog import pre_jev_catalog_revision
 from tests.postgres.test_f02_persistence import login
 from tests.postgres.test_f03_catalog import change_policy, gate_report, save_policy
@@ -602,8 +602,7 @@ def test_playground_manual_model_uses_active_policy_and_records_scope(pilot):
 
 
 def test_active_switch_during_timeout_keeps_original_fallback_and_trace(pilot, monkeypatch):
-    from src.services import active_gateway
-
+    from src.gateway import active_gateway
     original_reader = active_gateway.read_active_snapshot
     reads = []
 
@@ -919,7 +918,7 @@ def test_drift_at_startup_is_reported_without_blocking_traffic(pilot, monkeypatc
     draft = draft_for(pilot)
     activate_fixture(pilot.url, draft)
     # Bằng chứng của policy active ghi một cấu hình khác cấu hình sắp khởi động.
-    monkeypatch.setattr("src.services.runtime_drift._recorded_fingerprint", lambda _records, _run: ("0" * 64, None))
+    monkeypatch.setattr("src.policy.runtime_drift._recorded_fingerprint", lambda _records, _run: ("0" * 64, None))
     caplog.clear()
     with monkeypatch.context() as restart:
         restart.setattr(app, "state", FastAPI().state)  # tiến trình mới: lifespan dựng lại Gateway

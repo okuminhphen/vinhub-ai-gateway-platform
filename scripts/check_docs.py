@@ -25,9 +25,9 @@ DEPRECATED_MODELS = [
 ]
 # Path trong template mà guidebook được phép nhắc (file thật phải tồn tại)
 TEMPLATE_PATHS = [
-    "src/services/prompt_safety.py", "eval/run_routing_eval.py", "pytest.ini",
+    "src/guardrail/prompt_safety.py", "eval/run_routing_eval.py", "pytest.ini",
     "Makefile", "requirements.txt", "Dockerfile", "docker-compose.yml",
-    ".env.example", "ruff.toml", "src/main.py", "src/config.py",
+    ".env.example", "ruff.toml", "src/main.py", "src/core/config.py",
 ]
 
 errors: list[str] = []

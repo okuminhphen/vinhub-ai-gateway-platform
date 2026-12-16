@@ -19,11 +19,11 @@ from eval.guarded import EGRESS_ENV, BudgetedClassifier, BudgetLedger, egress_ap
 from eval.outcomes import Outcome, append_row, build_report, label_state, percentile, read_rows
 from eval.routing_suite import ROOT, read_jsonl
 from eval.run_classifier_eval import CLASSIFIER_TIMEOUT_MS, CONFIDENCE_THRESHOLD, MODELS, LocalCompletion
-from src.config import get_settings
+from src.core.config import get_settings
+from src.gateway.prompt_classifier import OpenAIPromptClassifier, load_classifier_prompt
+from src.gateway.prompt_routing import PromptRouter, classify_prompt
 from src.models.evaluation import content_hash
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot
-from src.services.prompt_classifier import OpenAIPromptClassifier, load_classifier_prompt
-from src.services.prompt_routing import PromptRouter, classify_prompt
 
 EVIDENCE = Path("eval/handoff/evidence")
 PILOT = Path("eval/datasets/routing_pilot")

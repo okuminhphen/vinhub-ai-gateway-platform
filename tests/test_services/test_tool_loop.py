@@ -7,12 +7,12 @@ from dataclasses import replace
 
 import pytest
 
+from src.applications.playground import RoutingError
+from src.gateway.prompt_routing import ProviderCallError
+from src.gateway.smart_routing import DynamicModelRegistry, IrtRouter, SmartRoutingObjective
 from src.models.f02 import CallerContext, ChatMessage, CompletionOptions, ToolCall
 from src.models.observability import TokenUsage
 from src.models.routing import ProviderCompletion
-from src.services.playground import RoutingError
-from src.services.prompt_routing import ProviderCallError
-from src.services.smart_routing import DynamicModelRegistry, IrtRouter, SmartRoutingObjective
 from tests.test_services.test_irt_router import CALLER, FakeRouter, _gateway, _store
 
 TOOL = {"type": "function", "function": {"name": "tra_don", "parameters": {"type": "object", "properties": {}}}}

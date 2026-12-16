@@ -7,23 +7,23 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from src.applications.auth import create_token
+from src.applications.playground import RoutingError
+from src.applications.service import AppStore
+from src.evaluation.gate import RegressionApproval
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.prompt_classifier import ClassifierOutputError, parse_classification
+from src.gateway.service import Gateway
 from src.main import app
 from src.models.evaluation import GateBinding
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.policy import Actor, PolicyDraft, PolicyUpdate, RoutingRule
 from src.models.routing import ModelCandidate, PolicySnapshot
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.applications import AppStore
-from src.services.auth import create_token
-from src.services.catalog import CatalogService
-from src.services.evaluation_gate import RegressionApproval
-from src.services.f03_evidence import F05GateProvider
-from src.services.gateway import Gateway
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.playground import RoutingError
-from src.services.policy import PolicyService
-from src.services.policy_store import PolicyError, PolicyStore
-from src.services.prompt_classifier import ClassifierOutputError, parse_classification
+from src.observability.service import InMemoryTraceStore, VersionedPricing
+from src.policy.catalog import CatalogService
+from src.policy.evidence import F05GateProvider
+from src.policy.service import PolicyService
+from src.policy.store import PolicyError, PolicyStore
 
 
 class _CountingProvider:
@@ -139,8 +139,8 @@ def test_application_egress_update_requires_platform_admin_and_audits():
     admin = store.add_user("admin@example.com", "AdminPass123!", "platform_admin")
     eng = store.add_user("eng@example.com", "EngPass123!", "ai_engineer")
 
-    from src.api.deps import get_store
-    from src.config import get_settings
+    from src.applications.deps import get_store
+    from src.core.config import get_settings
 
     secret = get_settings().auth_secret
     admin_token = create_token(admin.id, secret, 3600)
@@ -200,7 +200,7 @@ def test_application_egress_update_requires_platform_admin_and_audits():
 
 
 def test_gateway_http_chat_completions_returns_400_safety_blocked():
-    from src.api.deps import get_store
+    from src.applications.deps import get_store
 
     store = AppStore()
     eng = store.add_user("gw-eng@example.com", "EngPass123!", "ai_engineer")
@@ -254,9 +254,9 @@ def test_gateway_http_chat_completions_returns_400_safety_blocked():
 
 
 def test_active_gateway_app_allows_egress_logs_warning_and_fails_closed_on_db_error(monkeypatch, caplog):
-    from src.config import Settings
-    from src.services import active_gateway as active_gateway_mod
-    from src.services.active_gateway import ActivePolicyGateway
+    from src.core.config import Settings
+    from src.gateway import active_gateway as active_gateway_mod
+    from src.gateway.active_gateway import ActivePolicyGateway
 
     def _boom(_url: str):
         raise RuntimeError("db unavailable")
@@ -269,7 +269,7 @@ def test_active_gateway_app_allows_egress_logs_warning_and_fails_closed_on_db_er
         ActiveRoutingSettings(_env_file=None, external_egress_app_ids=""),
         InMemoryTraceStore(),
     )
-    with caplog.at_level("WARNING", logger="src.services.active_gateway"):
+    with caplog.at_level("WARNING", logger="src.gateway.active_gateway"):
         assert gw._app_allows_egress("app_fail_closed") is False
     assert any("app_fail_closed" in rec.message and "RuntimeError" in rec.message for rec in caplog.records)
 
@@ -279,10 +279,10 @@ def test_manage_regression_global_policy_requires_eval_app_with_egress_and_sets_
     from decimal import Decimal
     from types import SimpleNamespace
 
-    from src.config import Settings
+    from src.core.config import Settings
+    from src.evaluation.repository import EvaluationValidationError
     from src.manage_regression import prepare_run
     from src.models.policy import ModelCapabilities, ModelCreate, PriceInput, ProviderCreate
-    from src.services.evaluation_repository import EvaluationValidationError
     from tests.fixtures.f03_catalog import successful_verifier
 
     store = PolicyStore()

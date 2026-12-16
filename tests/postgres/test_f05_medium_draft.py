@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from eval import run_medium_policy as medium
 from eval.outcomes import read_rows
-from src.db import open_postgres
+from src.core.db import open_postgres
 from tests.test_services.test_eval_guards import live_run
 
 

@@ -52,7 +52,7 @@ Sau Benchmark, `policy_v15` phải vượt qua cổng **`Regression held-out`** 
   2. `total_cost_usd` thiếu `1` ca trong `18` (`available = 17/18`, `MISSING_METRIC`) do một lượt fallback lỗi `429`/`503` trước bản vá chưa gắn `TokenUsage(0, 0, 0)`.
 
 ### 3.2. Lượt đạt chuẩn mở khóa Production (`eval_8f7cef23ea4540e0b73f333c1037e1e3` · `heldout_phungapp_v4`, 20 ca)
-Sau khi hoàn thiện xử lý fallback 0-token trong [litellm_provider.py](../../src/services/litellm_provider.py) và dùng bộ đề `heldout_phungapp_v4` (`20` ca), lượt chạy `eval_8f7cef23ea4540e0b73f333c1037e1e3` đạt biên bản **`gate_c5a8fc08f8d24e1f9f05c1ac7519217b`** (`eligible_for_production = true`, hiệu lực từ `2026-11-27T03:41:30Z` đến `2026-12-04T03:41:30Z`):
+Sau khi hoàn thiện xử lý fallback 0-token trong [litellm_provider.py](../../src/gateway/adapters/litellm_provider.py) và dùng bộ đề `heldout_phungapp_v4` (`20` ca), lượt chạy `eval_8f7cef23ea4540e0b73f333c1037e1e3` đạt biên bản **`gate_c5a8fc08f8d24e1f9f05c1ac7519217b`** (`eligible_for_production = true`, hiệu lực từ `2026-11-27T03:41:30Z` đến `2026-12-04T03:41:30Z`):
 
 | Tiêu chí bắt buộc (`phungapp_criteria_v3`) | Ngưỡng duyệt | Kết quả `policy_v15` | Độ phủ mẫu (`available/expected`) | Kết luận |
 | --- | --- | --- | --- | --- |

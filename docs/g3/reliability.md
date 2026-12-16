@@ -72,7 +72,7 @@ Chạy offline tái lập 100% từ [run_reliability_benchmark.py](../../eval/sa
    - Trên toàn bộ **5 split** gồm `MMLU-Pro dev` (120) + `public-test` (300), `MATH-500 dev` (100 × 2 chiến lược), `HumanEval+ dev` (44 × 2) và `public-test` (120 × 2), API TypeSafe Jev (`jev-1.14.0`) đạt **948/948 (100%) thành công**, **0 lỗi provider**, **0,0% fallback sang heuristic**, với độ trễ ổn định `p50 = 203 ms`, `p95 = 218–250 ms` trên cả 3 miền bài toán (kiến thức đa ngành, toán học, lập trình Python).
 2. **Phát hiện & vá lỗi tương thích tham số `gpt-5-nano` khi test E2E Playground**:
    - Trong đợt test full luồng trên `My APP` (`policy_v27`), khi biến môi trường `F01_GENERATOR_REASONING_EFFORT=none` được bật, Jev chọn `gpt-5-nano` gặp `UnsupportedParamsError` (HTTP 400 từ LiteLLM vì `gpt-5-nano` chỉ nhận `minimal`).
-   - Đã thêm `normalize_openai_reasoning_effort()` trong `src/services/litellm_provider.py` kèm unit test hồi quy (`82 passed` trong `test_litellm_provider.py`) và xác minh lại trực tiếp trên Playground `My APP` đạt **200 OK** ở cả `gpt-5-nano` và `gemini-3.5-flash-lite`.
+   - Đã thêm `normalize_openai_reasoning_effort()` trong `src/gateway/adapters/litellm_provider.py` kèm unit test hồi quy (`82 passed` trong `test_litellm_provider.py`) và xác minh lại trực tiếp trên Playground `My APP` đạt **200 OK** ở cả `gpt-5-nano` và `gemini-3.5-flash-lite`.
 3. **Kiểm chứng E2E trọn luồng Policy + Guardrail + Traces**:
    - Đã xác minh trên Docker stack local các kịch bản fail-closed egress (`503 NO_ROUTE`), chặn Guardrail trước provider (`400 SAFETY_BLOCKED` / `400 GUARDRAIL_BLOCKED`), và định tuyến Dynamic Jev live (`200 OK`) kèm lưu đầy đủ trace + auxiliary call `jev-router` trong PostgreSQL.
 

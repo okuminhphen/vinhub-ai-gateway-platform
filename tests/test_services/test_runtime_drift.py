@@ -8,14 +8,14 @@ from types import SimpleNamespace
 import pytest
 
 from src.models.policy import ActivationRecord
-from src.services.observability_access import NotFoundError
-from src.services.policy_store import PolicyStore
-from src.services.runtime_drift import (
+from src.observability.access import NotFoundError
+from src.policy.runtime_drift import (
     check_active_policies,
     check_scope,
     log_runtime_checks,
     report_startup_drift,
 )
+from src.policy.store import PolicyStore
 
 CURRENT = "c" * 64
 
@@ -107,7 +107,7 @@ def test_startup_report_never_blocks_the_backend(monkeypatch, caplog):
     def unavailable(_url):
         raise OSError("synthetic database detail")
 
-    monkeypatch.setattr("src.services.runtime_drift.policy_transaction", unavailable)
+    monkeypatch.setattr("src.policy.runtime_drift.policy_transaction", unavailable)
     assert report_startup_drift("postgresql://example.test/db", CURRENT) == []
     assert "runtime_check_failed type=OSError" in caplog.text
     assert "synthetic database detail" not in caplog.text

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from cryptography.fernet import Fernet, InvalidToken
 
-from src.services.provider_credentials import credential_cipher
+from src.gateway.adapters.provider_credentials import credential_cipher
 
 
 def _settings(value: str):

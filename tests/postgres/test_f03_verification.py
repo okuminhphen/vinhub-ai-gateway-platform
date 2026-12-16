@@ -9,11 +9,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api.admin_policy import get_catalog_verifier
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.gateway.smart_routing.metadata_resolver import ModelMetadataResolver
 from src.main import app
-from src.services.catalog_verification import CatalogVerifier
-from src.services.postgres_applications import PostgresApplicationStore
-from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
+from src.policy.api import get_catalog_verifier
+from src.policy.catalog_verification import CatalogVerifier
 from tests.postgres.test_f02_persistence import login
 from tests.postgres.test_f03_catalog import fixture_rows
 

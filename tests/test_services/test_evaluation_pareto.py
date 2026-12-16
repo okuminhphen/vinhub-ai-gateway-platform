@@ -1,8 +1,8 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
+from src.evaluation.reports import _pareto_exclusions, mark_dominated
 from src.models.evaluation import Coverage, MetricSource, ParetoPoint, StrategySummary, SummaryCoverage
-from src.services.evaluation_reports import _pareto_exclusions, mark_dominated
 
 
 def point(identifier, cost, latency, quality):

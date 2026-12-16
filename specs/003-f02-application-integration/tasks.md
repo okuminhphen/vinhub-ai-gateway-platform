@@ -11,9 +11,9 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 ## Phase 2 — Nền tảng
 
 - [x] T002 Tạo `src/models/f02.py`: `User`, `Application`, `ApplicationMember`, `ApiKey`, `CallerContext` và schema request/response theo Contracts 3.1.
-- [x] T003 [P] Tạo `src/api/errors.py`: envelope lỗi mục 2.1 (`UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `SCHEMA_VALIDATION_ERROR`...) và `x-request-id`.
-- [x] T004 [P] Tạo `src/services/auth.py`: hash mật khẩu scrypt, ký/xác thực token HMAC có hạn.
-- [x] T005 Tạo `src/services/applications.py`: repository in-memory + seed (Admin, Engineer A, Engineer B, app mẫu) và hàm kiểm tra quyền read/manage/playground.
+- [x] T003 [P] Tạo `src/core/errors.py`: envelope lỗi mục 2.1 (`UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `SCHEMA_VALIDATION_ERROR`...) và `x-request-id`.
+- [x] T004 [P] Tạo `src/applications/auth.py`: hash mật khẩu scrypt, ký/xác thực token HMAC có hạn.
+- [x] T005 Tạo `src/applications/service.py`: repository in-memory + seed (Admin, Engineer A, Engineer B, app mẫu) và hàm kiểm tra quyền read/manage/playground.
 
 ## Phase 3 — US1 Đăng nhập và quản lý application
 
@@ -21,7 +21,7 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 
 - [x] T006 [P] [US1] Viết test login đúng/sai, `auth/me`, chưa đăng nhập, token hết hạn trong `tests/test_f02/test_auth.py`.
 - [x] T007 [P] [US1] Viết test CRUD app và ngoài phạm vi trong `tests/test_f02/test_applications.py`.
-- [x] T008 [US1] Implement `POST /auth/login`, `GET /auth/me`, dependency `get_current_user` trong `src/api/deps.py` và `src/api/f02_routes.py`, gắn router vào `src/main.py`.
+- [x] T008 [US1] Implement `POST /auth/login`, `GET /auth/me`, dependency `get_current_user` trong `src/applications/deps.py` và `src/applications/api.py`, gắn router vào `src/main.py`.
 - [x] T009 [US1] Implement `GET/POST /applications`, `GET/PATCH /applications/{id}` theo quyền (người tạo tự nhận quyền, Admin thấy tất cả).
 
 ## Phase 4 — US2 Cấp key và tích hợp Gateway
@@ -38,7 +38,7 @@ Quy ước: mỗi task xong → chạy kiểm tra → **1 commit** → push lên
 **Kiểm thử độc lập**: routing adapter giả lập; ngoài phạm vi → `404` và adapter 0 lượt.
 
 - [x] T014 [P] [US3] Viết test Playground (thành công, fallback, app tắt `409`, ngoài phạm vi, lỗi provider giữ envelope) trong `tests/test_f02/test_playground.py`.
-- [x] T015 [US3] Tạo `src/services/playground.py` với `RoutingPort` + adapter giả lập từ fixture F01.
+- [x] T015 [US3] Tạo `src/applications/playground.py` với `RoutingPort` + adapter giả lập từ fixture F01.
 - [x] T016 [US3] Implement `POST /applications/{app_id}/playground`: validate body, dựng `CallerContext`, gọi `RoutingPort`, trả schema completion + `gateway_metadata`.
 
 ## Phase 6 — Frontend

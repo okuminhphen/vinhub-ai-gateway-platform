@@ -6,13 +6,13 @@ import httpx
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-from src.api.admin_policy import get_catalog_verifier
-from src.config import get_settings
-from src.db import migrate, open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.config import get_settings
+from src.core.db import migrate, open_postgres
+from src.gateway.active_gateway import ActiveRoutingSettings, resolve_classifier_api_key
 from src.main import app
-from src.services.active_gateway import ActiveRoutingSettings, resolve_classifier_api_key
-from src.services.catalog_verification import CatalogVerifier
-from src.services.postgres_applications import PostgresApplicationStore
+from src.policy.api import get_catalog_verifier
+from src.policy.catalog_verification import CatalogVerifier
 from tests.postgres.test_active_policy_gateway import activate_fixture
 from tests.postgres.test_f02_persistence import login
 from tests.postgres.test_f03_catalog import policy_body, save_policy

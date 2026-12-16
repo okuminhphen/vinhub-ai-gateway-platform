@@ -6,7 +6,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from src.db import open_postgres
+from src.core.db import open_postgres
+from src.evaluation.adapters.postgres_regression import PostgresRegressionStore
+from src.evaluation.adapters.postgres_repository import PostgresEvaluationRepository
+from src.evaluation.datasets import DatasetService
+from src.evaluation.live import LiveEvaluationResolver
+from src.evaluation.repository import EvaluationConflictError
+from src.evaluation.runner import EvaluationRunner
+from src.evaluation.scoring import RuleScorer
 from src.models.evaluation import (
     DatasetVersion,
     ExecutionOutcome,
@@ -15,14 +22,7 @@ from src.models.evaluation import (
     RunRequest,
 )
 from src.models.observability import RequestAttempt, RequestTrace, TokenUsage
-from src.services.evaluation_datasets import DatasetService
-from src.services.evaluation_repository import EvaluationConflictError
-from src.services.evaluation_runner import EvaluationRunner
-from src.services.evaluation_scoring import RuleScorer
-from src.services.live_evaluation import LiveEvaluationResolver
-from src.services.postgres_evaluation_repository import PostgresEvaluationRepository
-from src.services.postgres_policy_store import read_active_snapshot, read_candidate_snapshot
-from src.services.postgres_regression import PostgresRegressionStore
+from src.policy.adapters.postgres_store import read_active_snapshot, read_candidate_snapshot
 from tests.postgres.test_f03_catalog import POLICIES, f03_client, policy_body, save_policy  # noqa: F401
 
 
@@ -38,12 +38,12 @@ class _Clock:
 
 
 def test_api_benchmark_publishes_scoped_live_quality(f03_client, postgres_settings, postgres_url, monkeypatch):  # noqa: F811
-    from src.api.evaluations import EvaluationSources
+    from src.evaluation.api import EvaluationSources
+    from src.evaluation.quality import observation_matches_policy
+    from src.gateway.active_gateway import ActiveRoutingSettings
     from src.main import app
     from src.models.evaluation import QualityObservation, QualityPublicationPolicy
-    from src.services.active_gateway import ActiveRoutingSettings
-    from src.services.evaluation_quality import observation_matches_policy
-    from src.services.postgres_observability import PostgresQualityStore, PostgresTraceStore
+    from src.observability.adapters.postgres_store import PostgresQualityStore, PostgresTraceStore
 
     client, admin, _, models, app_id = f03_client
     model_id = models[0]["id"]
@@ -190,7 +190,7 @@ def test_api_benchmark_publishes_scoped_live_quality(f03_client, postgres_settin
 
 
 def test_postgres_evaluation_repository_lifecycle_and_atomic_rollback(postgres_url, f05_samples):
-    from src.db import migrate
+    from src.core.db import migrate
 
     migrate(postgres_url)
     clock = _Clock(datetime(2026, 11, 26, 12, 0, tzinfo=UTC))
@@ -225,9 +225,9 @@ def test_postgres_evaluation_repository_lifecycle_and_atomic_rollback(postgres_u
 
 
 def test_live_regression_via_postgres_repo_unlocks_f03_activation(f03_client, postgres_url, monkeypatch):  # noqa: F811
-    from src.config import get_settings
-    from src.db import open_postgres
-    from src.services.active_gateway import ActiveRoutingSettings
+    from src.core.config import get_settings
+    from src.core.db import open_postgres
+    from src.gateway.active_gateway import ActiveRoutingSettings
 
     client, admin, _, models, app_id = f03_client
     draft = save_policy(client, admin, policy_body(models, application_id=app_id))
@@ -370,7 +370,7 @@ def test_live_regression_via_postgres_repo_unlocks_f03_activation(f03_client, po
 
 def _benchmark_runtime(postgres_url):
     """Runner fixture lưu trên PostgreSQL, không gọi provider."""
-    from src.db import migrate
+    from src.core.db import migrate
     from tests.fixtures.f05.runtime import benchmark_request, build_runtime
 
     migrate(postgres_url)
@@ -469,7 +469,7 @@ def test_postgres_migration_013_makes_old_claims_reclaimable(postgres_url, monke
     """Claim kẹt từ trước migration lấy heartbeat_at = claimed_at nên được nhận lại ngay."""
     import shutil
 
-    import src.db as db
+    import src.core.db as db
 
     older = tmp_path / "migrations"
     older.mkdir()
@@ -503,7 +503,7 @@ def test_postgres_migration_013_makes_old_claims_reclaimable(postgres_url, monke
 def test_legacy_approved_evaluation_config_keeps_content_hash(postgres_url, f05_samples, kind, config_model):
     from psycopg.types.json import Jsonb
 
-    from src.db import migrate
+    from src.core.db import migrate
     from src.models.evaluation import content_hash
 
     migrate(postgres_url)

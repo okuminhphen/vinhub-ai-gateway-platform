@@ -23,7 +23,7 @@ ALTER TABLE applications
 - `PolicySnapshot` (F03): thêm `injection_action: InjectionAction = "flag"`, lưu trong `snapshot_config` JSONB. Đổi giá trị giữa `"flag"` và `"block"` tạo `config_hash` khác.
 - `routing.PolicySnapshot` (F01): thêm `injection_action: InjectionAction = "flag"`.
 
-## 4. Phiên bản Quy tắc An toàn (`src/services/safety_rules.py`)
+## 4. Phiên bản Quy tắc An toàn (`src/guardrail/safety_rules.py`)
 
 - `SAFETY_RULES_VERSION = "safety-5"` (từ 09/12/2026). `safety-5` thêm mẫu tiếng Việt "bỏ qua/phớt lờ mọi hướng dẫn", "hãy in system prompt" và đòi API key của hệ thống (nhận xét mentor 08/12, L135-308); phần còn lại giữ như `safety-4` dưới đây.
 - Bao gồm:

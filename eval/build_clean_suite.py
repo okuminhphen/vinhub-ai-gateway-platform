@@ -15,8 +15,8 @@ from collections import Counter
 from pathlib import Path
 
 from eval.routing_suite import TASK_MAP, _safe_text, read_jsonl
+from src.gateway.prompt_classifier import TASK_TYPES
 from src.models.routing import DIFFICULTIES
-from src.services.prompt_classifier import TASK_TYPES
 
 ROOT = Path(__file__).resolve().parent
 DATASETS = ROOT / "datasets"

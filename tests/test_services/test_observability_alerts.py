@@ -50,7 +50,7 @@ def test_only_strictly_over_threshold_alerts(f04_alert_monitor, f04_clock, metri
 
 
 def test_day_window_is_utc_half_open_and_keeps_request_time(f04_alert_monitor, f04_clock, f04_store):
-    from src.services.observability import ingest_trace
+    from src.observability.service import ingest_trace
 
     f04_clock.now = instant(18, day=15)
     configure(f04_alert_monitor, "p95_latency_ms", "1", hours=24)
@@ -73,7 +73,7 @@ def test_day_window_is_utc_half_open_and_keeps_request_time(f04_alert_monitor, f
 
 
 def test_partial_and_empty_windows_do_not_alert(f04_alert_monitor, f04_clock, f04_store):
-    from src.services.observability import ingest_trace
+    from src.observability.service import ingest_trace
 
     configure(f04_alert_monitor, "total_cost_usd", "0.00001", None)
     configure(f04_alert_monitor, "p95_latency_ms", "100", None)
@@ -126,7 +126,7 @@ def test_overlapping_evaluations_emit_only_once(f04_alert_monitor, f04_clock, f0
 
 
 def test_window_uses_config_at_start_and_keeps_alert_snapshots(f04_alert_monitor, f04_clock, f04_admin, f04_store):
-    from src.services.observability import ingest_trace
+    from src.observability.service import ingest_trace
 
     for hour in (10, 11):
         ingest_trace(

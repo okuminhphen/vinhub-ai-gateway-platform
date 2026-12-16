@@ -40,24 +40,24 @@ from openai import AsyncOpenAI
 from eval.outcomes import append_row, percentile, read_rows
 from eval.public_benchmark_data import DATA_ROOT, OUTPUT_CAPS, SPLITS, read_jsonl
 from eval.public_benchmark_grading import HUMANEVAL_IMAGE, grade_answer, grade_humaneval, resolve_sandbox
-from src.models.f02 import ChatMessage
-from src.models.policy import Model, ModelPrice, Provider
-from src.services.policy_store import PolicyStore
-from src.services.smart_routing.contracts import (
-    JevDecisionResult,
-    ModelPerformanceInfo,
-    RoutingStrategy,
-    SmartRoutingObjective,
-)
-from src.services.smart_routing.jev_client import (
+from src.gateway.smart_routing.jev_client import (
     DEFAULT_JEV_MODEL,
     DEFAULT_OPENROUTER_URL,
     DEFAULT_TYPESAFE_URL,
     JevClient,
     JevClientProtocol,
 )
-from src.services.smart_routing.model_registry import DynamicModelRegistry
-from src.services.smart_routing.router import SmartRouter
+from src.gateway.smart_routing.model_registry import DynamicModelRegistry
+from src.gateway.smart_routing.router import SmartRouter
+from src.models.f02 import ChatMessage
+from src.models.policy import Model, ModelPrice, Provider
+from src.models.smart_routing import (
+    JevDecisionResult,
+    ModelPerformanceInfo,
+    RoutingStrategy,
+    SmartRoutingObjective,
+)
+from src.policy.store import PolicyStore
 
 
 def _env_str(name: str, default: str = "") -> str:

@@ -2,8 +2,8 @@
 
 import pytest
 
-from src.config import get_settings
-from src.services.llm import get_llm
+from src.core.config import get_settings
+from src.evaluation.llm import get_llm
 
 
 @pytest.fixture(autouse=True)

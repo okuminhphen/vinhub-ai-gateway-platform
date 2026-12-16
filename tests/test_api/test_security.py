@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api.security import parse_cors_origins, validate_cors_origins
+from src.core.security import parse_cors_origins, validate_cors_origins
 from src.main import app
 
 

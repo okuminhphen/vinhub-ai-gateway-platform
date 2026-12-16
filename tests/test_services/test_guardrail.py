@@ -5,6 +5,14 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from src.guardrail.engine import (
+    apply_egress_to_routing_policy,
+    evaluate_app_input,
+    evaluate_app_output,
+    evaluate_input,
+    evaluate_output,
+)
+from src.guardrail.service import GuardrailPolicyService
 from src.models.f02 import ChatMessage
 from src.models.guardrail import (
     ContentFilterGuardrailConfig,
@@ -20,15 +28,7 @@ from src.models.guardrail import (
 from src.models.policy import Actor, SharedPolicyDeployRequest
 from src.models.routing import ModelCandidate
 from src.models.routing import PolicySnapshot as RoutingSnapshot
-from src.services.guardrail import GuardrailPolicyService
-from src.services.guardrail_engine import (
-    apply_egress_to_routing_policy,
-    evaluate_app_input,
-    evaluate_app_output,
-    evaluate_input,
-    evaluate_output,
-)
-from src.services.policy_store import PolicyError, PolicyStore
+from src.policy.store import PolicyError, PolicyStore
 
 ADMIN = Actor(id="admin-1", role="platform_admin")
 ENGINEER = Actor(id="eng-1", role="ai_engineer")

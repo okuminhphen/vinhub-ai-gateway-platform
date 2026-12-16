@@ -5,7 +5,7 @@ from time import monotonic, sleep
 
 from langchain_core.messages import AIMessage
 
-from src.db import open_postgres
+from src.core.db import open_postgres
 from src.main import app
 from tests.postgres.test_active_policy_gateway import pilot  # noqa: F401
 
@@ -83,8 +83,8 @@ def test_chat_failure_preserves_call_with_unknown_cost(pilot, monkeypatch):  # n
 
 
 def test_model_telemetry_locks_session_before_turn(pilot):  # noqa: F811
-    from src.services.policy_chat import ChatModelCall
-    from src.services.postgres_policy_optimization import OptimizationStore
+    from src.evaluation.adapters.postgres_advisor import OptimizationStore
+    from src.evaluation.advisor.chat import ChatModelCall
 
     with open_postgres(pilot.url) as conn:
         actor = conn.execute("SELECT id FROM users WHERE role = 'platform_admin' LIMIT 1").fetchone()["id"]

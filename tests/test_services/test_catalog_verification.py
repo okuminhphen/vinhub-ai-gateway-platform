@@ -6,10 +6,10 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from src.config import Settings
+from src.core.config import Settings
 from src.models.policy import Model, ModelPrice, Provider
-from src.services.catalog_verification import CatalogVerifier
-from src.services.policy_store import PolicyError
+from src.policy.catalog_verification import CatalogVerifier
+from src.policy.store import PolicyError
 
 NOW = datetime(2026, 11, 23, tzinfo=UTC)
 
@@ -17,7 +17,7 @@ NOW = datetime(2026, 11, 23, tzinfo=UTC)
 @pytest.fixture
 def provider(monkeypatch):
     settings = Settings(_env_file=None, gemini_api_key="synthetic-gemini-verification")
-    monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
+    monkeypatch.setattr("src.policy.catalog_verification.get_settings", lambda: settings)
     return Provider(
         id="gemini", name="Gemini", kind="external", status="active",
         base_url="https://generativelanguage.googleapis.com/v1beta",
@@ -67,7 +67,7 @@ def test_official_endpoint_check_rejects_mismatch_and_does_not_follow_redirects(
 def test_gemini_model_probe_retries_high_demand_once(provider, monkeypatch, recovers):
     calls = []
     delays = []
-    monkeypatch.setattr("src.services.catalog_verification.sleep", delays.append, raising=False)
+    monkeypatch.setattr("src.policy.catalog_verification.sleep", delays.append, raising=False)
 
     def upstream(request):
         calls.append(request.url.path)
@@ -129,7 +129,7 @@ def test_groq_model_listing_and_probe_use_official_endpoint_and_bearer_key(
     provider, monkeypatch, model_name, reasoning_effort,
 ):
     settings = Settings(_env_file=None, openai_api_key="other-key", groq_api_key="synthetic-groq-key")
-    monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
+    monkeypatch.setattr("src.policy.catalog_verification.get_settings", lambda: settings)
     groq = provider.model_copy(update={
         "base_url": "https://api.groq.com/openai/v1", "secret_ref": "GROQ_API_KEY",
     })
@@ -164,7 +164,7 @@ def test_groq_model_listing_and_probe_use_official_endpoint_and_bearer_key(
 def test_openai_probe_uses_max_completion_tokens_for_every_model(provider, monkeypatch, model_name):
     """Hồi quy 10/12: gpt-6.2-* trả 400 với max_tokens nên lượt gọi thử luôn báo MODEL_PROBE_FAILED."""
     settings = Settings(_env_file=None, openai_api_key="synthetic-openai-key")
-    monkeypatch.setattr("src.services.catalog_verification.get_settings", lambda: settings)
+    monkeypatch.setattr("src.policy.catalog_verification.get_settings", lambda: settings)
     openai = provider.model_copy(update={"base_url": "https://api.openai.com/v1", "secret_ref": "OPENAI_API_KEY"})
     model = Model(
         id="model_openai", provider_id=openai.id, model_name=model_name, enabled=True,

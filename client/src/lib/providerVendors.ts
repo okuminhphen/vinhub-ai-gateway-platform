@@ -1,4 +1,4 @@
-// Nhà cung cấp mà backend nhận key (official_connections trong src/services/litellm_provider.py).
+// Nhà cung cấp mà backend nhận key (official_connections trong src/gateway/adapters/litellm_provider.py).
 // Thiếu hãng ở đây thì form provider không có ô nhập key cho hãng đó; test so với backend.
 export const PROVIDER_VENDORS = {
   openai: { label: "OpenAI", base_url: "https://api.openai.com/v1", secret_ref: "OPENAI_API_KEY" },

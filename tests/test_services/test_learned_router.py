@@ -5,8 +5,8 @@ import httpx
 import pytest
 from openai import APITimeoutError
 
-from src.services.learned_router import CosineKNN, LearnedRouterClassifier, Logistic
-from src.services.prompt_classifier import ClassifierOutputError
+from src.gateway.learned_router import CosineKNN, LearnedRouterClassifier, Logistic
+from src.gateway.prompt_classifier import ClassifierOutputError
 
 
 def test_knn_probability_weights_cosine():

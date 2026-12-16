@@ -3,14 +3,14 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from src.models.evaluation import DatasetVersion, EvaluationCase
-from src.services.evaluation_datasets import DatasetService
-from src.services.evaluation_repository import (
+from src.evaluation.datasets import DatasetService
+from src.evaluation.repository import (
     EvaluationConflictError,
     EvaluationValidationError,
     InMemoryEvaluationRepository,
 )
-from src.services.observability_access import ForbiddenError
+from src.models.evaluation import DatasetVersion, EvaluationCase
+from src.observability.access import ForbiddenError
 
 
 def test_dataset_models_hash_canonical_content_and_preserve_null_labels(f05_samples):

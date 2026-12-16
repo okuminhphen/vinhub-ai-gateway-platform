@@ -74,7 +74,7 @@ Resolver có các reason code `EVIDENCE_MISSING`, `RUN_NOT_COMPLETED`, `NOT_REGR
 
 ### Biểu diễn đã triển khai T019–T023
 
-Read port là `GateResolver(repository).resolve_gate(evaluation_run_id, expected_binding, now_utc)` trong `src/services/evaluation_gate.py`. Context mặc định là production. `production=False` chỉ do server test context chọn, không phải field HTTP. Từ chối dùng `GateRejectedError.reason_code` theo danh sách trên. `now_utc` bắt buộc có timezone.
+Read port là `GateResolver(repository).resolve_gate(evaluation_run_id, expected_binding, now_utc)` trong `src/evaluation/gate.py`. Context mặc định là production. `production=False` chỉ do server test context chọn, không phải field HTTP. Từ chối dùng `GateRejectedError.reason_code` theo danh sách trên. `now_utc` bắt buộc có timezone.
 
 `GateEvidence.schema_version="1"`; nhóm field cấu hình/dataset/scoring đặt trong object `binding: GateBinding`, còn định danh/lifecycle/source/expiry đặt ở top level. Dataset dùng `dataset_content_hash` và `dataset_split`. `criteria_approved_at` nằm trong binding. `regression` giữ status/checks/reason_codes. Check có `source`, selector task_type null cho overall, coverage available/expected và reason_code `MISSING_METRIC`, `INSUFFICIENT_SAMPLES` hoặc `INCOMPATIBLE_SOURCE` khi thiếu/không so sánh được. Min samples đếm case khác nhau, không tăng bởi repetitions.
 

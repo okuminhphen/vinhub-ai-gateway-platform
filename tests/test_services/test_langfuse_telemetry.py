@@ -11,8 +11,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api.deps import get_store
-from src.api.observability import ObservabilitySources
+from src.applications.deps import get_store
+from src.applications.service import seed_store
+from src.gateway.prompt_classifier import LLMClassification
+from src.gateway.prompt_routing import ProviderTimeoutError
+from src.gateway.service import Gateway
 from src.main import app
 from src.models.f02 import CallerContext, ChatMessage
 from src.models.observability import (
@@ -24,9 +27,7 @@ from src.models.observability import (
     TokenUsage,
 )
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion, RoutingAttempt, RoutingTrace
-from src.services.applications import seed_store
-from src.services.gateway import Gateway
-from src.services.langfuse_telemetry import (
+from src.observability.adapters.langfuse_telemetry import (
     LANGFUSE_INGESTION_VERSION,
     LangfuseIngestRejectedError,
     LangfuseOtlpHttpSink,
@@ -35,9 +36,8 @@ from src.services.langfuse_telemetry import (
     LangfuseTracePayload,
     build_langfuse_payload,
 )
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.prompt_classifier import LLMClassification
-from src.services.prompt_routing import ProviderTimeoutError
+from src.observability.api import ObservabilitySources
+from src.observability.service import InMemoryTraceStore, VersionedPricing
 
 
 class RecordingSink:

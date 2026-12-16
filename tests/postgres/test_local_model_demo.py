@@ -9,12 +9,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from openai import AsyncOpenAI
 
-from src.config import get_settings
-from src.db import migrate, open_postgres
+from src.applications.adapters.postgres_store import PostgresApplicationStore
+from src.core.config import get_settings
+from src.core.db import migrate, open_postgres
+from src.gateway.live_demo import LiveDemoSettings
 from src.main import app
-from src.services.live_demo import LiveDemoSettings
-from src.services.local_catalog import demo_binding, load_demo_catalog, seed_demo_catalog
-from src.services.postgres_applications import PostgresApplicationStore
+from src.policy.local_catalog import demo_binding, load_demo_catalog, seed_demo_catalog
 
 
 @pytest.fixture
@@ -164,10 +164,10 @@ def test_timeout_produces_one_postgres_attempt(local_demo, monkeypatch):
 
     async def timeout(_self, model_id, payload):
         calls.append("timeout")
-        from src.services.prompt_routing import ProviderTimeoutError
+        from src.gateway.prompt_routing import ProviderTimeoutError
         raise ProviderTimeoutError
 
-    monkeypatch.setattr("src.services.live_demo.OpenAIDemoProvider.invoke", timeout)
+    monkeypatch.setattr("src.gateway.live_demo.OpenAIDemoProvider.invoke", timeout)
     with TestClient(app) as client:
         headers = login(client, "engineer@demo.test")
         result = client.post(f"/api/v1/applications/{application.id}/playground", headers=headers,

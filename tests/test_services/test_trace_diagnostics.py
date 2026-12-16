@@ -11,10 +11,10 @@ from src.models.observability import (
     TokenUsage,
 )
 from src.models.trace_simulation import TraceSimulationRequest
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.observability_access import CallerContext
-from src.services.trace_diagnostics import run_trace_diagnostics
-from src.services.trace_simulation import run_trace_simulation
+from src.observability.access import CallerContext
+from src.observability.diagnostics import run_trace_diagnostics
+from src.observability.service import InMemoryTraceStore, VersionedPricing
+from src.observability.simulation import run_trace_simulation
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 

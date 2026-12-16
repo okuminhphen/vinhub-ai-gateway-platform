@@ -3,8 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-from src.services.observability import get_trace, ingest_trace, request_history
-from src.services.observability_access import CallerContext, NotFoundError
+from src.observability.access import CallerContext, NotFoundError
+from src.observability.service import get_trace, ingest_trace, request_history
 
 
 def test_history_filters_model_status_and_half_open_window(f04_store, f04_admin, f04_pricing):

@@ -51,7 +51,7 @@ from fastapi import APIRouter, HTTPException
 from langchain_core.tools import tool
 
 # 3. Local
-from src.config import get_settings
+from src.core.config import get_settings
 from src.models.schemas import ChatRequest
 ```
 

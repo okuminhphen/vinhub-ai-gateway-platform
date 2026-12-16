@@ -17,12 +17,12 @@
 - **Gateway** — Gateway `/v1` và Playground dùng chung luồng F01: kiểm tra quyền app, lấy policy active của app hoặc Global Policy, kiểm tra prompt injection, phân loại và chọn model. Gateway kiểm quyền egress, che PII trước lượt gọi ngoài và ghi trace F04.
 - **Policy production** — Chỉ kích hoạt khi có bằng chứng hồi quy F05 đạt trên đúng snapshot ứng viên, đúng fingerprint runtime và Admin xác nhận. Lệch fingerprint chỉ cảnh báo, không chặn traffic.
 - **Prompts**: `prompts/*.md` (external, `{{placeholder}}`).
-- **Safety** — `src/services/prompt_safety.py` nhận diện prompt injection trước classifier. Policy chọn `flag` hoặc `block`.
+- **Safety** — `src/guardrail/prompt_safety.py` nhận diện prompt injection trước classifier. Policy chọn `flag` hoặc `block`.
 
 ## 0.2 Known Ambiguities / Mismatches (inspire team 011)
 
 Liệt kê chỗ doc-vs-code lệch để agent không tin doc stale:
-- **Layout** — Code nằm ở `src/api/`, `src/services/`, `src/models/`. [ARCHITECTURE.md](ARCHITECTURE.md) ghi lại cả cấu trúc hiện tại và layout từng được đề xuất.
+- **Layout** — Từ 16/12/2026 backend chia module theo nghiệp vụ trong `src/` ([bản đồ code](docs/architecture/code-map.md)). [ARCHITECTURE.md](ARCHITECTURE.md) ghi lại cả cấu trúc hiện tại và layout từng được đề xuất.
 - **Lưu trữ** — Không có `DATABASE_URL` PostgreSQL thì backend dùng store trong bộ nhớ, dữ liệu mất khi restart, và `/v1` trả `503 NO_ROUTE` (cả `LIVE_DEMO_ENABLED` lẫn active policy đều cần PostgreSQL). Production bắt buộc PostgreSQL.
 
 ## 1. Quyết định kỹ thuật (link ADR)

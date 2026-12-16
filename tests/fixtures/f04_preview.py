@@ -9,11 +9,11 @@ from typing import Annotated
 import uvicorn
 from fastapi import Header
 
-from src.api.observability import ObservabilitySources, get_caller
 from src.main import app
 from src.models.observability import AlertThresholdConfig, ModelPrice, QualityScore
-from src.services.observability import AlertMonitor, InMemoryTraceStore, VersionedPricing, ingest_trace
-from src.services.observability_access import CallerContext
+from src.observability.access import CallerContext
+from src.observability.api import ObservabilitySources, get_caller
+from src.observability.service import AlertMonitor, InMemoryTraceStore, VersionedPricing, ingest_trace
 
 
 def main() -> None:

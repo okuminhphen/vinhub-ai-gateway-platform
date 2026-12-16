@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from psycopg import OperationalError
 
 from src import main
-from src.config import Settings
+from src.core.config import Settings
 
 POSTGRES_URL = "postgresql://p135:fixture@127.0.0.1:15432/p135"
 

@@ -11,8 +11,8 @@ from uuid import uuid4
 
 from eval.routing_suite import TASK_MAP, VERSION, RoutingSuite, compare_live, import_suite
 from eval.run_pilot import run_smoke
+from src.gateway.prompt_routing import PromptRouter, ProviderTimeoutError, classify_prompt
 from src.models.routing import CallerContext, ModelCandidate, PolicySnapshot, ProviderCompletion
-from src.services.prompt_routing import PromptRouter, ProviderTimeoutError, classify_prompt
 
 
 def classifier_diagnostics(suite: RoutingSuite) -> list[dict]:

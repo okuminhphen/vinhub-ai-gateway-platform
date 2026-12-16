@@ -1,7 +1,7 @@
 import pytest
 
+from src.applications.playground import FakeRoutingPort, RoutingError, get_routing_port
 from src.main import app as fastapi_app
-from src.services.playground import FakeRoutingPort, RoutingError, get_routing_port
 
 BODY = {"messages": [{"role": "user", "content": "Phân tích một yêu cầu hỗ trợ nội bộ"}]}
 

@@ -9,13 +9,13 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from redis import Redis as SyncRedis
 
-from src.config import get_settings
-from src.main import app
-from src.services.rate_limit import (
+from src.core.config import get_settings
+from src.gateway.rate_limit import (
     RedisSlidingWindowRateLimiter,
     SlidingWindowRateLimiter,
     create_rate_limiter,
 )
+from src.main import app
 from tests.fixtures.g1_integration_preview import configure_demo
 
 REDIS_URL = os.environ.get("P135_TEST_REDIS_URL")

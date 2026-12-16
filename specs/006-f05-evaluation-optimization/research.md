@@ -45,7 +45,7 @@ README hiện nói có output timestamped `cases.json`/`judge_input.jsonl` và h
 
 **Cơ sở** — `get_llm` hiện chỉ kiểm judge khác `MODEL_GENERATE`, chưa kiểm các model thực thi trong benchmark. F04 đã có logic chọn giá input/output lúc dispatch và null/0. Latency report tách execution end-to-end khỏi judge, có source measured/imported/fixture. Chi phí judge tách riêng để kiểm ngân sách.
 
-**Phương án đã xem** — Giá hardcode hiện tại thiếu version. HTTP success không đủ tạo quality. Substring fixture không chứng minh chất lượng semantic. [LLM](../../src/services/llm.py) · [Pricing F04](../../src/services/observability.py)
+**Phương án đã xem** — Giá hardcode hiện tại thiếu version. HTTP success không đủ tạo quality. Substring fixture không chứng minh chất lượng semantic. [LLM](../../src/evaluation/llm.py) · [Pricing F04](../../src/observability/service.py)
 
 ## 5. Gate và consumer F03
 
@@ -61,7 +61,7 @@ README hiện nói có output timestamped `cases.json`/`judge_input.jsonl` và h
 
 **Cơ sở** — F04 hiện lọc quality theo model và các app có attempt trong trace đã scope. Nó chưa kiểm rubric, freshness hay model configuration. F05 resolver làm các kiểm tra đó và giữ source ID tra được về report. Điểm của response cuối chỉ gắn model trả response đó. Trace benchmark lưu trong kho eval để metrics traffic F04 không bị cộng thêm.
 
-**Phương án đã xem** — Gán quality toàn router cho mọi attempt làm model timeout có điểm của model fallback. Gắn report toàn hệ thống vào app B làm lộ app A. [QualityScore](../../src/models/observability.py) · [metrics_by_model](../../src/services/observability.py) · [Test scope](../../tests/test_services/test_observability_metrics.py)
+**Phương án đã xem** — Gán quality toàn router cho mọi attempt làm model timeout có điểm của model fallback. Gắn report toàn hệ thống vào app B làm lộ app A. [QualityScore](../../src/models/observability.py) · [metrics_by_model](../../src/observability/service.py) · [Test scope](../../tests/test_services/test_observability_metrics.py)
 
 ## 7. Storage, job và các quyết định mở
 

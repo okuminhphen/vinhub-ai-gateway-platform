@@ -3,8 +3,8 @@
 import argparse
 from datetime import date, timedelta
 
-from src.config import get_settings
-from src.db import open_postgres
+from src.core.config import get_settings
+from src.core.db import open_postgres
 
 
 def retire_applications(conn, app_ids: list[str], *, reporting_app_ids: list[str] | None = None) -> list[str]:

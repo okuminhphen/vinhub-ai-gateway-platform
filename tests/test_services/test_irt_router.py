@@ -17,29 +17,29 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from src.models.f02 import CallerContext, ChatMessage
-from src.models.observability import TokenUsage
-from src.models.policy import Model, ModelPrice, Provider
-from src.models.routing import ModelCandidate, ProviderCompletion
-from src.models.routing import PolicySnapshot as LegacyRoutingSnapshot
-from src.services.gateway import Gateway, RequestRouting
-from src.services.litellm_provider import (
+from src.gateway.adapters.litellm_provider import (
     ANTHROPIC_ENDPOINT,
     DASHSCOPE_ENDPOINT,
     DEEPSEEK_ENDPOINT,
     official_vendor,
 )
-from src.services.observability import InMemoryTraceStore, VersionedPricing
-from src.services.policy_store import PolicyStore
-from src.services.prompt_routing import ProviderCallError
-from src.services.smart_routing import (
+from src.gateway.prompt_routing import ProviderCallError
+from src.gateway.service import Gateway, RequestRouting
+from src.gateway.smart_routing import (
     DynamicModelRegistry,
     IrtRouter,
     IrtRouterClient,
     NoEligibleModelError,
     SmartRoutingObjective,
 )
-from src.services.smart_routing.irt_router import IrtRouterError
+from src.gateway.smart_routing.irt_router import IrtRouterError
+from src.models.f02 import CallerContext, ChatMessage
+from src.models.observability import TokenUsage
+from src.models.policy import Model, ModelPrice, Provider
+from src.models.routing import ModelCandidate, ProviderCompletion
+from src.models.routing import PolicySnapshot as LegacyRoutingSnapshot
+from src.observability.service import InMemoryTraceStore, VersionedPricing
+from src.policy.store import PolicyStore
 
 ORDER = [
     "chat-claude-haiku-5-5", "qwen-flash", "gemini-3.1-flash-lite", "gpt-5.6-luna", "deepseek-v4-flash",
@@ -503,7 +503,7 @@ async def test_router_failure_logs_warning_with_request_id(caplog):
     fake = FakeRouter()
     fake.fail = "timeout"
     router = IrtRouter(DynamicModelRegistry(_store()), fake.client(), default_model="opus")
-    with caplog.at_level("WARNING", logger="src.services.smart_routing.irt_router"):
+    with caplog.at_level("WARNING", logger="src.gateway.smart_routing.irt_router"):
         decision = await _route(router)
     assert decision.decision.source == "deterministic_fallback"
     assert any("req_1" in rec.message and "IRT router unavailable" in rec.message for rec in caplog.records)
@@ -513,7 +513,7 @@ async def test_router_failure_logs_warning_with_request_id(caplog):
 async def test_metadata_resolver_logs_warning_on_openrouter_failure(caplog, monkeypatch):
     import httpx
 
-    from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
+    from src.gateway.smart_routing.metadata_resolver import ModelMetadataResolver
 
     class _BoomClient:
         def __init__(self, *args, **kwargs):
@@ -530,7 +530,7 @@ async def test_metadata_resolver_logs_warning_on_openrouter_failure(caplog, monk
 
     monkeypatch.setattr(httpx, "AsyncClient", _BoomClient)
     resolver = ModelMetadataResolver()
-    with caplog.at_level("WARNING", logger="src.services.smart_routing.metadata_resolver"):
+    with caplog.at_level("WARNING", logger="src.gateway.smart_routing.metadata_resolver"):
         result = await resolver.fetch_openrouter_model("openai/gpt-5.4")
     assert result is None
     assert any("Failed to fetch OpenRouter metadata" in rec.message for rec in caplog.records)

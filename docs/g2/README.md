@@ -154,7 +154,7 @@ Khi request thành công, xem model thực thi và `gateway_metadata.request_id`
 | Đường dẫn | Nội dung |
 | --- | --- |
 | `client/` | Dashboard Next.js |
-| `src/api/`, `src/services/`, `src/models/` | Endpoint, logic nghiệp vụ và kiểu dữ liệu Gateway |
+| `src/` | Backend chia module theo F01–F05. [Bản đồ code](../architecture/code-map.md) |
 | `migrations/`, `tests/`, `eval/` | Migration, kiểm thử và đánh giá |
 | `docs/`, `specs/` | Tài liệu hệ thống và đặc tả tính năng |
 

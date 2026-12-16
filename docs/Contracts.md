@@ -703,9 +703,9 @@ docs/Contracts.md            # Contract nghiệp vụ để team review
 contracts/
   openapi.json                # Bản OpenAPI G1 dùng cho FE và BE
   fixtures/                   # Ví dụ dùng chung cho mock và kiểm thử
-src/api/                     # Route, auth và mapping HTTP
-src/models/                  # Kiểu request/response và kiểu routing
-src/services/                # Dịch vụ routing và biên gọi provider
+src/<module>/api.py          # Route, auth và mapping HTTP của từng module F01–F05
+src/models/                  # Kiểu request/response và kiểu routing dùng chung
+src/<module>/adapters/       # Biên gọi PostgreSQL, provider và dịch vụ ngoài
 client/src/lib/               # API client và type sinh từ OpenAPI
 ```
 

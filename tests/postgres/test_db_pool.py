@@ -6,8 +6,8 @@ from threading import Barrier
 import pytest
 from psycopg import OperationalError
 
-from src import db
-from src.db import close_pool, open_pool, open_postgres
+from src.core import db
+from src.core.db import close_pool, open_pool, open_postgres
 
 pytest.importorskip("psycopg_pool")
 

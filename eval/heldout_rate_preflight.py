@@ -23,10 +23,10 @@ from eval.router_pair2 import MODELS, candidate_lock
 from eval.router_pair2_metrics import STRATEGIES
 from eval.run_pilot import MAX_TOOL_TURNS
 from eval.run_router_comparison import require_egress_app
-from src.config import get_settings
-from src.services.active_gateway import ActiveRoutingSettings
-from src.services.embedding_classifier import DEFAULT_EMBEDDING_MODEL
-from src.services.litellm_provider import GEMINI_ENDPOINT, OPENAI_ENDPOINT, input_token_bound
+from src.core.config import get_settings
+from src.gateway.active_gateway import ActiveRoutingSettings
+from src.gateway.adapters.litellm_provider import GEMINI_ENDPOINT, OPENAI_ENDPOINT, input_token_bound
+from src.gateway.embedding_classifier import DEFAULT_EMBEDDING_MODEL
 
 PROBE_CAP = Decimal(".01")
 PREFLIGHT_REPORT = Path("data/pair2-rate-preflight/shared.json")
