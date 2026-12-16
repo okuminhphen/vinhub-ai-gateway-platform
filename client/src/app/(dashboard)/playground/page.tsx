@@ -16,7 +16,7 @@ import { f02Api } from "@/lib/f02Api";
 import type { Application, ChatMessage, Completion, Integration, LevelChoice, RequestOptions, ToolCall } from "@/lib/f02Api";
 import { EMPTY_SETTINGS, buildMessages, parseOptions, replyOf, toPython, waitingForTools } from "@/lib/playgroundRequest";
 import type { OutputKind, RequestSettings } from "@/lib/playgroundRequest";
-import { SCENARIOS, scenarioSettings } from "@/lib/playgroundScenarios";
+import { SCENARIOS, composePrompt, scenarioSettings } from "@/lib/playgroundScenarios";
 import type { Scenario } from "@/lib/playgroundScenarios";
 import { ROUTING_LEVELS, levelLabel } from "@/lib/routingLevels";
 import type { RoutingLevel } from "@/lib/routingLevels";
@@ -34,6 +34,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : tr("Có lỗi xả
 /** `sent` là message mới của lượt: một câu hỏi, hoặc các kết quả tool. `request` là đúng body đã gửi đi. */
 type Turn = {
   id: number; appId: string; sent: ChatMessage[]; request: PlaygroundBody; completion?: Completion; error?: string; skipped?: boolean;
+  documentPrompt?: { question: string; attachment: string };
   noRoute?: { requestId?: string; details: NoRouteDetails | null };
 };
 
@@ -54,6 +55,7 @@ function Playground() {
   const requestedAppId = useSearchParams().get("application_id");
   const [apps, setApps] = useState<Application[] | null>(null);
   const [appLoadError, setAppLoadError] = useState("");
+  const [attachment, setAttachment] = useState<string>();
   const [prompt, setPrompt] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [focused, setFocused] = useState<number | null>(null);
@@ -100,12 +102,12 @@ function Playground() {
 
   const models = modelRead?.appId === activeAppId ? modelRead : null;
   const model = selection && selection.appId === activeAppId && models?.items.includes(selection.id) ? selection.id : "auto";
-  const text = prompt.trim();
+  const text = composePrompt(prompt, attachment);
   const visible = turns.filter((turn) => turn.appId === app?.id);
   const pending = waitingForTools(visible);
   const parsed = parseOptions(settings);
   const optionsInvalid = Boolean(parsed.toolsError || parsed.schemaError);
-  const canSend = app?.status === "active" && text.length > 0 && text.length <= MAX_PROMPT && !loading && !optionsInvalid && !pending;
+  const canSend = app?.status === "active" && prompt.trim().length > 0 && (attachment === undefined || !!attachment.trim()) && text.length <= MAX_PROMPT && !loading && !optionsInvalid && !pending;
   const shown = visible.find((turn) => turn.id === focused) ?? [...visible].reverse().find((turn) => turn.completion);
   const meta = shown?.completion?.gateway_metadata ?? null;
   // Router IRT không phân loại dễ/khó: độ tin cậy là xác suất model thực thi trả lời đúng.
@@ -130,6 +132,7 @@ function Playground() {
     setFocused(null);
     setComparison(null);
     setScenario(next);
+    setAttachment(next?.attachment);
     setPrompt(next?.prompt ?? "");
     setSettings(next ? scenarioSettings(next) : EMPTY_SETTINGS);
     setTab("request");
@@ -157,9 +160,13 @@ function Playground() {
     inFlight.current = true;
     const id = ++counter.current;
     const messages = buildMessages(visible, sent, settings);
-    setTurns((list) => [...list, { id, appId: app.id, sent, request: { model, messages, ...parsed.options } }]);
+    const documentPrompt = sent[0].role === "user" && attachment ? { question: prompt.trim(), attachment } : undefined;
+    setTurns((list) => [...list, { id, appId: app.id, sent, documentPrompt, request: { model, messages, ...parsed.options } }]);
     setFocused(id);
-    if (sent[0].role === "user") setPrompt("");
+    if (sent[0].role === "user") {
+      setPrompt("");
+      setAttachment(undefined);
+    }
     setComparison(null);
     setLoading(true);
     try {
@@ -279,7 +286,10 @@ function Playground() {
                 return (
                   <li key={turn.id} ref={turn === visible.at(-1) ? lastTurn : null} className="space-y-2 [overflow-wrap:anywhere]">
                     {question !== null
-                      ? <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">{question}</p>
+                      ? <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">
+                          {turn.documentPrompt && <DocumentPanel value={turn.documentPrompt.attachment} />}
+                          <p className="whitespace-pre-wrap">{turn.documentPrompt?.question ?? question}</p>
+                        </div>
                       : turn.sent.map((message) => (
                         <div key={message.tool_call_id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--soft)] px-4 py-2.5 text-sm">
                           <p className="mb-1 text-xs text-[var(--muted)]">{tr("Kết quả tool", "Tool result")}</p>
@@ -339,6 +349,9 @@ function Playground() {
         {comparison && <LevelComparison state={comparison} level={level} renderModel={names.model} onPick={setLevel} onClose={() => setComparison(null)} />}
         <form onSubmit={send} className="border-t border-[var(--line)] bg-[var(--surface-subtle)] p-3">
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 focus-within:border-[var(--brand)]">
+            {attachment !== undefined && (
+              <DocumentPanel key={scenario?.id} value={attachment} onChange={(value) => { setAttachment(value); setComparison(null); }} />
+            )}
             <label className="sr-only" htmlFor="playground-prompt">Prompt</label>
             <textarea id="playground-prompt" value={prompt} maxLength={MAX_PROMPT} rows={2} onChange={(e) => { setPrompt(e.target.value); setComparison(null); }} onKeyDown={onKey}
               placeholder={tr("Nhập prompt để kiểm thử định tuyến và Guardrails…", "Type a prompt to test routing and Guardrails…")}
@@ -347,7 +360,7 @@ function Playground() {
               <span className="text-[11px] text-[var(--muted)]">
                 {pending ? tr("Nhập kết quả tool ở trên để model trả lời tiếp.", "Enter the tool result above to continue.")
                   : optionsInvalid ? <span className="text-[var(--error)]">{tr("Cài đặt request chưa hợp lệ.", "Request settings are invalid.")}</span>
-                    : <>{prompt.length}/{MAX_PROMPT} · Enter {tr("để gửi", "to send")}</>}
+                    : <><span className={text.length > MAX_PROMPT ? "text-[var(--error)]" : undefined}>{text.length}/{MAX_PROMPT}{attachment !== undefined && tr(" gồm tài liệu", " incl. document")}</span> · Enter {tr("để gửi", "to send")}</>}
               </span>
               <span className="flex items-center gap-2">
                 {model === "auto" && (
@@ -378,7 +391,15 @@ function Playground() {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4" role="tabpanel">
           {tab === "request" ? (
-            <RequestSettingsForm value={settings} onChange={setSettings} toolsError={parsed.toolsError} schemaError={parsed.schemaError} />
+            <>
+              {(attachment !== undefined || shown?.documentPrompt) && (
+                <details className="mb-3 rounded-lg border border-[var(--line)] p-3 text-xs">
+                  <summary className="cursor-pointer font-medium">{attachment !== undefined ? tr("Prompt đầy đủ", "Full prompt") : tr("Prompt đã gửi", "Sent prompt")}</summary>
+                  <pre className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{attachment !== undefined ? text : shown?.sent[0].content}</pre>
+                </details>
+              )}
+              <RequestSettingsForm value={settings} onChange={setSettings} toolsError={parsed.toolsError} schemaError={parsed.schemaError} />
+            </>
           ) : tab === "routing" ? (
             <div className="space-y-3">
               {meta && (
@@ -603,5 +624,25 @@ function CodeSample({ appId, body }: { appId?: string; body: PlaygroundBody }) {
       <pre className="overflow-x-auto rounded-lg bg-[var(--canvas)] p-3 text-xs leading-5"><code>{code}</code></pre>
       <button type="button" className={`${btnGhost} w-full`} onClick={() => void navigator.clipboard?.writeText(code)}>{tr("Sao chép", "Copy")}</button>
     </div>
+  );
+}
+
+function DocumentPanel({ value, onChange }: { value: string; onChange?: (value: string) => void }) {
+  const title = tr("Tài liệu đính kèm", "Attached document");
+  return (
+    <details className="group mb-2 rounded-lg border border-[var(--line)] bg-[var(--canvas)] text-xs">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-4 shrink-0 text-[var(--brand)]">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8M8 16h6" />
+        </svg>
+        <span className="shrink-0 font-medium">{title}</span>
+        <span className="truncate text-[var(--muted)]">{value.split("\n")[0] || tr("Nhập tài liệu", "Enter document")}</span>
+        <span aria-hidden="true" className="ml-auto text-[var(--muted)] group-open:rotate-180">⌄</span>
+      </summary>
+      {onChange ? (
+        <textarea aria-label={title} className="block max-h-32 w-full rounded-b-lg border-t border-[var(--line)] bg-[var(--surface)] p-3 leading-5" rows={5}
+          value={value} maxLength={MAX_PROMPT} onChange={(event) => onChange(event.target.value)} />
+      ) : <p className="whitespace-pre-wrap px-3 pb-3 leading-5">{value}</p>}
+    </details>
   );
 }

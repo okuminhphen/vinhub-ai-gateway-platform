@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 const lib = (name) => import(pathToFileURL(path.join(process.env.F05_CONTRACT_DIR, "compiled", "lib", `${name}.js`)).href);
-const { SCENARIOS, scenarioSettings } = await lib("playgroundScenarios");
+const { SCENARIOS, composePrompt, scenarioSettings } = await lib("playgroundScenarios");
 const { parseOptions } = await lib("playgroundRequest");
 const { ROUTING_LEVELS, levelLabel } = await lib("routingLevels");
 const { routingReasonText, strategyLabel } = await lib("routingReason");
@@ -40,4 +40,18 @@ test("Chiến lược IRT hiển thị tên mức, kể cả khi có tau", (t) =
   globalThis.window = {};
   globalThis.localStorage = { getItem: () => "en" };
   assert.deepEqual(labels(), ["Super saver", "Saver", "Balanced", "Assured", "High assurance"]);
+});
+
+test("Tài liệu chỉ được ghép vào prompt khi gửi hoặc so sánh", () => {
+  for (const scenario of SCENARIOS) {
+    const { id, prompt, attachment } = scenario;
+    assert.ok(!prompt.includes("<tai_lieu>"));
+    if (["hoa-don", "quy-dinh"].includes(id)) {
+      assert.ok(attachment);
+      assert.equal(composePrompt(prompt, attachment), `<tai_lieu>\n${attachment}\n</tai_lieu>\n\n${prompt}`);
+    } else {
+      assert.equal(composePrompt(prompt, attachment), prompt);
+    }
+  }
+  assert.equal(composePrompt(" Hỏi tiếp "), "Hỏi tiếp");
 });

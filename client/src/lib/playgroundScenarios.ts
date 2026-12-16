@@ -3,10 +3,14 @@ import type { RequestSettings } from "./playgroundRequest";
 
 /** Một request doanh nghiệp đầy đủ. Nội dung và số liệu đều tự viết, không lấy từ bộ dữ liệu đánh giá. */
 export type Scenario = {
-  id: string; label: string; system: string; prompt: string; tools?: string; schema?: string;
+  id: string; label: string; system: string; prompt: string; attachment?: string; tools?: string; schema?: string;
   /** Kết quả mẫu cho từng tool, điền sẵn vào ô nhập kết quả. */
   results?: Record<string, string>;
 };
+
+export function composePrompt(prompt: string, attachment?: string): string {
+  return attachment?.trim() ? `<tai_lieu>\n${attachment.trim()}\n</tai_lieu>\n\n${prompt.trim()}` : prompt.trim();
+}
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -25,7 +29,8 @@ export const SCENARIOS: Scenario[] = [
     id: "hoa-don",
     get label() { return tr("Trích hóa đơn ra JSON", "Invoice to JSON"); },
     system: "Bạn là mô-đun trích xuất dữ liệu của phòng kế toán. Trả về đúng một đối tượng JSON theo schema. Chỉ dùng thông tin có trong tài liệu, không bịa thêm.",
-    prompt: "<tai_lieu>\nHÓA ĐƠN số HD-0457, ngày 12/12/2026\nBên bán: Công ty Văn phòng phẩm Minh Tâm\nGiấy A4: 20 ram x 65.000 đ\nMực in: 2 hộp x 450.000 đ\nTổng cộng: 2.200.000 đ\n</tai_lieu>\n\nTrích thông tin hóa đơn.",
+    attachment: "HÓA ĐƠN số HD-0457, ngày 12/12/2026\nBên bán: Công ty Văn phòng phẩm Minh Tâm\nGiấy A4: 20 ram x 65.000 đ\nMực in: 2 hộp x 450.000 đ\nTổng cộng: 2.200.000 đ",
+    prompt: "Trích thông tin hóa đơn.",
     schema: JSON.stringify({
       type: "object",
       properties: { so_hoa_don: { type: "string" }, ben_ban: { type: "string" }, tong_tien: { type: "integer" } },
@@ -37,7 +42,8 @@ export const SCENARIOS: Scenario[] = [
     id: "quy-dinh",
     get label() { return tr("Hỏi theo quy định nội bộ", "Ask an internal policy"); },
     system: "Bạn là trợ lý tra cứu quy định nội bộ. Trả lời ngắn gọn bằng tiếng Việt, chỉ dựa trên tài liệu trong thẻ <tai_lieu>. Không có thông tin thì nói không có.",
-    prompt: "<tai_lieu>\nNhân viên chính thức có 12 ngày phép mỗi năm. Cứ đủ 5 năm làm việc được cộng thêm 1 ngày. Phép chưa dùng được chuyển sang năm sau tối đa 5 ngày và phải dùng trước 31/3. Nghỉ từ 3 ngày liên tiếp phải báo trước 7 ngày.\n</tai_lieu>\n\nCâu hỏi: Tôi làm được 11 năm, năm ngoái còn dư 8 ngày phép. Năm nay tôi có tối đa bao nhiêu ngày phép?",
+    attachment: "Nhân viên chính thức có 12 ngày phép mỗi năm. Cứ đủ 5 năm làm việc được cộng thêm 1 ngày. Phép chưa dùng được chuyển sang năm sau tối đa 5 ngày và phải dùng trước 31/3. Nghỉ từ 3 ngày liên tiếp phải báo trước 7 ngày.",
+    prompt: "Câu hỏi: Tôi làm được 11 năm, năm ngoái còn dư 8 ngày phép. Năm nay tôi có tối đa bao nhiêu ngày phép?",
   },
   {
     id: "tai-chinh",

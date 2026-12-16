@@ -139,15 +139,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           id="dashboard-menu"
           className={`${menuOpen ? "block" : "hidden"} border-b border-[var(--line)] bg-[var(--surface)] px-3 py-3.5 md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:overflow-y-auto md:border-b-0 md:border-r`}
         >
-          <div className={`mb-5 flex items-center ${collapsed ? "justify-center" : "justify-between px-1.5"}`}>
+          <div className={`mb-5 flex items-center ${collapsed ? "justify-center" : "px-1.5"}`}>
             <Link href="/" className="flex items-center gap-2 text-base" title={`${APP_NAME} AI Gateway`}>
               {collapsed ? <BrandMark /> : <Logo />}
             </Link>
-            {!collapsed && (
-              <span className="rounded-full bg-[var(--neutral-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--muted)]">
-                G1
-              </span>
-            )}
           </div>
 
           <nav aria-label="Main" className="space-y-5">
