@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ErrorNote, StatusBadge, btnGhost, btnPrimary, input } from "@/components/ui";
-import { policyVersionHref } from "@/lib/advisor-chat";
+import { policyVersionHref } from "@/lib/routing-experiment-links";
 import { newIdempotencyKey } from "@/lib/evaluations";
 import { messageOf, type PolicyVersion } from "@/lib/f03Api";
-import { advisorApi, minimumLiveKeys, type Experiment, type ExperimentAssignmentUnit, type ExperimentInput, type ExperimentMode } from "@/lib/policy-optimization";
+import { policyOperationsApi, minimumLiveKeys, type Experiment, type ExperimentAssignmentUnit, type ExperimentInput, type ExperimentMode } from "@/lib/policy-optimization";
 
 const labels = { draft: "Chờ duyệt", running: "Đang chạy", stopped: "Đã dừng", completed: "Đã kết thúc" };
 const reasonLabels: Record<string, string> = {
@@ -42,7 +42,7 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    advisorApi.experiments(app).then(({ items }) => {
+    policyOperationsApi.experiments(app).then(({ items }) => {
       if (alive) setReports(items);
     }).catch((reason) => { if (alive) setError(messageOf(reason)); });
     return () => { alive = false; };
@@ -55,7 +55,7 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
     setBusy(true);
     setError("");
     try {
-      setReport(await advisorApi.experiment(app, id));
+      setReport(await policyOperationsApi.experiment(app, id));
     } catch (reason) {
       setError(messageOf(reason));
     } finally {
@@ -81,7 +81,7 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
     setBusy(true);
     setError("");
     try {
-      const created = await advisorApi.createExperiment(app, body);
+      const created = await policyOperationsApi.createExperiment(app, body);
       setReports((previous) => [created, ...previous]);
       setReport(created);
       select(created.id);
@@ -99,7 +99,7 @@ export function RoutingExperiments({ app, policies }: { app: string; policies: P
     setBusy(true);
     setError("");
     try {
-      const updated = await advisorApi.decideExperiment(app, report.id, action, reason, pending.current.value);
+      const updated = await policyOperationsApi.decideExperiment(app, report.id, action, reason, pending.current.value);
       setReport(updated);
       setReports((previous) => previous.map((item) => item.id === updated.id ? updated : item));
       setReason("");
