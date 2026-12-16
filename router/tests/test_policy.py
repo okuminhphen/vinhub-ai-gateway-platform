@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from irt_router import paths
-from irt_router.policy.engine import PolicyEngine, load_policies
+from irt_router.policy.engine import MIN_LATENCY_SAMPLES, PolicyEngine, SlidingLatencyTracker, load_policies
 from irt_router.registry.models import build_state, read_registry
 
 
@@ -92,3 +92,50 @@ def test_pii_detected(engine):
     P = {m: 0.99 for m in engine.order_cheap}
     d = engine.decide({"question": "email tôi là a.b@gmail.com, gọi 0912345678"}, P, pg)
     assert d["signals"]["has_pii"] and "EMAIL" in d["signals"]["pii_types"]
+
+
+PG = {"Biến đổi": 0.02, "Hành động": 0.02, "Suy luận": 0.02, "Sáng tạo": 0.02, "Đọc": 0.92}
+
+
+def test_measured_latency_keeps_fast_model_under_limit(engine):
+    """Số đo thật: Haiku trả lời câu ngắn khoảng 1 giây nên trần 3 giây không được loại."""
+    P = {m: 0.9 for m in engine.order_cheap}
+    d = engine.decide({"question": "xin chào", "metadata": {"max_latency_ms": 3000}}, P, PG)
+    assert d["est_latency_s"]["chat-claude-haiku-5-5"] < 2
+    assert not any("latency" in r for r in d["rejected_models"].get("chat-claude-haiku-5-5", []))
+    assert any("latency" in r for r in d["rejected_models"]["chat-gemini-4-neon"])
+
+
+def test_gateway_reports_update_estimate_after_enough_samples(engine):
+    m = "chat-claude-haiku-5-5"
+    tracker = SlidingLatencyTracker(50)
+    live = PolicyEngine(engine.policies, engine.registry, engine.out_tokens, tracker)
+    before = live.estimates("Đọc", 50, False)[0][m]
+    for _ in range(MIN_LATENCY_SAMPLES - 1):
+        live.record_latency(m, 9.0, out_tokens=30)
+    assert live.estimates("Đọc", 50, False)[0][m] == before
+    live.record_latency(engine.registry["by_name"][m]["api_model"], 9.0, out_tokens=30)
+    assert live.estimates("Đọc", 50, False)[0][m] > 8.5
+
+
+def test_timeout_report_never_makes_a_slow_model_look_faster(engine):
+    m = "chat-gemini-4-neon"
+    live = PolicyEngine(engine.policies, engine.registry, engine.out_tokens, SlidingLatencyTracker(50))
+    before = live.estimates("Đọc", 50, False)[0][m]
+    for _ in range(MIN_LATENCY_SAMPLES):
+        live.record_latency(m, 0.5, timed_out=True)
+    assert live.estimates("Đọc", 50, False)[0][m] >= before
+    assert live.record_latency("khong_co", 1.0) is None
+
+
+def test_long_answers_do_not_make_a_fast_model_look_slow(engine):
+    """Bài dài 2.800 token mất 15 giây là do viết nhiều; phần suy nghĩ ngầm thì vẫn tính là thời gian chờ."""
+    m = "chat-claude-haiku-5-5"
+    live = PolicyEngine(engine.policies, engine.registry, engine.out_tokens, SlidingLatencyTracker(50))
+    for _ in range(MIN_LATENCY_SAMPLES):
+        live.record_latency(m, 15.0, out_tokens=2800, answer_chars=9000)
+    assert live.estimates("Đọc", 50, False)[0][m] < 3.5
+    thinking = PolicyEngine(engine.policies, engine.registry, engine.out_tokens, SlidingLatencyTracker(50))
+    for _ in range(MIN_LATENCY_SAMPLES):
+        thinking.record_latency(m, 15.0, out_tokens=2800, answer_chars=60)
+    assert thinking.estimates("Đọc", 50, False)[0][m] > 14

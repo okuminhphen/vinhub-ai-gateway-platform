@@ -60,6 +60,9 @@ class LatencyReport(BaseModel):
     model: str
     latency_s: float | None = None
     ttfat_s: float | None = None
+    out_tokens: int | None = Field(default=None, ge=0)
+    answer_chars: int | None = Field(default=None, ge=0)
+    timed_out: bool = False
 
 
 class RegistryPatch(BaseModel):

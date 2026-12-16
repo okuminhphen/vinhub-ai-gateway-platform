@@ -224,6 +224,13 @@ def create_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     def latency(body: LatencyReport):
         if body.latency_s is None and body.ttfat_s is None:
             raise HTTPException(400, "cần latency_s hoặc ttfat_s")
+        if body.latency_s is not None and (body.out_tokens is not None or body.timed_out):
+            sliding = svc.policy.record_latency(
+                body.model, body.latency_s, out_tokens=body.out_tokens, answer_chars=body.answer_chars,
+                timed_out=body.timed_out)
+            if sliding is None:
+                raise HTTPException(404, "model không có trong sổ")
+            return {"status": "ok", "model": body.model, "sliding": sliding}
         return {"status": "ok", "model": body.model, "sliding": svc.tracker.record(body.model, body.latency_s, body.ttfat_s)}
 
     @app.get("/health")

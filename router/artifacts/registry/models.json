@@ -52,10 +52,10 @@
         "Đọc": 58.970144145706385
       },
       "latency": {
-        "ttfat_s": 9.41,
+        "ttfat_s": 0.7,
         "tok_s": 218.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -162,10 +162,10 @@
         "Đọc": 64.90160453049266
       },
       "latency": {
-        "ttfat_s": 2.67,
+        "ttfat_s": 1.26,
         "tok_s": 103.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -217,10 +217,10 @@
         "Đọc": 132.37470167064438
       },
       "latency": {
-        "ttfat_s": 10.11,
+        "ttfat_s": 0.85,
         "tok_s": 335.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -272,10 +272,10 @@
         "Đọc": 162.4749403341289
       },
       "latency": {
-        "ttfat_s": 21.82,
+        "ttfat_s": 0.45,
         "tok_s": 116.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -327,10 +327,10 @@
         "Đọc": 86.96675426035435
       },
       "latency": {
-        "ttfat_s": 11.0,
+        "ttfat_s": 3.63,
         "tok_s": 172.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -382,10 +382,10 @@
         "Đọc": 57.917320109172756
       },
       "latency": {
-        "ttfat_s": 3.37,
+        "ttfat_s": 1.98,
         "tok_s": 62.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -437,10 +437,10 @@
         "Đọc": 101.9459001655245
       },
       "latency": {
-        "ttfat_s": 4.5,
+        "ttfat_s": 1.51,
         "tok_s": 137.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -492,10 +492,10 @@
         "Đọc": 93.71876802841408
       },
       "latency": {
-        "ttfat_s": 24.99,
+        "ttfat_s": 4.77,
         "tok_s": 103.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -547,10 +547,10 @@
         "Đọc": 113.75984642320236
       },
       "latency": {
-        "ttfat_s": 15.42,
+        "ttfat_s": 1.45,
         "tok_s": 112.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -602,10 +602,10 @@
         "Đọc": 132.58722866632993
       },
       "latency": {
-        "ttfat_s": 33.25,
+        "ttfat_s": 3.1,
         "tok_s": 59.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,
@@ -657,10 +657,10 @@
         "Đọc": 47.82512295501217
       },
       "latency": {
-        "ttfat_s": 4.51,
+        "ttfat_s": 1.73,
         "tok_s": 40.0,
-        "source": "estimated",
-        "note": "Artificial Analysis, API chính hãng, effort medium, đọc 2026-12-07"
+        "source": "measured",
+        "note": "ttfat_s: trung vị 12 lượt gọi thật qua Gateway 2026-12-16, câu ngắn, một máy; tok_s: Artificial Analysis 2026-12-07"
       },
       "capabilities": {
         "supports_tools": true,

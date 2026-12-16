@@ -414,6 +414,10 @@ class Gateway:
             router, request_id, created_at, started_ms, routing.pricing, bypass, safety_flags,
             routing.experiment, smart_decision=smart_decision, guardrail_pii_count=guardrail_pii_count,
         )
+        if isinstance(self.smart_router, IrtRouter) and (routed := router.traces.get(request_id)) is not None:
+            answer_chars = len(result.answer or "") + sum(
+                len(call.function.name) + len(call.function.arguments) for call in result.tool_calls)
+            self.smart_router.report_attempts(routed.attempts, answer_chars)
         if result.error_code:
             status, code = _ERRORS[result.error_code]
             raise RoutingError(

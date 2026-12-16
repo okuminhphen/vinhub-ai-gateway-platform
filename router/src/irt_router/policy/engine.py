@@ -108,6 +108,9 @@ def _str_list(v: Any) -> list[str] | None:
     return [str(x).strip() for x in items if str(x).strip()]
 
 
+MIN_LATENCY_SAMPLES = 5  # đủ từng này lượt đo mới thay số trong sổ model
+
+
 class SlidingLatencyTracker:
     """Trung vị trượt độ trễ đo thật từ gateway, ghi đè số ước tính."""
 
@@ -209,8 +212,36 @@ class PolicyEngine:
                     pub = float(ov["median_ttfat_s"])
                 elif not stream_ttfat_only and ov["median_total_s"] is not None:
                     pub = float(ov["median_total_s"])
+                elif not stream_ttfat_only and tok_s is not None and ov["n_ttfat"] >= MIN_LATENCY_SAMPLES:
+                    pub = float(ov["median_ttfat_s"]) + out_tok / float(tok_s)
             est_lat[m] = round(pub, 4) if pub is not None else None
         return est_lat, est_cost
+
+    def record_latency(self, model: str, latency_s: float, *, out_tokens: int | None = None,
+                       answer_chars: int | None = None, timed_out: bool = False) -> dict[str, Any] | None:
+        """Ghi một lượt Gateway đo thật, đổi ra thời gian chờ trước khi viết câu trả lời. None = model lạ.
+
+        Token ra gồm cả phần suy nghĩ ngầm, nên chỉ trừ phần ứng với câu trả lời người dùng thấy:
+        thời gian suy nghĩ phải nằm trong thời gian chờ. Lượt quá giờ chỉ cho biết model chậm ít nhất
+        bằng thời gian đã chờ, nên không được kéo ước tính xuống.
+        """
+        spec = self.registry["by_name"].get(model) or next(
+            (s for s in self.registry["by_name"].values() if s.get("api_model") == model), None)
+        if spec is None or self.tracker is None:
+            return None
+        lat = spec.get("latency") or {}
+        wait = float(latency_s)
+        if timed_out:
+            current = self.tracker.get(spec["name"])
+            known = current["median_ttfat_s"] if current["n_ttfat"] >= MIN_LATENCY_SAMPLES else lat.get("ttfat_s")
+            wait = max(wait, float(known or 0.0))
+        elif out_tokens and lat.get("tok_s"):
+            seen = float(out_tokens)
+            if answer_chars is not None:
+                cpt = float((self.policies.get("chars_per_token") or {}).get("in_vi", 2.851))
+                seen = min(seen, answer_chars / cpt)
+            wait -= seen / float(lat["tok_s"])
+        return self.tracker.record(spec["name"], ttfat_s=max(wait, 0.05))
 
     # ------------------------------------------------------------ chọn
     def decide(self, req: dict[str, Any], P: dict[str, float] | None, p_group: dict[str, float] | None,

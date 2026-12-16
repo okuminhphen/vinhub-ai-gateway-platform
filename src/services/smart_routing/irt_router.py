@@ -29,7 +29,7 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from datetime import datetime
 from hashlib import sha256
 from typing import Any
@@ -37,6 +37,7 @@ from typing import Any
 import httpx
 
 from src.models.f02 import ChatMessage, RoutingMode, ToolCall
+from src.models.routing import RoutingAttempt
 from src.services.smart_routing.candidate_filter import estimate_request_cost_usd, filter_candidates
 from src.services.smart_routing.contracts import (
     DecisionDetail,
@@ -63,6 +64,7 @@ MODE_BY_STRATEGY = {
 }
 
 
+MAX_PENDING_REPORTS = 100
 _LOOP_TAG = re.compile(r"gw_([0-9a-f]{12})_")
 
 
@@ -219,6 +221,10 @@ class IrtRouterClient:
         return out, latency_ms
 
 
+    async def report_latency(self, report: dict[str, Any]) -> None:
+        await self._get_json("POST", "/latency", json=report)
+
+
 def _router_messages(messages: list[ChatMessage]) -> list[dict[str, Any]]:
     """Hội thoại gửi router, đã che PII (router có thể chạy ở máy khác)."""
     from src.services.prompt_routing import map_message, redact_pii  # tránh vòng import lúc nạp gói smart_routing
@@ -253,6 +259,37 @@ class IrtRouter:
         self.client = client
         self.default_model = default_model.strip()
         self.provider_ids = frozenset(provider_ids)
+        self._api_names: dict[str, str] = {}
+        self._reports: set[asyncio.Task[None]] = set()
+
+    def report_attempts(self, attempts: Iterable[RoutingAttempt], answer_chars: int = 0) -> None:
+        """Báo router thời gian thật của từng lượt gọi model. Chạy nền: lỗi ở đây không ảnh hưởng câu trả lời."""
+        reports = []
+        for attempt in attempts:
+            name = self._api_names.get(attempt.model_id)
+            timed_out = attempt.outcome == "timeout"
+            if name is None or attempt.simulated or not (timed_out or (attempt.outcome == "success" and attempt.usage)):
+                continue
+            reports.append({
+                "model": name, "latency_s": max(attempt.ended_ms - attempt.started_ms, 1) / 1000, "timed_out": timed_out,
+                "out_tokens": attempt.usage.completion_tokens if attempt.usage and not timed_out else None,
+                "answer_chars": None if timed_out else answer_chars,
+            })
+        if not reports or len(self._reports) >= MAX_PENDING_REPORTS:
+            return
+        task = asyncio.create_task(self._send_reports(reports))
+        self._reports.add(task)
+        task.add_done_callback(self._reports.discard)
+
+    async def _send_reports(self, reports: list[dict[str, Any]]) -> None:
+        for report in reports:
+            try:
+                await self.client.report_latency(report)
+            except IrtRouterError as exc:
+                logger.warning("IRT latency report failed (model=%s, reason=%s)", report["model"], exc)
+
+    async def drain_latency_reports(self) -> None:
+        await asyncio.gather(*self._reports)
 
     async def route(
         self,
@@ -309,6 +346,7 @@ class IrtRouter:
                 excluded_models=tuple(excluded),
             )
         eligible_ids = tuple(p.model_id for p in eligible)
+        self._api_names.update((p.model_id, p.model_name) for p in eligible)
         if tag := tool_loop_tag(messages):
             kept = next((p for p in eligible if _model_tag(p.model_id) == tag), None)
             if kept is not None:

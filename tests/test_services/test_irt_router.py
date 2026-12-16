@@ -102,6 +102,8 @@ class FakeRouter:
         self.chain = chain
         self.fail: str | None = None
         self.route_calls: list[dict] = []
+        self.latency_calls: list[dict] = []
+        self.fail_latency = False
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if self.fail == "timeout":
@@ -113,6 +115,11 @@ class FakeRouter:
         if request.url.path == "/models":
             return httpx.Response(200, json=self.models)
         body = json.loads(request.content)
+        if request.url.path == "/latency":
+            if self.fail_latency:
+                return httpx.Response(500)
+            self.latency_calls.append(body)
+            return httpx.Response(200, json={"status": "ok"})
         self.route_calls.append(body)
         allowed = {NAME.get(a, a) for a in body.get("candidates", [])}
         pick = NAME.get(self.pick, self.pick)
@@ -544,3 +551,29 @@ async def test_cached_catalog_preserves_irt_chain_without_store_access():
     decision = await _route(router, catalog=catalog)
     assert decision.selected_model == "hydrogen"
     assert decision.fallback_models == ("opus", "haiku")
+
+
+@pytest.mark.asyncio
+async def test_gateway_reports_measured_latency_to_router():
+    """Sau khi gọi model, Gateway báo thời gian đo được để router cập nhật ước tính."""
+    fake = FakeRouter()
+    router = IrtRouter(DynamicModelRegistry(_store()), fake.client())
+    gw = _gateway(router, set(), [])
+    await gw.route(CALLER, [ChatMessage(role="user", content="Chứng minh định lý")], temperature=0.2)
+    await router.drain_latency_reports()
+    assert len(fake.latency_calls) == 1
+    sent = fake.latency_calls[0]
+    assert sent["model"] == "gemini-4-hydrogen" and sent["latency_s"] > 0
+    assert sent["out_tokens"] == 15 and sent["answer_chars"] == len("Answer from hydrogen")
+    assert sent["timed_out"] is False
+
+
+@pytest.mark.asyncio
+async def test_failed_latency_report_does_not_affect_the_answer():
+    fake = FakeRouter()
+    fake.fail_latency = True
+    router = IrtRouter(DynamicModelRegistry(_store()), fake.client())
+    gw = _gateway(router, set(), [])
+    resp = await gw.route(CALLER, [ChatMessage(role="user", content="Chứng minh định lý")], temperature=0.2)
+    await router.drain_latency_reports()
+    assert resp["model"] == "hydrogen"
