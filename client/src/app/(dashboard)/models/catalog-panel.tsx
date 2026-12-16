@@ -290,7 +290,6 @@ function capabilityToggleValues(value: string) {
 
 const capabilityOptions = [
   { key: "function_calling", get label() { return tr("Công cụ", "Tools"); } },
-  { key: "vision", get label() { return tr("Hình ảnh", "Vision"); } },
   { key: "structured_output", label: "JSON" },
 ] as const;
 
@@ -454,6 +453,9 @@ function ModelForm({ model, models, providers, ...formProps }: FormProps & {
                   onChange={(enabled) => setCapabilitiesJson(JSON.stringify({ ...switchValues, [key]: enabled }, null, 2))} />
               ))}
             </div>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {tr("Tắt thì request có tools hoặc JSON sẽ không chọn model này.", "When off, requests with tools or JSON output will not use this model.")}
+            </p>
             <details className="mt-2 text-sm">
               <summary className="w-fit cursor-pointer text-xs text-[var(--muted)]">{tr("Cấu hình JSON nâng cao", "Advanced JSON configuration")}</summary>
               <label className={label + " mt-2"}>{tr("Năng lực", "Capabilities")}
@@ -641,9 +643,7 @@ export function ModelsPanel({ models, providers, refresh, onSuccess }: PanelFeed
                   <StatusBadge tone="gray">{Math.round(row.capabilities.max_output_tokens / 1000)}k out</StatusBadge>
                 )}
                 {row.capabilities.function_calling === true && <StatusBadge tone="green">{tr("Công cụ", "Tools")}</StatusBadge>}
-                {row.capabilities.vision === true && <StatusBadge tone="green">{tr("Hình ảnh", "Vision")}</StatusBadge>}
                 {row.capabilities.structured_output === true && <StatusBadge tone="green">JSON</StatusBadge>}
-                {row.capabilities.reasoning === true && <StatusBadge tone="brand">{tr("Suy luận", "Reasoning")}</StatusBadge>}
               </div>
             ),
           },
