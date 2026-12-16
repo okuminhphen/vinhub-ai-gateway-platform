@@ -8,9 +8,11 @@ Platform Admin xem đề xuất dựa trên metrics lịch sử cho từng ứng
 
 ## User Scenarios & Testing
 
+**Phạm vi dashboard hiện tại.** Routing Policy chỉ hiển thị Policy thủ công và Thử nghiệm A/B. Các luồng chat, đề xuất và lưu ưu tiên bên dưới vẫn được hỗ trợ qua API cho Admin. Dashboard không còn giao diện trợ lý. Lịch phân tích và dữ liệu hiện có được giữ nguyên.
+
 ### US1 · Hỏi chatbot cách tối ưu policy đang chạy (P1)
 
-Admin chọn ứng dụng trong Routing Policy và hỏi “Tối ưu policy hiện tại cho tôi”. Trợ lý đọc Dynamic Jev, preference và trace của app, rồi trình bày một thay đổi có căn cứ hoặc lý do thiếu tín hiệu.
+Admin chọn ứng dụng qua API và hỏi “Tối ưu policy hiện tại cho tôi”. Trợ lý đọc Dynamic Jev, preference và trace của app, rồi trình bày một thay đổi có căn cứ hoặc lý do thiếu tín hiệu.
 
 **Independent Test** — Dùng app có Dynamic Jev active và trace hợp lệ. Kiểm tra fallback khác provider sau lỗi chưa phục hồi, chuyển sang ưu tiên độ trễ/chi phí khi có model phù hợp hơn, và chuyển về Cân bằng khi tỷ lệ lỗi từ 20%. Diff hiển thị snapshot, số đo và link trace.
 
@@ -20,7 +22,7 @@ Admin chọn ứng dụng trong Routing Policy và hỏi “Tối ưu policy hi�
 
 ### US2 · Duyệt proposal để tạo draft và quyết định kích hoạt (P1)
 
-Routing Policy có hai tab trên cùng một mục điều hướng. Trong **Trợ lý policy**, Admin xem trước/sau và bằng chứng rồi xác nhận tạo draft hoặc bỏ qua. Liên kết đến draft mở đúng phiên bản trong **Policy thủ công**. Admin xác nhận riêng và ghi lý do khi kích hoạt hoặc khôi phục policy.
+Admin xem bằng chứng và xác nhận tạo draft hoặc bỏ qua proposal qua API. Trên dashboard, liên kết phiên bản từ tab **Thử nghiệm A/B** mở đúng phiên bản trong **Policy thủ công**. Liên kết cũ `?view=advisor` mở tab thủ công. Admin xác nhận riêng và ghi lý do khi kích hoạt hoặc khôi phục policy.
 
 **Independent Test** — Seed một proposal. Hai lần gửi cùng quyết định tạo đúng một draft. Ca bỏ qua và ca proposal đã cũ giữ policy active.
 

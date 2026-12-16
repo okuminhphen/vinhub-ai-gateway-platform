@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { advisorApi, type Delivery, type Destination } from "@/lib/policy-optimization";
+import { policyOperationsApi, type Delivery, type Destination } from "@/lib/policy-optimization";
 import { ApplicationName } from "@/components/DisplayNames";
 import { getAlerts, type Alert, type AlertFilters } from "@/lib/observability";
 import { utcTime } from "../_observability/format";
@@ -86,7 +86,7 @@ function AppDeliveries({ token, filters, app }: { token: string; filters: AlertF
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     let alive = true;
-    Promise.all([advisorApi.deliveries(app), advisorApi.destinations(app)]).then(([deliveries, destinations]) => {
+    Promise.all([policyOperationsApi.deliveries(app), policyOperationsApi.destinations(app)]).then(([deliveries, destinations]) => {
       if (alive) setResult({ deliveries: deliveries.items, destinations: destinations.items });
     }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
@@ -96,7 +96,7 @@ function AppDeliveries({ token, filters, app }: { token: string; filters: AlertF
     setSaving(true);
     setError(false);
     try {
-      const updated = await advisorApi.setDestination(app, { ...value, enabled: !value.enabled });
+      const updated = await policyOperationsApi.setDestination(app, { ...value, enabled: !value.enabled });
       setResult((previous) => previous && ({ ...previous, destinations: previous.destinations.map((item) =>
         item.channel === updated.channel && item.destination_ref === updated.destination_ref ? updated : item) }));
     } catch {
