@@ -5,7 +5,7 @@ import { ModelName, PolicyName } from "@/components/DisplayNames";
 import { CallCostValue, RequestCostTotal } from "@/components/RequestCost";
 import { FallbackChain } from "@/components/FallbackNotice";
 import { tr } from "@/lib/i18n";
-import { isIrtDecision, routingReasonText } from "@/lib/routingReason";
+import { isIrtDecision, routingReasonText, strategyLabel } from "@/lib/routingReason";
 import { useDisplayNames } from "@/components/DisplayNames";
 
 const show = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "—" : String(v));
@@ -57,12 +57,12 @@ export function RoutingDecisionPanel({ meta, framed = true }: { meta: GatewayMet
         )}
       </div>
       <dl>
-        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : meta.routing_decision ? (meta.routing_decision.strategy.startsWith("irt_router") ? "IRT Router v3" : "Dynamic Jev Routing") : "Auto routing"} />
+        <Row label={tr("Chế độ", "Mode")} value={meta.difficulty_source === "explicit" ? tr("Chọn thủ công", "Manual selection") : meta.routing_decision ? (meta.routing_decision.strategy.startsWith("irt_router") ? "IRT Router" : "Dynamic Jev Routing") : "Auto routing"} />
         <Row label={tr("Model được chọn", "Selected model")} value={<ModelName id={meta.selected_model} fallback="—" />} />
         <Row label="Policy" value={<PolicyName version={meta.policy_version} name={meta.policy_name} fallback="—" />} />
         {meta.routing_decision ? (
           <>
-            <Row label={tr("Chiến lược", "Strategy")} value={meta.routing_decision.strategy} />
+            <Row label={tr("Chiến lược", "Strategy")} value={strategyLabel(meta.routing_decision.strategy)} />
             <Row label={tr("Nguồn quyết định", "Decision source")} value={meta.routing_decision.decision.source} />
             <Row label={tr("Ứng viên hợp lệ", "Eligible candidates")} value={`${meta.routing_decision.decision.candidate_count}`} />
             <Row

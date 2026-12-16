@@ -25,6 +25,13 @@ const STRATEGIES: Record<string, [string, string]> = {
   custom: ["tùy chỉnh", "custom"],
 };
 export function strategyLabel(value: string): string {
+  if (value.startsWith("irt_router")) {
+    const mode = value.split(":")[1];
+    if (mode === "tool_loop") return tr("Giữ model khi gọi công cụ", "Keep model for tool calls");
+    if (mode === "single_candidate") return tr("Chỉ một model phù hợp", "Single eligible model");
+    if (mode === "router_unavailable") return tr("Dùng model mặc định", "Use default model");
+    return mode ? levelLabel(mode) : "IRT Router";
+  }
   const key = value.includes(":") ? value.split(":").pop()! : value;
   const row = STRATEGIES[key];
   return row ? tr(row[0], row[1]) : key;
@@ -58,9 +65,9 @@ export function routingReasonText(meta: ReasonInput, modelLabel: (id: string) =>
         "The IRT router was unavailable. The gateway used the default model, then ranked by cost and latency.");
     }
     return p == null
-      ? tr(`Router IRT v3 chọn ${model} trong ${n} model, mức ${mode}.`, `IRT router v3 chose ${model} among ${n} models, mode ${mode}.`)
-      : tr(`Router IRT v3 chọn ${model} (P đúng ${Math.round(p * 100)}%) trong ${n} model, mức ${mode}.`,
-        `IRT router v3 chose ${model} (P correct ${Math.round(p * 100)}%) among ${n} models, mode ${mode}.`);
+      ? tr(`IRT Router chọn ${model} trong ${n} model, mức ${mode}.`, `IRT Router chose ${model} among ${n} models, mode ${mode}.`)
+      : tr(`IRT Router chọn ${model} (P đúng ${Math.round(p * 100)}%) trong ${n} model, mức ${mode}.`,
+        `IRT Router chose ${model} (P correct ${Math.round(p * 100)}%) among ${n} models, mode ${mode}.`);
   }
   const source = rd && JEV.has(meta.routing_reason ?? "") ? rd.decision.source : null;
   if (rd && source === "jev") {

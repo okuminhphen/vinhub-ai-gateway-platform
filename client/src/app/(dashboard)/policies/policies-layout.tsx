@@ -20,8 +20,8 @@ export function PoliciesHeader({ tab, actions }: { tab: "routing" | "guardrail";
         subtitle={
           isRouting
             ? tr(
-                "Quản lý chiến lược định tuyến (router IRT) và danh sách model cho các ứng dụng.",
-                "Manage IRT router strategies and model pools across applications.",
+                "Quản lý chiến lược định tuyến và danh sách model cho các ứng dụng",
+                "Manage routing strategies and model pools across applications",
               )
             : tr(
                 "Quản lý quy tắc bảo vệ PII, prompt injection và egress cho các ứng dụng.",
