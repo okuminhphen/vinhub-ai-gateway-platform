@@ -107,7 +107,8 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 **Điểm dừng B**
 - [x] Mẫu chuẩn an toàn khớp 100%. Nếu không, xử lý theo kế hoạch trước khi viết tiếp
-- [ ] Kiểm thử của Python, router và Go đều xanh
+- [x] Kiểm thử của Python, router và Go đều xanh
+  - `test_shared_irt_policy_metrics_can_produce_app_draft` có lúc hỏng trên Windows. Test so giờ của PostgreSQL trong Docker với giờ của Windows, và hai đồng hồ lệch nhau gần một giây. Lỗi có từ trước chặng này.
 
 ## Chặng C. Đường vào `/v1`
 
