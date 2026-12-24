@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import time
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
 
-from tests.contract.conftest import RATE_LIMIT, App, Harness
+from tests.contract.conftest import RATE_LIMIT, App, Harness, wait_for
 
 CHAT = "/v1/chat/completions"
 BAD_KEY = {"Authorization": "Bearer not-a-gateway-key"}
@@ -26,6 +26,15 @@ ERROR_TYPES = {429: "rate_limit_error", 503: "server_error"}
 def app(running_gateway: Harness) -> App:
     """Dùng chung cho các ca bị từ chối trước khi trừ hạn mức."""
     return running_gateway.app()
+
+
+@pytest.fixture(autouse=True)
+def answered_without_python(request: pytest.FixtureRequest, gateway: Harness) -> Iterator[None]:
+    """Gateway Go phải tự trả lời mọi request bị từ chối ở đường vào, không nhờ Python."""
+    before = gateway.forwarded()
+    yield
+    if request.node.get_closest_marker("routed") is None:
+        assert gateway.forwarded() == before
 
 
 def post(gateway: Harness, headers: dict[str, str], body: Any = None, *, content: bytes | None = None) -> httpx.Response:
@@ -79,6 +88,7 @@ class TestKey:
     def test_scheme_is_case_insensitive(self, gateway: Harness, app: App) -> None:
         assert_invalid_schema(post(gateway, {"Authorization": f"bearer {app.key}"}, INVALID))
 
+    @pytest.mark.routed
     def test_revoked_key_stops_working_at_once(self, gateway: Harness) -> None:
         app = gateway.app("gpt-5.6-luna")
         assert gateway.chat(app).status_code == 200
@@ -93,8 +103,8 @@ class TestKey:
         headers = {"Authorization": f"Bearer {key['key']}"}
         assert_invalid_schema(post(gateway, headers, INVALID))
 
-        time.sleep(2.2)
-
+        # Hạn tính theo đồng hồ PostgreSQL, có thể lệch vài trăm mili giây so với máy chạy test.
+        wait_for(lambda: post(gateway, headers, INVALID).status_code == 401, "Key never expired")
         assert_unauthorized(post(gateway, headers, INVALID))
 
     def test_disabled_application(self, gateway: Harness) -> None:
@@ -198,11 +208,22 @@ class TestRateLimit:
         exhaust(gateway, app)
 
         for headers in (app.headers, {"Authorization": f"Bearer {other['key']}"}):
-            response = post(gateway, headers, VALID)
+            response = post(gateway, headers, VALID | {"stream": True})
             assert_error(response, 429, "RATE_LIMIT_EXCEEDED", "Too many requests for this application; retry later")
             assert 1 <= int(response.headers["retry-after"]) <= 60
         assert gateway.upstream.calls == []
 
+    @pytest.mark.routed
+    def test_refused_and_served_requests_share_the_limit(self, gateway: Harness) -> None:
+        """Request bị từ chối và request được phục vụ có thể do hai Gateway khác nhau trả lời."""
+        app = gateway.app("gpt-5.6-luna")
+        for _ in range(RATE_LIMIT - 2):
+            assert post(gateway, app.headers, VALID | {"stream": True}).status_code == 400
+        assert [gateway.chat(app).status_code for _ in range(3)] == [200, 200, 429]
+
+        assert_error(post(gateway, app.headers, VALID | {"stream": True}), 429, "RATE_LIMIT_EXCEEDED")
+
+    @pytest.mark.routed
     def test_other_applications_and_model_list_are_not_affected(self, gateway: Harness) -> None:
         app, neighbour = gateway.app(), gateway.app("gpt-5.6-luna")
         exhaust(gateway, app)
@@ -258,6 +279,7 @@ class TestOrder:
         response = post(gateway, gateway.app().headers, body)
         assert_error(response, 400, "VALIDATION_ERROR", "At least one non-empty user message is required")
 
+    @pytest.mark.routed
     def test_input_size_before_model_permission(self, gateway: Harness) -> None:
         app = gateway.app(policy={"constraints": {"max_input_tokens": 128}})
         error = assert_error(gateway.chat(app, "a" * 33, model="not-allowed"), 400, "INPUT_TOO_LARGE")

@@ -38,11 +38,17 @@ type Options struct {
 	// AIService là địa chỉ FastAPI, nơi nhận request mà Gateway Go chưa phục vụ được.
 	AIService *url.URL
 	Keys      Authenticator
+	Limits    Limiter
 }
 
 // Authenticator tìm ứng dụng theo header Authorization.
 type Authenticator interface {
 	Authenticate(ctx context.Context, authorization string) (auth.Caller, error)
+}
+
+// Limiter ghi nhận một request của ứng dụng, trả số giây phải chờ khi đã đủ hạn mức.
+type Limiter interface {
+	Take(ctx context.Context, appID string) (retryAfter int, err error)
 }
 
 // NewHandler dựng các route của Gateway.
@@ -64,7 +70,7 @@ func NewHandler(options Options) http.Handler {
 			forward(c)
 		}
 	})
-	engine.POST("/v1/chat/completions", forward)
+	engine.POST("/v1/chat/completions", completions(options, forward))
 	// Phần còn lại của /v1, ví dụ OPTIONS của trình duyệt, vẫn do FastAPI trả lời.
 	otherwise := func(failure *Error) gin.HandlerFunc {
 		return func(c *gin.Context) {
@@ -75,8 +81,8 @@ func NewHandler(options Options) http.Handler {
 			writeError(c, failure)
 		}
 	}
-	engine.NoRoute(otherwise(&Error{http.StatusNotFound, "NOT_FOUND", "Resource not found"}))
-	engine.NoMethod(otherwise(&Error{http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"}))
+	engine.NoRoute(otherwise(&Error{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "Resource not found"}))
+	engine.NoMethod(otherwise(&Error{Status: http.StatusMethodNotAllowed, Code: "METHOD_NOT_ALLOWED", Message: "Method not allowed"}))
 	return engine
 }
 
@@ -87,11 +93,11 @@ func authenticate(c *gin.Context, keys Authenticator) (auth.Caller, bool) {
 	case err == nil:
 		return caller, true
 	case errors.Is(err, auth.ErrInvalidKey):
-		writeError(c, &Error{http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required or invalid credentials"})
+		writeError(c, &Error{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED", Message: "Authentication required or invalid credentials"})
 	case errors.Is(err, auth.ErrAppDisabled):
-		writeError(c, &Error{http.StatusForbidden, "FORBIDDEN", "Operation not permitted"})
+		writeError(c, &Error{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Operation not permitted"})
 	case errors.Is(err, auth.ErrUnavailable):
-		writeError(c, &Error{http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "The database is unavailable"})
+		writeError(c, &Error{Status: http.StatusServiceUnavailable, Code: "SERVICE_UNAVAILABLE", Message: "The database is unavailable"})
 	default:
 		c.AbortWithStatus(statusClientClosed)
 	}
@@ -151,7 +157,7 @@ func recoverPanic(logger *slog.Logger) gin.HandlerFunc {
 			logger.ErrorContext(c.Request.Context(), "panic", slog.String("type", fmt.Sprintf("%T", failure)),
 				slog.String("stack", string(debug.Stack())))
 			if !c.Writer.Written() {
-				writeError(c, &Error{http.StatusInternalServerError, "INTERNAL_ERROR", "Internal error"})
+				writeError(c, &Error{Status: http.StatusInternalServerError, Code: "INTERNAL_ERROR", Message: "Internal error"})
 			}
 		}()
 		c.Next()

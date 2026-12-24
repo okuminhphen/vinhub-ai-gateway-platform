@@ -33,6 +33,9 @@ LiteLLM thì chạy `python -m scripts.export_provider_golden` và xem phần kh
 dùng. Đổi regex che PII, nhận diện prompt injection, guardrail hoặc thêm câu thử thì chạy
 `python -m scripts.export_safety_golden`. Đổi luật viết bằng code, không phải regex, thì tăng `SAFETY_RULES_VERSION` trước.
 
+`gateway/testdata/golden/completions.json` là các request đúng và sai kèm câu trả lời của Python. Đổi schema của
+`/v1/chat/completions` thì sửa cả `gateway/internal/httpapi/schema.go` và chạy `python -m scripts.export_request_golden`.
+
 Bước `go` chạy `go vet`, `go test`, `golangci-lint` và `sqlc diff` trong `gateway/`, rồi chạy `tests/contract` với Gateway Go
 đứng trước Gateway Python. Máy chưa cài Go thì bước này hiện `SKIP` kèm lý do.
 Đổi `gateway/queries/` hoặc `migrations/` thì chạy `sqlc generate` trong `gateway/`, không sửa tay file trong `internal/store/`.

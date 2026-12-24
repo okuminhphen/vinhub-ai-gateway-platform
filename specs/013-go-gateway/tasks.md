@@ -119,7 +119,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Log không có prompt, key hoặc query string, có test.
   - File: `gateway/internal/httpapi/{server,errors,forward}.go`, `tests/contract/conftest.py`
 
-- [ ] **T14. Kiểm tra key và hạn mức** · M · Cần trước: T13 · FR-013-07, 08
+- [x] **T14. Kiểm tra key và hạn mức** · M · Cần trước: T13 · FR-013-07, 08
   - Truy vấn qua `sqlc`, dùng chung khóa Redis và đoạn Lua với Python.
   - Xong khi:
     - Key thu hồi mất hiệu lực ở request kế tiếp. Hành vi khi PostgreSQL mất kết nối giống Python.
@@ -127,7 +127,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Request chuyển sang Python chỉ bị trừ hạn mức một lần.
   - File: `gateway/internal/auth/{key,ratelimit}.go`, `gateway/queries/`, `gateway/sqlc.yaml`, `gateway/internal/store/`
 
-- [ ] **T15. Kiểm tra schema và thứ tự lỗi** · M · Cần trước: T14 · FR-013-02
+- [x] **T15. Kiểm tra schema và thứ tự lỗi** · M · Cần trước: T14 · FR-013-02
   - Xong khi:
     - Các ca lỗi trong `tests/contract/test_entry.py` xanh khi Go tự trả lời, không gọi sang Python.
     - Thông báo lỗi và tên trường sai giống Python.

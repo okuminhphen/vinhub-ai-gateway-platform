@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+const secretPrompt = `{"model":"auto","messages":[{"role":"user","content":"prompt-secret"}]}`
+
 // newForwardingServer chạy Gateway thật trước một FastAPI giả.
 func newForwardingServer(t *testing.T, backend http.HandlerFunc) (gateway *httptest.Server, python *httptest.Server, log *bytes.Buffer) {
 	t.Helper()
@@ -24,7 +26,7 @@ func newForwardingServer(t *testing.T, backend http.HandlerFunc) (gateway *httpt
 	}
 	log = &bytes.Buffer{}
 	gateway = httptest.NewServer(NewHandler(Options{
-		Logger: slog.New(slog.NewJSONHandler(log, nil)), AIService: target, Keys: fakeKeys{},
+		Logger: slog.New(slog.NewJSONHandler(log, nil)), AIService: target, Keys: fakeKeys{}, Limits: &fakeLimits{},
 	}))
 	t.Cleanup(gateway.Close)
 	return gateway, python, log
@@ -42,8 +44,9 @@ func TestForwardKeepsTheRequestAndTheAnswer(t *testing.T) {
 		w.WriteHeader(http.StatusTeapot)
 		_, _ = io.WriteString(w, "answer-secret")
 	})
-	request, _ := http.NewRequest("POST", gateway.URL+"/v1/chat/completions?token=query-secret", strings.NewReader("prompt-secret"))
-	request.Header.Set("Authorization", "Bearer key-secret")
+	request, _ := http.NewRequest("POST", gateway.URL+"/v1/chat/completions?token=query-secret", strings.NewReader(secretPrompt))
+	request.Header.Set("Authorization", testKey)
+	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Gateway-Cache", "bypass")
 
 	response, err := http.DefaultClient.Do(request)
@@ -53,8 +56,8 @@ func TestForwardKeepsTheRequestAndTheAnswer(t *testing.T) {
 	defer func() { _ = response.Body.Close() }()
 	answer, _ := io.ReadAll(response.Body)
 
-	if got.Method != "POST" || got.URL.RequestURI() != "/v1/chat/completions?token=query-secret" || body != "prompt-secret" ||
-		got.Header.Get("Authorization") != "Bearer key-secret" || got.Header.Get("X-Gateway-Cache") != "bypass" {
+	if got.Method != "POST" || got.URL.RequestURI() != "/v1/chat/completions?token=query-secret" || body != secretPrompt ||
+		got.Header.Get("Authorization") != testKey || got.Header.Get("X-Gateway-Cache") != "bypass" {
 		t.Errorf("FastAPI received %s %s %q %v", got.Method, got.URL, body, got.Header)
 	}
 	if response.StatusCode != http.StatusTeapot || string(answer) != "answer-secret" ||
@@ -97,7 +100,9 @@ func TestCallerLeavingCancelsTheForwardedCall(t *testing.T) {
 		close(cancelled)
 	})
 	ctx, leave := context.WithCancel(t.Context())
-	request, _ := http.NewRequestWithContext(ctx, "POST", gateway.URL+"/v1/chat/completions", strings.NewReader("{}"))
+	request, _ := http.NewRequestWithContext(ctx, "POST", gateway.URL+"/v1/chat/completions", strings.NewReader(secretPrompt))
+	request.Header.Set("Authorization", testKey)
+	request.Header.Set("Content-Type", "application/json")
 	go func() {
 		<-started
 		leave()
@@ -116,7 +121,10 @@ func TestForwardWithoutFastAPI(t *testing.T) {
 	gateway, python, log := newForwardingServer(t, func(http.ResponseWriter, *http.Request) {})
 	python.Close()
 
-	response, err := http.Post(gateway.URL+"/v1/chat/completions", "application/json", strings.NewReader(`{"messages":"prompt-secret"}`))
+	request, _ := http.NewRequest("POST", gateway.URL+"/v1/chat/completions", strings.NewReader(secretPrompt))
+	request.Header.Set("Authorization", testKey)
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}

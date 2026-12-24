@@ -24,7 +24,7 @@ func newTestServer(t *testing.T, changes ...func(*Options)) (http.Handler, *byte
 	t.Helper()
 	log := &bytes.Buffer{}
 	logger := slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	options := Options{Logger: logger, AIService: &url.URL{Scheme: "http", Host: "127.0.0.1:1"}, Keys: fakeKeys{}}
+	options := Options{Logger: logger, AIService: &url.URL{Scheme: "http", Host: "127.0.0.1:1"}, Keys: fakeKeys{}, Limits: &fakeLimits{}}
 	for _, change := range changes {
 		change(&options)
 	}

@@ -72,7 +72,8 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 		slog.String("env", string(cfg.Environment)), slog.String("safety_rules", rules.Version))
 	handler := httpapi.NewHandler(httpapi.Options{
 		Logger: logger, AIService: &cfg.AIServiceURL,
-		Keys: auth.NewKeys(store.New(database), runtimeconfig.NewVersions(cache), cfg.PolicyLease(), logger),
+		Keys:   auth.NewKeys(store.New(database), runtimeconfig.NewVersions(cache), cfg.PolicyLease(), logger),
+		Limits: auth.NewLimiter(cache, cfg.RateLimitPerMinute, string(cfg.Environment), logger),
 	})
 	return httpapi.Serve(ctx, listener, handler, logger, cfg.ShutdownTimeout)
 }

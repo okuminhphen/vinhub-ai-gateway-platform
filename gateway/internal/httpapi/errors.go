@@ -15,6 +15,7 @@ type Error struct {
 	Status  int
 	Code    string
 	Message string
+	Param   string // tham số mà Gateway không hỗ trợ
 }
 
 func (e *Error) Error() string { return e.Code }
@@ -41,9 +42,11 @@ func writeError(c *gin.Context, failure *Error) {
 		})
 		return
 	}
-	writeJSON(c, failure.Status, gin.H{"error": gin.H{
-		"message": failure.Message, "type": errorType(failure.Status), "code": failure.Code,
-	}})
+	body := gin.H{"message": failure.Message, "type": errorType(failure.Status), "code": failure.Code}
+	if failure.Param != "" {
+		body["param"] = failure.Param
+	}
+	writeJSON(c, failure.Status, gin.H{"error": body})
 }
 
 func errorType(status int) string {

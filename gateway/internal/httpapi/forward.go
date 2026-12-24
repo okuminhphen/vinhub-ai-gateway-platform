@@ -52,11 +52,11 @@ func newForwarder(target *url.URL, logger *slog.Logger) gin.HandlerFunc {
 				c.AbortWithStatus(statusClientClosed)
 			case errors.As(err, &timeout) && timeout.Timeout():
 				logger.ErrorContext(request.Context(), "forward timed out")
-				writeError(c, &Error{http.StatusGatewayTimeout, "GATEWAY_TIMEOUT", "The gateway did not answer in time"})
+				writeError(c, &Error{Status: http.StatusGatewayTimeout, Code: "GATEWAY_TIMEOUT", Message: "The gateway did not answer in time"})
 			default:
 				// Lỗi mạng chỉ có địa chỉ nội bộ, không có nội dung request.
 				logger.ErrorContext(request.Context(), "forward failed", slog.String("error", err.Error()))
-				writeError(c, &Error{http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "The gateway is temporarily unavailable"})
+				writeError(c, &Error{Status: http.StatusServiceUnavailable, Code: "SERVICE_UNAVAILABLE", Message: "The gateway is temporarily unavailable"})
 			}
 		}
 		proxy.ServeHTTP(c.Writer, c.Request)

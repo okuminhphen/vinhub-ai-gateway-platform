@@ -305,11 +305,16 @@ SC-013-04 và SC-013-05 đã chốt theo [số đo gốc của Gateway Python](.
 
 ## Lỗi của bản Python mà Go không lặp lại
 
-`tests/contract` tìm ra một lỗi có sẵn chưa sửa. Ca này đang đánh dấu `xfail` với bản Python.
+Dòng đầu là lỗi mà `tests/contract` tìm ra, đang đánh dấu `xfail` với bản Python. Các dòng sau là body hỏng hoặc hiếm gặp,
+tìm ra khi so schema ở T15.
 
 | Bản Python | Bản Go |
 |---|---|
 | Hãng không trả `usage` thì LiteLLM điền 0, nên trace ghi chi phí 0 USD. | Để trống usage và chi phí, tức là chưa đo. |
+| Body có byte không phải UTF-8, lồng quá sâu hoặc có số dài hơn 4.300 chữ số thì trả `400` với khung `{"detail": …}`. | Hai trường hợp đầu trả `422 SCHEMA_VALIDATION_ERROR`. Số dài đọc bình thường. |
+| Nhận body UTF-16 và UTF-32, nhận `NaN`, `Infinity` và nửa cặp mã Unicode như `\ud83d` trong JSON Schema của tool. | Trả `422 SCHEMA_VALIDATION_ERROR`, vì đó không phải JSON hợp lệ hoặc không gửi tiếp cho hãng được. |
+| Nhận tên trường nội bộ `schema_` thay cho `schema` trong `response_format`. | Trả `422 SCHEMA_VALIDATION_ERROR`. |
+| Không giới hạn kích thước body, chỉ dựa vào Nginx. | Body lớn hơn 8 MiB trả `400 INPUT_TOO_LARGE`. |
 
 ## Câu hỏi còn mở
 
