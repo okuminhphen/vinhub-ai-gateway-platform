@@ -283,13 +283,13 @@ Mọi bài kiểm thử tự động dùng provider giả lập. Gọi model th�
 - **SC-013-01**: `tests/contract` xanh 100% trên Python và Go.
 - **SC-013-02**: Không có sai khác nào trên tập mẫu PII, injection, guardrail và chi phí.
 - **SC-013-03**: 1.000 request so song song cho cùng model và cùng chuỗi dự phòng.
-- **SC-013-04**: Trên cùng máy và cùng tải, Go dùng không quá một phần ba CPU cho mỗi request so với Python.
-- **SC-013-05**: Ở 65 request/giây, thời gian Gateway thêm vào có p95 không quá 15 ms, không tính router và provider. RAM mỗi tiến trình không quá 128 MiB.
+- **SC-013-04**: Đo bằng `eval/run_gateway_baseline.py` trong cùng một phiên, Go dùng không quá một phần ba CPU cho mỗi request so với Python ở cả ba tình huống. Theo số đo gốc, mức này là khoảng 9 ms với `auto`.
+- **SC-013-05**: Một tiến trình Go với 1 CPU giữ được 65 request/giây `auto`, thời gian Gateway thêm vào có p95 không quá 15 ms, không tính router và provider. RAM không quá 128 MiB.
 - **SC-013-06**: Tăng traffic theo các mức 5%, 25%, 50%, 100%. Mỗi mức giữ ít nhất 24 giờ, tỷ lệ lỗi không cao hơn Python.
 - **SC-013-07**: Đưa tỷ lệ về 0% bằng cấu hình Nginx mất không quá một phút.
 - **SC-013-08**: Router trả `401` cho mọi endpoint ngoài `/health`, và FastAPI trả `401` cho `/internal/`, khi không có token hợp lệ. Phần còn lại của FastAPI áp dụng ở giai đoạn 2.
 
-SC-013-04 và SC-013-05 là mục tiêu đề xuất, chưa có số đo làm căn cứ. Chốt lại sau khối `contract-tests`.
+SC-013-04 và SC-013-05 đã chốt theo [số đo gốc của Gateway Python](../../docs/benchmarks/gateway-python-baseline.md): một tiến trình Python tối đa khoảng 27 request/giây `auto`, thêm vào 61 ms ở p95 khi nhận 16 request/giây, và dùng 346 MiB RAM.
 
 ## Rủi ro
 
@@ -301,6 +301,15 @@ SC-013-04 và SC-013-05 là mục tiêu đề xuất, chưa có số đo làm c�
 | Sửa luật ở Python mà quên Go | Go không khởi động khi SHA-256 lệch, CI kiểm tra cả hai |
 | `regexp2` v2 còn mới | Chạy tập mẫu ngay từ khối `safety`. Nếu lệch hoặc thiếu giới hạn thời gian thì dùng v1.12.0. |
 | Regex do Admin tự viết không chạy được ở Go | Python kiểm tra trước và đánh dấu app đó đi qua Python |
+
+## Lỗi của bản Python mà Go không lặp lại
+
+`tests/contract` tìm ra hai lỗi có sẵn. Hai ca này đang đánh dấu `xfail` với bản Python.
+
+| Bản Python | Bản Go |
+|---|---|
+| Request có `tool_choice` tới `gpt-6.2-sol` hoặc `gpt-6.2-astra` trả `502 PROVIDER_ERROR` và không thử model khác. LiteLLM 1.110.2 chưa có hai model này trong danh sách nên tự từ chối, chưa gửi tới OpenAI. | Gửi `tool_choice` như với `gpt-5.6-luna`. Cần một lượt gọi model thật để xác nhận trước T17. |
+| Hãng không trả `usage` thì LiteLLM điền 0, nên trace ghi chi phí 0 USD. | Để trống usage và chi phí, tức là chưa đo. |
 
 ## Câu hỏi còn mở
 

@@ -8,7 +8,7 @@
 
 Chặng này chỉ dùng Python, chưa cần cài Go.
 
-- [ ] **T01. Môi trường chạy thử Gateway qua HTTP thật** · M · Cần trước: không
+- [x] **T01. Môi trường chạy thử Gateway qua HTTP thật** · M · Cần trước: không
   - Mở tiến trình Gateway Python thật với PostgreSQL và Redis test. Provider và router là máy chủ giả, ghi lại mọi request nhận được.
   - Xong khi:
     - `pytest tests/contract --gateway python` tự dựng dữ liệu, chạy và dọn sạch.
@@ -16,14 +16,14 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Thiếu PostgreSQL test thì bỏ qua như `tests/postgres`.
   - File: `tests/contract/conftest.py`, `tests/contract/mock_upstream.py`, `tests/contract/python_gateway.py`, `tests/conftest.py`
 
-- [ ] **T02. Ca kiểm thử đường vào** · M · Cần trước: T01 · FR-013-01, 02, 03
+- [x] **T02. Ca kiểm thử đường vào** · M · Cần trước: T01 · FR-013-01, 02, 03
   - Key sai, key thu hồi, app tắt, JSON hỏng, sai schema, vượt hạn mức, `stream`, tham số chưa hỗ trợ, `/v1/models`.
   - Xong khi:
     - Có ca vi phạm hai điều kiện cùng lúc cho từng cặp liền kề trong thứ tự của FR-013-02.
     - Mỗi ca kiểm tra mã HTTP, `error.type`, `error.code`, header và cấu trúc JSON.
   - File: `tests/contract/test_entry.py`, `tests/contract/test_models.py`
 
-- [ ] **T03. Ca kiểm thử trọn một request** · M · Cần trước: T01 · FR-013-09, 13, 14, 15, 17
+- [x] **T03. Ca kiểm thử trọn một request** · M · Cần trước: T01 · FR-013-09, 13, 14, 15, 17
   - `auto`, model cụ thể, model dự phòng, hết giờ, phản hồi rỗng, router lỗi, PII, prompt injection, guardrail chặn, tool, `response_format`.
   - Xong khi:
     - Provider và router giả không bao giờ nhận được PII gốc.
@@ -31,15 +31,16 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Có đủ năm loại lỗi trong `fallback_on`, cả khi bật và khi tắt.
   - File: `tests/contract/test_completions.py`, `tests/contract/test_safety.py`, `tests/contract/test_traces.py`
 
-- [ ] **T04. Ghi mẫu payload LiteLLM gửi cho từng hãng** · S · Cần trước: T01 · FR-013-13
+- [x] **T04. Ghi mẫu payload LiteLLM gửi cho từng hãng** · S · Cần trước: T01 · FR-013-13
   - Provider giả ghi lại đường dẫn, header (trừ key) và JSON cho OpenAI, Anthropic, DeepSeek, Qwen và Gemini.
   - Xong khi:
     - Mỗi hãng có mẫu cho văn bản, `temperature`, tool, kết quả tool và `response_format`.
     - Chạy lại cho ra file giống hệt.
     - File không chứa key.
-  - File: `scripts/export_provider_golden.py`, `gateway/testdata/golden/providers/`
+  - `request` là `null` khi LiteLLM từ chối tham số trước khi gửi (`tool_choice` với GPT 6.2).
+  - File: `scripts/export_provider_golden.py`, `gateway/testdata/golden/providers/`, `tests/test_services/test_provider_golden.py`
 
-- [ ] **T05. Đo riêng Gateway Python** · M · Cần trước: T01 · SC-013-04, 05
+- [x] **T05. Đo riêng Gateway Python** · M · Cần trước: T01 · SC-013-04, 05
   - Container Linux giới hạn CPU, provider và router giả. Ba tình huống: model cụ thể, `auto`, `auto` có guardrail.
   - Xong khi:
     - Có CPU cho mỗi request, RAM và p95 thời gian Gateway thêm vào, đo ba lượt mỗi tình huống.

@@ -1,0 +1,85 @@
+# Đo riêng một tiến trình Gateway trên Linux với CPU giới hạn. Hãng model và router là bản giả trong mạng kín.
+# Cách chạy: xem docs/benchmarks/gateway-python-baseline.md
+name: p135-gateway-baseline
+
+x-bench: &bench
+  image: p135-gateway-baseline
+  volumes:
+    - ../eval/run_gateway_baseline.py:/app/eval/run_gateway_baseline.py:ro
+    - ../tests/contract:/app/tests/contract:ro
+  networks: [closed]
+  healthcheck:
+    disable: true
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_USER: bench
+      POSTGRES_DB: bench
+      # Mạng kín, dữ liệu nằm trong RAM và mất khi dừng.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs: [/var/lib/postgresql/data]
+    networks: [closed]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bench"]
+      interval: 1s
+      retries: 30
+
+  redis:
+    image: redis:7.4.12-alpine
+    networks: [closed]
+
+  upstream:
+    <<: *bench
+    command: ["python", "eval/run_gateway_baseline.py", "upstream"]
+
+  gateway:
+    <<: *bench
+    build:
+      context: ..
+    command: ["python", "eval/run_gateway_baseline.py", "gateway"]
+    cpus: 1.0
+    mem_limit: 1g
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      upstream: {condition: service_started}
+    environment: &gateway-env
+      PYTHONPATH: /app
+      APP_ENV: production
+      AUTH_SECRET: baseline-only-secret-not-used-anywhere-else
+      AUTH_ADMIN_EMAIL: bench-admin@example.test
+      AUTH_ADMIN_PASSWORD: baseline-only-password
+      DATABASE_URL: postgresql://bench@postgres:5432/bench
+      REDIS_URL: redis://redis:6379/0
+      ROUTER_URL: http://upstream:9000/router
+      UPSTREAM_URL: http://upstream:9000
+      LITELLM_MODE: PRODUCTION
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      OPENAI_API_KEY: synthetic
+      GEMINI_API_KEY: synthetic
+      ANTHROPIC_API_KEY: synthetic
+      DEEPSEEK_API_KEY: synthetic
+      DASHSCOPE_API_KEY: synthetic
+      # Giống production (deploy/ec2/README.md), trừ hạn mức request.
+      DATABASE_POOL_MAX_SIZE: "10"
+      TRACE_ASYNC_ENABLED: "true"
+      POLICY_CACHE_TTL_S: "5"
+      POLICY_STALE_MAX_S: "30"
+      GATEWAY_RATE_LIMIT_PER_MINUTE: "1000000"
+
+  load:
+    <<: *bench
+    profiles: [load]
+    # Đọc CPU và RAM của tiến trình Gateway qua /proc/1, không cần công cụ trong image Gateway.
+    pid: "service:gateway"
+    entrypoint: ["python", "eval/run_gateway_baseline.py", "load"]
+    depends_on: [gateway]
+    environment:
+      <<: *gateway-env
+      GATEWAY_URL: http://gateway:8000
+
+networks:
+  closed:
+    internal: true
