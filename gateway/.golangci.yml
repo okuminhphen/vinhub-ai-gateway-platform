@@ -1,0 +1,33 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - exhaustive
+    - gocritic
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - revive
+    - sloglint
+    - unconvert
+    - unparam
+  settings:
+    exhaustive:
+      default-signifies-exhaustive: true
+    sloglint:
+      attr-only: true
+  exclusions:
+    rules:
+      # Test gọi máy chủ thử trên chính máy này.
+      - path: _test\.go
+        linters: [bodyclose, gosec, noctx]
+
+formatters:
+  enable: [gofmt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [github.com/okuminhphen/vinhub-ai-gateway-platform]

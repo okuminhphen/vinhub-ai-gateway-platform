@@ -99,7 +99,7 @@ def test_ci_environment_only_uses_the_given_test_redis():
 def test_select_steps_keeps_order_and_rejects_unknown():
     assert check_local.select_steps(None, None) == list(check_local.STEPS)
     assert check_local.select_steps("tests,lint", None) == ["lint", "tests"]
-    assert check_local.select_steps(None, "frontend,docs") == ["secrets", "lint", "tests", "eval-gate", "audit"]
+    assert check_local.select_steps(None, "frontend,docs") == ["secrets", "lint", "tests", "eval-gate", "audit", "go"]
     with pytest.raises(SystemExit):
         check_local.select_steps("lnit", None)
 
@@ -191,6 +191,36 @@ def test_tests_step_reports_missing_coverage_and_skipped_postgres(monkeypatch, t
     assert "coverage.xml not produced" in detail and "tests/postgres skipped" in detail
     assert "tests/contract skipped" in detail
     assert not (tmp_path / "coverage.xml").exists()
+
+
+@pytest.mark.parametrize("failing, linter, expected", [
+    (None, True, (True, "vet, test, golangci-lint")),
+    (None, False, (True, "vet, test (golangci-lint not installed)")),
+    ("test", True, (False, "go test failed")),
+    ("run", True, (False, "golangci-lint run failed")),
+])
+def test_go_step_checks_the_gateway_folder(monkeypatch, failing, linter, expected):
+    commands = []
+    monkeypatch.setattr(check_local.shutil, "which", lambda name: f"/tools/{name}" if name == "go" or linter else None)
+
+    def fake_run(command, cwd):
+        assert cwd == check_local.ROOT / "gateway"
+        commands.append(command[1])
+        return int(command[1] == failing)
+
+    monkeypatch.setattr(check_local, "run", fake_run)
+    assert check_local.step_go() == expected
+    if not failing:
+        assert commands == ["vet", "test", "run"][:3 if linter else 2]
+
+
+def test_go_step_is_skipped_with_a_message_without_go(monkeypatch, capsys):
+    monkeypatch.setattr(check_local, "git_files", lambda: [])
+    monkeypatch.setattr(check_local, "docker_command", lambda: None)
+    monkeypatch.setattr(check_local.shutil, "which", lambda name: None)
+    assert check_local.main(["--only", "go"]) == 0
+    out = capsys.readouterr().out
+    assert "SKIP  go" in out and "Go is not installed" in out
 
 
 def test_main_reports_failure_and_summary(monkeypatch, capsys):

@@ -16,6 +16,7 @@ var ErrUnsafeContent = errors.New("content still holds sensitive data")
 // ResponseFilter là cách xử lý PII do model tự sinh ra trong câu trả lời.
 type ResponseFilter string
 
+// Mỗi app chọn một trong các cách xử lý này.
 const (
 	FilterOff   ResponseFilter = "off"
 	FilterMask  ResponseFilter = "mask"

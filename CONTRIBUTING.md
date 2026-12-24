@@ -18,7 +18,7 @@ Cảm ơn bạn đã quan tâm. Mọi thay đổi đi qua pull request vào `mai
 `scripts/check_local.py` chạy đúng các bước của CI: quét secret, `ruff`, kiểm tra docs,
 `pytest` (kể cả `tests/postgres` và test bộ chạy benchmark Jev `eval/test_jev_public_benchmark.py`) có đo coverage cho `src/`,
 cổng regression F05 trên fixture, audit phụ thuộc và mã (`pip-audit`,
-`npm audit`, `bandit`) và lint/build/test frontend.
+`npm audit`, `bandit`), lint/build/test frontend và kiểm tra Gateway Go trong `gateway/`.
 Backend test chạy trong bản sao tạm của các file git sẽ checkout, nên `.env` của bạn (key thật,
 database dev) không bị đọc. Chỉ `P135_TEST_POSTGRES_URL` và `P135_TEST_REDIS_URL` được lấy từ `.env`.
 
@@ -32,6 +32,10 @@ LiteLLM thì chạy `python -m scripts.export_provider_golden` và xem phần kh
 `gateway/internal/safety/rules.json` và `gateway/testdata/golden/safety/` là luật an toàn và mẫu so kết quả mà Gateway Go
 dùng. Đổi regex che PII, nhận diện prompt injection, guardrail hoặc thêm câu thử thì chạy
 `python -m scripts.export_safety_golden`. Đổi luật viết bằng code, không phải regex, thì tăng `SAFETY_RULES_VERSION` trước.
+
+Bước `go` chạy `go vet`, `go test` và `golangci-lint` trong `gateway/`. Máy chưa cài Go thì bước này hiện `SKIP` kèm lý do.
+CI chạy thêm `-race`, một lượt fuzz ngắn cho hàm che PII và `govulncheck`.
+
 Danh sách đường dẫn test nằm ở `TEST_PATHS` trong script và `testpaths` trong `pytest.ini`, nên `pytest` trần
 cũng thu thập cùng bộ test. `eval/test_public_router_benchmark.py` tạm để ngoài vì một ca đang đỏ trên `develop`.
 
@@ -40,7 +44,8 @@ Cài đặt một lần:
 1. `pip install -r requirements.txt -r requirements-security.txt` và `npm --prefix client ci`.
 2. Docker: dùng Docker native, hoặc Docker Engine trong WSL2 trên Windows — script tự gọi
    `wsl docker` khi Windows không có lệnh `docker`, và giữ WSL không tự tắt trong lúc chạy.
-3. Trong `.env`, đặt `P135_TEST_POSTGRES_URL` và `P135_TEST_REDIS_URL` tới một database **riêng cho test** (xem `.env.example`).
+3. Nếu sửa `gateway/`: Go 1.27.5 và `golangci-lint` 2.16.0, cả hai có trong `PATH`.
+4. Trong `.env`, đặt `P135_TEST_POSTGRES_URL` và `P135_TEST_REDIS_URL` tới một database **riêng cho test** (xem `.env.example`).
 
 ```bash
 python scripts/check_local.py --infra          # lần đầu: bật Postgres/Redis, tạo database test

@@ -15,6 +15,7 @@ import (
 // GuardrailAction là cách phản ứng khi một luật khớp.
 type GuardrailAction string
 
+// Mỗi luật chọn một trong các cách phản ứng này.
 const (
 	ActionOff   GuardrailAction = "off"
 	ActionFlag  GuardrailAction = "flag"
