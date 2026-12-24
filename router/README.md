@@ -30,6 +30,14 @@ Gateway gửi `candidates` (tên API các model đang bật và có key), router
 | `GET /models` | 12 model: tên, tên API, hãng, giá |
 | `POST /route` | `{messages, mode?, tau?, selection_rule?, candidates?, max_cost_usd?, tools?, response_format?}` → model được chọn và P của từng model |
 
+Mọi đường dẫn trừ `GET /health` cần token nội bộ trong header `X-Internal-Token`. Thiếu hoặc sai token trả `401`.
+
+| Biến | Ý nghĩa |
+|---|---|
+| `IRT_ROUTER_AUTH_PUBLIC_KEYS` | Khóa công khai của các bên gọi, dạng `kid:base64url`, cách nhau bằng dấu phẩy |
+| `IRT_ROUTER_AUTH_MODE` | `enforce` (mặc định) từ chối request. `warn` chỉ ghi log, dùng khi bên gọi chưa ký hết |
+| `APP_ENV` | Chỉ `development` được chạy không có khóa. Ảnh Docker đặt sẵn `production` |
+
 ## 3. Thư mục
 
 | Thư mục | Nội dung |

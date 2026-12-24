@@ -46,8 +46,9 @@ Bên gọi ký token bằng khoá riêng Ed25519, bên nhận kiểm tra bằng 
 |---|---|---|
 | `INTERNAL_AUTH_SIGNING_KEY` | Bên gọi | Khoá riêng của chính service đó, dạng `kid:base64url` |
 | `INTERNAL_AUTH_PUBLIC_KEYS` | FastAPI | Khoá công khai của các bên được gọi `/internal/` |
+| `IRT_ROUTER_AUTH_PUBLIC_KEYS` | Router IRT | Khoá công khai của các bên được gọi router |
 
-`APP_ENV=production` mà thiếu một trong hai biến thì FastAPI không khởi động.
+Thiếu khoá khi `APP_ENV=production` thì service không khởi động.
 
 ### Quy trình
 

@@ -183,7 +183,9 @@ def running_gateway(
     if not os.getenv("P135_TEST_POSTGRES_URL") or not redis_url:
         pytest.skip("Set P135_TEST_POSTGRES_URL and P135_TEST_REDIS_URL to dedicated test databases")
     workdir = tmp_path_factory.mktemp("gateway")
-    with isolated_schema() as database_url, MockUpstream() as upstream, Redis.from_url(redis_url) as redis:
+    signing_key, public_key = new_key_pair("contract")
+    with (isolated_schema() as database_url, MockUpstream(router_keys=public_key) as upstream,
+          Redis.from_url(redis_url) as redis):
         # Trace dở của lần chạy trước thuộc schema đã xóa, để lại sẽ làm hỏng lô ghi đầu tiên.
         redis.delete(TRACE_STREAM)
         migrate(database_url)
@@ -194,7 +196,6 @@ def running_gateway(
         PostgresApplicationStore(database_url).add_user(*ADMIN, "platform_admin")
         port = _free_port()
         url = f"http://127.0.0.1:{port}"
-        signing_key, public_key = new_key_pair("contract")
         env = {name: os.environ[name] for name in _SYSTEM_ENV if name in os.environ} | {
             "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8",
             # LiteLLM tự tìm và nạp .env của repo nếu không ở chế độ này.

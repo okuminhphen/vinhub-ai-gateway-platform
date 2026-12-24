@@ -16,6 +16,8 @@ from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from src.services.internal_auth import HEADER, ROUTER, InternalAuthError, TokenVerifier
+
 # Địa chỉ thật của từng hãng và đường dẫn thay thế trên máy chủ giả.
 VENDOR_PATHS = {
     "https://api.openai.com/v1": "/openai",
@@ -70,11 +72,15 @@ class RouterState:
     routes: list[dict[str, Any]] = field(default_factory=list)
     route_headers: list[dict[str, str]] = field(default_factory=list)
     latencies: list[dict[str, Any]] = field(default_factory=list)
+    rejected: list[str] = field(default_factory=list)
 
 
 class MockUpstream:
-    def __init__(self) -> None:
+    """`router_keys` là khóa công khai của bên gọi. Có khóa thì router giả đòi token nội bộ như router thật."""
+
+    def __init__(self, router_keys: str = "") -> None:
         self._lock = threading.Lock()
+        self._verifier = TokenVerifier(router_keys, ROUTER)
         self.reset()
         upstream = self
 
@@ -111,6 +117,16 @@ class MockUpstream:
         bodies = [call.body for call in self.calls] + self.router.routes + self.router.latencies
         return json.dumps(bodies, ensure_ascii=False)
 
+    def router_accepts(self, path: str, token: str | None) -> bool:
+        if path == "/health" or not self._verifier.configured:
+            return True
+        try:
+            self._verifier.verify(token)
+        except InternalAuthError:
+            self.router.rejected.append(path)
+            return False
+        return True
+
     def record(self, call: Call) -> Reply:
         with self._lock:
             self.calls.append(call)
@@ -134,6 +150,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802 - tên do http.server quy định
         router = self.owner.router
+        if not self._router_accepts():
+            return
         if router.status != 200:
             self._send(router.status, {"detail": "synthetic router failure"})
         elif self.path == f"{ROUTER_PATH}/health":
@@ -147,7 +165,8 @@ class _Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)))
         path = self.path.partition("?")[0]
         if path.startswith(f"{ROUTER_PATH}/"):
-            self._router(path.removeprefix(ROUTER_PATH), body)
+            if self._router_accepts():
+                self._router(path.removeprefix(ROUTER_PATH), body)
             return
         gemini = _GEMINI_PATH.search(path)
         model = gemini.group(1) if gemini else body.get("model", "")
@@ -169,6 +188,13 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(reply.status, {"error": {"message": message, "type": "synthetic", "code": reply.status}})
         else:
             self._send(200, _gemini_answer(model, reply) if gemini else _openai_answer(model, reply))
+
+    def _router_accepts(self) -> bool:
+        path = self.path.removeprefix(ROUTER_PATH)
+        accepted = self.owner.router_accepts(path, self.headers.get(HEADER))
+        if not accepted:
+            self._send(401, {"detail": {"code": "INTERNAL_AUTH_REQUIRED"}})
+        return accepted
 
     def _router(self, path: str, body: dict[str, Any]) -> None:
         router = self.owner.router

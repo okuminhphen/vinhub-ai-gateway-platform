@@ -46,7 +46,7 @@ from src.services.applications import bootstrap_env_users
 from src.services.evaluation_datasets import DatasetService
 from src.services.evaluation_runner import EvaluationRunner
 from src.services.evaluation_scoring import RuleScorer
-from src.services.internal_auth import require_production_keys
+from src.services.internal_auth import TokenSigner, require_production_keys
 from src.services.langfuse_telemetry import LangfuseTelemetryExporter
 from src.services.live_demo import (
     FaultInjectingProvider,
@@ -259,7 +259,7 @@ async def _services(app: FastAPI):
                 # Router IRT v3: bộ chọn model cho request model="auto" (thay Jev).
                 irt_client = IrtRouterClient(
                     settings.router_url, timeout_s=settings.router_timeout_ms / 1000, mode=settings.router_mode,
-                    catalog_ttl_s=settings.router_catalog_ttl_s,
+                    catalog_ttl_s=settings.router_catalog_ttl_s, signer=TokenSigner.from_settings(settings),
                 )
                 resources.push_async_callback(irt_client.aclose)
                 app.state.irt_router_client = irt_client

@@ -56,6 +56,10 @@ services:
     environment:
       IRT_ROUTER_LOG_TEXT: "false"
       IRT_ROUTER_ADMIN_TOKEN: ${IRT_ROUTER_ADMIN_TOKEN:-}
+      # Chạy trên máy không cần token nội bộ. Đặt khóa công khai của backend để thử kiểm tra token.
+      APP_ENV: development
+      IRT_ROUTER_AUTH_PUBLIC_KEYS: ${IRT_ROUTER_AUTH_PUBLIC_KEYS:-}
+      IRT_ROUTER_AUTH_MODE: ${IRT_ROUTER_AUTH_MODE:-enforce}
     ports:
       - "127.0.0.1:${IRT_ROUTER_PORT:-8090}:8090"
     mem_limit: 2g

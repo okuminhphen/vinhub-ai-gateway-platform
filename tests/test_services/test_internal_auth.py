@@ -1,9 +1,12 @@
 """Token nội bộ giữa hai service (FR-013-20..23)."""
 
 import base64
+import importlib.util
 import json
 import time
+from pathlib import Path
 
+import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -12,6 +15,7 @@ from fastapi.testclient import TestClient
 from src.config import Settings
 from src.services.internal_auth import (
     AI_SERVICE,
+    HEADER,
     ROUTER,
     InternalAuthError,
     InternalUser,
@@ -20,6 +24,7 @@ from src.services.internal_auth import (
     new_key_pair,
     require_production_keys,
 )
+from src.services.smart_routing.irt_router import IrtRouterClient
 
 SIGNING, PUBLIC = new_key_pair("gateway-1")
 OTHER_SIGNING, OTHER_PUBLIC = new_key_pair("gateway-2")
@@ -160,6 +165,44 @@ def test_backend_does_not_start_in_production_without_keys(monkeypatch):
 
     with pytest.raises(RuntimeError, match="INTERNAL_AUTH_SIGNING_KEY"), TestClient(main.app):
         pass
+
+
+@pytest.fixture(scope="module")
+def router_auth():
+    # Router là gói cài riêng và cần torch. File kiểm tra token của nó chỉ cần PyJWT nên nạp thẳng được.
+    path = Path(__file__).parents[2] / "router/src/irt_router/service/auth.py"
+    spec = importlib.util.spec_from_file_location("router_service_auth", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.asyncio
+async def test_router_accepts_every_call_of_the_backend_client(router_auth):
+    keys, seen = router_auth.parse_public_keys(PUBLIC), {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        header = dict(request.headers.raw)[HEADER.encode()]
+        seen[request.url.path] = router_auth.verify(header.decode(), keys)
+        assert request.url.path != "/route" or request.headers["x-irt-deadline-unix-ms"] == "5"
+        return httpx.Response(200, json={
+            "order_cheap_to_expensive": ["m"], "models": [{"name": "m", "api_model": "m"}], "model": "m", "P": {"m": 1},
+        })
+
+    signer = TokenSigner.from_settings(settings())
+    client = IrtRouterClient("http://router.test", transport=httpx.MockTransport(handler), signer=signer)
+    try:
+        await client.catalog()
+        await client.decide([], ["m"], deadline_unix_ms=5)
+        await client.report_latency({"model": "m", "latency_s": 1})
+    finally:
+        await client.aclose()
+
+    assert seen == dict.fromkeys(("/health", "/models", "/route", "/latency"), "gateway-1")
+
+
+def test_backend_without_a_key_sends_no_token():
+    assert TokenSigner.from_settings(settings(internal_auth_signing_key=" ")) is None
 
 
 def test_settings_never_print_the_signing_key():

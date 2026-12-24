@@ -62,6 +62,11 @@ class TokenSigner:
         self.kid, raw = _parse_key(signing_key, _SIGNING_ENV)
         self._key = Ed25519PrivateKey.from_private_bytes(raw)
 
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "TokenSigner | None":
+        key = settings.internal_auth_signing_key.strip()
+        return cls(key) if key else None
+
     def sign(self, audience: str, *, user: InternalUser | None = None) -> str:
         now = int(time.time())
         claims: dict[str, object] = {"aud": audience, "iat": now, "exp": now + MAX_LIFETIME_S}
