@@ -258,3 +258,12 @@ def running_gateway(
 def gateway(running_gateway: Harness) -> Harness:
     running_gateway.upstream.reset()
     return running_gateway
+
+
+@pytest.fixture
+def answered_without_python(request: pytest.FixtureRequest, gateway: Harness) -> Iterator[None]:
+    """Gateway Go phải tự trả lời mọi request của test, trừ test có đánh dấu `routed`."""
+    before = gateway.forwarded()
+    yield
+    if request.node.get_closest_marker("routed") is None:
+        assert gateway.forwarded() == before

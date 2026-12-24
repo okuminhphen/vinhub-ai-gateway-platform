@@ -50,10 +50,17 @@ func newCompletionsServer(t *testing.T, changes ...func(*Options)) (http.Handler
 
 func complete(handler http.Handler, body string, headers ...string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
-	request.Header.Set("Authorization", testKey)
 	request.Header.Set("Content-Type", "application/json")
 	for i := 0; i < len(headers); i += 2 {
 		request.Header.Set(headers[i], headers[i+1])
+	}
+	return callOverNetwork(handler, request)
+}
+
+// callOverNetwork gửi request với testKey nếu chưa có key khác.
+func callOverNetwork(handler http.Handler, request *http.Request) *httptest.ResponseRecorder {
+	if request.Header.Get("Authorization") == "" {
+		request.Header.Set("Authorization", testKey)
 	}
 	// ReverseProxy cần một kết nối thật, bộ ghi của httptest không đủ.
 	server := httptest.NewServer(handler)

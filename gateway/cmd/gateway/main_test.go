@@ -62,6 +62,7 @@ func TestRunRejectsBadStarts(t *testing.T) {
 		"address":       {nil, environ("GATEWAY_ADDRESS", "127.0.0.1:notaport")},
 		"database":      {nil, environ("DATABASE_URL", "postgresql://gateway:db-secret@127.0.0.1:port/p135")},
 		"redis":         {nil, environ("REDIS_URL", "http://:db-secret@127.0.0.1")},
+		"signing key":   {nil, environ("INTERNAL_AUTH_SIGNING_KEY", "gateway:db-secret")},
 		"health target": {[]string{"health"}, environ("GATEWAY_ADDRESS", "8100")},
 	} {
 		if err := run(t.Context(), test.args, test.environ, io.Discard); err == nil || strings.Contains(err.Error(), "db-secret") {

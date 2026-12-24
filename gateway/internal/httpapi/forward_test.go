@@ -76,7 +76,7 @@ func TestForwardKeepsTheRequestAndTheAnswer(t *testing.T) {
 func TestEveryOtherV1RequestIsForwarded(t *testing.T) {
 	var seen []string
 	gateway, _, _ := newForwardingServer(t, func(_ http.ResponseWriter, r *http.Request) { seen = append(seen, r.Method+" "+r.URL.Path) })
-	for _, target := range []string{"GET /v1/models", "OPTIONS /v1/chat/completions", "GET /v1/unknown", "GET /internal/v1/gateway-config/app"} {
+	for _, target := range []string{"HEAD /v1/models", "OPTIONS /v1/chat/completions", "GET /v1/unknown", "GET /internal/v1/gateway-config/app"} {
 		method, path, _ := strings.Cut(target, " ")
 		request, _ := http.NewRequest(method, gateway.URL+path, nil)
 		request.Header.Set("Authorization", testKey)
@@ -86,7 +86,7 @@ func TestEveryOtherV1RequestIsForwarded(t *testing.T) {
 		}
 		_ = response.Body.Close()
 	}
-	if got := strings.Join(seen, ", "); got != "GET /v1/models, OPTIONS /v1/chat/completions, GET /v1/unknown" {
+	if got := strings.Join(seen, ", "); got != "HEAD /v1/models, OPTIONS /v1/chat/completions, GET /v1/unknown" {
 		t.Errorf("forwarded %s", got)
 	}
 }

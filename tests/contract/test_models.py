@@ -2,8 +2,12 @@
 
 import time
 
+import pytest
+
 from tests.contract.conftest import Harness, model_id
 from tests.contract.test_entry import BAD_KEY, assert_error, assert_unauthorized
+
+pytestmark = pytest.mark.usefixtures("answered_without_python")
 
 
 def listed(gateway: Harness, headers: dict[str, str]) -> list[str]:
@@ -41,6 +45,29 @@ def test_new_policy_takes_effect_on_the_next_request(gateway: Harness) -> None:
     gateway.change_policy(app, "qwen-flash")
 
     assert listed(gateway, app.headers) == ["auto", model_id("qwen-flash")]
+
+
+def test_guardrails_hide_models(gateway: Harness) -> None:
+    app = gateway.app("gpt-5.6-luna", "qwen-flash")
+    gateway.guard(app, egress={"blocked_model_ids": [model_id("qwen-flash")]})
+    assert listed(gateway, app.headers) == ["auto", model_id("gpt-5.6-luna")]
+
+    gateway.guard(app, egress={"allow_external_providers": False})
+    assert listed(gateway, app.headers) == ["auto"]
+
+
+def test_hides_models_that_cost_more_than_the_limit(gateway: Harness) -> None:
+    app = gateway.app("qwen-flash", "claude-sonnet-5-5", policy={"constraints": {"max_cost_per_request_usd": "0.0001"}})
+    assert listed(gateway, app.headers) == ["auto", model_id("qwen-flash")]
+
+
+@pytest.mark.routed
+def test_application_with_a_feature_only_python_has(gateway: Harness) -> None:
+    before = gateway.forwarded()
+    cache = {"enabled": True, "ttl_seconds": 60, "data_classification": "synthetic"}
+    app = gateway.app("qwen-flash", policy={"response_cache": cache})
+    assert listed(gateway, app.headers) == ["auto", model_id("qwen-flash")]
+    assert gateway.http is gateway.backend or gateway.forwarded() == before + 1
 
 
 def test_rejects_unknown_key_and_disabled_application(gateway: Harness) -> None:

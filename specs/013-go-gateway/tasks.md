@@ -133,7 +133,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Thông báo lỗi và tên trường sai giống Python.
   - File: `gateway/internal/httpapi/{schema,completions}.go` và test
 
-- [ ] **T16. Lấy gói cấu hình và phục vụ `/v1/models`** · M · Cần trước: T08, T14 · FR-013-06
+- [x] **T16. Lấy gói cấu hình và phục vụ `/v1/models`** · M · Cần trước: T08, T14 · FR-013-06
   - Ký token nội bộ, giữ gói theo app, so mã phiên bản Redis.
   - Xong khi:
     - Đổi policy trên dashboard có hiệu lực ở request kế tiếp.
@@ -143,7 +143,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 **Điểm dừng C**
 - [ ] `tests/contract` xanh trên cả Python và Go trong CI
-- [ ] Go từ chối request lỗi mà không cần Python
+- [x] Go từ chối request lỗi mà không cần Python
 
 ## Chặng D. Gọi model và định tuyến
 

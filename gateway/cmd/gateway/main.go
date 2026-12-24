@@ -64,16 +64,25 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 	if cache != nil {
 		defer func() { _ = cache.Close() }()
 	}
+	var signer *auth.TokenSigner
+	if cfg.InternalAuthSigningKey != "" {
+		if signer, err = auth.NewTokenSigner(cfg.InternalAuthSigningKey); err != nil {
+			return err
+		}
+	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Address)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.Address, err)
 	}
 	logger.Info("listening", slog.String("address", listener.Addr().String()),
 		slog.String("env", string(cfg.Environment)), slog.String("safety_rules", rules.Version))
+	versions := runtimeconfig.NewVersions(cache)
 	handler := httpapi.NewHandler(httpapi.Options{
 		Logger: logger, AIService: &cfg.AIServiceURL,
-		Keys:   auth.NewKeys(store.New(database), runtimeconfig.NewVersions(cache), cfg.PolicyLease(), logger),
+		Keys:   auth.NewKeys(store.New(database), versions, cfg.PolicyLease(), logger),
 		Limits: auth.NewLimiter(cache, cfg.RateLimitPerMinute, string(cfg.Environment), logger),
+		Configs: runtimeconfig.NewStore(runtimeconfig.NewFetcher(&cfg.AIServiceURL, signer), versions,
+			time.Duration(cfg.PolicyCacheTTL)*time.Second, cfg.PolicyLease(), rules.SHA256, logger),
 	})
 	return httpapi.Serve(ctx, listener, handler, logger, cfg.ShutdownTimeout)
 }

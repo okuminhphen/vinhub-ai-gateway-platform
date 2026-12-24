@@ -39,6 +39,7 @@ type Options struct {
 	AIService *url.URL
 	Keys      Authenticator
 	Limits    Limiter
+	Configs   Configs
 }
 
 // Authenticator tìm ứng dụng theo header Authorization.
@@ -65,11 +66,7 @@ func NewHandler(options Options) http.Handler {
 	engine.GET("/metrics", gin.WrapH(promhttp.HandlerFor(registry, promhttp.HandlerOpts{})))
 
 	forward := newForwarder(options.AIService, logger)
-	engine.GET("/v1/models", func(c *gin.Context) {
-		if _, ok := authenticate(c, options.Keys); ok {
-			forward(c)
-		}
-	})
+	engine.GET("/v1/models", models(options, forward))
 	engine.POST("/v1/chat/completions", completions(options, forward))
 	// Phần còn lại của /v1, ví dụ OPTIONS của trình duyệt, vẫn do FastAPI trả lời.
 	otherwise := func(failure *Error) gin.HandlerFunc {

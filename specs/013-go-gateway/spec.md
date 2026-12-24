@@ -2,7 +2,7 @@
 
 **Mã**: `013-go-gateway`
 **Ngày**: 2026-12-24
-**Trạng thái**: Chủ repo đã đồng ý hướng tách hai service. Chi tiết còn là bản nháp, chưa có code Go.
+**Trạng thái**: Chủ repo đã đồng ý hướng tách hai service. Đã xong chặng A, B, C: Go nhận `/v1`, tự từ chối request lỗi và trả danh sách model. Việc gọi model vẫn chuyển sang Python.
 **Nghiệp vụ**: F01 (định tuyến và gọi model), đọc cấu hình F02/F03, ghi trace F04
 **Triển khai**: [Kế hoạch](plan.md) · [Danh sách việc](tasks.md)
 
@@ -134,9 +134,9 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 
 - **FR-013-04**: Python cung cấp `GET /internal/v1/gateway-config/{app_id}`, yêu cầu token nội bộ. Nginx không mở đường dẫn này ra ngoài.
 - **FR-013-05**: Gói cấu hình gồm phiên bản policy, `config_hash`, `activation_id`, guardrail đang gắn, các model đã qua đối chiếu catalog kèm khoảng giá, giới hạn, quyền egress, fingerprint và danh sách lý do Go chưa phục vụ được. Gói chỉ chứa tên tham chiếu của key provider, không chứa key.
-- **FR-013-06**: Go dùng gói trong `POLICY_CACHE_TTL_S` giây. Mỗi request, Go so mã phiên bản cache trong Redis và lấy gói mới nếu mã đã đổi. Khi không gọi được Python, Go dùng tiếp gói cũ tối đa `POLICY_STALE_MAX_S` giây, sau đó trả `503 SERVICE_UNAVAILABLE`.
-- **FR-013-07**: Go kiểm tra Gateway key trong PostgreSQL ở mỗi request như Python, nên key bị thu hồi mất hiệu lực ngay. Khi PostgreSQL mất kết nối, key vừa kiểm tra xong được dùng tiếp tối đa `POLICY_STALE_MAX_S` giây, với điều kiện mã phiên bản trong Redis chưa đổi. Tài khoản PostgreSQL của Go chỉ được `SELECT` trên `api_keys`, `applications` và `provider_credentials`.
-- **FR-013-08**: Go dùng chung bộ đếm rate limit trong Redis với Python: cùng khóa, cùng đoạn Lua. App không được cộng thêm hạn mức khi traffic chia hai bên.
+- **FR-013-06**: Go dùng gói trong `POLICY_CACHE_TTL_S` giây. Mỗi request, Go so mã phiên bản cache trong Redis và lấy gói mới nếu mã đã đổi. Tên khóa Redis nằm trong gói, nên Go không cần cấu hình riêng. Khi không gọi được Python, Go dùng tiếp gói cũ tối đa `POLICY_STALE_MAX_S` giây, sau đó trả `503 SERVICE_UNAVAILABLE`.
+- **FR-013-07**: Go kiểm tra Gateway key trong PostgreSQL ở mỗi request như Python, nên key bị thu hồi mất hiệu lực ngay. Khi PostgreSQL mất kết nối, key vừa kiểm tra xong được dùng tiếp tối đa `POLICY_STALE_MAX_S` giây, với điều kiện mã phiên bản trong Redis chưa đổi. Go áp dụng điều này cho cả `GET /v1/models`, còn Python chỉ áp dụng cho chat. Tài khoản PostgreSQL của Go chỉ được `SELECT` trên `api_keys`, `applications` và `provider_credentials`.
+- **FR-013-08**: Go dùng chung bộ đếm rate limit trong Redis với Python: cùng khóa, cùng đoạn Lua. App không được cộng thêm hạn mức khi traffic chia hai bên. Mỗi request chỉ bị trừ một lần: Go trừ khi tự trả lời, Python trừ khi request được chuyển sang.
 
 - **FR-013-24**: Go tính số token đầu vào ước lượng, trần token đầu ra và chi phí giữ chỗ cho từng request. Kết quả và cách làm tròn phải bằng Python, kể cả khi giá đổi giữa lúc request đang chạy.
 
@@ -150,7 +150,7 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 ### An toàn dữ liệu
 
 - **FR-013-09**: Prompt phải được che PII và khóa bí mật trước khi gửi tới router hoặc hãng model. Lỗi hoặc quá thời gian khi che thì chặn request, không gửi bản gốc.
-- **FR-013-10**: Mẫu regex lấy từ một file xuất ra từ Python, kèm `SAFETY_RULES_VERSION` và SHA-256. Go từ chối khởi động nếu mã này khác với mã trong gói cấu hình.
+- **FR-013-10**: Mẫu regex lấy từ một file xuất ra từ Python, kèm `SAFETY_RULES_VERSION` và SHA-256. Mã này khác với mã trong gói cấu hình thì Go không tự phục vụ app đó mà chuyển request sang Python và ghi log lỗi, vì gói chỉ có theo từng app nên không kiểm tra được lúc khởi động.
 - **FR-013-11**: Regex chuẩn của Go không có lookaround, trong khi luật hiện tại dùng nhiều. Go dùng `regexp2` có giới hạn thời gian. Kết quả che và cờ an toàn phải giống Python trên toàn bộ tập mẫu.
 - **FR-013-12**: Log của Go không chứa prompt, câu trả lời, key hoặc nội dung lỗi gốc của provider.
 
@@ -187,7 +187,7 @@ Phiên bản tra ngày 24/12/2026, ghim trong `gateway/go.mod` khi bắt đầu 
 | Chuẩn hóa Unicode | `golang.org/x/text/unicode/norm` | v0.45.0 |
 | Log | `log/slog` có sẵn, xuất JSON | |
 | Số đo | `prometheus/client_golang` | v1.25.0 |
-| Kiểm thử | `testing` có sẵn, `testcontainers-go` cho PostgreSQL và Redis thật | v0.45.0 |
+| Kiểm thử | `testing` có sẵn. PostgreSQL và Redis thật lấy từ `P135_TEST_POSTGRES_URL`, `P135_TEST_REDIS_URL` như test Python, không cần `testcontainers-go` | |
 | Kiểm tra code | `golangci-lint`, `govulncheck` | v2.16.0, v1.11.0 |
 | Đóng gói | Docker nhiều bước, image distroless, chạy không cần root | |
 
@@ -299,7 +299,7 @@ SC-013-04 và SC-013-05 đã chốt theo [số đo gốc của Gateway Python](.
 | `\w` và chữ hoa thường của tiếng Việt khác nhau giữa hai ngôn ngữ | Mẫu chuẩn có tiếng Việt dạng dựng sẵn và dạng tổ hợp |
 | LiteLLM đang xử lý ngầm khác biệt giữa các hãng, nhất là Gemini | Ghi lại payload LiteLLM gửi đi làm mẫu chuẩn cho từng hãng |
 | Hai bản hiểu `\w`, `\b` và khoảng ký tự khác nhau | File luật ghi rõ từng lớp ký tự, không dùng ký hiệu tắt. Mỗi lần sửa `scripts/export_safety_golden.py` thì so thêm một tập ngẫu nhiên lớn. |
-| Sửa luật ở Python mà quên Go | Go không khởi động khi SHA-256 lệch, CI kiểm tra cả hai |
+| Sửa luật ở Python mà quên Go | Go chuyển request sang Python khi SHA-256 lệch, CI kiểm tra cả hai |
 | `regexp2` v2 còn mới | Đã chạy ở T11 và T12, kết quả giống Python trên toàn bộ mẫu và có giới hạn thời gian. Không cần quay về v1.12.0. |
 | Regex do Admin tự viết không chạy được ở Go | Python kiểm tra trước và đánh dấu app đó đi qua Python |
 

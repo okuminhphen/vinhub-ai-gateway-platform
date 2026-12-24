@@ -120,7 +120,9 @@ func TestLeaseDuringAnOutage(t *testing.T) {
 				finder.err, versions.value = test.failure, test.during
 				got, err := keys.Authenticate(t.Context(), bearer)
 
-				if test.allowed && (err != nil || got != caller) || !test.allowed && !errors.Is(err, ErrUnavailable) {
+				want := caller
+				want.ConfigVersion = test.before
+				if test.allowed && (err != nil || got != want) || !test.allowed && !errors.Is(err, ErrUnavailable) {
 					t.Errorf("Authenticate = %+v, %v", got, err)
 				}
 				if _, err := keys.Authenticate(t.Context(), "Bearer another"); !errors.Is(err, ErrUnavailable) {

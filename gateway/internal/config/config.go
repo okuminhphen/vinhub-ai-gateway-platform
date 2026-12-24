@@ -42,6 +42,9 @@ type Config struct {
 	// Địa chỉ FastAPI: nơi lấy gói cấu hình và nhận request mà Gateway Go chưa phục vụ được.
 	AIServiceURL url.URL `env:"AI_SERVICE_URL" envDefault:"http://127.0.0.1:8000"`
 
+	// Khóa riêng để ký token nội bộ, dạng "kid:base64url".
+	InternalAuthSigningKey string `env:"INTERNAL_AUTH_SIGNING_KEY"`
+
 	// Tài khoản này chỉ cần SELECT trên api_keys, applications và provider_credentials.
 	DatabaseURL string `env:"DATABASE_URL,notEmpty"`
 	// Đặt sao cho tổng số kết nối của FastAPI và các bản Gateway nhỏ hơn max_connections của PostgreSQL.
@@ -91,6 +94,8 @@ func (c Config) check() error {
 	case c.Environment == Production && c.RedisURL == "":
 		// Không có Redis thì mỗi bên đếm riêng, ứng dụng được gấp đôi hạn mức.
 		return errors.New("production requires REDIS_URL")
+	case c.Environment == Production && c.InternalAuthSigningKey == "":
+		return errors.New("production requires INTERNAL_AUTH_SIGNING_KEY")
 	}
 	return nil
 }

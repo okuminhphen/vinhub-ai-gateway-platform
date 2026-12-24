@@ -36,6 +36,8 @@ const (
 type Caller struct {
 	AppID string
 	KeyID string
+	// ConfigVersion là mã phiên bản cấu hình lúc kiểm tra key, rỗng khi chưa biết. Cả request dùng chung mã này.
+	ConfigVersion string
 }
 
 // KeyFinder tìm một key còn hiệu lực theo mã băm.
@@ -102,7 +104,7 @@ func (k *Keys) Authenticate(ctx context.Context, authorization string) (Caller, 
 		k.forget(hash)
 		return Caller{}, ErrAppDisabled
 	}
-	caller := Caller{AppID: row.ApplicationID, KeyID: row.ID}
+	caller := Caller{AppID: row.ApplicationID, KeyID: row.ID, ConfigVersion: version}
 	until := time.Now().Add(k.lease)
 	if row.ExpiresAt.Valid && row.ExpiresAt.Time.Before(until) {
 		until = row.ExpiresAt.Time

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,6 +9,8 @@ import httpx
 import pytest
 
 from tests.contract.conftest import RATE_LIMIT, App, Harness, wait_for
+
+pytestmark = pytest.mark.usefixtures("answered_without_python")
 
 CHAT = "/v1/chat/completions"
 BAD_KEY = {"Authorization": "Bearer not-a-gateway-key"}
@@ -26,15 +27,6 @@ ERROR_TYPES = {429: "rate_limit_error", 503: "server_error"}
 def app(running_gateway: Harness) -> App:
     """Dùng chung cho các ca bị từ chối trước khi trừ hạn mức."""
     return running_gateway.app()
-
-
-@pytest.fixture(autouse=True)
-def answered_without_python(request: pytest.FixtureRequest, gateway: Harness) -> Iterator[None]:
-    """Gateway Go phải tự trả lời mọi request bị từ chối ở đường vào, không nhờ Python."""
-    before = gateway.forwarded()
-    yield
-    if request.node.get_closest_marker("routed") is None:
-        assert gateway.forwarded() == before
 
 
 def post(gateway: Harness, headers: dict[str, str], body: Any = None, *, content: bytes | None = None) -> httpx.Response:
