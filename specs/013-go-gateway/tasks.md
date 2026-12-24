@@ -37,7 +37,6 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Mỗi hãng có mẫu cho văn bản, `temperature`, tool, kết quả tool và `response_format`.
     - Chạy lại cho ra file giống hệt.
     - File không chứa key.
-  - `request` là `null` khi LiteLLM từ chối tham số trước khi gửi (`tool_choice` với GPT 6.2).
   - File: `scripts/export_provider_golden.py`, `gateway/testdata/golden/providers/`, `tests/test_services/test_provider_golden.py`
 
 - [x] **T05. Đo riêng Gateway Python** · M · Cần trước: T01 · SC-013-04, 05
@@ -148,6 +147,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 - [ ] **T17. Gọi OpenAI, Anthropic, DeepSeek và Qwen** · M · Cần trước: T04, T09 · FR-013-16
   - Bốn hãng dùng chung định dạng, khác nhau ở một số trường.
+  - Trước khi làm, gọi model thật một lượt để xác nhận GPT 6.2 nhận `tool_choice`. Mẫu của T04 chỉ ghi nội dung gửi đi.
   - Xong khi:
     - Payload giống mẫu của T04 từng trường.
     - Phân loại lỗi giống Python cho timeout, 401, 402, 429, 5xx, mất kết nối và JSON hỏng.

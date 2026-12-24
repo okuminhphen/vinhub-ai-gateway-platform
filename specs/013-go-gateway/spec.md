@@ -304,11 +304,10 @@ SC-013-04 và SC-013-05 đã chốt theo [số đo gốc của Gateway Python](.
 
 ## Lỗi của bản Python mà Go không lặp lại
 
-`tests/contract` tìm ra hai lỗi có sẵn. Hai ca này đang đánh dấu `xfail` với bản Python.
+`tests/contract` tìm ra một lỗi có sẵn chưa sửa. Ca này đang đánh dấu `xfail` với bản Python.
 
 | Bản Python | Bản Go |
 |---|---|
-| Request có `tool_choice` tới `gpt-6.2-sol` hoặc `gpt-6.2-astra` trả `502 PROVIDER_ERROR` và không thử model khác. LiteLLM 1.110.2 chưa có hai model này trong danh sách nên tự từ chối, chưa gửi tới OpenAI. | Gửi `tool_choice` như với `gpt-5.6-luna`. Cần một lượt gọi model thật để xác nhận trước T17. |
 | Hãng không trả `usage` thì LiteLLM điền 0, nên trace ghi chi phí 0 USD. | Để trống usage và chi phí, tức là chưa đo. |
 
 ## Câu hỏi còn mở

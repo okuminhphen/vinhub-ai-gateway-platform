@@ -362,6 +362,10 @@ class LiteLLMProvider:
             # Khi suy nghĩ, DeepSeek đòi gửi lại reasoning_content ở mọi lượt sau và không cho ép gọi tool.
             options["extra_body"] = {"thinking": {"type": "disabled"}}
         options |= tool_options | output_options
+        if binding.vendor == "openai" and "tool_choice" in options:
+            # Model OpenAI chưa có trong danh sách của LiteLLM (gpt-6.2-*) bị coi là không nhận tool_choice, và
+            # LiteLLM báo lỗi trước khi gửi. Không dùng drop_params vì nó bỏ tool_choice mà không báo.
+            options["allowed_openai_params"] = ["tool_choice"]
         temperature = body.get("temperature")
         if temperature is not None and not _rejects_temperature(binding):
             if binding.vendor != "gemini" or "temperature" in (

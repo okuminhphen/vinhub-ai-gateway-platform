@@ -2503,7 +2503,61 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-sol",
+    "parallel_tool_calls": false,
+    "tool_choice": "auto",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tools_parallel_on",
@@ -2658,7 +2712,60 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-sol",
+    "tool_choice": "none",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tool_choice_required_one",
@@ -2709,7 +2816,60 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-sol",
+    "tool_choice": "required",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tool_choice_required_many",
@@ -2766,7 +2926,66 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-sol",
+    "tool_choice": "required",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     },
+     {
+      "function": {
+       "name": "get_time"
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tool_choice_named",
@@ -2828,7 +3047,71 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-sol",
+    "tool_choice": {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     },
+     {
+      "function": {
+       "name": "get_time"
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tool_results",
@@ -3575,7 +3858,86 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Trả lời ngắn gọn.",
+      "role": "system"
+     },
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-sol",
+    "response_format": {
+     "json_schema": {
+      "name": "weather",
+      "schema": {
+       "additionalProperties": false,
+       "properties": {
+        "note": {
+         "type": "string"
+        },
+        "temp": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "temp"
+       ],
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "json_schema"
+    },
+    "tool_choice": "required",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "text",
@@ -4100,7 +4462,61 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-astra",
+    "parallel_tool_calls": false,
+    "tool_choice": "auto",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tools_parallel_on",
@@ -4255,7 +4671,60 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-astra",
+    "tool_choice": "none",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tool_choice_required_one",
@@ -4306,7 +4775,60 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-astra",
+    "tool_choice": "required",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tool_choice_required_many",
@@ -4363,7 +4885,66 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-astra",
+    "tool_choice": "required",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     },
+     {
+      "function": {
+       "name": "get_time"
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tool_choice_named",
@@ -4425,7 +5006,71 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-astra",
+    "tool_choice": {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     },
+     {
+      "function": {
+       "name": "get_time"
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  },
  {
   "case": "tool_results",
@@ -5172,6 +5817,85 @@
     }
    ]
   },
-  "request": null
+  "request": {
+   "body": {
+    "max_completion_tokens": 2048,
+    "messages": [
+     {
+      "content": "Trả lời ngắn gọn.",
+      "role": "system"
+     },
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "gpt-6.2-astra",
+    "response_format": {
+     "json_schema": {
+      "name": "weather",
+      "schema": {
+       "additionalProperties": false,
+       "properties": {
+        "note": {
+         "type": "string"
+        },
+        "temp": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "temp"
+       ],
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "json_schema"
+    },
+    "tool_choice": "required",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
  }
 ]

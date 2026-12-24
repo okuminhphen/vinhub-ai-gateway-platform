@@ -376,12 +376,13 @@ class TestTools:
         [asked] = [part for part in parts if "functionCall" in part or "function_call" in part]
         assert "c3ludGhldGlj" in asked.values()
 
-    @pytest.mark.xfail(strict=True, reason="LiteLLM 1.110.2 không biết GPT 6.2 nên tự từ chối tool_choice")
     @pytest.mark.parametrize("name", ["gpt-6.2-sol", "gpt-6.2-astra"])
     def test_tool_choice_reaches_gpt_6_2(self, gateway: Harness, name: str) -> None:
         response = gateway.chat(gateway.app(name), self.QUESTION, model=model_id(name), tools=[TOOL], tool_choice="auto")
 
         assert response.status_code == 200, response.text
+        [call] = gateway.upstream.calls
+        assert (call.model, call.body["tool_choice"]) == (name, "auto")
 
     def test_unknown_call_id_is_routed_again(self, gateway: Harness) -> None:
         app = gateway.app(LUNA, GEMINI)
