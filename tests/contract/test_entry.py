@@ -41,6 +41,7 @@ def assert_error(
     assert response.status_code == status, response.text
     assert response.headers["x-request-id"].startswith("req_")
     assert response.headers["content-type"] == "application/json"
+    assert response.headers["x-content-type-options"] == "nosniff"
     body = response.json()
     assert set(body) == {"error"}
     error = body["error"]

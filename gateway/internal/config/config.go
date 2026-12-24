@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net/url"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -37,6 +38,8 @@ type Config struct {
 	LogLevel slog.Level `env:"GATEWAY_LOG_LEVEL" envDefault:"INFO"`
 	// Thời gian chờ request đang chạy khi tắt. Phải dài hơn thời gian tối đa của một request (60 giây).
 	ShutdownTimeout time.Duration `env:"GATEWAY_SHUTDOWN_TIMEOUT" envDefault:"70s"`
+	// Địa chỉ FastAPI: nơi lấy gói cấu hình và nhận request mà Gateway Go chưa phục vụ được.
+	AIServiceURL url.URL `env:"AI_SERVICE_URL" envDefault:"http://127.0.0.1:8000"`
 }
 
 // Load đọc và kiểm tra cấu hình.
@@ -47,6 +50,10 @@ func Load(environ map[string]string) (Config, error) {
 	}
 	if cfg.ShutdownTimeout <= 0 {
 		return Config{}, fmt.Errorf("read configuration: GATEWAY_SHUTDOWN_TIMEOUT must be positive")
+	}
+	if target := cfg.AIServiceURL; (target.Scheme != "http" && target.Scheme != "https") || target.Host == "" ||
+		target.Path != "" || target.RawQuery != "" || target.User != nil {
+		return Config{}, fmt.Errorf("read configuration: AI_SERVICE_URL must be an http(s) origin such as http://backend:8000")
 	}
 	return cfg, nil
 }

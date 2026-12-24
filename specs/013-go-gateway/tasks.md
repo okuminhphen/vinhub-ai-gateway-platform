@@ -112,7 +112,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 ## Chặng C. Đường vào `/v1`
 
-- [ ] **T13. Vỏ HTTP và chuyển tiếp sang Python** · M · Cần trước: T09 · FR-013-01, 03, 12
+- [x] **T13. Vỏ HTTP và chuyển tiếp sang Python** · M · Cần trước: T09 · FR-013-01, 03, 12
   - Mọi request `/v1` đi qua Go, tạm thời chuyển hết sang Python. Client ngắt kết nối thì hủy luôn lời gọi phía sau.
   - Xong khi:
     - `pytest tests/contract --gateway go` xanh toàn bộ nhờ chuyển tiếp.

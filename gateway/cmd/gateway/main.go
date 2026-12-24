@@ -52,7 +52,8 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 	}
 	logger.Info("listening", slog.String("address", listener.Addr().String()),
 		slog.String("env", string(cfg.Environment)), slog.String("safety_rules", rules.Version))
-	return httpapi.Serve(ctx, listener, httpapi.NewHandler(logger), logger, cfg.ShutdownTimeout)
+	handler := httpapi.NewHandler(httpapi.Options{Logger: logger, AIService: &cfg.AIServiceURL})
+	return httpapi.Serve(ctx, listener, handler, logger, cfg.ShutdownTimeout)
 }
 
 // checkHealth phục vụ HEALTHCHECK của Docker, vì image không có shell hoặc curl.

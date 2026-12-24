@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,7 +23,8 @@ import (
 func newTestServer(t *testing.T) (http.Handler, *bytes.Buffer) {
 	t.Helper()
 	log := &bytes.Buffer{}
-	return NewHandler(slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))), log
+	logger := slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	return NewHandler(Options{Logger: logger, AIService: &url.URL{Scheme: "http", Host: "127.0.0.1:1"}}), log
 }
 
 func call(handler http.Handler, method, target string, body string) *httptest.ResponseRecorder {
@@ -81,7 +83,7 @@ func TestLogsAndMetricsHoldNoRequestData(t *testing.T) {
 			t.Errorf("%s reached the log or the metrics", secret)
 		}
 	}
-	for _, want := range []string{`method="POST",route="unmatched",status="404"`, `method="OTHER"`, "go_goroutines", "process_"} {
+	for _, want := range []string{`method="POST",route="unmatched",status="404"`, `method="OTHER"`, `forwarded="false"`, "go_goroutines", "process_"} {
 		if !strings.Contains(metrics, want) {
 			t.Errorf("metrics lack %s", want)
 		}
