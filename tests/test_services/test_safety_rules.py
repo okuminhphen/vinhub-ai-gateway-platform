@@ -108,7 +108,7 @@ def test_every_masking_pattern_is_part_of_the_versioned_rules():
     ("Use gsk_FakeGroqKey1234567890abcdef123456 now", "Use [SECRET] now"),
     ("GitHub PAT ghp_FakeGitHubToken1234567890abcdefghij", "GitHub PAT [SECRET]"),
     ("AWS key " + "AKIA" + "IOSFODNN7EXAMPLE leaked", "AWS key [SECRET] leaked"),
-    ("Slack xoxb-123456789012-123456789012-FakeSlackToken1234", "Slack [SECRET]"),
+    ("Slack " + "xoxb-" + "123456789012-123456789012-FakeSlackToken1234", "Slack [SECRET]"),
     ("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.FakeSig12345", "Authorization: [SECRET]"),
     ("Xe 30A-123.45", "Xe [PLATE]"),
     ("Xe 59X1-12345", "Xe [PLATE]"),

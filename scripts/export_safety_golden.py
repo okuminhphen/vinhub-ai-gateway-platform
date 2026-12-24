@@ -474,7 +474,7 @@ def _lines(cases: Iterator[dict[str, Any]]) -> str:
     Chữ đầu của key giả được viết dạng escape, để công cụ quét secret không báo nhầm.
     """
     text = "[\n" + ",\n".join(json.dumps(case, ensure_ascii=False) for case in cases) + "\n]\n"
-    return text.replace("AKIA", r"\u0041KIA").replace("sk-", r"\u0073k-")
+    return re.sub("AKIA|AIza|sk-|xoxb-|ghp_|gsk_", lambda key: rf"\u{ord(key[0][0]):04x}{key[0][1:]}", text)
 
 
 def build(count: int = RANDOM_CASES) -> dict[str, str]:

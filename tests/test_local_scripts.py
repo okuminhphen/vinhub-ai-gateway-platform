@@ -49,6 +49,11 @@ def test_scan_text_reports_patterns_and_known_values_without_the_value():
     assert all("averylongpassword42" not in f.label for f in findings)
 
 
+def test_scan_text_reports_a_slack_token_like_github_does():
+    text = '{"note": "\u200bxoxb-' + '1234567890-abc644946345911"}'
+    assert [finding.label for finding in check_local.scan_text("sample.json", text, {})] == ["Slack token"]
+
+
 @pytest.mark.parametrize("text", ["OPENAI_API_KEY=sk-your-key-here", "AUTH_SECRET=change-me", "see sk-ant-short"])
 def test_scan_text_ignores_placeholders(text):
     assert check_local.scan_text(".env.example", text, {}) == []
