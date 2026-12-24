@@ -82,6 +82,9 @@ func TestCancelledRequestIsNotProcessed(t *testing.T) {
 
 // Request dài hợp lệ không được bị chặn oan vì giới hạn thời gian hay bộ nhớ của regex.
 func TestLongestPromptStillPasses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("the race detector is too slow for a test about time limits")
+	}
 	rules := loadRules(t)
 	for name, text := range map[string]string{
 		"prose":  strings.Repeat(customerNote, 600),
