@@ -1,6 +1,8 @@
 """Isolated PostgreSQL schemas for the G1 integration suite."""
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
@@ -15,12 +17,10 @@ from src.services.postgres_applications import PostgresApplicationStore
 from tests.fixtures.g1_integration_preview import build_demo_policy
 
 
-@pytest.fixture
-def postgres_url():
-    url = os.getenv("P135_TEST_POSTGRES_URL")
-    if not url:
-        pytest.skip("Set P135_TEST_POSTGRES_URL to a dedicated PostgreSQL test database")
-
+@contextmanager
+def isolated_schema() -> Iterator[str]:
+    """DSN of a throwaway schema in the test database. The schema is dropped on exit."""
+    url = os.environ["P135_TEST_POSTGRES_URL"]
     schema_name = f"g1_test_{uuid4().hex}"
     schema = sql.Identifier(schema_name)
     with open_postgres(url) as conn:
@@ -36,6 +36,14 @@ def postgres_url():
     finally:
         with open_postgres(url) as conn:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+
+
+@pytest.fixture
+def postgres_url():
+    if not os.getenv("P135_TEST_POSTGRES_URL"):
+        pytest.skip("Set P135_TEST_POSTGRES_URL to a dedicated PostgreSQL test database")
+    with isolated_schema() as url:
+        yield url
 
 
 @pytest.fixture
