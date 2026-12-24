@@ -6,5 +6,7 @@ server {
         default_type text/plain;
         try_files $uri =404;
     }
+    # Endpoint giữa các service, không bao giờ mở ra ngoài.
+    location ^~ /internal/ { return 404; }
     location / { return 308 https://${P135_DOMAIN}$request_uri; }
 }

@@ -20,6 +20,7 @@ from src.api.evaluations import router as evaluations_router
 from src.api.f02_audit import router as f02_audit_router
 from src.api.f02_routes import router as f02_router
 from src.api.gateway import router as gateway_router
+from src.api.internal_gateway import router as internal_gateway_router
 from src.api.observability import ObservabilitySources
 from src.api.observability import router as observability_router
 from src.api.policy_optimization import router as policy_optimization_router
@@ -351,6 +352,7 @@ app.include_router(trace_simulation_admin_router, prefix="/api/v1")
 app.include_router(evaluations_router, prefix="/api/v1")
 app.include_router(evaluation_app_router, prefix="/api/v1")
 app.include_router(gateway_router)
+app.include_router(internal_gateway_router)
 
 
 @app.exception_handler(OperationalError)
