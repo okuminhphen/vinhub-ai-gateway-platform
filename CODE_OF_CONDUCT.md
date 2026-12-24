@@ -23,7 +23,7 @@ cũng có thể đặt câu hỏi, mắc lỗi, và học — không bị chế 
 ## Báo cáo
 
 Gặp hành vi vi phạm, liên hệ riêng
-[@AI20K-Build-Phase/book-maintainers](https://github.com/orgs/AI20K-Build-Phase/teams/book-maintainers).
+[@okuminhphen](https://github.com/okuminhphen).
 Mọi báo cáo được xử lý kín và nghiêm túc.
 
 Maintainer có quyền xoá bình luận/commit vi phạm, và chặn tài khoản tái phạm.
