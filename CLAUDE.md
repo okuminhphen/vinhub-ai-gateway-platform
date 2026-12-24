@@ -50,8 +50,7 @@ Chạy `scripts/check_local.py` trước khi push: GitHub Actions hiện không 
 - **Prompts** — Nằm ở `prompts/*.md` (file ngoài, `{{placeholder}}`), gồm cả prompt classifier. KHÔNG nhúng
   prompt dài trong Python string.
 - **Guardrail Policy (F01/F03)** — Mỗi app có thể gắn nhiều Guardrail Policy. Gateway ghim các phiên bản đang áp dụng và dùng `guardrail_engine.py` để kiểm tra đầu vào, lọc egress/model và kiểm tra đầu ra. Một guardrail chặn thì yêu cầu bị chặn ở bước đó. Các quy tắc che PII được gộp. Khi app chưa gắn guardrail, luồng mặc định vẫn nhận diện prompt injection và che PII trước khi gọi provider.
-- **Logging hooks** — `.claude/.cursor/.codex/.gemini/.github` tự ghi prompt vào
-  `.ai-log/`. KHÔNG disable, KHÔNG bypass `--no-verify`.
+- **Logging hooks** — `.claude/.cursor/.codex/.gemini/.github` tự ghi prompt vào `.ai-log/` trên máy. Không gửi log đi nữa (chủ repo quyết 24/12/2026): KHÔNG chạy `scripts/setup_hooks.*`.
 
 ## Kiến trúc
 

@@ -97,16 +97,8 @@ Muốn chặn hẳn loại câu này (trả `400` trước khi gọi model), Adm
 
 Request ID `req_d0eeb9176a4e4f798e82e49149ca5720`.
 
-## Log prompt
-
-[`prompts-kien.jsonl`](prompts-kien.jsonl) là bản chép `.ai-log/session.jsonl` của Huy Kien (Claude Code, 08–12/12/2026): mỗi dòng một câu người dùng gửi cho AI, kèm thời gian, nhánh và commit. Hook Claude Code của dự án chỉ ghi sự kiện `UserPromptSubmit`, nên file có câu hỏi, không có câu trả lời của AI.
-
 ## Xem thêm
 
 - [Lý do chuyển từ classifier LLM sang Jev rồi sang router IRT](../g3/routing-journey.md)
 - [Kết quả đánh giá router IRT trên 304 câu test](../g3/evaluation-metrics.md#router-irt-v3-đang-chạy)
 - [Guardrails và che PII](../g3/guardrails-safety.md)
-
-[`claude-irt-router/`](claude-irt-router/) là hội thoại Claude Code của Huy Kien trong repo `irt-router` (09–12/12/2026), mỗi file một phiên. Mỗi dòng là một lượt nói: `role` là `user` (câu người dùng) hoặc `assistant` (câu trả lời của Claude). File không có output công cụ, và token/khóa API đã được thay bằng `[ĐÃ CHE]`. Phiên `eaa71a4d` nối tiếp phiên `787223cf` sau khi ngữ cảnh được tóm tắt, nên đầu file trùng một đoạn với cuối phiên trước.
-
-[`claude-irt-router/raw/`](claude-irt-router/raw/) là log gốc đầy đủ của 4 phiên đó, chép nguyên từ Claude Code: gồm cả lệnh Claude chạy, kết quả lệnh, log agent con và dữ liệu nội bộ của app (khoảng 9.900 dòng). Trước khi đưa lên, token/khóa API, giá trị `*_API_KEY` / `*_TOKEN` / `*_PASSWORD` và email cá nhân đã được thay bằng `[ĐÃ CHE]`; dữ liệu ảnh chụp màn hình nhúng trong log được thay bằng `[ẢNH ĐÃ BỎ]` (5 ảnh trình duyệt trong `tool-results/` đã được xem và giữ lại). Log phiên `f398f154` là bản chụp lúc 12/12, chưa có đoạn cuối của phiên.
