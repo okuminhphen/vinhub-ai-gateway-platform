@@ -4,6 +4,7 @@
 **Ngày**: 2026-12-24
 **Trạng thái**: Chủ repo đã đồng ý hướng tách hai service. Chi tiết còn là bản nháp, chưa có code Go.
 **Nghiệp vụ**: F01 (định tuyến và gọi model), đọc cấu hình F02/F03, ghi trace F04
+**Triển khai**: [Kế hoạch](plan.md) · [Danh sách việc](tasks.md)
 
 ## Mục tiêu
 
@@ -62,7 +63,9 @@ flowchart LR
 
 Ba quyết định định hình cách làm:
 
-**Giai đoạn 1: Python tính cấu hình, Go chỉ dùng.** Luật chọn policy, đối chiếu catalog, khoảng giá và fingerprint nằm trong năm file Python dài khoảng 1.800 dòng và còn thay đổi. Viết lại ngay bằng Go sẽ có hai bản luật chạy cùng lúc và dễ lệch nhau. Python mở một endpoint nội bộ trả gói cấu hình đã tính xong theo app. Go giữ gói đó trong bộ nhớ vài giây và xóa khi Redis báo policy đổi. Python không nằm trên đường đi của từng request.
+**Giai đoạn 1: Python tính cấu hình, Go chỉ dùng.** Luật chọn policy, đối chiếu catalog, khoảng giá và fingerprint nằm trong năm file Python dài khoảng 1.800 dòng và còn thay đổi. Viết lại ngay bằng Go sẽ có hai bản luật chạy cùng lúc và dễ lệch nhau. Python mở một endpoint nội bộ trả gói cấu hình đã tính xong theo app. Go giữ gói đó trong bộ nhớ vài giây và bỏ đi khi mã phiên bản trong Redis đổi. Python không nằm trên đường đi của từng request.
+
+Trần token đầu ra và chi phí giữ chỗ phụ thuộc độ dài từng request, nên Go tự tính phần này.
 
 **Trường hợp chưa hỗ trợ thì chuyển nguyên request sang Python.** Gói cấu hình ghi rõ app có dùng tính năng Go chưa làm hay không, ví dụ A/B routing hoặc policy đời cũ. Go chuyển request trước khi trừ rate limit và trước khi gọi model, nên không bị tính hai lần. Nhờ vậy đưa Go vào chạy sớm được, rồi mở rộng dần.
 
@@ -105,7 +108,7 @@ Hiện `/route`, `/latency` và `/models` của router không kiểm tra token, 
 | `routing` | Lọc model, gọi router IRT, model dự phòng, ngắt mạch | `safety`, `providers` |
 | `traces` | Tính chi phí, đẩy trace, dự phòng khi Redis lỗi | `routing` |
 | `response-cache` | Đọc và ghi cache chung định dạng với Python | `routing` |
-| `cutover` | So song song, tăng tỷ lệ, gỡ `/v1` khỏi Python | Tất cả khối trên |
+| `cutover` | So song song, tăng tỷ lệ, gỡ route `/v1` khỏi Python. Code phía sau giữ lại cho Playground tới giai đoạn 2. | Tất cả khối trên |
 | `streaming` | Hỗ trợ `stream: true`, có đặc tả riêng | `cutover` |
 | `admin-api` | Giai đoạn 2: đăng nhập, app, catalog, policy, guardrail, theo dõi request | `cutover` |
 
@@ -131,16 +134,18 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 
 - **FR-013-04**: Python cung cấp `GET /internal/v1/gateway-config/{app_id}`, yêu cầu token nội bộ. Nginx không mở đường dẫn này ra ngoài.
 - **FR-013-05**: Gói cấu hình gồm phiên bản policy, `config_hash`, `activation_id`, guardrail đang gắn, các model đã qua đối chiếu catalog kèm khoảng giá, giới hạn, quyền egress, fingerprint và danh sách lý do Go chưa phục vụ được. Gói chỉ chứa tên tham chiếu của key provider, không chứa key.
-- **FR-013-06**: Go dùng gói trong `POLICY_CACHE_TTL_S` giây. Khi không gọi được Python, Go dùng tiếp gói cũ tối đa `POLICY_STALE_MAX_S` giây, sau đó trả `503 SERVICE_UNAVAILABLE`.
-- **FR-013-07**: Go kiểm tra Gateway key trong PostgreSQL ở mỗi request như Python, nên key bị thu hồi mất hiệu lực ngay. Tài khoản PostgreSQL của Go chỉ được `SELECT` trên `api_keys`, `applications` và `provider_credentials`.
+- **FR-013-06**: Go dùng gói trong `POLICY_CACHE_TTL_S` giây. Mỗi request, Go so mã phiên bản cache trong Redis và lấy gói mới nếu mã đã đổi. Khi không gọi được Python, Go dùng tiếp gói cũ tối đa `POLICY_STALE_MAX_S` giây, sau đó trả `503 SERVICE_UNAVAILABLE`.
+- **FR-013-07**: Go kiểm tra Gateway key trong PostgreSQL ở mỗi request như Python, nên key bị thu hồi mất hiệu lực ngay. Khi PostgreSQL mất kết nối, key vừa kiểm tra xong được dùng tiếp tối đa `POLICY_STALE_MAX_S` giây, với điều kiện mã phiên bản trong Redis chưa đổi. Tài khoản PostgreSQL của Go chỉ được `SELECT` trên `api_keys`, `applications` và `provider_credentials`.
 - **FR-013-08**: Go dùng chung bộ đếm rate limit trong Redis với Python: cùng khóa, cùng đoạn Lua. App không được cộng thêm hạn mức khi traffic chia hai bên.
+
+- **FR-013-24**: Go tính số token đầu vào ước lượng, trần token đầu ra và chi phí giữ chỗ cho từng request. Kết quả và cách làm tròn phải bằng Python, kể cả khi giá đổi giữa lúc request đang chạy.
 
 ### Token nội bộ
 
-- **FR-013-20**: Gateway ký token bằng khóa riêng Ed25519. AI service chỉ giữ khóa công khai, nên không tự tạo được token.
+- **FR-013-20**: Bên gọi ký token bằng khóa riêng Ed25519, bên nhận chỉ giữ khóa công khai. Mỗi bên gọi có khóa và mã khóa (`kid`) riêng. Trong giai đoạn 1, FastAPI cũng ký khi gọi router, vì Playground vẫn chạy ở đó.
 - **FR-013-21**: Token có hạn tối đa 60 giây và ghi rõ service nhận. Khi request thay mặt một người dùng, token kèm mã người dùng, vai trò và app được phép.
-- **FR-013-22**: AI service từ chối request thiếu token, sai chữ ký, hết hạn hoặc sai service nhận, trả `401`. Chỉ `/health` không cần token.
-- **FR-013-23**: Hỗ trợ hai khóa công khai cùng lúc để đổi khóa mà không phải dừng dịch vụ.
+- **FR-013-22**: AI service từ chối request thiếu token, sai chữ ký, hết hạn hoặc sai service nhận, trả `401`. Chỉ `/health` không cần token. Trong giai đoạn 1, yêu cầu này áp dụng cho router và các đường dẫn `/internal/` của FastAPI, vì dashboard vẫn gọi thẳng `/api/v1`.
+- **FR-013-23**: Bên nhận chấp nhận nhiều khóa công khai cùng lúc để đổi khóa mà không phải dừng dịch vụ. Thiếu cấu hình khóa thì chỉ được bỏ qua kiểm tra ở `APP_ENV=development`.
 
 ### An toàn dữ liệu
 
@@ -154,6 +159,7 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 - **FR-013-13**: Với cùng gói cấu hình và cùng phản hồi của router, Go chọn cùng model, cùng thứ tự dự phòng và cùng lý do loại model như Python.
 - **FR-013-14**: Chỉ thử model dự phòng theo `fallback_on`. Phản hồi rỗng luôn thử model tiếp theo. Hết giờ sau khi đã gọi ít nhất một model thì trả `504 GATEWAY_TIMEOUT`.
 - **FR-013-15**: Router lỗi thì dùng `ROUTER_DEFAULT_MODEL`, sau đó xếp theo giá.
+- **FR-013-25**: Sau mỗi lượt gọi model, Go báo độ trễ cho router qua `POST /latency` như Python. Việc báo lỗi không ảnh hưởng câu trả lời.
 - **FR-013-16**: Go chỉ gọi endpoint chính thức của từng hãng và chỉ dùng key đúng hãng. Biến đổi địa chỉ provider để kiểm thử chỉ có tác dụng khi `APP_ENV=test`.
 
 ### Trace và chi phí
@@ -220,14 +226,14 @@ tests/contract/                kiểm thử HTTP cho cả hai bản
 
 ```powershell
 go -C gateway build ./...
-go -C gateway test -race ./...
+go -C gateway test ./...
 go -C gateway vet ./...
 Push-Location gateway; golangci-lint run; Pop-Location
-.\.venv\Scripts\python.exe -m pytest tests/contract -v --gateway-url http://127.0.0.1:8000
-.\.venv\Scripts\python.exe -m pytest tests/contract -v --gateway-url http://127.0.0.1:8100
+.\.venv\Scripts\python.exe -m pytest tests/contract -v --gateway python
+.\.venv\Scripts\python.exe -m pytest tests/contract -v --gateway go
 ```
 
-Python nghe cổng 8000, Go nghe cổng 8100. CI thêm một job Go và chạy `tests/contract` với cả hai bản.
+Python nghe cổng 8000, Go nghe cổng 8100. CI thêm một job Go và chạy `tests/contract` với cả hai bản. Kiểm tra tranh chấp dữ liệu (`go test -race`) chạy trong CI trên Linux, vì trên Windows cần cài thêm trình biên dịch C.
 
 ## Phong cách code
 
@@ -262,7 +268,7 @@ func (h *Handler) complete(ctx context.Context, caller auth.Caller, req ChatRequ
 | Mẫu chuẩn | PII, injection, guardrail, chi phí, payload từng hãng | Python sinh cặp vào và ra, Go phải cho kết quả giống hệt |
 | Hợp đồng | Hành vi HTTP | `tests/contract` với provider và router giả lập, PostgreSQL và Redis thật |
 | So song song | Quyết định định tuyến | Phát cùng 1.000 request vào hai bản, so model, chuỗi dự phòng, chi phí |
-| Tải | Hiệu năng | Bộ phát tải ở máy riêng, tắt điều tiết Nginx, đo CPU và RAM từng container |
+| Tải | Hiệu năng | Python và Go chạy container Linux với cùng mức CPU, router và provider giả. Đo CPU và RAM của riêng container Gateway. |
 
 Mọi bài kiểm thử tự động dùng provider giả lập. Gọi model thật chỉ để thử nhanh trước khi chuyển traffic và cần chủ repo đồng ý vì tốn tiền.
 
@@ -281,7 +287,7 @@ Mọi bài kiểm thử tự động dùng provider giả lập. Gọi model th�
 - **SC-013-05**: Ở 65 request/giây, thời gian Gateway thêm vào có p95 không quá 15 ms, không tính router và provider. RAM mỗi tiến trình không quá 128 MiB.
 - **SC-013-06**: Tăng traffic theo các mức 5%, 25%, 50%, 100%. Mỗi mức giữ ít nhất 24 giờ, tỷ lệ lỗi không cao hơn Python.
 - **SC-013-07**: Đưa tỷ lệ về 0% bằng cấu hình Nginx mất không quá một phút.
-- **SC-013-08**: AI service trả `401` cho mọi endpoint ngoài `/health` khi không có token hợp lệ.
+- **SC-013-08**: Router trả `401` cho mọi endpoint ngoài `/health`, và FastAPI trả `401` cho `/internal/`, khi không có token hợp lệ. Phần còn lại của FastAPI áp dụng ở giai đoạn 2.
 
 SC-013-04 và SC-013-05 là mục tiêu đề xuất, chưa có số đo làm căn cứ. Chốt lại sau khối `contract-tests`.
 
