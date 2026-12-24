@@ -1,15 +1,26 @@
-# Đặc tả: Gateway Go cho `/v1`
+# Đặc tả: Gateway service (Go) và AI service (FastAPI)
 
 **Mã**: `013-go-gateway`
 **Ngày**: 2026-12-24
-**Trạng thái**: Bản nháp, chờ chủ repo duyệt. Chưa có code Go.
+**Trạng thái**: Chủ repo đã đồng ý hướng tách hai service. Chi tiết còn là bản nháp, chưa có code Go.
 **Nghiệp vụ**: F01 (định tuyến và gọi model), đọc cấu hình F02/F03, ghi trace F04
 
 ## Mục tiêu
 
-Tách phần nhận và xử lý request của ứng dụng (`/v1`) thành một dịch vụ Go. FastAPI giữ phần AI và quản trị. Ứng dụng đang gọi VinHub không phải đổi gì.
+Tách VinHub thành hai service:
 
-Hoàn thành khi:
+| | Gateway service (Go) | AI service (FastAPI) |
+|---|---|---|
+| Việc chính | Nhận mọi request từ ứng dụng và dashboard, gọi model, trả kết quả | Chọn model, đánh giá chất lượng, đề xuất policy |
+| Gồm | `/v1`, đăng nhập, Gateway key, app, catalog, policy, guardrail, theo dõi request | Router IRT, Evaluation, Policy Advisor, A/B, mô phỏng |
+| Ai gọi được | Bên ngoài, qua Nginx | Chỉ Gateway service |
+
+Ứng dụng và dashboard đang dùng VinHub không phải đổi gì. Việc chuyển làm theo hai giai đoạn:
+
+1. **Giai đoạn 1: `/v1`.** Đây là phần có tải và được lợi nhiều nhất.
+2. **Giai đoạn 2: phần quản trị**, khoảng 64 endpoint của `/api/v1`. Chỉ bắt đầu khi giai đoạn 1 giữ 100% traffic ổn định. Trước khi làm cần bổ sung yêu cầu chi tiết vào đặc tả này.
+
+Giai đoạn 1 hoàn thành khi:
 
 - Toàn bộ traffic `/v1` chạy qua Go, và cùng một bộ kiểm thử hợp đồng chạy xanh trên cả Python lẫn Go.
 - Có số đo Python và Go trên cùng máy, cùng tải, để biết việc chuyển đổi được bao nhiêu.
@@ -23,42 +34,60 @@ Lợi ích đầy đủ chỉ có ở request chọn model cụ thể, request t
 
 ## Giả định
 
-1. Chỉ chuyển `/v1/models` và `/v1/chat/completions`. `/api/v1` và Playground ở lại Python.
-2. Python vẫn là nơi duy nhất chạy migration và quyết định policy nào hợp lệ.
-3. PostgreSQL, Redis, Nginx và router IRT giữ nguyên.
-4. Production chạy với `TRACE_ASYNC_ENABLED=true` và có Redis.
+1. Trong giai đoạn 1, `/api/v1` và Playground vẫn ở Python.
+2. Trong giai đoạn 1, Python là nơi duy nhất chạy migration và quyết định policy nào hợp lệ. Hai việc này sang Go ở giai đoạn 2.
+3. PostgreSQL, Redis, Nginx, router IRT và dashboard Next.js giữ nguyên.
+4. Hai service dùng chung một PostgreSQL. Mỗi bảng chỉ có một service được ghi.
+5. Production chạy với `TRACE_ASYNC_ENABLED=true` và có Redis.
 
 ## Kiến trúc
+
+Sơ đồ giai đoạn 1. Khi giai đoạn 2 xong, Nginx chỉ còn trỏ tới Go và FastAPI chỉ nhận request từ Go.
 
 ```mermaid
 flowchart LR
     App[Ứng dụng] --> N[Nginx]
-    N -->|/v1, theo tỷ lệ| G[Gateway Go]
-    N -->|/v1, phần còn lại| P[FastAPI]
-    N -->|/api/v1| P
-    G -->|cấu hình theo app| P
-    G -->|request chưa hỗ trợ| P
-    G -->|key, quyền app| DB[(PostgreSQL)]
-    G -->|rate limit, trace| R[(Redis)]
-    G -->|chọn model| I[Router IRT]
+    N -->|"/v1, theo tỷ lệ"| G[Gateway Go]
+    N -->|"/v1, phần còn lại"| P[FastAPI]
+    N -->|"/api/v1"| P
+    G -->|"cấu hình theo app"| P
+    G -->|"request chưa hỗ trợ"| P
+    G -->|"key, quyền app"| DB[(PostgreSQL)]
+    G -->|"rate limit, trace"| R[(Redis)]
+    G -->|"chọn model"| I[Router IRT]
     G --> L[Các hãng model]
-    R -->|ghi trace theo lô| P
+    R -->|"ghi trace theo lô"| P
     P --> DB
 ```
 
 Ba quyết định định hình cách làm:
 
-**Python tính cấu hình, Go chỉ dùng.** Luật chọn policy, đối chiếu catalog, khoảng giá và fingerprint nằm trong năm file Python dài khoảng 1.800 dòng và còn thay đổi. Viết lại bằng Go sẽ có hai bản luật dễ lệch nhau. Python mở một endpoint nội bộ trả gói cấu hình đã tính xong theo app. Go giữ gói đó trong bộ nhớ vài giây và xóa khi Redis báo policy đổi. Python không nằm trên đường đi của từng request.
+**Giai đoạn 1: Python tính cấu hình, Go chỉ dùng.** Luật chọn policy, đối chiếu catalog, khoảng giá và fingerprint nằm trong năm file Python dài khoảng 1.800 dòng và còn thay đổi. Viết lại ngay bằng Go sẽ có hai bản luật chạy cùng lúc và dễ lệch nhau. Python mở một endpoint nội bộ trả gói cấu hình đã tính xong theo app. Go giữ gói đó trong bộ nhớ vài giây và xóa khi Redis báo policy đổi. Python không nằm trên đường đi của từng request.
 
 **Trường hợp chưa hỗ trợ thì chuyển nguyên request sang Python.** Gói cấu hình ghi rõ app có dùng tính năng Go chưa làm hay không, ví dụ A/B routing hoặc policy đời cũ. Go chuyển request trước khi trừ rate limit và trước khi gọi model, nên không bị tính hai lần. Nhờ vậy đưa Go vào chạy sớm được, rồi mở rộng dần.
 
 **Trace đi qua Redis Stream có sẵn.** Python đã có luồng đọc `vinhub:f04:traces` và ghi PostgreSQL theo lô. Go chỉ cần đẩy đúng JSON của `RequestTrace` vào stream đó.
 
+### AI service chạy thành hai tiến trình
+
+Cùng một service nhưng tách tiến trình, vì tải khác hẳn nhau:
+
+- **Router IRT**: mọi request `auto` đều đi qua và tốn nhiều CPU, nên chạy nhiều bản.
+- **Phần còn lại**: ít người dùng, một bản là đủ. Một lượt đánh giá nặng không làm chậm request của khách.
+
+### Xác thực giữa hai service
+
+Gateway xác định người gọi là ai và có quyền gì. AI service chỉ xác nhận request đến từ Gateway, không giữ mật khẩu và không tự đăng nhập ai.
+
+Hiện `/route`, `/latency` và `/models` của router không kiểm tra token, chỉ dựa vào mạng riêng. Đặc tả này bổ sung token cho các endpoint đó.
+
 ### Phương án đã loại
 
 | Phương án | Lý do loại |
 |---|---|
-| Viết lại toàn bộ backend | 99 endpoint. Phần lớn là quản trị và đánh giá, ít traffic và không cần Go. |
+| Viết lại toàn bộ trong một lần | 99 endpoint. Lâu mới chạy được bản đầu tiên và khó tìm nguyên nhân khi lỗi. |
+| Gin hoặc Fiber thay cho chi | Gin dùng kiểu context riêng. Fiber không chạy trên `net/http`, nên kém tương thích với thư viện chuẩn. |
+| ORM như GORM | Repo đang dùng SQL thuần. `sqlc` giữ nguyên câu SQL và vẫn kiểm tra kiểu lúc biên dịch. |
 | Go đọc thẳng bảng policy rồi tự tính | Hai bản luật F03 phải giữ khớp, kể cả hash và làm tròn tiền. |
 | Go chỉ chuyển tiếp, Python vẫn xử lý | Thêm một chặng mà không giảm tải cho Python. |
 
@@ -67,7 +96,8 @@ Ba quyết định định hình cách làm:
 | Khối | Trách nhiệm | Cần có trước |
 |---|---|---|
 | `contract-tests` | Kiểm thử HTTP chạy được với cả hai bản, và số đo gốc của Python | Không |
-| `runtime-config` | Endpoint nội bộ của Python trả gói cấu hình theo app | Không |
+| `internal-auth` | Token nội bộ giữa hai service, áp dụng cho cả router IRT | Không |
+| `runtime-config` | Endpoint nội bộ của Python trả gói cấu hình theo app | `internal-auth` |
 | `gw-core` | HTTP, xác thực key, rate limit, kiểm tra schema, `/v1/models`, chuyển tiếp sang Python | `contract-tests`, `runtime-config` |
 | `safety` | Che PII, nhận diện prompt injection, guardrail | `gw-core` |
 | `providers` | Gọi OpenAI, Anthropic, DeepSeek, Qwen, Gemini | `gw-core` |
@@ -75,10 +105,12 @@ Ba quyết định định hình cách làm:
 | `traces` | Tính chi phí, đẩy trace, dự phòng khi Redis lỗi | `routing` |
 | `response-cache` | Đọc và ghi cache chung định dạng với Python | `routing` |
 | `cutover` | So song song, tăng tỷ lệ, gỡ `/v1` khỏi Python | Tất cả khối trên |
+| `streaming` | Hỗ trợ `stream: true`, có đặc tả riêng | `cutover` |
+| `admin-api` | Giai đoạn 2: đăng nhập, app, catalog, policy, guardrail, theo dõi request | `cutover` |
 
 **Điểm dừng sau `contract-tests`.** Bài đo trước gộp CPU của Gateway, PostgreSQL, Redis, Nginx và bộ phát tải, nên chưa biết riêng Gateway Python tốn bao nhiêu. Nếu đo riêng cho thấy phần này nhỏ, mục tiêu hiệu năng bên dưới phải sửa trước khi viết tiếp.
 
-Streaming cần đặc tả riêng sau `cutover`. Gateway hiện khôi phục và lọc PII trên câu trả lời hoàn chỉnh. Khi phát từng đoạn, một số điện thoại có thể bị cắt đôi giữa hai đoạn, nên phải thiết kế lại phần này.
+Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII trên câu trả lời hoàn chỉnh. Khi phát từng đoạn, một số điện thoại có thể bị cắt đôi giữa hai đoạn, nên phải thiết kế lại phần này.
 
 ## Yêu cầu
 
@@ -96,11 +128,18 @@ Streaming cần đặc tả riêng sau `cutover`. Gateway hiện khôi phục v�
 
 ### Cấu hình và quyền
 
-- **FR-013-04**: Python cung cấp `GET /internal/v1/gateway-config/{app_id}`, yêu cầu token nội bộ riêng. Nginx không mở đường dẫn này ra ngoài.
+- **FR-013-04**: Python cung cấp `GET /internal/v1/gateway-config/{app_id}`, yêu cầu token nội bộ. Nginx không mở đường dẫn này ra ngoài.
 - **FR-013-05**: Gói cấu hình gồm phiên bản policy, `config_hash`, `activation_id`, guardrail đang gắn, các model đã qua đối chiếu catalog kèm khoảng giá, giới hạn, quyền egress, fingerprint và danh sách lý do Go chưa phục vụ được. Gói chỉ chứa tên tham chiếu của key provider, không chứa key.
 - **FR-013-06**: Go dùng gói trong `POLICY_CACHE_TTL_S` giây. Khi không gọi được Python, Go dùng tiếp gói cũ tối đa `POLICY_STALE_MAX_S` giây, sau đó trả `503 SERVICE_UNAVAILABLE`.
 - **FR-013-07**: Go kiểm tra Gateway key trong PostgreSQL ở mỗi request như Python, nên key bị thu hồi mất hiệu lực ngay. Tài khoản PostgreSQL của Go chỉ được `SELECT` trên `api_keys`, `applications` và `provider_credentials`.
 - **FR-013-08**: Go dùng chung bộ đếm rate limit trong Redis với Python: cùng khóa, cùng đoạn Lua. App không được cộng thêm hạn mức khi traffic chia hai bên.
+
+### Token nội bộ
+
+- **FR-013-20**: Gateway ký token bằng khóa riêng Ed25519. AI service chỉ giữ khóa công khai, nên không tự tạo được token.
+- **FR-013-21**: Token có hạn tối đa 60 giây và ghi rõ service nhận. Khi request thay mặt một người dùng, token kèm mã người dùng, vai trò và app được phép.
+- **FR-013-22**: AI service từ chối request thiếu token, sai chữ ký, hết hạn hoặc sai service nhận, trả `401`. Chỉ `/health` không cần token.
+- **FR-013-23**: Hỗ trợ hai khóa công khai cùng lúc để đổi khóa mà không phải dừng dịch vụ.
 
 ### An toàn dữ liệu
 
@@ -124,34 +163,55 @@ Streaming cần đặc tả riêng sau `cutover`. Gateway hiện khôi phục v�
 
 ## Công nghệ
 
-| Việc | Lựa chọn |
-|---|---|
-| HTTP | `net/http` chuẩn, không framework |
-| PostgreSQL | `jackc/pgx` v5 |
-| Redis | `redis/go-redis` v9 |
-| Regex có lookaround | `dlclark/regexp2` |
-| Tiền | `shopspring/decimal` |
-| Chuẩn hóa Unicode | `golang.org/x/text/unicode/norm` |
-| Gọi model | HTTP trực tiếp, không dùng LiteLLM |
+Phiên bản tra ngày 24/12/2026, ghim lại trong `go.mod` lúc bắt đầu. Máy hiện chưa cài Go.
 
-Phiên bản Go và thư viện được ghim trong `go.mod` lúc bắt đầu. Máy hiện chưa cài Go.
+| Việc | Lựa chọn | Phiên bản |
+|---|---|---|
+| Ngôn ngữ | Go | 1.27.5 |
+| HTTP | `go-chi/chi` trên `net/http` | v5.5.0 |
+| PostgreSQL | `jackc/pgx` | v5.13.0 |
+| Truy vấn | `sqlc` sinh code Go từ SQL | v1.32.0 |
+| Redis | `redis/go-redis` | v9.24.1 |
+| Cấu hình | `caarlos0/env` đọc biến môi trường | v11.4.2 |
+| Token nội bộ | `golang-jwt/jwt`, thuật toán EdDSA | v5.4.0 |
+| Mật khẩu (giai đoạn 2) | `golang.org/x/crypto/scrypt`, đọc được hash hiện có | v0.62.0 |
+| Regex có lookaround | `dlclark/regexp2` | v2.16.1 |
+| Tiền | `shopspring/decimal` | v1.6.0 |
+| Chuẩn hóa Unicode | `golang.org/x/text/unicode/norm` | v0.45.0 |
+| Log | `log/slog` có sẵn, xuất JSON | |
+| Số đo | `prometheus/client_golang` | v1.25.0 |
+| Kiểm thử | `testing` có sẵn, `testcontainers-go` cho PostgreSQL và Redis thật | v0.45.0 |
+| Kiểm tra code | `golangci-lint`, `govulncheck` | v2.16.0, v1.11.0 |
+| Đóng gói | Docker nhiều bước, image distroless, chạy không cần root | |
+
+Gọi model bằng HTTP trực tiếp, không dùng LiteLLM hoặc SDK của hãng. Ngắt mạch provider tự viết để giống hành vi hiện tại.
+
+Schema `/v1` kiểm tra bằng code viết tay, vì phải trả đúng mã lỗi và thứ tự lỗi như Python.
 
 ## Cấu trúc thư mục
 
 ```text
-gateway/
-  cmd/gateway/main.go      khởi động, đọc biến môi trường
-  internal/httpapi/        handler, schema, lỗi
-  internal/auth/           Gateway key, rate limit
-  internal/runtimeconfig/  lấy và giữ gói cấu hình
-  internal/safety/         PII, injection, guardrail
-  internal/routing/        lọc model, router IRT, dự phòng
-  internal/provider/       một file cho mỗi hãng
-  internal/trace/          chi phí, stream, file tạm
-  testdata/golden/         mẫu vào và ra sinh từ Python
-src/api/internal_gateway.py   endpoint gói cấu hình
-tests/contract/               kiểm thử HTTP cho cả hai bản
+gateway/                       Gateway service (Go)
+  cmd/gateway/main.go          khởi động, tắt êm
+  internal/config/             đọc biến môi trường
+  internal/httpapi/            route chi, middleware, schema, lỗi
+  internal/auth/               Gateway key, rate limit, token nội bộ
+  internal/runtimeconfig/      lấy và giữ gói cấu hình
+  internal/safety/             PII, injection, guardrail
+  internal/routing/            lọc model, gọi router IRT, dự phòng
+  internal/provider/           một file cho mỗi hãng
+  internal/trace/              chi phí, stream, file tạm
+  internal/store/              code do sqlc sinh ra
+  queries/                     câu SQL cho sqlc
+  testdata/golden/             mẫu vào và ra sinh từ Python
+  sqlc.yaml, .golangci.yml, Dockerfile
+src/                           FastAPI, thu gọn dần thành AI service
+src/api/internal_gateway.py    endpoint gói cấu hình
+router/                        Router IRT, thuộc AI service
+tests/contract/                kiểm thử HTTP cho cả hai bản
 ```
+
+`internal/` là quy ước của Go: code trong đó không cho dự án khác import.
 
 ## Lệnh
 
@@ -159,6 +219,7 @@ tests/contract/               kiểm thử HTTP cho cả hai bản
 go -C gateway build ./...
 go -C gateway test -race ./...
 go -C gateway vet ./...
+Push-Location gateway; golangci-lint run; Pop-Location
 .\.venv\Scripts\python.exe -m pytest tests/contract -v --gateway-url http://127.0.0.1:8000
 .\.venv\Scripts\python.exe -m pytest tests/contract -v --gateway-url http://127.0.0.1:8100
 ```
@@ -206,7 +267,7 @@ Mọi bài kiểm thử tự động dùng provider giả lập. Gọi model th�
 
 - **Luôn làm**: thêm ca vào `tests/contract` khi đổi hành vi `/v1`. Sinh lại mẫu chuẩn khi đổi luật an toàn. Chạy kiểm thử của cả hai bản trước khi push.
 - **Hỏi trước**: đổi schema PostgreSQL, đổi hợp đồng `/v1`, thêm thư viện Go ngoài bảng trên, gọi model thật, tăng tỷ lệ traffic trên production.
-- **Không làm**: gửi prompt chưa che ra ngoài, ghi key hoặc prompt vào log, chạy migration từ Go, xóa `/v1` của Python trước khi Go giữ 100% traffic ổn định trong bảy ngày.
+- **Không làm**: gửi prompt chưa che ra ngoài, ghi key hoặc prompt vào log, chạy migration từ Go trong giai đoạn 1, xóa `/v1` của Python trước khi Go giữ 100% traffic ổn định trong bảy ngày.
 
 ## Tiêu chí hoàn thành
 
@@ -217,6 +278,7 @@ Mọi bài kiểm thử tự động dùng provider giả lập. Gọi model th�
 - **SC-013-05**: Ở 65 request/giây, thời gian Gateway thêm vào có p95 không quá 15 ms, không tính router và provider. RAM mỗi tiến trình không quá 128 MiB.
 - **SC-013-06**: Tăng traffic theo các mức 5%, 25%, 50%, 100%. Mỗi mức giữ ít nhất 24 giờ, tỷ lệ lỗi không cao hơn Python.
 - **SC-013-07**: Đưa tỷ lệ về 0% bằng cấu hình Nginx mất không quá một phút.
+- **SC-013-08**: AI service trả `401` cho mọi endpoint ngoài `/health` khi không có token hợp lệ.
 
 SC-013-04 và SC-013-05 là mục tiêu đề xuất, chưa có số đo làm căn cứ. Chốt lại sau khối `contract-tests`.
 
@@ -228,6 +290,7 @@ SC-013-04 và SC-013-05 là mục tiêu đề xuất, chưa có số đo làm c�
 | `\w` và chữ hoa thường của tiếng Việt khác nhau giữa hai ngôn ngữ | Mẫu chuẩn có tiếng Việt dạng dựng sẵn và dạng tổ hợp |
 | LiteLLM đang xử lý ngầm khác biệt giữa các hãng, nhất là Gemini | Ghi lại payload LiteLLM gửi đi làm mẫu chuẩn cho từng hãng |
 | Sửa luật ở Python mà quên Go | Go không khởi động khi SHA-256 lệch, CI kiểm tra cả hai |
+| `regexp2` v2 còn mới | Chạy tập mẫu ngay từ khối `safety`. Nếu lệch hoặc thiếu giới hạn thời gian thì dùng v1.12.0. |
 | Regex do Admin tự viết không chạy được ở Go | Python kiểm tra trước và đánh dấu app đó đi qua Python |
 
 ## Câu hỏi còn mở
