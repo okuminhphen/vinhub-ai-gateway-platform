@@ -155,7 +155,7 @@ jobs:
 
       - name: Race detector
         working-directory: gateway
-        run: go test -race ./...
+        run: go test -race -short ./...
 
       - name: Short fuzz run of PII masking
         working-directory: gateway

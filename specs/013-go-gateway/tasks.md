@@ -76,13 +76,13 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Nginx chặn `/internal/` ở cả ba file cấu hình.
   - File: `src/api/internal_gateway.py`, `src/models/internal_gateway.py`, `src/main.py`, `deploy/ec2/nginx/`, `tests/postgres/test_internal_gateway.py`
 
-- [ ] **T09. Khung service Go** · M · Cần trước: A · Cần cài Go
+- [x] **T09. Khung service Go** · M · Cần trước: A · Cần cài Go
   - Gin, đọc cấu hình, log JSON, `/health`, `/metrics`, tắt êm, Dockerfile, job CI.
   - Xong khi:
     - `go test ./...`, `go vet` và `golangci-lint` sạch. CI chạy thêm `-race` và `govulncheck`.
     - Image chạy không cần root, `/health` trả `200`.
     - `scripts/check_local.py` có bước `go`, và bỏ qua kèm thông báo nếu máy chưa cài Go.
-  - Còn lại: build image bằng đúng `golang` và `distroless`, chạy `-race` và `govulncheck`. Bước chạy của image đã thử bằng image nền có sẵn trên máy.
+  - `govulncheck` tìm ra 7 lỗ hổng trong `golang.org/x/net` và `quic-go`, hai thư viện mà Gin kéo theo. Đã nâng lên bản vá trong `go.mod`.
   - File: `gateway/cmd/gateway/main.go`, `gateway/internal/config/`, `gateway/internal/httpapi/`, `gateway/Dockerfile`, `.github/workflows/ci.yml`, `scripts/check_local.py`
 
 - [x] **T10. Xuất luật an toàn và mẫu chuẩn** · S · Cần trước: A · FR-013-10

@@ -99,7 +99,7 @@ Không câu nào chặn chặng A.
 |---|---|---|
 | Cài Go 1.27.5 và `golangci-lint` lên máy này? | T09 | Đã đồng ý và đã cài ngày 24/12/2026 |
 | Thêm PyJWT vào backend và router? | T06 | Đã đồng ý ngày 24/12/2026 |
-| Tải image `golang` và `distroless`, cùng `govulncheck`? | Hết T09 | Có. Cần để build image thật và chạy `-race`. |
+| Tải image `golang` và `distroless`, cùng `govulncheck`? | Hết T09 | Đã đồng ý và đã tải ngày 24/12/2026 |
 | Chuyển việc gửi Langfuse sang luồng ghi trace của Python? | T22 | Có, để Go không phải làm lại |
 | Có app nào đang bật cache phản hồi? | T23 | Nếu không, bỏ T23 khỏi giai đoạn 1 |
 | Production còn cần chạy không? | T26 | Nếu không, chặng F làm trên máy bằng Docker Compose |
