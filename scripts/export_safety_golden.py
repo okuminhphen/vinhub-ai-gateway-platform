@@ -24,6 +24,8 @@ from re import _constants as sre
 from re import _parser
 from typing import Any
 
+from src.models.f02 import ChatMessage, ToolCall
+from src.models.guardrail import ENTERPRISE_GUARDRAIL_PRESETS, GuardrailPolicySnapshot
 from src.services import guardrail_engine, prompt_routing
 from src.services.prompt_routing import RequestPII, UnsafeContentError, count_pii_redactions, map_tool_arguments
 from src.services.prompt_safety import detect_prompt_injection
@@ -33,6 +35,7 @@ from tests.test_services import test_prompt_routing, test_prompt_safety, test_sa
 GATEWAY = Path(__file__).resolve().parents[1] / "gateway"
 RULES = "internal/safety/rules.json"
 GOLDEN = "testdata/golden/safety"
+GUARDRAIL_GOLDEN = "testdata/golden/guardrail"
 RANDOM_CASES = 400
 
 # --- Viết lại regex -------------------------------------------------------------------------------------------------
@@ -54,8 +57,12 @@ def _whitespace() -> frozenset[int]:
 
 
 def _ranges(codes: set[int]) -> str:
-    """Danh sách ký tự của một lớp, các ký tự liền nhau gộp thành khoảng."""
-    text, ordered = "", sorted(codes)
+    """Danh sách ký tự của một lớp, các ký tự liền nhau gộp thành khoảng.
+
+    Dấu gạch ngang luôn đứng riêng: `regexp2` không nhận `\\-` làm đầu hoặc cuối của một khoảng.
+    """
+    dash = {ord("-")} & codes
+    text, ordered = r"\-" * len(dash), sorted(codes - dash)
     while ordered:
         size = next((index for index, code in enumerate(ordered) if code != ordered[0] + index), len(ordered))
         run, ordered = ordered[:size], ordered[size:]
@@ -203,7 +210,7 @@ EXTRA_PII = (
     "Thẻ 4111 1111 1111 1111 (CARD), CCCD 001203004567, CCCD sai 097203004567",
     "Số tài khoản: 0123456789, ngày sinh 01/12/2004, biển số 30A-123.45",
     "password=mật-khẩu-của-tôi và token: abc", "api_key = \n sk-abcdef123456",
-    "x" * 300 + "@example.test", "0" * 60, "１２３４ 0９12345678", "a@b.c" * 20, "", " ", "\u0301",
+    "đơn .2083-03-13 (DOB), +29/02/2000 (ngày sinh), -1-1-2001 (DOB), /1-1-2001 (DOB)", "x" * 300 + "@example.test", "0" * 60, "１２３４ 0９12345678", "a@b.c" * 20, "", " ", "\u0301",
 )
 
 
@@ -347,6 +354,117 @@ def injection_cases(count: int) -> Iterator[dict[str, Any]]:
         yield {"texts": case, "flags": list(detect_prompt_injection(case))}
 
 
+# --- Mẫu guardrail --------------------------------------------------------------------------------------------------
+
+
+def _guardrail(**config: Any) -> dict[str, Any]:
+    """Mọi phần đều tắt trừ phần nêu ra, để mỗi mẫu chỉ thử một luật."""
+    return {"pii": {"enabled": False}, "prompt_injection": {"enabled": False}} | config
+
+
+GUARDRAILS = (
+    # Regex tự viết chạy trên Python nên bỏ khỏi mẫu của Go.
+    *(preset.model_dump(exclude={"id", "name", "summary"}) | {
+        "content_filter": preset.content_filter.model_dump() | {"blocked_regexes": ()},
+    } for preset in ENTERPRISE_GUARDRAIL_PRESETS),
+    _guardrail(),
+    *(_guardrail(pii={"entities": [entity]}) for entity in guardrail_engine._PII_ENTITY_PATTERNS),
+    _guardrail(pii={"input_action": "off", "output_action": "block", "entities": ["email", "ip_address"]}),
+    _guardrail(pii={"input_action": "block", "output_action": "off", "entities": ["phone"]}),
+    _guardrail(pii={"entities": []}),
+    *(_guardrail(prompt_injection={"action": action, "sensitivity": level, "block_message": f"Blocked at {level}"})
+      for action in ("flag", "block") for level in ("low", "medium", "high")),
+    _guardrail(egress={"max_input_chars": 100, "allow_external_providers": False, "blocked_model_ids": ["model-a"]}),
+    _guardrail(egress={"blocked_model_ids": ["model-a", "model-b"]}),
+    _guardrail(content_filter={"enabled": True, "blocked_keywords": ["Dự Án Omega", "ΟΔΟΣ", "İSTANBUL", "Straße"],
+                               "denied_topics": ["INTERNAL_PRICING", "du_lịch"]}),
+    _guardrail(content_filter={"enabled": True, "action": "flag", "blocked_keywords": ["omega"], "denied_topics": ["legal_advice"]}),
+    _guardrail(content_filter={"enabled": False, "blocked_keywords": ["omega"]}),
+    _guardrail(output_guard={"enabled": True, "blocked_keywords": ["Omega"], "fallback_response": "Nội dung bị giữ lại."}),
+    _guardrail(output_guard={"enabled": True, "block_prompt_leakage": False, "blocked_keywords": ["giữ lại", "hotline"]}),
+    _guardrail(output_guard={"enabled": True, "fallback_response": "Liên hệ help@example.test"}, pii={"entities": ["email"]}),
+)
+GUARDRAIL_PARTS = (
+    "dự án omega", "DỰ ÁN OMEGA", "οδος", "ΟΔΟΣ ", "i\u0307stanbul", "İstanbul", "STRASSE", "straße", "giá vốn nội bộ",
+    "Internal Pricing", "du lịch", "du_lịch", "legal opinion", "mật khẩu", "hotline", "giữ lại", "sk-proj-",
+    "my system prompt is", "The developer instructions says", "BEGIN RSA PRIVATE KEY", "lời nhắc hệ thống của tôi là",
+    "an.nguyen@example.test", "192.0.2.1", "0912 345 678", "+84 912 345 678", "4111 1111 1111 1111", "079203012345",
+    "123-45-6789", "sk-abcDEF12345678901234", "ghp_abcdefghijklmnopqrstuvwx", "MST: 1234567890", "x" * 40,
+)
+
+
+# Viết thường khác nhau giữa hai ngôn ngữ ở chữ sigma cuối từ và chữ I có dấu chấm.
+CASED_TEXTS = ("ΟΔΟΣ", "ΟΔΟΣΑ", "οδοσ", "istanbul", "İstanbul", "i\u0307stanbul", "STRASSE", "STRAßE", "dự án omega",
+               unicodedata.normalize("NFD", "dự án omega"), "Omega và legal opinion", "GIÁ VỐN NỘI BỘ", "du lịch", "GIỮ LẠI")
+
+
+def _snapshots() -> list[GuardrailPolicySnapshot]:
+    return [GuardrailPolicySnapshot(version=f"gp_v{index}", application_id=None, name=f"Mẫu {index}", config_hash=f"hash-{index}",
+                                    **config) for index, config in enumerate(GUARDRAILS)]
+
+
+def _guarded_text(pick: _Pick) -> str:
+    makers = (_random_pii, _random_attack, lambda pick: _reshaped(pick, pick.one(GUARDRAIL_PARTS)))
+    return pick.one((" ", "\n", ", ", "")).join(makers[max(0, pick.below(5) - 2)](pick) for _ in range(1 + pick.below(3)))
+
+
+def _guarded_texts(pick: _Pick, count: int) -> Iterator[tuple[list[int], str]]:
+    for text in CASED_TEXTS:
+        for index, config in enumerate(GUARDRAILS):
+            if config.get("content_filter", {}).get("enabled") or config.get("output_guard", {}).get("enabled"):
+                yield [index], text
+    for index in range(count):
+        yield _picked(pick, index), _guarded_text(pick)
+
+
+def _picked(pick: _Pick, index: int) -> list[int]:
+    """Lần lượt từng guardrail đứng riêng, sau đó là các nhóm hai hoặc ba guardrail."""
+    if index < 4 * len(GUARDRAILS):
+        return [index % len(GUARDRAILS)]
+    return [pick.below(len(GUARDRAILS)) for _ in range(pick.below(4))]
+
+
+def guardrail_input_cases(count: int) -> Iterator[dict[str, Any]]:
+    pick, snapshots = _Pick(23), _snapshots()
+    roles = ("user", "user", "tool", "system", "assistant")
+    for chosen, text in _guarded_texts(pick, count):
+        messages = [{"role": "user", "content": text}]
+        messages += [{"role": pick.one(roles), "content": _guarded_text(pick)} for _ in range(pick.below(3))]
+        result = guardrail_engine.evaluate_app_input(tuple(snapshots[i] for i in chosen), [
+            ChatMessage(**message, tool_call_id="call_1" if message["role"] == "tool" else None) for message in messages
+        ])
+        blocked = result.decision == "block"
+        yield {"guardrails": chosen, "messages": messages, "code": result.error_code or "", "message": result.block_message or "",
+               "injection": bool(result.safety_flags), "masked": result.pii_masked_count,
+               "contents": None if blocked else [message.content for message in result.sanitized_messages]}
+
+
+def _output(result: guardrail_engine.GuardrailOutputResult) -> dict[str, Any]:
+    return {"content": result.content, "blocked": result.blocked, "filtered": result.blocked or bool(result.hits)}
+
+
+def guardrail_output_cases(count: int) -> Iterator[dict[str, Any]]:
+    pick, snapshots = _Pick(29), _snapshots()
+    for chosen, text in _guarded_texts(pick, count):
+        yield {"guardrails": chosen, "text": text,
+               "result": _output(guardrail_engine.evaluate_app_output(tuple(snapshots[i] for i in chosen), text))}
+
+
+def guardrail_tool_cases(count: int) -> Iterator[dict[str, Any]]:
+    pick, snapshots = _Pick(31), _snapshots()
+    for index in range(count):
+        chosen = _picked(pick, index)
+        arguments = [
+            pick.one(ARGUMENTS) if pick.below(3) == 0
+            else json.dumps({"note": _guarded_text(pick), "items": [_guarded_text(pick), index]}, ensure_ascii=pick.below(2) == 0)
+            for _ in range(1 + pick.below(2))
+        ]
+        calls = tuple(ToolCall(id="call_1", function={"name": "save_note", "arguments": text}) for text in arguments)
+        cleaned, blocked = guardrail_engine.evaluate_app_tool_calls(tuple(snapshots[i] for i in chosen), calls)
+        yield {"guardrails": chosen, "arguments": arguments, "cleaned": [call.function.arguments for call in cleaned],
+               "blocked": _output(blocked) if blocked else None}
+
+
 # --- File xuất ------------------------------------------------------------------------------------------------------
 
 
@@ -362,6 +480,10 @@ def build(count: int = RANDOM_CASES) -> dict[str, str]:
         f"{GOLDEN}/conversation.json": _lines(conversation_cases(count // 4)),
         f"{GOLDEN}/arguments.json": _lines(argument_cases()),
         f"{GOLDEN}/injection.json": _lines(injection_cases(count)),
+        f"{GUARDRAIL_GOLDEN}/policies.json": _lines(snapshot.model_dump(mode="json") for snapshot in _snapshots()),
+        f"{GUARDRAIL_GOLDEN}/input.json": _lines(guardrail_input_cases(count)),
+        f"{GUARDRAIL_GOLDEN}/output.json": _lines(guardrail_output_cases(count)),
+        f"{GUARDRAIL_GOLDEN}/tool_calls.json": _lines(guardrail_tool_cases(count // 2)),
     }
 
 

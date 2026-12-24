@@ -31,6 +31,15 @@ type Rules struct {
 	requestToken  pattern
 	injection     []pattern
 	injectionHigh []pattern
+	entities      []entityRule
+	leakage       []pattern
+	topics        map[string][]string
+}
+
+// entityRule che một loại dữ liệu mà Admin chọn trong Guardrail Policy.
+type entityRule struct {
+	pattern
+	marker string
 }
 
 type pattern struct {
@@ -47,6 +56,11 @@ type ruleFile struct {
 	RequestToken        []rulePattern `json:"request_token"`
 	PromptInjection     []rulePattern `json:"prompt_injection"`
 	PromptInjectionHigh []rulePattern `json:"prompt_injection_high"`
+	GuardrailPII        []rulePattern `json:"guardrail_pii"`
+	PromptLeakage       []rulePattern `json:"prompt_leakage"`
+
+	GuardrailPIIMarkers map[string]string   `json:"guardrail_pii_markers"`
+	GuardrailTopics     map[string][]string `json:"guardrail_topics"`
 }
 
 type rulePattern struct {
@@ -64,7 +78,7 @@ func parse(data []byte, matchTimeout time.Duration) (*Rules, error) {
 	if err := json.Unmarshal(data, &file); err != nil {
 		return nil, fmt.Errorf("read safety rules: %w", err)
 	}
-	rules := &Rules{Version: file.Version, SHA256: file.SHA256}
+	rules := &Rules{Version: file.Version, SHA256: file.SHA256, topics: file.GuardrailTopics}
 	pii, err := compile(file.PII, matchTimeout)
 	if err != nil {
 		return nil, err
@@ -86,6 +100,20 @@ func parse(data []byte, matchTimeout time.Duration) (*Rules, error) {
 	}
 	if rules.injectionHigh, err = compile(file.PromptInjectionHigh, matchTimeout); err != nil {
 		return nil, err
+	}
+	if rules.leakage, err = compile(file.PromptLeakage, matchTimeout); err != nil {
+		return nil, err
+	}
+	entities, err := compile(file.GuardrailPII, matchTimeout)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range entities {
+		marker := file.GuardrailPIIMarkers[item.name]
+		if marker == "" {
+			return nil, fmt.Errorf("safety rule %s has no marker", item.name)
+		}
+		rules.entities = append(rules.entities, entityRule{pattern: item, marker: marker})
 	}
 	return rules, nil
 }

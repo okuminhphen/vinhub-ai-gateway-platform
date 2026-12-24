@@ -29,12 +29,17 @@ func TestEachRequestHasItsOwnTokens(t *testing.T) {
 	}
 }
 
+// slowPattern mất thời gian theo cấp số mũ trên một dãy chữ a.
+func slowPattern() pattern {
+	re := regexp2.MustCompile(`(?:(a|aa)+)+\1b`)
+	re.MatchTimeout = 20 * time.Millisecond
+	return pattern{name: "slow", re: re}
+}
+
 // Luật chạy quá thời gian thì không được trả bất kỳ đoạn văn bản nào, để bên gọi không gửi nhầm bản gốc.
 func TestSlowRuleBlocksEveryPath(t *testing.T) {
-	const timeout = 20 * time.Millisecond
 	rules := loadRules(t)
-	slow := pattern{name: "slow", re: regexp2.MustCompile(`(?:(a|aa)+)+\1b`)}
-	slow.re.MatchTimeout = timeout
+	slow := slowPattern()
 	rules.pii[len(rules.pii)-1].pattern = slow
 	rules.injection[0] = slow
 	text := "a@b.com " + strings.Repeat("a", 60) + "!"
@@ -103,6 +108,7 @@ func TestIncompleteRuleFileIsRejected(t *testing.T) {
 		"secret not first": func(r map[string]any) { list := r["pii"].([]any); list[0], list[1] = list[1], list[0] },
 		"broken pattern":   func(r map[string]any) { r["pii"].([]any)[1].(map[string]any)["pattern"] = "(" },
 		"no injection":     func(r map[string]any) { delete(r, "prompt_injection") },
+		"no marker":        func(r map[string]any) { r["guardrail_pii_markers"] = map[string]any{} },
 		"no token pattern": func(r map[string]any) { delete(r, "request_token") },
 	}
 	for name, apply := range change {
