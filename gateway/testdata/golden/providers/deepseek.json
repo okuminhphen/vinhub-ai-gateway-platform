@@ -1,0 +1,1956 @@
+[
+ {
+  "case": "text",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash"
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "conversation",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Bạn cần theo giờ không?",
+     "role": "assistant"
+    },
+    {
+     "content": "Có",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Trả lời ngắn gọn.",
+      "role": "system"
+     },
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     },
+     {
+      "content": "Bạn cần theo giờ không?",
+      "role": "assistant"
+     },
+     {
+      "content": "Có",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash"
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "repeated_roles",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời nhanh",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Chờ chút",
+     "role": "assistant"
+    },
+    {
+     "content": "Đang xem",
+     "role": "assistant"
+    },
+    {
+     "content": "Ừ",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     },
+     {
+      "content": "Trả lời nhanh",
+      "role": "user"
+     },
+     {
+      "content": "Trả lời ngắn gọn.",
+      "role": "system"
+     },
+     {
+      "content": "Chờ chút",
+      "role": "assistant"
+     },
+     {
+      "content": "Đang xem",
+      "role": "assistant"
+     },
+     {
+      "content": "Ừ",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash"
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "temperature",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.3
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "temperature": 0.3
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "temperature_zero",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.0
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "temperature": 0.0
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "temperature_one",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 1.0
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "temperature": 1.0
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tools",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Trả lời ngắn gọn.",
+      "role": "system"
+     },
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "thinking": {
+     "type": "disabled"
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     },
+     {
+      "function": {
+       "name": "get_time"
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tools_strict",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "thinking": {
+     "type": "disabled"
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       },
+       "strict": true
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tools_parallel_off",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": false,
+   "tool_choice": "auto",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "parallel_tool_calls": false,
+    "thinking": {
+     "type": "disabled"
+    },
+    "tool_choice": "auto",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tools_parallel_on",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": true,
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "parallel_tool_calls": true,
+    "thinking": {
+     "type": "disabled"
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tool_choice_none",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "none",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "thinking": {
+     "type": "disabled"
+    },
+    "tool_choice": "none",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tool_choice_required_one",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "thinking": {
+     "type": "disabled"
+    },
+    "tool_choice": "required",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tool_choice_required_many",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "thinking": {
+     "type": "disabled"
+    },
+    "tool_choice": "required",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     },
+     {
+      "function": {
+       "name": "get_time"
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tool_choice_named",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": {
+    "function": {
+     "name": "get_time"
+    },
+    "type": "function"
+   },
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "thinking": {
+     "type": "disabled"
+    },
+    "tool_choice": {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     },
+     {
+      "function": {
+       "name": "get_time"
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tool_results",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Trả lời ngắn gọn.",
+      "role": "system"
+     },
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     },
+     {
+      "role": "assistant",
+      "tool_calls": [
+       {
+        "function": {
+         "arguments": "{\"city\": \"Hà Nội\"}",
+         "name": "get_weather"
+        },
+        "id": "call_1",
+        "type": "function"
+       },
+       {
+        "function": {
+         "arguments": "{\"city\": \"Huế\"}",
+         "name": "get_weather"
+        },
+        "id": "call_2",
+        "type": "function"
+       }
+      ]
+     },
+     {
+      "content": "{\"temp\": 31}",
+      "role": "tool",
+      "tool_call_id": "call_1"
+     },
+     {
+      "content": "29 độ",
+      "role": "tool",
+      "tool_call_id": "call_2"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "thinking": {
+     "type": "disabled"
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tool_results_without_tools",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     },
+     {
+      "role": "assistant",
+      "tool_calls": [
+       {
+        "function": {
+         "arguments": "{\"city\": \"Hà Nội\"}",
+         "name": "get_weather"
+        },
+        "id": "call_1",
+        "type": "function"
+       },
+       {
+        "function": {
+         "arguments": "{\"city\": \"Huế\"}",
+         "name": "get_weather"
+        },
+        "id": "call_2",
+        "type": "function"
+       }
+      ]
+     },
+     {
+      "content": "{\"temp\": 31}",
+      "role": "tool",
+      "tool_call_id": "call_1"
+     },
+     {
+      "content": "29 độ",
+      "role": "tool",
+      "tool_call_id": "call_2"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "thinking": {
+     "type": "disabled"
+    }
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "tool_results_then_question",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Để tôi xem",
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    },
+    {
+     "content": "31 và 29 độ",
+     "role": "assistant"
+    },
+    {
+     "content": "Còn ngày mai?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     },
+     {
+      "content": "Để tôi xem",
+      "role": "assistant",
+      "tool_calls": [
+       {
+        "function": {
+         "arguments": "{\"city\": \"Hà Nội\"}",
+         "name": "get_weather"
+        },
+        "id": "call_1",
+        "type": "function"
+       },
+       {
+        "function": {
+         "arguments": "{\"city\": \"Huế\"}",
+         "name": "get_weather"
+        },
+        "id": "call_2",
+        "type": "function"
+       }
+      ]
+     },
+     {
+      "content": "{\"temp\": 31}",
+      "role": "tool",
+      "tool_call_id": "call_1"
+     },
+     {
+      "content": "29 độ",
+      "role": "tool",
+      "tool_call_id": "call_2"
+     },
+     {
+      "content": "31 và 29 độ",
+      "role": "assistant"
+     },
+     {
+      "content": "Còn ngày mai?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "thinking": {
+     "type": "disabled"
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "json_object",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Your final answer must be one JSON object only, without Markdown.",
+      "role": "system"
+     },
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "response_format": {
+     "type": "json_object"
+    }
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "json_object_mentioned",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả về JSON",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Trả về JSON",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "response_format": {
+     "type": "json_object"
+    }
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "json_schema",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Your final answer must be one JSON object only, without Markdown, that follows this JSON schema: {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"temp\"], \"properties\": {\"temp\": {\"type\": \"number\"}, \"note\": {\"type\": \"string\"}}}",
+      "role": "system"
+     },
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "response_format": {
+     "type": "json_object"
+    }
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "json_schema_strict",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Your final answer must be one JSON object only, without Markdown, that follows this JSON schema: {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"temp\"], \"properties\": {\"temp\": {\"type\": \"number\"}, \"note\": {\"type\": \"string\"}}}",
+      "role": "system"
+     },
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "response_format": {
+     "type": "json_object"
+    }
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ },
+ {
+  "case": "json_schema_with_tools",
+  "max_output_tokens": 2048,
+  "model": "deepseek-v4-flash",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   },
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "max_tokens": 2048,
+    "messages": [
+     {
+      "content": "Your final answer must be one JSON object only, without Markdown, that follows this JSON schema: {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"temp\"], \"properties\": {\"temp\": {\"type\": \"number\"}, \"note\": {\"type\": \"string\"}}}",
+      "role": "system"
+     },
+     {
+      "content": "Trả lời ngắn gọn.",
+      "role": "system"
+     },
+     {
+      "content": "Thời tiết Hà Nội và Huế hôm nay?",
+      "role": "user"
+     }
+    ],
+    "model": "deepseek-v4-flash",
+    "response_format": {
+     "type": "json_object"
+    },
+    "thinking": {
+     "type": "disabled"
+    },
+    "tool_choice": "required",
+    "tools": [
+     {
+      "function": {
+       "description": "Xem thời tiết",
+       "name": "get_weather",
+       "parameters": {
+        "additionalProperties": false,
+        "properties": {
+         "city": {
+          "description": "Tên thành phố",
+          "type": "string"
+         },
+         "days": {
+          "minimum": 1,
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "unit": {
+          "enum": [
+           "c",
+           "f"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ],
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   },
+   "headers": {
+    "authorization": "Bearer <key>",
+    "content-type": "application/json"
+   },
+   "path": "/chat/completions"
+  }
+ }
+]

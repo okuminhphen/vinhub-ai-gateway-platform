@@ -1,0 +1,8954 @@
+[
+ {
+  "case": "text",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "conversation",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Bạn cần theo giờ không?",
+     "role": "assistant"
+    },
+    {
+     "content": "Có",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Bạn cần theo giờ không?"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Có"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "repeated_roles",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời nhanh",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Chờ chút",
+     "role": "assistant"
+    },
+    {
+     "content": "Đang xem",
+     "role": "assistant"
+    },
+    {
+     "content": "Ừ",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       },
+       {
+        "text": "Trả lời nhanh"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Chờ chút"
+       },
+       {
+        "text": "Đang xem"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Ừ"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "temperature",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.3
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 0.3,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "temperature_zero",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.0
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 0.0,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "temperature_one",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 1.0
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 1.0,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tools_strict",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tools_parallel_off",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": false,
+   "tool_choice": "auto",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "AUTO"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tools_parallel_on",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": true,
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_none",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "none",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "NONE"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_required_one",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_required_many",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_named",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": {
+    "function": {
+     "name": "get_time"
+    },
+    "type": "function"
+   },
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "allowed_function_names": [
+       "get_time"
+      ],
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tool_results",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tool_results_without_tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "tool_results_then_question",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Để tôi xem",
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    },
+    {
+     "content": "31 và 29 độ",
+     "role": "assistant"
+    },
+    {
+     "content": "Còn ngày mai?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Để tôi xem"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "31 và 29 độ"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Còn ngày mai?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "json_object",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Your final answer must be one JSON object only, without Markdown."
+      }
+     ]
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "json_object_mentioned",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả về JSON",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả về JSON"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "json_schema",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "json_schema_strict",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "json_schema_with_tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-3.1-flash-lite",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   },
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "minimal"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-3.1-flash-lite:generateContent"
+  }
+ },
+ {
+  "case": "text",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "conversation",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Bạn cần theo giờ không?",
+     "role": "assistant"
+    },
+    {
+     "content": "Có",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Bạn cần theo giờ không?"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Có"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "repeated_roles",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời nhanh",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Chờ chút",
+     "role": "assistant"
+    },
+    {
+     "content": "Đang xem",
+     "role": "assistant"
+    },
+    {
+     "content": "Ừ",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       },
+       {
+        "text": "Trả lời nhanh"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Chờ chút"
+       },
+       {
+        "text": "Đang xem"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Ừ"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "temperature",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.3
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 0.3,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "temperature_zero",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.0
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 0.0,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "temperature_one",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 1.0
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 1.0,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tools_strict",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tools_parallel_off",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": false,
+   "tool_choice": "auto",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "AUTO"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tools_parallel_on",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": true,
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_none",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "none",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "NONE"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_required_one",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_required_many",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_named",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": {
+    "function": {
+     "name": "get_time"
+    },
+    "type": "function"
+   },
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "allowed_function_names": [
+       "get_time"
+      ],
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tool_results",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tool_results_without_tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "tool_results_then_question",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Để tôi xem",
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    },
+    {
+     "content": "31 và 29 độ",
+     "role": "assistant"
+    },
+    {
+     "content": "Còn ngày mai?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Để tôi xem"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "31 và 29 độ"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Còn ngày mai?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "json_object",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Your final answer must be one JSON object only, without Markdown."
+      }
+     ]
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "json_object_mentioned",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả về JSON",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả về JSON"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "json_schema",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "json_schema_strict",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "json_schema_with_tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   },
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-hydrogen:generateContent"
+  }
+ },
+ {
+  "case": "text",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "conversation",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Bạn cần theo giờ không?",
+     "role": "assistant"
+    },
+    {
+     "content": "Có",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả lời ngắn gọn."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Bạn cần theo giờ không?"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Có"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "repeated_roles",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời nhanh",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Chờ chút",
+     "role": "assistant"
+    },
+    {
+     "content": "Đang xem",
+     "role": "assistant"
+    },
+    {
+     "content": "Ừ",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       },
+       {
+        "text": "Trả lời nhanh"
+       },
+       {
+        "text": "Trả lời ngắn gọn."
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Chờ chút"
+       },
+       {
+        "text": "Đang xem"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Ừ"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "temperature",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.3
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 0.3,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "temperature_zero",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.0
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 0.0,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "temperature_one",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 1.0
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 1.0,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả lời ngắn gọn."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tools_strict",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tools_parallel_off",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": false,
+   "tool_choice": "auto",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "AUTO"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tools_parallel_on",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": true,
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_none",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "none",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "NONE"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_required_one",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_required_many",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_named",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": {
+    "function": {
+     "name": "get_time"
+    },
+    "type": "function"
+   },
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "allowed_function_names": [
+       "get_time"
+      ],
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tool_results",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả lời ngắn gọn."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tool_results_without_tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "tool_results_then_question",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Để tôi xem",
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    },
+    {
+     "content": "31 và 29 độ",
+     "role": "assistant"
+    },
+    {
+     "content": "Còn ngày mai?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Để tôi xem"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "31 và 29 độ"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Còn ngày mai?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "json_object",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Your final answer must be one JSON object only, without Markdown."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "json_object_mentioned",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả về JSON",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả về JSON"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "json_schema",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "json_schema_strict",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "json_schema_with_tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-neon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   },
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả lời ngắn gọn."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-neon:generateContent"
+  }
+ },
+ {
+  "case": "text",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "conversation",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Bạn cần theo giờ không?",
+     "role": "assistant"
+    },
+    {
+     "content": "Có",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả lời ngắn gọn."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Bạn cần theo giờ không?"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Có"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "repeated_roles",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời nhanh",
+     "role": "user"
+    },
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Chờ chút",
+     "role": "assistant"
+    },
+    {
+     "content": "Đang xem",
+     "role": "assistant"
+    },
+    {
+     "content": "Ừ",
+     "role": "user"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       },
+       {
+        "text": "Trả lời nhanh"
+       },
+       {
+        "text": "Trả lời ngắn gọn."
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Chờ chút"
+       },
+       {
+        "text": "Đang xem"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Ừ"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "temperature",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.3
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 0.3,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "temperature_zero",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 0.0
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 0.0,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "temperature_one",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "temperature": 1.0
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "temperature": 1.0,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả lời ngắn gọn."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tools_strict",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tools_parallel_off",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": false,
+   "tool_choice": "auto",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "AUTO"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tools_parallel_on",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "parallel_tool_calls": true,
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_none",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "none",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "NONE"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_required_one",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_required_many",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tool_choice_named",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "tool_choice": {
+    "function": {
+     "name": "get_time"
+    },
+    "type": "function"
+   },
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    },
+    {
+     "function": {
+      "name": "get_time"
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "allowed_function_names": [
+       "get_time"
+      ],
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       },
+       {
+        "name": "get_time"
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tool_results",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả lời ngắn gọn."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tool_results_without_tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": null,
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "tool_results_then_question",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    },
+    {
+     "content": "Để tôi xem",
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": "{\"city\": \"Hà Nội\"}",
+        "name": "get_weather"
+       },
+       "id": "call_a__thought__c2lnbmF0dXJl",
+       "type": "function"
+      },
+      {
+       "function": {
+        "arguments": "{\"city\": \"Huế\"}",
+        "name": "get_weather"
+       },
+       "id": "call_b",
+       "type": "function"
+      }
+     ]
+    },
+    {
+     "content": "{\"temp\": 31}",
+     "role": "tool",
+     "tool_call_id": "call_a__thought__c2lnbmF0dXJl"
+    },
+    {
+     "content": "29 độ",
+     "role": "tool",
+     "tool_call_id": "call_b"
+    },
+    {
+     "content": "31 và 29 độ",
+     "role": "assistant"
+    },
+    {
+     "content": "Còn ngày mai?",
+     "role": "user"
+    }
+   ],
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "Để tôi xem"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Hà Nội"
+         },
+         "id": "call_1",
+         "name": "get_weather"
+        },
+        "thoughtSignature": "c2lnbmF0dXJl"
+       },
+       {
+        "function_call": {
+         "args": {
+          "city": "Huế"
+         },
+         "id": "call_2",
+         "name": "get_weather"
+        }
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "function_response": {
+         "id": "call_1",
+         "name": "get_weather",
+         "response": {
+          "temp": 31
+         }
+        }
+       },
+       {
+        "function_response": {
+         "id": "call_2",
+         "name": "get_weather",
+         "response": {
+          "content": "29 độ"
+         }
+        }
+       }
+      ],
+      "role": "user"
+     },
+     {
+      "parts": [
+       {
+        "text": "31 và 29 độ"
+       }
+      ],
+      "role": "model"
+     },
+     {
+      "parts": [
+       {
+        "text": "Còn ngày mai?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "json_object",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Your final answer must be one JSON object only, without Markdown."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "json_object_mentioned",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả về JSON",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả về JSON"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "json_schema",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "json_schema_strict",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   }
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    }
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ },
+ {
+  "case": "json_schema_with_tools",
+  "max_output_tokens": 2048,
+  "model": "gemini-4-carbon",
+  "payload": {
+   "messages": [
+    {
+     "content": "Trả lời ngắn gọn.",
+     "role": "system"
+    },
+    {
+     "content": "Thời tiết Hà Nội và Huế hôm nay?",
+     "role": "user"
+    }
+   ],
+   "response_format": {
+    "json_schema": {
+     "name": "weather",
+     "schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "strict": true
+    },
+    "type": "json_schema"
+   },
+   "tool_choice": "required",
+   "tools": [
+    {
+     "function": {
+      "description": "Xem thời tiết",
+      "name": "get_weather",
+      "parameters": {
+       "additionalProperties": false,
+       "properties": {
+        "city": {
+         "description": "Tên thành phố",
+         "type": "string"
+        },
+        "days": {
+         "minimum": 1,
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "unit": {
+         "enum": [
+          "c",
+          "f"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "function"
+    }
+   ]
+  },
+  "request": {
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "Trả lời ngắn gọn."
+       },
+       {
+        "text": "Thời tiết Hà Nội và Huế hôm nay?"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "max_output_tokens": 2048,
+     "response_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "temp": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "temp"
+      ],
+      "type": "object"
+     },
+     "response_mime_type": "application/json",
+     "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "low"
+     }
+    },
+    "toolConfig": {
+     "functionCallingConfig": {
+      "mode": "ANY"
+     }
+    },
+    "tools": [
+     {
+      "function_declarations": [
+       {
+        "description": "Xem thời tiết",
+        "name": "get_weather",
+        "parameters": {
+         "properties": {
+          "city": {
+           "description": "Tên thành phố",
+           "type": "string"
+          },
+          "days": {
+           "anyOf": [
+            {
+             "nullable": true,
+             "type": "integer"
+            }
+           ]
+          },
+          "unit": {
+           "enum": [
+            "c",
+            "f"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "city"
+         ],
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "headers": {
+    "content-type": "application/json",
+    "x-goog-api-key": "<key>"
+   },
+   "path": "/models/gemini-4-carbon:generateContent"
+  }
+ }
+]
