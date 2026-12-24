@@ -86,7 +86,8 @@ Hiện `/route`, `/latency` và `/models` của router không kiểm tra token, 
 | Phương án | Lý do loại |
 |---|---|
 | Viết lại toàn bộ trong một lần | 99 endpoint. Lâu mới chạy được bản đầu tiên và khó tìm nguyên nhân khi lỗi. |
-| Gin hoặc Fiber thay cho chi | Gin dùng kiểu context riêng. Fiber không chạy trên `net/http`, nên kém tương thích với thư viện chuẩn. |
+| chi thay cho Gin | chi gần thư viện chuẩn hơn, nhưng chủ repo ưu tiên framework phổ biến và dễ tìm người làm. |
+| Fiber | Không chạy trên `net/http`, nên kém tương thích với thư viện chuẩn. |
 | ORM như GORM | Repo đang dùng SQL thuần. `sqlc` giữ nguyên câu SQL và vẫn kiểm tra kiểu lúc biên dịch. |
 | Go đọc thẳng bảng policy rồi tự tính | Hai bản luật F03 phải giữ khớp, kể cả hash và làm tròn tiền. |
 | Go chỉ chuyển tiếp, Python vẫn xử lý | Thêm một chặng mà không giảm tải cho Python. |
@@ -168,7 +169,7 @@ Phiên bản tra ngày 24/12/2026, ghim lại trong `go.mod` lúc bắt đầu. 
 | Việc | Lựa chọn | Phiên bản |
 |---|---|---|
 | Ngôn ngữ | Go | 1.27.5 |
-| HTTP | `go-chi/chi` trên `net/http` | v5.5.0 |
+| HTTP | `gin-gonic/gin`, chạy trên `net/http` | v1.12.0 |
 | PostgreSQL | `jackc/pgx` | v5.13.0 |
 | Truy vấn | `sqlc` sinh code Go từ SQL | v1.32.0 |
 | Redis | `redis/go-redis` | v9.24.1 |
@@ -186,7 +187,9 @@ Phiên bản tra ngày 24/12/2026, ghim lại trong `go.mod` lúc bắt đầu. 
 
 Gọi model bằng HTTP trực tiếp, không dùng LiteLLM hoặc SDK của hãng. Ngắt mạch provider tự viết để giống hành vi hiện tại.
 
-Schema `/v1` kiểm tra bằng code viết tay, vì phải trả đúng mã lỗi và thứ tự lỗi như Python.
+Schema `/v1` kiểm tra bằng code viết tay, không dùng `ShouldBindJSON` của Gin, vì phải trả đúng mã lỗi và thứ tự lỗi như Python.
+
+`*gin.Context` chỉ xuất hiện trong `internal/httpapi/`. Các gói khác nhận `context.Context` chuẩn, nên kiểm thử không cần Gin và sau này đổi framework chỉ sửa một thư mục. Gin chạy ở chế độ `release`, tạo bằng `gin.New()` và dùng `slog` thay cho log mặc định, vì log mặc định ghi cả query string.
 
 ## Cấu trúc thư mục
 
@@ -194,7 +197,7 @@ Schema `/v1` kiểm tra bằng code viết tay, vì phải trả đúng mã lỗ
 gateway/                       Gateway service (Go)
   cmd/gateway/main.go          khởi động, tắt êm
   internal/config/             đọc biến môi trường
-  internal/httpapi/            route chi, middleware, schema, lỗi
+  internal/httpapi/            route Gin, middleware, schema, lỗi
   internal/auth/               Gateway key, rate limit, token nội bộ
   internal/runtimeconfig/      lấy và giữ gói cấu hình
   internal/safety/             PII, injection, guardrail
