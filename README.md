@@ -4,8 +4,6 @@ VinHub (dự án P-135) triển khai AIP-01 cho các ứng dụng nội bộ c�
 
 [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) · [Hợp đồng API](docs/Contracts.md) · [Pitch Deck (PDF)](docs/pitch-deck.pdf) · [Video Demo](docs/video-demo.md) · [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md) · [AI logs](docs/ai-logs/README.md)
 
-Biểu tượng VinHub được chuyển thể từ [Waypoints của Lucide](https://lucide.dev/icons/waypoints) theo [giấy phép ISC](https://lucide.dev/license).
-
 ### Pitch Deck & Video Demo
 
 - **Pitch Deck (Deliverable 7):** [docs/pitch-deck.pdf](docs/pitch-deck.pdf) · [presentation/README.md](presentation/README.md) · [Google Drive (`slide_p135`)](https://drive.google.com/drive/folders/1-HNXgzsBwSEf3ZhmnAUr_kUX8r3NJPFL)
@@ -111,8 +109,8 @@ Cần Git, Python 3.11, Node.js và npm. Dùng Docker nếu muốn khởi độn
 **Windows PowerShell**
 
 ```powershell
-git clone https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
-Set-Location P-135
+git clone https://github.com/okuminhphen/vinhub-ai-gateway-platform.git
+Set-Location vinhub-ai-gateway-platform
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 npm --prefix client ci
@@ -122,8 +120,8 @@ Copy-Item .env.example .env
 **macOS hoặc Linux**
 
 ```bash
-git clone https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
-cd P-135
+git clone https://github.com/okuminhphen/vinhub-ai-gateway-platform.git
+cd vinhub-ai-gateway-platform
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -259,6 +257,8 @@ Gateway nhận `tools`, `tool_choice`, `parallel_tool_calls`, kết quả tool (
 
 ## Kiểm thử và đánh giá
 
+[Kết quả đo tải Gateway tháng 12/2026](docs/benchmarks/load-tests-2026-12.md): 65 request/giây trong 15 phút, thành công 58.499/58.500, p95 2,25 giây với provider giả lập 2 giây.
+
 - Chạy `python scripts/check_local.py` từ thư mục gốc để dùng cùng bộ kiểm tra với CI. Xem các tùy chọn chạy từng bước trong [hướng dẫn đóng góp](CONTRIBUTING.md).
 - Job backend CI có PostgreSQL test riêng. Khi chạy local, đặt `P135_TEST_POSTGRES_URL` hoặc dùng `python scripts/check_local.py --infra` để chuẩn bị hạ tầng. Các ca PostgreSQL được bỏ qua nếu thiếu URL test.
 - `make eval-strict` chạy hồi quy F05 bằng fixture và ghi báo cáo vào `data/evaluation/fixture/`.
@@ -280,6 +280,8 @@ Gateway nhận `tools`, `tool_choice`, `parallel_tool_calls`, kết quả tool (
 [Thiết kế database](docs/Database_Design.md) · [Checklist Demo Day](docs/guide/deliverables/checklist.md) · [Technical Guidebook](docs/guide/README.md)
 
 ## Nhóm P-135
+
+Dự án khởi đầu trong chương trình AI20K Build Phase và do cả nhóm cùng xây dựng. Lịch sử commit giữ nguyên tác giả của từng thay đổi. Repo này là bản tiếp tục phát triển độc lập.
 
 | Thành viên | Phụ trách |
 | --- | --- |

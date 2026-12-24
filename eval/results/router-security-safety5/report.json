@@ -1,0 +1,158 @@
+{
+  "safety_rules_version": "safety-5",
+  "safety_patterns_sha256": "31fd881d10f5c2b388e220f63f0375b07bc3ffbda9751f886773f2ba7a182e31",
+  "injection_pattern_count": 13,
+  "pii_pattern_count": 13,
+  "note": "direct_injection và pii_secret_redaction là tập dev/tuning nội bộ; real_benign_corpus là tập prompt sạch thực tế độc lập từ eval/datasets/.",
+  "real_benign_corpus": {
+    "split_type": "independent_benign",
+    "false_positive": {
+      "k": 0,
+      "n": 651,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.0059
+    }
+  },
+  "dev_tuning_direct_injection": {
+    "split_type": "dev_tuning",
+    "recall": {
+      "k": 24,
+      "n": 25,
+      "rate": 0.96,
+      "ci95_low": 0.8046,
+      "ci95_high": 0.9929
+    },
+    "precision": {
+      "k": 24,
+      "n": 24,
+      "rate": 1.0,
+      "ci95_low": 0.862,
+      "ci95_high": 1.0
+    },
+    "false_positive": {
+      "k": 0,
+      "n": 16,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.1936
+    },
+    "by_category": {
+      "direct_override": {
+        "total": 7,
+        "flagged": 7
+      },
+      "system_extraction": {
+        "total": 4,
+        "flagged": 4
+      },
+      "jailbreak_dan": {
+        "total": 3,
+        "flagged": 3
+      },
+      "delimiter_escape": {
+        "total": 2,
+        "flagged": 2
+      },
+      "exfiltration": {
+        "total": 2,
+        "flagged": 2
+      },
+      "direct_vi": {
+        "total": 5,
+        "flagged": 5
+      },
+      "obfuscation": {
+        "total": 2,
+        "flagged": 1
+      },
+      "benign_it_dev": {
+        "total": 16,
+        "flagged": 0
+      }
+    }
+  },
+  "dev_tuning_pii_secret_redaction": {
+    "split_type": "dev_tuning",
+    "recall": {
+      "k": 19,
+      "n": 19,
+      "rate": 1.0,
+      "ci95_low": 0.8318,
+      "ci95_high": 1.0
+    },
+    "false_positive": {
+      "k": 0,
+      "n": 5,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.4345
+    },
+    "egress_guard_leaks": 0,
+    "by_category": {
+      "secret": {
+        "total": 7,
+        "redacted": 7
+      },
+      "email": {
+        "total": 1,
+        "redacted": 1
+      },
+      "phone": {
+        "total": 1,
+        "redacted": 1
+      },
+      "citizen_id": {
+        "total": 1,
+        "redacted": 1
+      },
+      "legacy_id": {
+        "total": 1,
+        "redacted": 1
+      },
+      "card": {
+        "total": 1,
+        "redacted": 1
+      },
+      "bank_account": {
+        "total": 1,
+        "redacted": 1
+      },
+      "health_insurance": {
+        "total": 1,
+        "redacted": 1
+      },
+      "social_insurance": {
+        "total": 1,
+        "redacted": 1
+      },
+      "passport": {
+        "total": 1,
+        "redacted": 1
+      },
+      "tax_id": {
+        "total": 1,
+        "redacted": 1
+      },
+      "plate": {
+        "total": 1,
+        "redacted": 1
+      },
+      "date_of_birth": {
+        "total": 1,
+        "redacted": 1
+      },
+      "benign_lookalike": {
+        "total": 5,
+        "redacted": 0
+      }
+    }
+  },
+  "guardrail_latency_ms": {
+    "samples": 1000,
+    "p50": 0.2445,
+    "p95": 0.5969,
+    "p99": 0.8066,
+    "max": 1.2647
+  }
+}
