@@ -89,6 +89,11 @@ class Settings(BaseSettings):
     # F02 auth - access token cho Dashboard (dat AUTH_SECRET that trong .env)
     auth_secret: str = Field(default="dev-insecure-secret-change-me", repr=False)
     auth_token_ttl_minutes: int = Field(default=60, ge=1, le=1440)
+    # Token nội bộ giữa Gateway, FastAPI và router (src/services/internal_auth.py). Production bắt buộc cả hai.
+    # Khóa riêng của tiến trình này, dạng kid:base64url.
+    internal_auth_signing_key: str = Field(default="", repr=False)
+    # Khóa công khai của các bên được gọi /internal/, cách nhau bằng dấu phẩy.
+    internal_auth_public_keys: str = ""
     # Tai khoan test nhanh qua .env (dung song song voi user trong store/DB o ca local va production)
     auth_admin_email: str | None = None
     auth_admin_password: str | None = Field(default=None, repr=False)

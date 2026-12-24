@@ -25,6 +25,7 @@ from cryptography.fernet import Fernet
 from redis import Redis
 
 from src.db import migrate, open_postgres
+from src.services.internal_auth import new_key_pair
 from src.services.postgres_applications import PostgresApplicationStore
 from tests.contract.mock_upstream import ROUTER_PATH, MockUpstream
 from tests.contract.python_gateway import EGRESS_MARKER
@@ -193,12 +194,14 @@ def running_gateway(
         PostgresApplicationStore(database_url).add_user(*ADMIN, "platform_admin")
         port = _free_port()
         url = f"http://127.0.0.1:{port}"
+        signing_key, public_key = new_key_pair("contract")
         env = {name: os.environ[name] for name in _SYSTEM_ENV if name in os.environ} | {
             "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8",
             # LiteLLM tự tìm và nạp .env của repo nếu không ở chế độ này.
             "LITELLM_MODE": "PRODUCTION", "LITELLM_LOCAL_MODEL_COST_MAP": "True",
             "CONTRACT_UPSTREAM_URL": upstream.url,
             "APP_ENV": "production", "AUTH_SECRET": secrets.token_urlsafe(32),
+            "INTERNAL_AUTH_SIGNING_KEY": signing_key, "INTERNAL_AUTH_PUBLIC_KEYS": public_key,
             "DATABASE_URL": database_url, "REDIS_URL": redis_url,
             "ROUTER_URL": upstream.url + ROUTER_PATH, "ROUTER_CATALOG_TTL_S": "0", "ROUTER_TIMEOUT_MS": "1000",
             "ROUTER_DEFAULT_MODEL": DEFAULT_MODEL,

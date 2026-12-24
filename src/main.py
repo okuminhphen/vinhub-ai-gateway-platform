@@ -46,6 +46,7 @@ from src.services.applications import bootstrap_env_users
 from src.services.evaluation_datasets import DatasetService
 from src.services.evaluation_runner import EvaluationRunner
 from src.services.evaluation_scoring import RuleScorer
+from src.services.internal_auth import require_production_keys
 from src.services.langfuse_telemetry import LangfuseTelemetryExporter
 from src.services.live_demo import (
     FaultInjectingProvider,
@@ -112,6 +113,7 @@ async def _services(app: FastAPI):
             raise RuntimeError("Production requires a PostgreSQL DATABASE_URL")
         if len(settings.auth_secret) < 32 or settings.auth_secret == "change-me-to-a-long-random-string":
             raise RuntimeError("Production requires a private AUTH_SECRET of at least 32 characters")
+        require_production_keys(settings)
         validate_cors_origins(parse_cors_origins(settings.cors_origins), settings.app_env)
     log_gateway_public_base_url_status(settings)
     installed_observability = False

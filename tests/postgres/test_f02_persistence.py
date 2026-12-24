@@ -12,6 +12,7 @@ import httpx
 
 from src.db import migrate, open_postgres
 from src.services.auth import hash_gateway_key
+from src.services.internal_auth import new_key_pair
 from src.services.postgres_applications import PostgresApplicationStore
 
 
@@ -20,7 +21,9 @@ def running_backend(url: str, auth_secret: str, *, app_factory: str | None = Non
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
-    env = {**os.environ, "APP_ENV": "production", "DATABASE_URL": url, "AUTH_SECRET": auth_secret}
+    signing, public = new_key_pair("test")
+    env = {**os.environ, "APP_ENV": "production", "DATABASE_URL": url, "AUTH_SECRET": auth_secret,
+           "INTERNAL_AUTH_SIGNING_KEY": signing, "INTERNAL_AUTH_PUBLIC_KEYS": public}
     with subprocess.Popen(
         [sys.executable, "-m", "uvicorn", *(["--factory", app_factory] if app_factory else ["src.main:app"]),
          "--host", "127.0.0.1", "--port", str(port)],
