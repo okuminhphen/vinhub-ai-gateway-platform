@@ -89,6 +89,13 @@ def test_ci_environment_drops_project_settings_and_sets_ci_values():
     assert check_local.TEST_DB_ENV not in check_local.ci_test_environment(base, set(), None)
 
 
+def test_ci_environment_only_uses_the_given_test_redis():
+    base = {check_local.TEST_REDIS_ENV: "redis://stale/0"}
+    assert check_local.TEST_REDIS_ENV not in check_local.ci_test_environment(base, set(), None)
+    env = check_local.ci_test_environment(base, {check_local.TEST_REDIS_ENV}, None, "redis://h/15")
+    assert env[check_local.TEST_REDIS_ENV] == "redis://h/15"
+
+
 def test_select_steps_keeps_order_and_rejects_unknown():
     assert check_local.select_steps(None, None) == list(check_local.STEPS)
     assert check_local.select_steps("tests,lint", None) == ["lint", "tests"]
@@ -182,6 +189,7 @@ def test_tests_step_reports_missing_coverage_and_skipped_postgres(monkeypatch, t
     ok, detail = check_local.step_tests(tmp_path / "copy", {})
     assert not ok
     assert "coverage.xml not produced" in detail and "tests/postgres skipped" in detail
+    assert "tests/contract skipped" in detail
     assert not (tmp_path / "coverage.xml").exists()
 
 

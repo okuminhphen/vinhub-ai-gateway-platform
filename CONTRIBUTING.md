@@ -20,11 +20,14 @@ Cảm ơn bạn đã quan tâm. Mọi thay đổi đi qua pull request vào `mai
 cổng regression F05 trên fixture, audit phụ thuộc và mã (`pip-audit`,
 `npm audit`, `bandit`) và lint/build/test frontend.
 Backend test chạy trong bản sao tạm của các file git sẽ checkout, nên `.env` của bạn (key thật,
-database dev) không bị đọc. Chỉ `P135_TEST_POSTGRES_URL` được lấy từ `.env`.
+database dev) không bị đọc. Chỉ `P135_TEST_POSTGRES_URL` và `P135_TEST_REDIS_URL` được lấy từ `.env`.
 
 Bước `tests` in bảng coverage của `src/` (dòng `TOTAL`) và ghi tổng phần trăm vào phần tóm tắt.
 Báo cáo đầy đủ nằm ở `coverage.xml` tại gốc repo (đã gitignore), ghi đè sau mỗi lần chạy. Chưa có ngưỡng chặn.
 Thiếu `P135_TEST_POSTGRES_URL` thì `tests/postgres` bị bỏ qua và con số coverage thấp hơn thực tế.
+`tests/contract` (hợp đồng HTTP của Gateway, dùng chung cho bản Python và bản Go) cần thêm `P135_TEST_REDIS_URL`.
+Mẫu request gửi từng hãng nằm ở `gateway/testdata/golden/providers/`. Đổi `litellm_provider.py` hoặc phiên bản
+LiteLLM thì chạy `python -m scripts.export_provider_golden` và xem phần khác biệt trước khi commit.
 Danh sách đường dẫn test nằm ở `TEST_PATHS` trong script và `testpaths` trong `pytest.ini`, nên `pytest` trần
 cũng thu thập cùng bộ test. `eval/test_public_router_benchmark.py` tạm để ngoài vì một ca đang đỏ trên `develop`.
 
@@ -33,7 +36,7 @@ Cài đặt một lần:
 1. `pip install -r requirements.txt -r requirements-security.txt` và `npm --prefix client ci`.
 2. Docker: dùng Docker native, hoặc Docker Engine trong WSL2 trên Windows — script tự gọi
    `wsl docker` khi Windows không có lệnh `docker`, và giữ WSL không tự tắt trong lúc chạy.
-3. Trong `.env`, đặt `P135_TEST_POSTGRES_URL` tới một database **riêng cho test** (xem `.env.example`).
+3. Trong `.env`, đặt `P135_TEST_POSTGRES_URL` và `P135_TEST_REDIS_URL` tới một database **riêng cho test** (xem `.env.example`).
 
 ```bash
 python scripts/check_local.py --infra          # lần đầu: bật Postgres/Redis, tạo database test
