@@ -149,7 +149,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 - [ ] **T17. Gọi OpenAI, Anthropic, DeepSeek và Qwen** · M · Cần trước: T04, T09 · FR-013-16
   - Bốn hãng dùng chung định dạng, khác nhau ở một số trường.
-  - Trước khi làm, gọi model thật một lượt để xác nhận GPT 6.2 nhận `tool_choice`. Mẫu của T04 chỉ ghi nội dung gửi đi.
+  - Đã gọi thật ngày 24/12/2026: `gpt-6.2-sol` và `gpt-6.2-astra` nhận `tool_choice: "required"` và trả tool call. Chưa thử `auto`, `none` và chỉ định tên tool.
   - Xong khi:
     - Payload giống mẫu của T04 từng trường.
     - Phân loại lỗi giống Python cho timeout, 401, 402, 429, 5xx, mất kết nối và JSON hỏng.
