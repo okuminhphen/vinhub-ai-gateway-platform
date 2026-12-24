@@ -15,10 +15,16 @@ import (
 	"time"
 
 	"github.com/caarlos0/env/v11"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+	"github.com/redis/go-redis/v9/logging"
 
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/auth"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/config"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/httpapi"
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/runtimeconfig"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/safety"
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/store"
 )
 
 func main() {
@@ -46,14 +52,61 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 	if err != nil {
 		return err
 	}
+	database, err := openDatabase(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	cache, err := openRedis(cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	if cache != nil {
+		defer func() { _ = cache.Close() }()
+	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Address)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.Address, err)
 	}
 	logger.Info("listening", slog.String("address", listener.Addr().String()),
 		slog.String("env", string(cfg.Environment)), slog.String("safety_rules", rules.Version))
-	handler := httpapi.NewHandler(httpapi.Options{Logger: logger, AIService: &cfg.AIServiceURL})
+	handler := httpapi.NewHandler(httpapi.Options{
+		Logger: logger, AIService: &cfg.AIServiceURL,
+		Keys: auth.NewKeys(store.New(database), runtimeconfig.NewVersions(cache), cfg.PolicyLease(), logger),
+	})
 	return httpapi.Serve(ctx, listener, handler, logger, cfg.ShutdownTimeout)
+}
+
+// openDatabase không mở kết nối ngay, nên Gateway khởi động được cả khi PostgreSQL chưa sẵn sàng.
+func openDatabase(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
+	options, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return nil, errors.New("DATABASE_URL is not a PostgreSQL URL") // lỗi gốc có thể chứa địa chỉ và tên đăng nhập
+	}
+	options.MaxConns = cfg.DatabasePoolSize
+	options.ConnConfig.ConnectTimeout = 5 * time.Second
+	pool, err := pgxpool.NewWithConfig(ctx, options)
+	if err != nil {
+		return nil, fmt.Errorf("open the database pool: %w", err)
+	}
+	return pool, nil
+}
+
+// openRedis trả nil khi không cấu hình Redis. Redis chậm hoặc lỗi thì bỏ qua lượt đó, không thử lại.
+func openRedis(address string) (redis.UniversalClient, error) {
+	if address == "" {
+		return nil, nil //nolint:nilnil // không có Redis là một cấu hình hợp lệ
+	}
+	options, err := redis.ParseURL(address)
+	if err != nil {
+		return nil, errors.New("REDIS_URL is not a Redis URL")
+	}
+	const timeout = 250 * time.Millisecond
+	options.DialTimeout, options.ReadTimeout, options.WriteTimeout = timeout, timeout, timeout
+	options.MaxRetries, options.DialerRetries = -1, 1
+	options.ContextTimeoutEnabled, options.DisableIdentity = true, true
+	logging.Disable() // log của thư viện có địa chỉ Redis và không theo dạng JSON
+	return redis.NewClient(options), nil
 }
 
 // checkHealth phục vụ HEALTHCHECK của Docker, vì image không có shell hoặc curl.

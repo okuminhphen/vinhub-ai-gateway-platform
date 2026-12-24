@@ -9,12 +9,21 @@ import (
 	"testing"
 )
 
+// environ là cấu hình nhỏ nhất, PostgreSQL trỏ tới cổng không có ai nghe.
+func environ(pairs ...string) map[string]string {
+	values := map[string]string{"DATABASE_URL": "postgresql://gateway:db-secret@127.0.0.1:1/p135"}
+	for i := 0; i < len(pairs); i += 2 {
+		values[pairs[i]] = pairs[i+1]
+	}
+	return values
+}
+
 func TestRunServesUntilItIsStopped(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	logs, output := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, nil, map[string]string{"GATEWAY_ADDRESS": "127.0.0.1:0"}, output)
+		done <- run(ctx, nil, environ("GATEWAY_ADDRESS", "127.0.0.1:0"), output)
 		_ = output.Close()
 	}()
 	reader := bufio.NewReader(logs)
@@ -31,14 +40,14 @@ func TestRunServesUntilItIsStopped(t *testing.T) {
 	}
 	go func() { _, _ = io.Copy(io.Discard, reader) }()
 
-	if err := run(t.Context(), []string{"health"}, map[string]string{"GATEWAY_ADDRESS": line.Address}, io.Discard); err != nil {
+	if err := run(t.Context(), []string{"health"}, environ("GATEWAY_ADDRESS", line.Address), io.Discard); err != nil {
 		t.Errorf("health command: %v", err)
 	}
 	stop()
 	if err := <-done; err != nil {
 		t.Errorf("run = %v", err)
 	}
-	if err := run(t.Context(), []string{"health"}, map[string]string{"GATEWAY_ADDRESS": line.Address}, io.Discard); err == nil {
+	if err := run(t.Context(), []string{"health"}, environ("GATEWAY_ADDRESS", line.Address), io.Discard); err == nil {
 		t.Error("health command succeeded after the server stopped")
 	}
 }
@@ -48,13 +57,15 @@ func TestRunRejectsBadStarts(t *testing.T) {
 		args    []string
 		environ map[string]string
 	}{
-		"configuration": {nil, map[string]string{"APP_ENV": "prod"}},
-		"command":       {[]string{"serve"}, nil},
-		"address":       {nil, map[string]string{"GATEWAY_ADDRESS": "127.0.0.1:notaport"}},
-		"health target": {[]string{"health"}, map[string]string{"GATEWAY_ADDRESS": "8100"}},
+		"configuration": {nil, environ("APP_ENV", "prod")},
+		"command":       {[]string{"serve"}, environ()},
+		"address":       {nil, environ("GATEWAY_ADDRESS", "127.0.0.1:notaport")},
+		"database":      {nil, environ("DATABASE_URL", "postgresql://gateway:db-secret@127.0.0.1:port/p135")},
+		"redis":         {nil, environ("REDIS_URL", "http://:db-secret@127.0.0.1")},
+		"health target": {[]string{"health"}, environ("GATEWAY_ADDRESS", "8100")},
 	} {
-		if err := run(t.Context(), test.args, test.environ, io.Discard); err == nil {
-			t.Errorf("%s: run succeeded", name)
+		if err := run(t.Context(), test.args, test.environ, io.Discard); err == nil || strings.Contains(err.Error(), "db-secret") {
+			t.Errorf("%s: run = %v", name, err)
 		}
 	}
 }

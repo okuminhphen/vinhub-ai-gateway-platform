@@ -199,25 +199,30 @@ def test_tests_step_reports_missing_coverage_and_skipped_postgres(monkeypatch, t
     assert not (tmp_path / "coverage.xml").exists()
 
 
-@pytest.mark.parametrize("failing, linter, expected", [
-    (None, True, (True, "vet, test, golangci-lint")),
-    (None, False, (True, "vet, test (golangci-lint not installed)")),
-    ("test", True, (False, "go test failed")),
-    ("run", True, (False, "golangci-lint run failed")),
+@pytest.mark.parametrize("failing, tools, databases, expected", [
+    (None, True, True, (True, "go vet, go test, golangci-lint run, sqlc diff, tests/contract")),
+    (None, False, False, (True, "go vet, go test; golangci-lint not installed; sqlc not installed; "
+                                "P135_TEST_POSTGRES_URL or P135_TEST_REDIS_URL not set: tests/contract skipped")),
+    ("test", True, True, (False, "go test failed")),
+    ("run", True, True, (False, "golangci-lint run failed")),
+    ("diff", True, True, (False, "sqlc diff failed")),
+    ("-m", True, True, (False, "tests/contract failed on the Go gateway")),
 ])
-def test_go_step_checks_the_gateway_folder(monkeypatch, failing, linter, expected):
+def test_go_step_checks_the_gateway(monkeypatch, failing, tools, databases, expected):
     commands = []
-    monkeypatch.setattr(check_local.shutil, "which", lambda name: f"/tools/{name}" if name == "go" or linter else None)
+    env = {check_local.TEST_DB_ENV: "postgres", check_local.TEST_REDIS_ENV: "redis"} if databases else {}
+    monkeypatch.setattr(check_local.shutil, "which", lambda name: f"/tools/{name}" if name == "go" or tools else None)
 
-    def fake_run(command, cwd):
-        assert cwd == check_local.ROOT / "gateway"
+    def fake_run(command, cwd, env):
+        in_repo = command[1] == "-m"
+        assert cwd == (check_local.ROOT if in_repo else check_local.ROOT / "gateway")
         commands.append(command[1])
         return int(command[1] == failing)
 
     monkeypatch.setattr(check_local, "run", fake_run)
-    assert check_local.step_go() == expected
+    assert check_local.step_go(env) == expected
     if not failing:
-        assert commands == ["vet", "test", "run"][:3 if linter else 2]
+        assert commands == ["vet", "test", *(["run", "diff"] if tools else []), *(["-m"] if databases else [])]
 
 
 def test_go_step_is_skipped_with_a_message_without_go(monkeypatch, capsys):

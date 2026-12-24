@@ -20,17 +20,21 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-func newTestServer(t *testing.T) (http.Handler, *bytes.Buffer) {
+func newTestServer(t *testing.T, changes ...func(*Options)) (http.Handler, *bytes.Buffer) {
 	t.Helper()
 	log := &bytes.Buffer{}
 	logger := slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	return NewHandler(Options{Logger: logger, AIService: &url.URL{Scheme: "http", Host: "127.0.0.1:1"}}), log
+	options := Options{Logger: logger, AIService: &url.URL{Scheme: "http", Host: "127.0.0.1:1"}, Keys: fakeKeys{}}
+	for _, change := range changes {
+		change(&options)
+	}
+	return NewHandler(options), log
 }
 
 func call(handler http.Handler, method, target string, body string) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
-	request.Header.Set("Authorization", "Bearer gw_secret-key")
+	request.Header.Set("Authorization", testKey)
 	handler.ServeHTTP(response, request)
 	return response
 }

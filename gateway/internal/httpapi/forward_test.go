@@ -23,7 +23,9 @@ func newForwardingServer(t *testing.T, backend http.HandlerFunc) (gateway *httpt
 		t.Fatal(err)
 	}
 	log = &bytes.Buffer{}
-	gateway = httptest.NewServer(NewHandler(Options{Logger: slog.New(slog.NewJSONHandler(log, nil)), AIService: target}))
+	gateway = httptest.NewServer(NewHandler(Options{
+		Logger: slog.New(slog.NewJSONHandler(log, nil)), AIService: target, Keys: fakeKeys{},
+	}))
 	t.Cleanup(gateway.Close)
 	return gateway, python, log
 }
@@ -74,6 +76,7 @@ func TestEveryOtherV1RequestIsForwarded(t *testing.T) {
 	for _, target := range []string{"GET /v1/models", "OPTIONS /v1/chat/completions", "GET /v1/unknown", "GET /internal/v1/gateway-config/app"} {
 		method, path, _ := strings.Cut(target, " ")
 		request, _ := http.NewRequest(method, gateway.URL+path, nil)
+		request.Header.Set("Authorization", testKey)
 		response, err := http.DefaultClient.Do(request)
 		if err != nil {
 			t.Fatal(err)

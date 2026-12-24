@@ -18,6 +18,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/auth"
 )
 
 const (
@@ -35,6 +37,12 @@ type Options struct {
 	Logger *slog.Logger
 	// AIService là địa chỉ FastAPI, nơi nhận request mà Gateway Go chưa phục vụ được.
 	AIService *url.URL
+	Keys      Authenticator
+}
+
+// Authenticator tìm ứng dụng theo header Authorization.
+type Authenticator interface {
+	Authenticate(ctx context.Context, authorization string) (auth.Caller, error)
 }
 
 // NewHandler dựng các route của Gateway.
@@ -51,7 +59,11 @@ func NewHandler(options Options) http.Handler {
 	engine.GET("/metrics", gin.WrapH(promhttp.HandlerFor(registry, promhttp.HandlerOpts{})))
 
 	forward := newForwarder(options.AIService, logger)
-	engine.GET("/v1/models", forward)
+	engine.GET("/v1/models", func(c *gin.Context) {
+		if _, ok := authenticate(c, options.Keys); ok {
+			forward(c)
+		}
+	})
 	engine.POST("/v1/chat/completions", forward)
 	// Phần còn lại của /v1, ví dụ OPTIONS của trình duyệt, vẫn do FastAPI trả lời.
 	otherwise := func(failure *Error) gin.HandlerFunc {
@@ -66,6 +78,24 @@ func NewHandler(options Options) http.Handler {
 	engine.NoRoute(otherwise(&Error{http.StatusNotFound, "NOT_FOUND", "Resource not found"}))
 	engine.NoMethod(otherwise(&Error{http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"}))
 	return engine
+}
+
+// authenticate trả lỗi cho người gọi khi key không dùng được.
+func authenticate(c *gin.Context, keys Authenticator) (auth.Caller, bool) {
+	caller, err := keys.Authenticate(c.Request.Context(), c.GetHeader("Authorization"))
+	switch {
+	case err == nil:
+		return caller, true
+	case errors.Is(err, auth.ErrInvalidKey):
+		writeError(c, &Error{http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required or invalid credentials"})
+	case errors.Is(err, auth.ErrAppDisabled):
+		writeError(c, &Error{http.StatusForbidden, "FORBIDDEN", "Operation not permitted"})
+	case errors.Is(err, auth.ErrUnavailable):
+		writeError(c, &Error{http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "The database is unavailable"})
+	default:
+		c.AbortWithStatus(statusClientClosed)
+	}
+	return auth.Caller{}, false
 }
 
 // observe ghi một dòng log và số đo cho mỗi request. Chỉ dùng mẫu route, không dùng URL thật, vì URL và query
