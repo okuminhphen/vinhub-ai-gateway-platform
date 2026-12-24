@@ -12,7 +12,7 @@ import re
 import threading
 import time
 from collections import defaultdict, deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -33,7 +33,10 @@ _GEMINI_PATH = re.compile(r"/gemini/models/([^/:]+):generateContent$")
 
 @dataclass(frozen=True)
 class Reply:
-    """Một câu trả lời của provider. `drop` cắt kết nối, `raw` trả nguyên chuỗi không phải JSON."""
+    """Một câu trả lời của provider.
+
+    `echo` trả lại nguyên văn message cuối đã nhận, `drop` cắt kết nối, `raw` trả chuỗi không phải JSON.
+    """
 
     text: str | None = "Synthetic answer"
     status: int = 200
@@ -41,6 +44,7 @@ class Reply:
     delay_s: float = 0.0
     tool_calls: tuple[tuple[str, dict[str, Any]], ...] = ()
     usage: tuple[int, int] | None = (20, 40)
+    echo: bool = False
     drop: bool = False
     raw: str | None = None
 
@@ -151,6 +155,9 @@ class _Handler(BaseHTTPRequestHandler):
             vendor=path.split("/")[1], model=model, path=path, body=body,
             headers={name.lower(): value for name, value in self.headers.items()},
         ))
+        if reply.echo:
+            text = body["contents"][-1]["parts"][-1]["text"] if gemini else body["messages"][-1]["content"]
+            reply = replace(reply, text=text)
         time.sleep(reply.delay_s)
         if reply.drop:
             self.close_connection = True

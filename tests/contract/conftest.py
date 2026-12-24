@@ -12,15 +12,16 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
 import pytest
+from cryptography.fernet import Fernet
 from redis import Redis
 
 from src.db import migrate, open_postgres
@@ -29,9 +30,12 @@ from tests.contract.mock_upstream import ROUTER_PATH, MockUpstream
 from tests.contract.python_gateway import EGRESS_MARKER
 from tests.fixtures.postgres import isolated_schema
 
+T = TypeVar("T")
 ROOT = Path(__file__).resolve().parents[2]
 ADMIN = ("contract-admin@example.test", secrets.token_urlsafe(16))
 RATE_LIMIT = 20
+# Model dùng khi router lỗi. Cố ý không phải model rẻ nhất để phân biệt với cách xếp theo giá.
+DEFAULT_MODEL = "deepseek-v4-flash"
 TRACE_STREAM = "vinhub:f04:traces"
 REASON = "Contract test configuration"
 # Biến hệ thống cần để mở tiến trình con. Không truyền biến nào khác của máy, tránh lọt key thật.
@@ -50,10 +54,15 @@ class App:
     id: str
     key: str
     key_id: str
+    policy_id: str
 
     @property
     def headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.key}"}
+
+
+def _allow(models: tuple[str, ...]) -> dict[str, Any]:
+    return {"smart_routing": {"allowed_model_ids": [model_id(name) for name in models]}}
 
 
 @dataclass
@@ -75,17 +84,30 @@ class Harness:
         if egress:
             self.manage("PATCH", f"/applications/{created['id']}", {"allow_external_egress": True})
         key = self.manage("POST", f"/applications/{created['id']}/keys", {"name": "contract"})
-        self.activate_policy(created["id"], *models, **(policy or {}))
-        return App(created["id"], key["key"], key["id"])
-
-    def activate_policy(self, app_id: str, *models: str, **changes: Any) -> dict[str, Any]:
         draft = self.manage("POST", "/admin/routing-policies", {
-            "name": f"Contract policy {next(self.names)}", "application_id": app_id,
-            "smart_routing": {"allowed_model_ids": [model_id(name) for name in models]}, **changes,
+            "name": f"Contract policy {next(self.names)}", "application_id": created["id"],
+            **_allow(models), **(policy or {}),
         })
+        self._activate(draft)
+        return App(created["id"], key["key"], key["id"], draft["id"])
+
+    def change_policy(self, app: App, *models: str, **changes: Any) -> None:
+        """Tạo phiên bản mới của policy và kích hoạt ngay."""
+        path = f"/admin/routing-policies/{app.policy_id}"
+        self._activate(self.manage("PATCH", path, _allow(models) | changes))
+
+    def guard(self, app: App, **config: Any) -> None:
+        """Gắn thêm một guardrail dùng chung. PII và injection tắt mặc định để test chỉ thấy luật đang thử."""
+        draft = self.manage("POST", "/admin/guardrail-policies", {
+            "name": f"Contract guardrail {next(self.names)}",
+            "pii": {"enabled": False}, "prompt_injection": {"enabled": False}, **config,
+        })
+        self.manage("POST", f"/admin/guardrail-policies/{draft['id']}/deploy",
+                    {"version": draft["version"], "application_ids": [app.id], "confirm": True, "reason": REASON})
+
+    def _activate(self, draft: dict[str, Any]) -> None:
         self.manage("POST", f"/admin/routing-policies/{draft['id']}/activate",
                     {"version": draft["version"], "confirm": True, "reason": REASON})
-        return draft
 
     def chat(self, app: App, content: str | list[dict[str, Any]] = "Hello", *,
              headers: dict[str, str] | None = None, **body: Any) -> httpx.Response:
@@ -96,12 +118,26 @@ class Harness:
     def trace(self, response: httpx.Response) -> dict[str, Any]:
         """Trace của một request. Gateway ghi trace theo lô nên phải chờ."""
         path = f"/api/v1/requests/{response.headers['x-request-id']}"
-        deadline = time.monotonic() + 10
-        while (found := self.http.get(path, headers=self.admin)).status_code == 404:
-            assert time.monotonic() < deadline, "Trace was never stored"
-            time.sleep(0.1)
-        assert found.is_success, found.text
-        return found.json()
+
+        def read() -> dict[str, Any] | None:
+            found = self.http.get(path, headers=self.admin)
+            assert found.status_code in (200, 404), found.text
+            return found.json() if found.is_success else None
+
+        return wait_for(read, "Trace was never stored")
+
+    def trace_ids(self, app: App) -> list[str]:
+        page = self.http.get("/api/v1/requests", params={"application_id": app.id}, headers=self.admin)
+        assert page.is_success, page.text
+        return [item["id"] for item in page.json()["items"]]
+
+
+def wait_for(read: Callable[[], T], message: str) -> T:
+    deadline = time.monotonic() + 10
+    while not (value := read()):
+        assert time.monotonic() < deadline, message
+        time.sleep(0.05)
+    return value
 
 
 def _free_port() -> int:
@@ -165,6 +201,10 @@ def running_gateway(
             "APP_ENV": "production", "AUTH_SECRET": secrets.token_urlsafe(32),
             "DATABASE_URL": database_url, "REDIS_URL": redis_url,
             "ROUTER_URL": upstream.url + ROUTER_PATH, "ROUTER_CATALOG_TTL_S": "0", "ROUTER_TIMEOUT_MS": "1000",
+            "ROUTER_DEFAULT_MODEL": DEFAULT_MODEL,
+            "F01_RESPONSE_CACHE_KEY": Fernet.generate_key().decode(), "F01_RESPONSE_CACHE_REDIS_URL": redis_url,
+            # Mặc định 50 ms quá sát trên máy đang bận.
+            "F01_RESPONSE_CACHE_TIMEOUT_MS": "500",
             "TRACE_ASYNC_ENABLED": "true", "TRACE_FLUSH_INTERVAL_S": "0.2",
             "TRACE_SPOOL_PATH": str(workdir / "trace_spool.jsonl"),
             "POLICY_CACHE_TTL_S": "5", "GATEWAY_RATE_LIMIT_PER_MINUTE": str(RATE_LIMIT),
