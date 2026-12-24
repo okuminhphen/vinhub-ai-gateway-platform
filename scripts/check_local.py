@@ -6,7 +6,9 @@ Usage:
     python scripts/check_local.py --only lint,tests
     python scripts/check_local.py --skip frontend
 
-Steps: secrets, lint, docs, tests, eval-gate, audit, frontend.
+Steps: secrets, lint, docs, tests, eval-gate, audit, frontend, go.
+
+`go` checks gateway/ with vet, the tests and golangci-lint. It is skipped when Go is not installed.
 
 `audit` needs the tools in requirements-security.txt and network access:
 pip-audit on requirements.txt, `npm audit --audit-level=high` in client/ and bandit on src/.
@@ -36,12 +38,15 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
-STEPS = ("secrets", "lint", "docs", "tests", "eval-gate", "audit", "frontend")
+STEPS = ("secrets", "lint", "docs", "tests", "eval-gate", "audit", "frontend", "go")
 SECURITY_TOOLS = "requirements-security.txt"
 # Lỗ hổng phụ thuộc Python đã xem xét và tạm chấp nhận: ID → lý do và hạn xem lại.
 # Chỉ thêm khi chưa có bản sửa hoặc nâng cấp làm hỏng tính năng; ghi lại trong PR.
 PIP_AUDIT_IGNORED: dict[str, str] = {}
-LINT_PATHS = ("src/", "tests/", "scripts/check_local.py", "scripts/export_provider_golden.py", "scripts/smoke_test.py")
+LINT_PATHS = (
+    "src/", "tests/", "scripts/check_local.py", "scripts/export_provider_golden.py", "scripts/export_safety_golden.py",
+    "scripts/smoke_test.py",
+)
 # Paths the `tests` step hands to pytest; keep in sync with `testpaths` in pytest.ini.
 # eval/test_public_router_benchmark.py stays out until its HumanEval timeout assertion matches the runner.
 # Coverage is measured on src/ only; no fail-under threshold yet.
@@ -363,6 +368,17 @@ def step_frontend() -> tuple[bool, str]:
     return True, ""
 
 
+def step_go() -> tuple[bool | None, str]:
+    go, linter = shutil.which("go"), shutil.which("golangci-lint")
+    if not go:
+        return None, "Go is not installed: gateway/ was not checked"
+    commands = [[go, "vet", "./..."], [go, "test", "./..."], *([[linter, "run"]] if linter else [])]
+    for command in commands:
+        if run(command, cwd=ROOT / "gateway") != 0:
+            return False, f"{Path(command[0]).stem} {command[1]} failed"
+    return True, "vet, test, golangci-lint" if linter else "vet, test (golangci-lint not installed)"
+
+
 def start_infra(docker: list[str] | None, test_db_url: str | None) -> tuple[bool, str]:
     if docker is None:
         return False, "Docker not found (install Docker, or Docker Engine inside WSL)"
@@ -399,14 +415,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     files = git_files()
     results: list[StepResult] = []
 
-    def record(name: str, action: Callable[[], tuple[bool, str]]) -> None:
+    def record(name: str, action: Callable[[], tuple[bool | None, str]]) -> None:
         print(f"\n=== {name} ===", flush=True)
         started = time.monotonic()
         try:
             ok, detail = action()
         except Exception as error:  # report and keep going so the summary stays complete
             ok, detail = False, f"{type(error).__name__}: {error}"
-        results.append(StepResult(name, "PASS" if ok else "FAIL", time.monotonic() - started, detail))
+        status = {True: "PASS", False: "FAIL", None: "SKIP"}[ok]
+        results.append(StepResult(name, status, time.monotonic() - started, detail))
 
     with WslKeepAlive(docker), tempfile.TemporaryDirectory(prefix="p135-check-") as temp:
         if args.infra:
@@ -415,7 +432,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if {"tests", "eval-gate"} & set(steps):
             make_clean_copy(files, copy)
         test_env = ci_test_environment(dict(os.environ), env_keys, test_db_url, test_redis_url)
-        actions: dict[str, Callable[[], tuple[bool, str]]] = {
+        actions: dict[str, Callable[[], tuple[bool | None, str]]] = {
             "secrets": lambda: step_secrets(files),
             "lint": step_lint,
             "docs": step_docs,
@@ -423,6 +440,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "eval-gate": lambda: step_eval_gate(copy, test_env),
             "audit": step_audit,
             "frontend": step_frontend,
+            "go": step_go,
         }
         for name in steps:
             record(name, actions[name])

@@ -40,7 +40,7 @@ Người nhận: `docker load < irt-router-2.0.0.tar.gz` rồi `docker run -d -p
 
 Cách 2, đẩy lên registry (Docker Hub, GHCR, ECR) rồi họ `docker pull`.
 
-Cách 3, chạy một bản trên máy chủ của bạn và cho họ URL (phần AWS dưới). Đặt reverse proxy (Caddy/Nginx) có HTTPS và một khóa đơn giản ở proxy nếu để lộ ra Internet; bản thân dịch vụ không có xác thực cho `/route` (chỉ admin có Bearer token).
+Cách 3, chạy một bản trên máy chủ của bạn và cho họ URL (phần AWS dưới). Đặt reverse proxy (Caddy/Nginx) có HTTPS nếu để lộ ra Internet. Mọi đường dẫn trừ `/health` cần token nội bộ, nên người gọi phải có khóa riêng được đăng ký trong `IRT_ROUTER_AUTH_PUBLIC_KEYS` (xem [README](../README.md#2-api)). Chạy thử trên máy thì đặt `APP_ENV=development`.
 
 Client tích hợp: gửi `POST /route` với body OpenAI-format (`messages`, tùy chọn `tools`, `response_format`, `mode`, `candidates`), hoặc header `x-router-mode`, `x-router-max-latency-ms`, `x-router-max-cost-usd`, `x-router-allowed-providers`. Dùng `model`/`api_model` trả về để gọi LLM; nếu lỗi thì đi tiếp `fallback_chain`. Sau khi gọi, báo `POST /latency {model, latency_s, ttfat_s}` để router dùng số đo thật thay ước tính.
 

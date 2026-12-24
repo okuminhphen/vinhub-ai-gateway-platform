@@ -183,6 +183,15 @@ class TestRouter:
             (model_id(QWEN), "PROVIDER_SERVER_ERROR"), (model_id(LUNA), None),
         ]
 
+    def test_every_call_carries_the_internal_token(self, gateway: Harness) -> None:
+        app = gateway.app(LUNA, GEMINI)
+        assert gateway.chat(app).is_success
+
+        router = gateway.upstream.router
+        wait_for(lambda: router.latencies, "Latency was never reported")
+        # Router giả trả 401 cho request thiếu token, nên danh sách này phải rỗng.
+        assert router.routes and router.rejected == []
+
     def test_receives_the_latency_of_each_attempt(self, gateway: Harness) -> None:
         app = gateway.app(LUNA, GEMINI, policy=SHORT)
         gateway.upstream.script(LUNA, SLOW)

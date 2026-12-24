@@ -1,4 +1,4 @@
-# Xoay khoá mã hoá provider key và khoá cache
+# Xoay khoá mã hoá provider key, khoá cache và khoá token nội bộ
 
 ## `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`
 
@@ -37,3 +37,25 @@ Khoá này băm nội dung đã che PII thành key cache trong Redis (HMAC), đ�
 - Đổi `F01_RESPONSE_CACHE_KEY` làm **mọi mục cache hiện có không còn trùng**: request sau đó là cache miss và gọi provider như bình thường cho đến khi cache đầy lại. Không mất dữ liệu nghiệp vụ; mục cũ tự hết hạn theo TTL.
 - Đổi khi nghi lộ khoá, hoặc cùng lúc xoay các bí mật khác của server. Chi phí là một đợt cache miss.
 - `F01_RESPONSE_CACHE_KEY` tách riêng với `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`; xoay khoá provider không ảnh hưởng cache và ngược lại.
+
+## Khoá token nội bộ (spec 013)
+
+Bên gọi ký token bằng khoá riêng Ed25519, bên nhận kiểm tra bằng khoá công khai. Mỗi bên gọi có một khoá và một mã khoá (`kid`) riêng.
+
+| Biến | Đặt ở | Nội dung |
+|---|---|---|
+| `INTERNAL_AUTH_SIGNING_KEY` | Bên gọi | Khoá riêng của chính service đó, dạng `kid:base64url` |
+| `INTERNAL_AUTH_PUBLIC_KEYS` | FastAPI | Khoá công khai của các bên được gọi `/internal/` |
+| `IRT_ROUTER_AUTH_PUBLIC_KEYS` | Router IRT | Khoá công khai của các bên được gọi router |
+
+Thiếu khoá khi `APP_ENV=production` thì service không khởi động.
+
+### Quy trình
+
+1. Sinh cặp khoá mới với `kid` chưa dùng, ví dụ `fastapi-2026-12`. Lệnh in khoá riêng ra màn hình, nên chạy ở nơi không ghi lại log:
+   ```bash
+   python -m src.services.internal_auth fastapi-2026-12
+   ```
+2. **Thêm** khoá công khai mới vào danh sách của bên nhận, giữ khoá cũ, rồi khởi động lại bên nhận.
+3. Đổi `INTERNAL_AUTH_SIGNING_KEY` ở bên gọi sang khoá mới rồi khởi động lại bên gọi.
+4. Bỏ khoá công khai cũ khỏi bên nhận và khởi động lại. Khi nghi lộ khoá riêng, làm bước này ngay.

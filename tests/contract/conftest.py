@@ -25,6 +25,7 @@ from cryptography.fernet import Fernet
 from redis import Redis
 
 from src.db import migrate, open_postgres
+from src.services.internal_auth import new_key_pair
 from src.services.postgres_applications import PostgresApplicationStore
 from tests.contract.mock_upstream import ROUTER_PATH, MockUpstream
 from tests.contract.python_gateway import EGRESS_MARKER
@@ -182,7 +183,9 @@ def running_gateway(
     if not os.getenv("P135_TEST_POSTGRES_URL") or not redis_url:
         pytest.skip("Set P135_TEST_POSTGRES_URL and P135_TEST_REDIS_URL to dedicated test databases")
     workdir = tmp_path_factory.mktemp("gateway")
-    with isolated_schema() as database_url, MockUpstream() as upstream, Redis.from_url(redis_url) as redis:
+    signing_key, public_key = new_key_pair("contract")
+    with (isolated_schema() as database_url, MockUpstream(router_keys=public_key) as upstream,
+          Redis.from_url(redis_url) as redis):
         # Trace dở của lần chạy trước thuộc schema đã xóa, để lại sẽ làm hỏng lô ghi đầu tiên.
         redis.delete(TRACE_STREAM)
         migrate(database_url)
@@ -199,6 +202,7 @@ def running_gateway(
             "LITELLM_MODE": "PRODUCTION", "LITELLM_LOCAL_MODEL_COST_MAP": "True",
             "CONTRACT_UPSTREAM_URL": upstream.url,
             "APP_ENV": "production", "AUTH_SECRET": secrets.token_urlsafe(32),
+            "INTERNAL_AUTH_SIGNING_KEY": signing_key, "INTERNAL_AUTH_PUBLIC_KEYS": public_key,
             "DATABASE_URL": database_url, "REDIS_URL": redis_url,
             "ROUTER_URL": upstream.url + ROUTER_PATH, "ROUTER_CATALOG_TTL_S": "0", "ROUTER_TIMEOUT_MS": "1000",
             "ROUTER_DEFAULT_MODEL": DEFAULT_MODEL,

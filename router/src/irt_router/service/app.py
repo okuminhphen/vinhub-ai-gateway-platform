@@ -8,6 +8,8 @@
     POST /admin/reload     đọc lại sổ model + policies (Bearer IRT_ROUTER_ADMIN_TOKEN)
     POST /admin/registry   bật/tắt một model (Bearer IRT_ROUTER_ADMIN_TOKEN)
 
+Mọi đường dẫn trừ /health cần token nội bộ trong header X-Internal-Token (xem auth.py).
+
 Suy luận bộ đoán chạy trên MỘT luồng riêng (torch 1 luồng, RAM < 1 GB). FastAPI xếp hàng các request.
 Log mỗi quyết định ra logs/YYYY-MM-DD.jsonl: băm câu hỏi (không lưu nội dung trừ khi log_text=true, khi đó che PII).
 """
@@ -32,6 +34,7 @@ from ..policy.engine import PolicyEngine, SlidingLatencyTracker, load_policies
 from ..policy.pii import mask_pii
 from ..predictor.runtime import PredictorRuntime
 from ..registry.models import RegistryError, read_registry, set_enabled, write_registry_atomic
+from . import auth
 from .inference_queue import InferenceQueue, InferenceUnavailable
 from .schemas import LatencyReport, RegistryPatch, RouteRequest, RouteResponse
 
@@ -175,6 +178,7 @@ def create_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app = FastAPI(title="irt-router", version=__version__,
                   description="Chọn model LLM cho từng request bằng IRT 2PL: model rẻ nhất có P(đúng) ≥ τ.")
     app.state.service = svc
+    auth.install(app, os.environ)
     admin_token = os.environ.get("IRT_ROUTER_ADMIN_TOKEN", "")
 
     def require_admin(authorization: str | None = Header(default=None)) -> None:

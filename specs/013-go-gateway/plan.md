@@ -70,7 +70,7 @@ flowchart LR
 ### Điểm dừng để quyết định
 
 - **Sau chặng A.** Nếu Gateway Python chỉ chiếm phần nhỏ CPU thì Go không giúp nhiều về hiệu năng. Khi đó chọn: sửa mục tiêu, hoặc dừng và chỉ tối ưu router.
-- **Sau T11.** Nếu `regexp2` không cho kết quả giống Python trên toàn bộ mẫu, đổi sang bản v1. Nếu vẫn lệch, tách phần che PII thành lời gọi sang Python và tính lại lợi ích.
+- **Sau T11.** Nếu `regexp2` không cho kết quả giống Python trên toàn bộ mẫu, đổi sang bản v1. Nếu vẫn lệch, tách phần che PII thành lời gọi sang Python và tính lại lợi ích. Kết quả ngày 24/12/2026: v2 giống Python trên toàn bộ mẫu, giữ v2.
 - **Sau chặng E.** Có đủ số liệu để quyết định có chuyển traffic hay không.
 
 ## Việc làm song song được
@@ -97,8 +97,9 @@ Không câu nào chặn chặng A.
 
 | Câu hỏi | Cần trước | Đề xuất |
 |---|---|---|
-| Cài Go 1.27.5 và `golangci-lint` lên máy này? | T09 | Có. Chạy test trên máy nhanh hơn qua Docker. |
-| Thêm PyJWT vào backend và router? | T06 | Có |
+| Cài Go 1.27.5 và `golangci-lint` lên máy này? | T09 | Đã đồng ý và đã cài ngày 24/12/2026 |
+| Thêm PyJWT vào backend và router? | T06 | Đã đồng ý ngày 24/12/2026 |
+| Tải image `golang` và `distroless`, cùng `govulncheck`? | Hết T09 | Có. Cần để build image thật và chạy `-race`. |
 | Chuyển việc gửi Langfuse sang luồng ghi trace của Python? | T22 | Có, để Go không phải làm lại |
 | Có app nào đang bật cache phản hồi? | T23 | Nếu không, bỏ T23 khỏi giai đoạn 1 |
 | Production còn cần chạy không? | T26 | Nếu không, chặng F làm trên máy bằng Docker Compose |

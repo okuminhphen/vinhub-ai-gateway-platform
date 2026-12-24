@@ -5,14 +5,15 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Mapping
 from contextlib import nullcontext
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from functools import cache
 from hashlib import sha256
 from time import monotonic
-from typing import Annotated, Literal, cast
+from typing import Annotated, Literal, cast, get_args
 
 from psycopg import Error as DatabaseError
 from pydantic import AwareDatetime, Field, SecretStr, field_validator, model_validator
@@ -22,8 +23,17 @@ from src.config import Settings
 from src.db import is_postgres, open_postgres
 from src.models.f02 import CallerContext, ChatMessage, CompletionOptions
 from src.models.guardrail import GuardrailPolicySnapshot
+from src.models.internal_gateway import (
+    GatewayConfig,
+    GatewayLimits,
+    GatewayModel,
+    GatewayPrice,
+    GatewaySafetyRules,
+    GatewayVendor,
+)
 from src.models.observability import ModelPrice as TracePrice
 from src.models.policy import Model, ModelSnapshot, PolicyConstraints, PolicyVersion, Provider
+from src.models.policy import PolicySnapshot as F03PolicySnapshot
 from src.models.routing import DIFFICULTIES, ModelCandidate, PolicySnapshot
 from src.models.routing_experiments import ExperimentManifest
 from src.services.catalog import catalog_revision, catalog_revision_matches
@@ -34,6 +44,7 @@ from src.services.litellm_provider import (
     OPENAI_LUNA_MODEL,
     LiteLLMProvider,
     ModelBinding,
+    Vendor,
     input_token_bound,
     message_bytes,
     official_vendor,
@@ -54,8 +65,9 @@ from src.services.prompt_classifier import ClassifierPromptVersion, PromptClassi
 from src.services.prompt_routing import ProviderCircuitBreaker, RequestPII, mask_message, mask_options
 from src.services.provider_credentials import resolve_provider_key
 from src.services.response_cache import MAX_ENTRIES_PER_APP, MAX_ENTRY_BYTES, RULES_VERSION, ResponseCache
-from src.services.safety_rules import safety_rules_fingerprint
+from src.services.safety_rules import gateway_rules_fingerprint, safety_rules_fingerprint
 from src.services.smart_routing.irt_router import IrtRouter
+from src.services.smart_routing.metadata_resolver import ModelMetadataResolver
 from src.services.smart_routing.router import SmartRouter
 
 _PRICE_SCALE = Decimal(1_000_000)
@@ -230,6 +242,50 @@ def _trace_prices(model: ModelSnapshot):
         )
 
 
+def _callable_model(
+    snapshot: F03PolicySnapshot, pinned: Mapping[str, ModelSnapshot], provider: Provider, model: Model, at: datetime,
+) -> tuple[ModelSnapshot, Vendor] | None:
+    """Giá và hãng của model nếu policy và catalog cho phép gọi. Chưa xét key, độ dài và ngân sách của request."""
+    selected = pinned.get(model.id)
+    if snapshot.smart_routing is not None:
+        # Dynamic Jev policies resolve eligible models from the live catalog so metadata refreshes
+        # (display_name/description) never drop models due to stale pinned catalog_revision.
+        active_price = next(
+            (p for p in reversed(model.prices) if p.effective_from <= at),
+            model.prices[-1] if model.prices else None,
+        )
+        selected = ModelSnapshot(
+            id=model.id,
+            provider_id=model.provider_id,
+            provider_kind=provider.kind,
+            model_name=model.model_name,
+            price_in=active_price.price_in if active_price else None,
+            price_out=active_price.price_out if active_price else None,
+            context_limit=model.context_limit,
+            catalog_revision=catalog_revision(provider, model),
+            prices=tuple(
+                {"id": p.id, "price_in": p.price_in, "price_out": p.price_out, "effective_from": p.effective_from}
+                for p in model.prices
+            ),
+        )
+    if selected is None:
+        return None
+    vendor = official_vendor(provider.base_url, provider.secret_ref, selected.model_name)
+    if (selected.provider_kind != "external" or selected.provider_id != provider.id
+            or provider.status != "active" or not model.enabled
+            or not model.supports_chat or vendor is None
+            or not catalog_revision_matches(selected.catalog_revision, provider, model, prices=selected.prices)):
+        return None
+    return selected, vendor
+
+
+def _output_token_limit(model: Model, settings: ActiveRoutingSettings) -> int | None:
+    configured = model.capabilities.get("max_output_tokens", settings.default_output_tokens)
+    if type(configured) is not int or configured <= 0:
+        return None
+    return min(configured, settings.max_output_tokens)
+
+
 def _token_plan(
     model: Model, pinned: ModelSnapshot, settings: ActiveRoutingSettings,
     input_bound: int, cost_limit: Decimal, at: datetime, deadline: datetime, *, max_output_tokens: int | None = None,
@@ -241,10 +297,9 @@ def _token_plan(
     if any(price.price_in is None or price.price_out is None for price in prices):
         return None
 
-    configured = model.capabilities.get("max_output_tokens", settings.default_output_tokens)
-    if type(configured) is not int or configured <= 0:
+    max_output = _output_token_limit(model, settings)
+    if max_output is None:
         return None
-    max_output = min(configured, settings.max_output_tokens)
     if max_output_tokens is not None:
         max_output = min(max_output, max_output_tokens)
     if model.context_limit is not None:
@@ -518,6 +573,93 @@ class ActivePolicyGateway(Gateway):
         policy_ceiling = constraints.max_input_tokens
         return server_ceiling if policy_ceiling is None else min(server_ceiling, policy_ceiling)
 
+    def _limits(self, constraints: PolicyConstraints) -> GatewayLimits:
+        config = self._config
+        request_ms = min(constraints.max_latency_ms or config.request_timeout_ms, config.request_timeout_ms)
+        cost_limit = config.max_cost_usd
+        if constraints.max_cost_per_request_usd is not None:
+            cost_limit = min(cost_limit, constraints.max_cost_per_request_usd)
+        return GatewayLimits(
+            max_input_tokens=self._input_ceiling(constraints),
+            request_timeout_ms=request_ms,
+            # Reserve time for classification and a possible second provider attempt.
+            attempt_timeout_ms=min(config.attempt_timeout_ms, max(1, request_ms * 2 // 5)),
+            max_cost_usd=cost_limit,
+        )
+
+    def gateway_config(self, app_id: str) -> GatewayConfig | None:
+        """Gói cấu hình cho Gateway Go: mọi thứ của policy và catalog không phụ thuộc nội dung request."""
+        cache = self.policy_cache
+        # Đọc mã trước khi nạp: nếu cấu hình đổi đúng lúc này, Go thấy mã cũ và hỏi lại thay vì giữ gói cũ.
+        version = cache.generation() if cache else None
+        approved = cache.get(app_id, lambda: self._approved(app_id)) if cache else self._approved(app_id)
+        if approved is None:
+            return None
+        snapshot = approved.policy.snapshot
+        models = self._gateway_models(snapshot, approved)
+        unsupported = {
+            "legacy_policy": snapshot.smart_routing is None,
+            "routing_experiment": app_id in self._live_experiment_apps,
+            "custom_regex": any(
+                guard.content_filter.enabled and guard.content_filter.blocked_regexes for guard in approved.guards
+            ),
+            "unsupported_vendor": models is None,
+            "response_cache": snapshot.response_cache.enabled,
+            "fault_injection": app_id in self.fault_injection_app_ids,
+        }
+        return GatewayConfig(
+            application_id=app_id,
+            loaded_at=datetime.fromtimestamp(approved.loaded, UTC),
+            cache_version_key=cache.channel if version else None,
+            cache_version=version.decode() if version else None,
+            unsupported=tuple(reason for reason, applies in unsupported.items() if applies),
+            policy_version=approved.policy.version,
+            config_hash=snapshot.config_hash,
+            activation_id=approved.activation,
+            runtime_fingerprint=self.routing_fingerprint,
+            safety_rules=GatewaySafetyRules(**gateway_rules_fingerprint()),
+            allow_external_egress=approved.egress,
+            limits=self._limits(snapshot.constraints),
+            objective=snapshot.smart_routing,
+            fallback_on=snapshot.fallback_on,
+            injection_action=snapshot.injection_action,
+            response_pii_filter=self._config.pii_mode_for(app_id),
+            guardrails=approved.guards,
+            models=models or (),
+        )
+
+    def _gateway_models(self, snapshot: F03PolicySnapshot, approved: Approved) -> tuple[GatewayModel, ...] | None:
+        """None khi app được phép gọi hãng mà Go chưa hỗ trợ."""
+        objective = snapshot.smart_routing
+        if objective is None:
+            return ()
+        resolver, at = ModelMetadataResolver(), datetime.now(UTC)
+        callable_app = approved.egress and snapshot.constraints.quality_floor is None
+        models = []
+        for provider, model in approved.catalog:
+            match = _callable_model(snapshot, {}, provider, model, at) if callable_app else None
+            output_limit = _output_token_limit(model, self._config)
+            vendor = match[1] if match and output_limit and resolve_provider_key(provider, self._settings) else None
+            if vendor is not None and vendor not in get_args(GatewayVendor):
+                if ((not objective.allowed_model_ids or model.id in objective.allowed_model_ids)
+                        and (not objective.allowed_provider_ids or provider.id in objective.allowed_provider_ids)):
+                    return None
+                vendor = None
+            reference = resolver.resolve_profile(model.model_copy(update={"prices": []}), provider, at=at).pricing
+            models.append(GatewayModel(
+                id=model.id, model_name=model.model_name, provider_id=provider.id, external=provider.kind == "external",
+                vendor=vendor, secret_ref=provider.secret_ref if vendor else None,
+                context_limit=model.context_limit, output_token_limit=output_limit,
+                capabilities=resolver.resolve_profile(model, provider, at=at).capabilities,
+                prices=tuple(
+                    GatewayPrice(id=p.id, price_in=p.price_in, price_out=p.price_out, effective_from=p.effective_from)
+                    for p in model.prices
+                ),
+                reference_price_in=reference.input_per_million_tokens,
+                reference_price_out=reference.output_per_million_tokens,
+            ))
+        return tuple(models)
+
     def bind_snapshot(
         self, record: PolicyVersion, app_id: str, messages: list[ChatMessage], at: datetime,
         *, max_output_tokens: int | None = None,
@@ -566,14 +708,11 @@ class ActivePolicyGateway(Gateway):
             raise RoutingError(503, "NO_ROUTE", "Routing policy does not match the application")
         config = self._config
         constraints = snapshot.constraints
+        limits = self._limits(constraints)
         if input_bound is None:
-            input_bound = self._input_ceiling(constraints)
-        request_ms = min(constraints.max_latency_ms or config.request_timeout_ms, config.request_timeout_ms)
-        # Reserve time for classification and a possible second provider attempt.
-        attempt_ms = min(config.attempt_timeout_ms, max(1, request_ms * 2 // 5))
-        cost_limit = config.max_cost_usd
-        if constraints.max_cost_per_request_usd is not None:
-            cost_limit = min(cost_limit, constraints.max_cost_per_request_usd)
+            input_bound = limits.max_input_tokens
+        request_ms, attempt_ms = limits.request_timeout_ms, limits.attempt_timeout_ms
+        cost_limit = limits.max_cost_usd
         allow_egress = approved.egress if approved else self._app_allows_egress(app_id)
         pinned = {model.id: model for model in snapshot.models}
         models, bindings, prices = [], {}, []
@@ -586,36 +725,10 @@ class ActivePolicyGateway(Gateway):
             else:
                 catalog_pairs = self._read_catalog(list(pinned))
             for provider, model in catalog_pairs:
-                selected = pinned.get(model.id)
-                if snapshot.smart_routing is not None:
-                    # Dynamic Jev policies resolve eligible models from the live catalog so metadata refreshes
-                    # (display_name/description) never drop models due to stale pinned catalog_revision.
-                    active_price = next(
-                        (p for p in reversed(model.prices) if p.effective_from <= at),
-                        model.prices[-1] if model.prices else None,
-                    )
-                    selected = ModelSnapshot(
-                        id=model.id,
-                        provider_id=model.provider_id,
-                        provider_kind=provider.kind,
-                        model_name=model.model_name,
-                        price_in=active_price.price_in if active_price else None,
-                        price_out=active_price.price_out if active_price else None,
-                        context_limit=model.context_limit,
-                        catalog_revision=catalog_revision(provider, model),
-                        prices=tuple(
-                            {"id": p.id, "price_in": p.price_in, "price_out": p.price_out, "effective_from": p.effective_from}
-                            for p in model.prices
-                        ),
-                    )
-                if selected is None:
+                match = _callable_model(snapshot, pinned, provider, model, at)
+                if match is None:
                     continue
-                vendor = official_vendor(provider.base_url, provider.secret_ref, selected.model_name)
-                if (selected.provider_kind != "external" or selected.provider_id != provider.id
-                        or provider.status != "active" or not model.enabled
-                        or not model.supports_chat or vendor is None
-                        or not catalog_revision_matches(selected.catalog_revision, provider, model, prices=selected.prices)):
-                    continue
+                selected, vendor = match
                 plan = _token_plan(
                     model, selected, config, input_bound, cost_limit, at, deadline, max_output_tokens=max_output_tokens,
                 )

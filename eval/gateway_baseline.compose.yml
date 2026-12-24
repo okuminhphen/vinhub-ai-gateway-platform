@@ -49,6 +49,9 @@ services:
       PYTHONPATH: /app
       APP_ENV: production
       AUTH_SECRET: baseline-only-secret-not-used-anywhere-else
+      # Khóa chỉ dùng cho bộ đo này, router giả không kiểm tra.
+      INTERNAL_AUTH_SIGNING_KEY: baseline:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8
+      INTERNAL_AUTH_PUBLIC_KEYS: baseline:A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg
       AUTH_ADMIN_EMAIL: bench-admin@example.test
       AUTH_ADMIN_PASSWORD: baseline-only-password
       DATABASE_URL: postgresql://bench@postgres:5432/bench
