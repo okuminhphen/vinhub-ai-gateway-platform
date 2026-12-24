@@ -41,7 +41,10 @@ SECURITY_TOOLS = "requirements-security.txt"
 # Lỗ hổng phụ thuộc Python đã xem xét và tạm chấp nhận: ID → lý do và hạn xem lại.
 # Chỉ thêm khi chưa có bản sửa hoặc nâng cấp làm hỏng tính năng; ghi lại trong PR.
 PIP_AUDIT_IGNORED: dict[str, str] = {}
-LINT_PATHS = ("src/", "tests/", "scripts/check_local.py", "scripts/export_provider_golden.py", "scripts/smoke_test.py")
+LINT_PATHS = (
+    "src/", "tests/", "scripts/check_local.py", "scripts/export_provider_golden.py", "scripts/export_safety_golden.py",
+    "scripts/smoke_test.py",
+)
 # Paths the `tests` step hands to pytest; keep in sync with `testpaths` in pytest.ini.
 # eval/test_public_router_benchmark.py stays out until its HumanEval timeout assertion matches the runner.
 # Coverage is measured on src/ only; no fail-under threshold yet.

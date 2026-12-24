@@ -12,4 +12,4 @@ eval/results/f05-clean-2domain-heldout/locked_candidate.json -text whitespace=cr
 eval/results/heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9987e03f65edaac7270606/report.json -text whitespace=cr-at-eol
 
 # Mẫu chuẩn cho Gateway Go, sinh bằng scripts/export_provider_golden.py.
-gateway/testdata/** text eol=lf
+gateway/** text eol=lf

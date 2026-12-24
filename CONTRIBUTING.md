@@ -28,6 +28,10 @@ Thiếu `P135_TEST_POSTGRES_URL` thì `tests/postgres` bị bỏ qua và con s�
 `tests/contract` (hợp đồng HTTP của Gateway, dùng chung cho bản Python và bản Go) cần thêm `P135_TEST_REDIS_URL`.
 Mẫu request gửi từng hãng nằm ở `gateway/testdata/golden/providers/`. Đổi `litellm_provider.py` hoặc phiên bản
 LiteLLM thì chạy `python -m scripts.export_provider_golden` và xem phần khác biệt trước khi commit.
+
+`gateway/internal/safety/rules.json` và `gateway/testdata/golden/safety/` là luật an toàn và mẫu so kết quả mà Gateway Go
+dùng. Đổi regex che PII, nhận diện prompt injection, guardrail hoặc thêm câu thử thì chạy
+`python -m scripts.export_safety_golden`. Đổi luật viết bằng code, không phải regex, thì tăng `SAFETY_RULES_VERSION` trước.
 Danh sách đường dẫn test nằm ở `TEST_PATHS` trong script và `testpaths` trong `pytest.ini`, nên `pytest` trần
 cũng thu thập cùng bộ test. `eval/test_public_router_benchmark.py` tạm để ngoài vì một ca đang đỏ trên `develop`.
 
