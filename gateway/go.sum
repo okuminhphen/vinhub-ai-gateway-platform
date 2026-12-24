@@ -1,0 +1,4 @@
+github.com/dlclark/regexp2/v2 v2.16.1 h1:jyhnfv1e//R3oKu5I35hx2k3BdCHfz/KpW6+B/a5WrY=
+github.com/dlclark/regexp2/v2 v2.16.1/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
+golang.org/x/text v0.45.0 h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=
+golang.org/x/text v0.45.0/go.mod h1:HyjXI45nxFL2/k49Jgo8aVuS9htpab6JRFtRaNntmaU=

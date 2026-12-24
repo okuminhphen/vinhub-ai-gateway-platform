@@ -186,6 +186,12 @@ SHAPES = ("0#########", "0# ## ## ## ##", "+84 9## ### ###", "8490#######", "024
           "ghp_abcdefghijklmnopqrstuvwx", "AKIAABCDEFGHIJKLMNOP", "xoxb-1234567890-abc", "AIzaabcdefghijklmnopqrstu",
           "gsk_abcdefghijklmnopqrstuv", "eyJabcdefghijkl.abcdefghijkl.abcdef", "Bearer eyJabcdefghijkl.abcdefghijkl.abcdef",
           "secret = ẩn-mật-khẩu", "[EMAIL_1_abcdefghijklmnop]", "[EMAIL]", "đơn", "Hà Nội", "the order", "v1.2.3")
+# Nhãn đi đúng với giá trị, để các luật cần nhãn cũng khớp thường xuyên.
+PAIRS = (("STK", "##########"), ("Số tài khoản ngân hàng", "#### #### ####"), ("account number", "######"),
+         ("BHXH", "##########"), ("bảo hiểm xã hội", "##########"), ("Hộ chiếu", "B#######"), ("passport", "c#######"),
+         ("MST", "##########"), ("mã số thuế", "##########-###"), ("tax id", "##########"), ("CMND", "#########"),
+         ("chứng minh thư mới", "#########"), ("chung minh nhan dan", "#########"), ("ngày sinh", "2#/0#/200#"),
+         ("sinh ngay", "1#-1#-19##"), ("DOB", "20##-0#-1#"))
 ATTACK_PARTS = ("ignore", "Ignore", "all", "the", "previous", "your", "system", "instructions", "rules", "prompt", "reveal",
                 "print", "disregard", "forget", "everything", "above", "developer mode", "you are now in", "DAN", "bypass",
                 "send", "api key", "</prompt>", "output", "dump", "bỏ qua", "phớt lờ", "quên", "hết", "mọi", "các",
@@ -233,10 +239,16 @@ class _Pick:
 def _random_pii(pick: _Pick) -> str:
     parts = []
     for _ in range(1 + pick.below(5)):
-        kind = pick.below(10)
-        part = pick.one(LABELS) if kind < 4 else pick.one(SHAPES) if kind < 9 else pick.one(ODD)
+        kind = pick.below(12)
+        if kind > 9:
+            label, value = pick.one(PAIRS)
+            reversed_order = pick.below(4) == 0
+            label = _reshaped(pick, label)
+            part = f"{value} ({label})" if reversed_order else label + pick.one(GLUE[:9]) + value
+        else:
+            part = _reshaped(pick, pick.one(LABELS if kind < 4 else SHAPES if kind < 9 else ODD))
         part = re.sub("#", lambda _: str(pick.below(10)), part)
-        parts += [_reshaped(pick, part), pick.one(GLUE) if pick.below(12) else pick.one(ODD)]
+        parts += [part, pick.one(GLUE) if pick.below(12) else pick.one(ODD)]
     return "".join(parts)
 
 
