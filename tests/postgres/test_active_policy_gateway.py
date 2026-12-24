@@ -98,7 +98,7 @@ class SyntheticLLM:
 
 
 class FixtureRouter:
-    """Dịch vụ router IRT giả cho model fixture: /health, /models, /route. Không gọi mạng.
+    """Dịch vụ router IRT giả cho model fixture: /health, /models, /route, /latency. Không gọi mạng.
 
     Mặc định chọn model rẻ nhất trong `candidates`; đặt `pick` để ép chọn model khác. Ghi lại payload /route
     để kiểm tra nội dung gửi router đã che PII.
@@ -109,6 +109,7 @@ class FixtureRouter:
     def __init__(self):
         self.pick: str | None = None
         self.route_calls: list[dict] = []
+        self.latency_reports: list[dict] = []
 
     def handler(self, request):
         if request.url.path == "/health":
@@ -117,6 +118,9 @@ class FixtureRouter:
         if request.url.path == "/models":
             return Response(200, json={"models": [{"name": m, "api_model": m, "enabled": True} for m in self.ORDER]})
         body = json.loads(request.content)
+        if request.url.path == "/latency":
+            self.latency_reports.append(body)
+            return Response(200, json={"status": "ok"})
         self.route_calls.append(body)
         allowed = [m for m in self.ORDER if m in body["candidates"]]
         pick = self.pick if self.pick in allowed else allowed[0]
@@ -305,6 +309,11 @@ def test_router_payload_is_masked_when_app_has_no_guardrail(pilot):
     assert not any(value in blob for value in raw)
     assert "[PHONE]" in blob or "[ID_NUMBER]" in blob
     assert not any(value in json.dumps(call, ensure_ascii=False, default=str) for call in pilot.llm.calls for value in raw)
+    # Báo cáo độ trễ chạy nền chỉ mang số đo, không mang nội dung hội thoại.
+    pilot.client.portal.call(app.state.gateway.smart_router.drain_latency_reports)
+    assert [set(report) for report in pilot.router.latency_reports] == [
+        {"model", "latency_s", "timed_out", "out_tokens", "answer_chars"},
+    ]
 
 
 def send(pilot, prompt, *, playground=False, model="auto"):
