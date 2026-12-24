@@ -54,14 +54,14 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 ## Chặng B. Nền và phần rủi ro
 
-- [ ] **T06. Token nội bộ ở phía Python** · M · Cần trước: A · FR-013-20, 21, 22, 23
+- [x] **T06. Token nội bộ ở phía Python** · M · Cần trước: A · FR-013-20, 21, 22, 23
   - Hàm ký và hàm kiểm tra JWT EdDSA, hỗ trợ nhiều khóa công khai theo `kid`.
   - Xong khi:
     - Từ chối token thiếu, hết hạn, sai chữ ký, sai service nhận, `kid` lạ và token dùng thuật toán khác EdDSA.
     - Production không khởi động nếu thiếu khóa.
   - File: `src/services/internal_auth.py`, `src/config.py`, `requirements.txt`, `tests/test_services/test_internal_auth.py`
 
-- [ ] **T07. Router yêu cầu token** · M · Cần trước: T06 · FR-013-22, SC-013-08
+- [x] **T07. Router yêu cầu token** · M · Cần trước: T06 · FR-013-22, SC-013-08
   - FastAPI ký khi gọi router. Router kiểm tra trên mọi endpoint trừ `/health`.
   - Xong khi:
     - Có chế độ chỉ ghi cảnh báo để triển khai bên gọi trước, rồi mới bật bắt buộc.
@@ -69,7 +69,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - `tests/contract` vẫn xanh.
   - File: `router/src/irt_router/service/auth.py`, `router/src/irt_router/service/app.py`, `router/requirements.txt`, `src/services/smart_routing/irt_router.py`, `router/tests/test_service_auth.py`
 
-- [ ] **T08. Endpoint gói cấu hình** · M · Cần trước: T06 · FR-013-04, 05
+- [x] **T08. Endpoint gói cấu hình** · M · Cần trước: T06 · FR-013-04, 05
   - `GET /internal/v1/gateway-config/{app_id}` dựng từ `Approved` của policy cache.
   - Xong khi:
     - Gói có đủ trường của FR-013-05 và không chứa giá trị key nào, có test kiểm tra.
@@ -83,16 +83,17 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - `go test ./...`, `go vet` và `golangci-lint` sạch. CI chạy thêm `-race` và `govulncheck`.
     - Image chạy không cần root, `/health` trả `200`.
     - `scripts/check_local.py` có bước `go`, và bỏ qua kèm thông báo nếu máy chưa cài Go.
+  - Còn lại: build image bằng đúng `golang` và `distroless`, chạy `-race` và `govulncheck`. Bước chạy của image đã thử bằng image nền có sẵn trên máy.
   - File: `gateway/cmd/gateway/main.go`, `gateway/internal/config/`, `gateway/internal/httpapi/`, `gateway/Dockerfile`, `.github/workflows/ci.yml`, `scripts/check_local.py`
 
-- [ ] **T10. Xuất luật an toàn và mẫu chuẩn** · S · Cần trước: A · FR-013-10
+- [x] **T10. Xuất luật an toàn và mẫu chuẩn** · S · Cần trước: A · FR-013-10
   - Python xuất regex, phiên bản luật, SHA-256 và các cặp vào, ra.
   - Xong khi:
     - Mẫu có tiếng Việt dạng dựng sẵn và dạng tổ hợp, số điện thoại, CCCD, thẻ, email, khóa bí mật và các câu tấn công đã có trong test.
     - CI báo lỗi khi luật Python đổi mà file xuất chưa sinh lại.
   - File: `scripts/export_safety_golden.py`, `gateway/internal/safety/rules.json`, `gateway/testdata/golden/safety/`, `tests/test_services/test_safety_export.py`
 
-- [ ] **T11. Che PII và nhận diện prompt injection bằng Go** · M · Cần trước: T09, T10 · FR-013-09, 11
+- [x] **T11. Che PII và nhận diện prompt injection bằng Go** · M · Cần trước: T09, T10 · FR-013-09, 11
   - Gồm cả khôi phục giá trị gốc trong câu trả lời và lọc PII ở đầu ra.
   - Xong khi:
     - Kết quả giống Python trên 100% mẫu chuẩn.
@@ -100,13 +101,13 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Có `go test -fuzz` cho hàm che, chạy ngắn trong CI.
   - File: `gateway/internal/safety/{rules,pii,injection}.go` và test
 
-- [ ] **T12. Guardrail bằng Go** · M · Cần trước: T11
+- [x] **T12. Guardrail bằng Go** · M · Cần trước: T11
   - Gộp nhiều guardrail, chặn đầu vào, giới hạn model và egress, lọc đầu ra, chặn tool call.
   - Xong khi: kết quả giống Python trên 100% mẫu chuẩn, gồm app gắn nhiều guardrail.
   - File: `gateway/internal/safety/guardrail.go`, `gateway/testdata/golden/guardrail/`, `scripts/export_safety_golden.py`
 
 **Điểm dừng B**
-- [ ] Mẫu chuẩn an toàn khớp 100%. Nếu không, xử lý theo kế hoạch trước khi viết tiếp
+- [x] Mẫu chuẩn an toàn khớp 100%. Nếu không, xử lý theo kế hoạch trước khi viết tiếp
 - [ ] Kiểm thử của Python, router và Go đều xanh
 
 ## Chặng C. Đường vào `/v1`

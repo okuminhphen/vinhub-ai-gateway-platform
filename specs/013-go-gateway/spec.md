@@ -170,7 +170,7 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 
 ## Công nghệ
 
-Phiên bản tra ngày 24/12/2026, ghim lại trong `go.mod` lúc bắt đầu. Máy hiện chưa cài Go.
+Phiên bản tra ngày 24/12/2026, ghim trong `gateway/go.mod` khi bắt đầu dùng từng thư viện.
 
 | Việc | Lựa chọn | Phiên bản |
 |---|---|---|
@@ -298,8 +298,9 @@ SC-013-04 và SC-013-05 đã chốt theo [số đo gốc của Gateway Python](.
 | Che PII khác Python, làm lộ dữ liệu | File luật dùng chung, mẫu chuẩn, chặn khi lỗi |
 | `\w` và chữ hoa thường của tiếng Việt khác nhau giữa hai ngôn ngữ | Mẫu chuẩn có tiếng Việt dạng dựng sẵn và dạng tổ hợp |
 | LiteLLM đang xử lý ngầm khác biệt giữa các hãng, nhất là Gemini | Ghi lại payload LiteLLM gửi đi làm mẫu chuẩn cho từng hãng |
+| Hai bản hiểu `\w`, `\b` và khoảng ký tự khác nhau | File luật ghi rõ từng lớp ký tự, không dùng ký hiệu tắt. Mỗi lần sửa `scripts/export_safety_golden.py` thì so thêm một tập ngẫu nhiên lớn. |
 | Sửa luật ở Python mà quên Go | Go không khởi động khi SHA-256 lệch, CI kiểm tra cả hai |
-| `regexp2` v2 còn mới | Chạy tập mẫu ngay từ khối `safety`. Nếu lệch hoặc thiếu giới hạn thời gian thì dùng v1.12.0. |
+| `regexp2` v2 còn mới | Đã chạy ở T11 và T12, kết quả giống Python trên toàn bộ mẫu và có giới hạn thời gian. Không cần quay về v1.12.0. |
 | Regex do Admin tự viết không chạy được ở Go | Python kiểm tra trước và đánh dấu app đó đi qua Python |
 
 ## Lỗi của bản Python mà Go không lặp lại
