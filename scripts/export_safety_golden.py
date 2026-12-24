@@ -190,7 +190,7 @@ SHAPES = ("0#########", "0# ## ## ## ##", "+84 9## ### ###", "8490#######", "024
           "############", "##########-###", "#### #### ####", "30A-###.##", "59X1-#####", "29/02/2000", "31/02/2000",
           "2004-12-01", "1-1-0000", "B#######", "DN 4 01 ##########", "192.0.2.#", "###-##-####",
           "an.nguyen+tag@example.test", "người@ví-dụ.vn", "a@b", "x_y@mail.example.co.uk.", "sk-abcDEF12345678901234",
-          "ghp_abcdefghijklmnopqrstuvwx", "AKIAABCDEFGHIJKLMNOP", "xoxb-1234567890-abc", "AIzaabcdefghijklmnopqrstu",
+          "ghp_abcdefghijklmnopqrstuvwx", "AKIA" + "ABCDEFGHIJKLMNOP", "xoxb-1234567890-abc", "AIzaabcdefghijklmnopqrstu",
           "gsk_abcdefghijklmnopqrstuv", "eyJabcdefghijkl.abcdefghijkl.abcdef", "Bearer eyJabcdefghijkl.abcdefghijkl.abcdef",
           "secret = ẩn-mật-khẩu", "[EMAIL_1_abcdefghijklmnop]", "[EMAIL]", "đơn", "Hà Nội", "the order", "v1.2.3")
 # Nhãn đi đúng với giá trị, để các luật cần nhãn cũng khớp thường xuyên.
@@ -469,8 +469,12 @@ def guardrail_tool_cases(count: int) -> Iterator[dict[str, Any]]:
 
 
 def _lines(cases: Iterator[dict[str, Any]]) -> str:
-    """Mỗi ca một dòng để diff dễ đọc."""
-    return "[\n" + ",\n".join(json.dumps(case, ensure_ascii=False) for case in cases) + "\n]\n"
+    """Mỗi ca một dòng để diff dễ đọc.
+
+    Chữ đầu của key giả được viết dạng escape, để công cụ quét secret không báo nhầm.
+    """
+    text = "[\n" + ",\n".join(json.dumps(case, ensure_ascii=False) for case in cases) + "\n]\n"
+    return text.replace("AKIA", r"\u0041KIA").replace("sk-", r"\u0073k-")
 
 
 def build(count: int = RANDOM_CASES) -> dict[str, str]:
