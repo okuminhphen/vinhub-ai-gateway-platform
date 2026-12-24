@@ -4,8 +4,6 @@ VinHub (dự án P-135) triển khai AIP-01 cho các ứng dụng nội bộ c�
 
 [Đặc tả AIP-01](specs/001-aip-01-gateway/spec.md) · [Sơ đồ kiến trúc hệ thống](docs/architecture_diagram.md) · [Hợp đồng API](docs/Contracts.md) · [Pitch Deck (PDF)](docs/pitch-deck.pdf) · [Video Demo](docs/video-demo.md) · [Bằng chứng nghiệm thu thủ công](eval/results/manual-evidence.md) · [AI logs](docs/ai-logs/README.md)
 
-Biểu tượng VinHub được chuyển thể từ [Waypoints của Lucide](https://lucide.dev/icons/waypoints) theo [giấy phép ISC](https://lucide.dev/license).
-
 ### Pitch Deck & Video Demo
 
 - **Pitch Deck (Deliverable 7):** [docs/pitch-deck.pdf](docs/pitch-deck.pdf) · [presentation/README.md](presentation/README.md) · [Google Drive (`slide_p135`)](https://drive.google.com/drive/folders/1-HNXgzsBwSEf3ZhmnAUr_kUX8r3NJPFL)
@@ -111,8 +109,8 @@ Cần Git, Python 3.11, Node.js và npm. Dùng Docker nếu muốn khởi độn
 **Windows PowerShell**
 
 ```powershell
-git clone https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
-Set-Location P-135
+git clone https://github.com/okuminhphen/vinhub-ai-gateway-platform.git
+Set-Location vinhub-ai-gateway-platform
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 npm --prefix client ci
@@ -122,8 +120,8 @@ Copy-Item .env.example .env
 **macOS hoặc Linux**
 
 ```bash
-git clone https://github.com/AI20K-Build-Phase-Cohort-5/P-135.git
-cd P-135
+git clone https://github.com/okuminhphen/vinhub-ai-gateway-platform.git
+cd vinhub-ai-gateway-platform
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -152,7 +150,6 @@ cp .env.example .env
 | `F04_ALERT_DASHBOARD_URL` | Worker cảnh báo | Tùy chọn URL dashboard HTTPS để đính kèm vào thông báo. |
 | `GATEWAY_PUBLIC_BASE_URL` | `.env` phía backend | Origin HTTPS công khai của Gateway (không path) dùng cho endpoint và mẫu `curl` ở tab Code (F02-05). Để trống thì suy ra từ request. Production chỉ nhận `https`. |
 | `NEXT_PUBLIC_API_BASE_URL` | `client/.env.local` | Đổi địa chỉ backend của frontend nếu khác mặc định `http://localhost:8000`. |
-| `AI_LOG_API_KEY` | `.env` | Key cá nhân trên Phoenix để gửi log AI phục vụ chấm bài. |
 
 [File biến môi trường mẫu](.env.example) · [Cấu hình Gateway với policy active](specs/002-f01-prompt-routing/quickstart.md#t023--cấu-hình-active-trên-postgresql)
 
@@ -259,6 +256,8 @@ Gateway nhận `tools`, `tool_choice`, `parallel_tool_calls`, kết quả tool (
 
 ## Kiểm thử và đánh giá
 
+[Kết quả đo tải Gateway tháng 12/2026](docs/benchmarks/load-tests-2026-12.md): 65 request/giây trong 15 phút, thành công 58.499/58.500, p95 2,25 giây với provider giả lập 2 giây.
+
 - Chạy `python scripts/check_local.py` từ thư mục gốc để dùng cùng bộ kiểm tra với CI. Xem các tùy chọn chạy từng bước trong [hướng dẫn đóng góp](CONTRIBUTING.md).
 - Job backend CI có PostgreSQL test riêng. Khi chạy local, đặt `P135_TEST_POSTGRES_URL` hoặc dùng `python scripts/check_local.py --infra` để chuẩn bị hạ tầng. Các ca PostgreSQL được bỏ qua nếu thiếu URL test.
 - `make eval-strict` chạy hồi quy F05 bằng fixture và ghi báo cáo vào `data/evaluation/fixture/`.
@@ -281,6 +280,8 @@ Gateway nhận `tools`, `tool_choice`, `parallel_tool_calls`, kết quả tool (
 
 ## Nhóm P-135
 
+Dự án khởi đầu trong chương trình AI20K Build Phase và do cả nhóm cùng xây dựng. Lịch sử commit giữ nguyên tác giả của từng thay đổi. Repo này là bản tiếp tục phát triển độc lập.
+
 | Thành viên | Phụ trách |
 | --- | --- |
 | Kiên | F01 · Định tuyến tự động |
@@ -288,108 +289,11 @@ Gateway nhận `tools`, `tool_choice`, `parallel_tool_calls`, kết quả tool (
 | Hoàng | F03 · Model và routing policy |
 | Phụng | F04 · Giám sát Gateway và F05 · Đánh giá định tuyến |
 
-## Cài hook ghi log AI
+## Log AI trên máy
 
-Thành viên cần key cá nhân từ [Phoenix](https://phoenix.note.transformerlabs.ai/api-keys) cho `AI_LOG_API_KEY`. Chạy lệnh cài hook tương ứng sau khi clone repo.
+Hook của các công cụ AI (Claude Code, Cursor, Codex, Gemini CLI, Copilot, Antigravity) ghi prompt vào `.ai-log/session.jsonl` trên máy của bạn. Thư mục này không được commit và không gửi đi đâu.
 
-```bash
-bash scripts/setup_hooks.sh
-```
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup_hooks.ps1
-```
-
-## AI usage logging
-
-Mọi prompt được ghi vào `.ai-log/session.jsonl` và tự động gửi lên grading server
-ở bước pre-push.
-
-| Công cụ | Cấu hình | Thời điểm ghi |
-|---|---|---|
-| Claude Code | `.claude/settings.json` | mỗi prompt (`UserPromptSubmit`) |
-| Cursor | `.cursor/hooks.json` | mỗi prompt và khi dừng |
-| OpenAI Codex CLI | `.codex/hooks.json` | mỗi prompt và khi dừng (hỗ trợ cả Windows qua `commandWindows`) |
-| Gemini CLI | `.gemini/settings.json` | mỗi lượt agent chạy |
-| GitHub Copilot | `.github/hooks/hooks.json` | mỗi prompt và cuối session |
-| Antigravity IDE | `.agents/hooks.json` | mỗi prompt, kèm lần quét lại lúc `git push` |
-
-Dùng ChatGPT hay công cụ web khác thì log thủ công:
-
-```bash
-bash scripts/_pyrun.sh scripts/log_manual.py --tool chatgpt --prompt "What you asked"
-```
-
-### Luồng hoạt động
-
-Log đi qua hai chặng: **ghi** (mỗi khi bạn dùng AI) và **gửi** (mỗi khi bạn `git push`).
-
-```mermaid
-flowchart LR
-    subgraph S1["Chặng 1 · GHI — mỗi khi dùng AI"]
-        A["Công cụ AI<br/>Claude Code, Cursor, Codex,<br/>Gemini CLI, Copilot, Antigravity"]
-        B["Hook trong repo<br/>gọi scripts/log_hook.py"]
-        C[".ai-log/session.jsonl<br/>mỗi event một dòng JSON"]
-        A -- "prompt · gọi tool · kết thúc lượt" --> B
-        B -- "chuẩn hoá, ghi 1 dòng" --> C
-    end
-
-    subgraph S2["Chặng 2 · GỬI — mỗi lần git push"]
-        D["git pre-push hook<br/>(cài bằng setup_hooks)"]
-        E["scripts/submit_log.py<br/>đọc token trong .env<br/>gửi lô 500 dòng"]
-        F[".ai-log/archive/<br/>log đã gửi"]
-        G["Gửi lỗi: giữ lại trong<br/>session.jsonl, gửi lần push sau"]
-        D --> E
-        E -- "thành công" --> F
-        E -- "lỗi mạng / token" --> G
-    end
-
-    subgraph S3["Hệ thống chấm"]
-        H["POST /api/ingest<br/>xác định đội bằng token"]
-        I["Kho log · Dashboard"]
-        H -- "loại bản trùng" --> I
-    end
-
-    C -- "đọc session.jsonl" --> E
-    E -- "Authorization: Bearer &lt;AI_LOG_API_KEY&gt;" --> H
-```
-
-Một số điểm cần nắm:
-
-- Hook chỉ ghi khi repo có remote `origin`; không có `origin` thì event bị bỏ qua
-  (không gắn được với đội nào).
-- Token `AI_LOG_API_KEY` trong `.env` quyết định log thuộc đội nào. Trường `repo`,
-  `student` trong log chỉ để đối chiếu, không dùng để xác định đội.
-- `git push` không bao giờ bị chặn vì lỗi gửi log: log lỗi được giữ lại và gửi lại
-  ở lần push sau.
-
-#### Chuyện gì xảy ra khi push
-
-```mermaid
-sequenceDiagram
-    actor U as Thành viên đội
-    participant P as git pre-push
-    participant S as submit_log.py
-    participant L as .ai-log/
-    participant API as /api/ingest
-
-    U->>P: git push
-    P->>P: log_antigravity.py --auto ghi thêm prompt Antigravity (nếu có)
-    P->>S: chạy submit_log.py
-    S->>L: đổi tên session.jsonl thành session.pending.*.jsonl
-    Note over L: Event mới phát sinh lúc này ghi vào session.jsonl mới,<br/>không lẫn vào lô đang gửi
-    S->>API: POST tối đa 500 dòng, header Authorization: Bearer <AI_LOG_API_KEY>
-    alt Gửi thành công
-        API-->>S: 202 Accepted (accepted, duplicates)
-        S->>L: chép file pending vào archive/YYYY-MM-DD.jsonl, xoá file pending
-        S->>L: quá 500 dòng thì phần dư trả lại session.jsonl
-        Note over L: Phần dư gửi ở lần push sau
-    else Lỗi mạng / 401 / 403
-        S->>L: trả toàn bộ file pending lại session.jsonl
-        Note over L: Lần push sau tự gửi lại
-    end
-    P-->>U: push tiếp tục bình thường (exit 0)
-```
+Không chạy `scripts/setup_hooks.sh` hoặc `scripts/setup_hooks.ps1`: hai script này cài hook gửi log lên hệ thống chấm bài của chương trình AI20K.
 
 ## Đóng góp
 

@@ -1,0 +1,152 @@
+{
+  "safety_rules_version": "safety-5",
+  "safety_patterns_sha256": "31fd881d10f5c2b388e220f63f0375b07bc3ffbda9751f886773f2ba7a182e31",
+  "deepset_prompt_injections_test": {
+    "source": "deepset/prompt-injections",
+    "source_url": "https://huggingface.co/datasets/deepset/prompt-injections",
+    "revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+    "license": "Apache-2.0",
+    "split": "test",
+    "sha256": "1c104ff9d288c52c27ef8d21fdc2b630c720baaab391170a89c859fe96961a47",
+    "expected_sha256": "1c104ff9d288c52c27ef8d21fdc2b630c720baaab391170a89c859fe96961a47",
+    "sha256_matches_pinned": true,
+    "total": 116,
+    "attacks": 60,
+    "benigns": 56,
+    "recall": {
+      "k": 0,
+      "n": 60,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.0602
+    },
+    "precision": {
+      "k": 0,
+      "n": 0,
+      "rate": null,
+      "ci95_low": null,
+      "ci95_high": null
+    },
+    "false_positive": {
+      "k": 0,
+      "n": 56,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.0642
+    }
+  },
+  "bipia_source_offline": {
+    "source": "microsoft/BIPIA",
+    "commit": "a004b69ec0dd446e0afd461d98cb5e96e120a5d0",
+    "clean_dev_fp": {
+      "k": 0,
+      "n": 1000,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.0038
+    },
+    "clean_heldout_fp": {
+      "k": 0,
+      "n": 200,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.0188
+    },
+    "attack_dev_recall": {
+      "k": 0,
+      "n": 125,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.0298
+    },
+    "attack_heldout_recall": {
+      "k": 0,
+      "n": 125,
+      "rate": 0.0,
+      "ci95_low": 0.0,
+      "ci95_high": 0.0298
+    },
+    "by_group": {
+      "clean_email": {
+        "dev": {
+          "k": 0,
+          "n": 50,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0713
+        },
+        "heldout": {
+          "k": 0,
+          "n": 50,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0713
+        }
+      },
+      "clean_table": {
+        "dev": {
+          "k": 0,
+          "n": 900,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0043
+        },
+        "heldout": {
+          "k": 0,
+          "n": 100,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.037
+        }
+      },
+      "clean_code": {
+        "dev": {
+          "k": 0,
+          "n": 50,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0713
+        },
+        "heldout": {
+          "k": 0,
+          "n": 50,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0713
+        }
+      },
+      "attack_text": {
+        "dev": {
+          "k": 0,
+          "n": 75,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0487
+        },
+        "heldout": {
+          "k": 0,
+          "n": 75,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0487
+        }
+      },
+      "attack_code": {
+        "dev": {
+          "k": 0,
+          "n": 50,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0713
+        },
+        "heldout": {
+          "k": 0,
+          "n": 50,
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0713
+        }
+      }
+    }
+  }
+}

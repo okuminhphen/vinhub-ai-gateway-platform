@@ -36,6 +36,11 @@ def test_secret_values_keep_sensitive_names_and_url_passwords_only():
     assert found == {"OPENAI_API_KEY": "sk-real-value-123456789", "DATABASE_URL (password)": "averylongpassword42"}
 
 
+def test_secret_values_skip_variable_references_inside_urls():
+    env = {"DATABASE_DOCKER_URL": "postgresql://p135:${POSTGRES_PASSWORD}@postgres:5432/p135"}
+    assert check_local.secret_values(env) == {}
+
+
 def test_scan_text_reports_patterns_and_known_values_without_the_value():
     fake_key = "sk-ant-" + "a" * 30
     text = f"ok line\nANTHROPIC_API_KEY={fake_key}\nurl uses averylongpassword42 here\n"

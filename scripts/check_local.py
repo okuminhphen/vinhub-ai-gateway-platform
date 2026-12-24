@@ -125,7 +125,7 @@ def secret_values(env: dict[str, str], placeholders: Iterable[str] = ()) -> dict
                 password = urlsplit(value).password
             except ValueError:
                 password = None
-            if password and len(password) >= MIN_SECRET_LENGTH:
+            if password and not password.startswith("${") and len(password) >= MIN_SECRET_LENGTH:
                 found[f"{key} (password)"] = password
     return found
 

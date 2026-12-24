@@ -4,7 +4,7 @@
 
 **Không** mở public issue cho lỗ hổng bảo mật.
 
-Dùng [GitHub Security Advisories của P-135](https://github.com/AI20K-Build-Phase-Cohort-5/P-135/security/advisories/new)
+Dùng [GitHub Security Advisories của repo](https://github.com/okuminhphen/vinhub-ai-gateway-platform/security/advisories/new)
 để báo cáo riêng tư. Vui lòng mô tả: loại lỗ hổng, file/dòng liên quan, các bước
 tái hiện, và tác động bạn đánh giá. Không gửi key, token hay dữ liệu người dùng thật trong báo cáo.
 
