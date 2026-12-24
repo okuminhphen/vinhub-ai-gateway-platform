@@ -337,7 +337,8 @@ def step_audit() -> tuple[bool, str]:
     pip_audit = [sys.executable, "-m", "pip_audit", "-r", "requirements.txt", "--progress-spinner", "off"]
     for vulnerability in PIP_AUDIT_IGNORED:
         pip_audit += ["--ignore-vuln", vulnerability]
-    if run(pip_audit) != 0:
+    # requirements.txt has Vietnamese comments, which Windows would otherwise read as cp1252.
+    if run(pip_audit, env={**os.environ, "PYTHONUTF8": "1"}) != 0:
         failed.append("pip-audit")
     npm = shutil.which("npm.cmd" if WINDOWS else "npm")
     if not npm:

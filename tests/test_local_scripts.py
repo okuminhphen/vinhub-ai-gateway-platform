@@ -145,8 +145,9 @@ def test_audit_runs_all_three_tools_and_reports_each_failure(monkeypatch):
     monkeypatch.setattr(check_local.shutil, "which", lambda name: "npm")
     monkeypatch.setattr(check_local, "PIP_AUDIT_IGNORED", {"GHSA-test": "no fix yet"})
 
-    def fake_run(command, **_kwargs):
+    def fake_run(command, env=None, **_kwargs):
         commands.append(command)
+        assert "pip_audit" not in command or env["PYTHONUTF8"] == "1"
         return 1 if "bandit" in command else 0
 
     monkeypatch.setattr(check_local, "run", fake_run)
