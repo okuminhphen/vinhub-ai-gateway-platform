@@ -76,13 +76,19 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 			return err
 		}
 	}
+	versions, queries := runtimeconfig.NewVersions(cache), store.New(database)
+	var service *completion.Service
+	if cache != nil {
+		if service, err = newService(cfg, queries, cache, signer, rules, logger); err != nil {
+			return err
+		}
+	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Address)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.Address, err)
 	}
 	logger.Info("listening", slog.String("address", listener.Addr().String()),
 		slog.String("env", string(cfg.Environment)), slog.String("safety_rules", rules.Version))
-	versions, queries := runtimeconfig.NewVersions(cache), store.New(database)
 	options := httpapi.Options{
 		Logger: logger, AIService: &cfg.AIServiceURL,
 		Keys:   auth.NewKeys(queries, versions, cfg.PolicyLease(), logger),
@@ -90,16 +96,12 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 		Configs: runtimeconfig.NewStore(runtimeconfig.NewFetcher(&cfg.AIServiceURL, signer), versions,
 			time.Duration(cfg.PolicyCacheTTL)*time.Second, cfg.PolicyLease(), rules.SHA256, logger),
 	}
-	if cache == nil {
+	if service == nil {
 		// Trace đi qua Redis, nên không có Redis thì FastAPI phục vụ mọi request chat.
 		logger.Warn("chat requests are forwarded to the AI service", slog.String("reason", "REDIS_URL is empty"))
 		return httpapi.Serve(ctx, listener, httpapi.NewHandler(options), logger, cfg.ShutdownTimeout)
 	}
 
-	service, err := newService(cfg, queries, cache, signer, rules, logger)
-	if err != nil {
-		return err
-	}
 	options.Answers = service
 	resending, stop := context.WithCancel(context.WithoutCancel(ctx))
 	var background sync.WaitGroup

@@ -193,12 +193,13 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
   - File: `gateway/internal/{completion,trace}/`, `gateway/internal/httpapi/completions.go`, `src/services/trace_pipeline.py`
 
 - [ ] **T23. Cache phản hồi** · M · Cần trước: T22 · Chỉ làm nếu có app đang bật cache
+  - Để lại sau giai đoạn 1 (25/12/2026): database local không có app nào bật cache. Chưa kiểm tra được database production. App bật cache vẫn chạy đúng, vì Go chuyển nguyên request sang Python.
   - Xong khi: Go đọc được cache do Python ghi và ngược lại, cùng điều kiện bỏ qua cache.
   - File: `gateway/internal/cache/` và test
 
 **Điểm dừng D**
-- [ ] SC-013-01 và SC-013-02 đạt
-- [ ] Rà soát bảo mật phần che PII, token nội bộ và key trước khi đi tiếp
+- [x] SC-013-01 và SC-013-02 đạt
+- [x] Rà soát bảo mật phần che PII, token nội bộ và key trước khi đi tiếp (25/12/2026). Tìm ra và đã sửa: body vượt trần vẫn chạy mọi regex che PII, tốn tới 9 giây CPU mỗi request.
 
 ## Chặng E. So sánh hai bản
 

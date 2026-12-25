@@ -42,10 +42,17 @@ type Writer struct {
 	retryAt atomic.Int64 // UnixNano
 }
 
-// NewWriter tạo sẵn thư mục chứa file tạm, để thiếu quyền ghi thì biết ngay lúc khởi động.
+// NewWriter tạo thư mục chứa file tạm và ghi thử, để thiếu quyền ghi thì biết ngay lúc khởi động.
 func NewWriter(client redis.UniversalClient, folder string, logger *slog.Logger) (*Writer, error) {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return nil, fmt.Errorf("create the trace folder: %w", err)
+	}
+	probe, err := os.CreateTemp(folder, "start.*.tmp")
+	if err != nil {
+		return nil, fmt.Errorf("write to the trace folder: %w", err)
+	}
+	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
+		return nil, fmt.Errorf("write to the trace folder: %w", err)
 	}
 	return &Writer{client: client, folder: folder, logger: logger}, nil
 }

@@ -101,5 +101,5 @@ Không câu nào chặn chặng A.
 | Thêm PyJWT vào backend và router? | T06 | Đã đồng ý ngày 24/12/2026 |
 | Tải image `golang` và `distroless`, cùng `govulncheck`? | Hết T09 | Đã đồng ý và đã tải ngày 24/12/2026 |
 | Chuyển việc gửi Langfuse sang luồng ghi trace của Python? | T22 | Có, để Go không phải làm lại |
-| Có app nào đang bật cache phản hồi? | T23 | Nếu không, bỏ T23 khỏi giai đoạn 1 |
+| Có app nào đang bật cache phản hồi? | T23 | Database local không có, T23 để sau giai đoạn 1 |
 | Production còn cần chạy không? | T26 | Nếu không, chặng F làm trên máy bằng Docker Compose |

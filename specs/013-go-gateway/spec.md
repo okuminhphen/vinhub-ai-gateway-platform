@@ -325,6 +325,6 @@ khi so schema ở T15.
 
 ## Câu hỏi còn mở
 
-1. Langfuse hiện nhận dữ liệu từ Gateway Python. Đề xuất chuyển việc gửi sang luồng ghi trace của Python để Go không phải làm lại. Cần xác nhận trước khối `traces`.
-2. Có app nào đang bật cache phản hồi không? Nếu không, `response-cache` có thể làm sau `cutover`.
+1. Langfuse hiện nhận dữ liệu từ Gateway Python. Đề xuất chuyển việc gửi sang luồng ghi trace của Python để Go không phải làm lại. Chưa làm, nên request do Go trả lời chưa có trên Langfuse.
+2. Production có app nào đang bật cache phản hồi không? Database local không có, nên `response-cache` để sau `cutover`. App bật cache vẫn do Python phục vụ.
 3. Production hiện còn cần chạy không? Nếu đã tắt sau demo, `cutover` sẽ làm trên máy local bằng Docker Compose.
