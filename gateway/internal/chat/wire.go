@@ -4,11 +4,12 @@ package chat
 type WireMessage struct {
 	Role       string         `json:"role"`
 	Content    *string        `json:"content,omitempty"` // không gửi khi message chỉ có tool call
-	ToolCalls  []wireToolCall `json:"tool_calls,omitempty"`
+	ToolCalls  []WireToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string         `json:"tool_call_id,omitempty"`
 }
 
-type wireToolCall struct {
+// WireToolCall là một tool call ở dạng JSON kiểu OpenAI.
+type WireToolCall struct {
 	ID       string       `json:"id"`
 	Type     string       `json:"type"`
 	Function wireFunction `json:"function"`
@@ -23,7 +24,7 @@ type wireFunction struct {
 func (m *Message) Wire() WireMessage {
 	wire := WireMessage{Role: m.Role, Content: &m.Content, ToolCallID: m.ToolCallID}
 	for _, call := range m.ToolCalls {
-		wire.ToolCalls = append(wire.ToolCalls, wireToolCall{
+		wire.ToolCalls = append(wire.ToolCalls, WireToolCall{
 			ID: call.ID, Type: "function", Function: wireFunction{Name: call.Name, Arguments: call.Arguments},
 		})
 	}

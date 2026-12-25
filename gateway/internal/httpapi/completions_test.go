@@ -123,7 +123,7 @@ func TestAnswersMatchPython(t *testing.T) {
 			t.Errorf("%s\n got %+v; Python accepts it", test.Body, *got)
 		case want != nil && got == nil:
 			t.Errorf("%s\n accepted; want %+v", test.Body, *want)
-		case want != nil && *got != Error{want.Status, want.Code, want.Message, want.Param}:
+		case want != nil && !reflect.DeepEqual(*got, Error{Status: want.Status, Code: want.Code, Message: want.Message, Param: want.Param}):
 			t.Errorf("%s\n got %+v; want %+v", test.Body, *got, *want)
 		case want == nil:
 			messages := make([][4]any, len(request.messages))

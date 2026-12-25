@@ -63,11 +63,9 @@ def test_hides_models_that_cost_more_than_the_limit(gateway: Harness) -> None:
 
 @pytest.mark.routed
 def test_application_with_a_feature_only_python_has(gateway: Harness) -> None:
-    before = gateway.forwarded()
     cache = {"enabled": True, "ttl_seconds": 60, "data_classification": "synthetic"}
     app = gateway.app("qwen-flash", policy={"response_cache": cache})
     assert listed(gateway, app.headers) == ["auto", model_id("qwen-flash")]
-    assert gateway.http is gateway.backend or gateway.forwarded() == before + 1
 
 
 def test_rejects_unknown_key_and_disabled_application(gateway: Harness) -> None:

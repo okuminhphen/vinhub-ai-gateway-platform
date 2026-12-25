@@ -5,10 +5,14 @@ from __future__ import annotations
 import time
 from decimal import Decimal
 
+import pytest
+
 from tests.contract.conftest import Harness, model_id
 from tests.contract.mock_upstream import Reply
 from tests.contract.test_completions import GEMINI, LUNA
 from tests.contract.test_entry import CHAT, TOOL
+
+pytestmark = pytest.mark.usefixtures("answered_without_python")
 
 
 def test_successful_request(gateway: Harness) -> None:

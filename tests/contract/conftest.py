@@ -2,7 +2,7 @@
 
 Test chỉ nói chuyện với Gateway qua HTTP, nên cùng một bộ test dùng được cho mọi bản Gateway.
 PostgreSQL và Redis là thật; hãng model và router IRT là `MockUpstream`. Với `--gateway go`, Gateway Go đứng trước
-Gateway Python và nhận mọi request `/v1`.
+Gateway Python, nhận mọi request `/v1` và tự gọi hãng model.
 """
 
 from __future__ import annotations
@@ -199,7 +199,10 @@ def _go_gateway(env: dict[str, str], workdir: Path, backend: str) -> Iterator[ht
     binary = workdir / "gateway.exe"  # Windows cần đuôi này, hệ khác bỏ qua
     subprocess.run([go, "build", "-o", str(binary), "./cmd/gateway"], cwd=ROOT / "gateway", check=True)
     address = f"127.0.0.1:{_free_port()}"
-    env = env | {"GATEWAY_ADDRESS": address, "AI_SERVICE_URL": backend}
+    env = env | {
+        "GATEWAY_ADDRESS": address, "AI_SERVICE_URL": backend, "GATEWAY_TRACE_DIR": str(workdir / "traces"),
+        "GATEWAY_TEST_PROVIDER_URL": env["CONTRACT_UPSTREAM_URL"],
+    }
     with _process("go", [str(binary)], env, workdir, f"http://{address}") as client:
         yield client
 
@@ -212,6 +215,7 @@ def running_gateway(
     if not os.getenv("P135_TEST_POSTGRES_URL") or not redis_url:
         pytest.skip("Set P135_TEST_POSTGRES_URL and P135_TEST_REDIS_URL to dedicated test databases")
     workdir = tmp_path_factory.mktemp("gateway")
+    go_in_front = request.config.getoption("--gateway") == "go"
     signing_key, public_key = new_key_pair("contract")
     with (isolated_schema() as database_url, MockUpstream(router_keys=public_key) as upstream,
           Redis.from_url(redis_url) as redis):
@@ -230,7 +234,8 @@ def running_gateway(
             # LiteLLM tự tìm và nạp .env của repo nếu không ở chế độ này.
             "LITELLM_MODE": "PRODUCTION", "LITELLM_LOCAL_MODEL_COST_MAP": "True",
             "CONTRACT_UPSTREAM_URL": upstream.url,
-            "APP_ENV": "production", "AUTH_SECRET": secrets.token_urlsafe(32),
+            # Gateway Go chỉ gọi máy chủ giả ở môi trường test. Hai Gateway phải cùng môi trường mới đếm chung hạn mức.
+            "APP_ENV": "test" if go_in_front else "production", "AUTH_SECRET": secrets.token_urlsafe(32),
             "INTERNAL_AUTH_SIGNING_KEY": signing_key, "INTERNAL_AUTH_PUBLIC_KEYS": public_key,
             "DATABASE_URL": database_url, "REDIS_URL": redis_url,
             "ROUTER_URL": upstream.url + ROUTER_PATH, "ROUTER_CATALOG_TTL_S": "0", "ROUTER_TIMEOUT_MS": "1000",
@@ -245,7 +250,7 @@ def running_gateway(
             "F01_CIRCUIT_OPEN_SECONDS": "1",
         } | {name: f"synthetic-{name.lower()}" for name in _PROVIDER_KEYS}
         command = [sys.executable, "-m", "tests.contract.python_gateway", "--port", str(port)]
-        in_front = (_go_gateway(env, workdir, url) if request.config.getoption("--gateway") == "go" else nullcontext())
+        in_front = _go_gateway(env, workdir, url) if go_in_front else nullcontext()
         with _process("python", command, env, workdir, url) as backend, in_front as go:
             login = backend.post("/api/v1/auth/login", json=dict(zip(("email", "password"), ADMIN, strict=True)))
             assert login.is_success, login.text
@@ -262,8 +267,8 @@ def gateway(running_gateway: Harness) -> Harness:
 
 @pytest.fixture
 def answered_without_python(request: pytest.FixtureRequest, gateway: Harness) -> Iterator[None]:
-    """Gateway Go phải tự trả lời mọi request của test, trừ test có đánh dấu `routed`."""
+    """Gateway Go phải tự trả lời mọi request. Test có đánh dấu `routed` thì ngược lại, phải có request sang Python."""
     before = gateway.forwarded()
     yield
-    if request.node.get_closest_marker("routed") is None:
-        assert gateway.forwarded() == before
+    if gateway.http is not gateway.backend:
+        assert (gateway.forwarded() > before) is (request.node.get_closest_marker("routed") is not None)

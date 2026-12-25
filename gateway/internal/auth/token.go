@@ -16,7 +16,7 @@ const (
 	// AIService là tên service nhận token khi gọi FastAPI.
 	AIService = "ai-service"
 	// Router là tên service nhận token khi gọi router IRT.
-	Router = "router"
+	Router = "irt-router"
 
 	tokenLifetime = time.Minute
 )

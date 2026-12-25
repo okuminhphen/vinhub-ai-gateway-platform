@@ -40,6 +40,8 @@ type Options struct {
 	Keys      Authenticator
 	Limits    Limiter
 	Configs   Configs
+	// Answers là nil thì mọi request chat được chuyển cho FastAPI.
+	Answers Answerer
 }
 
 // Authenticator tìm ứng dụng theo header Authorization.

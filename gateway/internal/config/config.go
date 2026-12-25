@@ -53,6 +53,9 @@ type Config struct {
 	RedisURL           string `env:"REDIS_URL"`
 	RateLimitPerMinute int    `env:"GATEWAY_RATE_LIMIT_PER_MINUTE" envDefault:"60"`
 
+	// Thư mục giữ trace khi Redis lỗi. Phải còn nguyên sau khi khởi động lại, nên production phải đặt rõ.
+	TraceFolder string `env:"GATEWAY_TRACE_DIR"`
+
 	// Cùng tên và cùng ý nghĩa với FastAPI, tính bằng giây.
 	PolicyCacheTTL int `env:"POLICY_CACHE_TTL_S" envDefault:"0"`
 	PolicyStaleMax int `env:"POLICY_STALE_MAX_S" envDefault:"60"`
@@ -151,6 +154,8 @@ func (c Config) check() error {
 	case c.Environment == Production && c.RedisURL == "":
 		// Không có Redis thì mỗi bên đếm riêng, ứng dụng được gấp đôi hạn mức.
 		return errors.New("production requires REDIS_URL")
+	case c.Environment == Production && c.TraceFolder == "":
+		return errors.New("production requires GATEWAY_TRACE_DIR")
 	case c.Environment == Production && c.InternalAuthSigningKey == "":
 		return errors.New("production requires INTERNAL_AUTH_SIGNING_KEY")
 	}

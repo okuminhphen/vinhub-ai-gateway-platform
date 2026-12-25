@@ -67,9 +67,9 @@ Ba quyết định định hình cách làm:
 
 Trần token đầu ra và chi phí giữ chỗ phụ thuộc độ dài từng request, nên Go tự tính phần này.
 
-**Trường hợp chưa hỗ trợ thì chuyển nguyên request sang Python.** Gói cấu hình ghi rõ app có dùng tính năng Go chưa làm hay không, ví dụ A/B routing hoặc policy đời cũ. Go chuyển request trước khi trừ rate limit và trước khi gọi model, nên không bị tính hai lần. Nhờ vậy đưa Go vào chạy sớm được, rồi mở rộng dần.
+**Trường hợp chưa hỗ trợ thì chuyển nguyên request sang Python.** Gói cấu hình ghi rõ app có dùng tính năng Go chưa làm hay không, ví dụ A/B routing, policy đời cũ hoặc cache phản hồi. Go chuyển request trước khi trừ rate limit và trước khi gọi model, nên không bị tính hai lần. Nhờ vậy đưa Go vào chạy sớm được, rồi mở rộng dần.
 
-**Trace đi qua Redis Stream có sẵn.** Python đã có luồng đọc `vinhub:f04:traces` và ghi PostgreSQL theo lô. Go chỉ cần đẩy đúng JSON của `RequestTrace` vào stream đó.
+**Trace đi qua Redis Stream có sẵn.** Python đã có luồng đọc `vinhub:f04:traces` và ghi PostgreSQL theo lô. Go chỉ cần đẩy đúng JSON của `RequestTrace` vào stream đó. Luồng này chỉ chạy khi `TRACE_ASYNC_ENABLED=true`, nên khi biến này tắt hoặc Go không có `REDIS_URL` thì mọi request chat do Python phục vụ.
 
 ### AI service chạy thành hai tiến trình
 
@@ -166,7 +166,8 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 
 - **FR-013-17**: Mỗi request sinh đúng một trace. Python đọc được trace của Go bằng `RequestTrace` hiện tại, không đổi schema.
 - **FR-013-18**: Chi phí tính bằng số thập phân chính xác và bằng Python về giá trị. Không dùng `float64` cho tiền.
-- **FR-013-19**: Redis lỗi thì Go ghi trace ra file tạm rồi gửi lại. Không ghi được cả hai nơi thì trả `503 SERVICE_UNAVAILABLE` như Python.
+- **FR-013-19**: Redis lỗi thì Go ghi trace ra file tạm rồi gửi lại. Không ghi được cả hai nơi thì trả `503 SERVICE_UNAVAILABLE` như Python. Mỗi trace là một file trong `GATEWAY_TRACE_DIR`, nên nhiều tiến trình dùng chung được một thư mục và tiến trình chết giữa chừng không làm hỏng trace khác. Production bắt buộc đặt biến này, trỏ tới ổ đĩa còn nguyên sau khi khởi động lại. Gửi trùng thì Python nhận ra theo ID.
+- **FR-013-26**: Một trace mà Python không đọc được thì chuyển sang stream `vinhub:f04:traces:rejected` và ghi log lỗi, các trace khác vẫn vào PostgreSQL.
 
 ## Công nghệ
 
@@ -207,9 +208,10 @@ gateway/                       Gateway service (Go)
   internal/auth/               Gateway key, rate limit, token nội bộ
   internal/runtimeconfig/      lấy và giữ gói cấu hình
   internal/safety/             PII, injection, guardrail
-  internal/routing/            lọc model, gọi router IRT, dự phòng
+  internal/routing/            lọc model, chi phí, gọi router IRT, dự phòng
   internal/provider/           một file cho mỗi hãng
-  internal/trace/              chi phí, stream, file tạm
+  internal/completion/         luồng của một request chat, dựng trace
+  internal/trace/              stream, file tạm
   internal/store/              code do sqlc sinh ra
   queries/                     câu SQL cho sqlc
   testdata/golden/             mẫu vào và ra sinh từ Python

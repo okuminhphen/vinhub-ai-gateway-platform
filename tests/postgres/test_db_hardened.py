@@ -111,6 +111,7 @@ async def test_stream_pending_survives_failed_commit(postgres_url, postgres_cata
     if not url:
         pytest.skip("Requires isolated test Redis")
     monkeypatch.setattr(trace_pipeline, "STREAM", "test:" + uuid4().hex)
+    monkeypatch.setattr(trace_pipeline, "REJECTED", "test:" + uuid4().hex)
     apps = PostgresApplicationStore(postgres_url)
     user = apps.add_user("stream@example.test", "synthetic", "ai_engineer")
     app = apps.create_app(user, "Stream", None)
@@ -132,8 +133,20 @@ async def test_stream_pending_survives_failed_commit(postgres_url, postgres_cata
         pipeline.flush(closing=True)
         assert pipeline.reader.xlen(trace_pipeline.STREAM) == 0
         assert store.find(None, record.id) == record
+
+        # Một trace sai định dạng được để riêng, trace đứng sau vẫn vào PostgreSQL.
+        later = record.model_copy(update={"id": "req_later"})
+        for entry in ({"payload": b'{"id": "req_bad"}'}, {"other": b"x"}):
+            pipeline.reader.xadd(trace_pipeline.STREAM, entry)
+        await pipeline.submit(later)
+        pipeline.flush()
+        assert store.find(None, "req_later") == later
+        assert pipeline.reader.xlen(trace_pipeline.STREAM) == 0
+        assert [fields for _, fields in pipeline.reader.xrange(trace_pipeline.REJECTED)] == [
+            {b"payload": b'{"id": "req_bad"}'}, {b"other": b"x"},
+        ]
     finally:
-        pipeline.reader.delete(trace_pipeline.STREAM)
+        pipeline.reader.delete(trace_pipeline.STREAM, trace_pipeline.REJECTED)
         await pipeline.writer.aclose()
         pipeline.reader.close()
 

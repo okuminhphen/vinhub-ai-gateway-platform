@@ -80,6 +80,24 @@ func currentPrice(prices []runtimeconfig.Price, at time.Time) int {
 	return -1
 }
 
+// Cost là chi phí của một lượt gọi theo giá lúc gọi, kèm mã của giá đó. nil nghĩa là không biết.
+func (a *Attempt) Cost() (cost *decimal.Decimal, priceID *int64) {
+	index := currentPrice(a.Model.Prices, a.StartedAt)
+	if index < 0 {
+		return nil, nil
+	}
+	price := &a.Model.Prices[index]
+	if price.In == nil || price.Out == nil {
+		return nil, nil
+	}
+	if a.Usage != nil {
+		sum := price.In.Mul(decimal.NewFromInt(a.Usage.PromptTokens)).Add(price.Out.Mul(decimal.NewFromInt(a.Usage.CompletionTokens)))
+		sum = sum.Shift(-6) // giá tính cho một triệu token
+		cost = &sum
+	}
+	return cost, price.ID
+}
+
 // InputBound là số token đầu vào không thể vượt qua, dù request được gửi ở dạng nào. sanitized là nội dung từng message
 // sau guardrail. Mã thay cho PII có thể dài hơn giá trị thật, nên mỗi message lấy bản dài nhất trong bốn bản: gốc, sau
 // guardrail và hai bản đó sau khi thay PII.

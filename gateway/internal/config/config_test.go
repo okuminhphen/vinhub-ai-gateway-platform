@@ -34,7 +34,8 @@ func TestEnvironmentOverridesDefaults(t *testing.T) {
 		"ROUTER_URL": "https://router.test/irt", "ROUTER_MODE": "dam_bao", "ROUTER_TIMEOUT_MS": "500",
 		"ROUTER_DEFAULT_MODEL": "gemini-4-hydrogen", "ROUTER_CATALOG_TTL_S": "0.5",
 		"F01_CIRCUIT_FAILURES": "2", "F01_CIRCUIT_OPEN_SECONDS": "9", "PROVIDER_CREDENTIAL_ENCRYPTION_KEY": "seal",
-		"OPENAI_API_KEY": "o", "GEMINI_API_KEY": "g", "ANTHROPIC_API_KEY": "a", "DEEPSEEK_API_KEY": "d", "DASHSCOPE_API_KEY": "q",
+		"GATEWAY_TRACE_DIR": "/var/lib/gateway/traces",
+		"OPENAI_API_KEY":    "o", "GEMINI_API_KEY": "g", "ANTHROPIC_API_KEY": "a", "DEEPSEEK_API_KEY": "d", "DASHSCOPE_API_KEY": "q",
 	})
 	want := Config{
 		Environment: Production, Address: ":9000", LogLevel: slog.LevelDebug, ShutdownTimeout: 5 * time.Second,
@@ -44,7 +45,7 @@ func TestEnvironmentOverridesDefaults(t *testing.T) {
 			URL: url.URL{Scheme: "https", Host: "router.test", Path: "/irt"}, Mode: "dam_bao", TimeoutMS: 500,
 			DefaultModel: "gemini-4-hydrogen", CatalogTTL: 0.5,
 		},
-		CircuitFailures: 2, CircuitOpenSeconds: 9, KeyEncryptionKeys: "seal",
+		CircuitFailures: 2, CircuitOpenSeconds: 9, KeyEncryptionKeys: "seal", TraceFolder: "/var/lib/gateway/traces",
 		VendorKeys: VendorKeys{OpenAI: "o", Gemini: "g", Anthropic: "a", DeepSeek: "d", DashScope: "q"},
 	}
 	if err != nil || cfg != want {
@@ -73,14 +74,15 @@ func TestBadValuesStopTheStart(t *testing.T) {
 	}
 }
 
-func TestProductionNeedsRedisAndASigningKey(t *testing.T) {
+func TestProductionNeedsEveryDependency(t *testing.T) {
 	complete := map[string]string{
 		"APP_ENV": "production", "DATABASE_URL": database, "REDIS_URL": "redis://redis", "INTERNAL_AUTH_SIGNING_KEY": "gateway:key",
+		"GATEWAY_TRACE_DIR": "/traces",
 	}
 	if _, err := Load(complete); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"REDIS_URL", "INTERNAL_AUTH_SIGNING_KEY"} {
+	for _, name := range []string{"REDIS_URL", "INTERNAL_AUTH_SIGNING_KEY", "GATEWAY_TRACE_DIR"} {
 		environ := maps.Clone(complete)
 		delete(environ, name)
 		if _, err := Load(environ); err == nil || !strings.Contains(err.Error(), name) {
@@ -94,7 +96,7 @@ func TestProviderServerOnlyChangesInTests(t *testing.T) {
 	for environment, want := range map[string]string{"test": "http://127.0.0.1:9", "development": "", "production": ""} {
 		cfg, err := Load(map[string]string{
 			"APP_ENV": environment, "GATEWAY_TEST_PROVIDER_URL": "http://127.0.0.1:9", "DATABASE_URL": database,
-			"REDIS_URL": "redis://redis", "INTERNAL_AUTH_SIGNING_KEY": "gateway:key",
+			"REDIS_URL": "redis://redis", "INTERNAL_AUTH_SIGNING_KEY": "gateway:key", "GATEWAY_TRACE_DIR": "/traces",
 		})
 		if err != nil {
 			t.Fatal(err)

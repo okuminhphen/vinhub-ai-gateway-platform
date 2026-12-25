@@ -9,6 +9,7 @@ from itertools import islice
 from pathlib import Path
 from uuid import uuid4
 
+from pydantic import ValidationError
 from redis import Redis, ResponseError
 from redis.asyncio import Redis as AsyncRedis
 from redis.backoff import NoBackoff
@@ -19,6 +20,7 @@ from src.services.observability import TraceConflictError, TraceWriteError
 
 log = logging.getLogger(__name__)
 STREAM = "vinhub:f04:traces"
+REJECTED = "vinhub:f04:traces:rejected"
 GROUP = "postgres"
 
 
@@ -119,9 +121,20 @@ class TracePipeline:
                 if not reply:
                     return
                 entries = reply[0][1]
-            self.store.save_batch([RequestTrace.model_validate_json(fields[b"payload"]) for _, fields in entries])
+            records, rejected = [], []
+            for entry_id, fields in entries:
+                try:
+                    records.append(RequestTrace.model_validate_json(fields[b"payload"]))
+                except (KeyError, ValidationError):
+                    # Gateway Go cũng ghi vào stream này. Một trace sai không được chặn các trace khác, nhưng vẫn giữ lại để xem.
+                    log.error("F04 trace rejected (stream entry %s)", entry_id.decode())
+                    rejected.append(fields)
+            if records:
+                self.store.save_batch(records)
             ids = [entry_id for entry_id, _ in entries]
             with redis.pipeline() as pipe:
+                for fields in rejected:
+                    pipe.xadd(REJECTED, fields)
                 pipe.xack(STREAM, GROUP, *ids)
                 pipe.xdel(STREAM, *ids)
                 pipe.execute()

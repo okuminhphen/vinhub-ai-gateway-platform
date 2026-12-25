@@ -26,13 +26,16 @@ type Config struct {
 	PolicyVersion       string `json:"policy_version"`
 	AllowExternalEgress bool   `json:"allow_external_egress"`
 	Limits              struct {
+		MaxInputTokens   int64           `json:"max_input_tokens"`
 		RequestTimeoutMS int64           `json:"request_timeout_ms"`
 		AttemptTimeoutMS int64           `json:"attempt_timeout_ms"`
 		MaxCostUSD       decimal.Decimal `json:"max_cost_usd"`
 	} `json:"limits"`
 	Objective Objective `json:"objective"`
 	// Loại lỗi được phép chuyển sang model dự phòng.
-	FallbackOn        []string           `json:"fallback_on"`
+	FallbackOn []string `json:"fallback_on"`
+	// "block" thì từ chối request nghi có prompt injection. Chỉ dùng khi app chưa gắn guardrail nào.
+	InjectionAction   string             `json:"injection_action"`
 	ResponsePIIFilter string             `json:"response_pii_filter"`
 	Guardrails        []safety.Guardrail `json:"guardrails"`
 	Models            []Model            `json:"models"`
@@ -74,6 +77,7 @@ type Capabilities struct {
 
 // Price là giá USD cho một triệu token, có hiệu lực từ EffectiveFrom. Thiếu một trong hai giá thì chưa dùng được.
 type Price struct {
+	ID            *int64           `json:"id"`
 	In            *decimal.Decimal `json:"price_in"`
 	Out           *decimal.Decimal `json:"price_out"`
 	EffectiveFrom time.Time        `json:"effective_from"`
