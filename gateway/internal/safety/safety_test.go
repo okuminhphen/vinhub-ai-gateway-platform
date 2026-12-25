@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestEachRequestHasItsOwnTokens(t *testing.T) {
 func slowPattern() pattern {
 	re := regexp2.MustCompile(`(?:(a|aa)+)+\1b`)
 	re.MatchTimeout = 20 * time.Millisecond
-	return pattern{name: "slow", re: re}
+	return pattern{name: "slow", re: re, running: make(chan struct{}, 1)}
 }
 
 // Luật chạy quá thời gian thì không được trả bất kỳ đoạn văn bản nào, để bên gọi không gửi nhầm bản gốc.
@@ -69,6 +70,35 @@ func TestSlowRuleBlocksEveryPath(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), "aaaa") {
 			t.Errorf("%s puts the prompt in its error: %v", name, err)
 		}
+	}
+}
+
+// Nhiều request cùng lúc trên một CPU chỉ được chậm đi. Hạn của mỗi luật tính theo giờ thực, nên luật bị ngắt giữa chừng
+// để nhường CPU cho hàng trăm request khác sẽ quá hạn dù bản thân nó chạy rất nhanh.
+func TestBusyCPUDoesNotFailRules(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	rules, err := Load(DefaultMatchTimeout / 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const requests = 120
+	text := strings.Repeat(customerNote, 80)
+	failures := make(chan error, requests)
+	for range requests {
+		go func() {
+			_, _, err := rules.Redact(t.Context(), text)
+			failures <- err
+		}()
+	}
+	failed := 0
+	for range requests {
+		if err = <-failures; err != nil {
+			failed++
+			t.Log(err)
+		}
+	}
+	if failed > 0 {
+		t.Errorf("%d of %d requests failed", failed, requests)
 	}
 }
 
