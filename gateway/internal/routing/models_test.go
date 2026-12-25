@@ -7,6 +7,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/chat"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/runtimeconfig"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/safety"
 )
@@ -87,7 +88,7 @@ func TestOutputBudget(t *testing.T) {
 		"no context left":          {func() runtimeconfig.Model { m := model("m"); m.ContextLimit = &tight; return m }(), "0.1", 0},
 		"no output limit":          {func() runtimeconfig.Model { m := model("m"); m.OutputTokenLimit = nil; return m }(), "0.1", 0},
 	} {
-		if got := outputBudget(&test.model, envelopeTokens, decimal.RequireFromString(test.cost), now, now.Add(time.Minute)); got != test.want {
+		if got := outputBudget(&test.model, chat.InputTokenBound(nil, chat.Options{}), decimal.RequireFromString(test.cost), now, now.Add(time.Minute)); got != test.want {
 			t.Errorf("%s: %d; want %d", name, got, test.want)
 		}
 	}

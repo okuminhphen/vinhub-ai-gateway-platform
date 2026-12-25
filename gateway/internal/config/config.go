@@ -56,6 +56,20 @@ type Config struct {
 	// Cùng tên và cùng ý nghĩa với FastAPI, tính bằng giây.
 	PolicyCacheTTL int `env:"POLICY_CACHE_TTL_S" envDefault:"0"`
 	PolicyStaleMax int `env:"POLICY_STALE_MAX_S" envDefault:"60"`
+
+	// Mức suy luận cho model suy luận của OpenAI. Rỗng thì theo mặc định của từng dòng model.
+	ReasoningEffort string `env:"F01_GENERATOR_REASONING_EFFORT"`
+	// Máy chủ giả thay cho mọi hãng model. Đọc qua TestProviderServer.
+	TestProviderURL url.URL `env:"GATEWAY_TEST_PROVIDER_URL"`
+}
+
+// TestProviderServer trả địa chỉ máy chủ giả khi chạy test. Ở môi trường khác luôn trả nil, để không ai đổi được nơi nhận
+// key và nội dung bằng một biến môi trường.
+func (c Config) TestProviderServer() *url.URL {
+	if c.Environment != Test || c.TestProviderURL.Host == "" {
+		return nil
+	}
+	return &c.TestProviderURL
 }
 
 // PolicyLease là thời gian được dùng tiếp key và cấu hình đã kiểm tra khi PostgreSQL hoặc FastAPI không trả lời.

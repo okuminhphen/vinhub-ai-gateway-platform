@@ -74,6 +74,26 @@ func TestProductionNeedsRedisAndASigningKey(t *testing.T) {
 	}
 }
 
+// Ai đổi được địa chỉ hãng ở production thì nhận được key và nội dung của mọi request.
+func TestProviderServerOnlyChangesInTests(t *testing.T) {
+	for environment, want := range map[string]string{"test": "http://127.0.0.1:9", "development": "", "production": ""} {
+		cfg, err := Load(map[string]string{
+			"APP_ENV": environment, "GATEWAY_TEST_PROVIDER_URL": "http://127.0.0.1:9", "DATABASE_URL": database,
+			"REDIS_URL": "redis://redis", "INTERNAL_AUTH_SIGNING_KEY": "gateway:key",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if server := cfg.TestProviderServer(); server != nil {
+			got = server.String()
+		}
+		if got != want {
+			t.Errorf("APP_ENV=%s calls %q, want %q", environment, got, want)
+		}
+	}
+}
+
 func TestPolicyLease(t *testing.T) {
 	for _, test := range []struct{ ttl, stale, seconds int }{{0, 60, 0}, {5, 60, 60}, {5, 0, 5}} {
 		if got := (Config{PolicyCacheTTL: test.ttl, PolicyStaleMax: test.stale}).PolicyLease(); got != time.Duration(test.seconds)*time.Second {

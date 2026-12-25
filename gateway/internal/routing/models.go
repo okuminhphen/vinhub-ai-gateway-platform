@@ -7,12 +7,10 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/chat"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/runtimeconfig"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/safety"
 )
-
-// envelopeTokens là phần đóng gói của một request chưa có message nào, giống input_token_bound của Python.
-const envelopeTokens = 64
 
 var priceScale = decimal.New(1, 6) // giá tính cho một triệu token
 
@@ -21,13 +19,14 @@ func AvailableModels(config *runtimeconfig.Config, at time.Time) []string {
 	allowExternal, blocked := safety.Egress(config.Guardrails)
 	allowExternal = allowExternal && config.AllowExternalEgress
 	deadline := at.Add(time.Duration(config.Limits.RequestTimeoutMS) * time.Millisecond)
+	emptyInput := chat.InputTokenBound(nil, chat.Options{})
 	ids := []string{}
 	for i := range config.Models {
 		model := &config.Models[i]
 		if model.Vendor != "" && permitted(config.Objective.AllowedModelIDs, model.ID) &&
 			permitted(config.Objective.AllowedProviderIDs, model.ProviderID) && !blocked[model.ID] &&
 			(allowExternal || !model.External) &&
-			outputBudget(model, envelopeTokens, config.Limits.MaxCostUSD, at, deadline) > 0 {
+			outputBudget(model, emptyInput, config.Limits.MaxCostUSD, at, deadline) > 0 {
 			ids = append(ids, model.ID)
 		}
 	}

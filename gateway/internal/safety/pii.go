@@ -3,11 +3,14 @@ package safety
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/pyjson"
 )
 
 // ErrUnsafeContent báo câu trả lời còn dữ liệu nhạy cảm nên không được trả cho người dùng.
@@ -281,14 +284,23 @@ func (p *RequestPII) MaskArguments(ctx context.Context, arguments string) (strin
 // MaskJSON che các chuỗi trong mô tả tool hoặc schema. Số giữ nguyên vì chúng là giới hạn của schema.
 func (p *RequestPII) MaskJSON(ctx context.Context, value string) (string, int, error) {
 	total := 0
-	masked, err := changeJSON(value, false, p.counting(ctx, &total))
+	masked, err := pyjson.MapStrings(value, false, p.counting(ctx, &total))
 	return masked, total, err
 }
 
-func (p *RequestPII) counting(ctx context.Context, total *int) changeText {
+func (p *RequestPII) counting(ctx context.Context, total *int) func(text string) (string, error) {
 	return func(text string) (string, error) {
 		masked, count, err := p.Mask(ctx, text)
 		*total += count
 		return masked, err
 	}
+}
+
+// changeArguments sửa từng giá trị trong đối số tool để chuỗi vẫn là JSON hợp lệ, gồm cả số vì số điện thoại
+// có thể nằm ở đó. Chuỗi không phải JSON thì sửa như văn bản thường.
+func changeArguments(arguments string, change func(text string) (string, error)) (string, error) {
+	if !json.Valid([]byte(arguments)) {
+		return change(arguments)
+	}
+	return pyjson.MapStrings(arguments, true, change)
 }

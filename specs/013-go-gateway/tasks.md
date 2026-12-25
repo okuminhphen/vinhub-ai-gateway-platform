@@ -143,12 +143,12 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
   - File: `gateway/internal/runtimeconfig/`, `gateway/internal/auth/token.go`, `gateway/internal/httpapi/models.go`
 
 **Điểm dừng C**
-- [ ] `tests/contract` xanh trên cả Python và Go trong CI
+- [x] `tests/contract` xanh trên cả Python và Go trong CI
 - [x] Go từ chối request lỗi mà không cần Python
 
 ## Chặng D. Gọi model và định tuyến
 
-- [ ] **T17. Gọi OpenAI, Anthropic, DeepSeek và Qwen** · M · Cần trước: T04, T09 · FR-013-16
+- [x] **T17. Gọi OpenAI, Anthropic, DeepSeek và Qwen** · M · Cần trước: T04, T09 · FR-013-16
   - Bốn hãng dùng chung định dạng, khác nhau ở một số trường.
   - Đã gọi thật ngày 24/12/2026: `gpt-6.2-sol` và `gpt-6.2-astra` nhận `tool_choice: "required"` và trả tool call. Chưa thử `auto`, `none` và chỉ định tên tool.
   - Xong khi:

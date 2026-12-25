@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/chat"
 )
 
 // Schema phải nhận và từ chối đúng những request mà CompletionRequest trong src/api/gateway.py nhận và từ chối.
@@ -22,16 +23,10 @@ var (
 )
 
 const (
-	maxModelLength      = 128
-	maxTools            = 128
-	maxToolCallIDLength = 32_768
+	maxModelLength = 128
+	maxTools       = 128
 	// Chuỗi demo trong src/services/live_demo.py. Gateway bỏ nó đi trước khi xét nội dung.
 	faultTag = "[simulate-timeout]"
-)
-
-var (
-	toolName   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	toolCallID = regexp.MustCompile(`^[A-Za-z0-9_.:+/=-]+$`)
 )
 
 // completionRequest là phần của body mà Gateway cần sau khi kiểm tra schema.
@@ -269,13 +264,13 @@ func (r *reader) function(raw json.RawMessage, schema string) (name string) {
 
 func (r *reader) toolName(raw json.RawMessage) string {
 	name := r.text(raw)
-	r.check(toolName.MatchString(name))
+	r.check(chat.ValidToolName(name))
 	return name
 }
 
 func (r *reader) toolCallID(raw json.RawMessage) string {
 	id := r.text(raw)
-	r.check(len(id) <= maxToolCallIDLength && toolCallID.MatchString(id))
+	r.check(chat.ValidToolCallID(id))
 	return id
 }
 

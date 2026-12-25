@@ -1,4 +1,6 @@
-package safety
+// Package pyjson đọc và viết JSON giống json.loads và json.dumps(ensure_ascii=False) của Python, để số byte và nội dung
+// mà Gateway Go tính ra bằng đúng Gateway Python.
+package pyjson
 
 import (
 	"encoding/json"
@@ -8,32 +10,18 @@ import (
 	"strings"
 )
 
-// changeText sửa một đoạn văn bản, ví dụ che PII.
-type changeText func(text string) (string, error)
-
 // jsonObject giữ thứ tự khóa như dict của Python: khóa lặp lại thì nhận giá trị sau, giữ vị trí trước.
 type jsonObject struct {
 	keys   []string
 	values map[string]any
 }
 
-// changeArguments sửa từng giá trị trong đối số tool để chuỗi vẫn là JSON hợp lệ, gồm cả số vì số điện thoại
-// có thể nằm ở đó. Chuỗi không phải JSON thì sửa như văn bản thường.
-func changeArguments(arguments string, change changeText) (string, error) {
-	if !json.Valid([]byte(arguments)) {
-		return change(arguments)
-	}
-	return changeJSON(arguments, true, change)
-}
-
-// changeJSON sửa mọi chuỗi trong một giá trị JSON hợp lệ, khóa giữ nguyên. Không có gì đổi thì trả đúng văn bản cũ,
-// có thay đổi thì viết lại theo cách json.dumps của Python viết.
-func changeJSON(text string, numbers bool, change changeText) (string, error) {
-	decoder := json.NewDecoder(strings.NewReader(text))
-	decoder.UseNumber()
-	value, err := readJSON(decoder)
+// MapStrings sửa mọi chuỗi trong một giá trị JSON hợp lệ, khóa giữ nguyên. numbers là true thì sửa cả số. Không có gì đổi
+// thì trả đúng văn bản cũ, có thay đổi thì viết lại theo cách Python viết.
+func MapStrings(text string, numbers bool, change func(text string) (string, error)) (string, error) {
+	value, err := read(text)
 	if err != nil {
-		return "", fmt.Errorf("read JSON value: %w", err)
+		return "", err
 	}
 	changed := false
 	value, err = mapJSON(value, numbers, func(old string) (string, error) {
@@ -50,6 +38,34 @@ func changeJSON(text string, numbers bool, change changeText) (string, error) {
 	var out strings.Builder
 	writeJSON(&out, value)
 	return out.String(), nil
+}
+
+// Format viết lại một giá trị JSON theo cách Python viết: ", " giữa các phần tử, ": " sau khóa.
+func Format(text string) (string, error) {
+	value, err := read(text)
+	if err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	writeJSON(&out, value)
+	return out.String(), nil
+}
+
+// Quote viết một chuỗi JSON.
+func Quote(text string) string {
+	var out strings.Builder
+	writeJSONString(&out, text)
+	return out.String()
+}
+
+func read(text string) (any, error) {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	value, err := readJSON(decoder)
+	if err != nil {
+		return nil, fmt.Errorf("read JSON value: %w", err)
+	}
+	return value, nil
 }
 
 func readJSON(decoder *json.Decoder) (any, error) {
@@ -92,7 +108,7 @@ func readJSON(decoder *json.Decoder) (any, error) {
 	return token, nil
 }
 
-func mapJSON(value any, numbers bool, change changeText) (any, error) {
+func mapJSON(value any, numbers bool, change func(text string) (string, error)) (any, error) {
 	var err error
 	switch value := value.(type) {
 	case string:
