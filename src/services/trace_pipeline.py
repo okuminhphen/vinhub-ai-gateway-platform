@@ -134,7 +134,7 @@ class TracePipeline:
             ids = [entry_id for entry_id, _ in entries]
             with redis.pipeline() as pipe:
                 for fields in rejected:
-                    pipe.xadd(REJECTED, fields)
+                    pipe.xadd(REJECTED, fields, maxlen=10_000)
                 pipe.xack(STREAM, GROUP, *ids)
                 pipe.xdel(STREAM, *ids)
                 pipe.execute()

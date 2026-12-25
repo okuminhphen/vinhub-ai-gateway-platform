@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ const (
 	// Sau một lần Redis lỗi, ghi thẳng ra file trong khoảng này để request không phải chờ Redis liên tiếp.
 	outagePause    = time.Second
 	resendInterval = time.Second
+	filesPerRead   = 256
 
 	keptSuffix = ".json"
 	badSuffix  = ".bad"
@@ -114,11 +116,29 @@ func (w *Writer) Resend(ctx context.Context) {
 
 var errRedis = errors.New("redis is unavailable")
 
+// resend đọc thư mục từng phần, vì sau một lần Redis lỗi lâu có thể có hàng trăm nghìn file.
 func (w *Writer) resend(ctx context.Context) (sent int, err error) {
-	files, err := os.ReadDir(w.folder)
+	folder, err := os.Open(w.folder)
 	if err != nil {
 		return 0, err
 	}
+	defer func() { _ = folder.Close() }()
+	for {
+		files, err := folder.ReadDir(filesPerRead)
+		if errors.Is(err, io.EOF) {
+			return sent, nil
+		}
+		if err != nil {
+			return sent, err
+		}
+		count, err := w.resendFiles(ctx, files)
+		if sent += count; err != nil {
+			return sent, err
+		}
+	}
+}
+
+func (w *Writer) resendFiles(ctx context.Context, files []os.DirEntry) (sent int, err error) {
 	for _, file := range files {
 		if filepath.Ext(file.Name()) != keptSuffix {
 			continue

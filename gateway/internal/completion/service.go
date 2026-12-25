@@ -167,6 +167,11 @@ type checkedInput struct {
 }
 
 func (s *Service) checkInput(ctx context.Context, config *runtimeconfig.Config, request *Request) (*checkedInput, error) {
+	// Che PII chỉ làm con số này tăng lên. Xét trước để một body vài MB không bắt Gateway chạy mọi regex rồi mới bị từ chối.
+	limit := config.Limits.MaxInputTokens
+	if bound := chat.InputTokenBound(request.Messages, request.Options); bound > limit {
+		return nil, tooLarge(bound, limit)
+	}
 	checked := &checkedInput{messages: slices.Clone(request.Messages)}
 	contents := make([]string, len(request.Messages))
 	for i := range request.Messages {
@@ -182,10 +187,8 @@ func (s *Service) checkInput(ctx context.Context, config *runtimeconfig.Config, 
 		return nil, internalError(ctx, "measure the input", err)
 	}
 	checked.inputBound = bound
-	if limit := config.Limits.MaxInputTokens; bound > limit {
-		return nil, &Refusal{Status: http.StatusBadRequest, Code: "INPUT_TOO_LARGE", Message: fmt.Sprintf(
-			"The input is estimated at %d bytes including framing, exceeding the application's limit of %d bytes. "+
-				"This is a conservative byte-based estimate.", bound, limit)}
+	if bound > limit {
+		return nil, tooLarge(bound, limit)
 	}
 	if len(config.Guardrails) == 0 {
 		if err := s.detectInjection(ctx, config, request, checked); err != nil {
@@ -193,6 +196,12 @@ func (s *Service) checkInput(ctx context.Context, config *runtimeconfig.Config, 
 		}
 	}
 	return checked, nil
+}
+
+func tooLarge(bound, limit int64) *Refusal {
+	return &Refusal{Status: http.StatusBadRequest, Code: "INPUT_TOO_LARGE", Message: fmt.Sprintf(
+		"The input is estimated at %d bytes including framing, exceeding the application's limit of %d bytes. "+
+			"This is a conservative byte-based estimate.", bound, limit)}
 }
 
 // applyGuardrails ghi nội dung đã che vào contents và checked.messages.

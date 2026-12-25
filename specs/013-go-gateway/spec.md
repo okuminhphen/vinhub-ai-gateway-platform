@@ -308,7 +308,8 @@ SC-013-04 và SC-013-05 đã chốt theo [số đo gốc của Gateway Python](.
 ## Lỗi của bản Python mà Go không lặp lại
 
 Dòng đầu là lỗi mà `tests/contract` tìm ra, đang đánh dấu `xfail` với bản Python. Ba dòng tiếp theo tìm ra khi so cách gọi
-model ở T17 và T18. Các dòng còn lại là body hỏng hoặc hiếm gặp, tìm ra khi so schema ở T15.
+model ở T17 và T18. Dòng cuối tìm ra khi rà soát bảo mật sau T22. Các dòng còn lại là body hỏng hoặc hiếm gặp, tìm ra
+khi so schema ở T15.
 
 | Bản Python | Bản Go |
 |---|---|
@@ -320,6 +321,7 @@ model ở T17 và T18. Các dòng còn lại là body hỏng hoặc hiếm gặp
 | Nhận body UTF-16 và UTF-32, nhận `NaN`, `Infinity` và nửa cặp mã Unicode như `\ud83d` trong JSON Schema của tool. | Trả `422 SCHEMA_VALIDATION_ERROR`, vì đó không phải JSON hợp lệ hoặc không gửi tiếp cho hãng được. |
 | Nhận tên trường nội bộ `schema_` thay cho `schema` trong `response_format`. | Trả `422 SCHEMA_VALIDATION_ERROR`. |
 | Không giới hạn kích thước body, chỉ dựa vào Nginx. | Body lớn hơn 8 MiB trả `400 INPUT_TOO_LARGE`. |
+| Che PII toàn bộ nội dung rồi mới xét trần đầu vào của app. | Bản gốc đã vượt trần thì từ chối ngay. Vẫn là `400 INPUT_TOO_LARGE`, riêng số byte trong thông báo có thể nhỏ hơn khi nội dung có PII. |
 
 ## Câu hỏi còn mở
 
