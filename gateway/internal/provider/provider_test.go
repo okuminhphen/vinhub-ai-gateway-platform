@@ -227,7 +227,7 @@ func testAnswers(t *testing.T, golden string) {
 			}
 			for i, call := range want.Outcome.ToolCalls {
 				if call.ID == "<generated>" {
-					if !strings.HasPrefix(got.ToolCalls[i].ID, "call_") || len(got.ToolCalls[i].ID) != len("call_")+24 {
+					if !strings.HasPrefix(got.ToolCalls[i].ID, "call_") || len(got.ToolCalls[i].ID) != len("call_")+28 {
 						t.Errorf("generated ID is %q", got.ToolCalls[i].ID)
 					}
 					got.ToolCalls[i].ID = call.ID
