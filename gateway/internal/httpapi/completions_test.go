@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -98,6 +99,13 @@ func TestAnswersMatchPython(t *testing.T) {
 			Message string `json:"message"`
 			Param   string `json:"param"`
 		} `json:"error"`
+		Request struct {
+			Model           string   `json:"model"`
+			Temperature     *float64 `json:"temperature"`
+			MaxOutputTokens *int64   `json:"max_output_tokens"`
+			Messages        [][4]any `json:"messages"`
+			Options         string   `json:"options"`
+		} `json:"request"`
 	}
 	if err := json.Unmarshal(data, &cases); err != nil || len(cases) < 1000 {
 		t.Fatalf("%d cases, %v", len(cases), err)
@@ -117,6 +125,20 @@ func TestAnswersMatchPython(t *testing.T) {
 			t.Errorf("%s\n accepted; want %+v", test.Body, *want)
 		case want != nil && *got != Error{want.Status, want.Code, want.Message, want.Param}:
 			t.Errorf("%s\n got %+v; want %+v", test.Body, *got, *want)
+		case want == nil:
+			messages := make([][4]any, len(request.messages))
+			for i, message := range request.messages {
+				calls := []any{}
+				for _, call := range message.ToolCalls {
+					calls = append(calls, []any{call.ID, call.Name, call.Arguments})
+				}
+				messages[i] = [4]any{message.Role, message.Content, message.ToolCallID, calls}
+			}
+			if want := test.Request; request.model != want.Model || !reflect.DeepEqual(request.temperature, want.Temperature) ||
+				!reflect.DeepEqual(request.maxOutputTokens, want.MaxOutputTokens) || !reflect.DeepEqual(messages, want.Messages) ||
+				request.options.JSON() != want.Options {
+				t.Errorf("%s\n was read as %+v with options %s; want %+v", test.Body, request, request.options.JSON(), want)
+			}
 		}
 	}
 }
