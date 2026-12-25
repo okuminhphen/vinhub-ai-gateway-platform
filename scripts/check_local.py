@@ -46,7 +46,7 @@ SECURITY_TOOLS = "requirements-security.txt"
 PIP_AUDIT_IGNORED: dict[str, str] = {}
 LINT_PATHS = (
     "src/", "tests/", "scripts/check_local.py", "scripts/export_provider_golden.py", "scripts/export_request_golden.py",
-    "scripts/export_safety_golden.py", "scripts/smoke_test.py",
+    "scripts/export_routing_golden.py", "scripts/export_safety_golden.py", "scripts/smoke_test.py",
 )
 # Paths the `tests` step hands to pytest; keep in sync with `testpaths` in pytest.ini.
 # eval/test_public_router_benchmark.py stays out until its HumanEval timeout assertion matches the runner.

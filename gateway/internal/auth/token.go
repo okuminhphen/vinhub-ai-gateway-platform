@@ -15,6 +15,8 @@ const (
 	InternalTokenHeader = "X-Internal-Token"
 	// AIService là tên service nhận token khi gọi FastAPI.
 	AIService = "ai-service"
+	// Router là tên service nhận token khi gọi router IRT.
+	Router = "irt-router"
 
 	tokenLifetime = time.Minute
 )

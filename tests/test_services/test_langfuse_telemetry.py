@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from threading import Event
 
 import httpx
 import pytest
@@ -24,6 +25,7 @@ from src.models.observability import (
     TokenUsage,
 )
 from src.models.routing import ModelCandidate, PolicySnapshot, ProviderCompletion, RoutingAttempt, RoutingTrace
+from src.services import langfuse_telemetry
 from src.services.applications import seed_store
 from src.services.gateway import Gateway
 from src.services.langfuse_telemetry import (
@@ -314,6 +316,126 @@ async def test_langfuse_fallback_timeline_and_pii_secret_exclusion():
         "langfuse.trace.output",
     ):
         assert forbidden not in serialized
+
+
+def _go_trace(request_id: str = "req_go_1") -> RequestTrace:
+    """Trace như Gateway Go ghi: có quyết định của router, không có RoutingTrace."""
+    t0 = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
+    usage = TokenUsage(prompt_tokens=20, completion_tokens=40, total_tokens=60)
+    return RequestTrace(
+        id=request_id, application_id="app_001", created_at=t0, status="success", latency_ms=500, usage=usage,
+        routing=RoutingMetadata(
+            selected_model="model_fast", actual_model="model_strong", policy_version="policy_v1",
+            reason="IRT router v3", fallback_models=("model_strong",),
+        ),
+        attempts=(
+            RequestAttempt(
+                model_id="model_fast", attempt_number=1, dispatched_at=t0 + timedelta(milliseconds=30),
+                status="error", latency_ms=70, error_code="PROVIDER_RATE_LIMITED", estimated_cost_usd=Decimal(0),
+            ),
+            RequestAttempt(
+                model_id="model_strong", attempt_number=2, dispatched_at=t0 + timedelta(milliseconds=100),
+                status="success", latency_ms=380, usage=usage, estimated_cost_usd=Decimal("0.000065"),
+            ),
+        ),
+        estimated_cost_usd=Decimal("0.000065"), fallback_used=True, pii_masked_count=1,
+        cache="bypass", cache_bypass_reason="disabled",
+        routing_decision={
+            "selected_model": "model_fast", "fallback_models": ["model_strong", "model_spare"],
+            "decision_reasons": ["contact bob@corp.example"],
+            "excluded_models": [{"model_id": "model_old", "reason": "disabled", "note": "internal detail"}],
+        },
+    )
+
+
+def test_go_trace_is_built_from_the_stored_record():
+    trace = _go_trace()
+    payload = build_langfuse_payload(trace, None, started_ms=0.0)
+
+    decision, first, second = payload.observations
+    assert [obs.name for obs in payload.observations] == ["routing_decision", "provider_attempt_1", "provider_attempt_2"]
+    assert (decision.start_time, decision.end_time) == (trace.created_at, trace.attempts[0].dispatched_at)
+    assert decision.metadata["candidate_route"] == ["model_fast", "model_strong", "model_spare"]
+    assert decision.metadata["skipped_candidates"] == [{"model_id": "model_old", "reason": "disabled"}]
+    assert decision.metadata["policy_version"] == "policy_v1"
+    assert (first.level, first.status_message) == ("ERROR", "PROVIDER_RATE_LIMITED")
+    assert second.usage == {"prompt_tokens": 20, "completion_tokens": 40, "total_tokens": 60}
+    assert payload.end_time == trace.created_at + timedelta(milliseconds=500)
+    for private in ("bob@corp.example", "contact", "internal detail"):
+        assert private not in json.dumps(payload.to_otlp_payload())
+
+    # Cùng một trace thì metadata chung giống hệt bản Python gửi.
+    routing_trace = RoutingTrace(
+        request_id=trace.id, app_id="app_001", policy_version="policy_v1", difficulty="hard", difficulty_source="policy",
+        attempts=(), skipped=(), cost_units_spent=0.0, final_status="success",
+    )
+    from_python = build_langfuse_payload(trace, routing_trace, started_ms=0.0)
+    assert (payload.metadata, payload.tags) == (from_python.metadata, from_python.tags)
+    assert payload.observations[1:] == from_python.observations[2:]
+
+
+def test_go_trace_without_any_attempt_is_still_exported():
+    trace = RequestTrace(
+        id="req_go_empty", application_id="app_001", created_at=datetime(2026, 12, 25, tzinfo=UTC), status="cancelled",
+    )
+    payload = build_langfuse_payload(trace, None, started_ms=0.0)
+    assert [obs.name for obs in payload.observations] == ["routing_decision"]
+    assert payload.end_time == trace.created_at and payload.metadata["status"] == "cancelled"
+
+
+class BlockedSink(RecordingSink):
+    """Langfuse không trả lời cho tới khi được mở. Ghi lại từng lần gửi."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sends: list[int] = []
+        self.open = Event()
+
+    def send(self, *payloads: LangfuseTracePayload) -> None:
+        assert self.open.wait(5)
+        self.sends.append(len(payloads))
+        self.payloads.extend(payloads)
+
+
+def test_a_full_batch_of_stored_traces_fits_in_the_queue(monkeypatch):
+    """TracePipeline lưu tới 500 trace một lượt, nhiều hơn hàng chờ. Langfuse chậm không được giữ luồng ghi PostgreSQL."""
+    sink = BlockedSink()
+    exporter = LangfuseTelemetryExporter(LangfuseSettings(enabled=True), sink=sink)
+    build = langfuse_telemetry.build_langfuse_payload
+
+    def fail_one(trace, *args, **kwargs):
+        if trace.id == "req_7":
+            raise ValueError("synthetic")
+        return build(trace, *args, **kwargs)
+
+    monkeypatch.setattr(langfuse_telemetry, "build_langfuse_payload", fail_one)
+    exporter.emit_stored([_go_trace(f"req_{number}") for number in range(500)])
+    assert sink.payloads == []  # đã trở về trong khi Langfuse còn chưa trả lời
+    sink.open.set()
+    exporter.flush(timeout=5.0)
+    exporter.close()
+
+    assert [payload.trace_id for payload in sink.payloads] == [f"req_{n}" for n in range(500) if n != 7]
+    assert max(sink.sends) <= 50 and len(sink.sends) == 10
+    assert (exporter.exported_count, exporter.error_count, exporter.dropped_count) == (499, 1, 0)
+
+
+def test_several_traces_share_one_langfuse_request():
+    requests: list[httpx.Request] = []
+
+    def collect(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={})
+
+    settings = LangfuseSettings(enabled=True, host="http://collector.invalid")
+    with httpx.Client(transport=httpx.MockTransport(collect)) as client:
+        payloads = [build_langfuse_payload(_go_trace(name), None, started_ms=0.0) for name in ("req_a", "req_b")]
+        LangfuseOtlpHttpSink(settings, client=client).send(*payloads)
+
+    [request] = requests
+    resources = json.loads(request.content)["resourceSpans"]
+    assert resources == [item for payload in payloads for item in payload.to_otlp_payload()["resourceSpans"]]
+    assert len({span["traceId"] for item in resources for span in item["scopeSpans"][0]["spans"]}) == 2
 
 
 @pytest.mark.asyncio

@@ -606,6 +606,7 @@ class ActivePolicyGateway(Gateway):
             "unsupported_vendor": models is None,
             "response_cache": snapshot.response_cache.enabled,
             "fault_injection": app_id in self.fault_injection_app_ids,
+            "trace_pipeline": self.trace_pipeline is None,
         }
         return GatewayConfig(
             application_id=app_id,

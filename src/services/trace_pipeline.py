@@ -9,6 +9,7 @@ from itertools import islice
 from pathlib import Path
 from uuid import uuid4
 
+from pydantic import ValidationError
 from redis import Redis, ResponseError
 from redis.asyncio import Redis as AsyncRedis
 from redis.backoff import NoBackoff
@@ -19,7 +20,9 @@ from src.services.observability import TraceConflictError, TraceWriteError
 
 log = logging.getLogger(__name__)
 STREAM = "vinhub:f04:traces"
+REJECTED = "vinhub:f04:traces:rejected"
 GROUP = "postgres"
+GO = "go"  # giá trị của trường source trong trace do Gateway Go ghi
 
 
 class Spool:
@@ -66,8 +69,9 @@ class Spool:
 
 
 class TracePipeline:
-    def __init__(self, store, settings):
+    def __init__(self, store, settings, telemetry=None):
         self.store = store
+        self.telemetry = telemetry
         self.spool = Spool(settings.trace_spool_path)
         self.interval = settings.trace_flush_interval_s
         self.size = settings.trace_flush_batch_size
@@ -119,12 +123,30 @@ class TracePipeline:
                 if not reply:
                     return
                 entries = reply[0][1]
-            self.store.save_batch([RequestTrace.model_validate_json(fields[b"payload"]) for _, fields in entries])
+            records, rejected, from_go = [], [], []
+            for entry_id, fields in entries:
+                try:
+                    record = RequestTrace.model_validate_json(fields[b"payload"])
+                except (KeyError, ValidationError):
+                    # Gateway Go cũng ghi vào stream này. Một trace sai không được chặn các trace khác, nhưng vẫn giữ lại để xem.
+                    log.error("F04 trace rejected (stream entry %s)", entry_id.decode())
+                    rejected.append(fields)
+                    continue
+                records.append(record)
+                if fields.get(b"source") == GO.encode():
+                    from_go.append(record)
+            if records:
+                self.store.save_batch(records)
             ids = [entry_id for entry_id, _ in entries]
             with redis.pipeline() as pipe:
+                for fields in rejected:
+                    pipe.xadd(REJECTED, fields, maxlen=10_000)
                 pipe.xack(STREAM, GROUP, *ids)
                 pipe.xdel(STREAM, *ids)
                 pipe.execute()
+            # Gateway Python đã tự gửi trace của nó sang Langfuse. Gửi sau khi xóa khỏi stream để lô ghi lại không gửi trùng.
+            if from_go and self.telemetry is not None:
+                self.telemetry.emit_stored(from_go)
             if not closing and self.stop.is_set():
                 return
 

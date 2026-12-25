@@ -67,9 +67,9 @@ Ba quyết định định hình cách làm:
 
 Trần token đầu ra và chi phí giữ chỗ phụ thuộc độ dài từng request, nên Go tự tính phần này.
 
-**Trường hợp chưa hỗ trợ thì chuyển nguyên request sang Python.** Gói cấu hình ghi rõ app có dùng tính năng Go chưa làm hay không, ví dụ A/B routing hoặc policy đời cũ. Go chuyển request trước khi trừ rate limit và trước khi gọi model, nên không bị tính hai lần. Nhờ vậy đưa Go vào chạy sớm được, rồi mở rộng dần.
+**Trường hợp chưa hỗ trợ thì chuyển nguyên request sang Python.** Gói cấu hình ghi rõ app có dùng tính năng Go chưa làm hay không, ví dụ A/B routing, policy đời cũ hoặc cache phản hồi. Go chuyển request trước khi trừ rate limit và trước khi gọi model, nên không bị tính hai lần. Nhờ vậy đưa Go vào chạy sớm được, rồi mở rộng dần.
 
-**Trace đi qua Redis Stream có sẵn.** Python đã có luồng đọc `vinhub:f04:traces` và ghi PostgreSQL theo lô. Go chỉ cần đẩy đúng JSON của `RequestTrace` vào stream đó.
+**Trace đi qua Redis Stream có sẵn.** Python đã có luồng đọc `vinhub:f04:traces` và ghi PostgreSQL theo lô. Go chỉ cần đẩy đúng JSON của `RequestTrace` vào stream đó. Luồng này chỉ chạy khi `TRACE_ASYNC_ENABLED=true`, nên khi biến này tắt hoặc Go không có `REDIS_URL` thì mọi request chat do Python phục vụ.
 
 ### AI service chạy thành hai tiến trình
 
@@ -166,7 +166,9 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 
 - **FR-013-17**: Mỗi request sinh đúng một trace. Python đọc được trace của Go bằng `RequestTrace` hiện tại, không đổi schema.
 - **FR-013-18**: Chi phí tính bằng số thập phân chính xác và bằng Python về giá trị. Không dùng `float64` cho tiền.
-- **FR-013-19**: Redis lỗi thì Go ghi trace ra file tạm rồi gửi lại. Không ghi được cả hai nơi thì trả `503 SERVICE_UNAVAILABLE` như Python.
+- **FR-013-19**: Redis lỗi thì Go ghi trace ra file tạm rồi gửi lại. Không ghi được cả hai nơi thì trả `503 SERVICE_UNAVAILABLE` như Python. Mỗi trace là một file trong `GATEWAY_TRACE_DIR`, nên nhiều tiến trình dùng chung được một thư mục và tiến trình chết giữa chừng không làm hỏng trace khác. Production bắt buộc đặt biến này, trỏ tới ổ đĩa còn nguyên sau khi khởi động lại. Gửi trùng thì Python nhận ra theo ID.
+- **FR-013-26**: Một trace mà Python không đọc được thì chuyển sang stream `vinhub:f04:traces:rejected` và ghi log lỗi, các trace khác vẫn vào PostgreSQL.
+- **FR-013-27**: FastAPI gửi metadata của trace do Go ghi sang Langfuse, sau khi trace đã vào PostgreSQL. Go đánh dấu trace bằng trường `source=go` trong stream và không giữ key Langfuse. Trace của Python không có dấu này vì Python gửi ngay khi xử lý request. Langfuse lỗi hoặc chậm không làm chậm việc ghi PostgreSQL. Trace gửi lỗi thì bỏ qua như bản Python, vì bản đầy đủ đã nằm trong PostgreSQL.
 
 ## Công nghệ
 
@@ -207,9 +209,10 @@ gateway/                       Gateway service (Go)
   internal/auth/               Gateway key, rate limit, token nội bộ
   internal/runtimeconfig/      lấy và giữ gói cấu hình
   internal/safety/             PII, injection, guardrail
-  internal/routing/            lọc model, gọi router IRT, dự phòng
+  internal/routing/            lọc model, chi phí, gọi router IRT, dự phòng
   internal/provider/           một file cho mỗi hãng
-  internal/trace/              chi phí, stream, file tạm
+  internal/completion/         luồng của một request chat, dựng trace
+  internal/trace/              stream, file tạm
   internal/store/              code do sqlc sinh ra
   queries/                     câu SQL cho sqlc
   testdata/golden/             mẫu vào và ra sinh từ Python
@@ -305,19 +308,23 @@ SC-013-04 và SC-013-05 đã chốt theo [số đo gốc của Gateway Python](.
 
 ## Lỗi của bản Python mà Go không lặp lại
 
-Dòng đầu là lỗi mà `tests/contract` tìm ra, đang đánh dấu `xfail` với bản Python. Các dòng sau là body hỏng hoặc hiếm gặp,
-tìm ra khi so schema ở T15.
+Dòng đầu là lỗi mà `tests/contract` tìm ra, đang đánh dấu `xfail` với bản Python. Ba dòng tiếp theo tìm ra khi so cách gọi
+model ở T17 và T18. Dòng cuối tìm ra khi rà soát bảo mật sau T22. Các dòng còn lại là body hỏng hoặc hiếm gặp, tìm ra
+khi so schema ở T15.
 
 | Bản Python | Bản Go |
 |---|---|
-| Hãng không trả `usage` thì LiteLLM điền 0, nên trace ghi chi phí 0 USD. | Để trống usage và chi phí, tức là chưa đo. |
+| Hãng không trả `usage` thì LiteLLM điền 0, nên trace ghi chi phí 0 USD. Riêng Gemini thì LiteLLM bỏ cả câu trả lời. | Dùng câu trả lời, để trống usage và chi phí, tức là chưa đo. |
+| `gemini-4-neon` và `gemini-4-carbon` nhận lời nhắc hệ thống dưới dạng tin nhắn của người dùng, vì danh sách model đóng gói trong LiteLLM chưa có hai model này. | Gửi ở `system_instruction` như mọi model Gemini khác. |
+| Tool của Gemini mất tham số có tên `strict`, và gửi nguyên chuỗi rỗng trong `enum` nằm dưới `anyOf` nên bị Gemini từ chối. | Giữ tham số, đổi chuỗi rỗng thành `null` ở mọi chỗ. |
+| Hãng trả đối số tool dưới dạng object thì LiteLLM viết chữ có dấu thành mã `\u`. Tool call tên `multi_tool_use.parallel` được tách thành nhiều tool call. | Giữ nguyên chữ có dấu. Tên có dấu chấm là sai hợp đồng nên chuyển sang model dự phòng. |
 | Body có byte không phải UTF-8, lồng quá sâu hoặc có số dài hơn 4.300 chữ số thì trả `400` với khung `{"detail": …}`. | Hai trường hợp đầu trả `422 SCHEMA_VALIDATION_ERROR`. Số dài đọc bình thường. |
 | Nhận body UTF-16 và UTF-32, nhận `NaN`, `Infinity` và nửa cặp mã Unicode như `\ud83d` trong JSON Schema của tool. | Trả `422 SCHEMA_VALIDATION_ERROR`, vì đó không phải JSON hợp lệ hoặc không gửi tiếp cho hãng được. |
 | Nhận tên trường nội bộ `schema_` thay cho `schema` trong `response_format`. | Trả `422 SCHEMA_VALIDATION_ERROR`. |
 | Không giới hạn kích thước body, chỉ dựa vào Nginx. | Body lớn hơn 8 MiB trả `400 INPUT_TOO_LARGE`. |
+| Che PII toàn bộ nội dung rồi mới xét trần đầu vào của app. | Bản gốc đã vượt trần thì từ chối ngay. Vẫn là `400 INPUT_TOO_LARGE`, riêng số byte trong thông báo có thể nhỏ hơn khi nội dung có PII. |
 
 ## Câu hỏi còn mở
 
-1. Langfuse hiện nhận dữ liệu từ Gateway Python. Đề xuất chuyển việc gửi sang luồng ghi trace của Python để Go không phải làm lại. Cần xác nhận trước khối `traces`.
-2. Có app nào đang bật cache phản hồi không? Nếu không, `response-cache` có thể làm sau `cutover`.
-3. Production hiện còn cần chạy không? Nếu đã tắt sau demo, `cutover` sẽ làm trên máy local bằng Docker Compose.
+1. Production có app nào đang bật cache phản hồi không? Database local không có, nên `response-cache` để sau `cutover`. App bật cache vẫn do Python phục vụ.
+2. Production hiện còn cần chạy không? Nếu đã tắt sau demo, `cutover` sẽ làm trên máy local bằng Docker Compose.

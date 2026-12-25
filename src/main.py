@@ -276,7 +276,7 @@ async def _services(app: FastAPI):
                     applications.policy_cache = active_gateway.policy_cache
                     resources.callback(active_gateway.policy_cache.close)
                 if settings.trace_async_enabled:
-                    pipeline = TracePipeline(pg_traces, settings)
+                    pipeline = TracePipeline(pg_traces, settings, telemetry)
                     active_gateway.trace_pipeline = pipeline
                     pipeline.worker.start()
                     resources.push_async_callback(pipeline.close)

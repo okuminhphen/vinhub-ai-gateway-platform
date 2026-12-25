@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -20,11 +22,15 @@ import (
 	"github.com/redis/go-redis/v9/logging"
 
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/auth"
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/completion"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/config"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/httpapi"
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/provider"
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/routing"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/runtimeconfig"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/safety"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/store"
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/trace"
 )
 
 func main() {
@@ -70,21 +76,73 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 			return err
 		}
 	}
+	versions, queries := runtimeconfig.NewVersions(cache), store.New(database)
+	var service *completion.Service
+	if cache != nil {
+		if service, err = newService(cfg, queries, cache, signer, rules, logger); err != nil {
+			return err
+		}
+	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Address)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.Address, err)
 	}
 	logger.Info("listening", slog.String("address", listener.Addr().String()),
 		slog.String("env", string(cfg.Environment)), slog.String("safety_rules", rules.Version))
-	versions := runtimeconfig.NewVersions(cache)
-	handler := httpapi.NewHandler(httpapi.Options{
+	options := httpapi.Options{
 		Logger: logger, AIService: &cfg.AIServiceURL,
-		Keys:   auth.NewKeys(store.New(database), versions, cfg.PolicyLease(), logger),
+		Keys:   auth.NewKeys(queries, versions, cfg.PolicyLease(), logger),
 		Limits: auth.NewLimiter(cache, cfg.RateLimitPerMinute, string(cfg.Environment), logger),
 		Configs: runtimeconfig.NewStore(runtimeconfig.NewFetcher(&cfg.AIServiceURL, signer), versions,
 			time.Duration(cfg.PolicyCacheTTL)*time.Second, cfg.PolicyLease(), rules.SHA256, logger),
-	})
-	return httpapi.Serve(ctx, listener, handler, logger, cfg.ShutdownTimeout)
+	}
+	if service == nil {
+		// Trace đi qua Redis, nên không có Redis thì FastAPI phục vụ mọi request chat.
+		logger.Warn("chat requests are forwarded to the AI service", slog.String("reason", "REDIS_URL is empty"))
+		return httpapi.Serve(ctx, listener, httpapi.NewHandler(options), logger, cfg.ShutdownTimeout)
+	}
+
+	options.Answers = service
+	resending, stop := context.WithCancel(context.WithoutCancel(ctx))
+	var background sync.WaitGroup
+	background.Go(func() { service.Traces.Resend(resending) })
+	defer background.Wait()
+	defer stop()
+	return httpapi.Serve(ctx, listener, httpapi.NewHandler(options), logger, cfg.ShutdownTimeout)
+}
+
+// newService dựng phần tự trả lời request chat.
+func newService(
+	cfg config.Config, queries *store.Queries, cache redis.UniversalClient, signer *auth.TokenSigner, rules *safety.Rules, logger *slog.Logger,
+) (*completion.Service, error) {
+	keys, err := provider.NewKeys(cfg.VendorKeys.ByReference(), queries, cfg.KeyEncryptionKeys)
+	if err != nil {
+		return nil, err
+	}
+	folder := cfg.TraceFolder
+	if folder == "" {
+		folder = filepath.Join(os.TempDir(), "vinhub-gateway-traces")
+	}
+	traces, err := trace.NewWriter(cache, folder, logger)
+	if err != nil {
+		return nil, err
+	}
+	endpoints := provider.Endpoints()
+	if server := cfg.TestProviderServer(); server != nil {
+		endpoints = provider.TestEndpoints(server)
+	}
+	return &completion.Service{
+		Rules: rules, Traces: traces, Logger: logger,
+		Router: routing.NewRouter(routing.RouterOptions{
+			URL: &cfg.Router.URL, Signer: signer, Timeout: time.Duration(cfg.Router.TimeoutMS) * time.Millisecond,
+			CatalogTTL: time.Duration(cfg.Router.CatalogTTL * float64(time.Second)), Mode: cfg.Router.Mode,
+			DefaultModel: cfg.Router.DefaultModel, Rules: rules, Logger: logger,
+		}),
+		Runner: &routing.Runner{
+			Models: provider.NewClient(endpoints, cfg.ReasoningEffort), Keys: keys, Rules: rules, Logger: logger,
+			Breaker: routing.NewBreaker(cfg.CircuitFailures, time.Duration(cfg.CircuitOpenSeconds)*time.Second),
+		},
+	}, nil
 }
 
 // openDatabase không mở kết nối ngay, nên Gateway khởi động được cả khi PostgreSQL chưa sẵn sàng.
