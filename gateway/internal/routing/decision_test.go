@@ -182,6 +182,21 @@ func TestSlowRouterFallsBackInTime(t *testing.T) {
 	}
 }
 
+// Hết giờ ngay khi còn đang che PII thì trace phải ghi là hết giờ, không phải request sai.
+func TestDeadlineWhileMaskingIsReportedAsDeadline(t *testing.T) {
+	router := newTestRouter(t, func(options *RouterOptions) {
+		options.Timeout, options.DefaultModel = 50*time.Millisecond, "dear"
+	}, answerRouter)
+	request := hello()
+	for range 20 {
+		request.Messages = append(request.Messages, chat.Message{Role: "user", Content: strings.Repeat("1234 5678 9012 3456 ", 1600)})
+	}
+	decision, err := router.Decide(t.Context(), routerApp(), request, nil)
+	if err != nil || !strings.Contains(strings.Join(decision.Reasons, "|"), "IRT router unavailable (IRT_DEADLINE_EXCEEDED)") {
+		t.Errorf("got %+v, %v", decision, err)
+	}
+}
+
 func TestRouterDown(t *testing.T) {
 	router := newTestRouter(t, func(options *RouterOptions) { options.URL = &url.URL{Scheme: "http", Host: "127.0.0.1:1"} }, answerRouter)
 	decision, err := router.Decide(t.Context(), routerApp(), hello(), nil)

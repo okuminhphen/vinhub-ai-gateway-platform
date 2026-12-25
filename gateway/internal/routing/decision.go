@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -189,6 +190,9 @@ func (r *Router) ask(ctx context.Context, d *draft) (*Decision, error) {
 	}
 
 	messages, options, err := r.redacted(ctx, d.request)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, failedDeadline
+	}
 	if err != nil {
 		return nil, failedRequest
 	}
