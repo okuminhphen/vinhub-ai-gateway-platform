@@ -20,6 +20,7 @@ from src.api.evaluations import router as evaluations_router
 from src.api.f02_audit import router as f02_audit_router
 from src.api.f02_routes import router as f02_router
 from src.api.gateway import router as gateway_router
+from src.api.internal_gateway import router as internal_gateway_router
 from src.api.observability import ObservabilitySources
 from src.api.observability import router as observability_router
 from src.api.policy_optimization import router as policy_optimization_router
@@ -46,6 +47,7 @@ from src.services.applications import bootstrap_env_users
 from src.services.evaluation_datasets import DatasetService
 from src.services.evaluation_runner import EvaluationRunner
 from src.services.evaluation_scoring import RuleScorer
+from src.services.internal_auth import TokenSigner, require_production_keys
 from src.services.langfuse_telemetry import LangfuseTelemetryExporter
 from src.services.live_demo import (
     FaultInjectingProvider,
@@ -112,6 +114,7 @@ async def _services(app: FastAPI):
             raise RuntimeError("Production requires a PostgreSQL DATABASE_URL")
         if len(settings.auth_secret) < 32 or settings.auth_secret == "change-me-to-a-long-random-string":
             raise RuntimeError("Production requires a private AUTH_SECRET of at least 32 characters")
+        require_production_keys(settings)
         validate_cors_origins(parse_cors_origins(settings.cors_origins), settings.app_env)
     log_gateway_public_base_url_status(settings)
     installed_observability = False
@@ -257,7 +260,7 @@ async def _services(app: FastAPI):
                 # Router IRT v3: bộ chọn model cho request model="auto" (thay Jev).
                 irt_client = IrtRouterClient(
                     settings.router_url, timeout_s=settings.router_timeout_ms / 1000, mode=settings.router_mode,
-                    catalog_ttl_s=settings.router_catalog_ttl_s,
+                    catalog_ttl_s=settings.router_catalog_ttl_s, signer=TokenSigner.from_settings(settings),
                 )
                 resources.push_async_callback(irt_client.aclose)
                 app.state.irt_router_client = irt_client
@@ -349,6 +352,7 @@ app.include_router(trace_simulation_admin_router, prefix="/api/v1")
 app.include_router(evaluations_router, prefix="/api/v1")
 app.include_router(evaluation_app_router, prefix="/api/v1")
 app.include_router(gateway_router)
+app.include_router(internal_gateway_router)
 
 
 @app.exception_handler(OperationalError)

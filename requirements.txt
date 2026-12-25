@@ -20,6 +20,8 @@ httpx2>=2.10.0,<3
 # Database
 psycopg[binary,pool]>=3.3.9,<4
 cryptography>=50.0.2,<51
+# Token nội bộ EdDSA giữa Gateway, FastAPI và router
+PyJWT>=2.10,<3
 
 # Shared Gateway rate limit when REDIS_URL is set
 redis>=8.0,<9

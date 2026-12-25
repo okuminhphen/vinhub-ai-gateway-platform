@@ -38,6 +38,7 @@ import httpx
 
 from src.models.f02 import ChatMessage, RoutingMode, ToolCall
 from src.models.routing import RoutingAttempt
+from src.services.internal_auth import HEADER, ROUTER, TokenSigner
 from src.services.smart_routing.candidate_filter import estimate_request_cost_usd, filter_candidates
 from src.services.smart_routing.contracts import (
     DecisionDetail,
@@ -107,11 +108,13 @@ class IrtRouterClient:
     """Gọi dịch vụ router v3. Sổ model lấy từ GET /health + GET /models, đọc lại sau `catalog_ttl_s` giây."""
 
     def __init__(self, base_url: str, *, timeout_s: float = 2.0, mode: str | None = None,
-                 catalog_ttl_s: float = 60.0, transport: httpx.AsyncBaseTransport | None = None):
+                 catalog_ttl_s: float = 60.0, transport: httpx.AsyncBaseTransport | None = None,
+                 signer: TokenSigner | None = None):
         self.base_url = base_url.rstrip("/")
         self.timeout_s = timeout_s
         self.mode = (mode or "").strip() or None
         self.catalog_ttl_s = catalog_ttl_s
+        self._signer = signer
         self._client = httpx.AsyncClient(base_url=self.base_url, timeout=timeout_s, transport=transport)
         self._catalog: tuple[tuple[str, ...], dict[str, str]] | None = None
         self._catalog_at = 0.0
@@ -123,9 +126,13 @@ class IrtRouterClient:
         """Kiểm tra trạng thái dịch vụ router IRT (GET /health)."""
         return await self._get_json("GET", "/health")
 
-    async def _get_json(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+    async def _get_json(
+        self, method: str, path: str, *, headers: dict[str, str] | None = None, **kwargs: Any,
+    ) -> dict[str, Any]:
+        if self._signer is not None:
+            headers = {**(headers or {}), HEADER: self._signer.sign(ROUTER)}
         try:
-            resp = await self._client.request(method, path, **kwargs)
+            resp = await self._client.request(method, path, headers=headers, **kwargs)
         except httpx.HTTPError as exc:
             raise IrtRouterError(type(exc).__name__) from None
         if path == "/route" and resp.status_code == 503:

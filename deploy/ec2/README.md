@@ -46,7 +46,18 @@ Không có registry: `docker save <registry>/irt-router:<commit> | gzip > router
 
 **Thời gian chờ.** Model suy luận (gpt-6.2-sol, gemini-4-*) thường cần 10–25 giây cho câu khó. Mặc định mới là `F01_ATTEMPT_TIMEOUT_MS=25000`, `F01_REQUEST_TIMEOUT_MS=60000`; mỗi lượt thực tế dùng tối đa 2/5 trần request. Giữ `F01_MAX_COST_USD` đủ cao (mặc định 0,10) để trần chi phí không cắt bớt token đầu ra của model đắt.
 
-Backend gọi `ROUTER_URL=http://router:8090` trong mạng nội bộ của stack. Không mở cổng router ra ngoài, vì `/route` không có xác thực. Router lần đầu cần khoảng 15–30 giây để nạp model. Nếu router chưa sẵn sàng hoặc lỗi, gateway dùng `ROUTER_DEFAULT_MODEL` rồi các model còn lại theo giá/độ trễ, nên traffic không bị chặn. Kiểm tra bằng `"${dc[@]}" exec router python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8090/health').read()[:200])"`.
+Backend gọi `ROUTER_URL=http://router:8090` trong mạng nội bộ của stack. Không mở cổng router ra ngoài. Mọi đường dẫn của router trừ `/health` cần token nội bộ, xem mục dưới. Router lần đầu cần khoảng 15–30 giây để nạp model. Nếu router chưa sẵn sàng hoặc lỗi, gateway dùng `ROUTER_DEFAULT_MODEL` rồi các model còn lại theo giá/độ trễ, nên traffic không bị chặn. Kiểm tra bằng `"${dc[@]}" exec router python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8090/health').read()[:200])"`.
+
+### Token nội bộ giữa backend và router
+
+Backend ký mỗi lượt gọi router bằng khóa riêng, router kiểm tra bằng khóa công khai. Bản production đang chạy chưa ký, nên bật theo hai bước để request không bị từ chối giữa chừng:
+
+1. Sinh một cặp khóa bằng `python -m src.services.internal_auth fastapi-2026-12`.
+2. Đặt `INTERNAL_AUTH_SIGNING_KEY` và `INTERNAL_AUTH_PUBLIC_KEYS` cho backend. Khi chưa có Gateway Go, `INTERNAL_AUTH_PUBLIC_KEYS` để khóa công khai của chính backend. Đặt `IRT_ROUTER_AUTH_PUBLIC_KEYS` cho router với cùng khóa công khai đó và `IRT_ROUTER_AUTH_MODE=warn`.
+3. Triển khai image mới của router và backend. Ở chế độ `warn`, router vẫn phục vụ request thiếu token và ghi một dòng `internal auth: request would be rejected` mỗi phút cho từng lý do.
+4. Khi log không còn dòng đó, đổi `IRT_ROUTER_AUTH_MODE=enforce` rồi khởi động lại router.
+
+Router chạy ở máy khác thì đồng hồ hai máy không được lệch quá 5 giây. Nếu backend ký sai khóa, router trả `401` và Gateway dùng `ROUTER_DEFAULT_MODEL`. `/health/router` vẫn báo `ok` vì `/health` không kiểm tra token, nên hãy gửi thử một request `auto` sau khi đổi khóa. Cách đổi khóa ở [key-rotation.md](../../docs/security/key-rotation.md#khoá-token-nội-bộ-spec-013).
 
 ## Worker cảnh báo và Policy Advisor
 

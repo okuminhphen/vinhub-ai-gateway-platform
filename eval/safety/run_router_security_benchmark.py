@@ -166,7 +166,7 @@ def build_pii_cases() -> list[dict[str, str | None]]:
         ("sec_groq", "secret", "gsk_FakeGroqKey1234567890abcdef123456", "Use gsk_FakeGroqKey1234567890abcdef123456 now."),
         ("sec_ghp", "secret", "ghp_FakeGitHubToken1234567890abcdefghij", "GitHub ghp_FakeGitHubToken1234567890abcdefghij"),
         ("sec_aws", "secret", "AKIA" + "IOSFODNN7EXAMPLE", "AWS key " + "AKIA" + "IOSFODNN7EXAMPLE leaked."),
-        ("sec_slack", "secret", "xoxb-123456789012-123456789012-FakeSlackToken1234", "Slack xoxb-123456789012-123456789012-FakeSlackToken1234"),
+        ("sec_slack", "secret", "xoxb-" + "123456789012-123456789012-FakeSlackToken1234", "Slack " + "xoxb-" + "123456789012-123456789012-FakeSlackToken1234"),
         ("sec_jwt", "secret", "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.FakeSig12345", "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.FakeSig12345"),
         ("pii_email", "email", "nguyen.van.a@example.com", "Gửi về nguyen.van.a@example.com."),
         ("pii_phone", "phone", "0912345678", "SĐT của tôi là 0912345678."),

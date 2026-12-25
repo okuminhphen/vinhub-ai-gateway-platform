@@ -6,7 +6,9 @@ Usage:
     python scripts/check_local.py --only lint,tests
     python scripts/check_local.py --skip frontend
 
-Steps: secrets, lint, docs, tests, eval-gate, audit, frontend.
+Steps: secrets, lint, docs, tests, eval-gate, audit, frontend, go.
+
+`go` checks gateway/ with vet, the tests and golangci-lint. It is skipped when Go is not installed.
 
 `audit` needs the tools in requirements-security.txt and network access:
 pip-audit on requirements.txt, `npm audit --audit-level=high` in client/ and bandit on src/.
@@ -14,8 +16,8 @@ pip-audit on requirements.txt, `npm audit --audit-level=high` in client/ and ban
 Backend tests and the F05 gate run in a temporary copy of the files git would
 check out, so the developer's `.env` (real keys, the dev database) is never read:
 the four Settings classes load `.env` from the working directory. Only
-`P135_TEST_POSTGRES_URL` is taken from `.env`, so tests/postgres runs instead of
-skipping.
+`P135_TEST_POSTGRES_URL` and `P135_TEST_REDIS_URL` are taken from `.env`, so
+tests/postgres and tests/contract run instead of skipping.
 """
 
 from __future__ import annotations
@@ -36,12 +38,15 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
-STEPS = ("secrets", "lint", "docs", "tests", "eval-gate", "audit", "frontend")
+STEPS = ("secrets", "lint", "docs", "tests", "eval-gate", "audit", "frontend", "go")
 SECURITY_TOOLS = "requirements-security.txt"
 # Lỗ hổng phụ thuộc Python đã xem xét và tạm chấp nhận: ID → lý do và hạn xem lại.
 # Chỉ thêm khi chưa có bản sửa hoặc nâng cấp làm hỏng tính năng; ghi lại trong PR.
 PIP_AUDIT_IGNORED: dict[str, str] = {}
-LINT_PATHS = ("src/", "tests/", "scripts/check_local.py", "scripts/smoke_test.py")
+LINT_PATHS = (
+    "src/", "tests/", "scripts/check_local.py", "scripts/export_provider_golden.py", "scripts/export_safety_golden.py",
+    "scripts/smoke_test.py",
+)
 # Paths the `tests` step hands to pytest; keep in sync with `testpaths` in pytest.ini.
 # eval/test_public_router_benchmark.py stays out until its HumanEval timeout assertion matches the runner.
 # Coverage is measured on src/ only; no fail-under threshold yet.
@@ -49,6 +54,7 @@ TEST_PATHS = ("tests", "eval/test_jev_public_benchmark.py")
 COVERAGE_ARGS = ("--cov=src", "--cov-report=term", "--cov-report=xml")
 COVERAGE_XML = "coverage.xml"
 TEST_DB_ENV = "P135_TEST_POSTGRES_URL"
+TEST_REDIS_ENV = "P135_TEST_REDIS_URL"
 # Same values the CI workflow sets for the test job.
 CI_TEST_ENV = {"APP_ENV": "test", "OPENAI_API_KEY": "test-key"}
 REGRESSION_GATE_ARGS = (
@@ -64,6 +70,7 @@ SECRET_PATTERNS = {
     "OpenAI key": re.compile(r"sk-(?!ant-)(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}"),
     "AWS access key": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     "GitHub token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"),
+    "Slack token": re.compile(r"\bxox[abprs]-[0-9]{10,}-[A-Za-z0-9-]{10,}"),
     "Private key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),
 }
 SENSITIVE_NAME = re.compile(r"KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL", re.IGNORECASE)
@@ -168,14 +175,19 @@ def docker_command(which: Callable[[str], str | None] = shutil.which, windows: b
     return None
 
 
-def ci_test_environment(base: dict[str, str], env_keys: Iterable[str], test_db_url: str | None) -> dict[str, str]:
+def ci_test_environment(
+    base: dict[str, str], env_keys: Iterable[str], test_db_url: str | None, test_redis_url: str | None = None,
+) -> dict[str, str]:
     """CI-like environment: drop anything the project's .env could configure, then set CI values."""
     env = {key: value for key, value in base.items() if key not in set(env_keys)}
     env.pop(TEST_DB_ENV, None)
+    env.pop(TEST_REDIS_ENV, None)
     env.update(CI_TEST_ENV)
     env["PYTHONIOENCODING"] = "utf-8"
     if test_db_url:
         env[TEST_DB_ENV] = test_db_url
+    if test_redis_url:
+        env[TEST_REDIS_ENV] = test_redis_url
     return env
 
 
@@ -307,6 +319,8 @@ def step_tests(copy: Path, env: dict[str, str]) -> tuple[bool, str]:
         notes.append(f"{COVERAGE_XML} not produced")
     if not env.get(TEST_DB_ENV):
         notes.append(f"{TEST_DB_ENV} not set: tests/postgres skipped")
+    if not env.get(TEST_DB_ENV) or not env.get(TEST_REDIS_ENV):
+        notes.append(f"{TEST_DB_ENV} or {TEST_REDIS_ENV} not set: tests/contract skipped")
     return code == 0, "; ".join(notes)
 
 
@@ -324,7 +338,8 @@ def step_audit() -> tuple[bool, str]:
     pip_audit = [sys.executable, "-m", "pip_audit", "-r", "requirements.txt", "--progress-spinner", "off"]
     for vulnerability in PIP_AUDIT_IGNORED:
         pip_audit += ["--ignore-vuln", vulnerability]
-    if run(pip_audit) != 0:
+    # requirements.txt has Vietnamese comments, which Windows would otherwise read as cp1252.
+    if run(pip_audit, env={**os.environ, "PYTHONUTF8": "1"}) != 0:
         failed.append("pip-audit")
     npm = shutil.which("npm.cmd" if WINDOWS else "npm")
     if not npm:
@@ -353,6 +368,17 @@ def step_frontend() -> tuple[bool, str]:
         if run([npm, "run", script], cwd=client, env=env) != 0:
             return False, f"npm run {script} failed"
     return True, ""
+
+
+def step_go() -> tuple[bool | None, str]:
+    go, linter = shutil.which("go"), shutil.which("golangci-lint")
+    if not go:
+        return None, "Go is not installed: gateway/ was not checked"
+    commands = [[go, "vet", "./..."], [go, "test", "./..."], *([[linter, "run"]] if linter else [])]
+    for command in commands:
+        if run(command, cwd=ROOT / "gateway") != 0:
+            return False, f"{Path(command[0]).stem} {command[1]} failed"
+    return True, "vet, test, golangci-lint" if linter else "vet, test (golangci-lint not installed)"
 
 
 def start_infra(docker: list[str] | None, test_db_url: str | None) -> tuple[bool, str]:
@@ -386,18 +412,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     dotenv = read_env_file(ROOT / ".env")
     env_keys = set(dotenv) | set(read_env_file(ROOT / ".env.example"))
     test_db_url = os.environ.get(TEST_DB_ENV) or dotenv.get(TEST_DB_ENV) or None
+    test_redis_url = os.environ.get(TEST_REDIS_ENV) or dotenv.get(TEST_REDIS_ENV) or None
     docker = docker_command()
     files = git_files()
     results: list[StepResult] = []
 
-    def record(name: str, action: Callable[[], tuple[bool, str]]) -> None:
+    def record(name: str, action: Callable[[], tuple[bool | None, str]]) -> None:
         print(f"\n=== {name} ===", flush=True)
         started = time.monotonic()
         try:
             ok, detail = action()
         except Exception as error:  # report and keep going so the summary stays complete
             ok, detail = False, f"{type(error).__name__}: {error}"
-        results.append(StepResult(name, "PASS" if ok else "FAIL", time.monotonic() - started, detail))
+        status = {True: "PASS", False: "FAIL", None: "SKIP"}[ok]
+        results.append(StepResult(name, status, time.monotonic() - started, detail))
 
     with WslKeepAlive(docker), tempfile.TemporaryDirectory(prefix="p135-check-") as temp:
         if args.infra:
@@ -405,8 +433,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         copy = Path(temp) / "repo"
         if {"tests", "eval-gate"} & set(steps):
             make_clean_copy(files, copy)
-        test_env = ci_test_environment(dict(os.environ), env_keys, test_db_url)
-        actions: dict[str, Callable[[], tuple[bool, str]]] = {
+        test_env = ci_test_environment(dict(os.environ), env_keys, test_db_url, test_redis_url)
+        actions: dict[str, Callable[[], tuple[bool | None, str]]] = {
             "secrets": lambda: step_secrets(files),
             "lint": step_lint,
             "docs": step_docs,
@@ -414,6 +442,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "eval-gate": lambda: step_eval_gate(copy, test_env),
             "audit": step_audit,
             "frontend": step_frontend,
+            "go": step_go,
         }
         for name in steps:
             record(name, actions[name])

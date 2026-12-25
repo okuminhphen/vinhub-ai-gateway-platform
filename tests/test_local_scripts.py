@@ -49,6 +49,11 @@ def test_scan_text_reports_patterns_and_known_values_without_the_value():
     assert all("averylongpassword42" not in f.label for f in findings)
 
 
+def test_scan_text_reports_a_slack_token_like_github_does():
+    text = '{"note": "\u200bxoxb-' + '1234567890-abc644946345911"}'
+    assert [finding.label for finding in check_local.scan_text("sample.json", text, {})] == ["Slack token"]
+
+
 @pytest.mark.parametrize("text", ["OPENAI_API_KEY=sk-your-key-here", "AUTH_SECRET=change-me", "see sk-ant-short"])
 def test_scan_text_ignores_placeholders(text):
     assert check_local.scan_text(".env.example", text, {}) == []
@@ -89,10 +94,17 @@ def test_ci_environment_drops_project_settings_and_sets_ci_values():
     assert check_local.TEST_DB_ENV not in check_local.ci_test_environment(base, set(), None)
 
 
+def test_ci_environment_only_uses_the_given_test_redis():
+    base = {check_local.TEST_REDIS_ENV: "redis://stale/0"}
+    assert check_local.TEST_REDIS_ENV not in check_local.ci_test_environment(base, set(), None)
+    env = check_local.ci_test_environment(base, {check_local.TEST_REDIS_ENV}, None, "redis://h/15")
+    assert env[check_local.TEST_REDIS_ENV] == "redis://h/15"
+
+
 def test_select_steps_keeps_order_and_rejects_unknown():
     assert check_local.select_steps(None, None) == list(check_local.STEPS)
     assert check_local.select_steps("tests,lint", None) == ["lint", "tests"]
-    assert check_local.select_steps(None, "frontend,docs") == ["secrets", "lint", "tests", "eval-gate", "audit"]
+    assert check_local.select_steps(None, "frontend,docs") == ["secrets", "lint", "tests", "eval-gate", "audit", "go"]
     with pytest.raises(SystemExit):
         check_local.select_steps("lnit", None)
 
@@ -138,8 +150,9 @@ def test_audit_runs_all_three_tools_and_reports_each_failure(monkeypatch):
     monkeypatch.setattr(check_local.shutil, "which", lambda name: "npm")
     monkeypatch.setattr(check_local, "PIP_AUDIT_IGNORED", {"GHSA-test": "no fix yet"})
 
-    def fake_run(command, **_kwargs):
+    def fake_run(command, env=None, **_kwargs):
         commands.append(command)
+        assert "pip_audit" not in command or env["PYTHONUTF8"] == "1"
         return 1 if "bandit" in command else 0
 
     monkeypatch.setattr(check_local, "run", fake_run)
@@ -182,7 +195,38 @@ def test_tests_step_reports_missing_coverage_and_skipped_postgres(monkeypatch, t
     ok, detail = check_local.step_tests(tmp_path / "copy", {})
     assert not ok
     assert "coverage.xml not produced" in detail and "tests/postgres skipped" in detail
+    assert "tests/contract skipped" in detail
     assert not (tmp_path / "coverage.xml").exists()
+
+
+@pytest.mark.parametrize("failing, linter, expected", [
+    (None, True, (True, "vet, test, golangci-lint")),
+    (None, False, (True, "vet, test (golangci-lint not installed)")),
+    ("test", True, (False, "go test failed")),
+    ("run", True, (False, "golangci-lint run failed")),
+])
+def test_go_step_checks_the_gateway_folder(monkeypatch, failing, linter, expected):
+    commands = []
+    monkeypatch.setattr(check_local.shutil, "which", lambda name: f"/tools/{name}" if name == "go" or linter else None)
+
+    def fake_run(command, cwd):
+        assert cwd == check_local.ROOT / "gateway"
+        commands.append(command[1])
+        return int(command[1] == failing)
+
+    monkeypatch.setattr(check_local, "run", fake_run)
+    assert check_local.step_go() == expected
+    if not failing:
+        assert commands == ["vet", "test", "run"][:3 if linter else 2]
+
+
+def test_go_step_is_skipped_with_a_message_without_go(monkeypatch, capsys):
+    monkeypatch.setattr(check_local, "git_files", lambda: [])
+    monkeypatch.setattr(check_local, "docker_command", lambda: None)
+    monkeypatch.setattr(check_local.shutil, "which", lambda name: None)
+    assert check_local.main(["--only", "go"]) == 0
+    out = capsys.readouterr().out
+    assert "SKIP  go" in out and "Go is not installed" in out
 
 
 def test_main_reports_failure_and_summary(monkeypatch, capsys):

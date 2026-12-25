@@ -8,9 +8,10 @@ import pytest
 from src.models.f02 import ChatMessage, CompletionOptions, ToolCall
 from src.models.guardrail import GuardrailPolicySnapshot, PiiGuardrailConfig, PromptInjectionGuardrailConfig
 from src.services.guardrail_engine import evaluate_app_tool_calls, evaluate_input
-from src.services.litellm_provider import LiteLLMProvider, ModelBinding, input_token_bound
+from src.services.litellm_provider import _VENDOR_ENDPOINTS, LiteLLMProvider, ModelBinding, input_token_bound
 from src.services.prompt_routing import ProviderOutputError, RequestPII, map_tool_arguments, mask_options, redact_pii
 from src.services.smart_routing.request_extractor import extract_request_metadata
+from tests.contract.mock_upstream import MockUpstream
 
 TOOL = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
 OTHER = {"type": "function", "function": {"name": "cancel", "parameters": {"type": "object"}}}
@@ -77,6 +78,34 @@ async def test_tool_choice_follows_each_vendor(monkeypatch, vendor, model, tools
     _, sent = await dispatch(monkeypatch, vendor, model, tools=tools, tool_choice=choice, reply="ok")
     assert sent["tool_choice"] == expected
     assert (sent["messages"][0]["role"] == "system") is instructed
+
+
+async def openai_body(monkeypatch, model, **body):
+    """Nội dung OpenAI nhận được khi request đi qua LiteLLM thật. `dispatch` ở trên bỏ qua bước LiteLLM kiểm tra tham số."""
+    payload = json.dumps({"messages": [USER], "temperature": None, **body})
+    with MockUpstream() as upstream:
+        monkeypatch.setitem(_VENDOR_ENDPOINTS, "openai", f"{upstream.url}/openai")
+        provider = LiteLLMProvider({"m": ModelBinding("openai", model, "synthetic", 64, 5, 100_000)})
+        result = await provider.invoke("m", payload)
+        [sent] = upstream.calls
+    assert result.content == f"Synthetic answer from {model}"
+    return sent.body
+
+
+# LiteLLM chưa có GPT 6.2 trong danh sách model; gpt-5.6-luna đã có, dùng để đối chiếu.
+@pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-5.6-luna"])
+@pytest.mark.parametrize("choice", ["auto", "none", "required", {"type": "function", "function": {"name": "cancel"}}])
+async def test_tool_choice_reaches_openai_models_litellm_does_not_know(monkeypatch, model, choice):
+    sent = await openai_body(monkeypatch, model, tools=[TOOL, OTHER], tool_choice=choice)
+    assert sent["tool_choice"] == choice
+    assert sent["tools"] == [TOOL, OTHER]
+    assert "allowed_openai_params" not in sent
+
+
+async def test_tool_choice_is_not_added_when_the_client_omits_it(monkeypatch):
+    sent = await openai_body(monkeypatch, "gpt-6.2-sol", tools=[TOOL])
+    assert sent["tools"] == [TOOL]
+    assert "tool_choice" not in sent
 
 
 @pytest.mark.parametrize(("vendor", "model", "output", "expected", "instructed"), [

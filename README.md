@@ -258,6 +258,8 @@ Gateway nhận `tools`, `tool_choice`, `parallel_tool_calls`, kết quả tool (
 
 [Kết quả đo tải Gateway tháng 12/2026](docs/benchmarks/load-tests-2026-12.md): 65 request/giây trong 15 phút, thành công 58.499/58.500, p95 2,25 giây với provider giả lập 2 giây.
 
+[Số đo gốc của một tiến trình Gateway Python](docs/benchmarks/gateway-python-baseline.md): CPU, RAM và thời gian thêm vào mỗi request, làm mốc so với bản Go.
+
 - Chạy `python scripts/check_local.py` từ thư mục gốc để dùng cùng bộ kiểm tra với CI. Xem các tùy chọn chạy từng bước trong [hướng dẫn đóng góp](CONTRIBUTING.md).
 - Job backend CI có PostgreSQL test riêng. Khi chạy local, đặt `P135_TEST_POSTGRES_URL` hoặc dùng `python scripts/check_local.py --infra` để chuẩn bị hạ tầng. Các ca PostgreSQL được bỏ qua nếu thiếu URL test.
 - `make eval-strict` chạy hồi quy F05 bằng fixture và ghi báo cáo vào `data/evaluation/fixture/`.
