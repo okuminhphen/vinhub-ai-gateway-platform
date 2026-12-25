@@ -76,15 +76,19 @@ def test_missing_or_malformed_token_is_rejected(verifier, value):
         verifier.verify(value)
 
 
+# `iat` và `exp` là số giây so với lúc test chạy. Tính sẵn lúc nạp file thì test chạy muộn 5 phút sẽ thấy token đã có hiệu lực.
 @pytest.mark.parametrize("changes", [
-    {"iat": int(time.time()) - 120, "exp": int(time.time()) - 60},
-    {"iat": int(time.time()) + 300, "exp": int(time.time()) + 330},
-    {"exp": int(time.time()) + 3600},
+    {"iat": -120, "exp": -60},
+    {"iat": 300, "exp": 330},
+    {"exp": 3600},
     {"aud": ROUTER},
     {"role": "platform_admin"},
     {"sub": "usr-1", "role": "ai_engineer", "apps": "app-a"},
 ], ids=["expired", "not-yet-valid", "too-long", "wrong-audience", "role-without-user", "apps-not-a-list"])
 def test_invalid_claims_are_rejected(verifier, changes):
+    now = int(time.time())
+    changes = {name: now + value if name in ("iat", "exp") else value for name, value in changes.items()}
+
     with pytest.raises(InternalAuthError):
         verifier.verify(token(claims(**changes)))
 
