@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,7 +21,7 @@ import (
 // fakeRedis giữ các trace đã nhận. down thì mọi lệnh lỗi.
 type fakeRedis struct {
 	redis.UniversalClient
-	down     bool
+	down     atomic.Bool
 	calls    int
 	received []string
 }
@@ -31,7 +32,7 @@ func (f *fakeRedis) XAdd(ctx context.Context, args *redis.XAddArgs) *redis.Strin
 	switch values, _ := args.Values.([]any); {
 	case ctx.Err() != nil:
 		cmd.SetErr(ctx.Err())
-	case f.down:
+	case f.down.Load():
 		cmd.SetErr(errors.New("dial tcp redis.internal:6379: refused"))
 	case args.Stream != "vinhub:f04:traces" || len(values) != 2 || values[0] != "payload":
 		cmd.SetErr(errors.New("unexpected command"))
@@ -77,7 +78,8 @@ func TestTraceGoesToRedis(t *testing.T) {
 
 func TestRedisOutageLosesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		client, logs := &fakeRedis{down: true}, &strings.Builder{}
+		client, logs := &fakeRedis{}, &strings.Builder{}
+		client.down.Store(true)
 		writer := newWriter(t, client, logs)
 		var want []string
 		for _, id := range []string{"req_1", "req_2", "req_3"} {
@@ -99,10 +101,11 @@ func TestRedisOutageLosesNothing(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		go writer.Resend(ctx)
 		time.Sleep(3 * time.Second)
+		synctest.Wait() // lượt gửi lại đang chạy phải xong rồi mới được đổi client
 		if len(client.received) != 0 || len(kept(t, writer)) != 4 {
 			t.Errorf("Redis received %q, kept %q", client.received, kept(t, writer))
 		}
-		client.down = false
+		client.down.Store(false)
 		time.Sleep(2 * time.Second)
 		stop()
 		synctest.Wait()
@@ -121,7 +124,9 @@ func TestRedisOutageLosesNothing(t *testing.T) {
 }
 
 func TestNoStoreIsAvailable(t *testing.T) {
-	writer := newWriter(t, &fakeRedis{down: true}, io.Discard)
+	client := &fakeRedis{}
+	client.down.Store(true)
+	writer := newWriter(t, client, io.Discard)
 	if err := os.RemoveAll(writer.folder); err != nil {
 		t.Fatal(err)
 	}

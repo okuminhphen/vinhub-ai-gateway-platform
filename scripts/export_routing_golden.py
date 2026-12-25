@@ -325,6 +325,7 @@ def configs() -> Iterator[Case]:
     unrelated = {"loaded_at", "config_hash", "runtime_fingerprint", "safety_rules", "activation_id"}
     for gateway, approved in _apps():
         gateway._approved = lambda _app_id, approved=approved: approved
+        gateway.trace_pipeline = object()  # có luồng ghi trace thì Go mới tự phục vụ app
         yield gateway.gateway_config("app").model_dump(mode="json", exclude=unrelated)
 
 
