@@ -207,18 +207,13 @@ def _go_gateway(env: dict[str, str], workdir: Path, backend: str) -> Iterator[ht
         yield client
 
 
-@pytest.fixture(scope="session")
-def running_gateway(
-    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory,
+@contextmanager
+def start_gateway(
+    workdir: Path, redis_url: str, upstream: Callable[[str], MockUpstream] = MockUpstream, *, go: bool, **settings: str,
 ) -> Iterator[Harness]:
-    redis_url = os.getenv("P135_TEST_REDIS_URL")
-    if not os.getenv("P135_TEST_POSTGRES_URL") or not redis_url:
-        pytest.skip("Set P135_TEST_POSTGRES_URL and P135_TEST_REDIS_URL to dedicated test databases")
-    workdir = tmp_path_factory.mktemp("gateway")
-    go_in_front = request.config.getoption("--gateway") == "go"
+    """Chạy Gateway trên một schema trống, có Gateway Go đứng trước nếu `go`. `settings` ghi đè biến môi trường."""
     signing_key, public_key = new_key_pair("contract")
-    with (isolated_schema() as database_url, MockUpstream(router_keys=public_key) as upstream,
-          Redis.from_url(redis_url) as redis):
+    with (isolated_schema() as database_url, upstream(public_key) as provider, Redis.from_url(redis_url) as redis):
         # Trace dở của lần chạy trước thuộc schema đã xóa, để lại sẽ làm hỏng lô ghi đầu tiên.
         redis.delete(TRACE_STREAM)
         migrate(database_url)
@@ -233,32 +228,44 @@ def running_gateway(
             "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8",
             # LiteLLM tự tìm và nạp .env của repo nếu không ở chế độ này.
             "LITELLM_MODE": "PRODUCTION", "LITELLM_LOCAL_MODEL_COST_MAP": "True",
-            "CONTRACT_UPSTREAM_URL": upstream.url,
+            "CONTRACT_UPSTREAM_URL": provider.url,
             # Gateway Go chỉ gọi máy chủ giả ở môi trường test. Hai Gateway phải cùng môi trường mới đếm chung hạn mức.
-            "APP_ENV": "test" if go_in_front else "production", "AUTH_SECRET": secrets.token_urlsafe(32),
+            "APP_ENV": "test" if go else "production", "AUTH_SECRET": secrets.token_urlsafe(32),
             "INTERNAL_AUTH_SIGNING_KEY": signing_key, "INTERNAL_AUTH_PUBLIC_KEYS": public_key,
             "DATABASE_URL": database_url, "REDIS_URL": redis_url,
-            "ROUTER_URL": upstream.url + ROUTER_PATH, "ROUTER_CATALOG_TTL_S": "0", "ROUTER_TIMEOUT_MS": "1000",
+            "ROUTER_URL": provider.url + ROUTER_PATH, "ROUTER_CATALOG_TTL_S": "0", "ROUTER_TIMEOUT_MS": "1000",
             "ROUTER_DEFAULT_MODEL": DEFAULT_MODEL,
             "F01_RESPONSE_CACHE_KEY": Fernet.generate_key().decode(), "F01_RESPONSE_CACHE_REDIS_URL": redis_url,
             # Mặc định 50 ms quá sát trên máy đang bận.
             "F01_RESPONSE_CACHE_TIMEOUT_MS": "500",
             "TRACE_ASYNC_ENABLED": "true", "TRACE_FLUSH_INTERVAL_S": "0.2",
             "TRACE_SPOOL_PATH": str(workdir / "trace_spool.jsonl"),
-            "LANGFUSE_ENABLED": "true", "LANGFUSE_HOST": upstream.url + LANGFUSE_PATH,
+            "LANGFUSE_ENABLED": "true", "LANGFUSE_HOST": provider.url + LANGFUSE_PATH,
             "LANGFUSE_PUBLIC_KEY": "synthetic-public", "LANGFUSE_SECRET_KEY": "synthetic-secret",
             "POLICY_CACHE_TTL_S": "5", "GATEWAY_RATE_LIMIT_PER_MINUTE": str(RATE_LIMIT),
             # Ngắt mạch đếm chung cho mọi test; mở ngắn để một test làm lỗi provider không ảnh hưởng test sau.
             "F01_CIRCUIT_OPEN_SECONDS": "1",
-        } | {name: f"synthetic-{name.lower()}" for name in _PROVIDER_KEYS}
+        } | {name: f"synthetic-{name.lower()}" for name in _PROVIDER_KEYS} | settings
         command = [sys.executable, "-m", "tests.contract.python_gateway", "--port", str(port)]
-        in_front = _go_gateway(env, workdir, url) if go_in_front else nullcontext()
-        with _process("python", command, env, workdir, url) as backend, in_front as go:
+        in_front = _go_gateway(env, workdir, url) if go else nullcontext()
+        with _process("python", command, env, workdir, url) as backend, in_front as front:
             login = backend.post("/api/v1/auth/login", json=dict(zip(("email", "password"), ADMIN, strict=True)))
             assert login.is_success, login.text
             admin = {"Authorization": f"Bearer {login.json()['access_token']}"}
-            yield Harness(go or backend, upstream, admin, backend=backend)
+            yield Harness(front or backend, provider, admin, backend=backend)
         redis.delete(TRACE_STREAM)
+
+
+@pytest.fixture(scope="session")
+def running_gateway(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[Harness]:
+    redis_url = os.getenv("P135_TEST_REDIS_URL")
+    if not os.getenv("P135_TEST_POSTGRES_URL") or not redis_url:
+        pytest.skip("Set P135_TEST_POSTGRES_URL and P135_TEST_REDIS_URL to dedicated test databases")
+    go = request.config.getoption("--gateway") == "go"
+    with start_gateway(tmp_path_factory.mktemp("gateway"), redis_url, go=go) as harness:
+        yield harness
 
 
 @pytest.fixture

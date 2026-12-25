@@ -80,16 +80,18 @@ class RouterState:
 class MockUpstream:
     """`router_keys` là khóa công khai của bên gọi. Có khóa thì router giả đòi token nội bộ như router thật."""
 
+    handler: type[Handler] | None = None
+
     def __init__(self, router_keys: str = "") -> None:
         self._lock = threading.Lock()
         self._verifier = TokenVerifier(router_keys, ROUTER)
         self.reset()
         upstream = self
 
-        class Handler(_Handler):
+        class Owned(self.handler or Handler):
             owner = upstream
 
-        self._server = _QuietServer(("127.0.0.1", 0), Handler)
+        self._server = _QuietServer(("127.0.0.1", 0), Owned)
         self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
@@ -149,7 +151,7 @@ class _QuietServer(ThreadingHTTPServer):
         """Gateway hủy lượt gọi khi hết giờ là chuyện bình thường trong test."""
 
 
-class _Handler(BaseHTTPRequestHandler):
+class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     owner: MockUpstream
 
