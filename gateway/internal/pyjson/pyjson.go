@@ -5,21 +5,70 @@ package pyjson
 import (
 	"encoding/json"
 	"fmt"
+	"iter"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// jsonObject giữ thứ tự khóa như dict của Python: khóa lặp lại thì nhận giá trị sau, giữ vị trí trước.
-type jsonObject struct {
+// Object giữ thứ tự khóa như dict của Python: khóa lặp lại thì nhận giá trị sau, giữ vị trí trước.
+type Object struct {
 	keys   []string
 	values map[string]any
+}
+
+// Get trả giá trị của key, nil khi không có.
+func (o *Object) Get(key string) any { return o.values[key] }
+
+// Has cho biết object có key, kể cả khi giá trị là null.
+func (o *Object) Has(key string) bool {
+	_, ok := o.values[key]
+	return ok
+}
+
+// Set thêm hoặc thay giá trị của key.
+func (o *Object) Set(key string, value any) {
+	if !o.Has(key) {
+		o.keys = append(o.keys, key)
+	}
+	if o.values == nil {
+		o.values = map[string]any{}
+	}
+	o.values[key] = value
+}
+
+// Delete bỏ key nếu có.
+func (o *Object) Delete(key string) {
+	delete(o.values, key)
+	o.keys = slices.DeleteFunc(o.keys, func(other string) bool { return other == key })
+}
+
+// All duyệt các khóa theo thứ tự.
+func (o *Object) All() iter.Seq2[string, any] {
+	return func(yield func(string, any) bool) {
+		for _, key := range o.keys {
+			if !yield(key, o.values[key]) {
+				return
+			}
+		}
+	}
+}
+
+// Len là số khóa.
+func (o *Object) Len() int { return len(o.keys) }
+
+// MarshalJSON để dùng được Object bên trong một giá trị đưa cho encoding/json.
+func (o *Object) MarshalJSON() ([]byte, error) {
+	var out strings.Builder
+	writeJSON(&out, o)
+	return []byte(out.String()), nil
 }
 
 // MapStrings sửa mọi chuỗi trong một giá trị JSON hợp lệ, khóa giữ nguyên. numbers là true thì sửa cả số. Không có gì đổi
 // thì trả đúng văn bản cũ, có thay đổi thì viết lại theo cách Python viết.
 func MapStrings(text string, numbers bool, change func(text string) (string, error)) (string, error) {
-	value, err := read(text)
+	value, err := Read(text)
 	if err != nil {
 		return "", err
 	}
@@ -42,7 +91,7 @@ func MapStrings(text string, numbers bool, change func(text string) (string, err
 
 // Format viết lại một giá trị JSON theo cách Python viết: ", " giữa các phần tử, ": " sau khóa.
 func Format(text string) (string, error) {
-	value, err := read(text)
+	value, err := Read(text)
 	if err != nil {
 		return "", err
 	}
@@ -58,7 +107,8 @@ func Quote(text string) string {
 	return out.String()
 }
 
-func read(text string) (any, error) {
+// Read đọc một giá trị JSON hợp lệ thành string, json.Number, bool, nil, []any hoặc *Object.
+func Read(text string) (any, error) {
 	decoder := json.NewDecoder(strings.NewReader(text))
 	decoder.UseNumber()
 	value, err := readJSON(decoder)
@@ -86,7 +136,7 @@ func readJSON(decoder *json.Decoder) (any, error) {
 		_, err = decoder.Token()
 		return items, err
 	case json.Delim('{'):
-		object := jsonObject{values: map[string]any{}}
+		object := &Object{}
 		for decoder.More() {
 			key, err := decoder.Token()
 			if err != nil {
@@ -97,10 +147,7 @@ func readJSON(decoder *json.Decoder) (any, error) {
 				return nil, err
 			}
 			name, _ := key.(string)
-			if _, seen := object.values[name]; !seen {
-				object.keys = append(object.keys, name)
-			}
-			object.values[name] = value
+			object.Set(name, value)
 		}
 		_, err = decoder.Token()
 		return object, err
@@ -119,7 +166,7 @@ func mapJSON(value any, numbers bool, change func(text string) (string, error)) 
 				return nil, err
 			}
 		}
-	case jsonObject:
+	case *Object:
 		for _, key := range value.keys {
 			if value.values[key], err = mapJSON(value.values[key], numbers, change); err != nil {
 				return nil, err
@@ -152,7 +199,7 @@ func writeJSON(out *strings.Builder, value any) {
 			writeJSON(out, item)
 		}
 		out.WriteByte(']')
-	case jsonObject:
+	case *Object:
 		out.WriteByte('{')
 		for i, key := range value.keys {
 			if i > 0 {

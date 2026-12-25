@@ -157,7 +157,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Đổi địa chỉ hãng bị bỏ qua khi không phải môi trường test.
   - File: `gateway/internal/provider/{client,openai_compat,errors}.go` và test
 
-- [ ] **T18. Gọi Gemini** · M · Cần trước: T17
+- [x] **T18. Gọi Gemini** · M · Cần trước: T17
   - Đổi định dạng tin nhắn, tool, `response_format` và mức suy luận sang API của Google.
   - Xong khi:
     - Payload giống mẫu của T04 từng trường.

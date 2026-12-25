@@ -116,7 +116,7 @@ func (c *Client) Complete(ctx context.Context, request *Request) (*Completion, e
 		return nil, &Error{Kind: Unknown}
 	}
 	if request.Vendor == Gemini {
-		return nil, &Error{Kind: Unknown}
+		return c.completeGemini(ctx, endpoint, request)
 	}
 	body, err := openAIBody(request, c.reasoningEffort)
 	if err != nil {
@@ -128,6 +128,19 @@ func (c *Client) Complete(ctx context.Context, request *Request) (*Completion, e
 		return nil, err
 	}
 	return finish(openAIAnswer(answer, request))
+}
+
+func (c *Client) completeGemini(ctx context.Context, endpoint string, request *Request) (*Completion, error) {
+	body, err := geminiBody(request)
+	if err != nil {
+		return nil, &Error{Kind: Unknown}
+	}
+	target := endpoint + "/models/" + url.PathEscape(request.Model) + ":generateContent"
+	answer, err := c.post(ctx, target, http.Header{"X-Goog-Api-Key": {request.Key}}, body, geminiRefused)
+	if err != nil {
+		return nil, err
+	}
+	return finish(geminiAnswer(answer, request))
 }
 
 // post gửi JSON và trả nội dung câu trả lời 2xx.

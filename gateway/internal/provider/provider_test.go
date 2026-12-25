@@ -102,7 +102,12 @@ func newTestClient(t *testing.T, handler http.HandlerFunc) *Client {
 }
 
 func TestRequestsMatchPython(t *testing.T) {
-	for _, vendor := range []Vendor{OpenAI, Anthropic, DeepSeek, Alibaba} {
+	type goldenRequest struct {
+		Path    string            `json:"path"`
+		Headers map[string]string `json:"headers"`
+		Body    map[string]any    `json:"body"`
+	}
+	for vendor := range Endpoints() {
 		var sent struct {
 			path   string
 			header http.Header
@@ -112,19 +117,33 @@ func TestRequestsMatchPython(t *testing.T) {
 			sent.path, sent.header = r.URL.Path, r.Header
 			sent.body, _ = io.ReadAll(r.Body)
 		})
+		separated := map[string]map[string]any{}
 		for _, want := range readGolden[struct {
-			Case            string  `json:"case"`
-			Model           string  `json:"model"`
-			MaxOutputTokens int64   `json:"max_output_tokens"`
-			Payload         payload `json:"payload"`
-			Request         struct {
-				Path    string            `json:"path"`
-				Headers map[string]string `json:"headers"`
-				Body    any               `json:"body"`
-			} `json:"request"`
+			Case            string         `json:"case"`
+			Model           string         `json:"model"`
+			MaxOutputTokens int64          `json:"max_output_tokens"`
+			Payload         payload        `json:"payload"`
+			Request         *goldenRequest `json:"request"`
 		}](t, string(vendor)) {
 			sent.body = nil
-			_, _ = client.Complete(t.Context(), want.Payload.request(t, vendor, want.Model, want.MaxOutputTokens))
+			_, err := client.Complete(t.Context(), want.Payload.request(t, vendor, want.Model, want.MaxOutputTokens))
+
+			if want.Request == nil {
+				if failure := (&Error{}); sent.body != nil || !errors.As(err, &failure) || failure.Kind != Unknown {
+					t.Errorf("%s %s: sent %s, %v; want an unknown error and no call", want.Model, want.Case, sent.body, err)
+				}
+				continue
+			}
+			// LiteLLM chưa biết hai model Gemini 4 này nhận lời nhắc hệ thống nên gửi nó như lời của người dùng. Go gửi như
+			// với gemini-4-hydrogen.
+			switch want.Model {
+			case "gemini-4-hydrogen":
+				separated[want.Case] = want.Request.Body
+			case "gemini-4-neon", "gemini-4-carbon":
+				if separated[want.Case]["system_instruction"] != nil {
+					want.Request.Body = separated[want.Case]
+				}
+			}
 
 			if path := "/" + string(vendor) + want.Request.Path; sent.path != path {
 				t.Errorf("%s %s: path is %s, want %s", want.Model, want.Case, sent.path, path)
@@ -134,7 +153,7 @@ func TestRequestsMatchPython(t *testing.T) {
 					t.Errorf("%s %s: header %s is %q, want %q", want.Model, want.Case, name, got, value)
 				}
 			}
-			var body any
+			var body map[string]any
 			if err := json.Unmarshal(sent.body, &body); err != nil {
 				t.Errorf("%s %s: %v", want.Model, want.Case, err)
 			} else if !reflect.DeepEqual(body, want.Request.Body) {
@@ -145,7 +164,11 @@ func TestRequestsMatchPython(t *testing.T) {
 	}
 }
 
-func TestAnswersMatchPython(t *testing.T) {
+func TestOpenAIAnswersMatchPython(t *testing.T) { testAnswers(t, "openai_replies") }
+func TestGeminiAnswersMatchPython(t *testing.T) { testAnswers(t, "gemini_replies") }
+
+func testAnswers(t *testing.T, golden string) {
+	t.Helper()
 	type goldenCall struct{ ID, Name, Arguments string }
 	for _, want := range readGolden[struct {
 		Case    string  `json:"case"`
@@ -162,7 +185,7 @@ func TestAnswersMatchPython(t *testing.T) {
 			ToolCalls    []goldenCall `json:"tool_calls"`
 			Usage        *[2]int64    `json:"usage"`
 		} `json:"outcome"`
-	}](t, "openai_replies") {
+	}](t, golden) {
 		t.Run(want.Case, func(t *testing.T) {
 			client := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 				if want.Body == nil {
@@ -179,6 +202,9 @@ func TestAnswersMatchPython(t *testing.T) {
 			}
 			if want.Case == "usage_null" || want.Case == "usage_empty" {
 				usage = nil // Python ghi 0 token, tức là miễn phí. Đúng ra là chưa đo được.
+			}
+			if want.Vendor == Gemini && want.Case == "no_usage" { // LiteLLM bỏ cả câu trả lời vì thiếu usage
+				want.Outcome.Error, want.Outcome.Content, want.Outcome.FinishReason = "", "Trời nắng", "stop"
 			}
 			if want.Outcome.Error != "" {
 				var failure *Error
