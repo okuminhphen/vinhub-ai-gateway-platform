@@ -15,39 +15,21 @@ import (
 // Python, giữ các khác biệt này.
 
 type openAIRequest struct {
-	Model               string          `json:"model"`
-	Messages            []openAIMessage `json:"messages"`
-	MaxTokens           int64           `json:"max_tokens,omitempty"`
-	MaxCompletionTokens int64           `json:"max_completion_tokens,omitempty"`
-	ReasoningEffort     string          `json:"reasoning_effort,omitempty"`
-	Thinking            *thinking       `json:"thinking,omitempty"`
-	Temperature         *float64        `json:"temperature,omitempty"`
-	Tools               json.RawMessage `json:"tools,omitempty"`
-	ToolChoice          json.RawMessage `json:"tool_choice,omitempty"`
-	ParallelToolCalls   json.RawMessage `json:"parallel_tool_calls,omitempty"`
-	ResponseFormat      json.RawMessage `json:"response_format,omitempty"`
+	Model               string             `json:"model"`
+	Messages            []chat.WireMessage `json:"messages"`
+	MaxTokens           int64              `json:"max_tokens,omitempty"`
+	MaxCompletionTokens int64              `json:"max_completion_tokens,omitempty"`
+	ReasoningEffort     string             `json:"reasoning_effort,omitempty"`
+	Thinking            *thinking          `json:"thinking,omitempty"`
+	Temperature         *float64           `json:"temperature,omitempty"`
+	Tools               json.RawMessage    `json:"tools,omitempty"`
+	ToolChoice          json.RawMessage    `json:"tool_choice,omitempty"`
+	ParallelToolCalls   json.RawMessage    `json:"parallel_tool_calls,omitempty"`
+	ResponseFormat      json.RawMessage    `json:"response_format,omitempty"`
 }
 
 type thinking struct {
 	Type string `json:"type"`
-}
-
-type openAIMessage struct {
-	Role       string           `json:"role"`
-	Content    *string          `json:"content,omitempty"` // không gửi khi message chỉ có tool call
-	ToolCalls  []openAIToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string           `json:"tool_call_id,omitempty"`
-}
-
-type openAIToolCall struct {
-	ID       string         `json:"id"`
-	Type     string         `json:"type"`
-	Function openAIFunction `json:"function"`
-}
-
-type openAIFunction struct {
-	Name      string `json:"name"`
-	Arguments string `json:"arguments"`
 }
 
 func openAIBody(request *Request, reasoningEffort string) (*openAIRequest, error) {
@@ -72,7 +54,7 @@ func openAIBody(request *Request, reasoningEffort string) (*openAIRequest, error
 		messages = slices.Concat([]chat.Message{{Role: "system", Content: instruction}}, messages)
 	}
 	for i := range messages {
-		body.Messages = append(body.Messages, wireMessage(&messages[i]))
+		body.Messages = append(body.Messages, messages[i].Wire())
 	}
 	if request.Temperature != nil && !rejectsTemperature(request.Vendor, request.Model) {
 		body.Temperature = request.Temperature
@@ -92,19 +74,6 @@ func openAIBody(request *Request, reasoningEffort string) (*openAIRequest, error
 		body.Thinking = &thinking{Type: "disabled"}
 	}
 	return body, nil
-}
-
-func wireMessage(message *chat.Message) openAIMessage {
-	wire := openAIMessage{Role: message.Role, Content: &message.Content, ToolCallID: message.ToolCallID}
-	for _, call := range message.ToolCalls {
-		wire.ToolCalls = append(wire.ToolCalls, openAIToolCall{
-			ID: call.ID, Type: "function", Function: openAIFunction{Name: call.Name, Arguments: call.Arguments},
-		})
-	}
-	if len(wire.ToolCalls) > 0 && message.Content == "" {
-		wire.Content = nil
-	}
-	return wire
 }
 
 func usesTools(request *Request) bool {

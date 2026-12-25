@@ -125,7 +125,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Key thu hồi mất hiệu lực ở request kế tiếp. Hành vi khi PostgreSQL mất kết nối giống Python.
     - Python và Go cùng bắn vào một app không vượt hạn mức chung.
     - Request chuyển sang Python chỉ bị trừ hạn mức một lần.
-  - Còn thiếu tới khi xong T20: chat chưa nạp gói cấu hình, nên một tiến trình Go vừa khởi động chỉ biết tên khóa Redis sau lần gọi `/v1/models` đầu tiên. Trước lúc đó, mất PostgreSQL thì chat trả `503` thay vì dùng tiếp key vừa kiểm tra.
+  - Còn thiếu tới khi xong T22: chat chưa nạp gói cấu hình, nên một tiến trình Go vừa khởi động chỉ biết tên khóa Redis sau lần gọi `/v1/models` đầu tiên. Trước lúc đó, mất PostgreSQL thì chat trả `503` thay vì dùng tiếp key vừa kiểm tra.
   - File: `gateway/internal/auth/{key,ratelimit}.go`, `gateway/queries/`, `gateway/sqlc.yaml`, `gateway/internal/store/`
 
 - [x] **T15. Kiểm tra schema và thứ tự lỗi** · M · Cần trước: T14 · FR-013-02
@@ -170,7 +170,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Không có `float64` trên đường tính tiền.
   - File: `gateway/internal/routing/budget.go`, `scripts/export_routing_golden.py`, `gateway/testdata/golden/budget/`
 
-- [ ] **T20. Chọn model qua router IRT** · M · Cần trước: T07, T16, T19 · FR-013-13, 15
+- [x] **T20. Chọn model qua router IRT** · M · Cần trước: T07, T16, T19 · FR-013-13, 15
   - Lọc model, gọi router, xếp thứ tự dự phòng, giữ model trong vòng gọi tool.
   - Xong khi:
     - Cùng phản hồi của router thì cùng model, cùng thứ tự và cùng lý do loại như Python.

@@ -53,12 +53,7 @@ func planCall(
 // highestPrice là giá cao nhất trong các giá có hiệu lực ở một lúc nào đó từ at tới deadline. Một giá chưa nhập đủ thì
 // không biết model tốn bao nhiêu, nên coi như chưa có giá.
 func highestPrice(prices []runtimeconfig.Price, at, deadline time.Time) (in, out decimal.Decimal, ok bool) {
-	current := -1
-	for i := range prices {
-		if !prices[i].EffectiveFrom.After(at) {
-			current = i
-		}
-	}
+	current := currentPrice(prices, at)
 	if current < 0 {
 		return in, out, false
 	}
@@ -73,6 +68,16 @@ func highestPrice(prices []runtimeconfig.Price, at, deadline time.Time) (in, out
 		in, out = decimal.Max(in, *price.In), decimal.Max(out, *price.Out)
 	}
 	return in, out, true
+}
+
+// currentPrice là vị trí của giá có hiệu lực gần nhất tính tới at, hoặc -1.
+func currentPrice(prices []runtimeconfig.Price, at time.Time) int {
+	for i := len(prices) - 1; i >= 0; i-- {
+		if !prices[i].EffectiveFrom.After(at) {
+			return i
+		}
+	}
+	return -1
 }
 
 // InputBound là số token đầu vào không thể vượt qua, dù request được gửi ở dạng nào. sanitized là nội dung từng message

@@ -57,10 +57,22 @@ type Config struct {
 	PolicyCacheTTL int `env:"POLICY_CACHE_TTL_S" envDefault:"0"`
 	PolicyStaleMax int `env:"POLICY_STALE_MAX_S" envDefault:"60"`
 
+	Router Router
+
 	// Mức suy luận cho model suy luận của OpenAI. Rỗng thì theo mặc định của từng dòng model.
 	ReasoningEffort string `env:"F01_GENERATOR_REASONING_EFFORT"`
 	// Máy chủ giả thay cho mọi hãng model. Đọc qua TestProviderServer.
 	TestProviderURL url.URL `env:"GATEWAY_TEST_PROVIDER_URL"`
+}
+
+// Router là cấu hình gọi router IRT, cùng tên và cùng ý nghĩa với FastAPI.
+type Router struct {
+	URL          url.URL `env:"ROUTER_URL" envDefault:"http://127.0.0.1:8090"`
+	Mode         string  `env:"ROUTER_MODE"`
+	TimeoutMS    int     `env:"ROUTER_TIMEOUT_MS" envDefault:"2000"`
+	DefaultModel string  `env:"ROUTER_DEFAULT_MODEL"`
+	// Danh sách model của router được đọc lại sau thời gian này, tính bằng giây.
+	CatalogTTL float64 `env:"ROUTER_CATALOG_TTL_S" envDefault:"60"`
 }
 
 // TestProviderServer trả địa chỉ máy chủ giả khi chạy test. Ở môi trường khác luôn trả nil, để không ai đổi được nơi nhận
@@ -105,6 +117,10 @@ func (c Config) check() error {
 		return errors.New("GATEWAY_DATABASE_POOL_MAX_SIZE must be positive")
 	case c.RateLimitPerMinute < 0 || c.PolicyCacheTTL < 0 || c.PolicyStaleMax < 0:
 		return errors.New("GATEWAY_RATE_LIMIT_PER_MINUTE, POLICY_CACHE_TTL_S and POLICY_STALE_MAX_S must not be negative")
+	case (c.Router.URL.Scheme != "http" && c.Router.URL.Scheme != "https") || c.Router.URL.Host == "":
+		return errors.New("ROUTER_URL must be an http(s) address such as http://router:8090")
+	case c.Router.TimeoutMS < 100 || c.Router.TimeoutMS > 30_000 || !(c.Router.CatalogTTL >= 0 && c.Router.CatalogTTL <= 3600):
+		return errors.New("ROUTER_TIMEOUT_MS must be from 100 to 30000 and ROUTER_CATALOG_TTL_S from 0 to 3600")
 	case c.Environment == Production && c.RedisURL == "":
 		// Không có Redis thì mỗi bên đếm riêng, ứng dụng được gấp đôi hạn mức.
 		return errors.New("production requires REDIS_URL")

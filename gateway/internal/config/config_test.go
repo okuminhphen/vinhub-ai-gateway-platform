@@ -17,6 +17,7 @@ func TestDefaultsAreSafeForADeveloperMachine(t *testing.T) {
 		Environment: Development, Address: "127.0.0.1:8100", LogLevel: slog.LevelInfo, ShutdownTimeout: 70 * time.Second,
 		AIServiceURL: url.URL{Scheme: "http", Host: "127.0.0.1:8000"}, DatabaseURL: database, DatabasePoolSize: 10,
 		RateLimitPerMinute: 60, PolicyStaleMax: 60,
+		Router: Router{URL: url.URL{Scheme: "http", Host: "127.0.0.1:8090"}, TimeoutMS: 2000, CatalogTTL: 60},
 	}
 	if err != nil || cfg != want {
 		t.Errorf("Load = %+v, %v; want %+v", cfg, err, want)
@@ -29,11 +30,17 @@ func TestEnvironmentOverridesDefaults(t *testing.T) {
 		"AI_SERVICE_URL": "https://backend.test", "DATABASE_URL": database, "GATEWAY_DATABASE_POOL_MAX_SIZE": "4",
 		"INTERNAL_AUTH_SIGNING_KEY": "gateway:key",
 		"REDIS_URL":                 "redis://redis:6379/0", "GATEWAY_RATE_LIMIT_PER_MINUTE": "0", "POLICY_CACHE_TTL_S": "5", "POLICY_STALE_MAX_S": "30",
+		"ROUTER_URL": "https://router.test/irt", "ROUTER_MODE": "dam_bao", "ROUTER_TIMEOUT_MS": "500",
+		"ROUTER_DEFAULT_MODEL": "gemini-4-hydrogen", "ROUTER_CATALOG_TTL_S": "0.5",
 	})
 	want := Config{
 		Environment: Production, Address: ":9000", LogLevel: slog.LevelDebug, ShutdownTimeout: 5 * time.Second,
 		AIServiceURL: url.URL{Scheme: "https", Host: "backend.test"}, DatabaseURL: database, DatabasePoolSize: 4,
 		InternalAuthSigningKey: "gateway:key", RedisURL: "redis://redis:6379/0", PolicyCacheTTL: 5, PolicyStaleMax: 30,
+		Router: Router{
+			URL: url.URL{Scheme: "https", Host: "router.test", Path: "/irt"}, Mode: "dam_bao", TimeoutMS: 500,
+			DefaultModel: "gemini-4-hydrogen", CatalogTTL: 0.5,
+		},
 	}
 	if err != nil || cfg != want {
 		t.Errorf("Load = %+v, %v; want %+v", cfg, err, want)
@@ -46,6 +53,8 @@ func TestBadValuesStopTheStart(t *testing.T) {
 		{"AI_SERVICE_URL", "backend:8000"}, {"AI_SERVICE_URL", "http://"}, {"AI_SERVICE_URL", "http://backend/v1"},
 		{"DATABASE_URL", ""}, {"GATEWAY_DATABASE_POOL_MAX_SIZE", "0"}, {"GATEWAY_RATE_LIMIT_PER_MINUTE", "-1"},
 		{"POLICY_CACHE_TTL_S", "-1"}, {"POLICY_STALE_MAX_S", "-1"},
+		{"ROUTER_URL", "router:8090"}, {"ROUTER_TIMEOUT_MS", "99"}, {"ROUTER_TIMEOUT_MS", "30001"},
+		{"ROUTER_CATALOG_TTL_S", "-1"}, {"ROUTER_CATALOG_TTL_S", "NaN"},
 	} {
 		environ := map[string]string{"DATABASE_URL": database}
 		maps.Copy(environ, map[string]string{bad[0]: bad[1]})

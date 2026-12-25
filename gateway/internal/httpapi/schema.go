@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/chat"
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/pyjson"
 )
 
 // Schema phải nhận và từ chối đúng những request mà CompletionRequest trong src/api/gateway.py nhận và từ chối.
@@ -442,7 +442,5 @@ func hasDuplicate(names []string) bool {
 	return false
 }
 
-// strip bỏ khoảng trắng hai đầu như str.strip của Python, gồm cả các ký tự phân cách U+001C đến U+001F.
-func strip(text string) string {
-	return strings.TrimFunc(text, func(char rune) bool { return unicode.IsSpace(char) || char >= 0x1C && char <= 0x1F })
-}
+// strip bỏ khoảng trắng hai đầu như str.strip của Python.
+func strip(text string) string { return strings.TrimFunc(text, pyjson.IsSpace) }

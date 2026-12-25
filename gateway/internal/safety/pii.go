@@ -288,6 +288,23 @@ func (p *RequestPII) MaskJSON(ctx context.Context, value string) (string, int, e
 	return masked, total, err
 }
 
+// RedactArguments và RedactJSON giống MaskArguments và MaskJSON nhưng thay bằng nhãn cố định, không nhận lại được.
+func (r *Rules) RedactArguments(ctx context.Context, arguments string) (string, error) {
+	return changeArguments(arguments, r.redacting(ctx))
+}
+
+// RedactJSON che các chuỗi trong một giá trị JSON.
+func (r *Rules) RedactJSON(ctx context.Context, value string) (string, error) {
+	return pyjson.MapStrings(value, false, r.redacting(ctx))
+}
+
+func (r *Rules) redacting(ctx context.Context) func(text string) (string, error) {
+	return func(text string) (string, error) {
+		redacted, _, err := r.Redact(ctx, text)
+		return redacted, err
+	}
+}
+
 func (p *RequestPII) counting(ctx context.Context, total *int) func(text string) (string, error) {
 	return func(text string) (string, error) {
 		masked, count, err := p.Mask(ctx, text)

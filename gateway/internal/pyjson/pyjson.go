@@ -61,7 +61,7 @@ func (o *Object) Len() int { return len(o.keys) }
 // MarshalJSON để dùng được Object bên trong một giá trị đưa cho encoding/json.
 func (o *Object) MarshalJSON() ([]byte, error) {
 	var out strings.Builder
-	writeJSON(&out, o)
+	writeValue(&out, o, asJSON)
 	return []byte(out.String()), nil
 }
 
@@ -85,7 +85,7 @@ func MapStrings(text string, numbers bool, change func(text string) (string, err
 		return text, nil
 	}
 	var out strings.Builder
-	writeJSON(&out, value)
+	writeValue(&out, value, asJSON)
 	return out.String(), nil
 }
 
@@ -96,7 +96,7 @@ func Format(text string) (string, error) {
 		return "", err
 	}
 	var out strings.Builder
-	writeJSON(&out, value)
+	writeValue(&out, value, asJSON)
 	return out.String(), nil
 }
 
@@ -186,17 +186,25 @@ func mapJSON(value any, numbers bool, change func(text string) (string, error)) 
 	return value, nil
 }
 
-func writeJSON(out *strings.Builder, value any) {
+// notation là phần khác nhau giữa json.dumps và repr của Python.
+type notation struct {
+	text                    func(out *strings.Builder, text string)
+	yes, no, null, infinity string
+}
+
+var asJSON = notation{writeJSONString, "true", "false", "null", "Infinity"}
+
+func writeValue(out *strings.Builder, value any, as notation) {
 	switch value := value.(type) {
 	case string:
-		writeJSONString(out, value)
+		as.text(out, value)
 	case []any:
 		out.WriteByte('[')
 		for i, item := range value {
 			if i > 0 {
 				out.WriteString(", ")
 			}
-			writeJSON(out, item)
+			writeValue(out, item, as)
 		}
 		out.WriteByte(']')
 	case *Object:
@@ -205,17 +213,21 @@ func writeJSON(out *strings.Builder, value any) {
 			if i > 0 {
 				out.WriteString(", ")
 			}
-			writeJSONString(out, key)
+			as.text(out, key)
 			out.WriteString(": ")
-			writeJSON(out, value.values[key])
+			writeValue(out, value.values[key], as)
 		}
 		out.WriteByte('}')
 	case json.Number:
-		out.WriteString(numberText(value, "Infinity"))
+		out.WriteString(numberText(value, as.infinity))
 	case bool:
-		out.WriteString(strconv.FormatBool(value))
+		if value {
+			out.WriteString(as.yes)
+		} else {
+			out.WriteString(as.no)
+		}
 	case nil:
-		out.WriteString("null")
+		out.WriteString(as.null)
 	}
 }
 
