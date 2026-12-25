@@ -30,9 +30,12 @@ type Config struct {
 		AttemptTimeoutMS int64           `json:"attempt_timeout_ms"`
 		MaxCostUSD       decimal.Decimal `json:"max_cost_usd"`
 	} `json:"limits"`
-	Objective  Objective          `json:"objective"`
-	Guardrails []safety.Guardrail `json:"guardrails"`
-	Models     []Model            `json:"models"`
+	Objective Objective `json:"objective"`
+	// Loại lỗi được phép chuyển sang model dự phòng.
+	FallbackOn        []string           `json:"fallback_on"`
+	ResponsePIIFilter string             `json:"response_pii_filter"`
+	Guardrails        []safety.Guardrail `json:"guardrails"`
+	Models            []Model            `json:"models"`
 }
 
 // Objective là cách policy muốn chọn model. Danh sách model hoặc provider rỗng nghĩa là không giới hạn.
@@ -52,7 +55,9 @@ type Model struct {
 	ProviderID string `json:"provider_id"`
 	External   bool   `json:"external"`
 	// Rỗng nghĩa là app này không gọi được model.
-	Vendor           string       `json:"vendor"`
+	Vendor string `json:"vendor"`
+	// Tên biến môi trường hoặc mã của key do Admin lưu. Rỗng khi Vendor rỗng.
+	SecretRef        string       `json:"secret_ref"`
 	ContextLimit     *int64       `json:"context_limit"`
 	OutputTokenLimit *int64       `json:"output_token_limit"`
 	Capabilities     Capabilities `json:"capabilities"`

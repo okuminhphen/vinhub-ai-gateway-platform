@@ -177,7 +177,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Router lỗi, chậm hoặc trả model lạ đều có ca kiểm thử.
   - File: `gateway/internal/routing/{candidates,irt,decision}.go`, `gateway/testdata/golden/routing/`
 
-- [ ] **T21. Chuỗi dự phòng và ngắt mạch** · M · Cần trước: T17, T18, T20 · FR-013-14, 25
+- [x] **T21. Chuỗi dự phòng và ngắt mạch** · M · Cần trước: T17, T18, T20 · FR-013-14, 25
   - Xong khi:
     - Các ca dự phòng, hết giờ và phản hồi rỗng của T03 xanh.
     - Ngắt mạch mở và đóng theo cùng ngưỡng với Python.

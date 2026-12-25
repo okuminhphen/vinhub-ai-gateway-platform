@@ -72,12 +72,14 @@ type Router struct {
 	client     *http.Client
 	catalog    atomic.Pointer[routerCatalog]
 	refreshing chan struct{} // có phần tử khi một request đang đọc lại danh sách model
+	reporting  chan struct{} // mỗi phần tử là một request đang được báo độ trễ
 }
 
 // NewRouter tạo router. Chưa có kết nối nào được mở.
 func NewRouter(options RouterOptions) *Router {
 	return &Router{
-		RouterOptions: options, client: auth.NewInternalClient(auth.Router, options.Signer), refreshing: make(chan struct{}, 1),
+		RouterOptions: options, client: auth.NewInternalClient(auth.Router, options.Signer),
+		refreshing: make(chan struct{}, 1), reporting: make(chan struct{}, maxPendingReports),
 	}
 }
 

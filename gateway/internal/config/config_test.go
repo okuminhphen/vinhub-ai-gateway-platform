@@ -17,7 +17,8 @@ func TestDefaultsAreSafeForADeveloperMachine(t *testing.T) {
 		Environment: Development, Address: "127.0.0.1:8100", LogLevel: slog.LevelInfo, ShutdownTimeout: 70 * time.Second,
 		AIServiceURL: url.URL{Scheme: "http", Host: "127.0.0.1:8000"}, DatabaseURL: database, DatabasePoolSize: 10,
 		RateLimitPerMinute: 60, PolicyStaleMax: 60,
-		Router: Router{URL: url.URL{Scheme: "http", Host: "127.0.0.1:8090"}, TimeoutMS: 2000, CatalogTTL: 60},
+		Router:          Router{URL: url.URL{Scheme: "http", Host: "127.0.0.1:8090"}, TimeoutMS: 2000, CatalogTTL: 60},
+		CircuitFailures: 5, CircuitOpenSeconds: 30,
 	}
 	if err != nil || cfg != want {
 		t.Errorf("Load = %+v, %v; want %+v", cfg, err, want)
@@ -32,6 +33,8 @@ func TestEnvironmentOverridesDefaults(t *testing.T) {
 		"REDIS_URL":                 "redis://redis:6379/0", "GATEWAY_RATE_LIMIT_PER_MINUTE": "0", "POLICY_CACHE_TTL_S": "5", "POLICY_STALE_MAX_S": "30",
 		"ROUTER_URL": "https://router.test/irt", "ROUTER_MODE": "dam_bao", "ROUTER_TIMEOUT_MS": "500",
 		"ROUTER_DEFAULT_MODEL": "gemini-4-hydrogen", "ROUTER_CATALOG_TTL_S": "0.5",
+		"F01_CIRCUIT_FAILURES": "2", "F01_CIRCUIT_OPEN_SECONDS": "9", "PROVIDER_CREDENTIAL_ENCRYPTION_KEY": "seal",
+		"OPENAI_API_KEY": "o", "GEMINI_API_KEY": "g", "ANTHROPIC_API_KEY": "a", "DEEPSEEK_API_KEY": "d", "DASHSCOPE_API_KEY": "q",
 	})
 	want := Config{
 		Environment: Production, Address: ":9000", LogLevel: slog.LevelDebug, ShutdownTimeout: 5 * time.Second,
@@ -41,6 +44,8 @@ func TestEnvironmentOverridesDefaults(t *testing.T) {
 			URL: url.URL{Scheme: "https", Host: "router.test", Path: "/irt"}, Mode: "dam_bao", TimeoutMS: 500,
 			DefaultModel: "gemini-4-hydrogen", CatalogTTL: 0.5,
 		},
+		CircuitFailures: 2, CircuitOpenSeconds: 9, KeyEncryptionKeys: "seal",
+		VendorKeys: VendorKeys{OpenAI: "o", Gemini: "g", Anthropic: "a", DeepSeek: "d", DashScope: "q"},
 	}
 	if err != nil || cfg != want {
 		t.Errorf("Load = %+v, %v; want %+v", cfg, err, want)
@@ -55,6 +60,7 @@ func TestBadValuesStopTheStart(t *testing.T) {
 		{"POLICY_CACHE_TTL_S", "-1"}, {"POLICY_STALE_MAX_S", "-1"},
 		{"ROUTER_URL", "router:8090"}, {"ROUTER_TIMEOUT_MS", "99"}, {"ROUTER_TIMEOUT_MS", "30001"},
 		{"ROUTER_CATALOG_TTL_S", "-1"}, {"ROUTER_CATALOG_TTL_S", "NaN"},
+		{"F01_CIRCUIT_FAILURES", "0"}, {"F01_CIRCUIT_OPEN_SECONDS", "0"},
 	} {
 		environ := map[string]string{"DATABASE_URL": database}
 		maps.Copy(environ, map[string]string{bad[0]: bad[1]})

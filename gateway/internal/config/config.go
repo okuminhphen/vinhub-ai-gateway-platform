@@ -59,10 +59,35 @@ type Config struct {
 
 	Router Router
 
+	// Số lỗi liên tiếp để ngừng gọi một provider, và số giây trước khi thử gọi lại.
+	CircuitFailures    int `env:"F01_CIRCUIT_FAILURES" envDefault:"5"`
+	CircuitOpenSeconds int `env:"F01_CIRCUIT_OPEN_SECONDS" envDefault:"30"`
+
+	VendorKeys VendorKeys
+	// Khóa để đọc key mà Admin lưu trên dashboard, giống giá trị của FastAPI.
+	KeyEncryptionKeys string `env:"PROVIDER_CREDENTIAL_ENCRYPTION_KEY"`
+
 	// Mức suy luận cho model suy luận của OpenAI. Rỗng thì theo mặc định của từng dòng model.
 	ReasoningEffort string `env:"F01_GENERATOR_REASONING_EFFORT"`
 	// Máy chủ giả thay cho mọi hãng model. Đọc qua TestProviderServer.
 	TestProviderURL url.URL `env:"GATEWAY_TEST_PROVIDER_URL"`
+}
+
+// VendorKeys là key của các hãng model đặt trong biến môi trường.
+type VendorKeys struct {
+	OpenAI    string `env:"OPENAI_API_KEY"`
+	Gemini    string `env:"GEMINI_API_KEY"`
+	Anthropic string `env:"ANTHROPIC_API_KEY"`
+	DeepSeek  string `env:"DEEPSEEK_API_KEY"`
+	DashScope string `env:"DASHSCOPE_API_KEY"`
+}
+
+// ByReference xếp key theo tên mà gói cấu hình dùng.
+func (k VendorKeys) ByReference() map[string]string {
+	return map[string]string{
+		"OPENAI_API_KEY": k.OpenAI, "GEMINI_API_KEY": k.Gemini, "ANTHROPIC_API_KEY": k.Anthropic,
+		"DEEPSEEK_API_KEY": k.DeepSeek, "DASHSCOPE_API_KEY": k.DashScope,
+	}
 }
 
 // Router là cấu hình gọi router IRT, cùng tên và cùng ý nghĩa với FastAPI.
@@ -121,6 +146,8 @@ func (c Config) check() error {
 		return errors.New("ROUTER_URL must be an http(s) address such as http://router:8090")
 	case c.Router.TimeoutMS < 100 || c.Router.TimeoutMS > 30_000 || !(c.Router.CatalogTTL >= 0 && c.Router.CatalogTTL <= 3600):
 		return errors.New("ROUTER_TIMEOUT_MS must be from 100 to 30000 and ROUTER_CATALOG_TTL_S from 0 to 3600")
+	case c.CircuitFailures < 1 || c.CircuitOpenSeconds < 1:
+		return errors.New("F01_CIRCUIT_FAILURES and F01_CIRCUIT_OPEN_SECONDS must be positive")
 	case c.Environment == Production && c.RedisURL == "":
 		// Không có Redis thì mỗi bên đếm riêng, ứng dụng được gấp đôi hạn mức.
 		return errors.New("production requires REDIS_URL")

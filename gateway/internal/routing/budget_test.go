@@ -3,6 +3,7 @@ package routing
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -75,14 +76,20 @@ func TestInputBoundMatchesPython(t *testing.T) {
 		Sanitized []string
 		Options   map[string]json.RawMessage
 		Bound     int64
+		Needs     []any // số token vào ước tính, có tool, cần đầu ra có cấu trúc
 	}](t, "budget/inputs") {
 		messages := make([]chat.Message, len(want.Messages))
 		for j, raw := range want.Messages {
 			messages[j] = readMessage(t, raw)
 		}
-		got, err := InputBound(t.Context(), rules, messages, want.Sanitized, readOptions(t, want.Options))
+		options := readOptions(t, want.Options)
+		got, err := InputBound(t.Context(), rules, messages, want.Sanitized, options)
 		if err != nil || got != want.Bound {
 			t.Errorf("case %d: got %d, %v; want %d", i, got, err, want.Bound)
+		}
+		need, err := needsOf(&Request{Messages: messages, Options: options})
+		if got := []any{float64(need.inputTokens), need.tools, need.structuredOutput}; err != nil || !slices.Equal(got, want.Needs) {
+			t.Errorf("case %d: needs %v, %v; want %v", i, got, err, want.Needs)
 		}
 	}
 }

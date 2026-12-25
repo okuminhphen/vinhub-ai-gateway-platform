@@ -173,6 +173,11 @@ func (p *RequestPII) Publish(ctx context.Context, text string, filter ResponseFi
 	return result.String(), nil
 }
 
+// PublishArguments giống Publish, dùng cho đối số của tool call mà model viết ra.
+func (p *RequestPII) PublishArguments(ctx context.Context, arguments string, filter ResponseFilter) (string, error) {
+	return changeArguments(arguments, func(text string) (string, error) { return p.Publish(ctx, text, filter) })
+}
+
 func (r *Rules) filterGenerated(ctx context.Context, text string, filter ResponseFilter) (string, error) {
 	if text == "" {
 		return "", nil
