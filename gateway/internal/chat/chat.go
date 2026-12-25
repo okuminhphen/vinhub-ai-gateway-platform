@@ -86,7 +86,7 @@ const (
 func InputTokenBound(messages []Message, options Options) int64 {
 	total := envelopeTokens
 	for i := range messages {
-		total += messageTokens + messages[i].size()
+		total += messageTokens + messages[i].Bytes()
 	}
 	if body := options.JSON(); body != "" {
 		total += instructionTokens + len(body)
@@ -94,7 +94,8 @@ func InputTokenBound(messages []Message, options Options) int64 {
 	return int64(total)
 }
 
-func (m *Message) size() int {
+// Bytes là độ dài UTF-8 của phần nội dung mà model đọc.
+func (m *Message) Bytes() int {
 	size := len(m.Content) + len(m.ToolCallID)
 	if len(m.ToolCalls) == 0 {
 		return size

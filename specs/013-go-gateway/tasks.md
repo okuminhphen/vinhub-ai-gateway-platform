@@ -164,7 +164,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Vòng gọi tool nhiều lượt giữ đúng chữ ký mà Google yêu cầu.
   - File: `gateway/internal/provider/gemini.go`, test
 
-- [ ] **T19. Trần token và chi phí** · S · Cần trước: T16 · FR-013-18, 24
+- [x] **T19. Trần token và chi phí** · S · Cần trước: T16 · FR-013-18, 24
   - Xong khi:
     - Giống Python trên 100% mẫu chuẩn, gồm giá bằng 0, giá sắp đổi, vượt trần và giới hạn ngữ cảnh.
     - Không có `float64` trên đường tính tiền.

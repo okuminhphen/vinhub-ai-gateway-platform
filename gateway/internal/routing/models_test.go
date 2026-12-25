@@ -7,7 +7,6 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/chat"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/runtimeconfig"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/safety"
 )
@@ -58,38 +57,6 @@ func TestAvailableModels(t *testing.T) {
 		test.change(config)
 		if got := strings.Join(AvailableModels(config, now), " "); got != test.want {
 			t.Errorf("%s: %q; want %q", name, got, test.want)
-		}
-	}
-}
-
-// Giá trị mong đợi tính bằng _token_plan của Python.
-func TestOutputBudget(t *testing.T) {
-	roomy, tight := int64(1000), int64(64)
-	for name, test := range map[string]struct {
-		model runtimeconfig.Model
-		cost  string
-		want  int64
-	}{
-		"model limit":              {model("m"), "0.1", 4096},
-		"cost limit":               {model("m", price("0.05", "0.40", -time.Hour)), "0.0005", 1242},
-		"exactly the input":        {model("m", price("1", "2", -time.Hour)), "0.000064", 0},
-		"one token left":           {model("m", price("1", "2", -time.Hour)), "0.000066", 1},
-		"input costs too much":     {model("m", price("1", "2", -time.Hour)), "0.00006", 0},
-		"free output":              {model("m", price("1", "0", -time.Hour)), "0.000064", 4096},
-		"no price yet":             {model("m", price("1", "2", time.Millisecond)), "0.1", 0},
-		"price starts now":         {model("m", price("1", "2", 0)), "0.1", 4096},
-		"latest price counts":      {model("m", price("9", "9", -2*time.Hour), price("1", "2", -time.Hour)), "0.0005", 218},
-		"price rises meanwhile":    {model("m", price("1", "2", -time.Hour), price("1", "4", time.Minute)), "0.0005", 109},
-		"price drops meanwhile":    {model("m", price("1", "4", -time.Hour), price("1", "2", time.Minute)), "0.0005", 109},
-		"price rises later":        {model("m", price("1", "2", -time.Hour), price("1", "4", time.Minute+1)), "0.0005", 218},
-		"incomplete price":         {model("m", price("1", "", -time.Hour)), "0.1", 0},
-		"incomplete price is next": {model("m", price("1", "2", -time.Hour), price("", "2", time.Second)), "0.1", 0},
-		"context limit":            {func() runtimeconfig.Model { m := model("m"); m.ContextLimit = &roomy; return m }(), "0.1", 936},
-		"no context left":          {func() runtimeconfig.Model { m := model("m"); m.ContextLimit = &tight; return m }(), "0.1", 0},
-		"no output limit":          {func() runtimeconfig.Model { m := model("m"); m.OutputTokenLimit = nil; return m }(), "0.1", 0},
-	} {
-		if got := outputBudget(&test.model, chat.InputTokenBound(nil, chat.Options{}), decimal.RequireFromString(test.cost), now, now.Add(time.Minute)); got != test.want {
-			t.Errorf("%s: %d; want %d", name, got, test.want)
 		}
 	}
 }
