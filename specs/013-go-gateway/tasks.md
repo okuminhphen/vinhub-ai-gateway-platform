@@ -183,14 +183,14 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Độ trễ từng lượt được báo về router. Báo lỗi không làm hỏng request.
   - File: `gateway/internal/routing/{attempts,breaker,latency}.go` và test
 
-- [x] **T22. Ghi trace, Go tự phục vụ request** · M · Cần trước: T12, T21 · FR-013-17, 19
+- [x] **T22. Ghi trace, Go tự phục vụ request** · M · Cần trước: T12, T21 · FR-013-17, 19, 27
   - Nối toàn bộ luồng. Đây là lúc Go bắt đầu tự trả lời thay vì chuyển sang Python.
   - Xong khi:
     - Trace của Go đọc được bằng `RequestTrace` và hiện đúng trên dashboard.
     - Redis lỗi thì trace nằm trong file tạm và được gửi lại, không mất và không trùng.
-    - Langfuse nhận dữ liệu từ luồng ghi trace của Python, nếu chủ repo đồng ý. **Chưa làm, đang chờ quyết định.** Request do Go trả lời chưa có trên Langfuse.
+    - FastAPI gửi trace của Go sang Langfuse sau khi lưu vào PostgreSQL (chủ repo đồng ý 25/12/2026). Mỗi request có đúng một trace trên Langfuse, dù Go hay Python trả lời.
     - `tests/contract --gateway go` xanh, và provider giả xác nhận chính Go gọi tới.
-  - File: `gateway/internal/{completion,trace}/`, `gateway/internal/httpapi/completions.go`, `src/services/trace_pipeline.py`
+  - File: `gateway/internal/{completion,trace}/`, `gateway/internal/httpapi/completions.go`, `src/services/{trace_pipeline,langfuse_telemetry}.py`
 
 - [ ] **T23. Cache phản hồi** · M · Cần trước: T22 · Chỉ làm nếu có app đang bật cache
   - Để lại sau giai đoạn 1 (25/12/2026): database local không có app nào bật cache. Chưa kiểm tra được database production. App bật cache vẫn chạy đúng, vì Go chuyển nguyên request sang Python.

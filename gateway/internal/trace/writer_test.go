@@ -34,7 +34,7 @@ func (f *fakeRedis) XAdd(ctx context.Context, args *redis.XAddArgs) *redis.Strin
 		cmd.SetErr(ctx.Err())
 	case f.down.Load():
 		cmd.SetErr(errors.New("dial tcp redis.internal:6379: refused"))
-	case args.Stream != "vinhub:f04:traces" || len(values) != 2 || values[0] != "payload":
+	case args.Stream != "vinhub:f04:traces" || len(values) != 4 || values[0] != "payload" || values[2] != "source" || values[3] != "go":
 		cmd.SetErr(errors.New("unexpected command"))
 	default:
 		payload, _ := values[1].([]byte)

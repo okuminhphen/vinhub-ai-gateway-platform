@@ -30,7 +30,7 @@ from redis import Redis
 from src.db import migrate, open_postgres
 from src.services.internal_auth import new_key_pair
 from src.services.postgres_applications import PostgresApplicationStore
-from tests.contract.mock_upstream import ROUTER_PATH, MockUpstream
+from tests.contract.mock_upstream import LANGFUSE_PATH, ROUTER_PATH, MockUpstream
 from tests.contract.python_gateway import EGRESS_MARKER
 from tests.fixtures.postgres import isolated_schema
 
@@ -245,6 +245,8 @@ def running_gateway(
             "F01_RESPONSE_CACHE_TIMEOUT_MS": "500",
             "TRACE_ASYNC_ENABLED": "true", "TRACE_FLUSH_INTERVAL_S": "0.2",
             "TRACE_SPOOL_PATH": str(workdir / "trace_spool.jsonl"),
+            "LANGFUSE_ENABLED": "true", "LANGFUSE_HOST": upstream.url + LANGFUSE_PATH,
+            "LANGFUSE_PUBLIC_KEY": "synthetic-public", "LANGFUSE_SECRET_KEY": "synthetic-secret",
             "POLICY_CACHE_TTL_S": "5", "GATEWAY_RATE_LIMIT_PER_MINUTE": str(RATE_LIMIT),
             # Ngắt mạch đếm chung cho mọi test; mở ngắn để một test làm lỗi provider không ảnh hưởng test sau.
             "F01_CIRCUIT_OPEN_SECONDS": "1",

@@ -35,4 +35,7 @@ def test_go_writes_traces_that_python_can_read() -> None:
 
     assert len(reasons) == 5 and reasons <= set(get_args(get_args(RoutingMetadata.model_fields["reason"].annotation)[0]))
     assert codes == set(_ATTEMPT_ERRORS.values())
-    assert f'const stream = "{trace_pipeline.STREAM}"' in (INTERNAL / "trace" / "writer.go").read_text(encoding="utf-8")
+    writer = (INTERNAL / "trace" / "writer.go").read_text(encoding="utf-8")
+    assert f'const stream = "{trace_pipeline.STREAM}"' in writer
+    # FastAPI dựa vào dấu này để gửi trace của Go sang Langfuse.
+    assert f'"payload", payload, "source", "{trace_pipeline.GO}"' in writer

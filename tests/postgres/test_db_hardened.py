@@ -145,6 +145,24 @@ async def test_stream_pending_survives_failed_commit(postgres_url, postgres_cata
         assert [fields for _, fields in pipeline.reader.xrange(trace_pipeline.REJECTED)] == [
             {b"payload": b'{"id": "req_bad"}'}, {b"other": b"x"},
         ]
+
+        # Chỉ trace của Gateway Go được gửi sang Langfuse từ đây, và chỉ sau khi đã vào PostgreSQL.
+        telemetry = pipeline.telemetry = Mock()
+        from_go = record.model_copy(update={"id": "req_go"})
+        await pipeline.submit(record.model_copy(update={"id": "req_python"}))
+        pipeline.reader.xadd(trace_pipeline.STREAM, {"payload": from_go.model_dump_json(), "source": trace_pipeline.GO})
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "save_batch", Mock(side_effect=OperationalError()))
+            with pytest.raises(OperationalError):
+                pipeline.flush()
+        telemetry.emit_stored.assert_not_called()
+        telemetry.emit_stored.side_effect = lambda _records: (
+            store.find(None, "req_go") or pytest.fail("Langfuse was told before PostgreSQL")
+        )
+        pipeline.flush(closing=True)
+        telemetry.emit_stored.assert_called_once_with([from_go])
+        assert store.find(None, "req_python") is not None
+        assert pipeline.reader.xlen(trace_pipeline.STREAM) == 0
     finally:
         pipeline.reader.delete(trace_pipeline.STREAM, trace_pipeline.REJECTED)
         await pipeline.writer.aclose()

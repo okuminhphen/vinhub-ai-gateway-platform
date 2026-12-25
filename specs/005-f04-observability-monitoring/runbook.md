@@ -33,4 +33,6 @@ Dùng project test local hoặc staging đã được cấp. Đặt `LANGFUSE_EN
 
 Gửi prompt tổng hợp qua Playground sau khi app test đã có quyền egress và ngân sách. Mở View Trace rồi ghi request ID, policy version, trạng thái từng attempt và model thực thi. Trong project Langfuse, tìm trace qua OTel trace ID là 32 ký tự hex đầu của SHA-256 trên chuỗi request ID. Đối chiếu metadata `gateway_request_id` cùng span classifier, routing decision và từng attempt. Kiểm tra trường input/output trống. Không ghi key hoặc nội dung prompt/response vào hồ sơ. Nếu provider attempt đầu dùng timeout giả lập, ghi mã `SIMULATED_TIMEOUT` và xác định attempt gọi thật.
 
+Trace do Gateway Go trả lời được FastAPI gửi sau khi đã lưu vào PostgreSQL, nên chậm hơn tối đa một chu kỳ `TRACE_FLUSH_INTERVAL_S`. Trace này không có span classifier vì Gateway Go không dùng classifier. Key Langfuse chỉ đặt ở FastAPI.
+
 Exporter chạy nền. Nếu collector lỗi kết nối hoặc timeout, đối chiếu loại lỗi trong log backend và mở lại trace PostgreSQL theo ID. Kết quả loopback dùng kiểm chứng wire format và metadata. Ghi nghiệm thu instance thật sau khi thấy trace tương ứng trong giao diện Langfuse.

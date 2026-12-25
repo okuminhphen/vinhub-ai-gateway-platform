@@ -78,10 +78,11 @@ func (w *Writer) Save(ctx context.Context, record *Record) error {
 	return nil
 }
 
+// send đánh dấu trace là của Go, để FastAPI gửi tiếp sang Langfuse. Trace của Gateway Python thì Python tự gửi.
 func (w *Writer) send(ctx context.Context, payload []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	return w.client.XAdd(ctx, &redis.XAddArgs{Stream: stream, Values: []any{"payload", payload}}).Err()
+	return w.client.XAdd(ctx, &redis.XAddArgs{Stream: stream, Values: []any{"payload", payload, "source", "go"}}).Err()
 }
 
 // keep ghi ra tên tạm rồi mới đổi tên, nên Resend không bao giờ đọc phải file viết dở.

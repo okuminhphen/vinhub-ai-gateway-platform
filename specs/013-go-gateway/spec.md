@@ -168,6 +168,7 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 - **FR-013-18**: Chi phí tính bằng số thập phân chính xác và bằng Python về giá trị. Không dùng `float64` cho tiền.
 - **FR-013-19**: Redis lỗi thì Go ghi trace ra file tạm rồi gửi lại. Không ghi được cả hai nơi thì trả `503 SERVICE_UNAVAILABLE` như Python. Mỗi trace là một file trong `GATEWAY_TRACE_DIR`, nên nhiều tiến trình dùng chung được một thư mục và tiến trình chết giữa chừng không làm hỏng trace khác. Production bắt buộc đặt biến này, trỏ tới ổ đĩa còn nguyên sau khi khởi động lại. Gửi trùng thì Python nhận ra theo ID.
 - **FR-013-26**: Một trace mà Python không đọc được thì chuyển sang stream `vinhub:f04:traces:rejected` và ghi log lỗi, các trace khác vẫn vào PostgreSQL.
+- **FR-013-27**: FastAPI gửi metadata của trace do Go ghi sang Langfuse, sau khi trace đã vào PostgreSQL. Go đánh dấu trace bằng trường `source=go` trong stream và không giữ key Langfuse. Trace của Python không có dấu này vì Python gửi ngay khi xử lý request. Langfuse lỗi hoặc chậm không làm chậm việc ghi PostgreSQL. Trace gửi lỗi thì bỏ qua như bản Python, vì bản đầy đủ đã nằm trong PostgreSQL.
 
 ## Công nghệ
 
@@ -325,6 +326,5 @@ khi so schema ở T15.
 
 ## Câu hỏi còn mở
 
-1. Langfuse hiện nhận dữ liệu từ Gateway Python. Đề xuất chuyển việc gửi sang luồng ghi trace của Python để Go không phải làm lại. Chưa làm, nên request do Go trả lời chưa có trên Langfuse.
-2. Production có app nào đang bật cache phản hồi không? Database local không có, nên `response-cache` để sau `cutover`. App bật cache vẫn do Python phục vụ.
-3. Production hiện còn cần chạy không? Nếu đã tắt sau demo, `cutover` sẽ làm trên máy local bằng Docker Compose.
+1. Production có app nào đang bật cache phản hồi không? Database local không có, nên `response-cache` để sau `cutover`. App bật cache vẫn do Python phục vụ.
+2. Production hiện còn cần chạy không? Nếu đã tắt sau demo, `cutover` sẽ làm trên máy local bằng Docker Compose.
