@@ -25,7 +25,7 @@ from tests.fixtures.f03_catalog import successful_verifier
 def pytest_addoption(parser):
     # Khai báo ở đây vì pytest chỉ nhận tham số dòng lệnh từ conftest nạp trước khi thu thập test.
     parser.addoption(
-        "--gateway", choices=("python",), default="python",
+        "--gateway", choices=("python", "go"), default="python",
         help="Bản Gateway mà tests/contract kiểm tra.",
     )
 

@@ -112,28 +112,29 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 ## Chặng C. Đường vào `/v1`
 
-- [ ] **T13. Vỏ HTTP và chuyển tiếp sang Python** · M · Cần trước: T09 · FR-013-01, 03, 12
+- [x] **T13. Vỏ HTTP và chuyển tiếp sang Python** · M · Cần trước: T09 · FR-013-01, 03, 12
   - Mọi request `/v1` đi qua Go, tạm thời chuyển hết sang Python. Client ngắt kết nối thì hủy luôn lời gọi phía sau.
   - Xong khi:
     - `pytest tests/contract --gateway go` xanh toàn bộ nhờ chuyển tiếp.
     - Log không có prompt, key hoặc query string, có test.
   - File: `gateway/internal/httpapi/{server,errors,forward}.go`, `tests/contract/conftest.py`
 
-- [ ] **T14. Kiểm tra key và hạn mức** · M · Cần trước: T13 · FR-013-07, 08
+- [x] **T14. Kiểm tra key và hạn mức** · M · Cần trước: T13 · FR-013-07, 08
   - Truy vấn qua `sqlc`, dùng chung khóa Redis và đoạn Lua với Python.
   - Xong khi:
     - Key thu hồi mất hiệu lực ở request kế tiếp. Hành vi khi PostgreSQL mất kết nối giống Python.
     - Python và Go cùng bắn vào một app không vượt hạn mức chung.
     - Request chuyển sang Python chỉ bị trừ hạn mức một lần.
+  - Còn thiếu tới khi xong T20: chat chưa nạp gói cấu hình, nên một tiến trình Go vừa khởi động chỉ biết tên khóa Redis sau lần gọi `/v1/models` đầu tiên. Trước lúc đó, mất PostgreSQL thì chat trả `503` thay vì dùng tiếp key vừa kiểm tra.
   - File: `gateway/internal/auth/{key,ratelimit}.go`, `gateway/queries/`, `gateway/sqlc.yaml`, `gateway/internal/store/`
 
-- [ ] **T15. Kiểm tra schema và thứ tự lỗi** · M · Cần trước: T14 · FR-013-02
+- [x] **T15. Kiểm tra schema và thứ tự lỗi** · M · Cần trước: T14 · FR-013-02
   - Xong khi:
     - Các ca lỗi trong `tests/contract/test_entry.py` xanh khi Go tự trả lời, không gọi sang Python.
     - Thông báo lỗi và tên trường sai giống Python.
   - File: `gateway/internal/httpapi/{schema,completions}.go` và test
 
-- [ ] **T16. Lấy gói cấu hình và phục vụ `/v1/models`** · M · Cần trước: T08, T14 · FR-013-06
+- [x] **T16. Lấy gói cấu hình và phục vụ `/v1/models`** · M · Cần trước: T08, T14 · FR-013-06
   - Ký token nội bộ, giữ gói theo app, so mã phiên bản Redis.
   - Xong khi:
     - Đổi policy trên dashboard có hiệu lực ở request kế tiếp.
@@ -143,7 +144,7 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 **Điểm dừng C**
 - [ ] `tests/contract` xanh trên cả Python và Go trong CI
-- [ ] Go từ chối request lỗi mà không cần Python
+- [x] Go từ chối request lỗi mà không cần Python
 
 ## Chặng D. Gọi model và định tuyến
 

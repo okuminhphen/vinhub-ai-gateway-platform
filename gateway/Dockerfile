@@ -1,7 +1,9 @@
 # Gateway Go cho /v1 (specs/013-go-gateway).
 #
 #   docker build -t vinhub-gateway gateway
-#   docker run --rm -p 127.0.0.1:8100:8100 vinhub-gateway
+#   docker run --rm -p 127.0.0.1:8100:8100 --env-file gateway.env vinhub-gateway
+#
+# Các biến cần có nằm ở mục Gateway Go trong .env.example.
 FROM golang:1.27.5-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./

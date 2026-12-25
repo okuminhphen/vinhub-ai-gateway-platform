@@ -2,8 +2,10 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -37,6 +39,32 @@ type Config struct {
 	LogLevel slog.Level `env:"GATEWAY_LOG_LEVEL" envDefault:"INFO"`
 	// Thời gian chờ request đang chạy khi tắt. Phải dài hơn thời gian tối đa của một request (60 giây).
 	ShutdownTimeout time.Duration `env:"GATEWAY_SHUTDOWN_TIMEOUT" envDefault:"70s"`
+	// Địa chỉ FastAPI: nơi lấy gói cấu hình và nhận request mà Gateway Go chưa phục vụ được.
+	AIServiceURL url.URL `env:"AI_SERVICE_URL" envDefault:"http://127.0.0.1:8000"`
+
+	// Khóa riêng để ký token nội bộ, dạng "kid:base64url".
+	InternalAuthSigningKey string `env:"INTERNAL_AUTH_SIGNING_KEY"`
+
+	// Tài khoản này chỉ cần SELECT trên api_keys, applications và provider_credentials.
+	DatabaseURL string `env:"DATABASE_URL,notEmpty"`
+	// Đặt sao cho tổng số kết nối của FastAPI và các bản Gateway nhỏ hơn max_connections của PostgreSQL.
+	DatabasePoolSize int32 `env:"GATEWAY_DATABASE_POOL_MAX_SIZE" envDefault:"10"`
+	// Phải là Redis mà FastAPI đang dùng, vì hai bên đếm chung hạn mức.
+	RedisURL           string `env:"REDIS_URL"`
+	RateLimitPerMinute int    `env:"GATEWAY_RATE_LIMIT_PER_MINUTE" envDefault:"60"`
+
+	// Cùng tên và cùng ý nghĩa với FastAPI, tính bằng giây.
+	PolicyCacheTTL int `env:"POLICY_CACHE_TTL_S" envDefault:"0"`
+	PolicyStaleMax int `env:"POLICY_STALE_MAX_S" envDefault:"60"`
+}
+
+// PolicyLease là thời gian được dùng tiếp key và cấu hình đã kiểm tra khi PostgreSQL hoặc FastAPI không trả lời.
+// Không bật cache thì không có thời gian này.
+func (c Config) PolicyLease() time.Duration {
+	if c.PolicyCacheTTL == 0 {
+		return 0
+	}
+	return time.Duration(max(c.PolicyCacheTTL, c.PolicyStaleMax)) * time.Second
 }
 
 // Load đọc và kiểm tra cấu hình.
@@ -45,8 +73,29 @@ func Load(environ map[string]string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("read configuration: %w", err)
 	}
-	if cfg.ShutdownTimeout <= 0 {
-		return Config{}, fmt.Errorf("read configuration: GATEWAY_SHUTDOWN_TIMEOUT must be positive")
+	if err := cfg.check(); err != nil {
+		return Config{}, fmt.Errorf("read configuration: %w", err)
 	}
 	return cfg, nil
+}
+
+func (c Config) check() error {
+	target := c.AIServiceURL
+	switch {
+	case c.ShutdownTimeout <= 0:
+		return errors.New("GATEWAY_SHUTDOWN_TIMEOUT must be positive")
+	case (target.Scheme != "http" && target.Scheme != "https") || target.Host == "" ||
+		target.Path != "" || target.RawQuery != "" || target.User != nil:
+		return errors.New("AI_SERVICE_URL must be an http(s) origin such as http://backend:8000")
+	case c.DatabasePoolSize < 1:
+		return errors.New("GATEWAY_DATABASE_POOL_MAX_SIZE must be positive")
+	case c.RateLimitPerMinute < 0 || c.PolicyCacheTTL < 0 || c.PolicyStaleMax < 0:
+		return errors.New("GATEWAY_RATE_LIMIT_PER_MINUTE, POLICY_CACHE_TTL_S and POLICY_STALE_MAX_S must not be negative")
+	case c.Environment == Production && c.RedisURL == "":
+		// Không có Redis thì mỗi bên đếm riêng, ứng dụng được gấp đôi hạn mức.
+		return errors.New("production requires REDIS_URL")
+	case c.Environment == Production && c.InternalAuthSigningKey == "":
+		return errors.New("production requires INTERNAL_AUTH_SIGNING_KEY")
+	}
+	return nil
 }

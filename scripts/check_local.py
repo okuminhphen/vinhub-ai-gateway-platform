@@ -8,7 +8,8 @@ Usage:
 
 Steps: secrets, lint, docs, tests, eval-gate, audit, frontend, go.
 
-`go` checks gateway/ with vet, the tests and golangci-lint. It is skipped when Go is not installed.
+`go` checks gateway/ with vet, the tests, golangci-lint and `sqlc diff`, then runs tests/contract against
+the Go gateway. It is skipped when Go is not installed.
 
 `audit` needs the tools in requirements-security.txt and network access:
 pip-audit on requirements.txt, `npm audit --audit-level=high` in client/ and bandit on src/.
@@ -44,8 +45,8 @@ SECURITY_TOOLS = "requirements-security.txt"
 # Chỉ thêm khi chưa có bản sửa hoặc nâng cấp làm hỏng tính năng; ghi lại trong PR.
 PIP_AUDIT_IGNORED: dict[str, str] = {}
 LINT_PATHS = (
-    "src/", "tests/", "scripts/check_local.py", "scripts/export_provider_golden.py", "scripts/export_safety_golden.py",
-    "scripts/smoke_test.py",
+    "src/", "tests/", "scripts/check_local.py", "scripts/export_provider_golden.py", "scripts/export_request_golden.py",
+    "scripts/export_safety_golden.py", "scripts/smoke_test.py",
 )
 # Paths the `tests` step hands to pytest; keep in sync with `testpaths` in pytest.ini.
 # eval/test_public_router_benchmark.py stays out until its HumanEval timeout assertion matches the runner.
@@ -370,15 +371,27 @@ def step_frontend() -> tuple[bool, str]:
     return True, ""
 
 
-def step_go() -> tuple[bool | None, str]:
-    go, linter = shutil.which("go"), shutil.which("golangci-lint")
+def step_go(env: dict[str, str]) -> tuple[bool | None, str]:
+    go = shutil.which("go")
     if not go:
         return None, "Go is not installed: gateway/ was not checked"
-    commands = [[go, "vet", "./..."], [go, "test", "./..."], *([[linter, "run"]] if linter else [])]
-    for command in commands:
-        if run(command, cwd=ROOT / "gateway") != 0:
-            return False, f"{Path(command[0]).stem} {command[1]} failed"
-    return True, "vet, test, golangci-lint" if linter else "vet, test (golangci-lint not installed)"
+    done, missing = [], []
+    for tool, action in (("go", ("vet", "./...")), ("go", ("test", "./...")), ("golangci-lint", ("run",)), ("sqlc", ("diff",))):
+        path = shutil.which(tool)
+        if not path:
+            missing.append(f"{tool} not installed")
+        elif run([path, *action], cwd=ROOT / "gateway", env=env) != 0:
+            return False, f"{tool} {action[0]} failed"
+        else:
+            done.append(f"{tool} {action[0]}")
+    if env.get(TEST_DB_ENV) and env.get(TEST_REDIS_ENV):
+        contract = [sys.executable, "-m", "pytest", "tests/contract", "--gateway", "go", "-q", "-p", "no:cacheprovider"]
+        if run(contract, cwd=ROOT, env=env) != 0:
+            return False, "tests/contract failed on the Go gateway"
+        done.append("tests/contract")
+    else:
+        missing.append(f"{TEST_DB_ENV} or {TEST_REDIS_ENV} not set: tests/contract skipped")
+    return True, "; ".join([", ".join(done), *missing])
 
 
 def start_infra(docker: list[str] | None, test_db_url: str | None) -> tuple[bool, str]:
@@ -442,7 +455,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "eval-gate": lambda: step_eval_gate(copy, test_env),
             "audit": step_audit,
             "frontend": step_frontend,
-            "go": step_go,
+            "go": lambda: step_go(test_env),
         }
         for name in steps:
             record(name, actions[name])

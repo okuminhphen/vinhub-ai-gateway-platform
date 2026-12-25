@@ -33,7 +33,12 @@ LiteLLM thì chạy `python -m scripts.export_provider_golden` và xem phần kh
 dùng. Đổi regex che PII, nhận diện prompt injection, guardrail hoặc thêm câu thử thì chạy
 `python -m scripts.export_safety_golden`. Đổi luật viết bằng code, không phải regex, thì tăng `SAFETY_RULES_VERSION` trước.
 
-Bước `go` chạy `go vet`, `go test` và `golangci-lint` trong `gateway/`. Máy chưa cài Go thì bước này hiện `SKIP` kèm lý do.
+`gateway/testdata/golden/completions.json` là các request đúng và sai kèm câu trả lời của Python. Đổi schema của
+`/v1/chat/completions` thì sửa cả `gateway/internal/httpapi/schema.go` và chạy `python -m scripts.export_request_golden`.
+
+Bước `go` chạy `go vet`, `go test`, `golangci-lint` và `sqlc diff` trong `gateway/`, rồi chạy `tests/contract` với Gateway Go
+đứng trước Gateway Python. Máy chưa cài Go thì bước này hiện `SKIP` kèm lý do.
+Đổi `gateway/queries/` hoặc `migrations/` thì chạy `sqlc generate` trong `gateway/`, không sửa tay file trong `internal/store/`.
 CI chạy thêm `-race`, một lượt fuzz ngắn cho hàm che PII và `govulncheck`.
 
 Danh sách đường dẫn test nằm ở `TEST_PATHS` trong script và `testpaths` trong `pytest.ini`, nên `pytest` trần
@@ -44,7 +49,7 @@ Cài đặt một lần:
 1. `pip install -r requirements.txt -r requirements-security.txt` và `npm --prefix client ci`.
 2. Docker: dùng Docker native, hoặc Docker Engine trong WSL2 trên Windows — script tự gọi
    `wsl docker` khi Windows không có lệnh `docker`, và giữ WSL không tự tắt trong lúc chạy.
-3. Nếu sửa `gateway/`: Go 1.27.5 và `golangci-lint` 2.16.0, cả hai có trong `PATH`.
+3. Nếu sửa `gateway/`: Go 1.27.5, `golangci-lint` 2.16.0 và `sqlc` 1.32.0, cả ba có trong `PATH`.
 4. Trong `.env`, đặt `P135_TEST_POSTGRES_URL` và `P135_TEST_REDIS_URL` tới một database **riêng cho test** (xem `.env.example`).
 
 ```bash

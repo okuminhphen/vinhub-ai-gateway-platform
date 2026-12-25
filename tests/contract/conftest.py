@@ -1,19 +1,22 @@
 """Dựng một Gateway thật và dữ liệu thử cho kiểm thử hợp đồng.
 
 Test chỉ nói chuyện với Gateway qua HTTP, nên cùng một bộ test dùng được cho mọi bản Gateway.
-PostgreSQL và Redis là thật; hãng model và router IRT là `MockUpstream`.
+PostgreSQL và Redis là thật; hãng model và router IRT là `MockUpstream`. Với `--gateway go`, Gateway Go đứng trước
+Gateway Python và nhận mọi request `/v1`.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
@@ -72,10 +75,23 @@ class Harness:
     upstream: MockUpstream
     admin: dict[str, str]
     names: Iterator[int] = field(default_factory=count)
+    # FastAPI, nơi phục vụ Management API. Mặc định cũng là Gateway đang thử.
+    backend: httpx.Client | None = None
+
+    def __post_init__(self) -> None:
+        self.backend = self.backend or self.http
+
+    def forwarded(self) -> int:
+        """Số request mà Gateway Go đã chuyển sang Python."""
+        if self.http is self.backend:
+            return 0
+        counts = re.findall(r'^gateway_http_request_duration_seconds_count\{forwarded="true".*\} (\d+)$',
+                            self.http.get("/metrics").text, re.MULTILINE)
+        return sum(map(int, counts))
 
     def manage(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         """Gọi Management API bằng tài khoản Admin."""
-        response = self.http.request(method, f"/api/v1{path}", json=body, headers=self.admin)
+        response = self.backend.request(method, f"/api/v1{path}", json=body, headers=self.admin)
         assert response.is_success, response.text
         return response.json() if response.content else None
 
@@ -121,14 +137,14 @@ class Harness:
         path = f"/api/v1/requests/{response.headers['x-request-id']}"
 
         def read() -> dict[str, Any] | None:
-            found = self.http.get(path, headers=self.admin)
+            found = self.backend.get(path, headers=self.admin)
             assert found.status_code in (200, 404), found.text
             return found.json() if found.is_success else None
 
         return wait_for(read, "Trace was never stored")
 
     def trace_ids(self, app: App) -> list[str]:
-        page = self.http.get("/api/v1/requests", params={"application_id": app.id}, headers=self.admin)
+        page = self.backend.get("/api/v1/requests", params={"application_id": app.id}, headers=self.admin)
         assert page.is_success, page.text
         return [item["id"] for item in page.json()["items"]]
 
@@ -148,9 +164,9 @@ def _free_port() -> int:
 
 
 @contextmanager
-def _process(command: list[str], env: dict[str, str], workdir: Path, url: str) -> Iterator[None]:
+def _process(name: str, command: list[str], env: dict[str, str], workdir: Path, url: str) -> Iterator[httpx.Client]:
     """Chạy một Gateway tới khi `/health` trả 200. Chạy ngoài thư mục repo để không đọc `.env` của máy."""
-    log_path = workdir / "gateway.log"
+    log_path = workdir / f"{name}.log"
     with log_path.open("wb") as log, subprocess.Popen(
         command, env=env, cwd=workdir, stdout=log, stderr=subprocess.STDOUT,
     ) as process:
@@ -165,7 +181,8 @@ def _process(command: list[str], env: dict[str, str], workdir: Path, url: str) -
                 if process.poll() is not None or time.monotonic() > deadline:
                     raise AssertionError(f"Gateway did not start:\n{log_path.read_text('utf-8', 'replace')[-4000:]}")
                 time.sleep(0.2)
-            yield
+            with httpx.Client(base_url=url, timeout=30, trust_env=False) as client:
+                yield client
         finally:
             process.terminate()
             try:
@@ -173,6 +190,18 @@ def _process(command: list[str], env: dict[str, str], workdir: Path, url: str) -
             except subprocess.TimeoutExpired:
                 process.kill()
     assert EGRESS_MARKER not in log_path.read_text("utf-8", "replace"), "Gateway tried to leave this machine"
+
+
+@contextmanager
+def _go_gateway(env: dict[str, str], workdir: Path, backend: str) -> Iterator[httpx.Client]:
+    go = shutil.which("go")
+    assert go, "Install Go to test the Go gateway"
+    binary = workdir / "gateway.exe"  # Windows cần đuôi này, hệ khác bỏ qua
+    subprocess.run([go, "build", "-o", str(binary), "./cmd/gateway"], cwd=ROOT / "gateway", check=True)
+    address = f"127.0.0.1:{_free_port()}"
+    env = env | {"GATEWAY_ADDRESS": address, "AI_SERVICE_URL": backend}
+    with _process("go", [str(binary)], env, workdir, f"http://{address}") as client:
+        yield client
 
 
 @pytest.fixture(scope="session")
@@ -215,12 +244,13 @@ def running_gateway(
             # Ngắt mạch đếm chung cho mọi test; mở ngắn để một test làm lỗi provider không ảnh hưởng test sau.
             "F01_CIRCUIT_OPEN_SECONDS": "1",
         } | {name: f"synthetic-{name.lower()}" for name in _PROVIDER_KEYS}
-        module = {"python": "tests.contract.python_gateway"}[request.config.getoption("--gateway")]
-        command = [sys.executable, "-m", module, "--port", str(port)]
-        with _process(command, env, workdir, url), httpx.Client(base_url=url, timeout=30, trust_env=False) as http:
-            login = http.post("/api/v1/auth/login", json=dict(zip(("email", "password"), ADMIN, strict=True)))
+        command = [sys.executable, "-m", "tests.contract.python_gateway", "--port", str(port)]
+        in_front = (_go_gateway(env, workdir, url) if request.config.getoption("--gateway") == "go" else nullcontext())
+        with _process("python", command, env, workdir, url) as backend, in_front as go:
+            login = backend.post("/api/v1/auth/login", json=dict(zip(("email", "password"), ADMIN, strict=True)))
             assert login.is_success, login.text
-            yield Harness(http, upstream, {"Authorization": f"Bearer {login.json()['access_token']}"})
+            admin = {"Authorization": f"Bearer {login.json()['access_token']}"}
+            yield Harness(go or backend, upstream, admin, backend=backend)
         redis.delete(TRACE_STREAM)
 
 
@@ -228,3 +258,12 @@ def running_gateway(
 def gateway(running_gateway: Harness) -> Harness:
     running_gateway.upstream.reset()
     return running_gateway
+
+
+@pytest.fixture
+def answered_without_python(request: pytest.FixtureRequest, gateway: Harness) -> Iterator[None]:
+    """Gateway Go phải tự trả lời mọi request của test, trừ test có đánh dấu `routed`."""
+    before = gateway.forwarded()
+    yield
+    if request.node.get_closest_marker("routed") is None:
+        assert gateway.forwarded() == before

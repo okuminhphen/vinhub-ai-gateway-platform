@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -19,16 +20,21 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-func newTestServer(t *testing.T) (http.Handler, *bytes.Buffer) {
+func newTestServer(t *testing.T, changes ...func(*Options)) (http.Handler, *bytes.Buffer) {
 	t.Helper()
 	log := &bytes.Buffer{}
-	return NewHandler(slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))), log
+	logger := slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	options := Options{Logger: logger, AIService: &url.URL{Scheme: "http", Host: "127.0.0.1:1"}, Keys: fakeKeys{}, Limits: &fakeLimits{}}
+	for _, change := range changes {
+		change(&options)
+	}
+	return NewHandler(options), log
 }
 
 func call(handler http.Handler, method, target string, body string) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
-	request.Header.Set("Authorization", "Bearer gw_secret-key")
+	request.Header.Set("Authorization", testKey)
 	handler.ServeHTTP(response, request)
 	return response
 }
@@ -81,7 +87,7 @@ func TestLogsAndMetricsHoldNoRequestData(t *testing.T) {
 			t.Errorf("%s reached the log or the metrics", secret)
 		}
 	}
-	for _, want := range []string{`method="POST",route="unmatched",status="404"`, `method="OTHER"`, "go_goroutines", "process_"} {
+	for _, want := range []string{`method="POST",route="unmatched",status="404"`, `method="OTHER"`, `forwarded="false"`, "go_goroutines", "process_"} {
 		if !strings.Contains(metrics, want) {
 			t.Errorf("metrics lack %s", want)
 		}
