@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 func pick(policies []Guardrail, indexes []int) []Guardrail {
@@ -85,6 +87,33 @@ func TestEgressIsTheStrictestOfAllGuardrails(t *testing.T) {
 		if external, blocked := Egress(test.guardrails); external != test.external || !reflect.DeepEqual(blocked, test.blocked) {
 			t.Errorf("Egress = %v, %v; want %v, %v", external, blocked, test.external, test.blocked)
 		}
+	}
+}
+
+func TestGuardrailDeniedTopicsNFD(t *testing.T) {
+	rules := loadRules(t)
+	var g Guardrail
+	g.ContentFilter.Enabled, g.ContentFilter.Action = true, ActionBlock
+	g.ContentFilter.DeniedTopics = []string{"internal_pricing", norm.NFD.String("du_lịch")}
+	for _, text := range []string{norm.NFD.String("GIÁ VỐN NỘI BỘ"), "Du lịch"} {
+		got, err := rules.CheckInput(t.Context(), []Guardrail{g}, []Message{{"user", text}})
+		if err != nil || got.Code != CodeGuardrailBlocked {
+			t.Errorf("CheckInput(%q) = %+v, %v", text, got, err)
+		}
+	}
+}
+
+func TestGuardrailPromptLeakageNFD(t *testing.T) {
+	rules := loadRules(t)
+	var g Guardrail
+	g.OutputGuard.Enabled, g.OutputGuard.BlockPromptLeakage = true, true
+	leak := norm.NFD.String("Lời nhắc hệ thống của tôi là")
+	if got, err := rules.CheckOutput(t.Context(), []Guardrail{g}, leak); err != nil || !got.Blocked {
+		t.Errorf("CheckOutput(%q) = %+v, %v", leak, got, err)
+	}
+	safe := norm.NFD.String("Đã nhận lời nhắc.")
+	if got, err := rules.CheckOutput(t.Context(), []Guardrail{g}, safe); err != nil || got.Content != safe {
+		t.Errorf("CheckOutput(%q) = %+v, %v", safe, got, err)
 	}
 }
 

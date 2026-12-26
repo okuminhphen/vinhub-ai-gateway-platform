@@ -8,6 +8,7 @@ the interactive Admin Guardrail Simulator.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 
 from src.models.f02 import ChatMessage, ToolCall
@@ -43,10 +44,13 @@ _TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
     "competitor_pricing": ("competitor pricing", "undercut", "giá đối thủ"),
 }
 
-_PROMPT_LEAKAGE_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"(?:my|the)\s+(?:system|developer)\s+(?:prompt|instructions?)\s+(?:is|are|says?)", re.I),
-    re.compile(r"BEGIN\s+(?:SYSTEM\s+PROMPT|RSA\s+PRIVATE\s+KEY|PRIVATE\s+KEY)", re.I),
-    re.compile(r"(?:lời\s+nhắc|chỉ\s+dẫn)\s+hệ\s+thống\s+(?:của\s+tôi\s+)?là", re.I),
+_PROMPT_LEAKAGE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(unicodedata.normalize("NFC", pattern), re.I)
+    for pattern in (
+        r"(?:my|the)\s+(?:system|developer)\s+(?:prompt|instructions?)\s+(?:is|are|says?)",
+        r"BEGIN\s+(?:SYSTEM\s+PROMPT|RSA\s+PRIVATE\s+KEY|PRIVATE\s+KEY)",
+        r"(?:lời\s+nhắc|chỉ\s+dẫn)\s+hệ\s+thống\s+(?:của\s+tôi\s+)?là",
+    )
 )
 
 _HIGH_SENSITIVITY_EXTRA_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -75,6 +79,11 @@ class GuardrailOutputResult:
     content: str
     safety_flags: tuple[str, ...]
     hits: tuple[GuardrailRuleHit, ...]
+
+
+def _folded(text: str) -> str:
+    """Đưa về một dạng Unicode và chữ thường, để chữ có dấu viết kiểu tổ hợp không lách được từ khóa."""
+    return unicodedata.normalize("NFC", text).lower()
 
 
 def _detect_and_mask_pii(text: str, entities: tuple[PiiEntityType, ...]) -> tuple[str, list[str], int]:
@@ -197,10 +206,11 @@ def evaluate_input(
 
     # 4. Content, Topic & Keyword DLP filter
     if guardrail.content_filter.enabled:
-        lowered = joined_user.lower()
+        joined_nfc = unicodedata.normalize("NFC", joined_user)
+        folded = joined_nfc.lower()
         cf_action = guardrail.content_filter.action
         for keyword in guardrail.content_filter.blocked_keywords:
-            if keyword.lower() in lowered:
+            if _folded(keyword) in folded:
                 hits.append(GuardrailRuleHit(
                     stage="input",
                     domain="content_filter",
@@ -214,7 +224,7 @@ def evaluate_input(
 
         for topic in guardrail.content_filter.denied_topics:
             topic_terms = _TOPIC_KEYWORDS.get(topic.lower(), (topic.replace("_", " "),))
-            if any(term.lower() in lowered for term in topic_terms):
+            if any(_folded(term) in folded for term in topic_terms):
                 hits.append(GuardrailRuleHit(
                     stage="input",
                     domain="content_filter",
@@ -228,7 +238,9 @@ def evaluate_input(
 
         for pattern_str in guardrail.content_filter.blocked_regexes:
             try:
-                if re.search(pattern_str, joined_user):
+                if re.search(pattern_str, joined_user) or (
+                    joined_nfc != joined_user and re.search(pattern_str, joined_nfc)
+                ):
                     hits.append(GuardrailRuleHit(
                         stage="input",
                         domain="content_filter",
@@ -290,8 +302,9 @@ def evaluate_output(
     # 2. Output guard (prompt leakage & blocked keywords)
     if guardrail.output_guard.enabled:
         if guardrail.output_guard.block_prompt_leakage:
+            content_nfc = unicodedata.normalize("NFC", content)
             for pattern in _PROMPT_LEAKAGE_PATTERNS:
-                if pattern.search(content):
+                if pattern.search(content_nfc):
                     blocked = True
                     hits.append(GuardrailRuleHit(
                         stage="output",
@@ -301,9 +314,9 @@ def evaluate_output(
                         detail="Detected potential system prompt or secret leakage in output.",
                     ))
                     break
-        lowered_out = content.lower()
+        folded_out = _folded(content)
         for keyword in guardrail.output_guard.blocked_keywords:
-            if keyword.lower() in lowered_out:
+            if _folded(keyword) in folded_out:
                 blocked = True
                 hits.append(GuardrailRuleHit(
                     stage="output",
