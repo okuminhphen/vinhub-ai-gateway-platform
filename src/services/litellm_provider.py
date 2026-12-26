@@ -8,6 +8,7 @@ import re
 import uuid
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
+from threading import Lock
 from typing import Any, Literal
 
 import httpx
@@ -118,6 +119,22 @@ class ModelBinding:
 
 
 OPENAI_LUNA_MODEL = "gpt-6-luna"
+_GEMINI_REGISTRATION_LOCK = Lock()
+
+
+def _register_gemini_model(model: str) -> None:
+    """LiteLLM gộp lời nhắc hệ thống vào tin nhắn người dùng nếu chưa biết model."""
+    import litellm
+
+    with _GEMINI_REGISTRATION_LOCK:
+        if model in litellm.model_cost:
+            return
+        # register_model có thể bỏ hậu tố phiên bản như -001 rồi ghi đè model gốc.
+        if litellm.utils.cached_cost_map_key(model, "gemini") in litellm.model_cost:
+            return
+        litellm.register_model({model: {
+            "litellm_provider": "gemini", "mode": "chat", "supports_system_messages": True,
+        }})
 
 
 def openai_reasoning_model(model_name: str) -> bool:
@@ -366,19 +383,22 @@ class LiteLLMProvider:
             # Model OpenAI chưa có trong danh sách của LiteLLM (gpt-6.2-*) bị coi là không nhận tool_choice, và
             # LiteLLM báo lỗi trước khi gửi. Không dùng drop_params vì nó bỏ tool_choice mà không báo.
             options["allowed_openai_params"] = ["tool_choice"]
+        prefix = "openai" if binding.vendor in OPENAI_COMPATIBLE_VENDORS else binding.vendor
+        model = f"{prefix}/{binding.model_name}"
+        if binding.vendor == "gemini":
+            _register_gemini_model(model)
         temperature = body.get("temperature")
         if temperature is not None and not _rejects_temperature(binding):
             if binding.vendor != "gemini" or "temperature" in (
-                litellm.get_supported_openai_params(model=f"gemini/{binding.model_name}") or ()
+                litellm.get_supported_openai_params(model=model) or ()
             ):
                 options["temperature"] = temperature
 
         # Keep the API version in the explicit Gemini base URL sent to LiteLLM.
         base_url = _VENDOR_ENDPOINTS[binding.vendor]
-        prefix = "openai" if binding.vendor in OPENAI_COMPATIBLE_VENDORS else binding.vendor
         try:
             result = await litellm.acompletion(
-                model=f"{prefix}/{binding.model_name}", messages=messages, api_base=base_url,
+                model=model, messages=messages, api_base=base_url,
                 api_key=binding.api_key, timeout=binding.timeout_seconds, num_retries=0, max_retries=0,
                 stream=False, **{"no-log": True}, **options,
             )

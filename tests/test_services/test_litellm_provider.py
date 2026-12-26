@@ -274,6 +274,68 @@ def _fake_transport(monkeypatch, behaviour):
         monkeypatch.setattr(module.AsyncClient, "send", transport(module))
 
 
+async def _gemini_body(monkeypatch, model, **options):
+    bodies = []
+
+    def response(module, request):
+        bodies.append(json.loads(request.content))
+        return module.Response(200, request=request, json={
+            "candidates": [{
+                "content": {"role": "model", "parts": [{"text": "{}"}]}, "finishReason": "STOP",
+            }],
+            "usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 1, "totalTokenCount": 10},
+        })
+
+    _fake_transport(monkeypatch, response)
+    binding = ModelBinding("gemini", model, "synthetic-secret", 256, 8, 2048)
+    payload = json.dumps({"messages": [
+        {"role": "system", "content": "Trả lời ngắn gọn."},
+        {"role": "user", "content": "Mấy giờ rồi?"},
+    ], "temperature": 0.3, **options})
+    await LiteLLMProvider({"m1": binding}).invoke("m1", payload)
+    [body] = bodies
+    return body
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["gemini-4-neon", "gemini-4-carbon", "gemini-5-test", "gemini-4-hydrogen"])
+async def test_gemini_keeps_system_instruction_out_of_contents(monkeypatch, model):
+    body = await _gemini_body(monkeypatch, model)
+    assert body["system_instruction"] == {"parts": [{"text": "Trả lời ngắn gọn."}]}
+    assert body["contents"] == [{"role": "user", "parts": [{"text": "Mấy giờ rồi?"}]}]
+
+
+@pytest.mark.asyncio
+async def test_gemini_version_does_not_overwrite_known_model(monkeypatch):
+    import litellm
+
+    key = "gemini/gemini-4-hydrogen"
+    original = litellm.model_cost[key]
+    body = await _gemini_body(monkeypatch, "gemini-4-hydrogen-001")
+    assert body["system_instruction"] == {"parts": [{"text": "Trả lời ngắn gọn."}]}
+    assert litellm.model_cost[key] is original
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_tools", [False, True])
+async def test_gemini_neon_matches_hydrogen_on_wire(monkeypatch, with_tools):
+    schema = {"type": "object", "properties": {"hour": {"type": "integer"}}}
+    options = {
+        "tools": [{"type": "function", "function": {"name": "get_time"}}],
+        "tool_choice": "required",
+        "response_format": {"type": "json_schema", "json_schema": {"name": "time", "schema": schema}},
+    } if with_tools else {}
+    hydrogen = await _gemini_body(monkeypatch, "gemini-4-hydrogen", **options)
+    neon = await _gemini_body(monkeypatch, "gemini-4-neon", **options)
+    assert neon == hydrogen
+    generation = hydrogen["generationConfig"]
+    assert generation["thinkingConfig"] == {"includeThoughts": True, "thinkingLevel": "low"}
+    assert generation["temperature"] == 0.3
+    if with_tools:
+        assert hydrogen["tools"][0]["function_declarations"][0]["name"] == "get_time"
+        assert generation["response_json_schema"] == schema
+
+
 async def _failure(vendor):
     model = _VENDOR_MODELS[vendor]
     adapter = LiteLLMProvider({"m1": ModelBinding(vendor, model, "synthetic-secret", 256, 8, 2048)})

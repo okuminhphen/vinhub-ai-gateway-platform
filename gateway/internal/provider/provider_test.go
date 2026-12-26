@@ -117,7 +117,6 @@ func TestRequestsMatchPython(t *testing.T) {
 			sent.path, sent.header = r.URL.Path, r.Header
 			sent.body, _ = io.ReadAll(r.Body)
 		})
-		separated := map[string]map[string]any{}
 		for _, want := range readGolden[struct {
 			Case            string         `json:"case"`
 			Model           string         `json:"model"`
@@ -133,16 +132,6 @@ func TestRequestsMatchPython(t *testing.T) {
 					t.Errorf("%s %s: sent %s, %v; want an unknown error and no call", want.Model, want.Case, sent.body, err)
 				}
 				continue
-			}
-			// LiteLLM chưa biết hai model Gemini 4 này nhận lời nhắc hệ thống nên gửi nó như lời của người dùng. Go gửi như
-			// với gemini-4-hydrogen.
-			switch want.Model {
-			case "gemini-4-hydrogen":
-				separated[want.Case] = want.Request.Body
-			case "gemini-4-neon", "gemini-4-carbon":
-				if separated[want.Case]["system_instruction"] != nil {
-					want.Request.Body = separated[want.Case]
-				}
 			}
 
 			if path := "/" + string(vendor) + want.Request.Path; sent.path != path {
