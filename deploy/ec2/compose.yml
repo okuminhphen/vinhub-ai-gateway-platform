@@ -88,6 +88,8 @@ services:
         host_ip: ${EC2_PROXY_BIND_HOST:?set EC2_PROXY_BIND_HOST to the host loopback}
     volumes:
       - ./nginx/internal.conf:/etc/nginx/conf.d/default.conf:ro
+      # Gắn cả thư mục: gắn riêng một file thì container không thấy file mới khi trình soạn thảo thay file đó.
+      - ./nginx/gateway:/etc/nginx/gateway:ro
 
 volumes:
   postgres-data:
