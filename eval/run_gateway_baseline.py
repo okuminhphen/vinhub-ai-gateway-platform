@@ -35,7 +35,7 @@ CATALOG = {
     "deepseek-v4-flash": "irt_deepseek-deepseek-v4-flash", "claude-sonnet-5-5": "irt_anthropic-claude-sonnet-5-5",
 }
 MARK = re.compile(r"mã (r\d+x)")
-PROVIDER_DELAY_S, ROUTER_DELAY_S = 0.3, 0.02
+PROVIDER_DELAY_S, ROUTER_DELAY_S = float(os.getenv("PROVIDER_DELAY_S", "0.3")), 0.02
 RAMP_S = 3.0
 # Câu hỏi cỡ request thật của ứng dụng hỗ trợ khách hàng, có một email và một số điện thoại để bộ che làm việc.
 SYSTEM = (

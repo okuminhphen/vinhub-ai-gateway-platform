@@ -219,12 +219,13 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 ## Chặng F. Chuyển traffic
 
-- [ ] **T26. Cấu hình triển khai và đường lui** · M · Cần trước: E · SC-013-07
+- [x] **T26. Cấu hình triển khai và đường lui** · M · Cần trước: E · SC-013-07
   - Thêm Gateway Go vào Docker Compose, chia tỷ lệ bằng Nginx, tài khoản PostgreSQL chỉ đọc cho Go.
   - Xong khi:
     - Diễn tập trên máy: từ 100% Go về 0% trong một phút, không rớt request đang chạy.
     - Có hướng dẫn từng lệnh để tăng, giảm và kiểm tra.
-  - File: `deploy/ec2/compose.yml`, `deploy/ec2/nginx/`, `deploy/ec2/env.example`, `docs/deploy/go-gateway-cutover.md`
+  - Kết quả 27/12/2026: về 0% trong khoảng hai giây, không rớt request. Xem [hướng dẫn và kết quả diễn tập](../../docs/deploy/go-gateway-cutover.md).
+  - File: `deploy/ec2/compose.gateway.yml`, `deploy/ec2/go-share.sh`, `deploy/ec2/nginx/`, `deploy/ec2/postgres/gateway-role.sql`, `deploy/ec2/env.example`, `eval/rehearse_go_cutover.py`, `docs/deploy/go-gateway-cutover.md`
 
 - [ ] **T27. Tăng traffic 5%, 25%, 50%, 100%** · Cần trước: T26 · SC-013-06
   - Chủ repo duyệt từng mức. Trước mức 5% có một lượt thử ngắn với model thật, cũng cần duyệt vì tốn tiền.
