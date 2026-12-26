@@ -40,7 +40,7 @@ class Backend(Harness):
 
 
 @pytest.fixture
-def backend(postgres_settings, monkeypatch):
+def backend(postgres_settings, monkeypatch, tmp_path):
     url = postgres_settings.database_url
     migrate(url)
     with open_postgres(url) as conn:
@@ -52,6 +52,8 @@ def backend(postgres_settings, monkeypatch):
     monkeypatch.setenv("INTERNAL_AUTH_PUBLIC_KEYS", PUBLIC)
     monkeypatch.setenv("POLICY_CACHE_TTL_S", "5")
     monkeypatch.setenv("REDIS_URL", os.getenv("P135_TEST_REDIS_URL", ""))
+    monkeypatch.setenv("TRACE_ASYNC_ENABLED", "true")
+    monkeypatch.setenv("TRACE_SPOOL_PATH", str(tmp_path / "traces.jsonl"))
     get_settings.cache_clear()
     with TestClient(app) as client:
         login = client.post("/api/v1/auth/login", json={"email": ADMIN[0], "password": ADMIN[1]})
@@ -183,6 +185,10 @@ def test_reasons_go_must_hand_the_request_to_python(backend, monkeypatch):
         "live": ["routing_experiment"], "faulty": ["fault_injection"],
     }
     assert backend.config(cached.id)["activation_id"]
+
+    # Không có luồng này thì trace Go gửi qua Redis nằm lại đó, không ai ghi vào PostgreSQL.
+    monkeypatch.setattr(gateway, "trace_pipeline", None)
+    assert backend.config(plain.id)["unsupported"] == ["trace_pipeline"]
 
 
 def test_vendor_without_a_go_adapter_only_matters_when_allowed(backend):

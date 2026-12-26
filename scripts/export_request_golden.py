@@ -5,7 +5,8 @@ Chạy từ thư mục gốc của repo:
     python -m scripts.export_request_golden           # sinh lại mẫu
     python -m scripts.export_request_golden --check   # báo lỗi nếu mẫu đã cũ
 
-Câu trả lời lấy từ chính route FastAPI. Request đi tới bước chọn policy thì ghi là được nhận (`error` là null).
+Câu trả lời lấy từ chính route FastAPI. Request đi tới bước chọn policy thì `error` là null và `request` là những gì
+Gateway hiểu được từ body.
 """
 
 from __future__ import annotations
@@ -37,7 +38,25 @@ ACCEPTED = 418
 class _Gateway(Gateway):
     """Dừng ngay trước bước chọn policy: từ đó trở đi không còn là kiểm tra request."""
 
-    async def _resolve(self, *args: Any, **kwargs: Any) -> Any:
+    understood: dict[str, Any]
+
+    async def route(self, caller: Any, messages: Any, temperature: float | None, *, model: str = "auto", **kwargs: Any) -> dict:
+        self.understood = {"model": model, "temperature": temperature}
+        return await super().route(caller, messages, temperature, model=model, **kwargs)
+
+    async def _resolve(
+        self, caller: Any, messages: Any, at: Any, *, max_output_tokens: int | None = None, options: Any = None,
+    ) -> Any:
+        self.understood |= {
+            # Go giữ số nguyên 64 bit. Lớn hơn mức này thì trần của server vẫn thắng.
+            "max_output_tokens": max_output_tokens and min(max_output_tokens, 2**63 - 1),
+            "messages": [
+                [message.role, message.content, message.tool_call_id or "",
+                 [[call.id, call.function.name, call.function.arguments] for call in message.tool_calls]]
+                for message in messages
+            ],
+            "options": json.dumps(options.body(), ensure_ascii=False) if options else "",
+        }
         raise RoutingError(ACCEPTED, "ACCEPTED", "accepted")
 
 
@@ -211,17 +230,17 @@ def bodies(random_cases: int, seed: int = 13) -> Iterator[str]:
 
 # --- So với Python ---------------------------------------------------------------------------------------------------
 
-def answer(client: TestClient, body: str) -> dict[str, Any] | None:
+def answer(client: TestClient, body: str) -> dict[str, Any]:
     response = client.post("/v1/chat/completions", content=body.encode(), headers={"content-type": "application/json"})
     if response.status_code == ACCEPTED:
-        return None
+        return {"error": None, "request": client.app.state.gateway.understood}
     error = response.json()["error"]
-    return {"status": response.status_code, **{key: error[key] for key in ("code", "message", "param") if key in error}}
+    return {"error": {"status": response.status_code, **{key: error[key] for key in ("code", "message", "param") if key in error}}}
 
 
 def build(random_cases: int, seed: int = 13) -> str:
     client = _client()
-    cases = [{"body": body, "error": answer(client, body)} for body in dict.fromkeys(bodies(random_cases, seed))]
+    cases = [{"body": body} | answer(client, body) for body in dict.fromkeys(bodies(random_cases, seed))]
     return "[\n" + ",\n".join(json.dumps(case) for case in cases) + "\n]\n"
 
 

@@ -11,6 +11,7 @@ from tests.contract.mock_upstream import ROUTER_PATH
 from tests.contract.python_gateway import EGRESS_MARKER, is_local
 
 
+@pytest.mark.usefixtures("answered_without_python")
 def test_request_goes_through_real_gateway(gateway: Harness) -> None:
     app = gateway.app("gpt-5.6-luna", "gemini-3.1-flash-lite")
 

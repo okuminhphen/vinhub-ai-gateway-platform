@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from scripts.export_provider_golden import CASES, MODELS, OUTPUT, outdated
+from scripts.export_provider_golden import MODELS, OUTPUT, cases_for, outdated
 
 
 def test_samples_match_the_current_code() -> None:
@@ -24,7 +24,7 @@ def test_every_case_is_recorded_without_a_key(vendor: str) -> None:
 
     assert "synthetic-key" not in text
     assert [(row["model"], row["case"]) for row in json.loads(text)] == [
-        (model, case) for model in MODELS[vendor] for case in CASES
+        (model, case) for model in MODELS[vendor] for case in cases_for(vendor)
     ]
 
 

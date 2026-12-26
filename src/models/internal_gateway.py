@@ -24,6 +24,7 @@ UnsupportedReason = Literal[
     "unsupported_vendor",  # app được phép gọi model của hãng ngoài GatewayVendor
     "response_cache",  # Gateway Go chưa đọc và ghi cache phản hồi
     "fault_injection",  # app thử lỗi trong F01_FAULT_INJECTION_APP_IDS
+    "trace_pipeline",  # TRACE_ASYNC_ENABLED đang tắt nên không ai đọc trace mà Go gửi qua Redis
 ]
 
 

@@ -12,6 +12,8 @@ from tests.contract.conftest import DEFAULT_MODEL, Harness, model_id, wait_for
 from tests.contract.mock_upstream import Reply
 from tests.contract.test_entry import CALL, TOOL, USER, assert_error
 
+pytestmark = pytest.mark.usefixtures("answered_without_python")
+
 QWEN, LUNA, GEMINI, DEEPSEEK, SONNET = (
     "qwen-flash", "gpt-5.6-luna", "gemini-3.1-flash-lite", "deepseek-v4-flash", "claude-sonnet-5-5",
 )
@@ -112,8 +114,10 @@ class TestAnswer:
         assert plain.json()["choices"][0]["message"]["content"] == '```json\n{"a": 1}\n```'
         assert structured.json()["choices"][0]["message"]["content"] == '{"a": 1}'
 
-    @pytest.mark.xfail(strict=True, reason="LiteLLM điền usage bằng 0 khi hãng không gửi, nên chi phí thành 0 USD")
-    def test_missing_usage_leaves_cost_unknown(self, gateway: Harness) -> None:
+    def test_missing_usage_leaves_cost_unknown(self, gateway: Harness, request: pytest.FixtureRequest) -> None:
+        if gateway.http is gateway.backend:
+            reason = "LiteLLM điền usage bằng 0 khi hãng không gửi, nên chi phí thành 0 USD"
+            request.applymarker(pytest.mark.xfail(strict=True, reason=reason))
         gateway.upstream.script(LUNA, Reply(usage=None))
 
         body = gateway.chat(gateway.app(LUNA)).json()
@@ -415,6 +419,7 @@ class TestTools:
         assert (response.status_code, response.json()["error"]["code"]) == (502, "OUTPUT_TOKEN_LIMIT")
 
 
+@pytest.mark.routed
 class TestCache:
     POLICY = {"response_cache": {"enabled": True, "ttl_seconds": 60, "data_classification": "synthetic"}}
 

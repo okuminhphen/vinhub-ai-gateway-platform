@@ -1,4 +1,4 @@
-"""Máy chủ HTTP giả cho năm hãng model và router IRT.
+"""Máy chủ HTTP giả cho năm hãng model, router IRT và Langfuse.
 
 Gateway cần thử gọi tới đây như gọi hãng thật. Mọi request nhận được đều được ghi lại, nên test kiểm tra
 được cả nội dung đã rời Gateway. Mỗi model trả lời theo hàng đợi đặt bằng `script`; hết hàng đợi thì
@@ -13,6 +13,7 @@ import threading
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field, replace
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -27,6 +28,7 @@ VENDOR_PATHS = {
     "https://generativelanguage.googleapis.com/v1beta": "/gemini",
 }
 ROUTER_PATH = "/router"
+LANGFUSE_PATH = "/langfuse"
 
 # Bốn model rẻ nhất thuộc bốn hãng và một model đắt, đủ để thử thứ tự dự phòng. Rẻ trước, đắt sau.
 ROUTER_MODELS = ("qwen-flash", "gpt-5.6-luna", "gemini-3.1-flash-lite", "deepseek-v4-flash", "claude-sonnet-5-5")
@@ -103,6 +105,7 @@ class MockUpstream:
         with self._lock:
             self.calls: list[Call] = []
             self.router = RouterState()
+            self.spans: list[dict[str, Any]] = []
             self._scripts: dict[str, deque[Reply]] = defaultdict(deque)
 
     def script(self, model: str, *replies: Reply) -> None:
@@ -114,8 +117,13 @@ class MockUpstream:
 
     def sent(self) -> str:
         """Toàn bộ nội dung đã rời Gateway, để kiểm tra không có dữ liệu gốc."""
-        bodies = [call.body for call in self.calls] + self.router.routes + self.router.latencies
+        bodies = [call.body for call in self.calls] + self.router.routes + self.router.latencies + self.spans
         return json.dumps(bodies, ensure_ascii=False)
+
+    def telemetry(self, request_id: str) -> list[dict[str, Any]]:
+        """Các span Langfuse đã nhận của một request."""
+        trace_id = sha256(request_id.encode()).hexdigest()[:32]
+        return [span for span in list(self.spans) if span["traceId"] == trace_id]
 
     def router_accepts(self, path: str, token: str | None) -> bool:
         if path == "/health" or not self._verifier.configured:
@@ -167,6 +175,12 @@ class _Handler(BaseHTTPRequestHandler):
         if path.startswith(f"{ROUTER_PATH}/"):
             if self._router_accepts():
                 self._router(path.removeprefix(ROUTER_PATH), body)
+            return
+        if path == f"{LANGFUSE_PATH}/api/public/otel/v1/traces":
+            self.owner.spans.extend(
+                span for resource in body["resourceSpans"] for scope in resource["scopeSpans"] for span in scope["spans"]
+            )
+            self._send(200, {})
             return
         gemini = _GEMINI_PATH.search(path)
         model = gemini.group(1) if gemini else body.get("model", "")

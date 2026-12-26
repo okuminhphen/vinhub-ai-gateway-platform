@@ -1,0 +1,1500 @@
+[
+ {
+  "case": "text",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "stop",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "several_parts",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời \"}, {\"text\": \"nắng\", \"thoughtSignature\": \"c2ln\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "stop",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "thoughts",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Nghĩ\", \"thought\": true}, {\"text\": \"Trời nắng\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"thoughtsTokenCount\": 5, \"totalTokenCount\": 65}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "stop",
+   "usage": [
+    20,
+    45
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "thoughts_counted_in_answer",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60, \"thoughtsTokenCount\": 5}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "stop",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "only_thoughts",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Nghĩ\", \"thought\": true}]}, \"finishReason\": \"MAX_TOKENS\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"thoughtsTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "output_token_limit",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "tool_use_tokens",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"toolUsePromptTokenCount\": 7, \"totalTokenCount\": 67}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "stop",
+   "usage": [
+    27,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "cached_tokens",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60, \"cachedContentTokenCount\": 10}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "stop",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "thinking_tags",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"<think>a</think>Trời nắng\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "<think>a</think>Trời nắng",
+   "finish_reason": "stop",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "no_finish",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "stop",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "cut_by_length",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"MAX_TOKENS\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "length",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "finish_safety",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"SAFETY\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "finish_recitation",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"RECITATION\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "finish_language",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"LANGUAGE\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "content_filter",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "finish_other",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"OTHER\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "content_filter",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "finish_blocklist",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"BLOCKLIST\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "finish_prohibited_content",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"PROHIBITED_CONTENT\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "finish_spii",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"SPII\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "finish_synthetic",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"SYNTHETIC\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "Trời nắng",
+   "finish_reason": "stop",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "malformed_function_call",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Xem thời tiết",
+      "parameters": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "city"
+       ],
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Tên thành phố"
+        },
+        "days": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "minimum": 1
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "c",
+          "f"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "get_time"
+     }
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": []}, \"finishReason\": \"MALFORMED_FUNCTION_CALL\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "no_parts",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"content\": {\"role\": \"model\"}, \"finishReason\": \"MAX_TOKENS\"}], \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "output_token_limit",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "no_content",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"finishReason\": \"STOP\"}], \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "empty_candidate",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0}], \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "no_candidates",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "prompt_blocked",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"promptFeedback\": {\"blockReason\": \"SAFETY\"}, \"usageMetadata\": {\"promptTokenCount\": 20, \"totalTokenCount\": 20}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    0
+   ]
+  }
+ },
+ {
+  "case": "no_usage",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\"}",
+  "outcome": {
+   "error": "unknown",
+   "status": null,
+   "usage": null
+  }
+ },
+ {
+  "case": "not_json",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "<html>synthetic</html>",
+  "outcome": {
+   "error": "unknown",
+   "status": null,
+   "usage": null
+  }
+ },
+ {
+  "case": "json_array",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "[]",
+  "outcome": {
+   "error": "unknown",
+   "status": null,
+   "usage": null
+  }
+ },
+ {
+  "case": "tool_call",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Xem thời tiết",
+      "parameters": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "city"
+       ],
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Tên thành phố"
+        },
+        "days": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "minimum": 1
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "c",
+          "f"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "get_time"
+     }
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"functionCall\": {\"name\": \"get_weather\", \"args\": {\"city\": \"Huế\", \"days\": 1.0}, \"id\": \"call_x\"}}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "",
+   "finish_reason": "tool_calls",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": [
+    {
+     "id": "call_x",
+     "name": "get_weather",
+     "arguments": "{\"city\": \"Huế\", \"days\": 1.0}"
+    }
+   ]
+  }
+ },
+ {
+  "case": "signed_tool_call",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Xem thời tiết",
+      "parameters": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "city"
+       ],
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Tên thành phố"
+        },
+        "days": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "minimum": 1
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "c",
+          "f"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "get_time"
+     }
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"functionCall\": {\"name\": \"get_weather\", \"args\": {\"city\": \"Huế\", \"days\": 1.0}, \"id\": \"call_x\"}, \"thoughtSignature\": \"c2lnbmF0dXJl\"}, {\"functionCall\": {\"name\": \"get_time\", \"args\": {}, \"id\": \"call_y\"}}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "",
+   "finish_reason": "tool_calls",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": [
+    {
+     "id": "call_x__thought__c2lnbmF0dXJl",
+     "name": "get_weather",
+     "arguments": "{\"city\": \"Huế\", \"days\": 1.0}"
+    },
+    {
+     "id": "call_y",
+     "name": "get_time",
+     "arguments": "{}"
+    }
+   ]
+  }
+ },
+ {
+  "case": "tool_call_with_text",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Xem thời tiết",
+      "parameters": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "city"
+       ],
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Tên thành phố"
+        },
+        "days": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "minimum": 1
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "c",
+          "f"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "get_time"
+     }
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Để tôi xem\"}, {\"functionCall\": {\"name\": \"get_weather\", \"args\": {\"city\": \"Huế\", \"days\": 1.0}, \"id\": \"call_x\"}}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "Để tôi xem",
+   "finish_reason": "tool_calls",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": [
+    {
+     "id": "call_x",
+     "name": "get_weather",
+     "arguments": "{\"city\": \"Huế\", \"days\": 1.0}"
+    }
+   ]
+  }
+ },
+ {
+  "case": "tool_call_without_id",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Xem thời tiết",
+      "parameters": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "city"
+       ],
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Tên thành phố"
+        },
+        "days": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "minimum": 1
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "c",
+          "f"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "get_time"
+     }
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"functionCall\": {\"name\": \"get_weather\", \"args\": {\"city\": \"Huế\", \"days\": 1.0}}}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "",
+   "finish_reason": "tool_calls",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": [
+    {
+     "id": "<generated>",
+     "name": "get_weather",
+     "arguments": "{\"city\": \"Huế\", \"days\": 1.0}"
+    }
+   ]
+  }
+ },
+ {
+  "case": "tool_call_cut_by_length",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Xem thời tiết",
+      "parameters": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "city"
+       ],
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Tên thành phố"
+        },
+        "days": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "minimum": 1
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "c",
+          "f"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "get_time"
+     }
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"functionCall\": {\"name\": \"get_weather\", \"args\": {\"city\": \"Huế\", \"days\": 1.0}, \"id\": \"call_x\"}}]}, \"finishReason\": \"MAX_TOKENS\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "",
+   "finish_reason": "tool_calls",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": [
+    {
+     "id": "call_x",
+     "name": "get_weather",
+     "arguments": "{\"city\": \"Huế\", \"days\": 1.0}"
+    }
+   ]
+  }
+ },
+ {
+  "case": "tool_call_not_requested",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"functionCall\": {\"name\": \"get_weather\", \"args\": {\"city\": \"Huế\", \"days\": 1.0}, \"id\": \"call_x\"}}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "empty_completion",
+   "status": null,
+   "usage": [
+    20,
+    40
+   ]
+  }
+ },
+ {
+  "case": "tool_call_bad_name",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Xem thời tiết",
+      "parameters": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "city"
+       ],
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Tên thành phố"
+        },
+        "days": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "minimum": 1
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "c",
+          "f"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "get_time"
+     }
+    }
+   ]
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"functionCall\": {\"name\": \"get weather\", \"args\": {\"city\": \"Huế\", \"days\": 1.0}, \"id\": \"call_x\"}}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "error": "unknown",
+   "status": null,
+   "usage": null
+  }
+ },
+ {
+  "case": "json_fenced",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ],
+   "response_format": {
+    "type": "json_object"
+   }
+  },
+  "status": 200,
+  "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"```json\\n{\\\"temp\\\": 31}\\n```\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\", \"usageMetadata\": {\"promptTokenCount\": 20, \"candidatesTokenCount\": 40, \"totalTokenCount\": 60}}",
+  "outcome": {
+   "content": "{\"temp\": 31}",
+   "finish_reason": "stop",
+   "usage": [
+    20,
+    40
+   ],
+   "tool_calls": []
+  }
+ },
+ {
+  "case": "status_400",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 400,
+  "body": "{\"error\": {\"code\": 400, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "bad_request",
+   "status": 400,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_401",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 401,
+  "body": "{\"error\": {\"code\": 401, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "auth",
+   "status": 401,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_402",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 402,
+  "body": "{\"error\": {\"code\": 402, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "rate_limited",
+   "status": 402,
+   "usage": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "case": "status_403",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 403,
+  "body": "{\"error\": {\"code\": 403, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "auth",
+   "status": 403,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_404",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 404,
+  "body": "{\"error\": {\"code\": 404, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "bad_request",
+   "status": 404,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_408",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 408,
+  "body": "{\"error\": {\"code\": 408, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "timeout",
+   "status": null,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_429",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 429,
+  "body": "{\"error\": {\"code\": 429, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "rate_limited",
+   "status": 429,
+   "usage": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "case": "status_500",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 500,
+  "body": "{\"error\": {\"code\": 500, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "server_error",
+   "status": 500,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_502",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 502,
+  "body": "{\"error\": {\"code\": 502, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "server_error",
+   "status": 502,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_503",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 503,
+  "body": "{\"error\": {\"code\": 503, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "server_error",
+   "status": 503,
+   "usage": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "case": "status_504",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 504,
+  "body": "{\"error\": {\"code\": 504, \"message\": \"synthetic upstream detail\", \"status\": \"SYNTHETIC\"}}",
+  "outcome": {
+   "error": "timeout",
+   "status": null,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_400_bad_key",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 400,
+  "body": "{\"error\": {\"code\": 400, \"message\": \"API key not valid. Please pass a valid API key.\", \"status\": \"INVALID_ARGUMENT\"}}",
+  "outcome": {
+   "error": "bad_request",
+   "status": 400,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_400_blocked",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 400,
+  "body": "{\"error\": {\"code\": 400, \"message\": \"The response was blocked.\", \"status\": \"INVALID_ARGUMENT\"}}",
+  "outcome": {
+   "error": "content",
+   "status": 400,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_429_quota",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 429,
+  "body": "{\"error\": {\"code\": 429, \"message\": \"Quota exceeded for metric\", \"status\": \"RESOURCE_EXHAUSTED\"}}",
+  "outcome": {
+   "error": "rate_limited",
+   "status": 429,
+   "usage": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "case": "status_500_text",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 500,
+  "body": "synthetic",
+  "outcome": {
+   "error": "server_error",
+   "status": 500,
+   "usage": null
+  }
+ },
+ {
+  "case": "status_503_overloaded",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 503,
+  "body": "{\"error\": {\"code\": 503, \"message\": \"The model is overloaded.\", \"status\": \"UNAVAILABLE\"}}",
+  "outcome": {
+   "error": "server_error",
+   "status": 503,
+   "usage": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "case": "connection_closed",
+  "vendor": "gemini",
+  "model": "gemini-4-hydrogen",
+  "payload": {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Thời tiết Hà Nội và Huế hôm nay?"
+    }
+   ]
+  },
+  "status": 200,
+  "body": null,
+  "outcome": {
+   "error": "connection",
+   "status": null,
+   "usage": null
+  }
+ }
+]

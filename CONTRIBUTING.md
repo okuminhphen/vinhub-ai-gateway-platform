@@ -36,6 +36,9 @@ dùng. Đổi regex che PII, nhận diện prompt injection, guardrail hoặc th
 `gateway/testdata/golden/completions.json` là các request đúng và sai kèm câu trả lời của Python. Đổi schema của
 `/v1/chat/completions` thì sửa cả `gateway/internal/httpapi/schema.go` và chạy `python -m scripts.export_request_golden`.
 
+`gateway/testdata/golden/budget/` và `routing/` ghi cách Python tính trần token, trần chi phí và chọn model. Đổi phần này ở
+Python thì sửa cả `gateway/internal/routing/` và chạy `python -m scripts.export_routing_golden`.
+
 Bước `go` chạy `go vet`, `go test`, `golangci-lint` và `sqlc diff` trong `gateway/`, rồi chạy `tests/contract` với Gateway Go
 đứng trước Gateway Python. Máy chưa cài Go thì bước này hiện `SKIP` kèm lý do.
 Đổi `gateway/queries/` hoặc `migrations/` thì chạy `sqlc generate` trong `gateway/`, không sửa tay file trong `internal/store/`.

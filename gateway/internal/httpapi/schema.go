@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
+
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/chat"
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/pyjson"
 )
 
 // Schema phải nhận và từ chối đúng những request mà CompletionRequest trong src/api/gateway.py nhận và từ chối.
@@ -22,34 +23,25 @@ var (
 )
 
 const (
-	maxModelLength      = 128
-	maxTools            = 128
-	maxToolCallIDLength = 32_768
+	maxModelLength = 128
+	maxTools       = 128
 	// Chuỗi demo trong src/services/live_demo.py. Gateway bỏ nó đi trước khi xét nội dung.
 	faultTag = "[simulate-timeout]"
 )
 
-var (
-	toolName   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	toolCallID = regexp.MustCompile(`^[A-Za-z0-9_.:+/=-]+$`)
-)
-
-// completionRequest là phần của body mà Gateway cần sau khi kiểm tra schema.
+// completionRequest là một body đúng schema.
 type completionRequest struct {
+	model           string
+	messages        []chat.Message
+	temperature     *float64
+	maxOutputTokens *int64
+	options         chat.Options
+
 	stream      bool
-	messages    []chatMessage
+	unsupported string   // tham số đầu tiên mà Gateway chưa hỗ trợ
 	tools       []string // tên các tool
 	toolChoice  string   // "none", "auto", "required", hoặc rỗng khi không nêu hay nêu tên hàm
 	chosenTool  string   // tên hàm trong tool_choice
-	unsupported string   // tham số cấp trên cùng mà Gateway chưa hỗ trợ
-}
-
-type chatMessage struct {
-	role        string
-	content     string
-	toolCalls   []string // ID các tool call
-	toolCallID  string
-	unsupported string // trường mà Gateway chưa hỗ trợ
 }
 
 // isJSON đọc Content-Type như FastAPI. Loại khác thì body bị coi là sai schema, dù nội dung có là JSON.
@@ -116,34 +108,27 @@ func (r *reader) check(ok bool) { r.invalid = r.invalid || !ok }
 func (r *reader) completion(raw json.RawMessage) completionRequest {
 	fields := r.object(raw, "model", "messages", "temperature", "stream", "max_tokens", "max_completion_tokens",
 		"tools", "tool_choice", "parallel_tool_calls", "response_format", "functions", "function_call")
-	model := utf8.RuneCountInString(r.text(fields["model"]))
-	r.check(model >= 1 && model <= maxModelLength)
-	r.temperature(fields["temperature"])
-	r.positive(fields["max_tokens"])
-	r.positive(fields["max_completion_tokens"])
-	if given(fields["parallel_tool_calls"]) {
-		r.boolean(fields["parallel_tool_calls"])
+	request := completionRequest{
+		model: r.text(fields["model"]), temperature: r.temperature(fields["temperature"]),
+		maxOutputTokens: smaller(r.positive(fields["max_tokens"]), r.positive(fields["max_completion_tokens"])),
 	}
-	r.responseFormat(fields["response_format"])
-
-	request := completionRequest{}
+	length := utf8.RuneCountInString(request.model)
+	r.check(length >= 1 && length <= maxModelLength)
 	if stream := fields["stream"]; stream != nil {
 		request.stream = r.boolean(stream)
 	}
+	r.toolOptions(fields, &request)
+	request.options.ResponseFormat = r.responseFormat(fields["response_format"])
+
 	messages := r.list(fields["messages"])
 	r.check(len(messages) >= 1)
-	for _, message := range messages {
-		request.messages = append(request.messages, r.message(message))
-	}
-	if given(fields["tools"]) {
-		tools := r.list(fields["tools"])
-		r.check(len(tools) <= maxTools)
-		for _, tool := range tools {
-			request.tools = append(request.tools, r.tool(tool))
+	for i, raw := range messages {
+		message, unsupported := r.message(raw)
+		request.messages = append(request.messages, message)
+		if unsupported != "" && request.unsupported == "" {
+			request.unsupported = fmt.Sprintf("messages[%d].%s", i, unsupported)
 		}
 	}
-	request.toolChoice, request.chosenTool = r.toolChoice(fields["tool_choice"])
-
 	if given(fields["function_call"]) {
 		request.unsupported = "function_call"
 		if kind(fields["function_call"]) == '"' {
@@ -161,10 +146,46 @@ func (r *reader) completion(raw json.RawMessage) completionRequest {
 	return request
 }
 
-func (r *reader) message(raw json.RawMessage) chatMessage {
+// toolOptions đọc tool và cách dùng tool. Không có tool thì hai trường còn lại không có nghĩa nên bị bỏ qua.
+func (r *reader) toolOptions(fields map[string]json.RawMessage, request *completionRequest) {
+	parallel := false
+	if given(fields["parallel_tool_calls"]) {
+		parallel = r.boolean(fields["parallel_tool_calls"])
+	}
+	request.toolChoice, request.chosenTool = r.toolChoice(fields["tool_choice"])
+	if !given(fields["tools"]) {
+		return
+	}
+	tools := r.list(fields["tools"])
+	r.check(len(tools) <= maxTools)
+	texts := make([]string, len(tools))
+	for i, raw := range tools {
+		tool := r.object(raw, "type", "function")
+		r.check(r.text(tool["type"]) == "function")
+		name, text := r.function(tool["function"], "parameters")
+		request.tools, texts[i] = append(request.tools, name), `{"type": "function", "function": `+text+`}`
+	}
+	if len(tools) == 0 {
+		return
+	}
+	request.options.Tools = json.RawMessage("[" + strings.Join(texts, ", ") + "]")
+	switch {
+	case request.toolChoice != "":
+		request.options.ToolChoice = json.RawMessage(pyjson.Quote(request.toolChoice))
+	case request.chosenTool != "":
+		request.options.ToolChoice = json.RawMessage(
+			`{"type": "function", "function": {"name": ` + pyjson.Quote(request.chosenTool) + `}}`)
+	}
+	if given(fields["parallel_tool_calls"]) {
+		request.options.ParallelToolCalls = json.RawMessage(strconv.FormatBool(parallel))
+	}
+}
+
+// message trả thêm tên trường mà Gateway chưa hỗ trợ.
+func (r *reader) message(raw json.RawMessage) (message chat.Message, unsupported string) {
 	fields := r.object(raw, "role", "content", "tool_calls", "function_call", "tool_call_id", "name")
-	message := chatMessage{role: r.text(fields["role"])}
-	r.check(slices.Contains([]string{"system", "user", "assistant", "tool", "function"}, message.role))
+	message.Role = r.text(fields["role"])
+	r.check(slices.Contains([]string{"system", "user", "assistant", "tool", "function"}, message.Role))
 	if given(fields["name"]) {
 		r.text(fields["name"])
 	}
@@ -174,11 +195,11 @@ func (r *reader) message(raw json.RawMessage) chatMessage {
 	case kind(content) == '[':
 		r.list(content)
 	default:
-		message.content = r.text(content)
+		message.Content = withoutFaultTag(r.text(content))
 	}
 	if given(fields["tool_calls"]) {
 		for _, call := range r.list(fields["tool_calls"]) {
-			message.toolCalls = append(message.toolCalls, r.toolCall(call))
+			message.ToolCalls = append(message.ToolCalls, r.toolCall(call))
 		}
 	}
 	hasFunctionCall := given(fields["function_call"])
@@ -187,42 +208,43 @@ func (r *reader) message(raw json.RawMessage) chatMessage {
 	}
 	hasID := given(fields["tool_call_id"])
 	if hasID {
-		message.toolCallID = r.toolCallID(fields["tool_call_id"])
+		message.ToolCallID = r.toolCallID(fields["tool_call_id"])
 	}
 
-	hasCall := len(message.toolCalls) > 0 || hasFunctionCall
-	r.check(!hasCall || message.role == "assistant")
-	r.check(hasID == (message.role == "tool"))
+	hasCall := len(message.ToolCalls) > 0 || hasFunctionCall
+	r.check(!hasCall || message.Role == "assistant")
+	r.check(hasID == (message.Role == "tool"))
 	r.check(given(content) || hasCall)
 
 	switch {
-	case message.role == "function":
-		message.unsupported = "role"
+	case message.Role == "function":
+		unsupported = "role"
 	case hasFunctionCall:
-		message.unsupported = "function_call"
-	case given(fields["name"]) && message.role != "tool":
-		message.unsupported = "name"
+		unsupported = "function_call"
+	case given(fields["name"]) && message.Role != "tool":
+		unsupported = "name"
 	case kind(content) == '[':
-		message.unsupported = "content"
+		unsupported = "content"
 	}
-	return message
+	return message, unsupported
 }
 
-func (r *reader) toolCall(raw json.RawMessage) (id string) {
+func withoutFaultTag(content string) string {
+	if !strings.Contains(content, faultTag) {
+		return content
+	}
+	return strip(strings.ReplaceAll(content, faultTag, ""))
+}
+
+func (r *reader) toolCall(raw json.RawMessage) chat.ToolCall {
 	fields := r.object(raw, "id", "type", "function")
 	if fields["type"] != nil {
 		r.check(r.text(fields["type"]) == "function")
 	}
 	function := r.object(fields["function"], "name", "arguments")
-	r.toolName(function["name"])
-	r.text(function["arguments"])
-	return r.toolCallID(fields["id"])
-}
-
-func (r *reader) tool(raw json.RawMessage) (name string) {
-	fields := r.object(raw, "type", "function")
-	r.check(r.text(fields["type"]) == "function")
-	return r.function(fields["function"], "parameters")
+	return chat.ToolCall{
+		ID: r.toolCallID(fields["id"]), Name: r.toolName(function["name"]), Arguments: r.text(function["arguments"]),
+	}
 }
 
 func (r *reader) toolChoice(raw json.RawMessage) (choice, name string) {
@@ -239,43 +261,55 @@ func (r *reader) toolChoice(raw json.RawMessage) (choice, name string) {
 	return "", r.toolName(r.object(fields["function"], "name")["name"])
 }
 
-func (r *reader) responseFormat(raw json.RawMessage) {
+// responseFormat trả nil khi câu trả lời là văn bản thường.
+func (r *reader) responseFormat(raw json.RawMessage) json.RawMessage {
 	if !given(raw) {
-		return
+		return nil
 	}
 	fields := r.object(raw, "type", "json_schema")
 	format := r.text(fields["type"])
 	r.check(slices.Contains([]string{"text", "json_object", "json_schema"}, format))
 	r.check(given(fields["json_schema"]) == (format == "json_schema"))
 	if given(fields["json_schema"]) {
-		r.function(fields["json_schema"], "schema")
+		_, text := r.function(fields["json_schema"], "schema")
+		return json.RawMessage(`{"type": "json_schema", "json_schema": ` + text + `}`)
 	}
+	if format == "text" {
+		return nil
+	}
+	return json.RawMessage(`{"type": ` + pyjson.Quote(format) + `}`)
 }
 
-// function đọc phần chung của một tool và một định dạng json_schema. schema là tên trường chứa JSON Schema.
-func (r *reader) function(raw json.RawMessage, schema string) (name string) {
+// function đọc phần chung của một tool và một định dạng json_schema, rồi viết lại như Python: bỏ trường null, giữ đúng thứ
+// tự. schema là tên trường chứa JSON Schema.
+func (r *reader) function(raw json.RawMessage, schema string) (name, text string) {
 	fields := r.object(raw, "name", "description", "strict", schema)
+	name = r.toolName(fields["name"])
+	text = `{"name": ` + pyjson.Quote(name)
 	if given(fields["description"]) {
-		r.text(fields["description"])
-	}
-	if given(fields["strict"]) {
-		r.check(isBooleanLike(fields["strict"]))
+		text += `, "description": ` + pyjson.Quote(r.text(fields["description"]))
 	}
 	if given(fields[schema]) {
 		r.object(fields[schema])
+		body, err := pyjson.Format(string(fields[schema]))
+		r.check(err == nil)
+		text += `, "` + schema + `": ` + body
 	}
-	return r.toolName(fields["name"])
+	if given(fields["strict"]) {
+		text += `, "strict": ` + strconv.FormatBool(r.booleanLike(fields["strict"]))
+	}
+	return name, text + "}"
 }
 
 func (r *reader) toolName(raw json.RawMessage) string {
 	name := r.text(raw)
-	r.check(toolName.MatchString(name))
+	r.check(chat.ValidToolName(name))
 	return name
 }
 
 func (r *reader) toolCallID(raw json.RawMessage) string {
 	id := r.text(raw)
-	r.check(len(id) <= maxToolCallIDLength && toolCallID.MatchString(id))
+	r.check(chat.ValidToolCallID(id))
 	return id
 }
 
@@ -321,32 +355,47 @@ func (r *reader) boolean(raw json.RawMessage) bool {
 	return value == "true"
 }
 
-func (r *reader) temperature(raw json.RawMessage) {
-	if given(raw) {
-		value, err := strconv.ParseFloat(string(raw), 64)
-		r.check(err == nil && value >= 0 && value <= 2)
+func (r *reader) temperature(raw json.RawMessage) *float64 {
+	if !given(raw) {
+		return nil
 	}
+	value, err := strconv.ParseFloat(string(raw), 64)
+	r.check(err == nil && value >= 0 && value <= 2)
+	return &value
 }
 
 // positive nhận số nguyên từ 1 trở lên. Python coi 1.0 và 1e2 là số thực nên cũng không nhận.
-func (r *reader) positive(raw json.RawMessage) {
-	if given(raw) {
-		r.check(isNumber(raw) && !bytes.ContainsAny(raw, "-.eE") && string(raw) != "0")
+func (r *reader) positive(raw json.RawMessage) *int64 {
+	if !given(raw) {
+		return nil
 	}
+	r.check(isNumber(raw) && !bytes.ContainsAny(raw, "-.eE") && string(raw) != "0")
+	value, _ := strconv.ParseInt(string(raw), 10, 64) // số quá lớn cho ra giá trị lớn nhất của int64
+	return &value
 }
 
-// isBooleanLike theo cách pydantic hiểu giá trị đúng sai khi không ở chế độ chặt.
-func isBooleanLike(raw json.RawMessage) bool {
+// smaller bỏ qua giá trị nil.
+func smaller(a, b *int64) *int64 {
+	if a == nil || b != nil && *b < *a {
+		return b
+	}
+	return a
+}
+
+// booleanLike theo cách pydantic hiểu giá trị đúng sai khi không ở chế độ chặt.
+func (r *reader) booleanLike(raw json.RawMessage) bool {
 	switch kind(raw) {
 	case 't', 'f':
-		return true
+		return kind(raw) == 't'
 	case '"':
-		var text string
-		_ = json.Unmarshal(raw, &text)
-		return slices.Contains([]string{"0", "off", "f", "false", "n", "no", "1", "on", "t", "true", "y", "yes"}, strings.ToLower(text))
+		text := strings.ToLower(r.text(raw))
+		yes := slices.Contains([]string{"1", "on", "t", "true", "y", "yes"}, text)
+		r.check(yes || slices.Contains([]string{"0", "off", "f", "false", "n", "no"}, text))
+		return yes
 	}
 	value, err := strconv.ParseFloat(string(raw), 64)
-	return isNumber(raw) && err == nil && (value == 0 || value == 1)
+	r.check(isNumber(raw) && err == nil && (value == 0 || value == 1))
+	return value == 1
 }
 
 // kind là ký tự đầu của giá trị, đủ để biết kiểu vì body đã là JSON hợp lệ. Trường không có thì trả 0.
@@ -369,7 +418,7 @@ func (request completionRequest) refusal() *Error {
 	if request.stream {
 		return badRequest("STREAM_NOT_SUPPORTED", "Streaming is not supported")
 	}
-	if param := request.unsupportedParameter(); param != "" {
+	if param := request.unsupported; param != "" {
 		failure := badRequest("UNSUPPORTED_PARAMETER", fmt.Sprintf("'%s' is not supported by this gateway", param))
 		failure.Param = param
 		return failure
@@ -378,7 +427,7 @@ func (request completionRequest) refusal() *Error {
 		return badRequest("VALIDATION_ERROR", message)
 	}
 	for _, message := range request.messages {
-		if message.role == "user" && strip(strings.ReplaceAll(message.content, faultTag, "")) != "" {
+		if message.Role == "user" && strip(message.Content) != "" {
 			return nil
 		}
 	}
@@ -387,18 +436,6 @@ func (request completionRequest) refusal() *Error {
 
 func badRequest(code, message string) *Error {
 	return &Error{Status: 400, Code: code, Message: message}
-}
-
-func (request completionRequest) unsupportedParameter() string {
-	if request.unsupported != "" {
-		return request.unsupported
-	}
-	for i, message := range request.messages {
-		if message.unsupported != "" {
-			return fmt.Sprintf("messages[%d].%s", i, message.unsupported)
-		}
-	}
-	return ""
 }
 
 // toolError là các luật mà hãng nào cũng từ chối, giống PlaygroundRequest.tool_error.
@@ -413,21 +450,21 @@ func (request completionRequest) toolError() string {
 	}
 	pending := map[string]bool{}
 	for i, message := range request.messages {
-		if message.role == "tool" {
-			if !pending[message.toolCallID] {
+		if message.Role == "tool" {
+			if !pending[message.ToolCallID] {
 				return fmt.Sprintf("messages[%d] does not answer a tool call of the preceding assistant message", i)
 			}
-			delete(pending, message.toolCallID)
+			delete(pending, message.ToolCallID)
 			continue
 		}
 		if len(pending) > 0 {
 			return fmt.Sprintf("messages[%d] comes before every preceding tool call has a tool message", i)
 		}
-		if hasDuplicate(message.toolCalls) {
-			return fmt.Sprintf("messages[%d] repeats a tool call id", i)
-		}
-		for _, id := range message.toolCalls {
-			pending[id] = true
+		for _, call := range message.ToolCalls {
+			if pending[call.ID] {
+				return fmt.Sprintf("messages[%d] repeats a tool call id", i)
+			}
+			pending[call.ID] = true
 		}
 	}
 	if len(pending) > 0 {
@@ -447,7 +484,5 @@ func hasDuplicate(names []string) bool {
 	return false
 }
 
-// strip bỏ khoảng trắng hai đầu như str.strip của Python, gồm cả các ký tự phân cách U+001C đến U+001F.
-func strip(text string) string {
-	return strings.TrimFunc(text, func(char rune) bool { return unicode.IsSpace(char) || char >= 0x1C && char <= 0x1F })
-}
+// strip bỏ khoảng trắng hai đầu như str.strip của Python.
+func strip(text string) string { return strings.TrimFunc(text, pyjson.IsSpace) }

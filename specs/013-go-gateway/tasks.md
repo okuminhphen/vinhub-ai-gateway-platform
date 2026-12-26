@@ -125,7 +125,6 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Key thu hồi mất hiệu lực ở request kế tiếp. Hành vi khi PostgreSQL mất kết nối giống Python.
     - Python và Go cùng bắn vào một app không vượt hạn mức chung.
     - Request chuyển sang Python chỉ bị trừ hạn mức một lần.
-  - Còn thiếu tới khi xong T20: chat chưa nạp gói cấu hình, nên một tiến trình Go vừa khởi động chỉ biết tên khóa Redis sau lần gọi `/v1/models` đầu tiên. Trước lúc đó, mất PostgreSQL thì chat trả `503` thay vì dùng tiếp key vừa kiểm tra.
   - File: `gateway/internal/auth/{key,ratelimit}.go`, `gateway/queries/`, `gateway/sqlc.yaml`, `gateway/internal/store/`
 
 - [x] **T15. Kiểm tra schema và thứ tự lỗi** · M · Cần trước: T14 · FR-013-02
@@ -143,12 +142,12 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
   - File: `gateway/internal/runtimeconfig/`, `gateway/internal/auth/token.go`, `gateway/internal/httpapi/models.go`
 
 **Điểm dừng C**
-- [ ] `tests/contract` xanh trên cả Python và Go trong CI
+- [x] `tests/contract` xanh trên cả Python và Go trong CI
 - [x] Go từ chối request lỗi mà không cần Python
 
 ## Chặng D. Gọi model và định tuyến
 
-- [ ] **T17. Gọi OpenAI, Anthropic, DeepSeek và Qwen** · M · Cần trước: T04, T09 · FR-013-16
+- [x] **T17. Gọi OpenAI, Anthropic, DeepSeek và Qwen** · M · Cần trước: T04, T09 · FR-013-16
   - Bốn hãng dùng chung định dạng, khác nhau ở một số trường.
   - Đã gọi thật ngày 24/12/2026: `gpt-6.2-sol` và `gpt-6.2-astra` nhận `tool_choice: "required"` và trả tool call. Chưa thử `auto`, `none` và chỉ định tên tool.
   - Xong khi:
@@ -157,49 +156,50 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - Đổi địa chỉ hãng bị bỏ qua khi không phải môi trường test.
   - File: `gateway/internal/provider/{client,openai_compat,errors}.go` và test
 
-- [ ] **T18. Gọi Gemini** · M · Cần trước: T17
+- [x] **T18. Gọi Gemini** · M · Cần trước: T17
   - Đổi định dạng tin nhắn, tool, `response_format` và mức suy luận sang API của Google.
   - Xong khi:
     - Payload giống mẫu của T04 từng trường.
     - Vòng gọi tool nhiều lượt giữ đúng chữ ký mà Google yêu cầu.
   - File: `gateway/internal/provider/gemini.go`, test
 
-- [ ] **T19. Trần token và chi phí** · S · Cần trước: T16 · FR-013-18, 24
+- [x] **T19. Trần token và chi phí** · S · Cần trước: T16 · FR-013-18, 24
   - Xong khi:
     - Giống Python trên 100% mẫu chuẩn, gồm giá bằng 0, giá sắp đổi, vượt trần và giới hạn ngữ cảnh.
     - Không có `float64` trên đường tính tiền.
   - File: `gateway/internal/routing/budget.go`, `scripts/export_routing_golden.py`, `gateway/testdata/golden/budget/`
 
-- [ ] **T20. Chọn model qua router IRT** · M · Cần trước: T07, T16, T19 · FR-013-13, 15
+- [x] **T20. Chọn model qua router IRT** · M · Cần trước: T07, T16, T19 · FR-013-13, 15
   - Lọc model, gọi router, xếp thứ tự dự phòng, giữ model trong vòng gọi tool.
   - Xong khi:
     - Cùng phản hồi của router thì cùng model, cùng thứ tự và cùng lý do loại như Python.
     - Router lỗi, chậm hoặc trả model lạ đều có ca kiểm thử.
   - File: `gateway/internal/routing/{candidates,irt,decision}.go`, `gateway/testdata/golden/routing/`
 
-- [ ] **T21. Chuỗi dự phòng và ngắt mạch** · M · Cần trước: T17, T18, T20 · FR-013-14, 25
+- [x] **T21. Chuỗi dự phòng và ngắt mạch** · M · Cần trước: T17, T18, T20 · FR-013-14, 25
   - Xong khi:
     - Các ca dự phòng, hết giờ và phản hồi rỗng của T03 xanh.
     - Ngắt mạch mở và đóng theo cùng ngưỡng với Python.
     - Độ trễ từng lượt được báo về router. Báo lỗi không làm hỏng request.
   - File: `gateway/internal/routing/{attempts,breaker,latency}.go` và test
 
-- [ ] **T22. Ghi trace, Go tự phục vụ request** · M · Cần trước: T12, T21 · FR-013-17, 19
+- [x] **T22. Ghi trace, Go tự phục vụ request** · M · Cần trước: T12, T21 · FR-013-17, 19, 27
   - Nối toàn bộ luồng. Đây là lúc Go bắt đầu tự trả lời thay vì chuyển sang Python.
   - Xong khi:
     - Trace của Go đọc được bằng `RequestTrace` và hiện đúng trên dashboard.
     - Redis lỗi thì trace nằm trong file tạm và được gửi lại, không mất và không trùng.
-    - Langfuse nhận dữ liệu từ luồng ghi trace của Python, nếu chủ repo đồng ý.
+    - FastAPI gửi trace của Go sang Langfuse sau khi lưu vào PostgreSQL (chủ repo đồng ý 25/12/2026). Mỗi request có đúng một trace trên Langfuse, dù Go hay Python trả lời.
     - `tests/contract --gateway go` xanh, và provider giả xác nhận chính Go gọi tới.
-  - File: `gateway/internal/trace/`, `gateway/internal/httpapi/completions.go`, `src/services/trace_pipeline.py`
+  - File: `gateway/internal/{completion,trace}/`, `gateway/internal/httpapi/completions.go`, `src/services/{trace_pipeline,langfuse_telemetry}.py`
 
 - [ ] **T23. Cache phản hồi** · M · Cần trước: T22 · Chỉ làm nếu có app đang bật cache
+  - Để lại sau giai đoạn 1 (25/12/2026): database local không có app nào bật cache. Chưa kiểm tra được database production. App bật cache vẫn chạy đúng, vì Go chuyển nguyên request sang Python.
   - Xong khi: Go đọc được cache do Python ghi và ngược lại, cùng điều kiện bỏ qua cache.
   - File: `gateway/internal/cache/` và test
 
 **Điểm dừng D**
-- [ ] SC-013-01 và SC-013-02 đạt
-- [ ] Rà soát bảo mật phần che PII, token nội bộ và key trước khi đi tiếp
+- [x] SC-013-01 và SC-013-02 đạt
+- [x] Rà soát bảo mật phần che PII, token nội bộ và key trước khi đi tiếp (25/12/2026). Tìm ra và đã sửa: body vượt trần vẫn chạy mọi regex che PII, tốn tới 9 giây CPU mỗi request.
 
 ## Chặng E. So sánh hai bản
 

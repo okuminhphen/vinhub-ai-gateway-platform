@@ -8,6 +8,7 @@ import os
 import queue
 import re
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -31,6 +32,7 @@ _SENSITIVE_RE = re.compile(
 
 OTLP_TRACES_PATH = "/api/public/otel/v1/traces"
 LANGFUSE_INGESTION_VERSION = "4"
+MAX_TRACES_PER_SEND = 50
 
 
 class LangfuseIngestRejectedError(RuntimeError):
@@ -249,18 +251,10 @@ def _offset_time(base: datetime, started_ms: float, point_ms: float | None, fall
     return (base + timedelta(milliseconds=delta_ms)).astimezone(UTC)
 
 
-def _routing_observations(
+def _classifier_observation(
     trace: RequestTrace, routing_trace: RoutingTrace, *, created_at: datetime, started_ms: float,
-    environment: str, tags: tuple[str, ...],
-) -> tuple[list[LangfuseObservation], datetime]:
-    observations: list[LangfuseObservation] = []
-    shared_child_meta: dict[str, Any] = {
-        "gateway_request_id": trace.id,
-        "application_id": trace.application_id,
-        "environment": environment,
-        "tags": list(tags),
-    }
-
+    shared_child_meta: dict[str, Any],
+) -> LangfuseObservation:
     cls_start = _offset_time(created_at, started_ms, routing_trace.classifier_started_ms, created_at)
     cls_end = _offset_time(created_at, started_ms, routing_trace.classifier_ended_ms, cls_start)
     if cls_end < cls_start:
@@ -281,44 +275,73 @@ def _routing_observations(
     cls_level: Literal["DEFAULT", "WARNING", "ERROR"] = (
         "WARNING" if routing_trace.classifier_status in ("timeout", "error", "low_confidence") else "DEFAULT"
     )
-    observations.append(
-        LangfuseObservation(
-            id=f"{trace.id}_classifier",
-            kind="generation" if routing_trace.classifier_model else "span",
-            name="classifier",
-            start_time=cls_start,
-            end_time=cls_end,
-            model=routing_trace.classifier_model,
-            level=cls_level,
-            status_message=routing_trace.classifier_status,
-            usage=cls_usage,
-            cost_details={"total": float(cls_cost)} if cls_cost is not None else None,
-            metadata=cls_meta,
-        )
+    return LangfuseObservation(
+        id=f"{trace.id}_classifier",
+        kind="generation" if routing_trace.classifier_model else "span",
+        name="classifier",
+        start_time=cls_start,
+        end_time=cls_end,
+        model=routing_trace.classifier_model,
+        level=cls_level,
+        status_message=routing_trace.classifier_status,
+        usage=cls_usage,
+        cost_details={"total": float(cls_cost)} if cls_cost is not None else None,
+        metadata=cls_meta,
     )
 
-    decision_end = _offset_time(created_at, started_ms, routing_trace.decision_at_ms, cls_end)
-    if decision_end < cls_end:
-        decision_end = cls_end
+
+def _observations(
+    trace: RequestTrace, routing_trace: RoutingTrace | None, *, created_at: datetime, started_ms: float,
+    environment: str, tags: tuple[str, ...],
+) -> tuple[list[LangfuseObservation], datetime]:
+    observations: list[LangfuseObservation] = []
+    shared_child_meta: dict[str, Any] = {
+        "gateway_request_id": trace.id,
+        "application_id": trace.application_id,
+        "environment": environment,
+        "tags": list(tags),
+    }
+
+    if routing_trace is not None:
+        classifier = _classifier_observation(
+            trace, routing_trace, created_at=created_at, started_ms=started_ms, shared_child_meta=shared_child_meta,
+        )
+        observations.append(classifier)
+        decision_start = classifier.end_time
+        decision_end = _offset_time(created_at, started_ms, routing_trace.decision_at_ms, decision_start)
+        candidate_route = list(routing_trace.selected_route)
+        skipped = [{"model_id": skipped.model_id, "reason": skipped.reason} for skipped in routing_trace.skipped]
+    else:
+        # Gateway Go không có classifier. Nó để quyết định của router trong trace, chỉ lấy ID model và lý do loại.
+        decision_start = created_at
+        decision_end = trace.attempts[0].dispatched_at.astimezone(UTC) if trace.attempts else created_at
+        decision = trace.routing_decision
+        candidate_route = (
+            [decision["selected_model"], *decision["fallback_models"]]
+            if decision else [attempt.model_id for attempt in trace.attempts]
+        )
+        skipped = [
+            {"model_id": excluded["model_id"], "reason": excluded["reason"]}
+            for excluded in (decision or {}).get("excluded_models") or ()
+        ]
+    decision_end = max(decision_start, decision_end)
     routing_meta: dict[str, Any] = {
         **shared_child_meta,
-        "policy_version": trace.routing.policy_version if trace.routing else routing_trace.policy_version,
+        "policy_version": _policy_version(trace, routing_trace),
         "selected_model": trace.routing.selected_model if trace.routing else None,
         "actual_model": trace.routing.actual_model if trace.routing else None,
         "routing_reason": trace.routing.reason if trace.routing else None,
-        "candidate_route": list(routing_trace.selected_route),
+        "candidate_route": candidate_route,
         "fallback_models": list(trace.routing.fallback_models) if trace.routing else [],
         "fallback_used": trace.fallback_used,
-        "skipped_candidates": [
-            {"model_id": skipped.model_id, "reason": skipped.reason} for skipped in routing_trace.skipped
-        ],
+        "skipped_candidates": skipped,
     }
     observations.append(
         LangfuseObservation(
             id=f"{trace.id}_routing_decision",
             kind="span",
             name="routing_decision",
-            start_time=cls_end,
+            start_time=decision_start,
             end_time=decision_end,
             level="DEFAULT",
             metadata=routing_meta,
@@ -372,6 +395,12 @@ def _routing_observations(
     return observations, last_end
 
 
+def _policy_version(trace: RequestTrace, routing_trace: RoutingTrace | None) -> str | None:
+    if trace.routing is not None:
+        return trace.routing.policy_version
+    return routing_trace.policy_version if routing_trace is not None else None
+
+
 def build_langfuse_payload(
     trace: RequestTrace,
     routing_trace: RoutingTrace | None,
@@ -379,7 +408,10 @@ def build_langfuse_payload(
     started_ms: float,
     environment: str = "staging",
 ) -> LangfuseTracePayload:
-    """Build a strictly allowlisted, metadata-only Langfuse OTLP trace with ordered spans."""
+    """Build a strictly allowlisted, metadata-only Langfuse OTLP trace with ordered spans.
+
+    `routing_trace` is missing for cache hits and for traces written by the Go gateway.
+    """
     created_at = trace.created_at.astimezone(UTC)
     tags = (
         f"env:{environment}",
@@ -387,12 +419,10 @@ def build_langfuse_payload(
         f"status:{trace.status}",
         *(("fallback",) if trace.fallback_used else ()),
     )
-    if routing_trace is None:
-        if trace.cache != "hit":
-            raise ValueError("Only a cache hit may omit the routing trace")
+    if trace.cache == "hit":
         observations, last_end = [], created_at
     else:
-        observations, last_end = _routing_observations(
+        observations, last_end = _observations(
             trace, routing_trace, created_at=created_at, started_ms=started_ms, environment=environment, tags=tags,
         )
     trace_end = (
@@ -403,9 +433,7 @@ def build_langfuse_payload(
     trace_metadata = sanitize_metadata_value({
         "gateway_request_id": trace.id,
         "application_id": trace.application_id,
-        "policy_version": (
-            trace.routing.policy_version if trace.routing else (routing_trace.policy_version if routing_trace else None)
-        ),
+        "policy_version": _policy_version(trace, routing_trace),
         "status": trace.status,
         "selected_model": trace.routing.selected_model if trace.routing else None,
         "actual_model": trace.routing.actual_model if trace.routing else None,
@@ -458,7 +486,7 @@ def _parse_rejected_spans(partial: Any) -> int:
 
 
 class LangfuseSink(Protocol):
-    def send(self, payload: LangfuseTracePayload) -> None: ...
+    def send(self, *payloads: LangfuseTracePayload) -> None: ...
 
     def close(self) -> None: ...
 
@@ -479,10 +507,12 @@ class LangfuseOtlpHttpSink:
             },
         )
 
-    def send(self, payload: LangfuseTracePayload) -> None:
+    def send(self, *payloads: LangfuseTracePayload) -> None:
         response = self._client.post(
             self._endpoint,
-            json=payload.to_otlp_payload(),
+            json={"resourceSpans": [
+                resource for payload in payloads for resource in payload.to_otlp_payload()["resourceSpans"]
+            ]},
             headers={"x-langfuse-ingestion-version": LANGFUSE_INGESTION_VERSION},
             follow_redirects=False,
         )
@@ -515,6 +545,8 @@ class TelemetryExporter(Protocol):
         started_ms: float,
     ) -> None: ...
 
+    def emit_stored(self, traces: Sequence[RequestTrace]) -> None: ...
+
     def flush(self, timeout: float = 2.0) -> None: ...
 
     def close(self) -> None: ...
@@ -532,7 +564,7 @@ class LangfuseTelemetryExporter:
         self._settings = settings
         self._enabled = False
         self._sink: LangfuseSink | None = None
-        self._queue: queue.Queue[LangfuseTracePayload | None] = queue.Queue(maxsize=settings.max_queue_size)
+        self._queue: queue.Queue[tuple[LangfuseTracePayload, ...] | None] = queue.Queue(maxsize=settings.max_queue_size)
         self._worker: threading.Thread | None = None
         self._closed = False
         self.exported_count = 0
@@ -571,20 +603,39 @@ class LangfuseTelemetryExporter:
     ) -> None:
         if not self._enabled or self._closed:
             return
+        payload = self._build(trace, routing_trace, started_ms)
+        if payload is not None:
+            self._enqueue((payload,))
+
+    def emit_stored(self, traces: Sequence[RequestTrace]) -> None:
+        """Export traces read back from the F04 stream. A flush is larger than the queue, so several share one request."""
+        if not self._enabled or self._closed:
+            return
+        payloads = [payload for trace in traces if (payload := self._build(trace, None, 0.0)) is not None]
+        for start in range(0, len(payloads), MAX_TRACES_PER_SEND):
+            self._enqueue(tuple(payloads[start:start + MAX_TRACES_PER_SEND]))
+
+    def _build(
+        self, trace: RequestTrace, routing_trace: RoutingTrace | None, started_ms: float,
+    ) -> LangfuseTracePayload | None:
         try:
-            payload = build_langfuse_payload(
+            return build_langfuse_payload(
                 trace,
                 routing_trace,
                 started_ms=started_ms,
                 environment=self._settings.environment,
             )
-            self._queue.put_nowait(payload)
-        except queue.Full:
-            self.dropped_count += 1
-            logger.warning("langfuse_drop request=%s reason=queue_full", trace.id)
         except Exception as exc:  # noqa: BLE001 — telemetry must never affect Gateway or F04
             self.error_count += 1
             logger.warning("langfuse_build_failed request=%s type=%s", trace.id, type(exc).__name__)
+            return None
+
+    def _enqueue(self, payloads: tuple[LangfuseTracePayload, ...]) -> None:
+        try:
+            self._queue.put_nowait(payloads)
+        except queue.Full:
+            self.dropped_count += len(payloads)
+            logger.warning("langfuse_drop request=%s traces=%d reason=queue_full", payloads[0].trace_id, len(payloads))
 
     def _run(self) -> None:
         while True:
@@ -593,12 +644,13 @@ class LangfuseTelemetryExporter:
                 if item is None:
                     return
                 if self._sink is not None:
-                    self._sink.send(item)
-                    self.exported_count += 1
+                    self._sink.send(*item)
+                    self.exported_count += len(item)
             except Exception as exc:  # noqa: BLE001 — isolate export failures completely
-                self.error_count += 1
-                trace_id = item.trace_id if item is not None else "shutdown"
-                logger.warning("langfuse_export_failed request=%s type=%s", trace_id, type(exc).__name__)
+                self.error_count += len(item)
+                logger.warning(
+                    "langfuse_export_failed request=%s traces=%d type=%s", item[0].trace_id, len(item), type(exc).__name__,
+                )
             finally:
                 self._queue.task_done()
 

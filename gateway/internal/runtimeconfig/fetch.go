@@ -6,10 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/auth"
 )
@@ -19,31 +17,14 @@ const maxConfigBytes = 8 << 20
 
 var errUnreachable = errors.New("AI service is unreachable")
 
-// NewFetcher gọi GET /internal/v1/gateway-config/{app_id} của FastAPI. signer là nil thì không gửi token, chỉ dùng được
-// khi FastAPI chạy ở chế độ development và cũng chưa cấu hình khóa.
+// NewFetcher gọi GET /internal/v1/gateway-config/{app_id} của FastAPI. signer là nil thì không gửi token.
 func NewFetcher(service *url.URL, signer *auth.TokenSigner) Fetcher {
-	client := &http.Client{
-		Transport: &http.Transport{
-			Proxy:               nil,
-			DialContext:         (&net.Dialer{Timeout: 2 * time.Second}).DialContext,
-			MaxIdleConnsPerHost: 16,
-			IdleConnTimeout:     3 * time.Second, // ngắn hơn 5 giây của uvicorn
-		},
-		// Endpoint nội bộ không chuyển hướng. Đi theo sẽ gửi token tới nơi khác.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	client := auth.NewInternalClient(auth.AIService, signer)
 	return func(ctx context.Context, appID string) (*Config, error) {
 		target := service.JoinPath("internal/v1/gateway-config", url.PathEscape(appID))
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 		if err != nil {
 			return nil, fmt.Errorf("build request: %w", err)
-		}
-		if signer != nil {
-			token, err := signer.Sign(auth.AIService)
-			if err != nil {
-				return nil, fmt.Errorf("sign internal token: %w", err)
-			}
-			request.Header.Set(auth.InternalTokenHeader, token)
 		}
 		response, err := client.Do(request)
 		if err != nil {

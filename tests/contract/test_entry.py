@@ -80,7 +80,6 @@ class TestKey:
     def test_scheme_is_case_insensitive(self, gateway: Harness, app: App) -> None:
         assert_invalid_schema(post(gateway, {"Authorization": f"bearer {app.key}"}, INVALID))
 
-    @pytest.mark.routed
     def test_revoked_key_stops_working_at_once(self, gateway: Harness) -> None:
         app = gateway.app("gpt-5.6-luna")
         assert gateway.chat(app).status_code == 200
@@ -207,15 +206,15 @@ class TestRateLimit:
 
     @pytest.mark.routed
     def test_refused_and_served_requests_share_the_limit(self, gateway: Harness) -> None:
-        """Request bị từ chối và request được phục vụ có thể do hai Gateway khác nhau trả lời."""
-        app = gateway.app("gpt-5.6-luna")
+        """App bật cache phản hồi được Python phục vụ, còn request bị từ chối thì do Go trả lời."""
+        cache = {"enabled": True, "ttl_seconds": 60, "data_classification": "synthetic"}
+        app = gateway.app("gpt-5.6-luna", policy={"response_cache": cache})
         for _ in range(RATE_LIMIT - 2):
             assert post(gateway, app.headers, VALID | {"stream": True}).status_code == 400
         assert [gateway.chat(app).status_code for _ in range(3)] == [200, 200, 429]
 
         assert_error(post(gateway, app.headers, VALID | {"stream": True}), 429, "RATE_LIMIT_EXCEEDED")
 
-    @pytest.mark.routed
     def test_other_applications_and_model_list_are_not_affected(self, gateway: Harness) -> None:
         app, neighbour = gateway.app(), gateway.app("gpt-5.6-luna")
         exhaust(gateway, app)
@@ -271,7 +270,6 @@ class TestOrder:
         response = post(gateway, gateway.app().headers, body)
         assert_error(response, 400, "VALIDATION_ERROR", "At least one non-empty user message is required")
 
-    @pytest.mark.routed
     def test_input_size_before_model_permission(self, gateway: Harness) -> None:
         app = gateway.app(policy={"constraints": {"max_input_tokens": 128}})
         error = assert_error(gateway.chat(app, "a" * 33, model="not-allowed"), 400, "INPUT_TOO_LARGE")

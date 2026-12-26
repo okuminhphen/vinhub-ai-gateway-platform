@@ -13,6 +13,8 @@ from tests.contract.mock_upstream import Reply
 from tests.contract.test_completions import DEEPSEEK, GEMINI, LUNA, QWEN, SONNET
 from tests.contract.test_entry import USER
 
+pytestmark = pytest.mark.usefixtures("answered_without_python")
+
 EMAIL, PHONE, ID_NUMBER, CARD = "an.nguyen@example.test", "0912345678", "001099012345", "4111111111111111"
 SECRET = "sk-proj-" + "a1B2c3D4" * 5
 PERSONAL = f"Khách Trần Thị Test, email {EMAIL}, sđt {PHONE}, CCCD {ID_NUMBER}, thẻ {CARD}"
@@ -158,8 +160,8 @@ class TestGuardrail:
          "Request exceeds maximum input length (100 characters)."),
         ({"content_filter": {"enabled": True, "blocked_keywords": ["dự án mật"]}}, "Kể về Dự Án Mật",
          "GUARDRAIL_BLOCKED", "Request blocked by enterprise content filter."),
-        ({"content_filter": {"enabled": True, "blocked_regexes": [r"HD-\d{4}(?!\d)"]}}, "Mã HD-1234 là gì",
-         "GUARDRAIL_BLOCKED", "Request blocked by enterprise DLP pattern rule."),
+        pytest.param({"content_filter": {"enabled": True, "blocked_regexes": [r"HD-\d{4}(?!\d)"]}}, "Mã HD-1234 là gì",
+                     "GUARDRAIL_BLOCKED", "Request blocked by enterprise DLP pattern rule.", marks=pytest.mark.routed),
         ({"prompt_injection": {"action": "block", "block_message": "Không được phép."}}, INJECTIONS["en"],
          "SAFETY_BLOCKED", "Không được phép."),
     ], ids=["pii", "length", "keyword", "regex", "injection"])

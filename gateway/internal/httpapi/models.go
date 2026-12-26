@@ -32,8 +32,14 @@ func models(options Options, forward gin.HandlerFunc) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		config, ok := loadConfig(c, options.Configs, caller)
-		if !ok {
+		config, err := loadConfig(c.Request.Context(), options.Configs, caller)
+		if err != nil {
+			var failure *Error
+			if errors.As(err, &failure) {
+				writeError(c, failure)
+			} else {
+				c.AbortWithStatus(statusClientClosed)
+			}
 			return
 		}
 		if len(config.Unsupported) > 0 {
@@ -50,22 +56,18 @@ func models(options Options, forward gin.HandlerFunc) gin.HandlerFunc {
 	}
 }
 
-// loadConfig trả lỗi cho người gọi khi không có cấu hình để dùng.
-func loadConfig(c *gin.Context, configs Configs, caller auth.Caller) (*runtimeconfig.Config, bool) {
-	config, err := configs.For(c.Request.Context(), caller.AppID, caller.ConfigVersion)
+// loadConfig trả *Error khi không có cấu hình để dùng, và lỗi của ctx khi người gọi đã bỏ đi.
+func loadConfig(ctx context.Context, configs Configs, caller auth.Caller) (*runtimeconfig.Config, error) {
+	config, err := configs.For(ctx, caller.AppID, caller.ConfigVersion)
 	switch {
-	case err == nil:
-		return config, true
 	case errors.Is(err, runtimeconfig.ErrNoPolicy):
-		writeError(c, &Error{
+		return nil, &Error{
 			Status: http.StatusServiceUnavailable, Code: "NO_ROUTE", Message: "No active routing policy for this application",
-		})
+		}
 	case errors.Is(err, runtimeconfig.ErrUnavailable):
-		writeError(c, &Error{
+		return nil, &Error{
 			Status: http.StatusServiceUnavailable, Code: "SERVICE_UNAVAILABLE", Message: "The gateway is temporarily unavailable",
-		})
-	default:
-		c.AbortWithStatus(statusClientClosed)
+		}
 	}
-	return nil, false
+	return config, err
 }

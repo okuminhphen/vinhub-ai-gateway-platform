@@ -3,11 +3,14 @@ package safety
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/pyjson"
 )
 
 // ErrUnsafeContent báo câu trả lời còn dữ liệu nhạy cảm nên không được trả cho người dùng.
@@ -170,6 +173,11 @@ func (p *RequestPII) Publish(ctx context.Context, text string, filter ResponseFi
 	return result.String(), nil
 }
 
+// PublishArguments giống Publish, dùng cho đối số của tool call mà model viết ra.
+func (p *RequestPII) PublishArguments(ctx context.Context, arguments string, filter ResponseFilter) (string, error) {
+	return changeArguments(arguments, func(text string) (string, error) { return p.Publish(ctx, text, filter) })
+}
+
 func (r *Rules) filterGenerated(ctx context.Context, text string, filter ResponseFilter) (string, error) {
 	if text == "" {
 		return "", nil
@@ -281,14 +289,40 @@ func (p *RequestPII) MaskArguments(ctx context.Context, arguments string) (strin
 // MaskJSON che các chuỗi trong mô tả tool hoặc schema. Số giữ nguyên vì chúng là giới hạn của schema.
 func (p *RequestPII) MaskJSON(ctx context.Context, value string) (string, int, error) {
 	total := 0
-	masked, err := changeJSON(value, false, p.counting(ctx, &total))
+	masked, err := pyjson.MapStrings(value, false, p.counting(ctx, &total))
 	return masked, total, err
 }
 
-func (p *RequestPII) counting(ctx context.Context, total *int) changeText {
+// RedactArguments và RedactJSON giống MaskArguments và MaskJSON nhưng thay bằng nhãn cố định, không nhận lại được.
+func (r *Rules) RedactArguments(ctx context.Context, arguments string) (string, error) {
+	return changeArguments(arguments, r.redacting(ctx))
+}
+
+// RedactJSON che các chuỗi trong một giá trị JSON.
+func (r *Rules) RedactJSON(ctx context.Context, value string) (string, error) {
+	return pyjson.MapStrings(value, false, r.redacting(ctx))
+}
+
+func (r *Rules) redacting(ctx context.Context) func(text string) (string, error) {
+	return func(text string) (string, error) {
+		redacted, _, err := r.Redact(ctx, text)
+		return redacted, err
+	}
+}
+
+func (p *RequestPII) counting(ctx context.Context, total *int) func(text string) (string, error) {
 	return func(text string) (string, error) {
 		masked, count, err := p.Mask(ctx, text)
 		*total += count
 		return masked, err
 	}
+}
+
+// changeArguments sửa từng giá trị trong đối số tool để chuỗi vẫn là JSON hợp lệ, gồm cả số vì số điện thoại
+// có thể nằm ở đó. Chuỗi không phải JSON thì sửa như văn bản thường.
+func changeArguments(arguments string, change func(text string) (string, error)) (string, error) {
+	if !json.Valid([]byte(arguments)) {
+		return change(arguments)
+	}
+	return pyjson.MapStrings(arguments, true, change)
 }
