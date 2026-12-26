@@ -1,0 +1,48 @@
+# Gateway Go cho /v1 (specs/013-go-gateway). Thêm file này không chuyển traffic: tỷ lệ do go-share.sh đặt.
+# Hướng dẫn: docs/deploy/go-gateway-cutover.md
+services:
+  gateway:
+    image: ${EC2_GATEWAY_IMAGE:?set EC2_GATEWAY_IMAGE}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Dài hơn GATEWAY_SHUTDOWN_TIMEOUT (70 giây), để request đang chạy kịp xong trước khi container bị dừng.
+    stop_grace_period: 80s
+    # Chỉ đưa các biến Gateway Go cần, không dùng env_file: file đó có cả AUTH_SECRET và mật khẩu chủ database.
+    # Dòng không có giá trị lấy từ file env lúc deploy. Không có trong file thì Gateway dùng mặc định như FastAPI.
+    environment:
+      APP_ENV: production
+      AI_SERVICE_URL: http://backend:8000
+      # Mật khẩu chỉ gồm chữ và số, vì nằm trong URL.
+      DATABASE_URL: postgresql://vinhub_gateway:${GATEWAY_DB_PASSWORD:?set GATEWAY_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      # Khóa riêng của Gateway Go, khác khóa của FastAPI.
+      INTERNAL_AUTH_SIGNING_KEY: ${GATEWAY_INTERNAL_AUTH_SIGNING_KEY:?set GATEWAY_INTERNAL_AUTH_SIGNING_KEY}
+      GATEWAY_LOG_LEVEL:
+      GATEWAY_DATABASE_POOL_MAX_SIZE:
+      GATEWAY_RATE_LIMIT_PER_MINUTE:
+      POLICY_CACHE_TTL_S:
+      POLICY_STALE_MAX_S:
+      ROUTER_URL:
+      ROUTER_MODE:
+      ROUTER_TIMEOUT_MS:
+      ROUTER_DEFAULT_MODEL:
+      ROUTER_CATALOG_TTL_S:
+      F01_CIRCUIT_FAILURES:
+      F01_CIRCUIT_OPEN_SECONDS:
+      F01_GENERATOR_REASONING_EFFORT:
+      PROVIDER_CREDENTIAL_ENCRYPTION_KEY:
+      OPENAI_API_KEY:
+      GEMINI_API_KEY:
+      ANTHROPIC_API_KEY:
+      DEEPSEEK_API_KEY:
+      DASHSCOPE_API_KEY:
+    volumes:
+      # Trace chưa gửi được khi Redis lỗi. Mất volume này là mất các trace đó.
+      - gateway-traces:/traces
+
+volumes:
+  gateway-traces:

@@ -13,3 +13,6 @@ eval/results/heldout-final-published/40d61582284f65190ee9d176e0e23003692fff2d8b9
 
 # Mẫu chuẩn cho Gateway Go, sinh bằng scripts/export_provider_golden.py.
 gateway/** text eol=lf
+
+# Chép nguyên lên máy chủ Linux. CRLF làm go-share.sh không chạy được.
+deploy/ec2/** text eol=lf

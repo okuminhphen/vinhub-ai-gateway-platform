@@ -14,6 +14,7 @@ services:
       - "443:443"
     volumes:
       - ./nginx/public-https.conf.template:/etc/nginx/templates/https.conf.template:ro
+      - ./nginx/gateway:/etc/nginx/gateway:ro
       - type: bind
         source: ${EC2_CERT_DIR:?set EC2_CERT_DIR}
         target: /etc/letsencrypt

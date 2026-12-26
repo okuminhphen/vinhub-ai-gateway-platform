@@ -2,7 +2,7 @@
 
 **Mã**: `013-go-gateway`
 **Ngày**: 2026-12-24
-**Trạng thái**: Chủ repo đã đồng ý hướng tách hai service. Đã xong chặng A, B, C: Go nhận `/v1`, tự từ chối request lỗi và trả danh sách model. Việc gọi model vẫn chuyển sang Python.
+**Trạng thái**: Chủ repo đã đồng ý hướng tách hai service. Đã xong chặng A–E và T26: Go tự trả lời `/v1`, và có cấu hình triển khai để chia traffic. Production chưa có request nào đi qua Go.
 **Nghiệp vụ**: F01 (định tuyến và gọi model), đọc cấu hình F02/F03, ghi trace F04
 **Triển khai**: [Kế hoạch](plan.md) · [Danh sách việc](tasks.md)
 

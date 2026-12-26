@@ -1,0 +1,36 @@
+# Chỉ dùng cho eval/rehearse_go_cutover.py: giữ nguyên Compose, Nginx và go-share.sh của production, thay hãng model và
+# router bằng bản giả. Đường dẫn tính từ deploy/ec2, vì file Compose đầu tiên nằm ở đó.
+x-bench: &bench
+  image: ${EC2_BACKEND_IMAGE}
+  volumes:
+    - ../../eval/run_gateway_baseline.py:/app/eval/run_gateway_baseline.py:ro
+    - ../../tests/contract:/app/tests/contract:ro
+
+services:
+  upstream:
+    <<: *bench
+    command: ["python", "eval/run_gateway_baseline.py", "upstream"]
+    environment:
+      # Đủ lâu để lúc nào cũng có request đang chạy khi đổi tỷ lệ.
+      PROVIDER_DELAY_S: "2"
+    healthcheck: {disable: true}
+
+  backend:
+    <<: *bench
+    command: ["python", "eval/run_gateway_baseline.py", "gateway"]
+    environment:
+      PYTHONPATH: /app
+      UPSTREAM_URL: http://upstream:9000
+    healthcheck: {interval: 3s, start_period: 60s}
+
+  gateway:
+    environment:
+      # Chỉ môi trường test mới cho đổi địa chỉ hãng model sang bản giả.
+      APP_ENV: test
+      GATEWAY_TEST_PROVIDER_URL: http://upstream:9000
+
+  frontend: {image: "nginx:1.30-alpine"}
+  jobs: {profiles: [unused]}
+  router: {profiles: [unused]}
+  # Cổng 8080 của máy phát triển hay có chương trình khác dùng.
+  proxy: {ports: !override ["127.0.0.1:18080:80"]}
