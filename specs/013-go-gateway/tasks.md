@@ -203,13 +203,15 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
 
 ## Chặng E. So sánh hai bản
 
-- [ ] **T24. So 1.000 request giữa Python và Go** · S · Cần trước: T22 · SC-013-03
+- [x] **T24. So 1.000 request giữa Python và Go** · S · Cần trước: T22 · SC-013-03
   - Router thật, provider giả, không tốn tiền.
   - Xong khi: cùng model, cùng chuỗi dự phòng và cùng chi phí ở cả 1.000 request. Mỗi điểm lệch có nguyên nhân và được sửa.
-  - File: `eval/compare_gateways.py`, báo cáo trong `docs/benchmarks/`
+  - Kết quả (25/12/2026): đạt. Còn sáu request lệch ở nội dung gửi `gemini-4-neon`, do lỗi đã biết của bản Python.
+  - File: `eval/compare_gateways.py`, `docs/benchmarks/gateway-go-same-answers.md`
 
-- [ ] **T25. Đo Go cùng điều kiện với T05** · S · Cần trước: T22 · SC-013-04, 05
+- [x] **T25. Đo Go cùng điều kiện với T05** · S · Cần trước: T22 · SC-013-04, 05
   - Xong khi: có bảng so sánh CPU, RAM, p95 và mức tối đa, cùng máy và cùng tải. Kết quả ghi nguyên trạng, kể cả khi không đạt mục tiêu.
+  - Kết quả (25/12/2026): đạt cả hai tiêu chí khi máy đo không bận việc khác. Tìm ra và đã sửa: Go từ chối request lành khi CPU quá tải.
   - File: `eval/run_gateway_baseline.py`, `docs/benchmarks/gateway-go-vs-python.md`
 
 **Điểm dừng E**

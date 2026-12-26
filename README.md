@@ -260,6 +260,10 @@ Gateway nhận `tools`, `tool_choice`, `parallel_tool_calls`, kết quả tool (
 
 [Số đo gốc của một tiến trình Gateway Python](docs/benchmarks/gateway-python-baseline.md): CPU, RAM và thời gian thêm vào mỗi request, làm mốc so với bản Go.
 
+[Đo Gateway Go so với Gateway Python](docs/benchmarks/gateway-go-vs-python.md): Go dùng 25–29% CPU của Python cho mỗi request, thử với router và hãng model giả lập.
+
+[So 1.000 request giữa hai Gateway](docs/benchmarks/gateway-go-same-answers.md): cùng model, cùng chuỗi dự phòng và cùng chi phí, dùng router thật và hãng model giả lập.
+
 - Chạy `python scripts/check_local.py` từ thư mục gốc để dùng cùng bộ kiểm tra với CI. Xem các tùy chọn chạy từng bước trong [hướng dẫn đóng góp](CONTRIBUTING.md).
 - Job backend CI có PostgreSQL test riêng. Khi chạy local, đặt `P135_TEST_POSTGRES_URL` hoặc dùng `python scripts/check_local.py --infra` để chuẩn bị hạ tầng. Các ca PostgreSQL được bỏ qua nếu thiếu URL test.
 - `make eval-strict` chạy hồi quy F05 bằng fixture và ghi báo cáo vào `data/evaluation/fixture/`.

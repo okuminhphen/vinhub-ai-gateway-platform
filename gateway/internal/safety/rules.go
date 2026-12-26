@@ -8,7 +8,9 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/dlclark/regexp2/v2"
@@ -47,6 +49,8 @@ type pattern struct {
 	re   *regexp2.Regexp
 	// Số thứ tự của nhóm "value" và "before_label"; rỗng nghĩa là che cả đoạn khớp.
 	values []int
+	// Mỗi phần tử là một lần tìm đang chạy. Mọi mẫu của cùng bộ luật dùng chung.
+	running chan struct{}
 }
 
 type ruleFile struct {
@@ -79,7 +83,8 @@ func parse(data []byte, matchTimeout time.Duration) (*Rules, error) {
 		return nil, fmt.Errorf("read safety rules: %w", err)
 	}
 	rules := &Rules{Version: file.Version, SHA256: file.SHA256, topics: file.GuardrailTopics}
-	pii, err := compile(file.PII, matchTimeout)
+	compile := compiler(matchTimeout)
+	pii, err := compile(file.PII)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +92,7 @@ func parse(data []byte, matchTimeout time.Duration) (*Rules, error) {
 		return nil, err
 	}
 	rules.secret = rules.pii[0].pattern
-	tokens, err := compile(file.RequestToken, matchTimeout)
+	tokens, err := compile(file.RequestToken)
 	if err != nil {
 		return nil, err
 	}
@@ -95,16 +100,16 @@ func parse(data []byte, matchTimeout time.Duration) (*Rules, error) {
 		return nil, fmt.Errorf("safety rules need one request token pattern, got %d", len(tokens))
 	}
 	rules.requestToken = tokens[0]
-	if rules.injection, err = compile(file.PromptInjection, matchTimeout); err != nil {
+	if rules.injection, err = compile(file.PromptInjection); err != nil {
 		return nil, err
 	}
-	if rules.injectionHigh, err = compile(file.PromptInjectionHigh, matchTimeout); err != nil {
+	if rules.injectionHigh, err = compile(file.PromptInjectionHigh); err != nil {
 		return nil, err
 	}
-	if rules.leakage, err = compile(file.PromptLeakage, matchTimeout); err != nil {
+	if rules.leakage, err = compile(file.PromptLeakage); err != nil {
 		return nil, err
 	}
-	entities, err := compile(file.GuardrailPII, matchTimeout)
+	entities, err := compile(file.GuardrailPII)
 	if err != nil {
 		return nil, err
 	}
@@ -118,64 +123,82 @@ func parse(data []byte, matchTimeout time.Duration) (*Rules, error) {
 	return rules, nil
 }
 
-func compile(sources []rulePattern, matchTimeout time.Duration) ([]pattern, error) {
-	if len(sources) == 0 {
-		return nil, fmt.Errorf("safety rules have an empty pattern group")
-	}
-	compiled := make([]pattern, 0, len(sources))
-	for _, source := range sources {
-		re, err := regexp2.Compile(source.Pattern)
-		if err != nil {
-			return nil, fmt.Errorf("compile safety rule %s: %w", source.Name, err)
+// compiler biên dịch các mẫu của một bộ luật. Số lần tìm chạy cùng lúc bằng số CPU: MatchTimeout tính theo giờ thực, còn Go
+// đổi goroutine sau mỗi 10 ms, nên để hàng trăm request cùng tìm thì một lần tìm bị ngắt sẽ quá hạn vì chờ CPU.
+func compiler(matchTimeout time.Duration) func([]rulePattern) ([]pattern, error) {
+	running := make(chan struct{}, runtime.GOMAXPROCS(0))
+	return func(sources []rulePattern) ([]pattern, error) {
+		if len(sources) == 0 {
+			return nil, errors.New("safety rules have an empty pattern group")
 		}
-		re.MatchTimeout = matchTimeout
-		item := pattern{name: source.Name, re: re}
-		for _, group := range []string{"value", "before_label"} {
-			if number := re.GroupNumberFromName(group); number >= 0 {
-				item.values = append(item.values, number)
+		compiled := make([]pattern, 0, len(sources))
+		for _, source := range sources {
+			re, err := regexp2.Compile(source.Pattern)
+			if err != nil {
+				return nil, fmt.Errorf("compile safety rule %s: %w", source.Name, err)
 			}
+			re.MatchTimeout = matchTimeout
+			item := pattern{name: source.Name, re: re, running: running}
+			for _, group := range []string{"value", "before_label"} {
+				if number := re.GroupNumberFromName(group); number >= 0 {
+					item.values = append(item.values, number)
+				}
+			}
+			compiled = append(compiled, item)
 		}
-		compiled = append(compiled, item)
+		return compiled, nil
 	}
-	return compiled, nil
+}
+
+// search chờ tới lượt rồi chạy một lần tìm. find không được gọi mẫu khác, vì mẫu đó cũng phải chờ lượt.
+func (p pattern) search(ctx context.Context, find func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case p.running <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-p.running }()
+	if err := find(); err != nil {
+		return fmt.Errorf("safety rule %s: %w", p.name, err)
+	}
+	return nil
 }
 
 // matches cho biết mẫu có xuất hiện trong văn bản không.
-func (p pattern) matches(ctx context.Context, text []rune) (bool, error) {
-	if err := ctx.Err(); err != nil {
-		return false, err
-	}
-	found, err := p.re.MatchRunes(text)
-	if err != nil {
-		return false, fmt.Errorf("safety rule %s: %w", p.name, err)
-	}
-	return found, nil
+func (p pattern) matches(ctx context.Context, text []rune) (found bool, err error) {
+	err = p.search(ctx, func() (err error) {
+		found, err = p.re.MatchRunes(text)
+		return err
+	})
+	return found && err == nil, err
 }
 
 // replace thay phần giá trị của từng đoạn khớp. change trả false thì giữ nguyên đoạn đó.
 func (p pattern) replace(ctx context.Context, text []rune, change func(value []rune) (string, bool)) ([]rune, int, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, 0, err
-	}
 	var result []rune
 	copied, count := 0, 0
-	err := p.re.FindRunesMatches(text, 0, func(match regexp2.MatchView) bool {
-		start, length, _ := match.GroupRange(0)
-		for _, group := range p.values {
-			if valueStart, valueLength, ok := match.GroupRange(group); ok {
-				start, length = valueStart, valueLength
-				break
+	err := p.search(ctx, func() error {
+		return p.re.FindRunesMatches(text, 0, func(match regexp2.MatchView) bool {
+			start, length, _ := match.GroupRange(0)
+			for _, group := range p.values {
+				if valueStart, valueLength, ok := match.GroupRange(group); ok {
+					start, length = valueStart, valueLength
+					break
+				}
 			}
-		}
-		if replacement, ok := change(text[start : start+length]); ok {
-			result = append(append(result, text[copied:start]...), []rune(replacement)...)
-			copied = start + length
-			count++
-		}
-		return true
+			if replacement, ok := change(text[start : start+length]); ok {
+				result = append(append(result, text[copied:start]...), []rune(replacement)...)
+				copied = start + length
+				count++
+			}
+			return true
+		})
 	})
 	if err != nil {
-		return nil, 0, fmt.Errorf("safety rule %s: %w", p.name, err)
+		return nil, 0, err
 	}
 	if count == 0 {
 		return text, 0, nil
@@ -185,17 +208,16 @@ func (p pattern) replace(ctx context.Context, text []rune, change func(value []r
 
 // spans trả vị trí của từng đoạn khớp.
 func (p pattern) spans(ctx context.Context, text []rune) ([][2]int, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	var found [][2]int
-	err := p.re.FindRunesMatches(text, 0, func(match regexp2.MatchView) bool {
-		start, length, _ := match.GroupRange(0)
-		found = append(found, [2]int{start, start + length})
-		return true
+	err := p.search(ctx, func() error {
+		return p.re.FindRunesMatches(text, 0, func(match regexp2.MatchView) bool {
+			start, length, _ := match.GroupRange(0)
+			found = append(found, [2]int{start, start + length})
+			return true
+		})
 	})
 	if err != nil {
-		return nil, fmt.Errorf("safety rule %s: %w", p.name, err)
+		return nil, err
 	}
 	return found, nil
 }

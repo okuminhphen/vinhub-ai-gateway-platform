@@ -151,7 +151,7 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 
 - **FR-013-09**: Prompt phải được che PII và khóa bí mật trước khi gửi tới router hoặc hãng model. Lỗi hoặc quá thời gian khi che thì chặn request, không gửi bản gốc.
 - **FR-013-10**: Mẫu regex lấy từ một file xuất ra từ Python, kèm `SAFETY_RULES_VERSION` và SHA-256. Mã này khác với mã trong gói cấu hình thì Go không tự phục vụ app đó mà chuyển request sang Python và ghi log lỗi, vì gói chỉ có theo từng app nên không kiểm tra được lúc khởi động.
-- **FR-013-11**: Regex chuẩn của Go không có lookaround, trong khi luật hiện tại dùng nhiều. Go dùng `regexp2` có giới hạn thời gian. Kết quả che và cờ an toàn phải giống Python trên toàn bộ tập mẫu.
+- **FR-013-11**: Regex chuẩn của Go không có lookaround, trong khi luật hiện tại dùng nhiều. Go dùng `regexp2` có giới hạn thời gian. Số lần tìm chạy cùng lúc bằng số CPU, để giới hạn này không cắt nhầm request lành khi máy quá tải. Kết quả che và cờ an toàn phải giống Python trên toàn bộ tập mẫu.
 - **FR-013-12**: Log của Go không chứa prompt, câu trả lời, key hoặc nội dung lỗi gốc của provider.
 
 ### Định tuyến và gọi model
@@ -293,6 +293,8 @@ Mọi bài kiểm thử tự động dùng provider giả lập. Gọi model th�
 - **SC-013-08**: Router trả `401` cho mọi endpoint ngoài `/health`, và FastAPI trả `401` cho `/internal/`, khi không có token hợp lệ. Phần còn lại của FastAPI áp dụng ở giai đoạn 2.
 
 SC-013-04 và SC-013-05 đã chốt theo [số đo gốc của Gateway Python](../../docs/benchmarks/gateway-python-baseline.md): một tiến trình Python tối đa khoảng 27 request/giây `auto`, thêm vào 61 ms ở p95 khi nhận 16 request/giây, và dùng 346 MiB RAM.
+
+Kết quả ngày 25/12/2026: SC-013-03 đạt ([báo cáo](../../docs/benchmarks/gateway-go-same-answers.md)). SC-013-04 và SC-013-05 đạt trên laptop khi máy không bận việc khác ([báo cáo](../../docs/benchmarks/gateway-go-vs-python.md)). Cần đo lại trên máy chủ trước khi chuyển traffic.
 
 ## Rủi ro
 

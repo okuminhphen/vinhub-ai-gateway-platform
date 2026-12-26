@@ -1,10 +1,11 @@
-"""Đo CPU, RAM và thời gian Gateway thêm vào mỗi request.
+"""Đo CPU, RAM và thời gian Gateway thêm vào mỗi request, cho Gateway Python và Gateway Go.
 
-Ba vai trò chạy trong ba container của `eval/gateway_baseline.compose.yml`:
+Các vai trò chạy trong container riêng của `eval/gateway_baseline.compose.yml`:
 
 - `upstream`: hãng model và router giả, trả lời sau một khoảng chờ cố định.
-- `gateway`: đúng `src.main:app`, chỉ đổi địa chỉ hãng sang `upstream`.
-- `load`: bắn tải và đọc CPU, RAM của tiến trình Gateway.
+- `gateway`: đúng `src.main:app`, chỉ đổi địa chỉ hãng sang `upstream`. Khi đo Gateway Go, tiến trình này cấp cấu
+  hình và lưu trace như trên production.
+- `load`: bắn tải và đọc CPU, RAM của tiến trình Gateway. Gateway Go là container `gateway-go`, build từ `gateway/`.
 
 Vai trò `litellm` đo riêng CPU của bước gọi hãng, chạy trong container `gateway`.
 
@@ -23,6 +24,7 @@ import re
 import statistics
 import time
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -127,14 +129,40 @@ def run_gateway() -> None:
 
 # --- load -----------------------------------------------------------------------------------------------------
 
-def cpu_seconds() -> float:
-    fields = Path("/proc/1/stat").read_text().rpartition(")")[2].split()
-    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+@dataclass(frozen=True)
+class Process:
+    """Một tiến trình trong không gian pid dùng chung của các container."""
+
+    pid: int
+
+    @classmethod
+    def find(cls, program: str) -> Process:
+        for folder in Path("/proc").glob("[0-9]*"):
+            try:
+                if (folder / "cmdline").read_bytes().split(b"\0")[0] == program.encode():
+                    return cls(int(folder.name))
+            except OSError:  # tiến trình vừa kết thúc
+                continue
+        raise RuntimeError(f"{program} is not running")
+
+    def cpu_seconds(self) -> float:
+        fields = Path(f"/proc/{self.pid}/stat").read_text().rpartition(")")[2].split()
+        return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+    def memory_mib(self, name: str) -> float:
+        lines = Path(f"/proc/{self.pid}/status").read_text().splitlines()
+        return round(int(next(line for line in lines if line.startswith(name)).split()[1]) / 1024, 1)
 
 
-def memory_mib(name: str) -> float:
-    line = next(line for line in Path("/proc/1/status").read_text().splitlines() if line.startswith(name))
-    return round(int(line.split()[1]) / 1024, 1)
+@dataclass
+class Target:
+    """Một Gateway cần đo. `clients` là số request giữ đồng thời, đủ để tiến trình luôn bận."""
+
+    url: str
+    process: Process
+    clients: int
+    rates: list[float]
+    idle: float = 0.0
 
 
 def percentile(values: list[float], share: float) -> float:
@@ -143,8 +171,11 @@ def percentile(values: list[float], share: float) -> float:
 
 
 class Bench:
-    def __init__(self, http: Any) -> None:
-        self.http = http
+    """`http` là FastAPI, nơi có Management API."""
+
+    def __init__(self, http: Any, backend: Process) -> None:
+        self.http, self.backend = http, backend
+        self.backend_idle = 0.0
         self.marks = itertools.count()
 
     async def manage(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -175,19 +206,19 @@ class Bench:
         if guarded:
             await self.activate("guardrail-policies", await self.manage("POST", "/admin/guardrail-policies", {
                 "name": f"{name} guardrail", "application_id": app["id"],
-                "content_filter": {"enabled": True, "blocked_keywords": ["mật khẩu quản trị", "hợp đồng nội bộ"],
-                                   "blocked_regexes": [r"\bHD-\d{6}\b"]},
+                # Không có regex tự viết: app có regex thì Gateway Go giao cho Python xử lý.
+                "content_filter": {"enabled": True, "blocked_keywords": ["mật khẩu quản trị", "hợp đồng nội bộ"]},
                 "output_guard": {"enabled": True, "blocked_keywords": ["giá vốn"]},
             }))
         return {"Authorization": f"Bearer {key['key']}"}
 
-    async def request(self, headers: dict[str, str], model: str) -> tuple[str, float, int]:
+    async def request(self, target: Target, headers: dict[str, str], model: str) -> tuple[str, float, int]:
         mark = f"r{next(self.marks)}x"
         body = {"model": model, "messages": [
             {"role": "system", "content": SYSTEM}, {"role": "user", "content": QUESTION.format(mark=mark)},
         ]}
         started = time.perf_counter()
-        async with self.http.post("/v1/chat/completions", json=body, headers=headers) as response:
+        async with self.http.post(f"{target.url}/v1/chat/completions", json=body, headers=headers) as response:
             await response.read()
             return mark, time.perf_counter() - started, response.status
 
@@ -195,48 +226,56 @@ class Bench:
         async with self.http.get(f"{os.environ['UPSTREAM_URL']}/timings") as response:
             return await response.json()
 
-    async def steady(self, headers: dict[str, str], model: str, rate: float, seconds: float) -> dict[str, Any]:
+    async def steady(
+        self, target: Target, headers: dict[str, str], model: str, rate: float, seconds: float,
+    ) -> dict[str, Any]:
         """Nhịp đều, không chờ request trước xong. Dùng để đo CPU mỗi request và thời gian thêm vào."""
         await self.held()
-        start, cpu = time.perf_counter(), cpu_seconds()
+        start, cpu, behind = time.perf_counter(), target.process.cpu_seconds(), self.backend.cpu_seconds()
         tasks = []
         for index in range(int(rate * seconds)):
             await asyncio.sleep(max(0.0, start + index / rate - time.perf_counter()))
-            tasks.append(asyncio.create_task(self.request(headers, model)))
+            tasks.append(asyncio.create_task(self.request(target, headers, model)))
         results = await asyncio.gather(*tasks)
         # Trace được ghi theo lô mỗi 5 giây, nên tính cả lượt ghi sau request cuối.
         await asyncio.sleep(5.5)
-        used, elapsed, held = cpu_seconds() - cpu, time.perf_counter() - start, await self.held()
+        used, behind = target.process.cpu_seconds() - cpu, self.backend.cpu_seconds() - behind
+        elapsed, held = time.perf_counter() - start, await self.held()
         added = [(taken - held[mark]) * 1000 for mark, taken, status in results if status == 200]
-        return {
+        run = {
             "requests": len(results), "failed": sum(status != 200 for *_, status in results),
-            "cpu_ms_per_request": round((used - self.idle * elapsed) / len(results) * 1000, 2),
+            "cpu_ms_per_request": round((used - target.idle * elapsed) / len(results) * 1000, 2),
             "added_ms_p50": percentile(added, 0.5), "added_ms_p95": percentile(added, 0.95),
-            "rss_mib": memory_mib("VmRSS"),
+            "rss_mib": target.process.memory_mib("VmRSS"),
         }
+        if target.process != self.backend:
+            # Phần FastAPI vẫn làm cho request của Gateway Go: lưu trace và cấp cấu hình.
+            run["fastapi_cpu_ms_per_request"] = round((behind - self.backend_idle * elapsed) / len(results) * 1000, 2)
+        return run
 
-    async def saturate(self, headers: dict[str, str], model: str, clients: int, seconds: float) -> dict[str, Any]:
+    async def saturate(self, target: Target, headers: dict[str, str], model: str, seconds: float) -> dict[str, Any]:
         """Giữ đủ số request đang chờ để Gateway luôn bận, rồi đếm số request xong mỗi giây."""
-        statuses: list[int] = []
+        done = failed = 0
         # Bỏ vài giây đầu, khi mọi client cùng gửi request thứ nhất.
         start = time.perf_counter() + RAMP_S
 
         async def client() -> None:
+            nonlocal done, failed
             while time.perf_counter() - start < seconds:
-                _, _, status = await self.request(headers, model)
-                if 0 <= time.perf_counter() - start < seconds:
-                    statuses.append(status)
+                _, _, status = await self.request(target, headers, model)
+                # Lỗi được đếm cả lúc khởi động, vì đó là lúc tải ập tới đột ngột nhất.
+                failed += status != 200
+                done += status == 200 and 0 <= time.perf_counter() - start < seconds
 
-        workers = [asyncio.create_task(client()) for _ in range(clients)]
+        workers = [asyncio.create_task(client()) for _ in range(target.clients)]
         await asyncio.sleep(RAMP_S)
-        cpu = cpu_seconds()
+        cpu = target.process.cpu_seconds()
         await asyncio.sleep(seconds)
-        used = cpu_seconds() - cpu
+        used = target.process.cpu_seconds() - cpu
         await asyncio.gather(*workers)
         return {
-            "requests_per_second": round(statuses.count(200) / seconds, 1),
-            "failed": sum(status != 200 for status in statuses), "cpu_cores": round(used / seconds, 2),
-            "rss_mib": memory_mib("VmRSS"),
+            "requests_per_second": round(done / seconds, 1), "failed": failed, "cpu_cores": round(used / seconds, 2),
+            "rss_mib": target.process.memory_mib("VmRSS"),
         }
 
 
@@ -244,22 +283,21 @@ async def run_load(args: argparse.Namespace) -> None:
     import aiohttp
 
     connector = aiohttp.TCPConnector(limit=0)
-    async with aiohttp.ClientSession(os.environ["GATEWAY_URL"], connector=connector) as http:
-        for _ in range(180):
-            try:
-                async with http.get("/health") as response:
-                    if response.ok:
-                        break
-            except aiohttp.ClientError:
-                pass
-            await asyncio.sleep(1)
+    backend_url = os.environ["GATEWAY_URL"]
+    async with aiohttp.ClientSession(backend_url, connector=connector) as http:
+        await healthy(http, backend_url)
+        backend = Process(1)
+        targets = {"python": Target(backend_url, backend, args.clients, [args.rate])}
+        if go_url := os.getenv("GATEWAY_GO_URL"):
+            await healthy(http, go_url)
+            targets["go"] = Target(go_url, Process.find("/gateway"), args.go_clients, [args.rate, args.go_rate])
         import psycopg
 
         with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
             conn.execute("UPDATE providers SET verified_at = now()")
             conn.execute("UPDATE models SET verified_at = now()")
 
-        bench = Bench(http)
+        bench = Bench(http, backend)
         await bench.login()
         plain = await bench.application("Baseline", guarded=False)
         guarded = await bench.application("Baseline guarded", guarded=True)
@@ -267,35 +305,58 @@ async def run_load(args: argparse.Namespace) -> None:
             "model cụ thể": (plain, CATALOG["qwen-flash"]), "auto": (plain, "auto"),
             "auto + guardrail": (guarded, "auto"),
         }
-        for headers, model in cases.values():
-            warm = await asyncio.gather(*(bench.request(headers, model) for _ in range(20)))
+        for target, (headers, model) in itertools.product(targets.values(), cases.values()):
+            warm = await asyncio.gather(*(bench.request(target, headers, model) for _ in range(20)))
             assert {status for *_, status in warm} == {200}, warm
         await asyncio.sleep(6)
-        cpu = cpu_seconds()
+        before = {name: target.process.cpu_seconds() for name, target in targets.items()}
         await asyncio.sleep(5)
-        bench.idle = (cpu_seconds() - cpu) / 5
-        report: dict[str, Any] = {
-            "rate": args.rate, "clients": args.clients, "seconds": args.seconds,
-            "idle_cpu_cores": round(bench.idle, 4), "idle_rss_mib": memory_mib("VmRSS"), "cases": {},
-        }
-        steady: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        full: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        # Xen kẽ các tình huống để tải nền của máy ảnh hưởng đều.
-        for _ in range(args.runs):
-            for name, (headers, model) in cases.items():
-                steady[name].append(await bench.steady(headers, model, args.rate, args.seconds))
-        for _ in range(args.runs):
-            for name, (headers, model) in cases.items():
-                full[name].append(await bench.saturate(headers, model, args.clients, args.seconds))
-        for name in cases:
-            report["cases"][name] = {
-                "steady": steady[name], "saturated": full[name],
-                "median_cpu_ms_per_request": statistics.median(run["cpu_ms_per_request"] for run in steady[name]),
-                "median_added_ms_p95": statistics.median(run["added_ms_p95"] for run in steady[name]),
-                "median_requests_per_second": statistics.median(run["requests_per_second"] for run in full[name]),
+        report: dict[str, Any] = {"seconds": args.seconds, "targets": {}}
+        for name, target in targets.items():
+            target.idle = (target.process.cpu_seconds() - before[name]) / 5
+            report["targets"][name] = {
+                "clients": target.clients, "idle_cpu_cores": round(target.idle, 4),
+                "idle_rss_mib": target.process.memory_mib("VmRSS"), "cases": {},
             }
-        report["peak_rss_mib"] = memory_mib("VmHWM")
+        bench.backend_idle = targets["python"].idle
+        steady: dict[tuple[str, str, float], list[dict[str, Any]]] = defaultdict(list)
+        full: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        # Xen kẽ các tình huống và hai Gateway để tải nền của máy ảnh hưởng đều.
+        for _ in range(args.runs):
+            for (case, (headers, model)), (name, target) in itertools.product(cases.items(), targets.items()):
+                for rate in target.rates:
+                    steady[name, case, rate].append(await bench.steady(target, headers, model, rate, args.seconds))
+        for _ in range(args.runs):
+            for (case, (headers, model)), (name, target) in itertools.product(cases.items(), targets.items()):
+                full[name, case].append(await bench.saturate(target, headers, model, args.seconds))
+        for (name, case), runs in full.items():
+            report["targets"][name]["cases"][case] = {
+                "steady": {str(rate): summary(steady[name, case, rate]) for rate in targets[name].rates},
+                "saturated": summary(runs),
+            }
+        for name, target in targets.items():
+            report["targets"][name]["peak_rss_mib"] = target.process.memory_mib("VmHWM")
         print(json.dumps(report, ensure_ascii=False, indent=1))
+
+
+async def healthy(http: Any, url: str) -> None:
+    import aiohttp
+
+    for _ in range(180):
+        try:
+            async with http.get(f"{url}/health") as response:
+                if response.ok:
+                    return
+        except aiohttp.ClientError:
+            pass
+        await asyncio.sleep(1)
+    raise RuntimeError(f"{url} did not become healthy")
+
+
+def summary(runs: list[dict[str, Any]]) -> dict[str, Any]:
+    """Giá trị giữa của mỗi số đo, kèm giá trị từng lượt."""
+    return {name: {"median": statistics.median(values), "runs": values}
+            for name in runs[0] if (values := [run[name] for run in runs])}
 
 
 # --- litellm --------------------------------------------------------------------------------------------------
@@ -336,7 +397,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("role", choices=("upstream", "gateway", "load", "litellm"))
     parser.add_argument("--rate", type=float, default=16, help="request/giây khi đo nhịp đều")
+    parser.add_argument("--go-rate", type=float, default=65, help="nhịp đều thứ hai, chỉ đo với Gateway Go")
     parser.add_argument("--clients", type=int, default=24, help="số request giữ đồng thời khi đo mức tối đa")
+    parser.add_argument("--go-clients", type=int, default=200, help="như --clients, với Gateway Go")
     parser.add_argument("--seconds", type=float, default=10, help="thời gian mỗi lượt đo")
     parser.add_argument("--runs", type=int, default=3)
     args = parser.parse_args()

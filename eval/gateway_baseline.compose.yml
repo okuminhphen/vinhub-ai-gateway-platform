@@ -1,5 +1,5 @@
-# Đo riêng một tiến trình Gateway trên Linux với CPU giới hạn. Hãng model và router là bản giả trong mạng kín.
-# Cách chạy: xem docs/benchmarks/gateway-python-baseline.md
+# Đo Gateway Python và Gateway Go trên Linux, mỗi bản một tiến trình và 1 CPU. Hãng model và router là bản giả trong
+# mạng kín. Cách chạy: xem docs/benchmarks/gateway-go-vs-python.md
 name: p135-gateway-baseline
 
 x-bench: &bench
@@ -72,16 +72,36 @@ services:
       POLICY_STALE_MAX_S: "30"
       GATEWAY_RATE_LIMIT_PER_MINUTE: "1000000"
 
-  load:
-    <<: *bench
-    profiles: [load]
-    # Đọc CPU và RAM của tiến trình Gateway qua /proc/1, không cần công cụ trong image Gateway.
+  gateway-go:
+    image: vinhub-gateway:bench
+    build:
+      context: ../gateway
+    networks: [closed]
+    # Chung không gian pid để `load` đọc được CPU và RAM của cả hai Gateway qua /proc.
     pid: "service:gateway"
-    entrypoint: ["python", "eval/run_gateway_baseline.py", "load"]
+    cpus: 1.0
+    mem_limit: 1g
+    # Dừng và mở lại cho tới khi FastAPI tạo xong bảng.
+    restart: on-failure
     depends_on: [gateway]
     environment:
       <<: *gateway-env
+      # Chỉ môi trường test mới cho đổi địa chỉ hãng sang bản giả.
+      APP_ENV: test
+      GATEWAY_TEST_PROVIDER_URL: http://upstream:9000
+      AI_SERVICE_URL: http://gateway:8000
+
+  load:
+    <<: *bench
+    profiles: [load]
+    # Đọc CPU và RAM của hai tiến trình Gateway qua /proc, không cần công cụ trong image Gateway.
+    pid: "service:gateway"
+    entrypoint: ["python", "eval/run_gateway_baseline.py", "load"]
+    depends_on: [gateway, gateway-go]
+    environment:
+      <<: *gateway-env
       GATEWAY_URL: http://gateway:8000
+      GATEWAY_GO_URL: http://gateway-go:8100
 
 networks:
   closed:

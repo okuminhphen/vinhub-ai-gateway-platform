@@ -204,8 +204,10 @@ func finish(answer *Completion, err error) (*Completion, error) {
 	return nil, &Error{Kind: Unknown}
 }
 
+// newToolCallID đặt mã cho tool call mà hãng không gửi mã. Mã dài bằng mã của LiteLLM, vì lượt sau ứng dụng gửi lại nó và
+// độ dài được tính vào ước lượng đầu vào.
 func newToolCallID() string {
-	id := make([]byte, 12)
+	id := make([]byte, 14)
 	_, _ = rand.Read(id) // crypto/rand không trả lỗi từ Go 1.24
 	return "call_" + hex.EncodeToString(id)
 }
