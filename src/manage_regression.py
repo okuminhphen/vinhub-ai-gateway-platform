@@ -167,6 +167,8 @@ class CandidateExecutor:
                     classifier_kwargs["detect_injection"] = True
                 classifier = OpenAIPromptClassifier(client, self.config.classifier_model, **classifier_kwargs)
             gateway = ActivePolicyGateway(self.settings, self.config, InMemoryTraceStore(), classifier=classifier)
+            if gateway.policy_cache is not None:
+                resources.callback(gateway.policy_cache.close)
             messages = [ChatMessage(role=item.role, content=item.content) for item in request.messages]
             routing = await asyncio.to_thread(
                 gateway.bind_snapshot, self.candidate, actual_app_id, messages, datetime.now(UTC),

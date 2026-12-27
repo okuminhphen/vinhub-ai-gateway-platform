@@ -85,7 +85,11 @@ def run_analysis(url: str, *, application_id: str | None = None) -> dict:
     if config.external_egress_app_ids.strip() and config.classifier_model and resolve_classifier_api_key(settings, config):
         classifier = _ClassifierReservation()
     gateway = ActivePolicyGateway(settings, config, PostgresTraceStore(url), classifier=classifier)
-    return analyze(url, gateway, application_id=application_id, irt_mode=settings.router_mode.strip())
+    try:
+        return analyze(url, gateway, application_id=application_id, irt_mode=settings.router_mode.strip())
+    finally:
+        if gateway.policy_cache is not None:
+            gateway.policy_cache.close()
 
 
 def main() -> int:
