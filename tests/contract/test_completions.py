@@ -114,16 +114,19 @@ class TestAnswer:
         assert plain.json()["choices"][0]["message"]["content"] == '```json\n{"a": 1}\n```'
         assert structured.json()["choices"][0]["message"]["content"] == '{"a": 1}'
 
-    def test_missing_usage_leaves_cost_unknown(self, gateway: Harness, request: pytest.FixtureRequest) -> None:
-        if gateway.http is gateway.backend:
-            reason = "LiteLLM điền usage bằng 0 khi hãng không gửi, nên chi phí thành 0 USD"
-            request.applymarker(pytest.mark.xfail(strict=True, reason=reason))
-        gateway.upstream.script(LUNA, Reply(usage=None))
+    @pytest.mark.parametrize("name", [LUNA, GEMINI])
+    def test_missing_usage_leaves_cost_unknown(self, gateway: Harness, name: str) -> None:
+        gateway.upstream.script(name, Reply("OK", usage=None))
 
-        body = gateway.chat(gateway.app(LUNA)).json()
+        response = gateway.chat(gateway.app(name))
 
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["choices"][0]["message"]["content"] == "OK"
         assert body["usage"] is None
         assert body["gateway_metadata"]["estimated_cost_usd"] is None
+        trace = gateway.trace(response)
+        assert trace["usage"] is None and trace["estimated_cost_usd"] is None
 
 
 class TestRouter:

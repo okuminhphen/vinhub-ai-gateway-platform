@@ -274,6 +274,37 @@ def _fake_transport(monkeypatch, behaviour):
         monkeypatch.setattr(module.AsyncClient, "send", transport(module))
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("vendor", "model"), [
+    ("deepseek", "deepseek-v4-flash"), ("gemini", "gemini-3.5-flash-lite"),
+])
+async def test_missing_usage_keeps_answer_without_reporting_zero(monkeypatch, vendor, model):
+    messages = [{"role": "user", "content": "Question"}]
+
+    def response(module, request):
+        body = json.loads(request.content)
+        if vendor == "gemini":
+            assert body["contents"] == [{"role": "user", "parts": [{"text": "Question"}]}]
+            return module.Response(200, request=request, json={
+                "candidates": [{
+                    "content": {"role": "model", "parts": [{"text": "OK"}]}, "finishReason": "STOP",
+                }],
+            })
+        assert body["messages"] == messages
+        return module.Response(200, request=request, json={
+            "id": "fixture", "object": "chat.completion", "created": 1, "model": model,
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "OK"}, "finish_reason": "stop"}],
+        })
+
+    _fake_transport(monkeypatch, response)
+    binding = ModelBinding(vendor, model, "synthetic-secret", 256, 8, 2048)
+    observed = []
+    adapter = LiteLLMProvider({"m1": binding}, observe_usage=lambda usage, thoughts: observed.append(usage))
+    result = await adapter.invoke("m1", json.dumps({"messages": messages}))
+    assert result.content == "OK" and result.usage is None
+    assert observed == []
+
+
 async def _gemini_body(monkeypatch, model, **options):
     bodies = []
 
@@ -292,9 +323,29 @@ async def _gemini_body(monkeypatch, model, **options):
         {"role": "system", "content": "Trả lời ngắn gọn."},
         {"role": "user", "content": "Mấy giờ rồi?"},
     ], "temperature": 0.3, **options})
-    await LiteLLMProvider({"m1": binding}).invoke("m1", payload)
+    result = await LiteLLMProvider({"m1": binding}).invoke("m1", payload)
+    assert result.content == "{}"
+    assert (result.usage.prompt_tokens, result.usage.completion_tokens) == (9, 1)
     [body] = bodies
     return body
+
+
+@pytest.mark.asyncio
+async def test_gemini_tool_keeps_strict_parameter_and_replaces_empty_enum_values(monkeypatch):
+    parameters = {"type": "object", "required": ["strict"], "properties": {
+        "strict": {"type": "boolean"},
+        "unit": {"type": "string", "enum": ["C", ""]},
+        "city": {"anyOf": [{"type": "string", "enum": ["", "Huế"]}, {"type": "integer"}]},
+    }}
+    function = {"name": "get_weather", "strict": True, "parameters": parameters}
+    body = await _gemini_body(monkeypatch, "gemini-4-neon", tools=[{"type": "function", "function": function}])
+    [declaration] = body["tools"][0]["function_declarations"]
+    assert "strict" not in declaration
+    assert declaration["parameters"]["required"] == ["strict"]
+    properties = declaration["parameters"]["properties"]
+    assert properties["strict"] == {"type": "boolean"}
+    assert properties["unit"]["enum"] == ["C", None]
+    assert properties["city"]["anyOf"][0]["enum"] == [None, "Huế"]
 
 
 @pytest.mark.asyncio
@@ -347,6 +398,8 @@ async def _failure(vendor):
 
 def _status_reply(status, message="synthetic upstream detail", code="synthetic", error_type="synthetic"):
     def behaviour(module, request):
+        sent = json.loads(request.content)
+        assert sent.get("messages") or sent.get("contents")
         body = {"error": {"message": message, "code": code, "type": error_type}}
         return module.Response(status, request=request, json=body)
 

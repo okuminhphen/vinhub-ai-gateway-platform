@@ -620,9 +620,10 @@
   "status": 200,
   "body": "{\"candidates\": [{\"index\": 0, \"content\": {\"role\": \"model\", \"parts\": [{\"text\": \"Trời nắng\"}]}, \"finishReason\": \"STOP\"}], \"modelVersion\": \"synthetic\", \"responseId\": \"r1\"}",
   "outcome": {
-   "error": "unknown",
-   "status": null,
-   "usage": null
+   "content": "Trời nắng",
+   "finish_reason": "stop",
+   "usage": null,
+   "tool_calls": []
   }
  },
  {

@@ -189,12 +189,6 @@ func testAnswers(t *testing.T, golden string) {
 			if tokens := want.Outcome.Usage; tokens != nil {
 				usage = &Usage{PromptTokens: tokens[0], CompletionTokens: tokens[1]}
 			}
-			if want.Case == "usage_null" || want.Case == "usage_empty" {
-				usage = nil // Python ghi 0 token, tức là miễn phí. Đúng ra là chưa đo được.
-			}
-			if want.Vendor == Gemini && want.Case == "no_usage" { // LiteLLM bỏ cả câu trả lời vì thiếu usage
-				want.Outcome.Error, want.Outcome.Content, want.Outcome.FinishReason = "", "Trời nắng", "stop"
-			}
 			if want.Outcome.Error != "" {
 				var failure *Error
 				if !errors.As(err, &failure) {
