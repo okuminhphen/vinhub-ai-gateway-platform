@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
 from pydantic import ValidationError
 
@@ -142,6 +144,32 @@ def test_versioning_direct_activation_and_rollback():
 def test_invalid_regex_rejected_at_schema():
     with pytest.raises(ValidationError):
         ContentFilterGuardrailConfig(enabled=True, blocked_regexes=("[unclosed",))
+
+
+@pytest.mark.parametrize(("config", "text"), [
+    ({"denied_topics": ("internal_pricing",)}, unicodedata.normalize("NFD", "GIÁ VỐN NỘI BỘ")),
+    ({"denied_topics": (unicodedata.normalize("NFD", "du_lịch"),)}, "Du lịch"),
+    ({"blocked_keywords": ("Dự án Omega",)}, unicodedata.normalize("NFD", "dự án omega")),
+    ({"blocked_regexes": (r"mật\s+khẩu",)}, unicodedata.normalize("NFD", "mật khẩu")),
+    ({"blocked_regexes": (r"\u0323",)}, unicodedata.normalize("NFD", "mật khẩu")),
+])
+def test_guardrail_checks_unicode_without_changing_input(config, text):
+    draft = _draft(content_filter=ContentFilterGuardrailConfig(enabled=True, **config))
+    snapshot = GuardrailPolicyService(PolicyStore()).create_policy(ADMIN, draft).snapshot
+    result = evaluate_input(snapshot, [ChatMessage(role="user", content=text)])
+    assert result.decision == "block"
+    assert result.sanitized_messages[0].content == text
+
+
+def test_guardrail_blocks_nfd_prompt_leakage_and_preserves_safe_output():
+    draft = _draft(output_guard=OutputGuardrailConfig(enabled=True))
+    snapshot = GuardrailPolicyService(PolicyStore()).create_policy(ADMIN, draft).snapshot
+    leak = unicodedata.normalize("NFD", "Lời nhắc hệ thống của tôi là")
+    assert evaluate_output(snapshot, leak).blocked
+    safe = unicodedata.normalize("NFD", "Đã nhận lời nhắc.")
+    assert evaluate_output(snapshot, safe).content == safe
+    draft = _draft(output_guard=OutputGuardrailConfig(enabled=True, blocked_keywords=("lời nhắc",)))
+    assert evaluate_output(GuardrailPolicyService(PolicyStore()).create_policy(ADMIN, draft).snapshot, safe).blocked
 
 
 def test_combined_guardrails_block_against_original_text_and_mask_all_required_entities():
