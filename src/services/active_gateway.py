@@ -341,7 +341,6 @@ class ActivePolicyGateway(Gateway):
         self._database_url = settings.database_url
         self._config = config
         self._settings = settings
-        self.policy_cache = PolicyCache(settings) if settings.policy_cache_ttl_s else None
         self._experiment_misses: dict[str, float] = {}
         self._experiment_gates: dict[str, tuple[tuple, datetime]] = {}
         self._live_experiment_apps = frozenset(
@@ -351,6 +350,7 @@ class ActivePolicyGateway(Gateway):
         self.routing_fingerprint = config.fingerprint(
             classifier_available=classifier is not None, environment=settings.app_env,
         )
+        self.policy_cache = PolicyCache(settings) if settings.policy_cache_ttl_s else None
 
     async def _resolve(
         self, caller: CallerContext, messages: list[ChatMessage], at: datetime, *, max_output_tokens: int | None = None,
