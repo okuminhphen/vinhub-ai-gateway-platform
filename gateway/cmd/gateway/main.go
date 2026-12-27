@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/redis/go-redis/v9/logging"
 
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/auth"
+	responsecache "github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/cache"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/completion"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/config"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/httpapi"
@@ -63,7 +65,7 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 		return err
 	}
 	defer database.Close()
-	cache, err := openRedis(cfg.RedisURL)
+	cache, err := openRedis(cfg.RedisURL, 250*time.Millisecond)
 	if err != nil {
 		return err
 	}
@@ -83,6 +85,26 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 			return err
 		}
 	}
+	// Cache phản hồi có thể dùng Redis khác, với timeout ngắn hơn trace và hạn mức.
+	if address := cfg.ResponseCacheURL; address != "" || cfg.ResponseCacheKey != "" {
+		var responses *responsecache.Cache
+		if cfg.ResponseCacheKey != "" && (strings.HasPrefix(address, "redis://") || strings.HasPrefix(address, "rediss://")) &&
+			cfg.ResponseCacheTimeoutMS >= 5 && cfg.ResponseCacheTimeoutMS <= 500 {
+			timeout := time.Duration(cfg.ResponseCacheTimeoutMS) * time.Millisecond
+			if client, openErr := openRedis(address, timeout); openErr == nil {
+				responses = responsecache.New(client, cfg.ResponseCacheKey, string(cfg.Environment), timeout)
+				if responses != nil && service != nil {
+					defer func() { _ = client.Close() }()
+					service.Cache = responses
+				} else {
+					_ = client.Close()
+				}
+			}
+		}
+		if responses == nil {
+			logger.Warn("f01 response_cache_config_invalid")
+		}
+	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Address)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.Address, err)
@@ -93,7 +115,7 @@ func run(ctx context.Context, args []string, environ map[string]string, output i
 		Logger: logger, AIService: &cfg.AIServiceURL,
 		Keys:   auth.NewKeys(queries, versions, cfg.PolicyLease(), logger),
 		Limits: auth.NewLimiter(cache, cfg.RateLimitPerMinute, string(cfg.Environment), logger),
-		Configs: runtimeconfig.NewStore(runtimeconfig.NewFetcher(&cfg.AIServiceURL, signer), versions,
+		Configs: runtimeconfig.NewStore(runtimeconfig.NewFetcher(&cfg.AIServiceURL, signer, service != nil && service.Cache != nil), versions,
 			time.Duration(cfg.PolicyCacheTTL)*time.Second, cfg.PolicyLease(), rules.SHA256, logger),
 	}
 	if service == nil {
@@ -161,7 +183,7 @@ func openDatabase(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error)
 }
 
 // openRedis trả nil khi không cấu hình Redis. Redis chậm hoặc lỗi thì bỏ qua lượt đó, không thử lại.
-func openRedis(address string) (redis.UniversalClient, error) {
+func openRedis(address string, timeout time.Duration) (redis.UniversalClient, error) {
 	if address == "" {
 		return nil, nil //nolint:nilnil // không có Redis là một cấu hình hợp lệ
 	}
@@ -169,7 +191,6 @@ func openRedis(address string) (redis.UniversalClient, error) {
 	if err != nil {
 		return nil, errors.New("REDIS_URL is not a Redis URL")
 	}
-	const timeout = 250 * time.Millisecond
 	options.DialTimeout, options.ReadTimeout, options.WriteTimeout = timeout, timeout, timeout
 	options.MaxRetries, options.DialerRetries = -1, 1
 	options.ContextTimeoutEnabled, options.DisableIdentity = true, true

@@ -36,12 +36,9 @@ type recorder struct {
 }
 
 func newRecord(config *runtimeconfig.Config, request *Request) *recorder {
-	// App bật cache được FastAPI đánh dấu "response_cache" và chạy trên Python.
-	disabled := "disabled"
 	return &recorder{policyVersion: config.PolicyVersion, Record: trace.Record{
 		// PostgreSQL lưu tới micro giây. Giữ nhiều hơn thì bản gửi lại bị coi là khác bản đã lưu.
 		ID: request.ID, ApplicationID: config.ApplicationID, CreatedAt: request.ReceivedAt.UTC().Truncate(time.Microsecond),
-		Cache: trace.Cache{Status: "bypass", BypassReason: &disabled},
 	}}
 }
 
@@ -92,6 +89,10 @@ func (r *recorder) finish(outcome *routing.Outcome, reason string, guardrailMask
 	}
 	r.Routing = &trace.Routing{
 		SelectedModel: r.Attempts[0].ModelID, PolicyVersion: r.policyVersion, Reason: reason, FallbackModels: []string{},
+	}
+	if reason == reasonExplicit {
+		explicit := "explicit"
+		r.Routing.DifficultySource = &explicit
 	}
 	for _, attempt := range r.Attempts[1:] {
 		r.Routing.FallbackModels = append(r.Routing.FallbackModels, attempt.ModelID)

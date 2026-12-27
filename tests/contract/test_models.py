@@ -61,8 +61,7 @@ def test_hides_models_that_cost_more_than_the_limit(gateway: Harness) -> None:
     assert listed(gateway, app.headers) == ["auto", model_id("qwen-flash")]
 
 
-@pytest.mark.routed
-def test_application_with_a_feature_only_python_has(gateway: Harness) -> None:
+def test_application_with_response_cache(gateway: Harness) -> None:
     cache = {"enabled": True, "ttl_seconds": 60, "data_classification": "synthetic"}
     app = gateway.app("qwen-flash", policy={"response_cache": cache})
     assert listed(gateway, app.headers) == ["auto", model_id("qwen-flash")]

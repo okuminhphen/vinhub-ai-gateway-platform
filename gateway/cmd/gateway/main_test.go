@@ -82,3 +82,47 @@ func TestRunRejectsBadStarts(t *testing.T) {
 		}
 	}
 }
+
+func TestResponseCacheConfigWarning(t *testing.T) {
+	const key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	const address = "redis://:cache-secret@127.0.0.1:1"
+	for _, tc := range []struct {
+		name, key, url, timeout string
+		warn                    bool
+	}{
+		{"disabled", "", "", "4", false},
+		{"minimum", key, address, "5", false},
+		{"maximum", key, address, "500", false},
+		{"missing URL", key, "", "50", true},
+		{"missing key", "", address, "50", true},
+		{"scheme", key, "http://cache-secret", "50", true},
+		{"invalid URL", key, address + "/cache-secret", "50", true},
+		{"invalid key", "bad-key", address, "50", true},
+		{"too short", key, address, "4", true},
+		{"too long", key, address, "501", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Dừng ngay sau khi đọc cấu hình, trước khi mở cổng.
+			settings := environ("REDIS_URL", "redis://127.0.0.1:1", "GATEWAY_TRACE_DIR", t.TempDir(),
+				"GATEWAY_ADDRESS", "127.0.0.1:notaport", "F01_RESPONSE_CACHE_KEY", tc.key,
+				"F01_RESPONSE_CACHE_REDIS_URL", tc.url, "F01_RESPONSE_CACHE_TIMEOUT_MS", tc.timeout)
+			var logs strings.Builder
+			if err := run(t.Context(), nil, settings, &logs); err == nil || !strings.HasPrefix(err.Error(), "listen on ") {
+				t.Fatalf("run = %v", err)
+			}
+			if !tc.warn {
+				if logs.Len() != 0 {
+					t.Fatal("cảnh báo thừa")
+				}
+				return
+			}
+			var line struct{ Level, Msg string }
+			if json.Unmarshal([]byte(logs.String()), &line) != nil || line.Level != "WARN" || line.Msg != "f01 response_cache_config_invalid" {
+				t.Fatal("cần đúng một cảnh báo cấu hình cache")
+			}
+			if strings.Contains(logs.String(), "cache-secret") || tc.key != "" && strings.Contains(logs.String(), tc.key) {
+				t.Fatal("lộ URL hoặc khóa cache")
+			}
+		})
+	}
+}

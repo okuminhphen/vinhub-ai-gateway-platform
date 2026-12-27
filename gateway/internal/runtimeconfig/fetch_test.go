@@ -36,7 +36,7 @@ func TestFetch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fetch := NewFetcher(service, signer)
+	fetch := NewFetcher(service, signer, true)
 
 	config, err := fetch(t.Context(), "app/1")
 	if err != nil {
@@ -90,7 +90,7 @@ func TestFetchWithoutASigningKey(t *testing.T) {
 	}))
 	defer server.Close()
 	service, _ := url.Parse(server.URL)
-	if _, err := NewFetcher(service, nil)(t.Context(), "app"); err != nil {
+	if _, err := NewFetcher(service, nil, false)(t.Context(), "app"); err != nil {
 		t.Error(err)
 	}
 }

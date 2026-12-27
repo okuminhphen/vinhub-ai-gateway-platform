@@ -9,7 +9,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.models.guardrail import GuardrailPolicySnapshot
 from src.models.policy import FallbackError, InjectionAction
@@ -22,7 +22,7 @@ UnsupportedReason = Literal[
     "routing_experiment",  # app nằm trong F05_ROUTING_EXPERIMENT_LIVE_APPS
     "custom_regex",  # guardrail có regex do Admin tự viết theo cú pháp của Python
     "unsupported_vendor",  # app được phép gọi model của hãng ngoài GatewayVendor
-    "response_cache",  # Gateway Go chưa đọc và ghi cache phản hồi
+    "response_cache",  # Go mới tự gỡ sau khi kiểm tra gói và kho cache
     "fault_injection",  # app thử lỗi trong F01_FAULT_INJECTION_APP_IDS
     "trace_pipeline",  # TRACE_ASYNC_ENABLED đang tắt nên không ai đọc trace mà Go gửi qua Redis
 ]
@@ -72,18 +72,26 @@ class GatewaySafetyRules(_Frozen):
     patterns_sha256: str
 
 
+class GatewayResponseCache(_Frozen):
+    ready: bool
+    ttl_seconds: int
+    fingerprint: str
+    auto_fingerprint: str
+
+
 class GatewayConfig(_Frozen):
     application_id: str
     loaded_at: datetime
     # Khóa Redis giữ mã phiên bản cache và mã lúc dựng gói. Mã trong Redis khác đi thì gói này đã cũ.
     cache_version_key: str | None
     cache_version: str | None
-    # Có phần tử nào thì Go chuyển nguyên request sang Python.
+    # Còn lý do nào sau khi kiểm tra khả năng dùng cache thì Go chuyển request sang Python.
     unsupported: tuple[UnsupportedReason, ...]
     policy_version: str
     config_hash: str
     # Chỉ có khi policy bật cache phản hồi.
     activation_id: str | None
+    response_cache: GatewayResponseCache | None = Field(default=None, exclude_if=lambda value: value is None)
     runtime_fingerprint: str
     safety_rules: GatewaySafetyRules
     allow_external_egress: bool

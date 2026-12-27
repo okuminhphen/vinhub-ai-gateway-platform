@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -93,7 +94,8 @@ func completions(options Options, forward gin.HandlerFunc) gin.HandlerFunc {
 		}
 		answer(c, options, config, &completion.Request{
 			ID: newRequestID(), ReceivedAt: received, Model: request.model, Messages: request.messages, Options: request.options,
-			Temperature: request.temperature, MaxOutputTokens: request.maxOutputTokens,
+			Temperature: request.temperature, MaxOutputTokens: request.maxOutputTokens, CacheLimit: request.cacheLimit,
+			BypassCache: strings.EqualFold(strings.TrimSpace(c.GetHeader(gatewayCacheHeader)), "bypass"),
 		})
 	}
 }
@@ -113,7 +115,7 @@ func answer(c *gin.Context, options Options, config *runtimeconfig.Config, reque
 		failure := &Error{
 			Status: refusal.Status, Code: refusal.Code, Message: refusal.Message, Details: refusal.Details, RequestID: request.ID,
 		}
-		if refusal.Trace != nil {
+		if refusal.Trace != nil && refusal.Trace.Cache.Status != "" {
 			failure.Cache = &refusal.Trace.Cache
 		}
 		writeError(c, failure)
@@ -181,6 +183,9 @@ func newCompletionBody(response *completion.Response) *completionBody {
 			PolicyVersion: record.Routing.PolicyVersion, RoutingReason: record.Routing.Reason, FallbackUsed: record.FallbackUsed,
 			LatencyMS: record.LatencyMS, SafetyFlags: append([]string{}, record.SafetyFlags...), Cache: record.Cache,
 		},
+	}
+	if classification := record.Classification; classification != nil {
+		body.Metadata.TaskType, body.Metadata.Difficulty, body.Metadata.Confidence = &classification.TaskType, &classification.Difficulty, classification.Confidence
 	}
 	if record.EstimatedCostUSD != nil {
 		cost := record.EstimatedCostUSD.String()
