@@ -31,6 +31,9 @@ func TestEachRequestHasItsOwnTokens(t *testing.T) {
 }
 
 func TestMaskLongTextWithoutSpaces(t *testing.T) {
+	if testing.Short() {
+		t.Skip("the race detector is too slow for a test about time limits")
+	}
 	text := strings.Repeat("a.", 16_000)
 	masked, count, err := loadRules(t).maskEntities(t.Context(), text, []string{"email"})
 	if err != nil {
