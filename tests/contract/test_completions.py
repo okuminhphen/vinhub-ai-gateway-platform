@@ -114,16 +114,19 @@ class TestAnswer:
         assert plain.json()["choices"][0]["message"]["content"] == '```json\n{"a": 1}\n```'
         assert structured.json()["choices"][0]["message"]["content"] == '{"a": 1}'
 
-    def test_missing_usage_leaves_cost_unknown(self, gateway: Harness, request: pytest.FixtureRequest) -> None:
-        if gateway.http is gateway.backend:
-            reason = "LiteLLM điền usage bằng 0 khi hãng không gửi, nên chi phí thành 0 USD"
-            request.applymarker(pytest.mark.xfail(strict=True, reason=reason))
-        gateway.upstream.script(LUNA, Reply(usage=None))
+    @pytest.mark.parametrize("name", [LUNA, GEMINI])
+    def test_missing_usage_leaves_cost_unknown(self, gateway: Harness, name: str) -> None:
+        gateway.upstream.script(name, Reply("OK", usage=None))
 
-        body = gateway.chat(gateway.app(LUNA)).json()
+        response = gateway.chat(gateway.app(name))
 
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["choices"][0]["message"]["content"] == "OK"
         assert body["usage"] is None
         assert body["gateway_metadata"]["estimated_cost_usd"] is None
+        trace = gateway.trace(response)
+        assert trace["usage"] is None and trace["estimated_cost_usd"] is None
 
 
 class TestRouter:
@@ -419,7 +422,6 @@ class TestTools:
         assert (response.status_code, response.json()["error"]["code"]) == (502, "OUTPUT_TOKEN_LIMIT")
 
 
-@pytest.mark.routed
 class TestCache:
     POLICY = {"response_cache": {"enabled": True, "ttl_seconds": 60, "data_classification": "synthetic"}}
 
@@ -435,7 +437,30 @@ class TestCache:
         metadata = second.json()["gateway_metadata"]
         assert metadata["cache_source_request_id"] == first.headers["x-request-id"]
         assert Decimal(metadata["estimated_cost_usd"]) == 0
-        assert gateway.trace(second)["cache"] == "hit"
+        assert first.headers["x-request-id"] != second.headers["x-request-id"]
+        trace = gateway.trace(second)
+        assert trace["cache"] == "hit" and trace["cache_source_request_id"] == first.headers["x-request-id"]
+        assert not trace["attempts"] and trace["usage"] is None and Decimal(trace["estimated_cost_usd"]) == 0
+
+    def test_applications_do_not_share_answers(self, gateway: Harness) -> None:
+        for _ in range(2):
+            app = gateway.app(LUNA, policy=self.POLICY)
+            assert gateway.chat(app).headers["x-gateway-cache"] == "miss"
+        assert len(gateway.upstream.calls) == 2
+
+    @pytest.mark.parametrize("backend_first", [True, False])
+    @pytest.mark.parametrize("model", ["auto", model_id(LUNA)])
+    def test_shared_cache(self, gateway: Harness, backend_first: bool, model: str) -> None:
+        app = gateway.app(LUNA, policy=self.POLICY)
+        gateway.guard(app, content_filter={"enabled": True, "blocked_keywords": ["forbidden"]})
+        clients = [gateway.backend, gateway.http] if backend_first else [gateway.http, gateway.backend]
+        body = {"model": model, "temperature": 1, "max_tokens": 40, "tools": [TOOL],
+                "messages": [{"role": "user", "content": "Xin chào <bạn>!"}]}
+        first, second = [client.post("/v1/chat/completions", headers=app.headers, json=body) for client in clients]
+        assert first.headers["x-gateway-cache"] == "miss"
+        assert second.headers["x-gateway-cache"] == "hit"
+        assert second.json()["gateway_metadata"]["cache_source_request_id"] == first.headers["x-request-id"]
+        assert len(gateway.upstream.calls) == 1
 
     @pytest.mark.parametrize(("content", "headers", "reason"), [
         ("Cache me", {"X-Gateway-Cache": "bypass"}, "client"),
@@ -453,8 +478,19 @@ class TestCache:
 
     def test_new_policy_version_starts_a_new_cache(self, gateway: Harness) -> None:
         app = gateway.app(LUNA, policy=self.POLICY)
-        gateway.chat(app, "Cache me")
+        assert gateway.chat(app, "Cache me").headers["x-gateway-cache"] == "miss"
 
-        gateway.change_policy(app, LUNA, constraints={"max_latency_ms": 20_000})
+        gateway.change_policy(app, LUNA, constraints={"max_latency_ms": 20_000}, **self.POLICY)
 
         assert gateway.chat(app, "Cache me").headers["x-gateway-cache"] == "miss"
+
+    def test_new_guardrail_invalidates_hits_and_blocks_input(self, gateway: Harness) -> None:
+        app = gateway.app(LUNA, policy=self.POLICY)
+        for text in ("public", "internal"):
+            assert gateway.chat(app, text).headers["x-gateway-cache"] == "miss"
+        gateway.guard(app, content_filter={"enabled": True, "blocked_keywords": ["internal"]})
+        assert gateway.chat(app, "public").headers["x-gateway-cache"] == "miss"
+        blocked = gateway.chat(app, "internal")
+        assert blocked.status_code == 400 and blocked.json()["error"]["code"] == "GUARDRAIL_BLOCKED"
+        assert "x-gateway-cache" not in blocked.headers and "gateway_metadata" not in blocked.json()
+        assert len(gateway.upstream.calls) == 3

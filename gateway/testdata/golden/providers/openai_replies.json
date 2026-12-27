@@ -568,10 +568,7 @@
   "outcome": {
    "content": "Trời nắng",
    "finish_reason": "stop",
-   "usage": [
-    0,
-    0
-   ],
+   "usage": null,
    "tool_calls": []
   }
  },
@@ -592,10 +589,7 @@
   "outcome": {
    "content": "Trời nắng",
    "finish_reason": "stop",
-   "usage": [
-    0,
-    0
-   ],
+   "usage": null,
    "tool_calls": []
   }
  },

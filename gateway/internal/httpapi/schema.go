@@ -35,6 +35,7 @@ type completionRequest struct {
 	messages        []chat.Message
 	temperature     *float64
 	maxOutputTokens *int64
+	cacheLimit      json.Number
 	options         chat.Options
 
 	stream      bool
@@ -110,8 +111,8 @@ func (r *reader) completion(raw json.RawMessage) completionRequest {
 		"tools", "tool_choice", "parallel_tool_calls", "response_format", "functions", "function_call")
 	request := completionRequest{
 		model: r.text(fields["model"]), temperature: r.temperature(fields["temperature"]),
-		maxOutputTokens: smaller(r.positive(fields["max_tokens"]), r.positive(fields["max_completion_tokens"])),
 	}
+	request.maxOutputTokens, request.cacheLimit = r.outputLimit(fields["max_tokens"], fields["max_completion_tokens"])
 	length := utf8.RuneCountInString(request.model)
 	r.check(length >= 1 && length <= maxModelLength)
 	if stream := fields["stream"]; stream != nil {
@@ -359,27 +360,32 @@ func (r *reader) temperature(raw json.RawMessage) *float64 {
 	if !given(raw) {
 		return nil
 	}
+	// json.loads đọc -0 thành số nguyên 0.
+	if string(raw) == "-0" {
+		raw = json.RawMessage("0")
+	}
 	value, err := strconv.ParseFloat(string(raw), 64)
 	r.check(err == nil && value >= 0 && value <= 2)
 	return &value
 }
 
-// positive nhận số nguyên từ 1 trở lên. Python coi 1.0 và 1e2 là số thực nên cũng không nhận.
-func (r *reader) positive(raw json.RawMessage) *int64 {
-	if !given(raw) {
-		return nil
+// outputLimit giữ đúng số nhỏ hơn cho HMAC. Chỉ trần gửi model mới giới hạn ở int64.
+func (r *reader) outputLimit(values ...json.RawMessage) (*int64, json.Number) {
+	var limit string
+	for _, raw := range values {
+		if !given(raw) {
+			continue
+		}
+		r.check(isNumber(raw) && !bytes.ContainsAny(raw, "-.eE") && string(raw) != "0")
+		if limit == "" || len(raw) < len(limit) || len(raw) == len(limit) && string(raw) < limit {
+			limit = string(raw)
+		}
 	}
-	r.check(isNumber(raw) && !bytes.ContainsAny(raw, "-.eE") && string(raw) != "0")
-	value, _ := strconv.ParseInt(string(raw), 10, 64) // số quá lớn cho ra giá trị lớn nhất của int64
-	return &value
-}
-
-// smaller bỏ qua giá trị nil.
-func smaller(a, b *int64) *int64 {
-	if a == nil || b != nil && *b < *a {
-		return b
+	if limit == "" {
+		return nil, ""
 	}
-	return a
+	n, _ := strconv.ParseInt(limit, 10, 64)
+	return &n, json.Number(limit)
 }
 
 // booleanLike theo cách pydantic hiểu giá trị đúng sai khi không ở chế độ chặt.

@@ -80,6 +80,13 @@ func callOverNetwork(handler http.Handler, request *http.Request) *httptest.Resp
 	return response
 }
 
+func TestCacheKeepsExactLimit(t *testing.T) {
+	req, err := parseCompletion([]byte(`{"model":"auto","messages":[{"role":"user","content":"hello"}],"max_tokens":1234567890123456789012,"max_completion_tokens":999999999999999999999}`))
+	if err != nil || req.cacheLimit != "999999999999999999999" {
+		t.Fatal("khóa phải giữ đúng giới hạn nhỏ hơn dù vượt int64")
+	}
+}
+
 // Mẫu sinh từ route Python. Lệch ở đây nghĩa là hai Gateway trả lời khác nhau cho cùng một request.
 // P135_GOLDEN_COMPLETIONS trỏ tới file khác khi cần so nhiều ca hơn.
 func TestAnswersMatchPython(t *testing.T) {

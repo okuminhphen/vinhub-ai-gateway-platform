@@ -1,0 +1,248 @@
+{
+  "Cases": [
+    {
+      "Key": "abbfcb7e0d63b1f5fe992eba04cbb1f7f67d9bade934a59e0bae81a433bbf0c3",
+      "Model": "auto",
+      "Temperature": null,
+      "MaxTokens": null,
+      "Messages": [
+        {
+          "Role": "user",
+          "Content": "Xin chào",
+          "ToolCallID": "",
+          "ToolCalls": []
+        }
+      ],
+      "Options": {}
+    },
+    {
+      "Key": "3b601dbcb43acd4da9d3d06ba5861b177dc84986b736a88f8d8c8935a7f6314c",
+      "Model": "auto",
+      "Temperature": 0.5,
+      "MaxTokens": 10,
+      "Messages": [
+        {
+          "Role": "system",
+          "Content": "Ngắn gọn",
+          "ToolCallID": "",
+          "ToolCalls": []
+        },
+        {
+          "Role": "user",
+          "Content": "Xin chào",
+          "ToolCallID": "",
+          "ToolCalls": []
+        }
+      ],
+      "Options": {}
+    },
+    {
+      "Key": "1b1ac1d55618ac305275d81349010d3f67a5631009208f8ba2a4606f19dc1493",
+      "Model": "auto",
+      "Temperature": null,
+      "MaxTokens": null,
+      "Messages": [
+        {
+          "Role": "user",
+          "Content": "Xin chào",
+          "ToolCallID": "",
+          "ToolCalls": []
+        },
+        {
+          "Role": "assistant",
+          "Content": "",
+          "ToolCallID": "",
+          "ToolCalls": [
+            {
+              "ID": "call_1",
+              "Name": "lookup",
+              "Arguments": "{}"
+            }
+          ]
+        },
+        {
+          "Role": "tool",
+          "Content": "kết quả",
+          "ToolCallID": "call_1",
+          "ToolCalls": []
+        }
+      ],
+      "Options": {
+        "Tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup",
+              "description": "Tra cứu",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              },
+              "strict": true
+            }
+          }
+        ],
+        "ToolChoice": "auto",
+        "ParallelToolCalls": true
+      }
+    },
+    {
+      "Key": "e66a0cc363a91d4bb675a655aa7799da57f621b257d2bce989b33fd8bf501b9d",
+      "Model": "auto",
+      "Temperature": null,
+      "MaxTokens": null,
+      "Messages": [
+        {
+          "Role": "user",
+          "Content": "Xin chào",
+          "ToolCallID": "",
+          "ToolCalls": []
+        }
+      ],
+      "Options": {
+        "Tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup",
+              "description": "Tra cứu",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              },
+              "strict": true
+            }
+          }
+        ],
+        "ToolChoice": {
+          "type": "function",
+          "function": {
+            "name": "lookup"
+          }
+        }
+      }
+    },
+    {
+      "Key": "e00c9f8031dbee118d87c9c6d7cfb5a9a1b5ad40b913986f145a596f2d94c7aa",
+      "Model": "auto",
+      "Temperature": null,
+      "MaxTokens": null,
+      "Messages": [
+        {
+          "Role": "user",
+          "Content": "Xin chào",
+          "ToolCallID": "",
+          "ToolCalls": []
+        }
+      ],
+      "Options": {
+        "ResponseFormat": {
+          "type": "json_schema",
+          "json_schema": {
+            "name": "reply",
+            "description": "Câu trả lời",
+            "schema": {
+              "type": "object"
+            },
+            "strict": false
+          }
+        }
+      }
+    },
+    {
+      "Key": "d55ee08cf896f9c11eabd54e739875c7aceefbdc39a21fd02488eb9e3fa7bf0f",
+      "Model": "a",
+      "Temperature": 1.0,
+      "MaxTokens": 17,
+      "Messages": [
+        {
+          "Role": "user",
+          "Content": "Xin chào",
+          "ToolCallID": "",
+          "ToolCalls": []
+        }
+      ],
+      "Options": {}
+    },
+    {
+      "Key": "f5b5714dc1e41c597cc2f9c73b5743a41fd19f1915039a524c330a0d39f1c330",
+      "Model": "auto",
+      "Temperature": 1e-07,
+      "MaxTokens": null,
+      "Messages": [
+        {
+          "Role": "user",
+          "Content": "Việt <>&\n ",
+          "ToolCallID": "",
+          "ToolCalls": []
+        }
+      ],
+      "Options": {}
+    },
+    {
+      "Key": "abc18dfa33ab6644451b5fbcad020b4600ab048e7f9249397dd062de0bbcc835",
+      "Model": "auto",
+      "Temperature": null,
+      "MaxTokens": null,
+      "Messages": [
+        {
+          "Role": "user",
+          "Content": "Xin chào",
+          "ToolCallID": "",
+          "ToolCalls": []
+        },
+        {
+          "Role": "assistant",
+          "Content": "",
+          "ToolCallID": "",
+          "ToolCalls": [
+            {
+              "ID": "call_1",
+              "Name": "lookup",
+              "Arguments": "{}"
+            }
+          ]
+        },
+        {
+          "Role": "tool",
+          "Content": "kết quả",
+          "ToolCallID": "call_1",
+          "ToolCalls": []
+        }
+      ],
+      "Options": {}
+    },
+    {
+      "Key": "8f643da537949dfa979f4d9cbe5daeda04e7d4d8f96faa9c34d124d905d5a29c",
+      "Model": "auto",
+      "Temperature": null,
+      "MaxTokens": 1000000000000000000000000000000,
+      "Messages": [
+        {
+          "Role": "user",
+          "Content": "Xin chào",
+          "ToolCallID": "",
+          "ToolCalls": []
+        }
+      ],
+      "Options": {}
+    }
+  ],
+  "Timestamp": 1700000000,
+  "Token": "gAAAAABlU_EAAAECAwQFBgcICQoLDA0OD5mLoATeA5RHwBNf1jZ1SoxklzWYBylbtSnZ3m6E72QmOGSx3zbYgUaD9jGZkmCEgZc9SUetx1AMGBSa49831clBPs8FG7_skuenvXw0GCamZh7eJ_Xz1UxwUTK6tWvrGh9z1VeTTRKkUHAmuHdG0hdjXUDjd1jVKmuxCL_nFBaJWRXenWgPU-P4q-Eee68dpWpMWRilVde7OrvkQO9uXD6ahulyKJt8I-kMZ3DKak4F5PaWjV9rXuJjYbeOhhBLfwM4qEVKjdGZ2SbJj4IKmvg-51zbjhCn-uH8DnMoSRT2ZSUhNRkN4tmByvmdR2NqvdFzwaBLjE9Gt0tt8yBMU-k0kTcbbTMty37gAOMhcHY1tLO5YE6YKBnDz0OrKz2-98rjSBbobpBmh55rqs7CE1Jz0t4O0FOtaE8NxY3I1g7k",
+  "RoutingReasons": [
+    "Hard reasoning task; quality-first policy",
+    "Difficulty-based routing",
+    "Policy default for uncertain prompt",
+    "Model specified by caller",
+    "Small LLM classification",
+    "Low classifier confidence; policy safe route",
+    "IRT router v3",
+    "Tool loop; same model",
+    "Single eligible model (IRT bypassed)",
+    "IRT router unavailable; default model",
+    "Dynamic Jev smart routing",
+    "Single eligible model (Jev bypassed)",
+    "Deterministic policy fallback"
+  ]
+}

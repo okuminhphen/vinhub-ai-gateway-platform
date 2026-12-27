@@ -56,6 +56,7 @@ def test_go_gateway_is_given_every_setting_it_reads():
     # Ba biến do image đặt sẵn và một biến chỉ dùng khi test.
     built_in = {"GATEWAY_ADDRESS", "GATEWAY_SHUTDOWN_TIMEOUT", "GATEWAY_TRACE_DIR", "GATEWAY_TEST_PROVIDER_URL"}
     assert set(re.findall(r'env:"([A-Z0-9_]+)', config)) - built_in == set(service["environment"])
+    assert {"F01_RESPONSE_CACHE_KEY", "F01_RESPONSE_CACHE_REDIS_URL", "F01_RESPONSE_CACHE_TIMEOUT_MS"} <= set(service["environment"])
 
 
 def test_database_role_covers_exactly_the_tables_go_reads():

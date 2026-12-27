@@ -19,7 +19,7 @@ from src.services import guardrail_engine
 from src.services.prompt_routing import _REQUEST_TOKEN, PII_RULE_PATTERNS
 from src.services.prompt_safety import INJECTION_PATTERNS
 
-SAFETY_RULES_VERSION = "safety-6"
+SAFETY_RULES_VERSION = "safety-7"
 
 
 def safety_patterns_digest() -> str:

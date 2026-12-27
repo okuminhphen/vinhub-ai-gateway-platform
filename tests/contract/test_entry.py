@@ -204,14 +204,15 @@ class TestRateLimit:
             assert 1 <= int(response.headers["retry-after"]) <= 60
         assert gateway.upstream.calls == []
 
-    @pytest.mark.routed
     def test_refused_and_served_requests_share_the_limit(self, gateway: Harness) -> None:
-        """App bật cache phản hồi được Python phục vụ, còn request bị từ chối thì do Go trả lời."""
+        """Request lỗi, miss và hit đều trừ hạn mức đúng một lần."""
         cache = {"enabled": True, "ttl_seconds": 60, "data_classification": "synthetic"}
         app = gateway.app("gpt-5.6-luna", policy={"response_cache": cache})
         for _ in range(RATE_LIMIT - 2):
             assert post(gateway, app.headers, VALID | {"stream": True}).status_code == 400
-        assert [gateway.chat(app).status_code for _ in range(3)] == [200, 200, 429]
+        first, second, limited = [gateway.chat(app) for _ in range(3)]
+        assert (first.headers["x-gateway-cache"], second.headers["x-gateway-cache"]) == ("miss", "hit")
+        assert limited.status_code == 429
 
         assert_error(post(gateway, app.headers, VALID | {"stream": True}), 429, "RATE_LIMIT_EXCEEDED")
 

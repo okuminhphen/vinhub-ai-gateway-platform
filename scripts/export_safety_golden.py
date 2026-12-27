@@ -296,6 +296,7 @@ def pii_texts() -> list[str]:
     return _forms([
         *_parametrized(
             test_safety_rules.test_g1_masks_new_pii_in_egress_and_response,
+            test_safety_rules.test_labelled_pii_preserves_unicode_outside_value,
             test_safety_rules.test_g1_keeps_operational_codes_or_malformed_identifiers,
             routing.test_redact_vietnamese_phone_numbers, routing.test_ordinary_numbers_are_not_redacted,
         ), *EXTRA_PII,

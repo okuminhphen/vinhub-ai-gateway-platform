@@ -192,10 +192,11 @@ Chặng này chỉ dùng Python, chưa cần cài Go.
     - `tests/contract --gateway go` xanh, và provider giả xác nhận chính Go gọi tới.
   - File: `gateway/internal/{completion,trace}/`, `gateway/internal/httpapi/completions.go`, `src/services/{trace_pipeline,langfuse_telemetry}.py`
 
-- [ ] **T23. Cache phản hồi** · M · Cần trước: T22 · Chỉ làm nếu có app đang bật cache
-  - Để lại sau giai đoạn 1 (25/12/2026): database local không có app nào bật cache. Chưa kiểm tra được database production. App bật cache vẫn chạy đúng, vì Go chuyển nguyên request sang Python.
-  - Xong khi: Go đọc được cache do Python ghi và ngược lại, cùng điều kiện bỏ qua cache.
-  - File: `gateway/internal/cache/` và test
+- [x] **T23. Cache phản hồi** · M · Cần trước: T22 · FR-013-28
+  - Dùng chung Redis, HMAC, Fernet, TTL và thế hệ với Python. Kiểm tra điều kiện bỏ qua, quyền model, hạn mức và trace nguồn.
+  - Go cũ hoặc gói cũ vẫn chuyển app bật cache sang Python. Go mới chỉ tự phục vụ khi đủ cấu hình.
+  - Nghiệm thu bằng mẫu từ `python -m scripts.export_request_golden`, unit test Go và `tests/contract` với cả hai Gateway, gồm đọc chéo hai chiều và đổi app hoặc policy.
+  - File chính gồm `gateway/internal/{cache,fernet,completion,runtimeconfig}/`, `src/services/active_gateway.py` và test.
 
 **Điểm dừng D**
 - [x] SC-013-01 và SC-013-02 đạt

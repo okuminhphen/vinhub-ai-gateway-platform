@@ -50,8 +50,11 @@ type Config struct {
 	// Đặt sao cho tổng số kết nối của FastAPI và các bản Gateway nhỏ hơn max_connections của PostgreSQL.
 	DatabasePoolSize int32 `env:"GATEWAY_DATABASE_POOL_MAX_SIZE" envDefault:"10"`
 	// Phải là Redis mà FastAPI đang dùng, vì hai bên đếm chung hạn mức.
-	RedisURL           string `env:"REDIS_URL"`
-	RateLimitPerMinute int    `env:"GATEWAY_RATE_LIMIT_PER_MINUTE" envDefault:"60"`
+	RedisURL               string `env:"REDIS_URL"`
+	ResponseCacheKey       string `env:"F01_RESPONSE_CACHE_KEY"`
+	ResponseCacheURL       string `env:"F01_RESPONSE_CACHE_REDIS_URL"`
+	ResponseCacheTimeoutMS int    `env:"F01_RESPONSE_CACHE_TIMEOUT_MS" envDefault:"50"`
+	RateLimitPerMinute     int    `env:"GATEWAY_RATE_LIMIT_PER_MINUTE" envDefault:"60"`
 
 	// Thư mục giữ trace khi Redis lỗi. Phải còn nguyên sau khi khởi động lại, nên production phải đặt rõ.
 	TraceFolder string `env:"GATEWAY_TRACE_DIR"`

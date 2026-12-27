@@ -8,6 +8,7 @@ import re
 import uuid
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
+from threading import Lock
 from typing import Any, Literal
 
 import httpx
@@ -118,6 +119,70 @@ class ModelBinding:
 
 
 OPENAI_LUNA_MODEL = "gpt-6-luna"
+_GEMINI_REGISTRATION_LOCK = Lock()
+
+
+def _register_gemini_model(model: str) -> None:
+    """LiteLLM gộp lời nhắc hệ thống vào tin nhắn người dùng nếu chưa biết model."""
+    import litellm
+
+    with _GEMINI_REGISTRATION_LOCK:
+        if model in litellm.model_cost:
+            return
+        # register_model có thể bỏ hậu tố phiên bản như -001 rồi ghi đè model gốc.
+        if litellm.utils.cached_cost_map_key(model, "gemini") in litellm.model_cost:
+            return
+        litellm.register_model({model: {
+            "litellm_provider": "gemini", "mode": "chat", "supports_system_messages": True,
+        }})
+
+
+def _gemini_schema(node: Any, old: str, new: str) -> None:
+    """Đổi tên thuộc tính tạm thời vì LiteLLM xóa khóa strict ở mọi cấp."""
+    if isinstance(node, list):
+        for item in node:
+            _gemini_schema(item, old, new)
+    elif isinstance(node, dict):
+        properties = node.get("properties")
+        if isinstance(properties, dict) and old in properties:
+            properties[new] = properties.pop(old)
+        # LiteLLM bỏ sót enum dưới anyOf.
+        if isinstance(node.get("enum"), list):
+            node["enum"] = [None if value == "" else value for value in node["enum"]]
+        for value in node.values():
+            _gemini_schema(value, old, new)
+
+
+def _gemini_client(timeout: float, tools: list[dict[str, Any]]) -> Any:
+    """Giữ kết nối dùng chung của LiteLLM, chỉ điều chỉnh dữ liệu của lượt này."""
+    from litellm import LlmProviders
+    from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler, get_async_httpx_client
+
+    shared = get_async_httpx_client(LlmProviders.VERTEX_AI, params={"timeout": timeout})
+    alias = f"strict_{uuid.uuid4().hex}"
+    for tool in tools:
+        function = tool["function"]
+        function.pop("strict", None)
+        _gemini_schema(function.get("parameters"), "strict", alias)
+
+    class GeminiClient(AsyncHTTPHandler):
+        def __init__(self):
+            self.client = shared.client
+
+        async def post(self, url, **kwargs):
+            _gemini_schema(kwargs["json"].get("tools"), alias, "strict")
+            response = await shared.post(url, **kwargs)
+            # LiteLLM bỏ cả câu trả lời nếu thiếu usageMetadata. Object rỗng cho ra cặp 0, 0.
+            try:
+                body = response.json()
+            except ValueError:
+                return response
+            if isinstance(body, dict) and "candidates" in body and body.get("usageMetadata") is None:
+                body["usageMetadata"] = {}
+                return httpx.Response(response.status_code, request=response.request, json=body)
+            return response
+
+    return GeminiClient()
 
 
 def openai_reasoning_model(model_name: str) -> bool:
@@ -366,19 +431,23 @@ class LiteLLMProvider:
             # Model OpenAI chưa có trong danh sách của LiteLLM (gpt-6.2-*) bị coi là không nhận tool_choice, và
             # LiteLLM báo lỗi trước khi gửi. Không dùng drop_params vì nó bỏ tool_choice mà không báo.
             options["allowed_openai_params"] = ["tool_choice"]
+        prefix = "openai" if binding.vendor in OPENAI_COMPATIBLE_VENDORS else binding.vendor
+        model = f"{prefix}/{binding.model_name}"
+        if binding.vendor == "gemini":
+            _register_gemini_model(model)
+            options["client"] = _gemini_client(binding.timeout_seconds, tool_options.get("tools", []))
         temperature = body.get("temperature")
         if temperature is not None and not _rejects_temperature(binding):
             if binding.vendor != "gemini" or "temperature" in (
-                litellm.get_supported_openai_params(model=f"gemini/{binding.model_name}") or ()
+                litellm.get_supported_openai_params(model=model) or ()
             ):
                 options["temperature"] = temperature
 
         # Keep the API version in the explicit Gemini base URL sent to LiteLLM.
         base_url = _VENDOR_ENDPOINTS[binding.vendor]
-        prefix = "openai" if binding.vendor in OPENAI_COMPATIBLE_VENDORS else binding.vendor
         try:
             result = await litellm.acompletion(
-                model=f"{prefix}/{binding.model_name}", messages=messages, api_base=base_url,
+                model=model, messages=messages, api_base=base_url,
                 api_key=binding.api_key, timeout=binding.timeout_seconds, num_retries=0, max_retries=0,
                 stream=False, **{"no-log": True}, **options,
             )
@@ -420,6 +489,9 @@ class LiteLLMProvider:
 
 def _usage(raw) -> TokenUsage | None:
     if raw is None or raw.prompt_tokens is None or raw.completion_tokens is None:
+        return None
+    # LiteLLM điền cả hai bằng 0 khi hãng không trả usage.
+    if raw.prompt_tokens == raw.completion_tokens == 0:
         return None
     return TokenUsage(
         prompt_tokens=raw.prompt_tokens,

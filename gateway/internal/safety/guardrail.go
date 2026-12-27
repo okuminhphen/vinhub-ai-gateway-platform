@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+	"golang.org/x/text/unicode/norm"
 )
 
 // GuardrailAction là cách phản ứng khi một luật khớp.
@@ -171,7 +172,7 @@ func (r *Rules) checkInput(ctx context.Context, guardrail *Guardrail, messages [
 		return InputResult{}, ErrCustomRegex
 	}
 	if guardrail.ContentFilter.Action == ActionBlock {
-		text := lower(joined)
+		text := folded(joined)
 		if containsAny(text, guardrail.ContentFilter.BlockedKeywords) {
 			block(CodeGuardrailBlocked, "Request blocked by enterprise content filter.")
 		}
@@ -234,13 +235,13 @@ func (r *Rules) checkOutput(ctx context.Context, guardrail *Guardrail, content s
 	}
 	if guardrail.OutputGuard.Enabled {
 		if guardrail.OutputGuard.BlockPromptLeakage {
-			leaks, err := matchingNames(ctx, r.leakage, []rune(content))
+			leaks, err := matchingNames(ctx, r.leakage, []rune(norm.NFC.String(content)))
 			if err != nil {
 				return OutputResult{}, err
 			}
 			result.Blocked = result.Blocked || len(leaks) > 0
 		}
-		result.Blocked = result.Blocked || containsAny(lower(content), guardrail.OutputGuard.BlockedKeywords)
+		result.Blocked = result.Blocked || containsAny(folded(content), guardrail.OutputGuard.BlockedKeywords)
 	}
 	if result.Blocked {
 		result.Filtered = true
@@ -374,9 +375,14 @@ func (r *Rules) topicTerms(topic string) []string {
 	return []string{strings.ReplaceAll(topic, "_", " ")}
 }
 
-// containsAny cho biết văn bản đã viết thường có chứa từ khóa nào không.
+// containsAny cho biết văn bản đã qua folded có chứa từ khóa nào không.
 func containsAny(text string, words []string) bool {
-	return slices.ContainsFunc(words, func(word string) bool { return strings.Contains(text, lower(word)) })
+	return slices.ContainsFunc(words, func(word string) bool { return strings.Contains(text, folded(word)) })
+}
+
+// folded đưa văn bản về một dạng Unicode và chữ thường, để chữ có dấu viết kiểu tổ hợp không lách được từ khóa.
+func folded(text string) string {
+	return lower(norm.NFC.String(text))
 }
 
 // lower viết thường theo đủ quy tắc Unicode như str.lower của Python, ví dụ chữ sigma ở cuối từ.

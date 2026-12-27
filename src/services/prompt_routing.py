@@ -21,6 +21,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
+from itertools import permutations
 from typing import Any, Literal, Protocol
 
 from openai import APITimeoutError
@@ -273,7 +274,9 @@ class MonotonicClock:
 # egress production do team chốt theo AIP-01; thay bằng payload_guard khác.
 # ---------------------------------------------------------------------------
 
-_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# Bắt đầu giữa một dãy chữ thì chỉ lùi tối đa 64 ký tự, để chuỗi dài không có `@` (như base64) không chạy theo bình phương
+# độ dài. Nhánh đó cần cho email dính liền ngay sau một email vừa khớp.
+_EMAIL_RE = re.compile(r"(?:(?<![\w.+-])[\w.+-]+|[\w.+-]{1,64})@[\w-]+(?:\.[\w-]+)+")
 # Bí mật nhận diện được trong payload và phản hồi, gồm key Gateway do F02 cấp
 # và các prefix phổ biến của nhà cung cấp LLM, GitHub, AWS, Slack, Bearer JWT.
 _SECRET_RE = re.compile(
@@ -299,19 +302,40 @@ _CITIZEN_ID_RE = re.compile(r"(?<!\d)0\d{11}(?!\d)")
 _PHONE_RE = re.compile(r"(?<![\w+])(?:\+84|84|0)(?:[ .-]?\d){9,10}(?![\d])")
 
 
+def _label_variants(pattern: str) -> str:
+    """Mở rộng chữ có dấu trong nhãn, giữ nguyên cú pháp regex và văn bản gốc."""
+    parts = []
+    for char in pattern:
+        nfd = unicodedata.normalize("NFD", char)
+        if nfd == char:
+            parts.append(char)
+            continue
+        # Chữ Việt có tối đa hai dấu. Ví dụ ộ có thể tách thành ô + nặng hoặc ọ + mũ.
+        forms = {char}
+        for marks in permutations(nfd[1:]):
+            form = nfd[0] + "".join(marks)
+            if unicodedata.normalize("NFC", form) == char:
+                forms.add(form)
+                forms.add(unicodedata.normalize("NFC", form[:2]) + form[2:])
+        parts.append("(?:" + "|".join(sorted(forms)) + ")")
+    return "".join(parts)
+
 
 # Nhãn gần giá trị, giữ nguyên nhãn khi che. Giới hạn trong cùng dòng để
 # một nhãn ở dòng trước không che nhầm mã đơn hoặc số liệu ở dòng sau.
-_LABEL_GAP = (
+# Không để hai cụm `[ \t]*` liền nhau: nhãn theo sau bởi hàng nghìn dấu cách sẽ chạy theo bình phương độ dài.
+_LABEL_WORD = r"[\w\u0300-\u036f]"
+_LABEL_GAP = _label_variants(
     r"[ \t]*(?:(?:của[ \t]+tôi|cua[ \t]+toi)[ \t]+)?"
-    r"(?:(?:số|so|no\.?|number)[ \t]+)?(?:(?:là|la)\b[ \t]*)?[:#=]?[ \t]*"
+    rf"(?:(?:số|so|no\.?|number)[ \t]+)?(?:(?:là|la)(?!{_LABEL_WORD})[ \t]*)?(?:[:#=][ \t]*)?"
 )
 
 
 def _labelled_pattern(label: str, value: str) -> re.Pattern[str]:
-    label = rf"(?:{label})"
+    label = rf"(?:{_label_variants(label)})"
+    # Phía trước chỉ chặn chữ, không chặn dấu rời: thà che dư còn hơn để lọt số thật khi có dấu lạ đứng trước nhãn.
     return re.compile(
-        rf"(?i)(?:\b{label}\b{_LABEL_GAP}(?P<value>{value})"
+        rf"(?i)(?:(?<!\w){label}(?!{_LABEL_WORD}){_LABEL_GAP}(?P<value>{value})"
         rf"|(?P<before_label>{value})[ \t]*\({label}\))"
     )
 

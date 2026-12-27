@@ -2,16 +2,12 @@ package provider
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/fernet"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/runtimeconfig"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/store"
 )
@@ -33,7 +29,7 @@ type SealedKeys interface {
 type Keys struct {
 	environment map[string]string
 	sealed      SealedKeys
-	ciphers     []fernet
+	ciphers     []fernet.Key
 
 	// Mỗi lần Admin đổi key, FastAPI tạo secret_ref mới, nên key đã đọc không bao giờ cũ.
 	mu    sync.RWMutex
@@ -47,11 +43,11 @@ func NewKeys(environment map[string]string, sealed SealedKeys, encryptionKeys st
 		if text = strings.TrimSpace(text); text == "" {
 			continue
 		}
-		secret, err := base64.URLEncoding.DecodeString(text)
-		if err != nil || len(secret) != 32 {
+		secret, ok := fernet.Parse(text)
+		if !ok {
 			return nil, errors.New("PROVIDER_CREDENTIAL_ENCRYPTION_KEY must hold Fernet keys separated by commas")
 		}
-		keys.ciphers = append(keys.ciphers, fernet{signing: secret[:16], encryption: secret[16:]})
+		keys.ciphers = append(keys.ciphers, secret)
 	}
 	return keys, nil
 }
@@ -80,7 +76,7 @@ func (k *Keys) Key(ctx context.Context, model *runtimeconfig.Model) (string, err
 	// Bản mã gắn với đúng provider, để chép bản mã sang provider khác thì không dùng được.
 	marker := reference.ProviderID + ":" + reference.Ref + ":"
 	for _, candidate := range k.ciphers {
-		if text, ok := candidate.open(sealed); ok {
+		if text, ok := candidate.Open(sealed, time.Time{}, 0); ok {
 			if key, ok = strings.CutPrefix(string(text), marker); ok && key != "" {
 				k.mu.Lock()
 				k.known[reference] = key
@@ -90,33 +86,4 @@ func (k *Keys) Key(ctx context.Context, model *runtimeconfig.Model) (string, err
 		}
 	}
 	return "", errUnreadable
-}
-
-// fernet đọc bản mã do thư viện cryptography của Python tạo (https://github.com/fernet/spec).
-type fernet struct{ signing, encryption []byte }
-
-func (f fernet) open(token []byte) ([]byte, bool) {
-	const header, signature = 1 + 8 + aes.BlockSize, sha256.Size // phiên bản, thời điểm tạo, IV
-	data := make([]byte, base64.URLEncoding.DecodedLen(len(token)))
-	size, err := base64.URLEncoding.Decode(data, token)
-	if err != nil || size < header+aes.BlockSize+signature || data[0] != 0x80 {
-		return nil, false
-	}
-	signed, tag := data[:size-signature], data[size-signature:size]
-	mac := hmac.New(sha256.New, f.signing)
-	mac.Write(signed)
-	if !hmac.Equal(mac.Sum(nil), tag) {
-		return nil, false
-	}
-	text := signed[header:]
-	block, err := aes.NewCipher(f.encryption)
-	if err != nil || len(text)%aes.BlockSize != 0 {
-		return nil, false
-	}
-	cipher.NewCBCDecrypter(block, signed[header-aes.BlockSize:header]).CryptBlocks(text, text)
-	padding := int(text[len(text)-1])
-	if padding == 0 || padding > aes.BlockSize {
-		return nil, false
-	}
-	return text[:len(text)-padding], true
 }

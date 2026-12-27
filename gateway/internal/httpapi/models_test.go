@@ -56,7 +56,7 @@ func newAIService(t *testing.T) (*aiService, func(*Options)) {
 	return service, func(o *Options) {
 		o.AIService = target
 		// ttl rất ngắn: mỗi request đều hỏi lại FastAPI, nhưng gói cũ vẫn dùng được trong một giây.
-		o.Configs = runtimeconfig.NewStore(runtimeconfig.NewFetcher(target, nil), runtimeconfig.NewVersions(nil),
+		o.Configs = runtimeconfig.NewStore(runtimeconfig.NewFetcher(target, nil, false), runtimeconfig.NewVersions(nil),
 			time.Nanosecond, time.Second, "rules", slog.New(slog.DiscardHandler))
 	}
 }

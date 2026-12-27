@@ -1,6 +1,7 @@
 package runtimeconfig
 
 import (
+	"slices"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -23,8 +24,10 @@ type Config struct {
 	SafetyRules struct {
 		SHA256 string `json:"patterns_sha256"`
 	} `json:"safety_rules"`
-	PolicyVersion       string `json:"policy_version"`
-	AllowExternalEgress bool   `json:"allow_external_egress"`
+	PolicyVersion       string         `json:"policy_version"`
+	ActivationID        string         `json:"activation_id"`
+	ResponseCache       *ResponseCache `json:"response_cache"`
+	AllowExternalEgress bool           `json:"allow_external_egress"`
 	Limits              struct {
 		MaxInputTokens   int64           `json:"max_input_tokens"`
 		RequestTimeoutMS int64           `json:"request_timeout_ms"`
@@ -39,6 +42,31 @@ type Config struct {
 	ResponsePIIFilter string             `json:"response_pii_filter"`
 	Guardrails        []safety.Guardrail `json:"guardrails"`
 	Models            []Model            `json:"models"`
+}
+
+// MaxTTLSeconds cũng là giới hạn của policy F03.
+const MaxTTLSeconds = 86400
+
+// ResponseCache chỉ có khi policy bật cache. Python ghép hash guardrail và timeout IRT.
+type ResponseCache struct {
+	Ready           bool   `json:"ready"`
+	TTLSeconds      int    `json:"ttl_seconds"`
+	Fingerprint     string `json:"fingerprint"`
+	AutoFingerprint string `json:"auto_fingerprint"`
+}
+
+// EnableResponseCache chỉ gỡ nhãn của Go cũ khi cả hai bên đã cấu hình kho.
+func (c *Config) EnableResponseCache(local bool) {
+	rc := c.ResponseCache
+	if rc == nil {
+		return
+	}
+	if local && rc.Ready && rc.TTLSeconds > 0 && rc.TTLSeconds <= MaxTTLSeconds &&
+		rc.Fingerprint != "" && rc.AutoFingerprint != "" && c.PolicyVersion != "" && c.ActivationID != "" {
+		c.Unsupported = slices.DeleteFunc(c.Unsupported, func(reason string) bool { return reason == "response_cache" })
+	} else if !slices.Contains(c.Unsupported, "response_cache") {
+		c.Unsupported = append(c.Unsupported, "response_cache")
+	}
 }
 
 // Objective là cách policy muốn chọn model. Danh sách model hoặc provider rỗng nghĩa là không giới hạn.

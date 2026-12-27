@@ -13,7 +13,8 @@ Request mới về Python trong khoảng hai giây. Client đang giữ sẵn k�
 ## Cách hoạt động
 
 - Nginx chia từng request `/v1` theo tỷ lệ trong `nginx/gateway/share.conf`. Bản trong repo để 0%.
-- Go tự trả lời phần lớn request. App dùng cache phản hồi, regex tự viết hoặc A/B thì Go chuyển cho Python.
+- Go tự phục vụ app bật cache phản hồi khi hai Gateway dùng cùng `APP_ENV`, `F01_RESPONSE_CACHE_REDIS_URL` (Redis ≥ 7.4), `F01_RESPONSE_CACHE_KEY` và `F01_RESPONSE_CACHE_TIMEOUT_MS` (mặc định 50 ms). Go cũ, gói cấu hình cũ hoặc thiếu cấu hình kho thì app này vẫn chạy trên Python. Regex tự viết và A/B cũng chuyển sang Python.
+- Trước khi tăng tỷ lệ Go, dùng app thử đã bật cache gửi hai lần cùng câu hỏi tổng hợp. Kiểm tra `X-Gateway-Cache` lần lượt là `miss` và `hit`, ID khác nhau và `cache_source_request_id` trỏ tới lượt đầu.
 - Nginx không kết nối được Go thì gửi request mới sang Python. Request đang chạy lúc Go chết đột ngột sẽ lỗi `502`, và không được gửi lại vì có thể đã tốn tiền gọi model.
 - Đăng nhập, dashboard và Playground không đi qua Go.
 

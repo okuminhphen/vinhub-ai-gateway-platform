@@ -9093,9 +9093,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -9124,6 +9121,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     }
    }
   }
@@ -9175,9 +9179,6 @@
        },
        {
         "text": "Trả lời nhanh"
-       },
-       {
-        "text": "Trả lời ngắn gọn."
        }
       ],
       "role": "user"
@@ -9208,6 +9209,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     }
    }
   }
@@ -9404,9 +9412,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -9419,6 +9424,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     },
     "tools": [
      {
@@ -10401,9 +10413,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -10463,6 +10472,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     },
     "tools": [
      {
@@ -10866,9 +10882,6 @@
      {
       "parts": [
        {
-        "text": "Your final answer must be one JSON object only, without Markdown."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -10882,6 +10895,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Your final answer must be one JSON object only, without Markdown."
+      }
+     ]
     }
    }
   }
@@ -11168,9 +11188,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -11199,6 +11216,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     },
     "toolConfig": {
      "functionCallingConfig": {
@@ -11606,9 +11630,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -11621,6 +11642,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     },
     "tools": [
      {
@@ -13575,9 +13603,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -13606,6 +13631,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     }
    }
   }
@@ -13657,9 +13689,6 @@
        },
        {
         "text": "Trả lời nhanh"
-       },
-       {
-        "text": "Trả lời ngắn gọn."
        }
       ],
       "role": "user"
@@ -13690,6 +13719,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     }
    }
   }
@@ -13886,9 +13922,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -13901,6 +13934,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     },
     "tools": [
      {
@@ -14883,9 +14923,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -14945,6 +14982,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     },
     "tools": [
      {
@@ -15348,9 +15392,6 @@
      {
       "parts": [
        {
-        "text": "Your final answer must be one JSON object only, without Markdown."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -15364,6 +15405,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Your final answer must be one JSON object only, without Markdown."
+      }
+     ]
     }
    }
   }
@@ -15650,9 +15698,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -15681,6 +15726,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     },
     "toolConfig": {
      "functionCallingConfig": {
@@ -16088,9 +16140,6 @@
      {
       "parts": [
        {
-        "text": "Trả lời ngắn gọn."
-       },
-       {
         "text": "Thời tiết Hà Nội và Huế hôm nay?"
        }
       ],
@@ -16103,6 +16152,13 @@
       "includeThoughts": true,
       "thinkingLevel": "low"
      }
+    },
+    "system_instruction": {
+     "parts": [
+      {
+       "text": "Trả lời ngắn gọn."
+      }
+     ]
     },
     "tools": [
      {

@@ -67,7 +67,7 @@ Ba quyết định định hình cách làm:
 
 Trần token đầu ra và chi phí giữ chỗ phụ thuộc độ dài từng request, nên Go tự tính phần này.
 
-**Trường hợp chưa hỗ trợ thì chuyển nguyên request sang Python.** Gói cấu hình ghi rõ app có dùng tính năng Go chưa làm hay không, ví dụ A/B routing, policy đời cũ hoặc cache phản hồi. Go chuyển request trước khi trừ rate limit và trước khi gọi model, nên không bị tính hai lần. Nhờ vậy đưa Go vào chạy sớm được, rồi mở rộng dần.
+**Trường hợp chưa hỗ trợ thì chuyển nguyên request sang Python.** Gói cấu hình ghi rõ lý do, ví dụ A/B routing, policy đời cũ hoặc regex tự viết. Go chuyển request trước khi trừ rate limit và trước khi gọi model, nên không bị tính hai lần. App bật cache dùng quy tắc tương thích ở FR-013-28.
 
 **Trace đi qua Redis Stream có sẵn.** Python đã có luồng đọc `vinhub:f04:traces` và ghi PostgreSQL theo lô. Go chỉ cần đẩy đúng JSON của `RequestTrace` vào stream đó. Luồng này chỉ chạy khi `TRACE_ASYNC_ENABLED=true`, nên khi biến này tắt hoặc Go không có `REDIS_URL` thì mọi request chat do Python phục vụ.
 
@@ -107,7 +107,7 @@ Hiện `/route`, `/latency` và `/models` của router không kiểm tra token, 
 | `providers` | Gọi OpenAI, Anthropic, DeepSeek, Qwen, Gemini | `gw-core` |
 | `routing` | Lọc model, gọi router IRT, model dự phòng, ngắt mạch | `safety`, `providers` |
 | `traces` | Tính chi phí, đẩy trace, dự phòng khi Redis lỗi | `routing` |
-| `response-cache` | Đọc và ghi cache chung định dạng với Python | `routing` |
+| `response-cache` | Dùng chung hash Redis, HMAC, Fernet, TTL và thế hệ với Python theo spec 007 | `runtime-config`, `routing`, `traces` |
 | `cutover` | So song song, tăng tỷ lệ, gỡ route `/v1` khỏi Python. Code phía sau giữ lại cho Playground tới giai đoạn 2. | Tất cả khối trên |
 | `streaming` | Hỗ trợ `stream: true`, có đặc tả riêng | `cutover` |
 | `admin-api` | Giai đoạn 2: đăng nhập, app, catalog, policy, guardrail, theo dõi request | `cutover` |
@@ -139,6 +139,19 @@ Streaming cần đặc tả riêng vì Gateway hiện khôi phục và lọc PII
 - **FR-013-08**: Go dùng chung bộ đếm rate limit trong Redis với Python: cùng khóa, cùng đoạn Lua. App không được cộng thêm hạn mức khi traffic chia hai bên. Mỗi request chỉ bị trừ một lần: Go trừ khi tự trả lời, Python trừ khi request được chuyển sang.
 
 - **FR-013-24**: Go tính số token đầu vào ước lượng, trần token đầu ra và chi phí giữ chỗ cho từng request. Kết quả và cách làm tròn phải bằng Python, kể cả khi giá đổi giữa lúc request đang chạy.
+
+### Cache phản hồi F01/F03/F04
+
+- **FR-013-28**. Khi policy bật cache, FastAPI giữ `response_cache` trong `unsupported` cho Go cũ. Gói có thêm object `response_cache` gồm `ready`, `ttl_seconds`, `fingerprint` và `auto_fingerprint`. Python ghép fingerprint runtime với hash từng guardrail theo thứ tự áp dụng. Với `auto` dùng IRT, Python ghép thêm `:irt-attempt-timeout=<ms>`. Go mới chỉ gỡ riêng nhãn này nếu kho hai bên đã cấu hình, gói có đủ hai fingerprint, TTL hợp lệ, `policy_version` và `activation_id`. Gói cũ vẫn chuyển sang Python. App tắt cache giữ nguyên gói cũ.
+- Sau xác thực, hạn mức, kiểm tra đầu vào, quyền model và guardrail, Go tra cache trước khi gọi router. Dùng HMAC và JSON UTF-8 như `ResponseCache.key`, gồm cả temperature, giới hạn token, lịch sử tool và tùy chọn khi có. Bỏ qua theo `Gateway._cache_bypass` và khi guardrail đã che PII. Chỉ ghi câu trả lời hoàn chỉnh, không bị lọc, không có PII, từ một lượt thành công của model chính.
+- Hash `p135:f01:response:v1:<APP_ENV>:<app_id>` dùng ba script của `RedisCacheStore`, tối đa 128 mục, 65.536 byte mỗi bản mã, TTL 1–86.400 giây. Kiểm tra tuổi Fernet, khóa trong bản mã và quyền gọi model hiện tại. Xóa hash làm mất `@generation`, nên lượt miss đang chạy không thể ghi lại. Đọc Redis lỗi hoặc quá hạn thì gọi model với `bypass/store_unavailable`. Ghi lỗi vẫn giữ `miss`.
+- Hit có ID mới, trace F04 và `gateway_metadata` liên kết `cache_source_request_id`, `usage=null`, chi phí 0, không có lượt gọi. Header `X-Gateway-Cache` phản ánh trạng thái. Client có thể gửi `bypass`.
+
+| Biến dùng chung với FastAPI | Giá trị |
+|---|---|
+| `F01_RESPONSE_CACHE_KEY` | Cùng khóa Fernet base64url của 32 byte. Không đưa vào gói cấu hình hoặc log. |
+| `F01_RESPONSE_CACHE_REDIS_URL` | Cùng database Redis ≥ 7.4 và cùng `APP_ENV`. Thiếu URL hoặc khóa thì Go chuyển app bật cache sang Python. |
+| `F01_RESPONSE_CACHE_TIMEOUT_MS` | Mặc định 50 ms, từ 5 đến 500 ms, không thử lại. |
 
 ### Token nội bộ
 
@@ -208,6 +221,8 @@ gateway/                       Gateway service (Go)
   internal/httpapi/            route Gin, middleware, schema, lỗi
   internal/auth/               Gateway key, rate limit, token nội bộ
   internal/runtimeconfig/      lấy và giữ gói cấu hình
+  internal/cache/              cache phản hồi F01 dùng chung với Python
+  internal/fernet/             mã hóa cache và giải mã key hãng
   internal/safety/             PII, injection, guardrail
   internal/routing/            lọc model, chi phí, gọi router IRT, dự phòng
   internal/provider/           một file cho mỗi hãng
@@ -268,7 +283,7 @@ func (h *Handler) complete(ctx context.Context, caller auth.Caller, req ChatRequ
 | Tầng | Kiểm tra gì | Cách làm |
 |---|---|---|
 | Đơn vị | Từng gói Go | `go test`, bảng ca kiểm thử |
-| Mẫu chuẩn | PII, injection, guardrail, chi phí, payload từng hãng | Python sinh cặp vào và ra, Go phải cho kết quả giống hệt |
+| Mẫu chuẩn | PII, injection, guardrail, chi phí, payload từng hãng, khóa và bản mã cache | Python sinh cặp vào và ra, Go phải cho kết quả giống hệt |
 | Hợp đồng | Hành vi HTTP | `tests/contract` với provider và router giả lập, PostgreSQL và Redis thật |
 | So song song | Quyết định định tuyến | Phát cùng 1.000 request vào hai bản, so model, chuỗi dự phòng, chi phí |
 | Tải | Hiệu năng | Python và Go chạy container Linux với cùng mức CPU, router và provider giả. Đo CPU và RAM của riêng container Gateway. |
@@ -310,15 +325,11 @@ Kết quả ngày 25/12/2026: SC-013-03 đạt ([báo cáo](../../docs/benchmark
 
 ## Lỗi của bản Python mà Go không lặp lại
 
-Dòng đầu là lỗi mà `tests/contract` tìm ra, đang đánh dấu `xfail` với bản Python. Ba dòng tiếp theo tìm ra khi so cách gọi
-model ở T17 và T18. Dòng cuối tìm ra khi rà soát bảo mật sau T22. Các dòng còn lại là body hỏng hoặc hiếm gặp, tìm ra
-khi so schema ở T15.
+Dòng đầu tìm ra khi so cách gọi model ở T17 và T18. Dòng cuối tìm ra khi rà soát bảo mật sau T22.
+Các dòng còn lại là body hỏng hoặc hiếm gặp, tìm ra khi so schema ở T15.
 
 | Bản Python | Bản Go |
 |---|---|
-| Hãng không trả `usage` thì LiteLLM điền 0, nên trace ghi chi phí 0 USD. Riêng Gemini thì LiteLLM bỏ cả câu trả lời. | Dùng câu trả lời, để trống usage và chi phí, tức là chưa đo. |
-| `gemini-4-neon` và `gemini-4-carbon` nhận lời nhắc hệ thống dưới dạng tin nhắn của người dùng, vì danh sách model đóng gói trong LiteLLM chưa có hai model này. | Gửi ở `system_instruction` như mọi model Gemini khác. |
-| Tool của Gemini mất tham số có tên `strict`, và gửi nguyên chuỗi rỗng trong `enum` nằm dưới `anyOf` nên bị Gemini từ chối. | Giữ tham số, đổi chuỗi rỗng thành `null` ở mọi chỗ. |
 | Hãng trả đối số tool dưới dạng object thì LiteLLM viết chữ có dấu thành mã `\u`. Tool call tên `multi_tool_use.parallel` được tách thành nhiều tool call. | Giữ nguyên chữ có dấu. Tên có dấu chấm là sai hợp đồng nên chuyển sang model dự phòng. |
 | Body có byte không phải UTF-8, lồng quá sâu hoặc có số dài hơn 4.300 chữ số thì trả `400` với khung `{"detail": …}`. | Hai trường hợp đầu trả `422 SCHEMA_VALIDATION_ERROR`. Số dài đọc bình thường. |
 | Nhận body UTF-16 và UTF-32, nhận `NaN`, `Infinity` và nửa cặp mã Unicode như `\ud83d` trong JSON Schema của tool. | Trả `422 SCHEMA_VALIDATION_ERROR`, vì đó không phải JSON hợp lệ hoặc không gửi tiếp cho hãng được. |
@@ -328,5 +339,5 @@ khi so schema ở T15.
 
 ## Câu hỏi còn mở
 
-1. Production có app nào đang bật cache phản hồi không? Database local không có, nên `response-cache` để sau `cutover`. App bật cache vẫn do Python phục vụ.
+1. Production có app nào đang bật cache phản hồi và đã cấu hình kho chung cho hai Gateway chưa?
 2. Production hiện còn cần chạy không? Nếu đã tắt sau demo, `cutover` sẽ làm trên máy local bằng Docker Compose.

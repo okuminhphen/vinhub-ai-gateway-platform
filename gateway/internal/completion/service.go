@@ -3,6 +3,7 @@ package completion
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/cache"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/chat"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/routing"
 	"github.com/okuminhphen/vinhub-ai-gateway-platform/gateway/internal/runtimeconfig"
@@ -26,6 +28,7 @@ const Auto = "auto"
 
 // Service phục vụ request chat. Một Service dùng chung cho mọi request.
 type Service struct {
+	Cache  *cache.Cache
 	Rules  *safety.Rules
 	Router *routing.Router
 	Runner *routing.Runner
@@ -42,10 +45,13 @@ type Request struct {
 	Options         chat.Options
 	Temperature     *float64
 	MaxOutputTokens *int64
+	CacheLimit      json.Number
+	BypassCache     bool
 }
 
 // Response là câu trả lời đã được phép gửi cho người gọi.
 type Response struct {
+	filtered     bool
 	Content      string
 	FinishReason string
 	ToolCalls    []chat.ToolCall
@@ -86,10 +92,14 @@ func (s *Service) Complete(ctx context.Context, config *runtimeconfig.Config, re
 		return nil, err
 	}
 	candidates := routing.FindCandidates(config, checked.inputBound, request.MaxOutputTokens, request.ReceivedAt)
-	if request.Model != Auto && !slices.Contains(candidates.Available(), request.Model) {
+	available := candidates.Available()
+	if request.Model != Auto && !slices.Contains(available, request.Model) {
 		return nil, &Refusal{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: "Model is not allowed for this application"}
 	}
 	record := newRecord(config, request)
+	if reason := s.cacheBypass(ctx, config, request, checked.masked); reason != "" {
+		record.Cache = trace.Cache{Status: "bypass", BypassReason: &reason}
+	}
 	if checked.injection {
 		record.SafetyFlags = []string{safety.InjectionFlag}
 	}
@@ -99,6 +109,21 @@ func (s *Service) Complete(ctx context.Context, config *runtimeconfig.Config, re
 	if checked.refusal != nil {
 		record.Status, record.ErrorCode, record.EstimatedCostUSD = "error", checked.refusal.Code, &decimal.Decimal{}
 		return nil, s.refuse(ctx, record, *checked.refusal)
+	}
+
+	var lookup *cache.Lookup
+	if record.Cache.Status == "" {
+		key := s.Cache.Key(config, request.Model, request.Temperature, checked.messages, request.CacheLimit, request.Options)
+		var cacheErr error
+		lookup, cacheErr = s.Cache.Lookup(ctx, config.ApplicationID, key, config.ResponseCache.TTLSeconds, available)
+		if cacheErr != nil {
+			reason := "store_unavailable"
+			record.Cache = trace.Cache{Status: "bypass", BypassReason: &reason}
+		} else if entry := lookup.Response; entry != nil && entry.SourceRequestID != request.ID {
+			return s.hit(ctx, record, entry)
+		} else {
+			record.Cache.Status = "miss"
+		}
 	}
 
 	routed := &routing.Request{
@@ -144,7 +169,13 @@ func (s *Service) Complete(ctx context.Context, config *runtimeconfig.Config, re
 	if err != nil {
 		return nil, err
 	}
-	return s.respond(ctx, config, record, outcome.Answer, plan.Explicit)
+	response, err := s.respond(ctx, config, record, outcome.Answer, plan.Explicit)
+	if err == nil && lookup != nil && response.cacheable(plan.Route[0]) {
+		if _, count, checkErr := s.Rules.Redact(ctx, response.Content); checkErr == nil && count == 0 {
+			s.Cache.Write(ctx, lookup, cache.Response{Answer: response.Content, SourceRequestID: request.ID, Routing: *record.Routing})
+		}
+	}
+	return response, err
 }
 
 // refuse ghi trace rồi trả lỗi cho người gọi. Không ghi được trace thì lỗi đó được báo trước.
@@ -261,7 +292,8 @@ func (s *Service) respond(
 	ctx context.Context, config *runtimeconfig.Config, record *recorder, answer *routing.Answer, explicit bool,
 ) (*Response, error) {
 	response := &Response{
-		Content: answer.Content, FinishReason: answer.FinishReason, ToolCalls: answer.ToolCalls, Trace: &record.Record,
+		filtered: answer.Filtered,
+		Content:  answer.Content, FinishReason: answer.FinishReason, ToolCalls: answer.ToolCalls, Trace: &record.Record,
 	}
 	if len(config.Guardrails) > 0 && response.Content != "" {
 		result, err := s.Rules.CheckOutput(ctx, config.Guardrails, response.Content)
@@ -269,6 +301,7 @@ func (s *Service) respond(
 			return nil, internalError(ctx, "check the answer", err)
 		}
 		response.Content = result.Content
+		response.filtered = response.filtered || result.Filtered || result.Blocked
 		if result.Blocked {
 			response.ToolCalls, response.FinishReason = nil, "stop"
 		}
@@ -283,6 +316,7 @@ func (s *Service) respond(
 		case err != nil:
 			return nil, internalError(ctx, "check the tool calls", err)
 		case blocked != nil:
+			response.filtered = true
 			response.Content, response.ToolCalls, response.FinishReason = blocked.Content, nil, "stop"
 		default:
 			for i, text := range cleaned {

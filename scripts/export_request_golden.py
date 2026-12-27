@@ -12,23 +12,27 @@ Gateway hiểu được từ body.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import sys
 from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
 from random import Random
-from typing import Any
+from typing import Any, Literal, get_args, get_origin
+from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.api.deps import get_store
-from src.api.gateway import gateway_caller, router
+from src.api.gateway import CompletionRequest, gateway_caller, router
 from src.models.f02 import CallerContext
+from src.models.observability import RoutingMetadata
 from src.services.gateway import Gateway
 from src.services.playground import RoutingError
 from src.services.rate_limit import SlidingWindowRateLimiter
+from src.services.response_cache import CachedResponse, MemoryCacheStore, ResponseCache
 
 OUTPUT = Path(__file__).resolve().parents[1] / "gateway" / "testdata" / "golden" / "completions.json"
 RANDOM_CASES = 300
@@ -244,6 +248,42 @@ def build(random_cases: int, seed: int = 13) -> str:
     return "[\n" + ",\n".join(json.dumps(case) for case in cases) + "\n]\n"
 
 
+def cache_golden() -> str:
+    """Khóa thật của Python và bản mã có thời gian, IV cố định chỉ dùng cho test."""
+    cache = ResponseCache(MemoryCacheStore(), base64.urlsafe_b64encode(bytes(range(32))).decode())
+    cases = []
+    for body in (*SEEDS[:5], SEEDS[0] | {"model": "a", "temperature": 1, "max_tokens": 17},
+                 SEEDS[0] | {"temperature": 1e-7, "messages": [USER | {"content": "Việt <>&\n\u2028"}]},
+                 {"model": "auto", "messages": SEEDS[2]["messages"]}, SEEDS[0] | {"max_tokens": 10**30}):
+        request = CompletionRequest.model_validate(body)
+        messages = [message.chat_message() for message in request.messages]
+        options = request.options()
+        limit = min((n for n in (request.max_tokens, request.max_completion_tokens) if n is not None), default=None)
+        fingerprint = "fp:guard" + (":irt-attempt-timeout=1000" if request.model == "auto" else "")
+        key = cache.key("app", "v1", "activation", fingerprint, request.model, request.temperature, messages,
+                        max_output_tokens=limit, options=options)
+        cases.append({
+            "Key": key, "Model": request.model, "Temperature": request.temperature, "MaxTokens": limit,
+            "Messages": [{
+                "Role": message.role, "Content": message.content, "ToolCallID": message.tool_call_id or "",
+                "ToolCalls": [{"ID": call.id, "Name": call.function.name, "Arguments": call.function.arguments}
+                              for call in message.tool_calls],
+            } for message in messages],
+            "Options": {name.title().replace("_", ""): value for name, value in options.body().items()} if options else {},
+        })
+    response = CachedResponse(answer="Xin chào", source_request_id="req_1", routing=RoutingMetadata(
+        selected_model="a", actual_model="a", policy_version="v1", reason="IRT router v3",
+    ))
+    timestamp = 1_700_000_000
+    with patch("os.urandom", return_value=bytes(range(16))):
+        token = cache.cipher.encrypt_at_time((cases[0]["Key"] + ":" + response.model_dump_json()).encode(), timestamp)
+    reason = RoutingMetadata.model_fields["reason"].annotation
+    reasons = next(get_args(arg) for arg in get_args(reason) if get_origin(arg) is Literal)
+    return json.dumps({
+        "Cases": cases, "Timestamp": timestamp, "Token": token.decode(), "RoutingReasons": reasons,
+    }, ensure_ascii=False, indent=2) + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="Chỉ so với file đang có, không ghi")
@@ -252,6 +292,14 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=13)
     args = parser.parse_args()
     text = build(args.random, args.seed)
+    if args.output == OUTPUT:
+        path = OUTPUT.with_name("response_cache.json")
+        sample = cache_golden()
+        if not args.check:
+            path.write_text(sample, encoding="utf-8", newline="\n")
+        elif not path.is_file() or path.read_text(encoding="utf-8") != sample:
+            print("Đã cũ, chạy lại python -m scripts.export_request_golden:", path.name)
+            return 1
     if args.check:
         fresh = args.output.is_file() and args.output.read_text(encoding="utf-8") == text
         if not fresh:

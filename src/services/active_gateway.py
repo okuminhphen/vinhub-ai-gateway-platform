@@ -28,6 +28,7 @@ from src.models.internal_gateway import (
     GatewayLimits,
     GatewayModel,
     GatewayPrice,
+    GatewayResponseCache,
     GatewaySafetyRules,
     GatewayVendor,
 )
@@ -597,6 +598,16 @@ class ActivePolicyGateway(Gateway):
             return None
         snapshot = approved.policy.snapshot
         models = self._gateway_models(snapshot, approved)
+        limits = self._limits(snapshot.constraints)
+        response_cache = None
+        if snapshot.response_cache.enabled:
+            timeout = limits.attempt_timeout_ms if snapshot.smart_routing and isinstance(self.smart_router, IrtRouter) else None
+            response_cache = GatewayResponseCache(
+                ready=self.response_cache is not None and (snapshot.application_id == app_id or snapshot.scope == "shared"),
+                ttl_seconds=snapshot.response_cache.ttl_seconds,
+                fingerprint=self._cache_fingerprint(approved.guards, None),
+                auto_fingerprint=self._cache_fingerprint(approved.guards, timeout),
+            )
         unsupported = {
             "legacy_policy": snapshot.smart_routing is None,
             "routing_experiment": app_id in self._live_experiment_apps,
@@ -617,10 +628,11 @@ class ActivePolicyGateway(Gateway):
             policy_version=approved.policy.version,
             config_hash=snapshot.config_hash,
             activation_id=approved.activation,
+            response_cache=response_cache,
             runtime_fingerprint=self.routing_fingerprint,
             safety_rules=GatewaySafetyRules(**gateway_rules_fingerprint()),
             allow_external_egress=approved.egress,
-            limits=self._limits(snapshot.constraints),
+            limits=limits,
             objective=snapshot.smart_routing,
             fallback_on=snapshot.fallback_on,
             injection_action=snapshot.injection_action,

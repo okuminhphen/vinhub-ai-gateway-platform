@@ -338,9 +338,7 @@ class Gateway:
         ttl = snapshot.response_cache.ttl_seconds if snapshot is not None else 300
         lookup = None
         if bypass is None and cache is not None and routing.activation_id is not None:
-            fingerprint = ":".join((self.routing_fingerprint, *(guardrail.config_hash for guardrail in guardrails)))
-            if irt_timeout_ms is not None:
-                fingerprint += f":irt-attempt-timeout={irt_timeout_ms}"
+            fingerprint = self._cache_fingerprint(guardrails, irt_timeout_ms)
             if caller.routing_mode:
                 fingerprint += f":level={caller.routing_mode}"
             key = cache.key(
@@ -550,6 +548,12 @@ class Gateway:
         if isinstance(self.smart_router, IrtRouter):
             fields["tool_choice"] = options.tool_choice
         return fields
+
+    def _cache_fingerprint(self, guardrails: tuple[GuardrailPolicySnapshot, ...], irt_timeout_ms: int | None) -> str:
+        fingerprint = ":".join((self.routing_fingerprint, *(guardrail.config_hash for guardrail in guardrails)))
+        if irt_timeout_ms is not None:
+            fingerprint += f":irt-attempt-timeout={irt_timeout_ms}"
+        return fingerprint
 
     def _cache_bypass(
         self, routing: RequestRouting, caller: CallerContext, messages: list[ChatMessage],

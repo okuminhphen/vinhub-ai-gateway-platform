@@ -15,7 +15,7 @@ Chạy ngày 25/12/2026 ở commit `4da6040`, cho SC-013-03 trong [đặc tả 0
 | Lệch model, chuỗi dự phòng, lượt gọi hãng hoặc chi phí | 0 |
 | Lệch ở chỗ khác | 6 |
 
-Sáu request lệch đều gọi `gemini-4-neon`. Python gửi lời nhắc hệ thống cho model này dưới dạng tin nhắn của người dùng, còn Go gửi đúng chỗ. Đây là lỗi đã biết của bản Python, ghi trong [đặc tả](../../specs/013-go-gateway/spec.md#lỗi-của-bản-python-mà-go-không-lặp-lại).
+Sáu request lệch đều gọi `gemini-4-neon`. Python gửi lời nhắc hệ thống cho model này dưới dạng tin nhắn của người dùng, còn Go gửi đúng chỗ. Lỗi này của bản Python đã được sửa sau lần đo.
 
 Trong 1.000 request có 957 lượt thành công. Số còn lại là lỗi cố ý, và hai bản trả cùng mã: 60 lượt lỗi từ hãng model, 38 lượt không có model phù hợp (gồm cả app không được gửi ra ngoài), 12 lượt phản hồi rỗng hoặc bị cắt, 11 lượt chọn model app không được dùng, 9 lượt bị luật an toàn hoặc guardrail chặn.
 

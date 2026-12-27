@@ -191,6 +191,28 @@ def test_reasons_go_must_hand_the_request_to_python(backend, monkeypatch):
     assert backend.config(plain.id)["unsupported"] == ["trace_pipeline"]
 
 
+def test_cache_bundle_preserves_old_gateway_fallback(backend, monkeypatch):
+    assert "response_cache" not in backend.config(backend.app(LUNA).id)
+    target = backend.app(LUNA, policy={"response_cache": {
+        "enabled": True, "ttl_seconds": 73, "data_classification": "synthetic",
+    }})
+    backend.guard(target, content_filter={"enabled": True, "blocked_keywords": ["forbidden"]})
+    gateway = app.state.gateway
+    monkeypatch.setattr(gateway, "response_cache", None)
+    assert backend.config(target.id)["response_cache"]["ready"] is False
+    monkeypatch.setattr(gateway, "response_cache", object())
+    bundle = backend.config(target.id)
+    approved = gateway._approved(target.id)
+    fingerprint = ":".join([gateway.routing_fingerprint, *(guard.config_hash for guard in approved.guards)])
+    assert bundle["unsupported"] == ["response_cache"]
+    assert bundle["policy_version"] == approved.policy.version
+    assert bundle["activation_id"] == approved.activation
+    assert bundle["response_cache"] == {
+        "ready": True, "ttl_seconds": 73, "fingerprint": fingerprint,
+        "auto_fingerprint": f"{fingerprint}:irt-attempt-timeout={bundle['limits']['attempt_timeout_ms']}",
+    }
+
+
 def test_vendor_without_a_go_adapter_only_matters_when_allowed(backend):
     with open_postgres(app.state.gateway._database_url) as conn:
         conn.execute("""

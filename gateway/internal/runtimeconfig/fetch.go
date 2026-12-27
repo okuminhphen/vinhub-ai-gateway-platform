@@ -18,7 +18,7 @@ const maxConfigBytes = 8 << 20
 var errUnreachable = errors.New("AI service is unreachable")
 
 // NewFetcher gọi GET /internal/v1/gateway-config/{app_id} của FastAPI. signer là nil thì không gửi token.
-func NewFetcher(service *url.URL, signer *auth.TokenSigner) Fetcher {
+func NewFetcher(service *url.URL, signer *auth.TokenSigner, cacheReady bool) Fetcher {
 	client := auth.NewInternalClient(auth.AIService, signer)
 	return func(ctx context.Context, appID string) (*Config, error) {
 		target := service.JoinPath("internal/v1/gateway-config", url.PathEscape(appID))
@@ -55,6 +55,7 @@ func NewFetcher(service *url.URL, signer *auth.TokenSigner) Fetcher {
 		if config.SafetyRules.SHA256 == "" {
 			return nil, errors.New("read configuration: the answer is not a gateway configuration")
 		}
+		config.EnableResponseCache(cacheReady)
 		return config, nil
 	}
 }
