@@ -26,7 +26,13 @@ _PII_ENTITY_PATTERNS: dict[PiiEntityType, tuple[re.Pattern[str], str]] = {
         re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})\b"),
         "[REDACTED_SECRET]",
     ),
-    "email": (re.compile(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b"), "[REDACTED_EMAIL]"),
+    # Giới hạn 64 ký tự có cùng lý do với `_EMAIL_RE` trong prompt_routing.
+    "email": (
+        re.compile(
+            r"\b(?:(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]+|[a-zA-Z0-9._%+-]{1,64})@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b"
+        ),
+        "[REDACTED_EMAIL]",
+    ),
     "ip_address": (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "[REDACTED_IP]"),
     "credit_card": (re.compile(r"\b(?:\d[ -]*?){13,19}\b"), "[REDACTED_CARD]"),
     "national_id": (re.compile(r"\b(?:\d{3}-\d{2}-\d{4}|(?<!\+)\d{9}|(?<!\+)\d{12})\b"), "[REDACTED_ID]"),

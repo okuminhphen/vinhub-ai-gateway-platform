@@ -274,7 +274,9 @@ class MonotonicClock:
 # egress production do team chốt theo AIP-01; thay bằng payload_guard khác.
 # ---------------------------------------------------------------------------
 
-_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# Bắt đầu giữa một dãy chữ thì chỉ lùi tối đa 64 ký tự, để chuỗi dài không có `@` (như base64) không chạy theo bình phương
+# độ dài. Nhánh đó cần cho email dính liền ngay sau một email vừa khớp.
+_EMAIL_RE = re.compile(r"(?:(?<![\w.+-])[\w.+-]+|[\w.+-]{1,64})@[\w-]+(?:\.[\w-]+)+")
 # Bí mật nhận diện được trong payload và phản hồi, gồm key Gateway do F02 cấp
 # và các prefix phổ biến của nhà cung cấp LLM, GitHub, AWS, Slack, Bearer JWT.
 _SECRET_RE = re.compile(
@@ -321,10 +323,11 @@ def _label_variants(pattern: str) -> str:
 
 # Nhãn gần giá trị, giữ nguyên nhãn khi che. Giới hạn trong cùng dòng để
 # một nhãn ở dòng trước không che nhầm mã đơn hoặc số liệu ở dòng sau.
+# Không để hai cụm `[ \t]*` liền nhau: nhãn theo sau bởi hàng nghìn dấu cách sẽ chạy theo bình phương độ dài.
 _LABEL_WORD = r"[\w\u0300-\u036f]"
 _LABEL_GAP = _label_variants(
     r"[ \t]*(?:(?:của[ \t]+tôi|cua[ \t]+toi)[ \t]+)?"
-    rf"(?:(?:số|so|no\.?|number)[ \t]+)?(?:(?:là|la)(?!{_LABEL_WORD})[ \t]*)?[:#=]?[ \t]*"
+    rf"(?:(?:số|so|no\.?|number)[ \t]+)?(?:(?:là|la)(?!{_LABEL_WORD})[ \t]*)?(?:[:#=][ \t]*)?"
 )
 
 

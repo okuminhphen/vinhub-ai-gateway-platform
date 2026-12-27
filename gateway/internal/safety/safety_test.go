@@ -30,6 +30,17 @@ func TestEachRequestHasItsOwnTokens(t *testing.T) {
 	}
 }
 
+func TestMaskLongTextWithoutSpaces(t *testing.T) {
+	text := strings.Repeat("a.", 16_000)
+	masked, count, err := loadRules(t).maskEntities(t.Context(), text, []string{"email"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if masked != text || count != 0 {
+		t.Errorf("maskEntities changed the text with %d hits", count)
+	}
+}
+
 // slowPattern mất thời gian theo cấp số mũ trên một dãy chữ a.
 func slowPattern() pattern {
 	re := regexp2.MustCompile(`(?:(a|aa)+)+\1b`)

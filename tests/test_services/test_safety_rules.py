@@ -4,10 +4,11 @@ import inspect
 import re
 import unicodedata
 from hashlib import sha256
+from timeit import repeat
 
 import pytest
 
-from src.services import prompt_routing, prompt_safety, safety_rules
+from src.services import guardrail_engine, prompt_routing, prompt_safety, safety_rules
 from src.services.active_gateway import ActiveRoutingSettings
 from tests.conftest import make_f01_policy
 
@@ -33,7 +34,7 @@ _RULE_FUNCTIONS = (
 )
 
 
-PINNED_RULES = ("safety-7", "0602c2b450100ddef92e249e3c0a49d419808285b6091ded011dacc691fbde22")
+PINNED_RULES = ("safety-7", "aa746561ffcffc98b1e5b2d5df7225ded5a9195274059a0def400579c8bae5f1")
 
 
 def _rules_digest() -> str:
@@ -84,6 +85,41 @@ def test_every_masking_pattern_is_part_of_the_versioned_rules():
     direct = re.findall(r"_[A-Z_]+?_RE(?![A-Z_])", inspect.getsource(prompt_routing._mask_pii))
     assert direct and {getattr(prompt_routing, name) for name in direct} <= listed
     assert {pattern for pattern, _ in prompt_routing._VALIDATED_PII} <= listed
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("a" * 100 + "@example.vn", "[EMAIL]"),
+    ("a@b.vn+x@y.vn", "[EMAIL][EMAIL]"),
+    ("a@b.vn,c@d.vn", "[EMAIL],[EMAIL]"),
+    ("x..y+z@sub.example.co.uk", "[EMAIL]"),
+])
+def test_mask_long_and_adjacent_emails(raw, expected):
+    count = expected.count("[EMAIL]")
+    assert prompt_routing.count_pii_redactions(raw) == (expected, count)
+    assert guardrail_engine._detect_and_mask_pii(raw, ("email",)) == (
+        expected.replace("[EMAIL]", "[REDACTED_EMAIL]"), ["email"], count,
+    )
+
+
+@pytest.mark.parametrize(("prefix", "unit", "suffix"), [
+    ("", unit, "") for unit in ("a", "a.", "0", "0-", "sk-", "a@")
+] + [
+    ("", "a", "@"),
+    ("a@", "a.", ""),
+    ("STK", " ", ""),
+])
+def test_gateway_rule_scaling(prefix, unit, suffix):
+    def sample(size):
+        return prefix + (unit * size)[:size] + suffix
+
+    size = 31_000 if suffix == "@" else 32_000
+    short, long = sample(size // 4), sample(size)
+    for group, patterns in safety_rules.GATEWAY_RULE_PATTERNS.items():
+        for name, pattern in patterns:
+            # Lấy lần nhanh nhất để giảm nhiễu trên CI. Dài gấp 4 thì bậc hai tốn gấp 16.
+            small = min(repeat(lambda: pattern.sub("", short), number=1, repeat=3))
+            large = min(repeat(lambda: pattern.sub("", long), number=1, repeat=3))
+            assert large < max(10 * small, 0.05), f"{group}.{name}: {small:.6f}s -> {large:.6f}s"
 
 
 @pytest.mark.parametrize(("raw", "expected"), [
