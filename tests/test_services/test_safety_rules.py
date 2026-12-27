@@ -2,11 +2,13 @@
 
 import inspect
 import re
+import unicodedata
 from hashlib import sha256
+from timeit import repeat
 
 import pytest
 
-from src.services import prompt_routing, prompt_safety, safety_rules
+from src.services import guardrail_engine, prompt_routing, prompt_safety, safety_rules
 from src.services.active_gateway import ActiveRoutingSettings
 from tests.conftest import make_f01_policy
 
@@ -32,7 +34,7 @@ _RULE_FUNCTIONS = (
 )
 
 
-PINNED_RULES = ("safety-6", "9e3ada1f31edd2e7a4de9f0442a40caf7c24281251a5acf40c02207a777e6298")
+PINNED_RULES = ("safety-7", "aa746561ffcffc98b1e5b2d5df7225ded5a9195274059a0def400579c8bae5f1")
 
 
 def _rules_digest() -> str:
@@ -86,6 +88,49 @@ def test_every_masking_pattern_is_part_of_the_versioned_rules():
 
 
 @pytest.mark.parametrize(("raw", "expected"), [
+    ("a" * 100 + "@example.vn", "[EMAIL]"),
+    ("a@b.vn+x@y.vn", "[EMAIL][EMAIL]"),
+    ("a@b.vn,c@d.vn", "[EMAIL],[EMAIL]"),
+    ("x..y+z@sub.example.co.uk", "[EMAIL]"),
+])
+def test_mask_long_and_adjacent_emails(raw, expected):
+    count = expected.count("[EMAIL]")
+    assert prompt_routing.count_pii_redactions(raw) == (expected, count)
+    assert guardrail_engine._detect_and_mask_pii(raw, ("email",)) == (
+        expected.replace("[EMAIL]", "[REDACTED_EMAIL]"), ["email"], count,
+    )
+
+
+@pytest.mark.parametrize(("prefix", "unit", "suffix"), [
+    ("", unit, "") for unit in ("a", "a.", "0", "0-", "sk-", "a@")
+] + [
+    ("", "a", "@"),
+    ("a@", "a.", ""),
+    ("STK", " ", ""),
+])
+def test_gateway_rule_scaling(prefix, unit, suffix):
+    def sample(size):
+        return prefix + (unit * size)[:size] + suffix
+
+    size = 31_000 if suffix == "@" else 32_000
+    short, long = sample(size // 4), sample(size)
+    groups = {
+        "pii": safety_rules.PII_RULE_PATTERNS,
+        "prompt_injection": safety_rules.INJECTION_PATTERNS,
+        "guardrail_pii": tuple(
+            (entity, pattern) for entity, (pattern, _) in guardrail_engine._PII_ENTITY_PATTERNS.items()
+        ),
+        "prompt_injection_high": guardrail_engine._HIGH_SENSITIVITY_EXTRA_PATTERNS,
+    }
+    for group, patterns in groups.items():
+        for name, pattern in patterns:
+            # Lấy lần nhanh nhất để giảm nhiễu trên CI. Dài gấp 4 thì bậc hai tốn gấp 16.
+            small = min(repeat(lambda: pattern.sub("", short), number=1, repeat=3))
+            large = min(repeat(lambda: pattern.sub("", long), number=1, repeat=3))
+            assert large < max(10 * small, 0.05), f"{group}.{name}: {small:.6f}s -> {large:.6f}s"
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
     ("STK: 123456", "STK: [BANK_ACCOUNT]"),
     ("MST: 1234567890", "MST: [TAX_ID]"),
     ("mã số thuế 1234567890-001.", "mã số thuế [TAX_ID]."),
@@ -127,6 +172,35 @@ def test_g1_masks_new_pii_in_egress_and_response(raw, expected):
     assert (outbound.allowed, outbound.content) == (True, expected)
 
 
+@pytest.mark.parametrize(("partial", "value", "kind"), [
+    ("Sô\u0301 tài khoản: 0123456789", "0123456789", "BANK_ACCOUNT"),
+    ("ta\u0300i khoản ngân hàng của tôi là 123456", "123456", "BANK_ACCOUNT"),
+    ("Số họ\u0302 chiê\u0301u B1234567", "B1234567", "PASSPORT"),
+    ("B1234567 (hô\u0323 chiếu)", "B1234567", "PASSPORT"),
+    ("ngày sinh của tôi la\u0300 29/02/2000", "29/02/2000", "DOB"),
+    ("sinh nga\u0300y của tôi là 01/12/2004", "01/12/2004", "DOB"),
+    ("chư\u0301ng minh nhân dân 123456789", "123456789", "ID_NUMBER"),
+    ("chứng minh thu\u031b cũ 123456789", "123456789", "ID_NUMBER"),
+    ("CMND mơ\u0301i số 123456789", "123456789", "ID_NUMBER"),
+    ("bảo hiê\u0309m xã họ\u0302i 0123456789", "0123456789", "INSURANCE_ID"),
+    ("bảo hiểm y tê\u0301 0123456789", "0123456789", "INSURANCE_ID"),
+    ("mã số thuê\u0301 0312345678", "0312345678", "TAX_ID"),
+])
+def test_labelled_pii_preserves_unicode_outside_value(partial, value, kind):
+    for label in (unicodedata.normalize("NFC", partial), unicodedata.normalize("NFD", partial), partial):
+        raw = f"Đô\u0301i chiếu: {label}. Đa\u0303 nhận."
+        assert prompt_routing.count_pii_redactions(raw) == (raw.replace(value, f"[{kind}]"), 1)
+        pii = prompt_routing.RequestPII()
+        masked, count = pii.mask(raw)
+        assert count == 1
+        assert masked == raw.replace(value, f"[{kind}_1_{pii._nonce}]")
+        assert pii.publish(masked, "mask") == raw
+
+
+def test_stray_accent_before_a_label_does_not_stop_masking():
+    assert prompt_routing.count_pii_redactions("v1.2\u0301CMND: 644518155") == ("v1.2\u0301CMND: [ID_NUMBER]", 1)
+
+
 @pytest.mark.parametrize("text", [
     "INC-207 · HTTP 502 · cổng 8080 · bản 1.2.3",
     "Mã đơn 1234567890 và mã ticket 1234567890-001.",
@@ -142,6 +216,9 @@ def test_g1_masks_new_pii_in_egress_and_response(raw, expected):
     "Cấu hình xe 30AAA-12345 và ký hiệu ticket-30A-12345",
     "DOB: 31/02/2000 hoặc sinh ngày 29/02/2001",
     "Ngày sinh: 01/12/2004/02",
+    "ma so thuè 1234567890, CMND cù 123456789",
 ])
 def test_g1_keeps_operational_codes_or_malformed_identifiers(text):
-    assert prompt_routing.count_pii_redactions(text) == (text, 0)
+    for raw in (text, unicodedata.normalize("NFD", text)):
+        assert prompt_routing.count_pii_redactions(raw) == (raw, 0)
+        assert prompt_routing.RequestPII().mask(raw) == (raw, 0)
